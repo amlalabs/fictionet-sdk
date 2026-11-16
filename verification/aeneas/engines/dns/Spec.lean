@@ -13,8 +13,9 @@ Two engines are specified.
   section and hands one terminal result to the caller.
 * An application-driven authority. It receives standard queries over UDP
   on its own endpoint, shows each question to the application once, and
-  sends the application's answer (addresses, no data, name error, refusal
-  or server failure) as an authoritative reply.
+  sends the application's answer (addresses, an alias with the addresses
+  of its canonical name, no data, name error, refusal or server failure)
+  as an authoritative reply.
 
 The wire format is specified as a relation between octets and decoded
 messages (`Decodes`). Decoding follows compression pointers (RFC 1035
@@ -32,13 +33,29 @@ environment supplies; it is not an assumption about the network.
 
 Scope: RFC 1035 sections 2.3.2, 2.3.3, 2.3.4, 3.1, 3.2.1, 3.2.4, 3.4.1,
 4.1 (all subsections), 4.2.1 and 7.3; RFC 1034 sections 3.1, 3.6.2, 3.7.1,
-4.3.1 and 5.3.1; RFC 2181 sections 4.1, 4.2, 5, 5.1, 5.2, 8, 9, 10.1 and 11;
-RFC 3596 section 2 for AAAA records; RFC 5452 section 9.1 for reply
-matching.
+4.3.1, 4.3.2 step 3a and 5.3.1; RFC 2181 sections 4.1, 4.2, 5, 5.1, 5.2,
+5.5, 8, 9, 10.1 and 11; RFC 3596 section 2 for AAAA records; RFC 5452
+section 9.1 for reply matching.
 
 Left out, with the reason:
-* Caching (RFC 1035 section 7.4, RFC 1034 section 5.3.3 step 1). The stub
-  keeps no data; its result carries the TTL the caller may cache for.
+* Caching (RFC 1035 section 7.4, RFC 1034 section 5.3.3 step 1), with
+  RFC 2181 section 5.4 (receiving RRsets into a cache) and 5.4.1 (ranking
+  data for a cache). The stub keeps no data; its result carries the TTL
+  the caller may cache for. The authority has no cache: its data is the
+  application's answer.
+* Record types other than A, AAAA and CNAME (RFC 1035 section 3.3: NS,
+  MX, TXT, SOA, PTR, HINFO and the others; RFC 2181 section 10.2 on PTR
+  and 10.3 on MX and NS). The stub looks up addresses, which is what a
+  stock client's name-to-address call asks for, so it ends any other type
+  with `unsupported`. The authority answers a question of any other type
+  with no data, a name error, a refusal or a server failure, as the
+  application decides; it serves only address and alias records because
+  Fictionet worlds give names addresses. A question for another type is
+  still answered, never dropped.
+* Aliases of aliases on the authority side. The application answers an
+  alias with one CNAME record and the addresses of its canonical name
+  (RFC 1034 section 4.3.2 step 3a); it can always name the end of a chain
+  directly, and RFC 1034 section 3.6.2 asks for canonical names in data.
 * The full resolver algorithm: SLIST, referrals and iteration (RFC 1034
   section 5.3.3, RFC 1035 sections 7.1 and 7.2). A stub hands that work to
   a recursive server (RFC 1034 section 5.3.1). A referral answer from a
@@ -50,19 +67,27 @@ Left out, with the reason:
   `truncated`, which tells the caller to ask again over TCP (RFC 2181
   section 9); the TCP exchange is a separate engine.
 * Zones, master files and zone transfer (RFC 1035 sections 5 and 4.2.2,
-  RFC 1034 section 4.3.5). The authority's data is the application's
-  answer to each question.
+  RFC 1034 section 4.3.5), with zone cuts (RFC 2181 section 6) and SOA
+  records (RFC 2181 section 7). The authority's data is the application's
+  answer to each question; it has no zone, so it has no cut, no
+  delegation and no SOA record to place or time.
 * Inverse and status queries (RFC 1035 sections 6.4 and 4.1.1, OPCODE 1
   and 2). The authority replies Not Implemented to every OPCODE but 0.
 * Recursion on the authority side. It never recurses and clears RA.
-* Wildcards and CNAME synthesis on the authority side (RFC 1034 sections
-  4.3.2 and 4.3.3). The application decides each answer.
-* Additional section processing (RFC 1034 section 4.3.2 step 6). Only A
-  and AAAA records are answered, and they cause none.
-* EDNS (RFC 6891), DNSSEC (RFC 4033 to 4035) and negative-answer SOA
-  records (RFC 2308). They are not part of RFC 1034, 1035 or 2181. An OPT
-  record in a query decodes as an ordinary additional record and is
-  ignored, as a responder without EDNS does.
+* Wildcards (RFC 1034 sections 4.3.2 and 4.3.3). The application decides
+  each answer, so a name it answers for any label below a node is its
+  choice, not a matching rule of the authority.
+* Additional section processing (RFC 1034 section 4.3.2 step 6, RFC 2181
+  section 10.3). Only A, AAAA and CNAME records are answered, and they
+  cause none.
+* EDNS (RFC 6891), DNSSEC (RFC 4033 to 4035, and RFC 2181 sections 5.3
+  and 6.2, which cover the SIG, NXT and KEY records of RFC 2065) and
+  negative-answer SOA records (RFC 2308). They are not part of RFC 1034,
+  1035 or the rest of 2181. An OPT record in a query decodes as an
+  ordinary additional record and is ignored, as a responder without EDNS
+  does.
+* RFC 2181 section 12 (Security Considerations) states no requirement:
+  "This document does not consider security."
 * Choosing IDs and ports (RFC 5452 sections 9.2 and 10). The caller
   supplies them in each lookup.
 -/
@@ -333,16 +358,41 @@ def receivedTtl (t : Nat) : Nat := if t ≤ maxTtl then t else 0
 /-- Retransmission timing. RFC 1035 section 4.2.1: "Queries sent using UDP
 may be lost, and hence a retransmission strategy is required", and "the
 minimum retransmission interval should be 2-5 seconds". The resolver
-retransmits no sooner than `minInterval` and no later than `maxInterval`
-after its previous transmission; the choice in between is the
-implementation's, as RFC 1035 section 4.2.1 leaves it ("should be based on
-prior statistics if possible"). -/
+retransmits no sooner than `minInterval` after its previous transmission,
+and `minInterval` is between 2 and 5 seconds; the type carries that bound,
+so no configuration breaks it.
+
+A retransmission strategy that never retransmits is not one, so the
+latest time for each retransmission is bounded too. The first
+retransmission comes no later than `firstRetransmitLimit` (5 seconds, the
+top of the RFC's range) after the first transmission: a lookup whose
+deadline is more than 5 seconds after its first transmission sends its
+query at least twice. Later retransmissions come no later than
+`maxInterval` after the previous one; `maxInterval` is at least
+`minInterval` and otherwise free, so a resolver may back off. The choice
+within these bounds is the implementation's, as RFC 1035 section 4.2.1
+leaves it ("should be based on prior statistics if possible"). -/
 structure ResolverConfig where
   minInterval : Nat
   maxInterval : Nat
+  minInterval_ge : 2000 ≤ minInterval
+  minInterval_le : minInterval ≤ 5000
+  maxInterval_ge : minInterval ≤ maxInterval
 
-def ResolverConfig.Valid (c : ResolverConfig) : Prop :=
-  2000 ≤ c.minInterval ∧ c.minInterval ≤ 5000 ∧ c.minInterval ≤ c.maxInterval
+/-- RFC 1035 section 4.2.1: the top of "2-5 seconds". -/
+def firstRetransmitLimit : Nat := 5000
+
+/-- The longest the resolver may wait after a transmission before it sends
+the query again: up to 5 seconds before the first retransmission, up to
+`maxInterval` after it. `resent` says a retransmission has happened. -/
+def ResolverConfig.gap (c : ResolverConfig) (resent : Bool) : Nat :=
+  if resent then c.maxInterval else firstRetransmitLimit
+
+theorem ResolverConfig.minInterval_le_gap (c : ResolverConfig) (resent : Bool) :
+    c.minInterval ≤ c.gap resent := by
+  have := c.minInterval_le
+  have := c.maxInterval_ge
+  cases resent <;> simp [ResolverConfig.gap, firstRetransmitLimit] <;> omega
 
 /-- One lookup as the caller gives it. The caller chooses the ID and the
 client port (RFC 5452 section 9.2 and 10 are its concern), the server, the
@@ -399,11 +449,12 @@ structure Resolution where
   deriving DecidableEq, Repr
 
 /-- The resolver for one lookup at a time. `lastSent` is the time of the
-latest transmission of the query, `none` before the first. Idle, waiting
-and complete are this engine's own states, not states named by the RFC. -/
+latest transmission of the query, `none` before the first; `resent` says
+the query has been retransmitted at least once. Idle, waiting and complete
+are this engine's own states, not states named by the RFC. -/
 inductive ResolverState where
   | idle
-  | waiting (lookup : Lookup) (lastSent : Option Nat)
+  | waiting (lookup : Lookup) (lastSent : Option Nat) (resent : Bool)
   | complete (resolution : Resolution)
   deriving DecidableEq, Repr
 
@@ -431,7 +482,7 @@ typed. A lookup with an invalid name, a type other than A or AAAA, or a
 deadline already passed completes at once and sends nothing. -/
 inductive ResolverCommand (now : Nat) (l : Lookup) : ResolverState → ResolverState → Prop
   | start : l.WellTyped → ValidName l.name → (l.qtype = typeA ∨ l.qtype = typeAAAA) → now < l.deadline →
-      ResolverCommand now l .idle (.waiting l none)
+      ResolverCommand now l .idle (.waiting l none false)
   | badName : ¬ ValidName l.name →
       ResolverCommand now l .idle (.complete ⟨l, .failed .badName⟩)
   | unsupported : ValidName l.name → l.qtype ≠ typeA → l.qtype ≠ typeAAAA →
@@ -442,25 +493,26 @@ inductive ResolverCommand (now : Nat) (l : Lookup) : ResolverState → ResolverS
 /-- A step of the clock: expiry, first transmission and retransmission.
 At or after the deadline the lookup times out and sends nothing. Before it,
 an unsent query must be sent; a sent query may be sent again once
-`minInterval` has passed and must be sent again once `maxInterval` has. -/
+`minInterval` has passed and must be sent again once `cfg.gap resent` has
+(5 seconds before the first retransmission, `maxInterval` after it). -/
 inductive ResolverTick (cfg : ResolverConfig) (now : Nat) :
     ResolverState → Option Datagram → ResolverState → Prop
   | idle : ResolverTick cfg now .idle none .idle
   | complete (r : Resolution) : ResolverTick cfg now (.complete r) none (.complete r)
-  | expire (l : Lookup) (s : Option Nat) : l.deadline ≤ now →
-      ResolverTick cfg now (.waiting l s) none (.complete ⟨l, .failed .timeout⟩)
+  | expire (l : Lookup) (s : Option Nat) (r : Bool) : l.deadline ≤ now →
+      ResolverTick cfg now (.waiting l s r) none (.complete ⟨l, .failed .timeout⟩)
   | send (l : Lookup) (d : Datagram) : now < l.deadline → QueryDatagram l d →
-      ResolverTick cfg now (.waiting l none) (some d) (.waiting l (some now))
-  | resend (l : Lookup) (t : Nat) (d : Datagram) : now < l.deadline →
+      ResolverTick cfg now (.waiting l none false) (some d) (.waiting l (some now) false)
+  | resend (l : Lookup) (t : Nat) (r : Bool) (d : Datagram) : now < l.deadline →
       t + cfg.minInterval ≤ now → QueryDatagram l d →
-      ResolverTick cfg now (.waiting l (some t)) (some d) (.waiting l (some now))
-  | hold (l : Lookup) (t : Nat) : now < l.deadline → now < t + cfg.maxInterval →
-      ResolverTick cfg now (.waiting l (some t)) none (.waiting l (some t))
+      ResolverTick cfg now (.waiting l (some t) r) (some d) (.waiting l (some now) true)
+  | hold (l : Lookup) (t : Nat) (r : Bool) : now < l.deadline → now < t + cfg.gap r →
+      ResolverTick cfg now (.waiting l (some t) r) none (.waiting l (some t) r)
 
 /-- The next time the resolver must be stepped. -/
 def resolverWake (cfg : ResolverConfig) : ResolverState → Option Nat
-  | .waiting _ none => some 0
-  | .waiting l (some t) => some (min l.deadline (t + cfg.maxInterval))
+  | .waiting _ none _ => some 0
+  | .waiting l (some t) r => some (min l.deadline (t + cfg.gap r))
   | _ => none
 
 /-- RFC 2181 section 4.1 (servers "must cause the reply to be sent with
@@ -581,17 +633,17 @@ does not list the source port among the checks. -/
 inductive ResolverReceive (now : Nat) (d : Datagram) : ResolverState → ResolverState → Prop
   | idle : ResolverReceive now d .idle .idle
   | complete (r : Resolution) : ResolverReceive now d (.complete r) (.complete r)
-  | late (l : Lookup) (s : Option Nat) : l.deadline ≤ now →
-      ResolverReceive now d (.waiting l s) (.complete ⟨l, .failed .timeout⟩)
-  | accept (l : Lookup) (t : Nat) (msg : Message) (o : Outcome) : now < l.deadline →
-      Accepts l d msg → ReplyOutcome l msg o →
-      ResolverReceive now d (.waiting l (some t)) (.complete ⟨l, o⟩)
-  | ignore (l : Lookup) (s : Option Nat) : now < l.deadline →
+  | late (l : Lookup) (s : Option Nat) (r : Bool) : l.deadline ≤ now →
+      ResolverReceive now d (.waiting l s r) (.complete ⟨l, .failed .timeout⟩)
+  | accept (l : Lookup) (t : Nat) (r : Bool) (msg : Message) (o : Outcome) :
+      now < l.deadline → Accepts l d msg → ReplyOutcome l msg o →
+      ResolverReceive now d (.waiting l (some t) r) (.complete ⟨l, o⟩)
+  | ignore (l : Lookup) (s : Option Nat) (r : Bool) : now < l.deadline →
       (s = none ∨ ¬ ∃ msg, Accepts l d msg) →
-      ResolverReceive now d (.waiting l s) (.waiting l s)
-  | otherPort (l : Lookup) (s : Option Nat) : now < l.deadline →
+      ResolverReceive now d (.waiting l s r) (.waiting l s r)
+  | otherPort (l : Lookup) (s : Option Nat) (r : Bool) : now < l.deadline →
       d.source.port ≠ l.server.port →
-      ResolverReceive now d (.waiting l s) (.waiting l s)
+      ResolverReceive now d (.waiting l s r) (.waiting l s r)
 
 /-- The caller takes the result; only a complete resolver has one. -/
 inductive ResolverPublish : ResolverState → Resolution → ResolverState → Prop
@@ -599,12 +651,16 @@ inductive ResolverPublish : ResolverState → Resolution → ResolverState → P
 
 /-! ## Authority -/
 
-/-- The authority's own endpoint, how long it keeps a question for the
-application, and how many questions it keeps at once. -/
+/-- The authority's own endpoint and how long it keeps a question for the
+application. How many questions it keeps at once is the length of its slot
+list: every rule keeps that length (`receive_length`, `expire_length`,
+`answer_length`, `announce_length`), so the slot list the engine starts
+with is its whole storage. RFC 1035 sets no such limit; a query that finds
+no free slot is handled as `AuthorityReceive.full` or `fullServFail`
+says. -/
 structure AuthorityConfig where
   endpoint : Endpoint
   hold : Nat
-  capacity : Nat
 
 /-- A question kept for the application, with what the reply needs: the
 ID, OPCODE and RD to copy (RFC 1035 section 4.1.1), the question as
@@ -757,6 +813,17 @@ inductive Decision where
   /-- RCODE 0 and AA set, with these addresses for the question's name.
   An empty list says the name exists with no record of this type. -/
   | addresses (as : List Address) (ttl : Nat)
+  /-- RCODE 0 and AA set: the question's name is an alias of `target`.
+  RFC 1034 section 4.3.2 step 3a: "If the data at the node is a CNAME, and
+  QTYPE doesn't match CNAME, copy the CNAME RR into the answer section of
+  the response, change QNAME to the canonical name in the CNAME RR, and go
+  back to step 1." The CNAME record has TTL `ttl`; `as` are the records of
+  the canonical name matching QTYPE, with TTL `targetTtl`, and are empty
+  when the canonical name has none or the authority does not serve it.
+  RFC 1035 section 4.1.1: AA covers the name in the question section,
+  though "the contents of the answer section may have multiple owner names
+  because of aliases". -/
+  | alias (target : Name) (ttl : Nat) (as : List Address) (targetTtl : Nat)
   /-- RCODE 3 and AA set: "the domain name referenced in the query does not
   exist"; "Meaningful only for responses from an authoritative name
   server" (RFC 1035 section 4.1.1). -/
@@ -770,10 +837,20 @@ inductive Decision where
 /-- An answer the authority may send for the question `q`. Each address
 is a real A or AAAA address whose type is the QTYPE, or QTYPE is * (RFC
 1034 section 3.7.1: "matches all RR types"). The TTL is at most 2^31 - 1
-(RFC 2181 section 8). -/
+(RFC 2181 section 8).
+
+An alias names a valid canonical name other than the question's own (a
+CNAME to itself is a loop, RFC 1034 section 3.6.2). When QTYPE is CNAME
+or *, QTYPE matches the CNAME record itself, so step 3a's "Otherwise, copy
+all RRs which match QTYPE" applies and no records of the canonical name
+are added. -/
 def Decision.Valid (q : Question) : Decision → Prop
   | .addresses as ttl =>
       (∀ a ∈ as, a.Valid ∧ (a.rrType = q.qtype ∨ q.qtype = qtypeAll)) ∧ ttl ≤ maxTtl
+  | .alias target ttl as targetTtl =>
+      ValidName target ∧ sameName target q.name = false ∧ ttl ≤ maxTtl ∧
+      targetTtl ≤ maxTtl ∧ (∀ a ∈ as, a.Valid ∧ a.rrType = q.qtype) ∧
+      (q.qtype = typeCNAME ∨ q.qtype = qtypeAll → as = [])
   | _ => True
 
 /-- The complete reply for a decision. The question is echoed as received
@@ -782,11 +859,18 @@ records are owned by the question's name, have class IN, and all share one
 TTL ("the TTLs of all RRs in an RRSet must be the same", RFC 2181 section
 5.2). Duplicate addresses are sent once (RFC 2181 section 5: "servers
 should suppress such duplicates"). AA marks authoritative data (RFC 1035
-section 4.1.1, RFC 1034 section 4.3.1). -/
+section 4.1.1, RFC 1034 section 4.3.1). An alias puts its one CNAME record
+first and the canonical name's records after it, the order of RFC 1034
+section 4.3.2 step 3a; each RRset appears once (RFC 2181 section 5.5). -/
 def fullReply (a : Asked) : Decision → Message
   | .addresses as ttl =>
       ⟨replyHeader a.id a.opcode a.rd true false rcodeNoError, [a.question],
         as.eraseDups.map fun x => ⟨a.question.name, x.rrType, classIN, ttl, .address x⟩,
+        [], []⟩
+  | .alias target ttl as targetTtl =>
+      ⟨replyHeader a.id a.opcode a.rd true false rcodeNoError, [a.question],
+        ⟨a.question.name, typeCNAME, classIN, ttl, .alias target⟩ ::
+          as.eraseDups.map fun x => ⟨target, x.rrType, classIN, targetTtl, .address x⟩,
         [], []⟩
   | .nameError => ⟨replyHeader a.id a.opcode a.rd true false rcodeNameError, [a.question], [], [], []⟩
   | .refused => ⟨replyHeader a.id a.opcode a.rd false false rcodeRefused, [a.question], [], [], []⟩
@@ -872,6 +956,12 @@ theorem fullReply_ttl (a : Asked) (dec : Decision) (h : dec.Valid a.question) :
     simp only [fullReply, List.mem_map] at hr
     obtain ⟨_, _, rfl⟩ := hr
     exact h.2
+  | alias target ttl as targetTtl =>
+    intro r hr
+    simp only [fullReply, List.mem_cons, List.mem_map] at hr
+    rcases hr with rfl | ⟨_, _, rfl⟩
+    · exact h.2.2.1
+    · exact h.2.2.2.1
   | nameError => simp [fullReply]
   | refused => simp [fullReply]
   | serverFailure => simp [fullReply]
@@ -915,66 +1005,105 @@ theorem query_fields (l : Lookup) :
 /-- Liveness of a lookup, first half: at or after its deadline, every clock
 step ends a waiting lookup with `timeout` and sends nothing. -/
 theorem tick_after_deadline (cfg : ResolverConfig) (now : Nat) (l : Lookup)
-    (s : Option Nat) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l s) o s') (late : l.deadline ≤ now) :
+    (s : Option Nat) (r : Bool) (o : Option Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l s r) o s') (late : l.deadline ≤ now) :
     o = none ∧ s' = .complete ⟨l, .failed .timeout⟩ := by
   cases h with
   | expire => exact ⟨rfl, rfl⟩
   | send _ hlt => omega
-  | resend _ hlt => omega
+  | resend _ _ hlt => omega
   | hold hlt => omega
 
 /-- Liveness of a lookup, second half: so does every arrival. -/
 theorem receive_after_deadline (now : Nat) (d : Datagram) (l : Lookup)
-    (s : Option Nat) (s' : ResolverState)
-    (h : ResolverReceive now d (.waiting l s) s') (late : l.deadline ≤ now) :
+    (s : Option Nat) (r : Bool) (s' : ResolverState)
+    (h : ResolverReceive now d (.waiting l s r) s') (late : l.deadline ≤ now) :
     s' = .complete ⟨l, .failed .timeout⟩ := by
   cases h with
   | late => rfl
-  | accept _ _ hlt => omega
+  | accept _ _ _ hlt => omega
   | ignore hlt => omega
   | otherPort hlt => omega
 
 /-- The resolver's wake time is never after the lookup's deadline, so a
 driver that steps at each wake time steps at the deadline at the latest,
 and the lemmas above then end the lookup. -/
-theorem wake_before_deadline (cfg : ResolverConfig) (l : Lookup) (s : Option Nat) :
-    ∃ t, resolverWake cfg (.waiting l s) = some t ∧ t ≤ l.deadline := by
+theorem wake_before_deadline (cfg : ResolverConfig) (l : Lookup) (s : Option Nat) (r : Bool) :
+    ∃ t, resolverWake cfg (.waiting l s r) = some t ∧ t ≤ l.deadline := by
   cases s with
   | none => exact ⟨0, rfl, Nat.zero_le _⟩
   | some t => exact ⟨_, rfl, Nat.min_le_left _ _⟩
 
+/-- The resolver's wake time after a transmission is never later than the
+time the next retransmission is due, so a driver that steps at each wake
+time steps the resolver when `tick_must_resend` applies. -/
+theorem wake_before_resend (cfg : ResolverConfig) (l : Lookup) (t : Nat) (r : Bool) :
+    resolverWake cfg (.waiting l (some t) r) = some (min l.deadline (t + cfg.gap r)) := rfl
+
 /-- Retransmission is required (RFC 1035 section 4.2.1): a step at or after
-`maxInterval` past the last transmission, before the deadline, sends the
+`cfg.gap resent` past the last transmission, before the deadline, sends the
 query again. -/
-theorem tick_must_resend (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
+theorem tick_must_resend (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (r : Bool)
     (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t)) o s')
-    (early : now < l.deadline) (due : t + cfg.maxInterval ≤ now) :
-    ∃ d, o = some d ∧ QueryDatagram l d ∧ s' = .waiting l (some now) := by
+    (h : ResolverTick cfg now (.waiting l (some t) r) o s')
+    (early : now < l.deadline) (due : t + cfg.gap r ≤ now) :
+    ∃ d, o = some d ∧ QueryDatagram l d ∧ s' = .waiting l (some now) true := by
   cases h with
   | expire hle => omega
-  | resend _ _ d _ _ hq => exact ⟨d, rfl, hq, rfl⟩
-  | hold _ _ _ hlt => omega
+  | resend _ _ _ d _ _ hq => exact ⟨d, rfl, hq, rfl⟩
+  | hold _ _ _ _ hlt => omega
+
+/-- The first retransmission comes within 5 seconds of the first
+transmission (RFC 1035 section 4.2.1: "a retransmission strategy is
+required", with intervals of "2-5 seconds"): a step of a lookup that has
+sent once, at least 5 seconds after that transmission and before the
+deadline, retransmits. So every lookup whose deadline is more than 5
+seconds after its first transmission, stepped at its wake times, sends its
+query at least twice. -/
+theorem first_retransmission_due (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
+    (o : Option Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l (some t) false) o s')
+    (early : now < l.deadline) (due : t + firstRetransmitLimit ≤ now) :
+    ∃ d, o = some d ∧ QueryDatagram l d ∧ s' = .waiting l (some now) true :=
+  tick_must_resend cfg now t l false o s' h early (by simpa [ResolverConfig.gap] using due)
 
 /-- The first transmission is not optional: before the deadline, a step of
 a lookup that has not sent its query sends it. -/
 theorem tick_must_send (cfg : ResolverConfig) (now : Nat) (l : Lookup)
     (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l none) o s') (early : now < l.deadline) :
-    ∃ d, o = some d ∧ QueryDatagram l d ∧ s' = .waiting l (some now) := by
+    (h : ResolverTick cfg now (.waiting l none false) o s') (early : now < l.deadline) :
+    ∃ d, o = some d ∧ QueryDatagram l d ∧ s' = .waiting l (some now) false := by
   cases h with
   | expire hle => omega
   | send _ d _ hq => exact ⟨d, rfl, hq, rfl⟩
 
 /-- Retransmission is never too aggressive (RFC 1035 section 4.2.1): two
 transmissions of a lookup are at least `minInterval` apart. -/
-theorem resend_spacing (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
+theorem resend_spacing (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (r : Bool)
     (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t)) (some d) s') :
+    (h : ResolverTick cfg now (.waiting l (some t) r) (some d) s') :
     t + cfg.minInterval ≤ now := by
   cases h with
-  | resend _ _ _ _ hmin _ => exact hmin
+  | resend _ _ _ _ _ hmin _ => exact hmin
+
+/-- And so at least 2 seconds apart, whatever the configuration ("the
+minimum retransmission interval should be 2-5 seconds"). -/
+theorem resend_spacing_two_seconds (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (r : Bool)
+    (d : Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l (some t) r) (some d) s') :
+    t + 2000 ≤ now := by
+  have := resend_spacing cfg now t l r d s' h
+  have := cfg.minInterval_ge
+  omega
+
+/-- Holding without a transmission is allowed only before the next
+retransmission is due, so a resolver that stays silent past it has no
+step. -/
+theorem hold_bounded (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (r : Bool)
+    (h : ResolverTick cfg now (.waiting l (some t) r) none (.waiting l (some t) r)) :
+    now < t + cfg.gap r := by
+  cases h with
+  | hold _ _ _ _ hlt => exact hlt
 
 /-- A kept question is freed by its deadline: at or after it, a clock step
 empties the slot. -/
@@ -997,6 +1126,16 @@ theorem expire_length (now : Nat) (s s' : List Slot) (out : List Datagram)
 theorem receive_length (cfg : AuthorityConfig) (now : Nat) (d : Datagram)
     (s s' : List Slot) (o : Option Datagram) (h : AuthorityReceive cfg now d s o s') :
     s'.length = s.length := by
+  cases h <;> simp
+
+/-- Announcing keeps the number of slots. -/
+theorem announce_length (s s' : List Slot) (o : Option (Nat × Asked))
+    (h : AuthorityAnnounce s o s') : s'.length = s.length := by
+  cases h <;> simp
+
+/-- Answering keeps the number of slots. -/
+theorem answer_length (handle : Nat) (dec : Decision) (s s' : List Slot) (o : Option Datagram)
+    (h : AuthorityAnswer handle dec s o s') : s'.length = s.length := by
   cases h <;> simp
 
 /-- A kept question's deadline is the arrival time plus the hold time, so
@@ -1180,7 +1319,7 @@ theorem query_encodable (l : Lookup) (hid : l.id < 65536) (hn : ValidName l.name
 theorem send_possible (cfg : ResolverConfig) (now : Nat) (l : Lookup) (hl : l.WellTyped)
     (hn : ValidName l.name) (ht : l.qtype = typeA ∨ l.qtype = typeAAAA)
     (early : now < l.deadline) :
-    ∃ d, ResolverTick cfg now (.waiting l none) (some d) (.waiting l (some now)) := by
+    ∃ d, ResolverTick cfg now (.waiting l none false) (some d) (.waiting l (some now) false) := by
   have hq : l.qtype < 65536 := by rcases ht with h | h <;> simp [h, typeA, typeAAAA]
   exact ⟨⟨l.client, l.server, encodeQuery l⟩,
     .send l _ early ⟨rfl, rfl, query_encodable l hl.1 hn hq⟩⟩
