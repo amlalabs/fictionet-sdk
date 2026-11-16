@@ -13,7 +13,9 @@ The spec has two halves.
   requires (`must`), the errors it permits (`may`), and the state after a successful
   step. `Allowed` says which outcomes a receiver may produce. Where several rules are
   broken at once the RFC gives no order between them, so any of their error codes is
-  allowed. Where the RFC gives a choice (a MAY, or an error that is only required
+  allowed. The scope is not a free choice: when any rule requires a connection error,
+  the receiver closes the connection, since §8 lets a stream error be raised as a
+  connection error but never the reverse. Where the RFC gives a choice (a MAY, or an error that is only required
   "if detected"), the choice is a `may` entry, never one fixed answer.
 * Sending. `VarintEncoding`, `EncodesFrame` and `EncodesUniHeader` are relations: they
   give every byte string an encoder may produce for a value (RFC 9000 Section 16
@@ -35,7 +37,9 @@ rules and the 0-RTT compatibility rules (§7.2.4); push ID rules (§4.6, §6.2.2
 requests and pushes at or above its identifier (§5.2, §5.4, §7.2.6); stream and
 connection errors and every error code (§8, §8.1, §11.2.3), with the meaning of a
 received code by context and the rules on which code a sender may use (§4.1.1, §8);
-the server's 0-RTT acceptance and SETTINGS rules (§7.2.4.2); the closing of request,
+the server's 0-RTT acceptance and SETTINGS rules, the sender's duty to comply with its
+current understanding of the peer's settings, stored ones for 0-RTT included, and the
+rule that SETTINGS does not wait on peer data (§7.2.4.2); the closing of request,
 response and push streams (§4.1); the reserved code points 0x1f * N + 0x21 for
 stream types, frame types, settings and error codes; the obligation to open a
 control stream and send SETTINGS on it (§6.2.1, §7.2.4).
@@ -79,7 +83,10 @@ Left out, with the reason:
 * The client's check that the server is authoritative for a pushed request's origin
   (§4.6, §3.3) and the caching of pushed responses (§4.6): these are TLS certificate
   checks (RFC 9110 §4.3) and HTTP caching (RFC 9111), not HTTP/3 wire rules. The
-  server's rule that it pushes only for an authority it serves is covered.
+  server's rule that it pushes only for an authority it serves is covered, and so is
+  the client's rule that a pushed response to a request that is not cacheable, not
+  known to be safe or indicates request content "MUST NOT be used" (`pushUnusable`,
+  `CanAcceptPush`); a response that is not used is not cached either.
 * Extensions that change existing protocol elements (§9): this spec describes a
   stack with no extensions negotiated, so every unknown type is ignored as §9
   requires.
@@ -91,7 +98,10 @@ Left out, with the reason:
   response" (§4.1), and SHOULD-level advice: they constrain the timing of an action,
   not which bytes are valid, which actions are required or which errors apply. The
   actions themselves are stated (the control stream and SETTINGS are required by
-  `ConnectionSendOk`). SHOULD rules that name an error code appear as permitted
+  `ConnectionSendOk`), and so is the rule that "Endpoints MUST NOT require any data to
+  be received from the peer prior to sending the SETTINGS frame" (§7.2.4.2,
+  `SettingsWithoutPeerData`), which is about what SETTINGS depends on, not when it is
+  sent. SHOULD rules that name an error code appear as permitted
   (`may`) outcomes.
 * Resource limits and H3_EXCESSIVE_LOAD (§10.5): Section 10 gives no wire rule, and
   the error code is listed in `H3Error`.
@@ -566,6 +576,11 @@ inductive Err where
   | stream (e : H3Error)
   deriving DecidableEq, Repr
 
+/-- Whether an error is a connection error (§8). -/
+def Err.isConn : Err → Bool
+  | .conn _ => true
+  | .stream _ => false
+
 /-- An error when a condition holds. -/
 def errIf (b : Bool) (e : Err) : List Err := if b then [e] else []
 
@@ -762,14 +777,30 @@ def validFieldName (name : Bytes) : Bool :=
 /-- field-vchar = VCHAR / obs-text (RFC 9110 §5.5). -/
 def isFieldVchar (b : UInt8) : Bool := (0x21 ≤ b && b ≤ 0x7e) || 0x80 ≤ b
 
-/-- Valid characters in a field value (RFC 9110 §5.5): field-value = *field-content,
-field-content = field-vchar [ 1*( SP / HTAB / field-vchar ) field-vchar ]. So only
-field-vchar, SP and HTAB, never CR, LF, NUL or another control, and no leading or
-trailing SP or HTAB. The empty value is valid. -/
+/-- Valid characters in a field value: "Any request or response that contains a
+character not permitted in a field value MUST be treated as malformed. Valid characters
+are defined by the 'field-content' ABNF rule in Section 5.5 of [HTTP]" (§10.3, §4.1.2).
+field-content = field-vchar [ 1*( SP / HTAB / field-vchar ) field-vchar ] (RFC 9110
+§5.5) permits field-vchar, SP and HTAB, never CR, LF, NUL or another control. The rule
+is on characters, not their position: SP or HTAB at the start or end of a value is not
+an invalid character, and RFC 9114 has no rule against it. RFC 9110 §5.5 says what a
+receiver does with it instead: "When a specific version of HTTP allows such whitespace
+to appear in a message, a field parsing implementation MUST exclude such whitespace
+prior to evaluating the field value" (`fieldValue`). The empty value is valid. -/
 def validFieldValue (v : Bytes) : Bool :=
-  v.all (fun b => isFieldVchar b || b == 0x20 || b == 0x09) &&
-  (match v.head? with | some b => isFieldVchar b | none => true) &&
-  (match v.getLast? with | some b => isFieldVchar b | none => true)
+  v.all (fun b => isFieldVchar b || b == 0x20 || b == 0x09)
+
+/-- Optional whitespace, OWS = *( SP / HTAB ) (RFC 9110 §5.6.3), removed from both ends. -/
+def trimOws (bs : Bytes) : Bytes :=
+  let ws := fun b : UInt8 => b == 0x20 || b == 0x09
+  ((bs.dropWhile ws).reverse.dropWhile ws).reverse
+
+/-- The value a receiver evaluates for a field line (RFC 9110 §5.5): the transmitted
+value with leading and trailing SP and HTAB excluded. This applies to HTTP fields;
+pseudo-header fields "are not HTTP fields" (§4.3), so their values are evaluated as
+sent, and a value with surrounding whitespace is judged by the pseudo-header's own
+grammar. -/
+def fieldValue (f : Bytes × Bytes) : Bytes := if isPseudo f.1 then f.2 else trimOws f.2
 
 /-- A field line with invalid characters in its name or value, or an uppercase
 character in its name (§4.1.2, §4.2: "A request or response containing uppercase
@@ -799,11 +830,12 @@ HTTP/3 request header; when it is, it MUST NOT contain any value other than
 'trailers'" (§4.2). `inRequestHeader` says whether the field line is in a request's
 header section; elsewhere TE is a connection-specific field. -/
 def teBad (inRequestHeader : Bool) (f : Bytes × Bytes) : Bool :=
-  f.1 == lit "te" && (!inRequestHeader || lower f.2 != lit "trailers")
+  f.1 == lit "te" && (!inRequestHeader || lower (fieldValue f) != lit "trailers")
 
-/-- The values of every field line with this (lowercase) name, in order. -/
+/-- The evaluated values (`fieldValue`) of every field line with this (lowercase) name,
+in order. -/
 def valuesOf (fs : FieldList) (name : String) : List Bytes :=
-  fs.filterMap (fun f => if f.1 == lit name then some f.2 else none)
+  fs.filterMap (fun f => if f.1 == lit name then some (fieldValue f) else none)
 
 /-! URI components (RFC 3986), for the values of :scheme, :authority and :path. -/
 
@@ -1120,11 +1152,6 @@ def trailersCheck (fs : FieldList) : Malformed :=
   { must := badFieldLines fs || fs.any (fun f => isPseudo f.1) ||
             fs.any (fun f => isConnectionSpecific f.1 || teBad false f) }
 
-/-- Optional whitespace around a list element, OWS = *( SP / HTAB ) (RFC 9110 §5.6.3). -/
-def trimOws (bs : Bytes) : Bytes :=
-  let ws := fun b : UInt8 => b == 0x20 || b == 0x09
-  ((bs.dropWhile ws).reverse.dropWhile ws).reverse
-
 /-- What the Content-Length field lines of a header section declare (RFC 9110 §8.6,
 Content-Length = 1*DIGIT): absent; one value; the same value repeated (in several
 field lines or a comma-separated list), which "a recipient MAY either reject ... or
@@ -1338,6 +1365,36 @@ def openTunnel (m : MsgState) (sentFields : FieldList) : MsgState :=
 def promisedMethod (promised : List (Nat × FieldList)) (pushId : Nat) : Option Bytes :=
   (promised.find? (fun p => p.1 == pushId)).bind (fun p => (valuesOf p.2 ":method").head?)
 
+/-- Whether a client may use the response to a promised request with field list `fs`
+(§4.6): "Clients SHOULD send a CANCEL_PUSH frame upon receipt of a PUSH_PROMISE frame
+carrying a request that is not cacheable, is not known to be safe, that indicates the
+presence of request content, or for which it does not consider the server
+authoritative. Any corresponding responses MUST NOT be used or cached."
+
+* Cacheable and known to be safe: of the methods RFC 9110 defines, the safe ones are
+  GET, HEAD, OPTIONS and TRACE (§9.2.1) and the cacheable ones GET, HEAD and POST
+  (§9.2.3), so the method is exactly one :method of GET or HEAD. Any other method,
+  an unknown one included, is not known to be both.
+* No request content indicated: Content-Length absent or 0 (RFC 9110 §8.6). A non-zero,
+  invalid or conflicting Content-Length indicates content (Transfer-Encoding already
+  makes the promise malformed, §4.1).
+* The authority check is the TLS one left out in the header. -/
+def pushedRequestUsable (fs : FieldList) : Bool :=
+  (valuesOf fs ":method" == [lit "GET"] || valuesOf fs ":method" == [lit "HEAD"]) &&
+  (match contentLengthOf fs with
+   | .absent | .value 0 | .repeated 0 => true
+   | _ => false)
+
+/-- Whether a client knows that a push must not be used: its promise has arrived and
+the promised request is not one whose response may be used (`pushedRequestUsable`).
+Before the promise arrives, "both the associated client request and the pushed request
+header fields are unknown" and the client "can buffer the stream data in expectation
+of the matching PUSH_PROMISE" (§4.6). -/
+def pushUnusable (promised : List (Nat × FieldList)) (pushId : Nat) : Bool :=
+  match promised.find? (fun p => p.1 == pushId) with
+  | some (_, fs) => !pushedRequestUsable fs
+  | none => false
+
 /-! ## 7. Receiving: connection and stream state -/
 
 /-- Stream ID types by the two low bits (RFC 9000 §2.1 Table 1): 0x0 client-initiated
@@ -1526,7 +1583,11 @@ structure Verdict where
 * A connection error with any listed code, required or permitted. A listed stream
   error may also be raised as a connection error: "An endpoint MAY choose to treat a
   stream error as a connection error" (§8).
-* A stream error only with a listed stream-error code.
+* A stream error only with a listed stream-error code, and only when no connection
+  error is required. §8 lets an endpoint raise a stream error as a connection error,
+  never the reverse, so a required connection error (for example "A client MUST treat
+  receipt of a PUSH_PROMISE frame that contains a larger push ID ... as a connection
+  error of type H3_ID_ERROR", §7.2.5) cannot be met by resetting one stream.
 * Aborting the read only where the verdict allows it (§6.2).
 * Rejecting the request or push when it must be rejected (§5.2), or where the request
   or push may be cancelled: "Once a request stream has been opened, the request MAY
@@ -1535,7 +1596,7 @@ structure Verdict where
 def Allowed (v : Verdict) : Outcome → Prop
   | .ok => v.must = [] ∧ v.mustReject = false
   | .connError e => Err.conn e ∈ v.must ++ v.may ∨ Err.stream e ∈ v.must ++ v.may
-  | .streamError e => Err.stream e ∈ v.must ++ v.may
+  | .streamError e => Err.stream e ∈ v.must ++ v.may ∧ v.must.any Err.isConn = false
   | .abortReading _ => v.abortOk = true
   | .reject _ => v.must = [] ∧ (v.mustReject = true ∨ v.cancelOk = true)
 
@@ -1602,8 +1663,9 @@ def controlFrame (c : ConnState) (settingsSeen : Bool) (r : RawFrame) : Verdict 
     next := (c', .control true) }
 
 /-- A frame on a request stream or push stream (§4.1, §4.4, §7.2, Table 1). `rej` says
-the request or push is at or above this endpoint's GOAWAY identifier and so must not
-be processed (§5.2).
+the request or push must not be processed: it is at or above this endpoint's GOAWAY
+identifier (§5.2), or it is a push whose promised request makes its response one that
+"MUST NOT be used" (§4.6, `pushUnusable`).
 
 * CANCEL_PUSH, SETTINGS, GOAWAY, MAX_PUSH_ID: H3_FRAME_UNEXPECTED (§7.2.3, §7.2.4,
   §7.2.6 with Table 1, §7.2.7).
@@ -1726,7 +1788,12 @@ New streams:
   client MUST treat this as a connection error of type H3_ID_ERROR" (§6.2.2); the
   receiver keeps every push ID seen, so it always detects the reuse, and the error is
   required. A push ID at or above a GOAWAY the client sent is rejected (§5.2: "the
-  client will reject pushes with push IDs greater than or equal to this value").
+  client will reject pushes with push IDs greater than or equal to this value"). A
+  push whose promise has arrived and carries a request that is not cacheable, not
+  known to be safe or indicates request content is rejected on every event of its
+  push stream: "Any corresponding responses MUST NOT be used" (§4.6,
+  `pushUnusable`). The promise may arrive after the push stream (§4.6), so each event
+  checks the promises received so far.
 * "A receiver MUST tolerate unidirectional streams being closed or reset prior to the
   reception of the unidirectional stream header" (§6.2).
 
@@ -1773,7 +1840,7 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   | .awaitingPushId, .pushId v =>
     { must := errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++
               errIf (c.pushStreamIds.contains v) (.conn .idError)
-      mustReject := goawayCovers c.sentGoaway v
+      mustReject := goawayCovers c.sentGoaway v || pushUnusable c.promised v
       cancelOk := true
       next := ({ c with pushStreamIds := c.pushStreamIds ++ [v] },
                .push v { method := promisedMethod c.promised v }) }
@@ -1801,11 +1868,14 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
     messageFrame c .request m (goawayCovers c.sentGoaway sid) (fun m => .request sid m a) r fs
   | .response m, .frame r fs => messageFrame c .response m false .response r fs
   | .push pid m, .frame r fs =>
-    messageFrame c .push m (goawayCovers c.sentGoaway pid) (.push pid) r fs
+    messageFrame c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid)
+      (.push pid) r fs
   | .request sid m a, .finish l =>
     messageFinish c .request m (goawayCovers c.sentGoaway sid) (fun m => .request sid m a) l
   | .response m, .finish l => messageFinish c .response m false .response l
-  | .push pid m, .finish l => messageFinish c .push m (goawayCovers c.sentGoaway pid) (.push pid) l
+  | .push pid m, .finish l =>
+    messageFinish c .push m (goawayCovers c.sentGoaway pid || pushUnusable c.promised pid)
+      (.push pid) l
   | .request sid m a, .localAbort code =>
     { next := (c, .request sid m (a || code == H3Error.requestRejected.code)) }
   | .request sid m a, .sentHeaders fs => { next := (c, .request sid (openTunnel m fs) a) }
@@ -1917,10 +1987,11 @@ structure SendState where
   pushStreamIds : List Nat := []
   /-- Server: push IDs the client cancelled with CANCEL_PUSH (§7.2.3). -/
   peerCancelledPushes : List Nat := []
-  /-- Client: push IDs it has received in PUSH_PROMISE frames. A server must treat
-  CANCEL_PUSH for a push ID "not yet mentioned by a PUSH_PROMISE frame" as
-  H3_ID_ERROR (§7.2.3), so these are the push IDs a client can cancel. -/
-  knownPushIds : List Nat := []
+  /-- Client: the PUSH_PROMISE frames it has received, as push ID and decompressed
+  request field list. A server must treat CANCEL_PUSH for a push ID "not yet mentioned
+  by a PUSH_PROMISE frame" as H3_ID_ERROR (§7.2.3), so these are the push IDs a client
+  can cancel; the field lists decide which pushed responses it may use (§4.6). -/
+  receivedPromises : List (Nat × FieldList) := []
   /-- The identifier of the last GOAWAY received from the peer, if any (§5.2). -/
   peerGoaway : Option Nat := none
   /-- Server: the stream IDs of the requests it has processed, in the sense of §4.1.1
@@ -1938,6 +2009,48 @@ structure SendState where
   /-- Server: `some r` once it accepted the client's 0-RTT data, where `r` is what it
   knows of the settings the client remembered (see `rememberedCompatible`) (§7.2.4.2). -/
   zeroRttAccepted : Option (Option (List Setting)) := none
+  /-- The parameters of the SETTINGS frame received from the peer, once it arrived
+  (§7.2.4.2). -/
+  peerSettingsReceived : Option (List Setting) := none
+  /-- Client: `some stored` when it is attempting 0-RTT, where `stored` is the server
+  settings it stored with the resumption information, or `none` when it stored none
+  (§7.2.4.2: clients "MAY opt not to store settings in certain cases"). -/
+  zeroRttStored : Option (Option (List Setting)) := none
+
+/-- The sender's "current understanding of the peer's settings" (§7.2.4.2). Once the
+peer's SETTINGS frame has arrived, its values: "When the SETTINGS frame arrives, any
+settings are changed to their new values", and "Once a server has provided new
+settings, clients MUST comply with those values". Before that, the initial values:
+"For servers, the initial value of each client setting is the default value"; "For
+clients using a 1-RTT QUIC connection, the initial value of each server setting is
+the default value"; for a client attempting 0-RTT, "the initial value of each server
+setting is the value used in the previous session", and "A client MUST comply with
+stored settings -- or default values if no values are stored -- when attempting
+0-RTT". -/
+def SendState.peerSettings (s : SendState) : SettingsValues :=
+  match s.peerSettingsReceived with
+  | some ps => SettingsValues.ofParams ps
+  | none =>
+    match s.role, s.zeroRttStored with
+    | .client, some (some ps) => SettingsValues.ofParams ps
+    | _, _ => {}
+
+/-- Whether a field section is valid under the peer's settings `peer` (§7.2.4.2,
+§4.2.2): its field list size (`fieldListSize`) is within the peer's
+SETTINGS_MAX_FIELD_SECTION_SIZE, if it set one. §7.2.4.2 makes compliance a MUST: "An
+HTTP implementation MUST NOT send frames or requests that would be invalid based on
+its current understanding of the peer's settings", "A client MUST comply with stored
+settings ... when attempting 0-RTT", "Once a server has provided new settings, clients
+MUST comply with those values"; the 0-RTT compatibility rules ("Remembered settings
+are compatible if a client complying with those settings would not violate the
+server's current settings") read a header above the limit as a violation. §4.2.2
+states the same limit as advice ("SHOULD NOT send an HTTP message header that exceeds
+the indicated size"); the MUST of §7.2.4.2 is the stronger rule over it, and a sender
+that meets the MUST also meets the advice. -/
+def withinPeerFieldLimit (peer : SettingsValues) (fields : FieldList) : Bool :=
+  match peer.maxFieldSectionSize with
+  | some n => decide (fieldListSize fields ≤ n)
+  | none => true
 
 /-- "Each side MUST initiate a single control stream" (§6.2.1): never a second one. -/
 def CanOpenControlStream (s : SendState) : Prop := s.controlOpened = false
@@ -1951,6 +2064,16 @@ streams), has the control stream open with SETTINGS as its first frame. When the
 endpoint does this is the timing left out in the header. -/
 def ConnectionSendOk (s : SendState) : Prop :=
   s.controlOpened = true ∧ ∃ ps rest, s.controlSent = Frame.settings ps :: rest
+
+/-- "Endpoints MUST NOT require any data to be received from the peer prior to sending
+the SETTINGS frame" (§7.2.4.2). `run received s` describes the endpoint: it can reach
+sending state `s` on a connection where the peer stream data it has received is
+exactly `received` (stream ID and bytes, in arrival order). The rule says that what the
+endpoint's SETTINGS depends on excludes peer data: on a connection where nothing has
+arrived from the peer, the endpoint can still open its control stream with SETTINGS
+as the first frame (`ConnectionSendOk`). -/
+def SettingsWithoutPeerData (run : List (Nat × Bytes) → SendState → Prop) : Prop :=
+  ∃ s, run [] s ∧ ConnectionSendOk s
 
 /-- "The sender MUST NOT close the control stream" (§6.2.1). -/
 def CanCloseControlStream (_ : SendState) : Prop := False
@@ -1993,7 +2116,7 @@ def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
      (s.role = .client → ∀ p ∈ s.acceptedPushes, p < v)
    | .cancelPush v =>
      beyondMaxPushId s.maxPushId v = false ∧
-     (s.role = .client → v ∈ s.knownPushIds)
+     (s.role = .client → ∃ fs, (v, fs) ∈ s.receivedPromises)
    | .settings ps =>
      s.role = .server →
        ∀ rem, s.zeroRttAccepted = some rem →
@@ -2010,11 +2133,17 @@ below every GOAWAY it sent. -/
 def CanProcessRequest (s : SendState) (sid : Nat) : Prop :=
   s.role = .server ∧ ∀ n, Frame.goaway n ∈ s.controlSent → sid < n
 
-/-- Accepting a push (§5.2): a client that sent a GOAWAY "will reject pushes with push
-IDs greater than or equal to this value", so it accepts only pushes below every GOAWAY
-it sent. -/
+/-- Accepting a push, that is using its pushed response (§5.2, §4.6): a client that sent
+a GOAWAY "will reject pushes with push IDs greater than or equal to this value", so it
+accepts only pushes below every GOAWAY it sent. It uses a pushed response only once
+the promise has arrived, since until then "the associated client request and the
+pushed request header fields are unknown" (§4.6), and only when the promised request
+lets it (`pushedRequestUsable`): for a request "that is not cacheable, is not known to
+be safe, that indicates the presence of request content ... Any corresponding
+responses MUST NOT be used or cached" (§4.6). -/
 def CanAcceptPush (s : SendState) (pushId : Nat) : Prop :=
-  s.role = .client ∧ ∀ n, Frame.goaway n ∈ s.controlSent → pushId < n
+  s.role = .client ∧ (∀ n, Frame.goaway n ∈ s.controlSent → pushId < n) ∧
+  ∃ fs, (pushId, fs) ∈ s.receivedPromises ∧ pushedRequestUsable fs = true
 
 /-- Accepting 0-RTT data (§7.2.4.2): "If the server cannot determine that the settings
 remembered by a client are compatible with its current settings, it MUST NOT accept
@@ -2093,7 +2222,10 @@ response.
   stream" (§4.4); reserved frame types "MAY be sent on any stream where frames are
   allowed to be sent" (§7.2.8), so they stay allowed.
 * PUSH_PROMISE goes only on a request stream from a server (§4.1, §7.2.5) and is
-  checked by `CanSendPushPromise`. -/
+  checked by `CanSendPushPromise`.
+* The field section of a HEADERS or PUSH_PROMISE frame is within the peer's
+  SETTINGS_MAX_FIELD_SECTION_SIZE as the sender currently understands it
+  (`SendState.peerSettings`, `withinPeerFieldLimit`, §7.2.4.2). -/
 def CanSendMessageFrame (s : SendState) (k : MsgKind) (m : MsgState) (f : Frame)
     (fields : FieldList) : Prop :=
   SendableFrame f ∧
@@ -2103,7 +2235,10 @@ def CanSendMessageFrame (s : SendState) (k : MsgKind) (m : MsgState) (f : Frame)
   (msgFrame k m f.type f.dataLen fields).2.1 = [] ∧
   (m.tunnel = true → f.type = FrameType.data ∨ isGrease f.type = true) ∧
   (match f with
-   | .pushPromise v _ => k = .response ∧ CanSendPushPromise s v fields
+   | .pushPromise v _ =>
+     k = .response ∧ CanSendPushPromise s v fields ∧
+     withinPeerFieldLimit s.peerSettings fields = true
+   | .headers _ => withinPeerFieldLimit s.peerSettings fields = true
    | _ => True)
 
 /-- One frame a sender sent on a request or push stream: the sender state when it was
@@ -2279,5 +2414,53 @@ H3_MESSAGE_ERROR (§4.1.2). -/
 example : (messageFinish { role := .server } .request
     { phase := .body, contentLength := some 10, clStrict := true, dataLen := 4 } false
     (fun m => .request 0 m false) []).must = [msgErr] := by decide +kernel
+
+/-- A client receives, on a request stream, a PUSH_PROMISE whose push ID (5) is above its
+MAX_PUSH_ID (0) and whose field list lacks :scheme and :path. H3_ID_ERROR is a required
+connection error (§7.2.5), so resetting only the stream is not allowed (§8), while
+closing the connection with either code is. -/
+example :
+    let v := step { role := .client, maxPushId := some 0 } (.response { phase := .body })
+      (.frame ⟨0x05, [0x05]⟩ [(lit ":method", lit "GET")])
+    v.must = [.conn .idError, msgErr] ∧ ¬ Allowed v (.streamError .messageError) ∧
+      Allowed v (.connError .idError) ∧ Allowed v (.connError .messageError) := by
+  refine ⟨by decide +kernel, ?_, ?_, ?_⟩ <;> simp (config := { decide := true }) [Allowed]
+
+/-- SP and HTAB around a field value are not invalid characters (§10.3, RFC 9110 §5.5),
+and the evaluated value excludes them: " trailers " is TE "trailers". -/
+example : requestHeaderCheck
+    [(lit ":method", lit "GET"), (lit ":scheme", lit "https"),
+     (lit ":authority", lit "a"), (lit ":path", lit "/"),
+     (lit "accept", lit " */*\t"), (lit "te", lit " trailers ")] = {} := by decide +kernel
+
+/-- A NUL in a field value is an invalid character (§10.3). -/
+example : (requestHeaderCheck
+    [(lit ":method", lit "GET"), (lit ":scheme", lit "https"),
+     (lit ":authority", lit "a"), (lit ":path", lit "/"),
+     (lit "accept", [0x61, 0x00])]).must = true := by decide +kernel
+
+/-- A push stream whose promise carried a POST, or a GET with a non-zero Content-Length,
+must not be used (§4.6); one for a GET with no content may be. -/
+example :
+    (step { role := .client, promised := [(1, [(lit ":method", lit "POST")])] }
+      (.push 1 {}) (.frame ⟨0x01, []⟩ [(lit ":status", lit "200")])).mustReject = true ∧
+    (step { role := .client,
+            promised := [(1, [(lit ":method", lit "GET"), (lit "content-length", lit "4")])] }
+      (.push 1 {}) (.frame ⟨0x01, []⟩ [(lit ":status", lit "200")])).mustReject = true ∧
+    (step { role := .client, promised := [(1, [(lit ":method", lit "GET")])] }
+      (.push 1 {}) (.frame ⟨0x01, []⟩ [(lit ":status", lit "200")])).mustReject = false := by
+  decide +kernel
+
+/-- A client attempting 0-RTT with a stored SETTINGS_MAX_FIELD_SECTION_SIZE of 40 may not
+send a header whose field list size is 76 (§7.2.4.2, §4.2.2); new settings from the
+server replace the stored ones. -/
+example :
+    withinPeerFieldLimit
+      ({ role := .client, zeroRttStored := some (some [⟨0x06, 40⟩]) } : SendState).peerSettings
+      [(lit ":method", lit "GET"), (lit "a", lit "b")] = false ∧
+    withinPeerFieldLimit
+      ({ role := .client, zeroRttStored := some (some [⟨0x06, 40⟩]),
+         peerSettingsReceived := some [⟨0x06, 100⟩] } : SendState).peerSettings
+      [(lit ":method", lit "GET"), (lit "a", lit "b")] = true := by decide +kernel
 
 end Http3Spec
