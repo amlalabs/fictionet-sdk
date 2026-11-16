@@ -1,4 +1,5 @@
 use fictionet_core::Time;
+use fictionet_core::{SM, Source};
 
 /// A canonical, uncompressed wire name. ASCII case is folded on input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,39 +77,6 @@ impl Query {
     }
 }
 
-impl State {
-    pub fn receive(self, now: Time, reply: Reply) -> Self {
-        match self {
-            Self::Waiting(query) => {
-                if now.0 >= query.deadline.0 {
-                    Self::Complete(Resolution {
-                        query,
-                        result: Err(Failure::Timeout),
-                    })
-                } else if query.matches(reply) {
-                    Self::Complete(Resolution {
-                        query,
-                        result: reply.result,
-                    })
-                } else {
-                    self
-                }
-            }
-            _ => self,
-        }
-    }
-
-    pub fn expire(self, now: Time) -> Self {
-        match self {
-            Self::Waiting(query) if now.0 >= query.deadline.0 => Self::Complete(Resolution {
-                query,
-                result: Err(Failure::Timeout),
-            }),
-            _ => self,
-        }
-    }
-}
-
 /// An application answer. A missing address refuses the question.
 pub enum AuthorityCommand {
     Answer {
@@ -161,17 +129,6 @@ pub(super) enum Slot {
 }
 
 impl Slot {
-    pub fn expire(self, now: Time) -> Self {
-        match self {
-            Self::Question { query, .. } | Self::Answer { query, .. }
-                if now.0 >= query.deadline.0 =>
-            {
-                Self::Empty
-            }
-            _ => self,
-        }
-    }
-
     pub fn deadline(self) -> Option<Time> {
         match self {
             Self::Empty => None,
@@ -198,28 +155,76 @@ impl Slot {
             _ => (self, None),
         }
     }
-
-    pub fn answer(self, name: u64, address: Option<Address>, ttl: u32) -> Self {
-        match self {
-            Self::Question {
+}
+impl SM<Reply> for State {
+    fn step<I: Source<Reply>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        let mut did = false;
+        if let Self::Waiting(query) = *self
+            && now.0 >= query.deadline.0
+        {
+            *self = Self::Complete(Resolution {
+                query,
+                result: Err(Failure::Timeout),
+            });
+            did = true;
+        }
+        while let Self::Waiting(query) = *self {
+            let Some(reply) = inputs.next() else {
+                break;
+            };
+            if query.matches(reply) {
+                *self = Self::Complete(Resolution {
+                    query,
+                    result: reply.result,
+                });
+            }
+            did = true;
+        }
+        if did {
+            Some(now)
+        } else {
+            match *self {
+                Self::Waiting(query) => Some(query.deadline),
+                _ => None,
+            }
+        }
+    }
+}
+impl SM<(u64, Option<Address>, u32)> for Slot {
+    fn step<I: Source<(u64, Option<Address>, u32)>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        let mut did = false;
+        if let Self::Question { query, .. } | Self::Answer { query, .. } = *self
+            && now.0 >= query.deadline.0
+        {
+            *self = Self::Empty;
+            did = true;
+        }
+        while matches!(*self, Self::Question { .. }) {
+            let Some((name, address, ttl)) = inputs.next() else {
+                break;
+            };
+            if let Self::Question {
                 question,
                 query,
                 recursion,
                 announced: true,
-            } if question == name => {
-                if let Some(address) = address
-                    && address.kind() != query.kind
-                {
-                    return self;
-                }
-                Self::Answer {
+            } = *self
+                && question == name
+                && address.is_none_or(|address| address.kind() == query.kind)
+            {
+                *self = Self::Answer {
                     query,
                     recursion,
                     address,
                     ttl,
-                }
+                };
             }
-            _ => self,
+            did = true;
         }
+        if did { Some(now) } else { self.deadline() }
     }
 }

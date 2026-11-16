@@ -1,7 +1,10 @@
 use super::*;
 use fictionet_codec::layout::List;
+use fictionet_core::FromIter;
 
 pub(super) struct Keys<A: Aead> {
+    sealed_out: Option<Result<(), Error>>,
+    opened_out: Option<Result<(u64, usize), Error>>,
     cipher: A,
     iv: [u8; 12],
     header: [u8; 16],
@@ -12,72 +15,13 @@ impl<A: Aead> Keys<A> {
     pub(super) fn new<H: Hash>(version: quic::Version, secret: &H::Out) -> Result<Self, Error> {
         let (key, iv, header) = quic::packet_keys::<H, 16>(version, secret).or(Err(Error::Keys))?;
         Ok(Self {
+            sealed_out: None,
+            opened_out: None,
             cipher: A::new(&key).or(Err(Error::Keys))?,
             iv,
             header,
             sealed: 0,
         })
-    }
-
-    fn seal(&mut self, number: u64, bytes: &mut [u8], pn: usize, body: usize) -> Result<(), Error> {
-        if self.sealed >= 1 << 23 {
-            return Err(Error::Exhausted);
-        }
-        self.sealed = self.sealed.checked_add(1).ok_or(Error::Exhausted)?;
-        let tag_at = bytes.len().checked_sub(16).ok_or(Error::Capacity)?;
-        if body > tag_at {
-            return Err(Error::Capacity);
-        }
-        let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Capacity)?;
-        let data_length = rest.len().checked_sub(16).ok_or(Error::Capacity)?;
-        let (data, tag) = rest
-            .split_at_mut_checked(data_length)
-            .ok_or(Error::Capacity)?;
-        let tag: &mut [u8; 16] = tag.try_into().or(Err(Error::Capacity))?;
-        self.cipher
-            .seal(&quic::nonce(&self.iv, number), header, data, tag)
-            .or(Err(Error::Protection))?;
-        let start = pn.checked_add(4).ok_or(Error::Capacity)?;
-        let end = start.checked_add(16).ok_or(Error::Capacity)?;
-        let sample = bytes
-            .get(start..end)
-            .ok_or(Error::Capacity)?
-            .try_into()
-            .or(Err(Error::Capacity))?;
-        let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
-        quic::protect_header(&mask, bytes, pn).or(Err(Error::Protection))
-    }
-
-    fn open(
-        &self,
-        bytes: &mut [u8],
-        pn: usize,
-        largest: Option<u64>,
-    ) -> Result<(u64, usize), Error> {
-        let start = pn.checked_add(4).ok_or(Error::Encoding)?;
-        let end = start.checked_add(16).ok_or(Error::Encoding)?;
-        let sample = bytes
-            .get(start..end)
-            .ok_or(Error::Encoding)?
-            .try_into()
-            .or(Err(Error::Encoding))?;
-        let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
-        let length = quic::unprotect_header(&mask, bytes, pn).or(Err(Error::Protection))?;
-        let (number, _) = parse(
-            wire::PacketNumber::parser(u8::try_from(length).or(Err(Error::Encoding))?)
-                .or(Err(Error::Encoding))?,
-            bytes.get(pn..).ok_or(Error::Encoding)?,
-        )?;
-        let number = reconstruct(number.value, length, largest)?;
-        let body = pn.checked_add(length).ok_or(Error::Encoding)?;
-        let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Encoding)?;
-        let length = rest.len().checked_sub(16).ok_or(Error::Encoding)?;
-        let (data, tag) = rest.split_at_mut_checked(length).ok_or(Error::Encoding)?;
-        let tag: &[u8; 16] = tag.as_ref().try_into().or(Err(Error::Encoding))?;
-        self.cipher
-            .open(&quic::nonce(&self.iv, number), header, data, tag)
-            .or(Err(Error::Protection))?;
-        Ok((number, body))
     }
 }
 
@@ -228,10 +172,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             self.close_pending = true;
             return Ok(end);
         }
-        let slot = self.space_ref(space)?;
-        let key = slot.read.as_ref().ok_or(Error::Keys)?;
+        let slot = self.space_mut(space)?;
+        let largest = slot.largest;
+        let key = slot.read.as_mut().ok_or(Error::Keys)?;
         let packet = bytes.get_mut(..end).ok_or(Error::Encoding)?;
-        let (number, body) = key.open(packet, pn, slot.largest)?;
+        key.step(
+            Time(0),
+            &mut FromIter(core::iter::once((&mut *packet, pn, largest))),
+        );
+        let (number, body) =
+            Source::<Result<(u64, usize), Error>>::next(key).ok_or(Error::Keys)??;
         if !self.authenticated {
             self.authenticated = true;
             self.authenticated_pending = true;
@@ -546,16 +496,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         if !finished || length != 1200 {
             return Err(Error::Capacity);
         }
-        self.space_mut(space)?
-            .write
-            .as_mut()
-            .ok_or(Error::Keys)?
-            .seal(
+        let key = self.space_mut(space)?.write.as_mut().ok_or(Error::Keys)?;
+        key.step(
+            Time(0),
+            &mut FromIter(core::iter::once((
                 number,
                 buffer.as_mut().get_mut(..length).ok_or(Error::Capacity)?,
                 pn_offset,
                 body_start,
-            )?;
+            ))),
+        );
+        Source::<Result<(), Error>>::next(key).ok_or(Error::Keys)??;
         if let Some(at) = selected {
             let transmit = self
                 .space_mut(space)?
@@ -645,5 +596,96 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Datagram<B>>
                 None
             }
         }
+    }
+}
+
+impl<'a, A: Aead> SM<(u64, &'a mut [u8], usize, usize)> for Keys<A> {
+    fn step<I: Source<(u64, &'a mut [u8], usize, usize)>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        if self.sealed_out.is_some() || self.opened_out.is_some() {
+            return None;
+        }
+        let (number, bytes, pn, body) = inputs.next()?;
+        self.sealed_out = Some((|| {
+            if self.sealed >= 1 << 23 {
+                return Err(Error::Exhausted);
+            }
+            self.sealed = self.sealed.checked_add(1).ok_or(Error::Exhausted)?;
+            let tag_at = bytes.len().checked_sub(16).ok_or(Error::Capacity)?;
+            if body > tag_at {
+                return Err(Error::Capacity);
+            }
+            let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Capacity)?;
+            let data_length = rest.len().checked_sub(16).ok_or(Error::Capacity)?;
+            let (data, tag) = rest
+                .split_at_mut_checked(data_length)
+                .ok_or(Error::Capacity)?;
+            let tag: &mut [u8; 16] = tag.try_into().or(Err(Error::Capacity))?;
+            self.cipher
+                .seal(&quic::nonce(&self.iv, number), header, data, tag)
+                .or(Err(Error::Protection))?;
+            let start = pn.checked_add(4).ok_or(Error::Capacity)?;
+            let end = start.checked_add(16).ok_or(Error::Capacity)?;
+            let sample = bytes
+                .get(start..end)
+                .ok_or(Error::Capacity)?
+                .try_into()
+                .or(Err(Error::Capacity))?;
+            let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
+            quic::protect_header(&mask, bytes, pn).or(Err(Error::Protection))
+        })());
+        Some(now)
+    }
+}
+impl<'a, A: Aead> SM<(&'a mut [u8], usize, Option<u64>)> for Keys<A> {
+    fn step<I: Source<(&'a mut [u8], usize, Option<u64>)>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        if self.sealed_out.is_some() || self.opened_out.is_some() {
+            return None;
+        }
+        let (bytes, pn, largest) = inputs.next()?;
+        self.opened_out = Some((|| {
+            let start = pn.checked_add(4).ok_or(Error::Encoding)?;
+            let end = start.checked_add(16).ok_or(Error::Encoding)?;
+            let sample = bytes
+                .get(start..end)
+                .ok_or(Error::Encoding)?
+                .try_into()
+                .or(Err(Error::Encoding))?;
+            let mask = A::header_mask(&self.header, sample).or(Err(Error::Protection))?;
+            let length = quic::unprotect_header(&mask, bytes, pn).or(Err(Error::Protection))?;
+            let (number, _) = parse(
+                wire::PacketNumber::parser(u8::try_from(length).or(Err(Error::Encoding))?)
+                    .or(Err(Error::Encoding))?,
+                bytes.get(pn..).ok_or(Error::Encoding)?,
+            )?;
+            let number = reconstruct(number.value, length, largest)?;
+            let body = pn.checked_add(length).ok_or(Error::Encoding)?;
+            let (header, rest) = bytes.split_at_mut_checked(body).ok_or(Error::Encoding)?;
+            let length = rest.len().checked_sub(16).ok_or(Error::Encoding)?;
+            let (data, tag) = rest.split_at_mut_checked(length).ok_or(Error::Encoding)?;
+            let tag: &[u8; 16] = tag.as_ref().try_into().or(Err(Error::Encoding))?;
+            self.cipher
+                .open(&quic::nonce(&self.iv, number), header, data, tag)
+                .or(Err(Error::Protection))?;
+            Ok((number, body))
+        })());
+        Some(now)
+    }
+}
+impl<A: Aead> Source<Result<(), Error>> for Keys<A> {
+    fn next(&mut self) -> Option<Result<(), Error>> {
+        self.sealed_out.take()
+    }
+}
+impl<A: Aead> Source<Result<(u64, usize), Error>> for Keys<A> {
+    fn next(&mut self) -> Option<Result<(u64, usize), Error>> {
+        self.opened_out.take()
     }
 }

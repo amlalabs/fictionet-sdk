@@ -138,6 +138,7 @@ enum Held<B> {
 }
 
 struct Receiver<B> {
+    out: Option<Result<(Frame, Packet), wire::Error>>,
     parser: <Frame as Layout<'static>>::Parser,
     held: Held<B>,
     bytes: [u8; wire::MAX_FRAME],
@@ -147,48 +148,11 @@ struct Receiver<B> {
 impl<B: AsRef<[u8]>> Receiver<B> {
     fn new() -> Self {
         Self {
+            out: None,
             parser: Frame::parser(),
             held: Held::Empty,
             bytes: [0; wire::MAX_FRAME],
             used: 0,
-        }
-    }
-
-    // Processes at most one piece and one ADU. Unconsumed bytes keep their owner.
-    fn read(&mut self, now: Time) -> Result<Option<(Frame, Packet)>, wire::Error> {
-        let held = core::mem::replace(&mut self.held, Held::Empty);
-        let Held::Bytes(mut piece) = held else {
-            return Ok(None);
-        };
-        let start = piece.start();
-        self.parser.step(now, &mut piece);
-        let consumed = piece.start().saturating_sub(start);
-        let end = self.used.checked_add(consumed).ok_or(wire::Error::Length)?;
-        let from = piece
-            .buffer()
-            .as_ref()
-            .get(start..piece.start())
-            .ok_or(Flaw::Span)?;
-        let to = self
-            .bytes
-            .get_mut(self.used..end)
-            .ok_or(wire::Error::Length)?;
-        to.copy_from_slice(from);
-        self.used = end;
-        if !piece.is_empty() {
-            self.held = Held::Bytes(piece);
-        }
-        match self.parser.next() {
-            Some(Ok(Fed::Last(frame))) => {
-                let mut packet = Piece::new(self.bytes);
-                packet.truncate(self.used);
-                self.used = 0;
-                self.parser.reset();
-                Ok(Some((frame, packet)))
-            }
-            Some(Err(error)) => Err(error),
-            Some(Ok(Fed::More(_))) => Err(Flaw::Tag.into()),
-            None => Ok(None),
         }
     }
 }
@@ -389,13 +353,18 @@ impl<B: AsRef<[u8]>> SM<WireInput<B>> for Client<B> {
         {
             did = true;
             match input {
-                WireInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                WireInput::Bytes(piece) => {
+                    self.receiver
+                        .step(now, &mut fictionet_core::FromIter(core::iter::once(piece)));
+                }
                 WireInput::Close => self.close(Error::Closed),
             }
         }
-        if matches!(self.receiver.held, Held::Bytes(_)) {
+        if matches!(self.receiver.held, Held::Bytes(_)) || self.receiver.out.is_some() {
             did = true;
-            match self.receiver.read(now) {
+            self.receiver
+                .step(now, &mut fictionet_core::FromIter(core::iter::empty()));
+            match self.receiver.next().transpose() {
                 Ok(Some((frame, packet))) => {
                     if self.phase == Phase::Waiting
                         && let Some(pdu) = frame.pdu.of(packet.as_ref())
@@ -655,13 +624,18 @@ impl<B: AsRef<[u8]>, const N: usize> SM<WireInput<B>> for Server<B, N> {
         {
             did = true;
             match input {
-                WireInput::Bytes(piece) => self.receiver.held = Held::Bytes(piece),
+                WireInput::Bytes(piece) => {
+                    self.receiver
+                        .step(now, &mut fictionet_core::FromIter(core::iter::once(piece)));
+                }
                 WireInput::Close => self.close(Error::Closed),
             }
         }
-        if matches!(self.receiver.held, Held::Bytes(_)) {
+        if matches!(self.receiver.held, Held::Bytes(_)) || self.receiver.out.is_some() {
             did = true;
-            match self.receiver.read(now) {
+            self.receiver
+                .step(now, &mut fictionet_core::FromIter(core::iter::empty()));
+            match self.receiver.next().transpose() {
                 Ok(Some((frame, packet))) => {
                     if let Err(error) = self.receive(frame, packet, now) {
                         self.close(error.into());
@@ -729,6 +703,64 @@ impl<B: AsRef<[u8]>, const N: usize> Source<WireOutput> for Server<B, N> {
             }
         }
         None
+    }
+}
+
+impl<B: AsRef<[u8]>> SM<Piece<B>> for Receiver<B> {
+    fn step<I: Source<Piece<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.out.is_some() {
+            return None;
+        }
+        if matches!(self.held, Held::Empty) {
+            self.held = Held::Bytes(inputs.next()?);
+        }
+        let result = (|| {
+            let held = core::mem::replace(&mut self.held, Held::Empty);
+            let Held::Bytes(mut piece) = held else {
+                return Ok(None);
+            };
+            let start = piece.start();
+            self.parser.step(now, &mut piece);
+            let consumed = piece.start().saturating_sub(start);
+            let end = self.used.checked_add(consumed).ok_or(wire::Error::Length)?;
+            let from = piece
+                .buffer()
+                .as_ref()
+                .get(start..piece.start())
+                .ok_or(Flaw::Span)?;
+            let to = self
+                .bytes
+                .get_mut(self.used..end)
+                .ok_or(wire::Error::Length)?;
+            to.copy_from_slice(from);
+            self.used = end;
+            if !piece.is_empty() {
+                self.held = Held::Bytes(piece);
+            }
+            match self.parser.next() {
+                Some(Ok(Fed::Last(frame))) => {
+                    let mut packet = Piece::new(self.bytes);
+                    packet.truncate(self.used);
+                    self.used = 0;
+                    self.parser.reset();
+                    Ok(Some((frame, packet)))
+                }
+                Some(Err(error)) => Err(error),
+                Some(Ok(Fed::More(_))) => Err(Flaw::Tag.into()),
+                None => Ok(None),
+            }
+        })();
+        self.out = match result {
+            Ok(Some(value)) => Some(Ok(value)),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        };
+        Some(now)
+    }
+}
+impl<B> Source<Result<(Frame, Packet), wire::Error>> for Receiver<B> {
+    fn next(&mut self) -> Option<Result<(Frame, Packet), wire::Error>> {
+        self.out.take()
     }
 }
 
