@@ -113,7 +113,7 @@ theorem uint_single (l : Bytes) (v : U16) (n : Nat) (rest : Verdict U16 parse.Ui
   all_goals simp
 
 theorem destination_laws : destination.Laws error.Flaw.Cut where
-  reads := (array_reads 6#usize arrayStart array_start).reads_from
+  reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
   opens := ⟨.nothing, by simp [destination, arrayReads]⟩
   shifted := fun _ _ => rfl
@@ -126,7 +126,7 @@ theorem destination_laws : destination.Laws error.Flaw.Cut where
   put_put := fun _ _ _ => rfl
 
 theorem source_laws : source.Laws error.Flaw.Cut where
-  reads := (array_reads 6#usize arrayStart array_start).reads_from
+  reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
   opens := ⟨.nothing, by simp [source, arrayReads]⟩
   shifted := fun _ _ => rfl
@@ -139,7 +139,7 @@ theorem source_laws : source.Laws error.Flaw.Cut where
   put_put := fun _ _ _ => rfl
 
 theorem lengthType_laws : lengthType.Laws error.Flaw.Cut where
-  reads := (u16_be_reads uintStart rfl).reads_from
+  reads := (u16_be_reads uintStart rfl)
   single := uint_single
   opens := ⟨.nothing, by simp [lengthType, uintReads]⟩
   shifted := fun _ _ => rfl
