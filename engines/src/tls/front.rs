@@ -3,10 +3,10 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_protocols::tls as wire;
 
-pub(super) fn read<L: Layout<'static>>(bytes: &[u8]) -> Result<L::Value, Error> {
+pub(super) fn read<L: Layout<'static>>(now: Time, bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.step(now, &mut piece);
     let mut value = match parser.next() {
         Some(Ok(Fed::Last(value))) => Some(value),
         Some(Err(_)) | Some(Ok(Fed::More(_))) => return Err(Error::DecodeError),
@@ -53,13 +53,17 @@ pub(super) fn equal(left: &[u8], right: &[u8]) -> bool {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
-    pub(super) fn open_record(&mut self, bytes: &mut [u8]) -> Result<(u8, usize), Error> {
+    pub(super) fn open_record(
+        &mut self,
+        now: Time,
+        bytes: &mut [u8],
+    ) -> Result<(u8, usize), Error> {
         let header: [u8; 5] = bytes
             .get(..5)
             .ok_or(Error::DecodeError)?
             .try_into()
             .or(Err(Error::DecodeError))?;
-        let record = read::<wire::RecordHeader>(&header)?;
+        let record = read::<wire::RecordHeader>(now, &header)?;
         let length = usize::from(record.length);
         if record.content_type == 20 {
             if !self.read_boundary || length != 1 || bytes.get(5) != Some(&1) {
@@ -130,17 +134,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         }
     }
 
-    fn receive_record(&mut self, mut buffer: B) -> Result<(), Error> {
+    fn receive_record(&mut self, now: Time, mut buffer: B) -> Result<(), Error> {
         let bytes = buffer
             .as_mut()
             .get_mut(..self.record_length)
             .ok_or(Error::Capacity)?;
-        let (kind, length) = self.open_record(bytes)?;
+        let (kind, length) = self.open_record(now, bytes)?;
         let record = match kind {
             20 => Record::ChangeCipherSpec,
             21 => {
                 let end = length.checked_add(5).ok_or(Error::Capacity)?;
-                let alert = read::<wire::Alert>(bytes.get(5..end).ok_or(Error::DecodeError)?)?;
+                let alert = read::<wire::Alert>(now, bytes.get(5..end).ok_or(Error::DecodeError)?)?;
                 Record::Alert {
                     close: alert.description == 0,
                 }
@@ -152,7 +156,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         self.received_record(buffer, record)
     }
 
-    pub(super) fn receive(&mut self) -> Result<bool, Error> {
+    pub(super) fn receive(&mut self, now: Time) -> Result<bool, Error> {
         let mut piece = match self.incoming.take() {
             Some(Input::Bytes(piece)) => piece,
             other => {
@@ -180,7 +184,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
                         .as_ref()
                         .get(..5)
                         .ok_or(Error::Capacity)
-                        .and_then(|bytes| read::<wire::RecordHeader>(bytes))
+                        .and_then(|bytes| read::<wire::RecordHeader>(now, bytes))
                     {
                         Ok(header) => {
                             self.record_length = usize::from(header.length).saturating_add(5);
@@ -203,7 +207,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         }
         result?;
         if self.record_used == self.record_length {
-            self.receive_record(buffer)?;
+            self.receive_record(now, buffer)?;
         } else {
             self.record = Some(buffer);
         }

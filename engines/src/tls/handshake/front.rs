@@ -5,12 +5,17 @@ use fictionet_protocols::tls as wire;
 impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
     Handshake<B, H, K, S, R>
 {
-    pub(super) fn client_hello(&mut self, message: &[u8], boundary: bool) -> Result<(), Error> {
+    pub(super) fn client_hello(
+        &mut self,
+        now: Time,
+        message: &[u8],
+        boundary: bool,
+    ) -> Result<(), Error> {
         if self.state != State::Start || !boundary {
             return Err(Error::UnexpectedMessage);
         }
         let body = message.get(4..).ok_or(Error::DecodeError)?;
-        let hello = read::<wire::ClientHello13>(body)?;
+        let hello = read::<wire::ClientHello13>(now, body)?;
         let mut cipher = false;
         for suite in hello.cipher_suites.items(body) {
             cipher |= suite == 0x1301;
@@ -31,7 +36,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                 result = match extension.data.of(body) {
                     None => Err(Error::DecodeError),
                     Some(data) => match extension.kind {
-                        43 => match read::<wire::SupportedVersions>(data) {
+                        43 => match read::<wire::SupportedVersions>(now, data) {
                             Ok(versions) => {
                                 for offered in versions.versions.items(data) {
                                     version |= offered == 0x0304;
@@ -40,7 +45,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                             }
                             Err(error) => Err(error),
                         },
-                        10 | 13 => match read::<wire::Algorithms>(data) {
+                        10 | 13 => match read::<wire::Algorithms>(now, data) {
                             Ok(algorithms) => {
                                 for offered in algorithms.algorithms.items(data) {
                                     if extension.kind == 10 {
@@ -53,7 +58,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                             }
                             Err(error) => Err(error),
                         },
-                        51 => match read::<wire::KeyShares>(data) {
+                        51 => match read::<wire::KeyShares>(now, data) {
                             Ok(shares) => {
                                 let mut valid = Ok(());
                                 for share in shares.shares.items(data) {
@@ -76,11 +81,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                             if extension.data.end != hello.extensions.entries.span.end {
                                 Err(Error::IllegalParameter)
                             } else {
-                                read::<wire::OfferedPsks>(data).map(|_| ())
+                                read::<wire::OfferedPsks>(now, data).map(|_| ())
                             }
                         }
                         45 => {
-                            let parsed = read::<wire::PskModes>(data).map(|_| ());
+                            let parsed = read::<wire::PskModes>(now, data).map(|_| ());
                             modes = parsed.is_ok();
                             parsed
                         }
@@ -143,19 +148,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
 
     pub(super) fn message(
         &mut self,
+        now: Time,
         message: &[u8],
         space: Space,
         boundary: bool,
     ) -> Result<(), Error> {
         let kind = *message.first().ok_or(Error::DecodeError)?;
         match kind {
-            1 if space == Space::Initial => self.client_hello(message, boundary),
+            1 if space == Space::Initial => self.client_hello(now, message, boundary),
             20 if space == Space::Handshake => self.finished(message, boundary),
             24 if space == Space::Application && !self.quic => {
                 if !boundary || self.state != State::Connected {
                     return Err(Error::UnexpectedMessage);
                 }
-                let update = read::<wire::KeyUpdate>(message.get(4..).ok_or(Error::DecodeError)?)?;
+                let update =
+                    read::<wire::KeyUpdate>(now, message.get(4..).ok_or(Error::DecodeError)?)?;
                 self.updated(update.request_update == 1, boundary)
             }
             _ => self.advance(Event::Invalid, false, boundary),
@@ -164,6 +171,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
 
     pub(super) fn fragment(
         &mut self,
+        now: Time,
         fragment: &[u8],
         space: Space,
         boundary: bool,
@@ -194,7 +202,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                         .as_ref()
                         .get(..4)
                         .ok_or(Error::Capacity)
-                        .and_then(|bytes| read::<wire::HandshakeHeader>(bytes))
+                        .and_then(|bytes| read::<wire::HandshakeHeader>(now, bytes))
                     {
                         Ok(header) => match usize::try_from(header.length) {
                             Ok(length) => match length.checked_add(4) {
@@ -212,6 +220,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, H: Hash, K: KeyExchange, S: Sign, R: Random>
                 if result.is_ok() && self.used == self.length {
                     result = match buffer.as_ref().get(..self.length) {
                         Some(message) => self.message(
+                            now,
                             message,
                             space,
                             (!self.quic && boundary && position == fragment.len()) || self.quic,

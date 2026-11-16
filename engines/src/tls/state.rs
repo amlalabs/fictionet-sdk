@@ -71,7 +71,3 @@ pub(crate) fn flight_pending(state: State) -> bool {
 pub(crate) fn receiving_allowed(state: State) -> bool {
     matches!(state, State::Start | State::WaitFinished | State::Connected)
 }
-
-pub(crate) fn delivery_allowed(state: State, ready: bool) -> bool {
-    ready && application_allowed(state)
-}
