@@ -63,7 +63,7 @@ from the hardware address.
 | RFC 4862 5.4.1 | Discard invalid NS/NA before state processing | `Link.Nd.ReceivesInEthernet` at the input boundary described below |
 | RFC 4862 5.4.2 | Join all-nodes and solicited-node before DAD NS; receive during the randomized delay | `initial`, `installAddress`, `serviceDad`, `receiveNd` |
 | RFC 4862 5.4.3 | Never answer NS for a tentative address | `receiveNs`, `dadSolicitation` |
-| RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNa` |
+| RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNd` |
 | RFC 4862 5.5.3 | SLAAC defaults enabled; ignore prefix when prefix length plus identifier length is not 128 | `Config.autoconfigure`, `autonomousPrefix` |
 | RFC 4862 5.5.4 | Deprecated addresses remain usable as sources and unicast destinations; no default facility blocks their use | `assigned`, `send6`, `receiveNd`, `expireAddress`, `Output.deprecated` |
 | RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`, `receiveNd` |
