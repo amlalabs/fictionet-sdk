@@ -1,145 +1,75 @@
-# QUIC connection
+# QUIC TLS boundary
 
-The connection packet machinery and the phase proofs are implemented. The TLS
-integration is unfinished: `engines/src/tls.rs` accepts and emits TLS records,
-keeps traffic secrets private, and has no raw handshake interface. RFC 9001
-sections 4.1 and 8 require raw handshake messages, traffic secrets, and the
-transport parameters extension. No record adapter or second TLS implementation
-has been added. The TLS neighbor defined here cannot yet be wired to that engine.
+`Connection<B, A, H>` directly implements
+`SM<tls::handshake::Output<B, H>>` and
+`Source<tls::handshake::Input<B>>`. Its public `Handshake` and
+`HandshakeEvent` names reexport those shared enums. The caller connects it
+to `tls::handshake::Handshake` using their `step` calls. There is one stream
+per neighbor, no adapter and no output queue.
 
-There were no previous connection files to delete. No deletion commit was made.
-The existing recovery crate was added as a dependency. Cargo also synchronized
-the lock entry for the already declared DNS and Modbus test dependencies.
-No protocol parser, other engine implementation, script, or registry was changed.
+Ordered, reassembled CRYPTO bytes carry their encryption level and offset.
+The handshake returns receive storage and grants further reading. It produces
+raw messages within write credit. QUIC retains these messages only until
+acknowledged and protects CRYPTO frames with packet keys derived from the
+reported traffic secrets. Transmit storage for each handshake message is
+supplied by the caller; acknowledged messages are removed from the send table.
 
-`Connection<B, A, H>` has three packet number spaces. The world supplies the byte
-buffers, the packet AEAD and the hash implementation. Its initial key schedule
-uses those generic primitives. The world chooses the connection identifiers;
-the connection never replaces them. It retains bounded CRYPTO receive buffers,
-bounded unacknowledged writes, and a bounded sent packet table. Outputs are
-derived from these tables and flags, without an output queue. TLS and recovery
-are separate machines, owned and connected by the world.
+`Connection::parameters` writes the local extension bytes into caller storage:
+initial source connection ID, original destination connection ID at a server,
+and disabled active migration. These bytes are supplied to the handshake
+constructor. Retry is not used. Peer parameter validation checks all duplicate
+identifiers, including unknown identifiers, numeric and byte value shapes,
+sender roles, required connection identifiers and their authenticated values.
+Duplicate checking parses once and sorts a temporary, fallibly allocated
+identifier list; it does not repeatedly parse the extension prefix.
+The negotiated ACK delay exponent is applied to ACK delays. Unknown parameters
+are ignored after duplicate checking. `Connection::peer_parameters` exposes
+the received bytes only after TLS completion. Completion without parameters
+closes with a transport parameter error.
 
-The implementations are:
+The existing UDP, application and recovery interfaces and packet machinery
+are retained. The rustls QUIC interoperability test checks the actual boundary,
+CRYPTO reassembly, all three packet key levels, transport parameter exchange,
+peer Finished, server confirmation and HANDSHAKE_DONE. Separate properties
+check missing parameters, duplicate and role-invalid parameters, connection
+identity, and withholding parameters until establishment.
 
-| Neighbor | Input implementation | Output implementation |
-| --- | --- | --- |
-| UDP | `SM<Network<B>>` | `Source<Datagram<B>>` |
-| TLS | `SM<Handshake<B, H>>` | `Source<HandshakeEvent<B>>` |
-| Application | `SM<Command>` | `Source<Event>` |
-| Recovery | `SM<fictionet_quic::recovery::Output>` | `Source<fictionet_quic::recovery::Input>` |
+## Public API
 
-Every input stream is drained. Writes consume previously granted credit;
-exceeding credit closes the connection. Receive bytes are released only within
-read credit. Malformed or unauthenticated packets are dropped and counted.
-Authenticated protocol errors enter closing. Closing and draining have one
-deadline; entering draining preserves an existing closing deadline. Draining
-and closed connections emit no datagrams. Close packets bypass congestion and
-sent-record capacity, while still respecting the server amplification limit.
+Added names under `quic_conn`:
 
-Public Rust names added under `fictionet_engines::quic_conn`:
+- `Error::TransportParameter`.
+- `Connection::parameters`, `Connection::peer_parameters`.
+- `Handshake::Parameters` with `bytes`, `length`.
+- `HandshakeEvent::Buffer`, `HandshakeEvent::KeyUpdate`,
+  `HandshakeEvent::ChangeCipherSpec`, `HandshakeEvent::Close` through the shared
+  input enum. The connection itself emits only `Writable` and `Crypto`.
+- `Handshake::Write::length`, `Handshake::Read::boundary`,
+  `HandshakeEvent::Crypto::start`, `HandshakeEvent::Crypto::boundary`.
 
-- `Connection`, with `new`, `state`, and `dropped`.
-- `Settings`, with `role`, `local_id`, `peer_id`, `initial_id`, `send_capacity`,
-  `sent_capacity`, and `closing_period`.
-- `State`: `Handshaking`, `Active`, `Confirmed`, `Closing`, `Draining`, `Closed`.
-- `Error`: `Capacity`, `Encoding`, `Protection`, `Protocol`, `CryptoBuffer`,
-  `Credit`, `Keys`, `Exhausted`.
-- `Network`: `Datagram(B)` and `Buffer(B)`.
-- `Datagram`, with `bytes` and `length`.
-- `Handshake`: `Secrets { space, read, write }`, `Write { space, bytes }`,
-  `Read { space, more }`, `Buffer(B)`, `Complete`, and `Alert(u8)`.
-- `HandshakeEvent`: `Writable { space, more }` and
-  `Crypto { space, offset, bytes, length }`.
-- `Command`: `Close { error }`.
-- `Event`: `Established` and `Closed { error }`.
-- `Role` and `Space` are reexports of existing recovery types.
-- The module `quic_conn` is the only addition to the engine crate root.
+No existing QUIC public name was removed. The two old enum definitions were
+replaced by reexports. `Handshake::Write::bytes` now moves `B` directly;
+`Secrets::read` and `Secrets::write` are optional to express a directional
+installation. `Handshake::Alert` carries `tls::Error`; QUIC maps its TLS alert
+description to a connection error. The TLS API additions and removals are
+listed in the neighboring TLS README.
 
-The implementation currently supports version one with the 16-byte-key,
-32-byte-hash QUIC cipher suite, eight-byte identifiers, and fixed 1200-byte
-outgoing datagrams. The receive capacities bound lifetime CRYPTO offsets per
-space. Packet numbers are reserved before encryption, including failed
-encryption, and never reset on key installation or discard. The encryption
-usage limit is checked separately. Overlap preserves the first received byte.
+## Verification status
 
-The specification follows RFC 9000 sections 8.1, 10.2, 12.3, 12.5 and 19.6,
-and RFC 9001 section 4.1. A client moves from handshaking to active after TLS
-completion, then to confirmed on HANDSHAKE_DONE. A server completes directly
-to confirmed. A local close enters closing; a peer close enters draining;
-expiration of either period enters closed. Closed is permanent. Irrelevant
-phase signals leave the phase unchanged. The specification also gives separate
-relations for packet reservation, first-byte-preserving insertion, contiguous
-CRYPTO delivery, read credit, key installation, and amplification-limited
-transmission. Frame permissions distinguish connection close and handshake
-confirmation at the application encryption level.
+This work is incomplete. Every existing theorem statement and proof is retained
+and points at the whole-engine translation. The independent specification now
+also states the transport parameter validity and establishment requirements.
+The isolated `QuicState.lean` was deleted. Whole-source extraction succeeds;
+Aeneas rejects mixed recursion between protocol parser implementations,
+`Parse::show`, and `Layout`. The first group includes `quic::ReadOctets`, used
+by the actual packet decoder. The same blocker affects the TLS parsers.
+No protocol or codec source was changed outside this task's allowed boundary.
 
-Theorems checked on `QuicState.lean`, generated from the actual Rust `state.rs`:
-
-- Every phase transition terminates and follows an allowed specification edge.
-- Arbitrary finite phase histories refine specification histories.
-- The send and delivery gates match the specified phases.
-- Draining is silent, and closed is permanent.
-- Every packet number reservation terminates, advances exactly once, or refuses
-  an exhausted space without wrapping.
-- Reservations refine the RFC packet-number bound and successor relation.
-- Arbitrary finite histories of reservations are strictly increasing and never
-  reuse a number, as long as the allocator cursor is threaded through the run.
-- The packet-number-reuse control violates the independent trace property.
-- An overlapping byte keeps its first value; a new byte keeps its input value.
-- Successful byte delivery requires presence and room and advances one offset.
-
-Not proved:
-
-- Refinement of the complete `Connection` input/output implementations to
-  `MachineStep`, including buffer ownership, table bounds, and termination.
-- The complete engine's `NoNumberReuse` property connecting actual encrypted
-  datagrams to reservation histories.
-- The complete engine's `CryptoDelivery` property for arbitrary packet traces,
-  including reassembly, read credit, parsing and cryptographic authentication.
-- The recovery exchange, congestion accounting, amplification limit, and
-  close deadline against arbitrary recovery and clock traces.
-- Cryptographic primitive correctness or arbitrary buffer implementation laws.
-- End-to-end TLS handshake, transport parameter negotiation, and interoperability
-  with an independent QUIC endpoint.
-- Performance bounds or benchmark measurements.
-
-The full connection passes Charon extraction. The first Aeneas attempt rejected
-returns in nested loops; the relevant loops were rewritten. The next attempt
-failed on the imported codec layout trait's generic associated type:
-
-```text
-[Error] Unimplemented
-Source: 'codec/src/layout.rs', lines 32:0-32:16
-Compiler source: symbolic/SymbolicToPureTypes.ml, line 392
-```
-
-Only the successful state translation is checked in. The larger extraction and
-failed translation output remain ignored build artifacts. There are no assumed
-theorems or unfinished proofs in the checked proof target. The specification's
-`NoNumberReuse`, `CryptoDelivery`, and `MachineStep` remain explicit targets for
-the complete connection proof.
-
-Reproduce the checked translation from the repository root:
-
-```sh
-export CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-quic-conn-target
-systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon rustc --preset=aeneas --error-on-warnings --start-from crate::transition --start-from crate::sending --start-from crate::receiving --start-from crate::reserve --start-from crate::accept_byte --start-from crate::deliver --dest-file verification/aeneas/engines/quic-conn/.lake/quic_state.llbc -- --crate-name quic_state --crate-type lib --edition=2024 engines/src/quic-conn/state.rs
-systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G /home/souvik/tools/aeneas/bin/aeneas -backend lean -no-progress-bar -warnings-as-errors -abort-on-error -dest verification/aeneas/engines/quic-conn verification/aeneas/engines/quic-conn/.lake/quic_state.llbc
-```
-
-The ten Rust properties cover protected CRYPTO under loss, duplication and
-reordering; packet-number exhaustion and the actual packet-protection reuse
-control; overlap and read credit; over-credit writes and excessive offsets;
-invalid tags; close/drain behavior; closing under congestion; and credit
-restoration using the existing real recovery implementation, and CRYPTO
-retransmission on a probe outside the congestion window. The plan names no
-independent endpoint for this connection property. No QUIC endpoint
-interoperability was run.
-
-Remaining implementation work includes the raw TLS boundary and QUIC transport
-parameters, key updates and negotiated ACK-delay handling. Retry, version
-negotiation, connection identifier management, stream frames and path management
-are not implemented here. Unrecognized frames currently close the connection.
-The closing period is supplied by the world and must cover three current probe
-timeouts; this relationship is not enforced by the connection.
+`lake build` fails because the required `FictionetEngines.lean` has not been
+generated. No theorem has been checked against the complete connection. The
+retained phase, history, gate, packet reservation, non-reuse, overlap and
+delivery proofs await that translation. Whole-connection refinement,
+cryptographic assumptions, arbitrary-trace recovery, resource and amplification
+bounds, end-to-end authentication and performance bounds remain unproved.
+The RFC specification builds. No scripts, replacement model, opaque own-code
+declarations, excluded functions or partial generated translation were added.

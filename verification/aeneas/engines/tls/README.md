@@ -1,95 +1,97 @@
-# TLS server
+# TLS handshake and records
 
-The server implements TLS 1.3 with TLS_AES_128_GCM_SHA256, X25519, and
-ecdsa_secp256r1_sha256. Cryptography, entropy, the certificate, private key,
-and writable byte storage are supplied by the world. The engine allocates
-nothing and owns no child machine or application callback.
+The shared server handshake is `tls::handshake::Handshake<B, H, K, S, R>`.
+The record machine is `tls::Tls<B, A, H>`. Their caller owns them separately.
+Neither owns the other. Both operate without allocating. Cryptographic
+operations and randomness use the traits from `fictionet-crypto`.
 
-There is one input and one output per neighbor:
+The handshake implements `SM<handshake::Input<B>>` and
+`Source<handshake::Output<B, H>>` for its transport neighbor. The record
+machine implements these pairs:
 
-```rust
-impl SM<Input<B>> for Tls<B, A, H, K, S, R>
-impl Source<Network<B>> for Tls<B, A, H, K, S, R>
-impl SM<Command<B>> for Tls<B, A, H, K, S, R>
-impl Source<Output<B>> for Tls<B, A, H, K, S, R>
-```
+| Neighbor | Input | Output |
+| --- | --- | --- |
+| Byte transport | `SM<tls::Input<B>>` | `Source<tls::Network<B>>` |
+| Application | `SM<tls::Command<B>>` | `Source<tls::Output<B>>` |
+| Handshake | `SM<handshake::Output<B, H>>` | `Source<handshake::Input<B>>` |
 
-The network supplies `Input::Bytes(Piece<B>)` and transmit storage through
-`Input::Buffer(B)`. The application supplies `Command::Application`,
-`Command::KeyUpdate`, `Command::Close`, and receive storage through
-`Command::Buffer(B)`. Each input retains at most one item until it can
-proceed. This is one flow, with plain pulling and no flow names or credit.
+The caller drives `handshake.step(now, &mut records)` and
+`records.step(now, &mut handshake)`, alongside its network and application
+calls. Raw messages and storage move across this boundary. The record machine
+makes five bytes of header room in place, protects the record, and installs
+the next secret after the preceding record is pulled. Receiving application
+keys are retained until the peer's Finished is checked. The handshake tracks
+partial messages; its read grants tell the record machine whether a message
+boundary has been reached. There is no output queue.
 
-`Source<Network<B>>::next` makes `Network::Bytes { bytes, length }` directly
-from the handshake phase, pending command, key-update response, or alert.
-It advances the outgoing handshake only when pulled. There is no output
-queue. The world returns this buffer through `Input::Buffer`.
-`Source<Output<B>>::next` transfers the retained authenticated receive
-record as `Output::Application { bytes, start, length }`. It cannot
-consume network output. The world returns receive storage through
-`Command::Buffer`. A terminal `Output::Closed` or `Output::Failed` is
-reported once. Close follows previously accepted writes.
+The handshake constructor accepts `None` for record transport or
+`Some((local_parameters, peer_storage))` for QUIC. It carries local bytes in
+EncryptedExtensions, requires the client's extension, and returns its bytes
+to QUIC before the flight. QUIC interprets and checks those bytes. Handshake
+and application secrets are delivered by level; post-handshake record key
+updates carry only the changed direction. QUIC rejects TLS KeyUpdate.
 
-Public names added: `Input`, `Input::Bytes`, `Input::Buffer`, `Network`,
-`Network::Bytes` (fields `bytes`, `length`), and `Command::Buffer`.
-Public names removed: `Output::Network` (fields `bytes`, `length`).
-The `SM<Piece<B>>` and `SM<B>` implementations are replaced by
-`SM<Input<B>>`; the application implementations remain. The other public
-types, methods, and variants are unchanged.
+The existing record tests retain their behavior assertions. Their caller now
+owns and drives the two machines. They cover trusted rustls handshakes under
+transport cuts, application traffic, key updates, malformed PSK offers,
+unverified and misaligned Finished, authentication failure, exhausted sequence
+numbers, output backpressure, ordered close, and OpenSSL and curl HTTPS.
+The QUIC interoperability property additionally completes a rustls QUIC
+handshake through protected datagrams, with CRYPTO delivery sizes including
+one byte. rustls independently authenticates each level's packet keys and the
+certificate and Finished. Missing QUIC parameters release no traffic secrets.
 
-## Verification
+## Public API
 
-`Spec.lean` describes RFC 8446 Appendix A.2, including optional retry, PSK,
-early-data, and client-authentication branches. The concrete server uses
-the direct certificate-authenticated path. Key-changing messages must end
-their records. The specification also identifies the direct server phases
-that send a handshake flight or process network records.
+Added names under `tls`: `handshake`, `Tls::new`.
 
-`TlsState.lean` is Aeneas output from the actual `state.rs`, translated
-as a standalone crate. It includes the transition, application gate,
-handshake-flight predicate, network-receive predicate, and application
-delivery predicate used by the engine. Regenerate from the repository root:
+Added names under `tls::handshake`:
 
-```sh
-CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/io-tls-target systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G /home/souvik/Projects/amlalabs/.fictionet-comp-work/guarantees-2-target/charon/release/charon rustc --preset=aeneas --error-on-warnings --start-from crate::transition --start-from crate::application_allowed --start-from crate::flight_pending --start-from crate::receiving_allowed --start-from crate::delivery_allowed --dest-file verification/aeneas/engines/tls/.lake/tls_state.llbc -- --crate-name tls_state --crate-type lib --edition=2024 engines/src/tls/state.rs
-systemd-run --user --scope --quiet --slice=fictionet-build.slice -p MemoryMax=16G /home/souvik/tools/aeneas/bin/aeneas -backend lean -no-progress-bar -warnings-as-errors -abort-on-error -dest verification/aeneas/engines/tls verification/aeneas/engines/tls/.lake/tls_state.llbc
-```
+- `Space`, reexporting the existing encryption levels.
+- `Handshake`, `Handshake::server`, `Handshake::state`.
+- `Input`, `Input::Crypto` with `space`, `offset`, `bytes`, `start`, `length`,
+  `boundary`; `Input::Writable` with `space`, `more`; `Input::Buffer`,
+  `Input::KeyUpdate`, `Input::ChangeCipherSpec`, `Input::Close`.
+- `Output`, `Output::Secrets` with `space`, `read`, `write`; `Output::Write`
+  with `space`, `bytes`, `length`; `Output::Read` with `space`, `more`,
+  `boundary`; `Output::Buffer`; `Output::Parameters` with `bytes`, `length`;
+  `Output::Complete`; `Output::Alert`.
 
-Theorems on the translated Rust, with every previous theorem retained:
+Removed names: `tls::Tls::server`, `tls::Tls::state`.
+`Tls` now has buffer, AEAD and hash parameters. Key exchange, signatures and
+randomness are parameters of `Handshake`. The record input, application
+commands, record output, application output, errors and public handshake
+states retain their names. `Error::alert` is now crate-visible for QUIC's
+error mapping.
 
-- Every transition terminates without panic and refines the RFC server
-  relation, including fatal rejection.
-- The application gate opens exactly in Connected. Entering Connected
-  requires a verified peer Finished at a record boundary.
-- All four key-changing handshake edges reject a partial record.
-- Every finite transition history preserves peer authentication before
-  the application gate opens and refines RFC reachability.
-- Releasing data in WaitFinished violates the application gate property.
-- The handshake-flight and receive predicates agree with the RFC phases.
-  A pending handshake flight prevents network record processing.
-- The delivery gate requires both retained data and Connected.
-  Every finite translated history reaching an open delivery gate has
-  checked the peer Finished at its record boundary.
+## Verification status
 
-Not proved:
+This work is incomplete. The specifications describe both the record boundary
+rules and the QUIC message levels and opaque transport parameters. Every
+previous theorem statement and proof is retained, with its import changed to
+the required complete engine translation and the removed application event
+removed from the handshake abstraction. They have not been checked against
+that translation.
 
-- Translation or refinement of the complete input/output, buffer, parser,
-  transcript, record-authentication, or key-installation implementation.
-- The concrete observation properties `NoEarlyDelivery` and
-  `KeysAtRecordBoundaries` defined in the specification.
-- Cryptographic primitive contracts, constant-time behavior, zeroization,
-  arbitrary buffer implementations, or throughput and latency bounds.
+The isolated generated state files were deleted. Both proof targets require
+`FictionetEngines.lean` from the complete implementations. No replacement
+model, opaque declaration for our code, or partial generated file was added.
+Whole-source Charon extraction succeeds. Aeneas rejects mixed recursive
+groups involving `Parse::show` and `Layout`, including the ClientHello and PSK
+parsers generated by `codec/src/layout.rs`. These definitions are outside the
+TLS and QUIC connection boundary allowed by this task. Removing unused trait
+clauses does not remove the recursion.
 
-Tests preserve certificate-validated rustls handshakes across transport
-cuts, application bytes in both directions through key updates, rejection
-of early data and incorrect or misaligned Finished, malformed PSK offers,
-invalid tags, exhausted sequences, and HTTPS interoperability with
-OpenSSL and curl. Additional properties cover independent output pulling,
-returned storage, ordered writes and close, and single terminal delivery.
-The early-release control still demonstrates forbidden application output.
+No new theorem has been checked. The retained obligations include transition
+refinement, authentication before application delivery, record key boundaries,
+finite-history refinement and authentication, and the scheduling and delivery
+gates. Complete handshake, record protection, key installation, parameter
+exchange, buffer ownership, termination and cryptographic contracts remain
+unproved. Both `lake build` commands fail on the missing whole-engine
+translation. The standalone RFC specifications build.
 
-Unsupported behavior is unchanged: TLS 1.2, a client, HelloRetryRequest,
-PSK resumption, early data, client authentication, certificate chains,
-other algorithm suites, and outgoing handshake fragmentation. The single
-certificate is capped at 16300 bytes and must fit one record. Incoming
-record and handshake limits are the supplied buffer capacities.
+The existing scripts translate selected protocol functions, rather than these
+complete engines. Permission to add translation scripts was requested and
+has not been received. Extraction was exercised directly with the actual
+crate root, starting from both complete engine modules, without exclusions.
+Build artifacts remain in the configured Cargo target directory.
