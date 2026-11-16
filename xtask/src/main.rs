@@ -1895,6 +1895,17 @@ mod tests {
         fs::create_dir_all(&output)?;
         let mut session = LakeSession::start(&root, &output, &lake(), &packages, &loaded)?;
         assert!(fs::read_to_string(&session.startup)?.contains("hook output"));
+        assert!(
+            session
+                .build(&root.join("first"), &output.join("first-warning.log"))
+                .is_err()
+        );
+        assert!(
+            session
+                .build(&root.join("second"), &output.join("second-warning.log"))
+                .is_err()
+        );
+        assert!(fs::read_to_string(output.join("second-warning.log"))?.contains("unused variable"));
         let mut inputs = LakeInputs {
             root: &root,
             packages: &packages,
