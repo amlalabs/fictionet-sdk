@@ -43,6 +43,7 @@ through four; optional final-size reporting remains optional.
 | 9000 19.10 | Data never exceeds greatest advertised stream maximum; excess closes | `StreamStep`, `DataError`, `MachineStep` |
 | 9000 19.11 | Count overflow is FRAME_ENCODING_ERROR; ignore smaller limits; no excess stream creation and close on peer excess | `Violation`, `prepare`, `MachineStep` |
 | 9000 19.13 | STREAM_DATA_BLOCKED on send-only stream closes with STREAM_STATE_ERROR | `IdError`, `Violation`, `MachineStep` |
+| 9000 19.14 | STREAMS_BLOCKED above two to the sixtieth closes with STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR | `Violation`, `MachineStep` |
 
 ## INTERFACE
 

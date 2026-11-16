@@ -34,6 +34,7 @@ Cryptographic source security remains the external obligation described below.
 | 9000 7.2 | First client destination ID at least eight bytes; retain it until first Initial or Retry | `DcidSendOk`, `PacketSendCtx.advance` |
 | 9000 7.2 | Change destination ID only for the first Initial or Retry, then use peer-issued IDs | `DcidSendOk`, `CoalescedIdentityProgress` |
 | 9000 7.2 | Reject subsequent long headers with changed handshake source ID | `MustDiscardHeader`, `CoalescedIdentityProgress` |
+| 9000 7.4; 18 | Never send a parameter more than once in one extension; duplicate receipt may be TRANSPORT_PARAMETER_ERROR | `TransportParametersEnc`, `TransportParametersSendOk`, `TransportParametersDuplicate` |
 | 9000 8, 8.1 | Unvalidated-address output at most three times attributed datagram bytes, including discarded packets | `AmpAllows`, `DatagramSendCtx.bytesReceived`, `DatagramSendOk` |
 | 9000 8.2.1 | Unpredictable challenge data; expand to twelve hundred bytes unless amplification forbids it | `FrameSendOk`, `DatagramSendOk` |
 | 9000 8.2.1 | Never discard a datagram solely for a small PATH_CHALLENGE or PATH_RESPONSE | `RecvAllowed`, `discard_ignores_datagram_len` |
@@ -89,6 +90,7 @@ Cryptographic source security remains the external obligation described below.
 | 9000 19.10 | Reject MAX_STREAM_DATA on uncreated local or receive-only stream | `FrameViolation.msdUncreated`, `FrameViolation.msdRecvOnly` |
 | 9000 19.11 | Bound counts; ignore non-increasing maxima; enforce stream count at both ends | `FrameSendOk`, `RecvState.advanceFrame`, `FrameViolation.maxStreamsTooBig`, `FrameViolation.overStreamLimit` |
 | 9000 19.13 | STREAM_DATA_BLOCKED on send-only stream is STREAM_STATE_ERROR | `FrameViolation.sdbSendOnly` |
+| 9000 19.14 | STREAMS_BLOCKED above two to the sixtieth is STREAM_LIMIT_ERROR or FRAME_ENCODING_ERROR | `FrameViolation.streamsBlockedTooBigSL`, `FrameViolation.streamsBlockedTooBigFE` |
 | 9000 19.15 | Validate ID length; cutoff no greater than sequence; reject when using zero-length destination IDs | `BodyEnc`, `FrameSendOk`, `FrameViolation.ncidRetireAboveSeq`, `FrameViolation.ncidZeroLen` |
 | 9000 19.15 | Exact duplicate ID frame is not itself an error; ignore non-increasing cutoff | `FrameViolation.ncidConflict`, `RecvState.advanceFrame` |
 | 9000 19.15 | Retire IDs arriving below an earlier cutoff unless already retired | `ResponseDue`, `FrameResponsesOk` |
@@ -134,7 +136,7 @@ Sources (RFC text from https://www.rfc-editor.org/rfc/):
   to connections by Destination Connection ID in 5.2, 5.2.1 and 5.2.2, the
   version mismatch rules, and the server's handling of unsupported
   versions in 5.2.2), 6.1 to 6.3 (Version Negotiation and reserved
-  versions), 7.2 (connection IDs of the first packets), 8 (the
+  versions), 7.2 (connection IDs of the first packets), 7.4 and 18 (the transport parameter list and its no-duplicate rule), 8 (the
   anti-amplification limit of 8 and 8.1, and the path validation rules of
   8.2.1, 8.2.2 and 8.2.3 for PATH_CHALLENGE and PATH_RESPONSE), 10.2.3
   (the packet types and contents of CONNECTION_CLOSE), 10.3 (Stateless
@@ -3704,9 +3706,51 @@ def StatelessResetSendOk (unassociated loopState : Prop) (trigger token dg : Byt
   unassociated ∧ StatelessResetEnc token dg ∧
   dg.length < 3 * trigger.length ∧
   (¬ loopState → dg.length < trigger.length)
+/-! ## Transport parameter list (RFC 9000 sections 7.4 and 18)
+
+The TLS extension that carries this list, and its authentication, are TLS's.
+These relations specify the list inside it. -/
+
+/-- RFC 9000 section 18, Figure 15: each transport parameter is an
+identifier, a length and that many value bytes, in sequence; identifier and
+length are varints. -/
+inductive TransportParametersEnc : List (Nat × Bytes) → Bytes → Prop
+  | nil : TransportParametersEnc [] []
+  | cons {id : Nat} {value idEnc lenEnc restEnc : Bytes} {rest : List (Nat × Bytes)} :
+      VarintEnc id idEnc → VarintEnc value.length lenEnc →
+      TransportParametersEnc rest restEnc →
+      TransportParametersEnc ((id, value) :: rest) (idEnc ++ lenEnc ++ value ++ restEnc)
+
+/-- RFC 9000 section 7.4: "An endpoint MUST NOT send a parameter more than
+once in a given transport parameters extension." -/
+def TransportParametersSendOk (params : List (Nat × Bytes)) : Prop :=
+  (params.map Prod.fst).Nodup
+
+/-- RFC 9000 section 7.4: "An endpoint SHOULD treat receipt of duplicate
+transport parameters as a connection error of type TRANSPORT_PARAMETER_ERROR";
+the receiver may report this error (`Req.may`) or accept the list. -/
+def TransportParametersDuplicate (params : List (Nat × Bytes)) :
+    Option (TransportError × Req) :=
+  if (params.map Prod.fst).Nodup then none else some (.transportParameterError, .may)
+
+/-- RFC 9000 section 18: active_connection_id_limit (0x0e) of 2 encodes as
+identifier, length one and the one-byte varint 2. -/
+example : TransportParametersEnc [(0x0e, ofHex "02")] (ofHex "0e0102") :=
+  .cons (idEnc := ofHex "0e") (lenEnc := ofHex "01") (restEnc := [])
+    ⟨0, by decide⟩ ⟨0, by decide⟩ .nil
+
+/-- RFC 9000 section 7.4: sending version_information (0x11) twice is not
+allowed, and a receiver may treat it as TRANSPORT_PARAMETER_ERROR. -/
+example : ¬ TransportParametersSendOk [(0x11, []), (0x0e, ofHex "02"), (0x11, [])] := by
+  unfold TransportParametersSendOk; decide
+example : TransportParametersSendOk [(0x11, []), (0x0e, ofHex "02")] := by
+  unfold TransportParametersSendOk; decide
+example : TransportParametersDuplicate [(0x11, []), (0x11, [])] =
+    some (.transportParameterError, .may) := by decide
+
 /-! ## Authenticated version information (RFC 9369 4; RFC 9368 3, 4, 8)
 
-The TLS transport-parameter envelope and its authentication remain external.
+The parameter list is `TransportParametersEnc`; its TLS envelope and authentication are TLS's.
 These relations specify the actual bytes inside version_information, its
 mandatory emission by a version 2 capable endpoint even on version 1, and
 the checks required before completing the handshake. -/
