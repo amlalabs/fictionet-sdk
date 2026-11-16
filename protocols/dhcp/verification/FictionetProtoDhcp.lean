@@ -324,28 +324,6 @@ def dhcp.OptionFragment.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := dhcp.OptionFragment.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::OptionFragment}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.OptionFragment.Insts.CoreFmtDebug.fmt
-  (self : dhcp.OptionFragment) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.code
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "OptionFragment")
-    (toStr "code") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::OptionFragment}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.OptionFragment.Insts.CoreFmtDebug : core.fmt.Debug dhcp.OptionFragment
-  := {
-  fmt := dhcp.OptionFragment.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::OptionFragment}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
@@ -1034,35 +1012,6 @@ def dhcp.Error.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Error := {
   cloneInst := dhcp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::Error}::fmt]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Error.Insts.CoreFmtDebug.fmt
-  (self : dhcp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | dhcp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | dhcp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | dhcp.Error.Magic => core.fmt.Formatter.write_str f (toStr "Magic")
-  | dhcp.Error.Operation => core.fmt.Formatter.write_str f (toStr "Operation")
-  | dhcp.Error.HardwareLength =>
-    core.fmt.Formatter.write_str f (toStr "HardwareLength")
-  | dhcp.Error.OptionLength =>
-    core.fmt.Formatter.write_str f (toStr "OptionLength")
-  | dhcp.Error.MessageType =>
-    core.fmt.Formatter.write_str f (toStr "MessageType")
-  | dhcp.Error.End => core.fmt.Formatter.write_str f (toStr "End")
-  | dhcp.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-  | dhcp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::Error}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Error.Insts.CoreFmtDebug : core.fmt.Debug dhcp.Error := {
-  fmt := dhcp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Error}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
@@ -1096,39 +1045,6 @@ impl_def dhcp.Error.Insts.CoreCmpEq : core.cmp.Eq dhcp.Error := {
   partialEqInst := dhcp.Error.Insts.CoreCmpPartialEqError
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     dhcp.Error.Insts.CoreCmpEq
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{impl core::fmt::Display for fictionet_proto_dhcp::dhcp::Error}::fmt]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Error.Insts.CoreFmtDisplay.fmt
-  (self : dhcp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      dhcp.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 17#usize [
-        14#u8, 68#u8, 72#u8, 67#u8, 80#u8, 32#u8, 109#u8, 101#u8, 115#u8,
-        115#u8, 97#u8, 103#u8, 101#u8, 58#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::fmt::Display for fictionet_proto_dhcp::dhcp::Error}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Error.Insts.CoreFmtDisplay : core.fmt.Display dhcp.Error := {
-  fmt := dhcp.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::error::Error for fictionet_proto_dhcp::dhcp::Error}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Error.Insts.CoreErrorError : core.error.Error dhcp.Error := {
-  fmtDebugInst := dhcp.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := dhcp.Error.Insts.CoreFmtDisplay
 }
 
 /-- [fictionet_proto_dhcp::dhcp::Message]
@@ -1170,59 +1086,6 @@ def dhcp.Message.Insts.CoreCloneClone : core.clone.Clone dhcp.Message := {
 @[reducible]
 def dhcp.Message.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Message := {
   cloneInst := dhcp.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::Message}::fmt]:
-    Source: 'protocols/dhcp/src/dhcp.rs'
-    Visibility: public -/
-def dhcp.Message.Insts.CoreFmtDebug.fmt
-  (self : dhcp.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.op
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.htype
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.hlen
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.hops
-  let dyn4 := Dyn.mk _ core.fmt.DebugU32 self.xid
-  let dyn5 := Dyn.mk _ core.fmt.DebugU16 self.secs
-  let dyn6 := Dyn.mk _ core.fmt.DebugBool self.broadcast
-  let dyn7 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.ciaddr
-  let dyn8 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.yiaddr
-  let dyn9 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.siaddr
-  let dyn10 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.giaddr
-  let dyn11 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.chaddr
-  let dyn12 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.sname
-  let dyn13 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.file
-  let dyn14 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.options
-  let values :=
-    Array.to_slice
-      (Array.make 15#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
-        dyn11, dyn12, dyn13, dyn14
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 15#usize [
-        toStr "op", toStr "htype", toStr "hlen", toStr "hops", toStr "xid",
-        toStr "secs", toStr "broadcast", toStr "ciaddr", toStr "yiaddr", toStr
-        "siaddr", toStr "giaddr", toStr "chaddr", toStr "sname", toStr "file",
-        toStr "options"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Message") s values
-
-/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::fmt::Debug for fictionet_proto_dhcp::dhcp::Message}]
-    Source: 'protocols/dhcp/src/dhcp.rs' -/
-@[reducible]
-def dhcp.Message.Insts.CoreFmtDebug : core.fmt.Debug dhcp.Message := {
-  fmt := dhcp.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Message}]

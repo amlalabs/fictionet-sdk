@@ -25,50 +25,12 @@ noncomputable section
 
 namespace fictionet_proto_huffman
 
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
 /-- [core::num::{u8}::checked_shr]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs'
@@ -98,28 +60,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::slice::{[T]}::split_first]:
     Source: '/rustc/library/core/src/slice/mod.rs'
@@ -156,24 +96,6 @@ def huffman.Error.Insts.CoreCloneClone : core.clone.Clone huffman.Error := {
 @[reducible]
 def huffman.Error.Insts.CoreMarkerCopy : core.marker.Copy huffman.Error := {
   cloneInst := huffman.Error.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Error}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs'
-    Visibility: public -/
-def huffman.Error.Insts.CoreFmtDebug.fmt
-  (self : huffman.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | huffman.Error.Code => core.fmt.Formatter.write_str f (toStr "Code")
-  | huffman.Error.Padding => core.fmt.Formatter.write_str f (toStr "Padding")
-
-/-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Error}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
-def huffman.Error.Insts.CoreFmtDebug : core.fmt.Debug huffman.Error := {
-  fmt := huffman.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::marker::StructuralPartialEq for fictionet_proto_huffman::huffman::Error}]
@@ -456,41 +378,6 @@ def huffman.Decode.Insts.CoreMarkerCopy : core.marker.Copy huffman.Decode := {
   cloneInst := huffman.Decode.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Decode}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs'
-    Visibility: public -/
-def huffman.Decode.Insts.CoreFmtDebug.fmt
-  (self : huffman.Decode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.code
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.len
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.bits
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.pending
-  let dyn4 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugU8
-      huffman.Error.Insts.CoreFmtDebug)) self.out
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.failed
-  let dyn6 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ended
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "code", toStr "len", toStr "bits", toStr "pending", toStr "out",
-        toStr "failed", toStr "ended"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Decode") s values
-
-/-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Decode}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
-def huffman.Decode.Insts.CoreFmtDebug : core.fmt.Debug huffman.Decode := {
-  fmt := huffman.Decode.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Decode}::new]:
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
@@ -757,28 +644,6 @@ def huffman.Encode.Insts.CoreMarkerCopy : core.marker.Copy huffman.Encode := {
   cloneInst := huffman.Encode.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Encode<'a>}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs'
-    Visibility: public -/
-def huffman.Encode.Insts.CoreFmtDebug.fmt
-  (self : huffman.Encode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.rest
-  let dyn1 := Dyn.mk _ core.fmt.DebugU64 self.pending
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.bits
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Encode") (toStr
-    "rest") dyn (toStr "pending") dyn1 (toStr "bits") dyn2
-
-/-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Encode<'a>}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
-def huffman.Encode.Insts.CoreFmtDebug : core.fmt.Debug huffman.Encode := {
-  fmt := huffman.Encode.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_huffman::huffman::{fictionet_proto_huffman::huffman::Encode<'a>}::new]:
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
@@ -943,71 +808,6 @@ def huffman.Body.Insts.CoreCloneClone : core.clone.Clone huffman.Body := {
 @[reducible]
 def huffman.Body.Insts.CoreMarkerCopy : core.marker.Copy huffman.Body := {
   cloneInst := huffman.Body.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_huffman::huffman::debug_body]:
-    Source: 'protocols/huffman/src/huffman.rs' -/
-def huffman.debug_body
-  (body : huffman.Body) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match body with
-  | huffman.Body.Plain pb =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Plain(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ←
-        fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug.fmt pb f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | huffman.Body.Huffman e =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Huffman(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← huffman.Encode.Insts.CoreFmtDebug.fmt e f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-
-/-- [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Body<'_0>}::fmt]:
-    Source: 'protocols/huffman/src/huffman.rs'
-    Visibility: public -/
-def huffman.Body.Insts.CoreFmtDebug.fmt
-  (self : huffman.Body) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  huffman.debug_body self f
-
-/-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::fmt::Debug for fictionet_proto_huffman::huffman::Body<'_0>}]
-    Source: 'protocols/huffman/src/huffman.rs' -/
-@[reducible]
-def huffman.Body.Insts.CoreFmtDebug : core.fmt.Debug huffman.Body := {
-  fmt := huffman.Body.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Body<'_0>}::emit]:
