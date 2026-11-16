@@ -1,0 +1,1935 @@
+/-!
+# HTTP/1.1 messaging: the RFC 9112 rules, in Lean
+
+This file states RFC 9112 (HTTP/1.1) and the parts of RFC 9110 (HTTP
+Semantics) that RFC 9112's wire format uses, together with the RFC 3986 URI
+grammar and the RFC 5234 core rules those grammars are built from. It is
+written from the RFC text alone and refers to no implementation.
+
+What it states:
+
+* Every grammar rule RFC 9112 uses, as a set of byte strings (`Lang`), with
+  the decoded value of every field (`render` plus `Valid`, or a relation
+  between bytes and value): HTTP-version, request-line with all four
+  request-target forms, status-line, field lines, field values, the list
+  syntax for senders and for recipients, tokens, quoted strings,
+  transfer-coding and its parameters, TE with weights, Connection, Upgrade,
+  Host, Content-Length, Transfer-Encoding, and the chunked coding with chunk
+  extensions and trailer section.
+* What a recipient does with received bytes (`ServerAllowed`,
+  `ClientAllowed`): the meaning it must deliver for a valid message, the
+  choices the RFC lets it make (`Choices`), and the exact required error
+  (status code, close, discard, incomplete) for every input the RFC gives an
+  error rule for. The message body length follows RFC 9112 Section 6.3 rule
+  by rule.
+* What a sender must produce (`RequestSendOk`, `ResponseSendOk`): every MUST
+  and MUST NOT on generated requests and responses.
+* The connection rules (`ClientTraceOk`, `ServerTraceOk`): association of
+  responses to requests, persistence, "close", pipelining order.
+
+Requirement levels. `ServerAllowed`/`ClientAllowed` and the `...SendOk`
+predicates hold the MUST-level rules plus the RFC's explicit choices.
+Where the RFC names an error status only with SHOULD (400 for a malformed
+request, 501 for an unknown transfer coding, 501 for a too-long method, 400
+for an invalid request-line), `ServerRecommended` adds it on top.
+
+Scope: a Fictionet HTTP/1.1 user agent (client) and origin server, as a
+stock client or server uses them.
+
+Left out, with reasons:
+
+* Rules addressed only to intermediaries (proxies, gateways, tunnels,
+  caches): forwarding, Via, rewriting Host and request-targets, 502
+  responses, removing hop-by-hop fields, absolute-form to asterisk-form
+  rewriting (RFC 9112 3.2.2, 3.2.4, 5.1 last sentence, 5.2 proxy paragraph,
+  6.3 item 3 last sentence, 9.3.2 last paragraph; RFC 9110 7.6). Reason: a
+  Fictionet stack here acts as user agent or origin server, never as an
+  intermediary.
+* The "message/http" media type (RFC 9112 10.1), the only place obs-fold is
+  allowed. Reason: a media type carried in content, not the connection's
+  wire format.
+* The compression algorithms behind the gzip, deflate and compress transfer
+  codings (RFC 9112 7.2, defined in RFC 1950, 1951, 1952 and RFC 9110
+  8.4.1). Their names are recognized as codings; decoding them is a separate
+  algorithm spec. A recipient here exposes the remaining codings with the
+  still-coded content.
+* Reconstructing the target URI (RFC 9112 3.3). Reason: it is a server's
+  routing step after parsing, with configuration-dependent defaults; the
+  spec delivers every part it uses (target, Host).
+* TLS closure (RFC 9112 9.7, 9.8). Reason: a property of the TLS layer
+  below; the spec takes "the peer closed" as an input.
+* RFC 9110 general error recovery ("a recipient MAY attempt to recover a
+  usable protocol element from an invalid construct", 9110 2.4). Reason: it
+  has no defined result, so it cannot be stated as a set; the spec instead
+  lists every leniency RFC 9112 names explicitly (`Choices`), and requires
+  every other invalid message to be rejected. A recipient that never
+  recovers is conformant.
+* Field semantics beyond framing and connection control (Date, Expect and
+  100-continue, content negotiation, caching, User-Agent, Set-Cookie, ...).
+  Reason: RFC 9110 semantics, not the RFC 9112 wire format.
+-/
+
+namespace Http1Spec
+
+/-! ## Bytes -/
+
+abbrev Byte := UInt8
+abbrev Bytes := List UInt8
+
+def chr (c : Char) : Byte := c.toNat.toUInt8
+def str (s : String) : Bytes := s.toList.map chr
+
+def bSP : Byte := 0x20
+def bHTAB : Byte := 0x09
+def bCR : Byte := 0x0D
+def bLF : Byte := 0x0A
+def bVT : Byte := 0x0B
+def bFF : Byte := 0x0C
+def bNUL : Byte := 0x00
+def bDQUOTE : Byte := 0x22
+def bBackslash : Byte := 0x5C
+def bColon : Byte := 0x3A
+def bComma : Byte := 0x2C
+def bSemi : Byte := 0x3B
+def bEq : Byte := 0x3D
+def bSlash : Byte := 0x2F
+def bQuestion : Byte := 0x3F
+def bAt : Byte := 0x40
+def bPercent : Byte := 0x25
+def bDot : Byte := 0x2E
+def bStar : Byte := 0x2A
+def bZero : Byte := 0x30
+def bLBracket : Byte := 0x5B
+def bRBracket : Byte := 0x5D
+
+def CRLF : Bytes := [bCR, bLF]
+
+/-- Concatenation of a list of byte strings. -/
+def concat (xs : List Bytes) : Bytes := xs.foldr (· ++ ·) []
+
+/-- Each line followed by CRLF. -/
+def joinLines (ls : List Bytes) : Bytes := ls.foldr (fun l acc => l ++ CRLF ++ acc) []
+
+/-- Two lists related elementwise. -/
+inductive Each2 {α β : Type} (r : α → β → Prop) : List α → List β → Prop
+  | nil : Each2 r [] []
+  | cons {a : α} {b : β} {as : List α} {bs : List β} :
+      r a b → Each2 r as bs → Each2 r (a :: as) (b :: bs)
+
+/-! ## RFC 5234 Appendix B.1: core rules, as byte classes -/
+
+/-- ALPHA = %x41-5A / %x61-7A -/
+def isAlpha (x : Byte) : Bool := (0x41 ≤ x && x ≤ 0x5A) || (0x61 ≤ x && x ≤ 0x7A)
+/-- DIGIT = %x30-39 -/
+def isDigit (x : Byte) : Bool := 0x30 ≤ x && x ≤ 0x39
+/-- HEXDIG = DIGIT / "A" / "B" / "C" / "D" / "E" / "F". ABNF quoted strings are
+case-insensitive (RFC 5234 2.3), so a-f are included. -/
+def isHexdig (x : Byte) : Bool :=
+  isDigit x || (0x41 ≤ x && x ≤ 0x46) || (0x61 ≤ x && x ≤ 0x66)
+/-- VCHAR = %x21-7E -/
+def isVchar (x : Byte) : Bool := 0x21 ≤ x && x ≤ 0x7E
+/-- obs-text = %x80-FF (RFC 9110 5.5). -/
+def isObsText (x : Byte) : Bool := 0x80 ≤ x
+/-- CTL = %x00-1F / %x7F -/
+def isCtl (x : Byte) : Bool := x ≤ 0x1F || x == 0x7F
+/-- SP / HTAB -/
+def isWsp (x : Byte) : Bool := x == bSP || x == bHTAB
+
+/-- ASCII lower-casing, for the case-insensitive comparisons the RFCs require. -/
+def lowerByte (x : Byte) : Byte := if 0x41 ≤ x && x ≤ 0x5A then x + 0x20 else x
+def lowerBytes (s : Bytes) : Bytes := s.map lowerByte
+/-- Case-insensitive equality of ASCII strings. -/
+def ciEq (a c : Bytes) : Bool := lowerBytes a == lowerBytes c
+
+def digitVal (x : Byte) : Nat := x.toNat - 0x30
+def hexDigitVal (x : Byte) : Nat :=
+  if isDigit x then x.toNat - 0x30
+  else if 0x41 ≤ x && x ≤ 0x46 then x.toNat - 0x41 + 10
+  else x.toNat - 0x61 + 10
+/-- Value of a decimal numeral, unbounded (RFC 9110 8.6: no overflow allowed). -/
+def decValue (s : Bytes) : Nat := s.foldl (fun acc x => acc * 10 + digitVal x) 0
+/-- Value of a hex numeral, unbounded (RFC 9112 7.1: no overflow allowed). -/
+def hexValue (s : Bytes) : Nat := s.foldl (fun acc x => acc * 16 + hexDigitVal x) 0
+
+/-! ## ABNF operators (RFC 5234 Section 3) over byte strings -/
+
+/-- A grammar rule: the set of byte strings it matches. -/
+abbrev Lang := Bytes → Prop
+
+/-- One byte from a class. -/
+def oneOf (p : Byte → Bool) : Lang := fun s => ∃ x, s = [x] ∧ p x = true
+/-- Case-sensitive literal (`%s"..."` or `%x..`). -/
+def lit (t : Bytes) : Lang := fun s => s = t
+/-- Case-insensitive literal (`"..."`, RFC 5234 2.3). -/
+def litCI (t : Bytes) : Lang := fun s => ciEq s t = true
+/-- Concatenation. -/
+def cat (p q : Lang) : Lang := fun s => ∃ x y, s = x ++ y ∧ p x ∧ q y
+def cats : List Lang → Lang
+  | [] => lit []
+  | p :: ps => cat p (cats ps)
+/-- Alternation. -/
+def alt (p q : Lang) : Lang := fun s => p s ∨ q s
+def alts : List Lang → Lang
+  | [] => fun _ => False
+  | p :: ps => alt p (alts ps)
+/-- Exactly `n` repetitions. -/
+def rep : Nat → Lang → Lang
+  | 0, _ => lit []
+  | n + 1, p => cat p (rep n p)
+/-- `*rule` -/
+def star (p : Lang) : Lang := fun s => ∃ n, rep n p s
+/-- `m*rule` -/
+def repMin (m : Nat) (p : Lang) : Lang := fun s => ∃ n, m ≤ n ∧ rep n p s
+/-- `lo*hi rule` -/
+def repRange (lo hi : Nat) (p : Lang) : Lang := fun s => ∃ n, lo ≤ n ∧ n ≤ hi ∧ rep n p s
+/-- `[ rule ]` -/
+def opt (p : Lang) : Lang := alt (lit []) p
+
+def DIGIT : Lang := oneOf isDigit
+def HEXDIG : Lang := oneOf isHexdig
+def ALPHA : Lang := oneOf isAlpha
+
+/-! ## RFC 9110 Section 5.6: common rules -/
+
+/-- tchar = "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." / "^" /
+"_" / "`" / "|" / "~" / DIGIT / ALPHA (RFC 9110 5.6.2). -/
+def isTchar (x : Byte) : Bool := isDigit x || isAlpha x || (str "!#$%&'*+-.^_`|~").contains x
+/-- token = 1*tchar (RFC 9110 5.6.2). -/
+def token : Lang := repMin 1 (oneOf isTchar)
+
+/-- OWS = *( SP / HTAB ) (RFC 9110 5.6.3). -/
+def OWS : Lang := star (oneOf isWsp)
+/-- RWS = 1*( SP / HTAB ) (RFC 9110 5.6.3). -/
+def RWS : Lang := repMin 1 (oneOf isWsp)
+/-- BWS = OWS (RFC 9110 5.6.3). A sender MUST NOT generate BWS; a recipient MUST
+parse it and remove it. Sender rules use `lit []` where the grammar has BWS. -/
+def BWS : Lang := OWS
+
+/-- qdtext = HTAB / SP / %x21 / %x23-5B / %x5D-7E / obs-text (RFC 9110 5.6.4). -/
+def isQdtext (x : Byte) : Bool :=
+  x == bHTAB || x == bSP || x == 0x21 || (0x23 ≤ x && x ≤ 0x5B) || (0x5D ≤ x && x ≤ 0x7E) ||
+    isObsText x
+/-- The octet after "\" in quoted-pair: HTAB / SP / VCHAR / obs-text (RFC 9110 5.6.4). -/
+def isQuotedPairChar (x : Byte) : Bool := x == bHTAB || x == bSP || isVchar x || isObsText x
+
+/-- The inside of a quoted-string, `*( qdtext / quoted-pair )`, and its value:
+a recipient MUST handle a quoted-pair as if it were replaced by the octet
+following the backslash (RFC 9110 5.6.4). -/
+inductive QuotedBody : Bytes → Bytes → Prop
+  | nil : QuotedBody [] []
+  | qdtext {x : Byte} {r v : Bytes} : isQdtext x = true → QuotedBody r v → QuotedBody (x :: r) (x :: v)
+  | pair {x : Byte} {r v : Bytes} :
+      isQuotedPairChar x = true → QuotedBody r v → QuotedBody (bBackslash :: x :: r) (x :: v)
+
+/-- quoted-string = DQUOTE *( qdtext / quoted-pair ) DQUOTE, with its value
+(RFC 9110 5.6.4). -/
+def QuotedString (raw value : Bytes) : Prop :=
+  ∃ body, raw = [bDQUOTE] ++ body ++ [bDQUOTE] ∧ QuotedBody body value
+
+def quotedString : Lang := fun s => ∃ v, QuotedString s v
+
+/-- `token / quoted-string`, with the value (a token stands for itself). -/
+def TokenOrQuoted (raw value : Bytes) : Prop := (token raw ∧ value = raw) ∨ QuotedString raw value
+
+/-! ### RFC 9110 5.6.1: lists -/
+
+/-- `[ element ]`, with the element if present. -/
+def OptElem (p : Lang) (s : Bytes) (e : Option Bytes) : Prop :=
+  (s = [] ∧ e = none) ∨ (s ≠ [] ∧ p s ∧ e = some s)
+
+inductive RecipientListTail (p : Lang) : Bytes → List Bytes → Prop
+  | nil : RecipientListTail p [] []
+  | cons {w1 w2 x rest : Bytes} {e : Option Bytes} {es : List Bytes} :
+      OWS w1 → OWS w2 → OptElem p x e → RecipientListTail p rest es →
+      RecipientListTail p (w1 ++ [bComma] ++ w2 ++ x ++ rest) (e.toList ++ es)
+
+/-- What a recipient MUST accept for `#element` (RFC 9110 5.6.1.2):
+`[ element ] *( OWS "," OWS [ element ] )`. `es` are the non-empty elements
+in order; empty elements do not count. -/
+def RecipientList (p : Lang) (s : Bytes) (es : List Bytes) : Prop :=
+  ∃ x rest e es', s = x ++ rest ∧ OptElem p x e ∧ RecipientListTail p rest es' ∧
+    es = e.toList ++ es'
+
+inductive SenderListTail (p : Lang) : Bytes → List Bytes → Prop
+  | nil : SenderListTail p [] []
+  | cons {w1 w2 x rest : Bytes} {es : List Bytes} :
+      OWS w1 → OWS w2 → p x → SenderListTail p rest es →
+      SenderListTail p (w1 ++ [bComma] ++ w2 ++ x ++ rest) (x :: es)
+
+/-- What a sender may generate for `1#element`: `element *( OWS "," OWS element )`
+(RFC 9110 5.6.1.1: no empty elements). -/
+def SenderList1 (p : Lang) (s : Bytes) (es : List Bytes) : Prop :=
+  ∃ x rest es', s = x ++ rest ∧ p x ∧ SenderListTail p rest es' ∧ es = x :: es'
+
+/-- What a sender may generate for `#element`: `[ 1#element ]` (RFC 9110 5.6.1.1). -/
+def SenderList (p : Lang) (s : Bytes) (es : List Bytes) : Prop :=
+  (s = [] ∧ es = []) ∨ SenderList1 p s es
+
+/-! ### RFC 9110 5.5: field values -/
+
+/-- field-vchar = VCHAR / obs-text -/
+def isFieldVchar (x : Byte) : Bool := isVchar x || isObsText x
+/-- field-content = field-vchar [ 1*( SP / HTAB / field-vchar ) field-vchar ] -/
+def fieldContent : Lang :=
+  cat (oneOf isFieldVchar)
+    (opt (cat (repMin 1 (oneOf (fun x => isWsp x || isFieldVchar x))) (oneOf isFieldVchar)))
+/-- field-value = *field-content (RFC 9110 5.5). -/
+def fieldValue : Lang := star fieldContent
+
+/-- field-name = token (RFC 9110 5.1); names are case-insensitive. -/
+def fieldName : Lang := token
+
+/-- A field line: name and field line value. -/
+structure Field where
+  name : Bytes
+  value : Bytes
+deriving DecidableEq, Repr
+
+/-- Field line values of the lines named `n` (case-insensitive), in order. -/
+def valuesOf (fs : List Field) (n : Bytes) : List Bytes :=
+  (fs.filter (fun f => ciEq f.name n)).map (·.value)
+
+/-- Number of field lines named `n`. -/
+def countOf (fs : List Field) (n : Bytes) : Nat := (valuesOf fs n).length
+
+/-- The combined field value of a repeated field: the line values in order,
+separated by a comma (RFC 9110 5.2). `none` when the field is absent. -/
+def combinedValue (fs : List Field) (n : Bytes) : Option Bytes :=
+  match valuesOf fs n with
+  | [] => none
+  | v :: vs => some (vs.foldl (fun acc w => acc ++ [bComma] ++ w) v)
+
+/-- RFC 9110 5.3: a recipient MAY combine lines of the same name by appending each
+later value to the first, separated by a comma and OWS. `JoinRel vs c`: `c` is
+one such combination of `vs`. -/
+inductive JoinRel : List Bytes → Bytes → Prop
+  | one (v : Bytes) : JoinRel [v] v
+  | more {v w c : Bytes} {rest : List Bytes} :
+      OWS w → JoinRel rest c → JoinRel (v :: rest) (v ++ [bComma] ++ w ++ c)
+
+/-- Two field sections carry the same fields (RFC 9110 5.1, 5.3): names compare
+case-insensitively, order between different names does not matter, and lines
+of one name may be combined per 5.3. -/
+def FieldsEquiv (a d : List Field) : Prop :=
+  ∀ n, (valuesOf a n = [] ↔ valuesOf d n = []) ∧
+    (valuesOf a n ≠ [] → ∃ c, JoinRel (valuesOf a n) c ∧ JoinRel (valuesOf d n) c)
+
+/-! ### RFC 9110 10.1.4 and RFC 9112 6.1: transfer codings -/
+
+structure TransferCoding where
+  name : Bytes
+  /-- Parameter names and values (values unquoted). -/
+  params : List (Bytes × Bytes)
+deriving DecidableEq, Repr
+
+/-- transfer-parameter = token BWS "=" BWS ( token / quoted-string ). `bws` is what
+may stand where the grammar has BWS: `BWS` for a recipient, `lit []` for a sender
+(RFC 9110 5.6.3: a sender MUST NOT generate BWS). -/
+def TransferParameter (bws : Lang) (s : Bytes) (nv : Bytes × Bytes) : Prop :=
+  ∃ n w1 w2 raw v, s = n ++ w1 ++ [bEq] ++ w2 ++ raw ∧ token n ∧ bws w1 ∧ bws w2 ∧
+    TokenOrQuoted raw v ∧ nv = (n, v)
+
+inductive TransferParams (bws : Lang) : Bytes → List (Bytes × Bytes) → Prop
+  | nil : TransferParams bws [] []
+  | cons {w1 w2 x rest : Bytes} {nv : Bytes × Bytes} {ps : List (Bytes × Bytes)} :
+      OWS w1 → OWS w2 → TransferParameter bws x nv → TransferParams bws rest ps →
+      TransferParams bws (w1 ++ [bSemi] ++ w2 ++ x ++ rest) (nv :: ps)
+
+/-- transfer-coding = token *( OWS ";" OWS transfer-parameter ) (RFC 9110 10.1.4). -/
+def TransferCodingParseB (bws : Lang) (s : Bytes) (tc : TransferCoding) : Prop :=
+  ∃ rest, s = tc.name ++ rest ∧ token tc.name ∧ TransferParams bws rest tc.params
+
+/-- transfer-coding as a recipient parses it. -/
+def TransferCodingParse (s : Bytes) (tc : TransferCoding) : Prop := TransferCodingParseB BWS s tc
+
+def transferCoding : Lang := fun s => ∃ tc, TransferCodingParse s tc
+
+def isChunked (tc : TransferCoding) : Bool := ciEq tc.name (str "chunked")
+
+/-- Transfer-Encoding = #transfer-coding (RFC 9112 6.1), as a recipient parses the
+combined field value: the codings in the order applied. -/
+def TransferEncodingValue (s : Bytes) (tcs : List TransferCoding) : Prop :=
+  ∃ raws, RecipientList transferCoding s raws ∧ Each2 TransferCodingParse raws tcs
+
+/-- Chunked is the final coding (RFC 9112 6.3 item 4). -/
+def chunkedFinal (tcs : List TransferCoding) : Bool :=
+  match tcs.getLast? with
+  | some tc => isChunked tc
+  | none => false
+
+/-- qvalue = ( "0" [ "." 0*3DIGIT ] ) / ( "1" [ "." 0*3("0") ] ), with its value in
+thousandths (RFC 9110 12.4.2). -/
+def QValue (s : Bytes) (q : Nat) : Prop :=
+  (∃ f, (s = [chr '0'] ∧ f = [] ∨ s = [chr '0', bDot] ++ f) ∧ f.length ≤ 3 ∧
+      f.all isDigit = true ∧ q = decValue (f ++ List.replicate (3 - f.length) bZero)) ∨
+  (∃ f, (s = [chr '1'] ∧ f = [] ∨ s = [chr '1', bDot] ++ f) ∧ f.length ≤ 3 ∧
+      f.all (· == bZero) = true ∧ q = 1000)
+
+/-- weight = OWS ";" OWS "q=" qvalue (RFC 9110 12.4.2; "q=" is case-insensitive). -/
+def Weight (s : Bytes) (q : Nat) : Prop :=
+  ∃ w1 w2 qn qs, s = w1 ++ [bSemi] ++ w2 ++ qn ++ qs ∧ OWS w1 ∧ OWS w2 ∧
+    litCI (str "q=") qn ∧ QValue qs q
+
+inductive TEMember where
+  | trailers
+  | coding (tc : TransferCoding) (weight : Option Nat)
+deriving DecidableEq, Repr
+
+/-- t-codings = "trailers" / ( transfer-coding [ weight ] ) (RFC 9110 10.1.4). The
+"q" parameter is the rank, not a coding parameter (RFC 9112 7.3, 7.4). -/
+def TEMemberParseB (bws : Lang) (s : Bytes) (m : TEMember) : Prop :=
+  (litCI (str "trailers") s ∧ m = .trailers) ∨
+  (¬ litCI (str "trailers") s ∧
+    ∃ c w tc q, s = c ++ w ∧ TransferCodingParseB bws c tc ∧
+      (∀ p ∈ tc.params, ciEq p.1 (str "q") = false) ∧
+      ((w = [] ∧ q = none) ∨ (∃ qv, Weight w qv ∧ q = some qv)) ∧ m = .coding tc q)
+
+def TEMemberParse (s : Bytes) (m : TEMember) : Prop := TEMemberParseB BWS s m
+
+/-- TE = #t-codings (RFC 9110 10.1.4), as a recipient parses it. -/
+def TEValue (s : Bytes) (ms : List TEMember) : Prop :=
+  ∃ raws, RecipientList (fun r => ∃ m, TEMemberParse r m) s raws ∧ Each2 TEMemberParse raws ms
+
+/-- Connection = #connection-option; connection-option = token (RFC 9110 7.6.1). -/
+def ConnectionValue (s : Bytes) (opts : List Bytes) : Prop := RecipientList token s opts
+
+/-- protocol = protocol-name ["/" protocol-version] (RFC 9110 7.8). -/
+def protocol : Lang := cat token (opt (cat (lit [bSlash]) token))
+
+/-- Upgrade = #protocol (RFC 9110 7.8). -/
+def UpgradeValue (s : Bytes) (ps : List Bytes) : Prop := RecipientList protocol s ps
+
+/-! ## RFC 3986: the URI grammar the request-target uses -/
+
+def isUnreserved (x : Byte) : Bool := isAlpha x || isDigit x || (str "-._~").contains x
+def isSubDelim (x : Byte) : Bool := (str "!$&'()*+,;=").contains x
+
+/-- pct-encoded = "%" HEXDIG HEXDIG -/
+def pctEncoded : Lang := cats [lit [bPercent], HEXDIG, HEXDIG]
+/-- pchar = unreserved / pct-encoded / sub-delims / ":" / "@" -/
+def pchar : Lang :=
+  alt (oneOf (fun x => isUnreserved x || isSubDelim x || x == bColon || x == bAt)) pctEncoded
+/-- segment = *pchar -/
+def segment : Lang := star pchar
+/-- segment-nz = 1*pchar -/
+def segmentNz : Lang := repMin 1 pchar
+/-- query = *( pchar / "/" / "?" ) -/
+def query : Lang := star (alt pchar (oneOf (fun x => x == bSlash || x == bQuestion)))
+/-- scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) -/
+def scheme : Lang :=
+  cat ALPHA (star (oneOf (fun x => isAlpha x || isDigit x || (str "+-.").contains x)))
+/-- userinfo = *( unreserved / pct-encoded / sub-delims / ":" ) -/
+def userinfo : Lang :=
+  star (alt (oneOf (fun x => isUnreserved x || isSubDelim x || x == bColon)) pctEncoded)
+
+/-- dec-octet = DIGIT / %x31-39 DIGIT / "1" 2DIGIT / "2" %x30-34 DIGIT / "25" %x30-35 -/
+def decOctet : Lang :=
+  alts [DIGIT,
+        cat (oneOf (fun x => 0x31 ≤ x && x ≤ 0x39)) DIGIT,
+        cat (lit [chr '1']) (rep 2 DIGIT),
+        cats [lit [chr '2'], oneOf (fun x => 0x30 ≤ x && x ≤ 0x34), DIGIT],
+        cat (lit (str "25")) (oneOf (fun x => 0x30 ≤ x && x ≤ 0x35))]
+
+/-- IPv4address = dec-octet "." dec-octet "." dec-octet "." dec-octet -/
+def ipv4address : Lang :=
+  cats [decOctet, lit [bDot], decOctet, lit [bDot], decOctet, lit [bDot], decOctet]
+
+/-- h16 = 1*4HEXDIG -/
+def h16 : Lang := repRange 1 4 HEXDIG
+/-- ls32 = ( h16 ":" h16 ) / IPv4address -/
+def ls32 : Lang := alt (cats [h16, lit [bColon], h16]) ipv4address
+def h16c : Lang := cat h16 (lit [bColon])
+def dcolon : Lang := lit (str "::")
+/-- `[ *k( h16 ":" ) h16 ]` -/
+def h16pre (k : Nat) : Lang := opt (cat (repRange 0 k h16c) h16)
+
+/-- IPv6address, the nine alternatives of RFC 3986 3.2.2. -/
+def ipv6address : Lang :=
+  alts [cat (rep 6 h16c) ls32,
+        cats [dcolon, rep 5 h16c, ls32],
+        cats [opt h16, dcolon, rep 4 h16c, ls32],
+        cats [h16pre 1, dcolon, rep 3 h16c, ls32],
+        cats [h16pre 2, dcolon, rep 2 h16c, ls32],
+        cats [h16pre 3, dcolon, h16c, ls32],
+        cats [h16pre 4, dcolon, ls32],
+        cats [h16pre 5, dcolon, h16],
+        cats [h16pre 6, dcolon]]
+
+/-- IPvFuture = "v" 1*HEXDIG "." 1*( unreserved / sub-delims / ":" ) -/
+def ipvFuture : Lang :=
+  cats [litCI (str "v"), repMin 1 HEXDIG, lit [bDot],
+        repMin 1 (oneOf (fun x => isUnreserved x || isSubDelim x || x == bColon))]
+
+/-- IP-literal = "[" ( IPv6address / IPvFuture ) "]" -/
+def ipLiteral : Lang := cats [lit [bLBracket], alt ipv6address ipvFuture, lit [bRBracket]]
+/-- reg-name = *( unreserved / pct-encoded / sub-delims ) -/
+def regName : Lang := star (alt (oneOf (fun x => isUnreserved x || isSubDelim x)) pctEncoded)
+/-- host = IP-literal / IPv4address / reg-name (uri-host in RFC 9110 4.1). -/
+def host : Lang := alts [ipLiteral, ipv4address, regName]
+/-- port = *DIGIT -/
+def port : Lang := star DIGIT
+
+/-- path-abempty = *( "/" segment ) -/
+def pathAbempty : Lang := star (cat (lit [bSlash]) segment)
+/-- path-absolute = "/" [ segment-nz *( "/" segment ) ] -/
+def pathAbsolute : Lang := cat (lit [bSlash]) (opt (cat segmentNz pathAbempty))
+/-- path-rootless = segment-nz *( "/" segment ) -/
+def pathRootless : Lang := cat segmentNz pathAbempty
+/-- absolute-path = 1*( "/" segment ) (RFC 9110 4.1). -/
+def absolutePath : Lang := repMin 1 (cat (lit [bSlash]) segment)
+
+/-- authority = [ userinfo "@" ] host [ ":" port ] -/
+structure Authority where
+  userinfo : Option Bytes
+  host : Bytes
+  port : Option Bytes
+deriving DecidableEq, Repr
+
+def Authority.render (a : Authority) : Bytes :=
+  (match a.userinfo with | some u => u ++ [bAt] | none => []) ++ a.host ++
+    (match a.port with | some p => bColon :: p | none => [])
+
+def Authority.Valid (a : Authority) : Prop :=
+  (∀ u, a.userinfo = some u → Http1Spec.userinfo u) ∧ Http1Spec.host a.host ∧ (∀ p, a.port = some p → Http1Spec.port p)
+
+/-- absolute-URI = scheme ":" hier-part [ "?" query ], with
+hier-part = "//" authority path-abempty / path-absolute / path-rootless / path-empty. -/
+structure AbsUri where
+  scheme : Bytes
+  authority : Option Authority
+  path : Bytes
+  query : Option Bytes
+deriving DecidableEq, Repr
+
+def AbsUri.render (u : AbsUri) : Bytes :=
+  u.scheme ++ [bColon] ++
+    (match u.authority with | some a => str "//" ++ a.render | none => []) ++ u.path ++
+    (match u.query with | some q => bQuestion :: q | none => [])
+
+def AbsUri.Valid (u : AbsUri) : Prop :=
+  Http1Spec.scheme u.scheme ∧
+  (match u.authority with
+   | some a => a.Valid ∧ pathAbempty u.path
+   | none => pathAbsolute u.path ∨ pathRootless u.path ∨ u.path = []) ∧
+  (∀ q, u.query = some q → Http1Spec.query q)
+
+/-- The scheme is "http" or "https" (schemes are case-insensitive, RFC 3986 3.1). -/
+def AbsUri.isHttpOrHttps (u : AbsUri) : Bool :=
+  ciEq u.scheme (str "http") || ciEq u.scheme (str "https")
+
+/-- RFC 9110 4.2.1, 4.2.2: a recipient that processes an "http" or "https" URI
+with an empty host MUST reject it as invalid. The http-URI and https-URI rules
+also require the "//" authority form. -/
+def AbsUri.httpHostOk (u : AbsUri) : Prop :=
+  u.isHttpOrHttps = true → ∃ a, u.authority = some a ∧ a.host ≠ []
+
+/-! ## RFC 9112: start lines -/
+
+/-- HTTP-version = HTTP-name "/" DIGIT "." DIGIT; HTTP-name = %s"HTTP"
+(case-sensitive, RFC 9112 2.3). -/
+structure Version where
+  major : Nat
+  minor : Nat
+deriving DecidableEq, Repr
+
+def Version.render (v : Version) : Bytes :=
+  str "HTTP/" ++ [(0x30 + v.major).toUInt8, bDot, (0x30 + v.minor).toUInt8]
+
+def Version.Valid (v : Version) : Prop := v.major ≤ 9 ∧ v.minor ≤ 9
+
+def http11 : Version := ⟨1, 1⟩
+def http10 : Version := ⟨1, 0⟩
+
+/-- An HTTP/1.1 (or later minor) message: major 1, minor at least 1. RFC 9110 2.5:
+the minor version is the highest one the sender conforms to, and later minor
+versions are backwards compatible. -/
+def Version.atLeast11 (v : Version) : Bool := v.major == 1 && v.minor ≥ 1
+
+/-- request-target = origin-form / absolute-form / authority-form / asterisk-form
+(RFC 9112 3.2). -/
+inductive Target where
+  /-- origin-form = absolute-path [ "?" query ] (3.2.1) -/
+  | origin (path : Bytes) (query : Option Bytes)
+  /-- absolute-form = absolute-URI (3.2.2) -/
+  | absolute (uri : AbsUri)
+  /-- authority-form = uri-host ":" port (3.2.3) -/
+  | authority (host : Bytes) (port : Bytes)
+  /-- asterisk-form = "*" (3.2.4) -/
+  | asterisk
+deriving DecidableEq, Repr
+
+def Target.render : Target → Bytes
+  | .origin p q => p ++ (match q with | some q => bQuestion :: q | none => [])
+  | .absolute u => u.render
+  | .authority h p => h ++ [bColon] ++ p
+  | .asterisk => [bStar]
+
+def Target.Valid : Target → Prop
+  | .origin p q => absolutePath p ∧ (∀ x, q = some x → query x)
+  | .absolute u => u.Valid
+  | .authority h p => host h ∧ port p
+  | .asterisk => True
+
+/-- Which form goes with which method. authority-form is only used for CONNECT
+(RFC 9112 3.2.3) and CONNECT uses only that form (RFC 9110 9.3.6); asterisk-form
+is only used for OPTIONS (RFC 9112 3.2.4). The method is case-sensitive (3.1). -/
+def Target.fitsMethod (m : Bytes) : Target → Prop
+  | .authority _ _ => m = str "CONNECT"
+  | .asterisk => m = str "OPTIONS"
+  | _ => m ≠ str "CONNECT"
+
+/-- A CONNECT target port is valid: not empty (RFC 9110 9.3.6) and a TCP port
+number, at most 65535. -/
+def connectPortValid (p : Bytes) : Prop := p ≠ [] ∧ decValue p ≤ 65535
+
+/-- request-line = method SP request-target SP HTTP-version (RFC 9112 3);
+method = token (3.1). -/
+structure RequestLine where
+  method : Bytes
+  target : Target
+  version : Version
+deriving DecidableEq, Repr
+
+def RequestLine.render (r : RequestLine) : Bytes :=
+  r.method ++ [bSP] ++ r.target.render ++ [bSP] ++ r.version.render
+
+def RequestLine.Valid (r : RequestLine) : Prop :=
+  token r.method ∧ r.target.Valid ∧ r.version.Valid ∧ r.target.fitsMethod r.method
+
+/-- reason-phrase = 1*( HTAB / SP / VCHAR / obs-text ) (RFC 9112 4). -/
+def reasonPhrase : Lang := repMin 1 (oneOf (fun x => isWsp x || isVchar x || isObsText x))
+
+/-- status-line = HTTP-version SP status-code SP [ reason-phrase ];
+status-code = 3DIGIT (RFC 9112 4). An absent reason-phrase is `[]`; the second
+SP is present either way. -/
+structure StatusLine where
+  version : Version
+  code : Nat
+  reason : Bytes
+deriving DecidableEq, Repr
+
+def code3 (c : Nat) : Bytes :=
+  [(0x30 + c / 100 % 10).toUInt8, (0x30 + c / 10 % 10).toUInt8, (0x30 + c % 10).toUInt8]
+
+def StatusLine.render (s : StatusLine) : Bytes :=
+  s.version.render ++ [bSP] ++ code3 s.code ++ [bSP] ++ s.reason
+
+def StatusLine.Valid (s : StatusLine) : Prop :=
+  s.version.Valid ∧ s.code < 1000 ∧ (s.reason = [] ∨ reasonPhrase s.reason)
+
+/-! ### RFC 9110 Section 15: status code classes -/
+
+/-- All valid status codes are 100 to 599 (RFC 9110 15). -/
+def statusValid (c : Nat) : Bool := 100 ≤ c && c ≤ 599
+def isInformational (c : Nat) : Bool := 100 ≤ c && c ≤ 199
+def isSuccessful (c : Nat) : Bool := 200 ≤ c && c ≤ 299
+def isClientError (c : Nat) : Bool := 400 ≤ c && c ≤ 499
+def isErrorStatus (c : Nat) : Bool := 400 ≤ c && c ≤ 599
+
+/-- How a client must treat a status code: an unrecognized code as the x00 code
+of its class (MUST, RFC 9110 15); an invalid code (outside 100..599) as a 5xx
+(SHOULD, RFC 9110 15). `known` is the set of codes the client recognizes. -/
+def effectiveStatus (known : Nat → Bool) (c : Nat) : Nat :=
+  if ¬ statusValid c then 500 else if known c then c else c / 100 * 100
+
+/-! ## RFC 9112 Section 5: field lines -/
+
+/-- field-line = field-name ":" OWS field-value OWS (RFC 9112 5). The value
+excludes the leading and trailing OWS (5.1). -/
+def FieldLine (s : Bytes) (f : Field) : Prop :=
+  ∃ w1 w2, s = f.name ++ [bColon] ++ w1 ++ f.value ++ w2 ∧ fieldName f.name ∧ OWS w1 ∧
+    fieldValue f.value ∧ OWS w2
+
+/-! ## RFC 9112 Section 7.1: chunked transfer coding -/
+
+structure ChunkExt where
+  name : Bytes
+  /-- The value, unquoted, if present. -/
+  value : Option Bytes
+deriving DecidableEq, Repr
+
+/-- One `BWS ";" BWS chunk-ext-name [ BWS "=" BWS chunk-ext-val ]` with
+chunk-ext-name = token and chunk-ext-val = token / quoted-string (7.1.1).
+`bws` is the language allowed where the grammar has BWS: `BWS` for a recipient,
+`lit []` for a sender (RFC 9110 5.6.3: a sender MUST NOT generate BWS). -/
+def ChunkExtItem (bws : Lang) (s : Bytes) (e : ChunkExt) : Prop :=
+  ∃ w1 w2 vpart, s = w1 ++ [bSemi] ++ w2 ++ e.name ++ vpart ∧ bws w1 ∧ bws w2 ∧ token e.name ∧
+    ((vpart = [] ∧ e.value = none) ∨
+     (∃ w3 w4 raw v, vpart = w3 ++ [bEq] ++ w4 ++ raw ∧ bws w3 ∧ bws w4 ∧ TokenOrQuoted raw v ∧
+        e.value = some v))
+
+/-- chunk-ext = *( BWS ";" BWS chunk-ext-name [ BWS "=" BWS chunk-ext-val ] ) -/
+def ChunkExts (bws : Lang) (s : Bytes) (es : List ChunkExt) : Prop :=
+  ∃ parts, s = concat parts ∧ Each2 (ChunkExtItem bws) parts es
+
+structure Chunk where
+  exts : List ChunkExt
+  data : Bytes
+deriving DecidableEq, Repr
+
+/-- chunk-size [ chunk-ext ], the line before CRLF of a chunk: chunk-size = 1*HEXDIG
+gives the size of chunk-data in octets (7.1). -/
+def ChunkSizeLine (bws : Lang) (line : Bytes) (size : Nat) (exts : List ChunkExt) : Prop :=
+  ∃ sz ext, line = sz ++ ext ∧ repMin 1 HEXDIG sz ∧ hexValue sz = size ∧ ChunkExts bws ext exts
+
+/-- last-chunk = 1*("0") [ chunk-ext ] CRLF, without the CRLF. -/
+def LastChunkLine (bws : Lang) (line : Bytes) (exts : List ChunkExt) : Prop :=
+  ∃ zs ext, line = zs ++ ext ∧ zs ≠ [] ∧ zs.all (· == bZero) = true ∧ ChunkExts bws ext exts
+
+/-- The decoded chunked body: chunks (each with at least one octet: chunk-data =
+1*OCTET), the last-chunk's extensions, and the trailer fields (7.1, 7.1.2). -/
+structure ChunkedBody where
+  chunks : List Chunk
+  lastExts : List ChunkExt
+  trailers : List Field
+deriving DecidableEq, Repr
+
+/-- The content carried: chunk-data concatenated (7.1.3). -/
+def ChunkedBody.content (cb : ChunkedBody) : Bytes := concat (cb.chunks.map (·.data))
+
+/-- chunk = chunk-size [ chunk-ext ] CRLF chunk-data CRLF, with a size line `line`
+that has been through the recipient's bare-CR handling. -/
+def ChunkStrict (bws : Lang) (s : Bytes) (c : Chunk) : Prop :=
+  ∃ line, s = line ++ CRLF ++ c.data ++ CRLF ∧ ChunkSizeLine bws line c.data.length c.exts ∧
+    c.data ≠ []
+
+/-- chunked-body = *chunk last-chunk trailer-section CRLF, strict form (what a
+sender generates). trailer-section = *( field-line CRLF ) (7.1.2). -/
+def ChunkedStrict (s : Bytes) (cb : ChunkedBody) : Prop :=
+  ∃ parts last tlines, s = concat parts ++ last ++ CRLF ++ joinLines tlines ++ CRLF ∧
+    Each2 (ChunkStrict (lit [])) parts cb.chunks ∧ LastChunkLine (lit []) last cb.lastExts ∧
+    Each2 FieldLine tlines cb.trailers
+
+/-! ## Recipient choices
+
+Every leniency RFC 9112 and the RFC 9110 field rules give a recipient, as an
+explicit choice. A recipient may choose per message.
+-/
+
+inductive BareCR where
+  /-- consider the element invalid (RFC 9112 2.2) -/
+  | reject
+  /-- replace each bare CR with SP before processing (RFC 9112 2.2) -/
+  | replaceWithSP
+deriving DecidableEq, Repr
+
+inductive WsAfterStartLine where
+  /-- reject the message as invalid (RFC 9112 2.2) -/
+  | reject
+  /-- ignore each whitespace-preceded line until a proper field line or the end
+  of the header section (RFC 9112 2.2) -/
+  | ignore
+deriving DecidableEq, Repr
+
+inductive ObsFoldChoice where
+  /-- server only: reject with 400 (RFC 9112 5.2) -/
+  | reject
+  /-- replace each obs-fold with one or more SP (RFC 9112 5.2) -/
+  | replaceWithSP
+deriving DecidableEq, Repr
+
+inductive NulChoice where
+  /-- reject the message (RFC 9110 5.5) -/
+  | reject
+  /-- replace each NUL with SP (RFC 9110 5.5) -/
+  | replaceWithSP
+deriving DecidableEq, Repr
+
+inductive CtlChoice where
+  /-- treat the field value as invalid (RFC 9110 5.5) -/
+  | reject
+  /-- retain the octet (RFC 9110 5.5 MAY) -/
+  | retain
+deriving DecidableEq, Repr
+
+inductive ClTeChoice where
+  /-- handle as an error: server rejects (RFC 9112 6.1 MAY), client discards
+  (RFC 9112 6.3 item 3 "ought to be handled as an error") -/
+  | reject
+  /-- frame by Transfer-Encoding alone (RFC 9112 6.1, 6.3 item 3) -/
+  | useTransferEncoding
+deriving DecidableEq, Repr
+
+inductive RepeatedClChoice where
+  /-- reject the message as invalid (RFC 9110 8.6) -/
+  | reject
+  /-- use the single decimal value (RFC 9112 6.3 item 5, RFC 9110 8.6) -/
+  | accept
+deriving DecidableEq, Repr
+
+structure Choices where
+  /-- MAY recognize a single LF as a line terminator for the start-line and field
+  lines, ignoring a preceding CR (RFC 9112 2.2). -/
+  lfAlone : Bool
+  /-- A bare CR in a protocol element other than content (RFC 9112 2.2). -/
+  bareCR : BareCR
+  /-- Number of empty lines a server ignores before the request-line (RFC 9112 2.2:
+  SHOULD ignore at least one). -/
+  emptyLinesBeforeRequest : Nat
+  /-- MAY parse the start-line on whitespace boundaries, taking SP, HTAB, VT, FF
+  and bare CR as the separator and ignoring leading and trailing whitespace
+  (RFC 9112 3, 4). -/
+  lenientStartLine : Bool
+  wsAfterStartLine : WsAfterStartLine
+  /-- obs-fold handling; a user agent MUST replace (RFC 9112 5.2), so for a
+  client only `replaceWithSP` applies. -/
+  obsFold : ObsFoldChoice
+  nul : NulChoice
+  otherCtl : CtlChoice
+  bothClTe : ClTeChoice
+  repeatedCl : RepeatedClChoice
+  /-- Whether to honor the HTTP/1.0 "keep-alive" mechanism (RFC 9112 9.3). -/
+  honorKeepAlive : Bool
+deriving DecidableEq, Repr
+
+/-- The recipient replaces obs-fold rather than rejecting it. -/
+def Choices.foldAllowed (ch : Choices) : Bool := ch.obsFold == .replaceWithSP
+
+/-- Size limits a server is configured with (fixed for the server, not per
+message). -/
+structure Limits where
+  /-- Longest request-target the server parses; beyond it the server MUST answer
+  414 (RFC 9112 3). -/
+  maxTarget : Nat
+  /-- Longest header section (start-line and field lines) the server processes;
+  beyond it the server MUST answer with a 4xx (RFC 9110 5.4). -/
+  maxHeader : Nat
+  /-- Longest method the server implements; beyond it the server SHOULD answer
+  501 (RFC 9112 3). -/
+  maxMethod : Nat
+  /-- Longest trailer section the server processes (RFC 9110 5.4). -/
+  maxTrailer : Nat
+  /-- Longest single field line the server processes (RFC 9110 5.4). -/
+  maxFieldLine : Nat
+deriving DecidableEq, Repr
+
+/-! ## Recipient line handling (RFC 9112 2.2, 5.2; RFC 9110 5.5) -/
+
+/-- A line terminator a recipient accepts after line content `l`: CRLF, or a lone
+LF when chosen (RFC 9112 2.2). -/
+def LineEnd (ch : Choices) (l t : Bytes) : Prop :=
+  t = CRLF ∨ (ch.lfAlone = true ∧ t = [bLF] ∧ l.getLast? ≠ some bCR)
+
+/-- `s` is a sequence of non-empty lines, each with its terminator. A line holds
+no LF; any CR in it is a bare CR. -/
+inductive Lines (ch : Choices) : Bytes → List Bytes → Prop
+  | nil : Lines ch [] []
+  | cons {l t rest : Bytes} {ls : List Bytes} :
+      l ≠ [] → bLF ∉ l → LineEnd ch l t → Lines ch rest ls → Lines ch (l ++ t ++ rest) (l :: ls)
+
+/-- Bare-CR handling of one line (RFC 9112 2.2): with `reject` the line must hold
+no CR; with `replaceWithSP` each CR becomes SP. -/
+def NormCR (ch : Choices) (raw norm : Bytes) : Prop :=
+  match ch.bareCR with
+  | .reject => bCR ∉ raw ∧ norm = raw
+  | .replaceWithSP => norm = raw.map (fun x => if x == bCR then bSP else x)
+
+/-- The header section as raw lines: `s = empties ++ start ++ t ++ lines ++ end ++ rest`,
+where `empties` are ignored empty lines before a request-line (server only), the
+start-line and field lines are non-empty, and the header section ends at the
+first empty line (RFC 9112 2.1, 2.2). `isServer` marks a request recipient. -/
+def HeadSplitAny (ch : Choices) (isServer : Bool) (s : Bytes) (start : Bytes)
+    (fieldLines : List Bytes) (rest : Bytes) : Prop :=
+  ∃ empties ts startT lines endT,
+    s = concat empties ++ start ++ startT ++ lines ++ endT ++ rest ∧
+    empties.length = ts ∧ (isServer = true ∨ ts = 0) ∧ ts ≤ ch.emptyLinesBeforeRequest ∧
+    (∀ e ∈ empties, LineEnd ch [] e) ∧
+    -- the recipient ignores as many leading empty lines as it chose, so the
+    -- start-line is empty only when it has used them all up
+    (start = [] → isServer = false ∨ ts = ch.emptyLinesBeforeRequest) ∧
+    bLF ∉ start ∧ LineEnd ch start startT ∧
+    Lines ch lines fieldLines ∧ LineEnd ch [] endT
+
+/-- A header section with a non-empty start-line. A split with an empty start-line
+(more empty lines than the recipient ignores) is a complete but malformed
+header section. -/
+def HeadSplit (ch : Choices) (isServer : Bool) (s : Bytes) (start : Bytes)
+    (fieldLines : List Bytes) (rest : Bytes) : Prop :=
+  HeadSplitAny ch isServer s start fieldLines rest ∧ start ≠ []
+
+/-- The bytes of the header section up to and including the line where it ends,
+or all the bytes when it has not ended yet. -/
+def headPart (ch : Choices) (s : Bytes) (h : Bytes) : Prop :=
+  (∃ start fls rest, HeadSplitAny ch true s start fls rest ∧ s = h ++ rest) ∨
+  ((¬ ∃ start fls rest, HeadSplitAny ch true s start fls rest) ∧ h = s)
+
+def startsWs (l : Bytes) : Bool :=
+  match l with
+  | x :: _ => isWsp x
+  | [] => false
+
+def dropWsLeft (l : Bytes) : Bytes := l.dropWhile isWsp
+def dropWsRight (l : Bytes) : Bytes := (l.reverse.dropWhile isWsp).reverse
+
+/-- Replace each obs-fold (OWS CRLF RWS, RFC 9112 5.2) between a field line and its
+continuation lines with `k ≥ 1` SP octets. -/
+def joinFold : Bytes → List Bytes → List Nat → Bytes
+  | l, c :: cs, k :: ks => joinFold (dropWsRight l ++ List.replicate k bSP ++ dropWsLeft c) cs ks
+  | l, _, _ => l
+
+/-- Group field lines with their continuation lines (lines that start with SP or
+HTAB) and replace each obs-fold. With `allowFold = false` there may be no
+continuation lines. -/
+inductive Unfold (allowFold : Bool) : List Bytes → List Bytes → Prop
+  | nil : Unfold allowFold [] []
+  | line {l : Bytes} {conts rest logical : List Bytes} {ks : List Nat} :
+      startsWs l = false → conts.all startsWs = true →
+      (∀ r, rest.head? = some r → startsWs r = false) →
+      (allowFold = true ∨ conts = []) →
+      ks.length = conts.length → ks.all (· ≥ 1) = true →
+      Unfold allowFold rest logical →
+      Unfold allowFold (l :: (conts ++ rest)) (joinFold l conts ks :: logical)
+
+/-- Whitespace-preceded lines right after the start-line (RFC 9112 2.2): with
+`reject` there may be none; with `ignore` they are dropped. -/
+def DropLeadingWs (ch : Choices) (ls kept : List Bytes) : Prop :=
+  ∃ pre, ls = pre ++ kept ∧ pre.all startsWs = true ∧
+    (∀ r, kept.head? = some r → startsWs r = false) ∧
+    (ch.wsAfterStartLine = .ignore ∨ pre = [])
+
+/-- A field value as a recipient takes it, after NUL and other-CTL handling
+(RFC 9110 5.5). CR and LF never reach here: lines hold no LF, and bare CR was
+handled by `NormCR`. -/
+def RecvFieldValue (ch : Choices) (raw value : Bytes) : Prop :=
+  let afterNul := match ch.nul with
+    | .reject => if bNUL ∈ raw then none else some raw
+    | .replaceWithSP => some (raw.map (fun x => if x == bNUL then bSP else x))
+  match afterNul with
+  | none => False
+  | some v =>
+    -- whitespace a NUL replacement leaves at either end is not part of the value
+    -- (RFC 9110 5.5: a field value does not include leading or trailing whitespace)
+    value = dropWsRight (dropWsLeft v) ∧
+    (fieldValue value ∨
+     (ch.otherCtl = .retain ∧
+       value.all (fun x => isFieldVchar x || isWsp x || (isCtl x && x != bNUL)) = true))
+
+/-- A logical field line as a recipient parses it: field-line with the value
+taken by `RecvFieldValue` (RFC 9112 5, 5.1). -/
+def RecvFieldLine (ch : Choices) (s : Bytes) (f : Field) : Prop :=
+  ∃ w1 raw w2, s = f.name ++ [bColon] ++ w1 ++ raw ++ w2 ∧ fieldName f.name ∧ OWS w1 ∧ OWS w2 ∧
+    (raw = [] ∨ (startsWs raw = false ∧ startsWs raw.reverse = false)) ∧
+    RecvFieldValue ch raw f.value
+
+/-- A field section (header or trailer) from its raw lines, under the choices:
+bare CR, whitespace-preceded lines after the start-line (header only), obs-fold
+(`allowFold`), then each logical line parsed. -/
+def RecvFieldSection (ch : Choices) (afterStart : Bool) (allowFold : Bool)
+    (raws : List Bytes) (fs : List Field) : Prop :=
+  ∃ norms kept logical, Each2 (NormCR ch) raws norms ∧
+    (if afterStart then DropLeadingWs ch norms kept else kept = norms) ∧
+    Unfold allowFold kept logical ∧ Each2 (RecvFieldLine ch) logical fs
+
+/-! ### Start lines as a recipient parses them -/
+
+/-- Whitespace for lenient start-line parsing: SP, HTAB, VT, FF, or bare CR
+(RFC 9112 3, 4). -/
+def isLenientWs (x : Byte) : Bool := x == bSP || x == bHTAB || x == bVT || x == bFF || x == bCR
+
+/-- The request-line as a recipient parses it (RFC 9112 3): strictly, or, when
+chosen, as three words split on lenient whitespace with leading and trailing
+whitespace ignored. -/
+def RecvRequestLine (ch : Choices) (raw : Bytes) (r : RequestLine) : Prop :=
+  r.Valid ∧
+  ((∃ norm, NormCR ch raw norm ∧ norm = r.render) ∨
+   (ch.lenientStartLine = true ∧
+     ∃ w0 w1 w2 w3 mt tt vt, raw = w0 ++ mt ++ w1 ++ tt ++ w2 ++ vt ++ w3 ∧
+       w0.all isLenientWs = true ∧ w3.all isLenientWs = true ∧
+       w1 ≠ [] ∧ w1.all isLenientWs = true ∧ w2 ≠ [] ∧ w2.all isLenientWs = true ∧
+       mt = r.method ∧ tt = r.target.render ∧ vt = r.version.render))
+
+/-- The status-line as a recipient parses it (RFC 9112 4), strictly or leniently. -/
+def RecvStatusLine (ch : Choices) (raw : Bytes) (s : StatusLine) : Prop :=
+  s.Valid ∧
+  ((∃ norm, NormCR ch raw norm ∧ norm = s.render) ∨
+   (ch.lenientStartLine = true ∧
+     ∃ w0 w1 vt ct tail, raw = w0 ++ vt ++ w1 ++ ct ++ tail ∧
+       w0.all isLenientWs = true ∧ w1 ≠ [] ∧ w1.all isLenientWs = true ∧
+       vt = s.version.render ∧ ct = code3 s.code ∧
+       (tail.all isLenientWs = true ∧ s.reason = [] ∨
+        ∃ w2 w3, tail = w2 ++ s.reason ++ w3 ∧ w2 ≠ [] ∧ w2.all isLenientWs = true ∧
+          w3.all isLenientWs = true ∧ s.reason ≠ [] ∧
+          (s.reason.head?.map isLenientWs) = some false ∧
+          (s.reason.getLast?.map isLenientWs) = some false)))
+
+/-! ## RFC 9112 Section 6: message framing -/
+
+/-- How the message body is delimited (RFC 9112 6.3). -/
+inductive BodyKind where
+  /-- No body: the message ends at the end of the header section. -/
+  | none
+  /-- 2xx response to CONNECT: the connection becomes a tunnel (item 2). -/
+  | tunnel
+  /-- 101 response: the connection switches protocol after the header section
+  (RFC 9110 7.8, 15.2.2). -/
+  | switched
+  /-- Chunked is the final coding; the other codings remain on the content
+  (item 4). -/
+  | chunked (others : List TransferCoding)
+  /-- The body runs until the server closes the connection (items 4, 8); the
+  codings (possibly none) remain on the content. -/
+  | untilClose (codings : List TransferCoding)
+  /-- Content-Length gives the length (item 6). -/
+  | length (n : Nat)
+deriving DecidableEq, Repr
+
+/-- Framing errors with the action RFC 9112 6.3 requires. -/
+inductive FramingError where
+  /-- Request with Transfer-Encoding whose final coding is not chunked: 400, then
+  close (item 4). -/
+  | teNotChunkedFinal
+  /-- Invalid Content-Length, no Transfer-Encoding: unrecoverable; a server answers
+  400 and closes, a user agent closes and discards (item 5). -/
+  | invalidContentLength
+  /-- Both Transfer-Encoding and Content-Length and the recipient chose to treat it
+  as an error (6.1, item 3). -/
+  | bothClTe
+  /-- A Content-Length list of one repeated value and the recipient chose to reject
+  (RFC 9110 8.6). -/
+  | repeatedClRejected
+  /-- The Transfer-Encoding field value does not parse. -/
+  | invalidTransferEncoding
+deriving DecidableEq, Repr
+
+/-- Content-Length = 1*DIGIT (RFC 9110 8.6). -/
+def contentLengthValue : Lang := repMin 1 DIGIT
+
+/-- The Content-Length of a message without Transfer-Encoding (RFC 9112 6.3 item 5,
+RFC 9110 8.6): a single valid value; or a comma-separated list whose members are
+all valid and of the same decimal value, which a recipient may accept as that
+value or reject; or invalid. -/
+inductive ClResult where
+  | absent
+  | value (n : Nat)
+  | rejected
+  | invalid
+deriving DecidableEq, Repr
+
+def ContentLength (ch : Choices) (fields : List Field) (r : ClResult) : Prop :=
+  match combinedValue fields (str "Content-Length") with
+  | none => r = .absent
+  | some v =>
+    (contentLengthValue v ∧ r = .value (decValue v)) ∨
+    (¬ contentLengthValue v ∧
+      ((∃ es n, RecipientList contentLengthValue v es ∧ es ≠ [] ∧ (∀ e ∈ es, decValue e = n) ∧
+          (ch.repeatedCl = .accept ∧ r = .value n ∨ ch.repeatedCl = .reject ∧ r = .rejected)) ∨
+       ((¬ ∃ es n, RecipientList contentLengthValue v es ∧ es ≠ [] ∧ (∀ e ∈ es, decValue e = n)) ∧
+          r = .invalid)))
+
+/-- Facts about the message the framing depends on. For a response, the request
+method it answers. -/
+structure FramingCtx where
+  isRequest : Bool
+  /-- method of the request a response answers -/
+  requestMethod : Bytes
+  /-- status code of a response -/
+  status : Nat
+  fields : List Field
+
+/-- Message body length, RFC 9112 6.3, in its order of precedence. -/
+def Framing (ch : Choices) (c : FramingCtx) (r : Except FramingError BodyKind) : Prop :=
+  let te := combinedValue c.fields (str "Transfer-Encoding")
+  let hasCl := countOf c.fields (str "Content-Length") > 0
+  -- item 1
+  if c.isRequest = false ∧ (c.requestMethod = str "HEAD" ∨ isInformational c.status = true ∨
+      c.status = 204 ∨ c.status = 304) then
+    (if c.status = 101 then r = .ok .switched else r = .ok .none)
+  -- item 2
+  else if c.isRequest = false ∧ c.requestMethod = str "CONNECT" ∧ isSuccessful c.status = true then
+    r = .ok .tunnel
+  else match te with
+  | some tv =>
+    -- item 3: both present
+    (hasCl ∧ ch.bothClTe = .reject ∧ r = .error .bothClTe) ∨
+    ((¬ hasCl ∨ ch.bothClTe = .useTransferEncoding) ∧
+      ((¬ ∃ tcs, TransferEncodingValue tv tcs) ∧ r = .error .invalidTransferEncoding ∨
+       ∃ tcs, TransferEncodingValue tv tcs ∧
+        -- item 4
+        (if chunkedFinal tcs then r = .ok (.chunked tcs.dropLast)
+         else if c.isRequest then r = .error .teNotChunkedFinal
+         else r = .ok (.untilClose tcs))))
+  | none =>
+    ∃ cl, ContentLength ch c.fields cl ∧
+      match cl with
+      | .invalid => r = .error .invalidContentLength          -- item 5
+      | .rejected => r = .error .repeatedClRejected
+      | .value n => r = .ok (.length n)                       -- item 6
+      | .absent => if c.isRequest then r = .ok .none          -- item 7
+                   else r = .ok (.untilClose [])               -- item 8
+
+/-- The chunked transfer coding does not define parameters; their presence SHOULD
+be treated as an error (RFC 9112 7.1). -/
+def chunkedHasParams (fields : List Field) : Prop :=
+  ∃ tv tcs, combinedValue fields (str "Transfer-Encoding") = some tv ∧
+    TransferEncodingValue tv tcs ∧ ∃ tc ∈ tcs, isChunked tc = true ∧ tc.params ≠ []
+
+/-! ### The message body as a recipient reads it -/
+
+/-- One chunk as a recipient reads it: the size line through bare-CR handling,
+BWS allowed (RFC 9112 2.2, 7.1, 7.1.1). -/
+def RecvChunk (ch : Choices) (s : Bytes) (c : Chunk) : Prop :=
+  ∃ raw line, s = raw ++ CRLF ++ c.data ++ CRLF ∧ bLF ∉ raw ∧ NormCR ch raw line ∧
+    ChunkSizeLine BWS line c.data.length c.exts ∧ c.data ≠ []
+
+/-- A chunked body as a recipient reads it, with the bytes after it. The trailer
+section's lines get the same field-line handling as header lines; the trailer
+section ends at the first empty line (RFC 9112 7.1, 7.1.2). -/
+def RecvChunked (ch : Choices) (allowFold : Bool) (s : Bytes) (cb : ChunkedBody)
+    (rest : Bytes) (tlen : Nat) : Prop :=
+  ∃ parts lastRaw lastLine tsect tlines endT,
+    s = concat parts ++ lastRaw ++ CRLF ++ tsect ++ endT ++ rest ∧
+    Each2 (RecvChunk ch) parts cb.chunks ∧
+    bLF ∉ lastRaw ∧ NormCR ch lastRaw lastLine ∧ LastChunkLine BWS lastLine cb.lastExts ∧
+    Lines ch tsect tlines ∧ LineEnd ch [] endT ∧
+    RecvFieldSection ch false allowFold tlines cb.trailers ∧
+    tsect.length = tlen
+
+/-- The chunked body is malformed: no extension of the bytes received starts with a
+chunked body (RFC 9112 7.1; for a client this is "decoding a supposedly chunked
+transfer coding fails", RFC 9112 8). -/
+def ChunkedBroken (ch : Choices) (allowFold : Bool) (s : Bytes) : Prop :=
+  ¬ ∃ ext cb rest tlen, RecvChunked ch allowFold (s ++ ext) cb rest tlen
+
+/-- Reading a body of the given kind from the bytes after the header section:
+`content` is the body after removing the chunked coding, `trailers` the trailer
+fields, `after` what the connection carries next (`none`: the body ran until the
+close), `tlen` the size of the trailer section. `eof` says the peer closed after
+these bytes. -/
+inductive ReadBody (ch : Choices) (allowFold : Bool) (eof : Bool) :
+    BodyKind → Bytes → Bytes → List Field → Option Bytes → Nat → Prop
+  | none {s : Bytes} : ReadBody ch allowFold eof .none s [] [] (some s) 0
+  | tunnel {s : Bytes} : ReadBody ch allowFold eof .tunnel s [] [] (some s) 0
+  | switched {s : Bytes} : ReadBody ch allowFold eof .switched s [] [] (some s) 0
+  | length {n : Nat} {body rest : Bytes} :
+      body.length = n → ReadBody ch allowFold eof (.length n) (body ++ rest) body [] (some rest) 0
+  | chunked {others : List TransferCoding} {s rest : Bytes} {cb : ChunkedBody} {tlen : Nat} :
+      RecvChunked ch allowFold s cb rest tlen →
+      ReadBody ch allowFold eof (.chunked others) s cb.content cb.trailers (some rest) tlen
+  | untilClose {tcs : List TransferCoding} {s : Bytes} :
+      eof = true → ReadBody ch allowFold eof (.untilClose tcs) s s [] none 0
+
+/-! ## Messages as a recipient decodes them -/
+
+/-- A request as delivered to the application. -/
+structure Request where
+  method : Bytes
+  target : Target
+  version : Version
+  headers : List Field
+  /-- the content after removing the chunked coding -/
+  content : Bytes
+  /-- codings still applied to `content`, in order applied (RFC 9112 6.1) -/
+  codings : List TransferCoding
+  trailers : List Field
+deriving DecidableEq, Repr
+
+/-- A response as delivered to the application. -/
+structure Response where
+  version : Version
+  status : Nat
+  reason : Bytes
+  headers : List Field
+  content : Bytes
+  codings : List TransferCoding
+  trailers : List Field
+deriving DecidableEq, Repr
+
+def codingsOf : BodyKind → List TransferCoding
+  | .chunked others => others
+  | .untilClose tcs => tcs
+  | _ => []
+
+/-- Connection options of a message, from its combined Connection field value
+(RFC 9110 7.6.1; options are case-insensitive). -/
+def hasConnectionOption (fields : List Field) (opt : Bytes) : Prop :=
+  ∃ v opts, combinedValue fields (str "Connection") = some v ∧ ConnectionValue v opts ∧
+    ∃ o ∈ opts, ciEq o opt = true
+
+/-- Host = uri-host [ ":" port ] (RFC 9110 7.2). -/
+def hostValue : Lang := cat host (opt (cat (lit [bColon]) port))
+
+/-- The Host rules a server enforces (RFC 9112 3.2): an HTTP/1.1 request has a
+Host field; no request has more than one Host field line; the Host value is
+valid. -/
+def HostOk (version : Version) (fields : List Field) : Prop :=
+  (version.atLeast11 = true → countOf fields (str "Host") ≥ 1) ∧
+  countOf fields (str "Host") ≤ 1 ∧
+  (∀ v ∈ valuesOf fields (str "Host"), hostValue v)
+
+/-- The decoded head of a request from its raw lines, before framing. -/
+def RecvRequestHead (ch : Choices) (start : Bytes) (fls : List Bytes) (rl : RequestLine)
+    (fields : List Field) : Prop :=
+  RecvRequestLine ch start rl ∧
+  RecvFieldSection ch true ch.foldAllowed fls fields
+
+/-- The connection persists after this message (RFC 9112 9.3), from the recipient's
+point of view, for a recipient that is not a proxy. -/
+def persists (ch : Choices) (version : Version) (fields : List Field) : Prop :=
+  ¬ hasConnectionOption fields (str "close") ∧
+  (version.atLeast11 = true ∨
+   (version = http10 ∧ hasConnectionOption fields (str "keep-alive") ∧ ch.honorKeepAlive = true))
+
+/-- The server must close the connection after responding to a request with this
+version and these fields. -/
+def closeRequired (ch : Choices) (version : Version) (fields : List Field) : Prop :=
+  -- RFC 9112 6.1: both Content-Length and Transfer-Encoding
+  (countOf fields (str "Content-Length") > 0 ∧ countOf fields (str "Transfer-Encoding") > 0) ∨
+  -- RFC 9112 6.1: an HTTP/1.0 message with Transfer-Encoding
+  (version = http10 ∧ countOf fields (str "Transfer-Encoding") > 0) ∨
+  -- RFC 9112 9.3, 9.6: "close", or a connection that does not persist
+  ¬ persists ch version fields
+
+/-- A complete, valid request at the start of `input`, under the choices and within
+the limits: request-line, field section, Host rules, target rules, framing and
+body. `rest` is what follows the request (the next pipelined request).
+`mustClose` says the server must close the connection after its response. -/
+def RecvRequest (lim : Limits) (ch : Choices) (input : Bytes) (eof : Bool) (req : Request)
+    (rest : Bytes) (mustClose : Prop) : Prop :=
+  ∃ start fls afterHead rl kind tlen,
+    HeadSplit ch true input start fls afterHead ∧
+    RecvRequestHead ch start fls rl req.headers ∧
+    req.method = rl.method ∧ req.target = rl.target ∧ req.version = rl.version ∧
+    -- limits (RFC 9112 3, RFC 9110 5.4); the method limit is only a SHOULD (see
+    -- `RequestError.methodTooLong`)
+    rl.target.render.length ≤ lim.maxTarget ∧
+    input.length - afterHead.length ≤ lim.maxHeader ∧
+    (∀ l ∈ fls, l.length ≤ lim.maxFieldLine) ∧
+    -- Host (RFC 9112 3.2)
+    HostOk rl.version req.headers ∧
+    -- CONNECT port (RFC 9110 9.3.6); http(s) host (RFC 9110 4.2.1, 4.2.2)
+    (∀ h p, rl.target = .authority h p → connectPortValid p) ∧
+    (∀ u, rl.target = .absolute u → u.httpHostOk) ∧
+    -- framing (RFC 9112 6.3)
+    Framing ch ⟨true, [], 0, req.headers⟩ (.ok kind) ∧
+    ReadBody ch ch.foldAllowed eof kind afterHead req.content req.trailers (some rest) tlen ∧
+    req.codings = codingsOf kind ∧
+    tlen ≤ lim.maxTrailer ∧
+    (mustClose ↔ closeRequired ch rl.version req.headers)
+
+/-- What the server may deliver for a decoded request: the same request, with
+fields equivalent per RFC 9110 5.3 and any subset of the trailer fields, kept
+apart from the header fields (RFC 9112 7.1.2; merging is only allowed where a
+field's definition permits it, which this spec does not assume). -/
+def Delivers (r d : Request) : Prop :=
+  d.method = r.method ∧ d.target = r.target ∧ d.version = r.version ∧
+  FieldsEquiv r.headers d.headers ∧ d.content = r.content ∧ d.codings = r.codings ∧
+  d.trailers.Sublist r.trailers
+
+/-! ## Server: what it may do with received bytes -/
+
+/-- What a server does with the bytes received on a connection. -/
+inductive ServerOutcome where
+  /-- Process this request; the next request starts at `rest`; `close` says the
+  server closes the connection after responding. -/
+  | accept (req : Request) (rest : Bytes) (close : Bool)
+  /-- Send an error response with this status, then close (`none`) or keep reading
+  at the given remainder. -/
+  | reject (status : Nat) (rest : Option Bytes)
+  /-- Close without a response. -/
+  | closeQuietly
+  /-- Wait for more bytes. -/
+  | wait
+deriving DecidableEq, Repr
+
+/-- A header-level error in a request, with the action the RFC requires. -/
+inductive RequestError where
+  /-- whitespace between a field name and the colon: MUST 400 (RFC 9112 5.1) -/
+  | wsBeforeColon
+  /-- obs-fold, with the server choosing to reject: MUST 400 (RFC 9112 5.2) -/
+  | obsFold
+  /-- missing Host in HTTP/1.1, more than one Host line, or invalid Host value:
+  MUST 400 (RFC 9112 3.2) -/
+  | host
+  /-- request-target longer than the server parses: MUST 414 (RFC 9112 3) -/
+  | targetTooLong
+  /-- header section larger than the server processes: MUST 4xx (RFC 9110 5.4) -/
+  | headerTooLarge
+  /-- trailer section larger than the server processes: MUST 4xx (RFC 9110 5.4) -/
+  | trailerTooLarge
+  /-- method longer than any implemented: SHOULD 501 (RFC 9112 3) -/
+  | methodTooLong
+  /-- CONNECT with an empty or invalid port: MUST reject (RFC 9110 9.3.6) -/
+  | connectPort
+  /-- http or https absolute-form with an empty host: MUST reject (RFC 9110 4.2.1,
+  4.2.2) -/
+  | httpEmptyHost
+  /-- a framing error (RFC 9112 6.3) -/
+  | framing (e : FramingError)
+  /-- the request uses a transfer coding the server does not understand: SHOULD 501
+  (RFC 9112 6.1) -/
+  | unknownCoding
+  /-- the chunked coding has parameters: SHOULD be treated as an error (RFC 9112 7.1) -/
+  | chunkedParams
+  /-- the chunked body is malformed (RFC 9112 7.1) -/
+  | badChunked
+  /-- the request-line is invalid: SHOULD 400, or a 301 redirect with the
+  request-target properly encoded (RFC 9112 3.2); also SHOULD 400 and close
+  (RFC 9112 2.2) -/
+  | badRequestLine
+  /-- the request's major version is not 1: the server MAY answer 505 (RFC 9110
+  15.6.6) -/
+  | versionNotSupported
+  /-- anything else in the header section that does not match the HTTP-message
+  grammar, including an element made invalid by a bare CR or whitespace after the
+  start-line: SHOULD 400 and close (RFC 9112 2.2) -/
+  | malformed
+deriving DecidableEq, Repr
+
+/-- The header section has ended (under the choices), so the server can judge it. -/
+def headComplete (ch : Choices) (input : Bytes) : Prop :=
+  ∃ start fls rest, HeadSplitAny ch true input start fls rest
+
+/-- Some field line has whitespace between its name and the colon: a line, after
+bare-CR handling, of the form token RWS ":" ... (RFC 9112 5.1). -/
+def hasWsBeforeColon (ch : Choices) (input : Bytes) : Prop :=
+  ∃ start fls rest, HeadSplit ch true input start fls rest ∧
+    ∃ raw ∈ fls, ∃ norm, NormCR ch raw norm ∧ ∃ n w tail, norm = n ++ w ++ [bColon] ++ tail ∧
+      token n ∧ RWS w
+
+/-- The header section has an obs-fold: a whitespace-preceded line after a field
+line (RFC 9112 5.2). -/
+def hasObsFold (ch : Choices) (input : Bytes) : Prop :=
+  ∃ start fls rest norms, HeadSplit ch true input start fls rest ∧ Each2 (NormCR ch) fls norms ∧
+    ∃ pre a c post, norms = pre ++ a :: c :: post ∧ startsWs a = false ∧ startsWs c = true
+
+/-- The request decodes as far as its head under these choices, with these
+fields and this request-line (the head is well-formed, ignoring the semantic
+checks). -/
+def headDecodes (ch : Choices) (input : Bytes) (rl : RequestLine) (fields : List Field)
+    (afterHead : Bytes) : Prop :=
+  ∃ start fls, HeadSplit ch true input start fls afterHead ∧ RecvRequestHead ch start fls rl fields
+
+/-- Which request errors apply to `input` under the choices. Each is judged on a
+complete header section. -/
+def RequestErrorAt (lim : Limits) (ch : Choices) (understood : TransferCoding → Bool)
+    (input : Bytes) (_eof : Bool) : RequestError → Prop
+  | .wsBeforeColon => hasWsBeforeColon ch input
+  | .obsFold => ch.obsFold = .reject ∧ hasObsFold ch input
+  | .host => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ ¬ HostOk rl.version fs
+  | .targetTooLong =>
+      ∃ start fls rest, HeadSplit ch true input start fls rest ∧
+        ∃ rl, RecvRequestLine ch start rl ∧ rl.target.render.length > lim.maxTarget
+  | .headerTooLarge => (∃ h, headPart ch input h ∧ h.length > lim.maxHeader) ∨
+      (∃ start fls rest, HeadSplitAny ch true input start fls rest ∧
+        ∃ l ∈ fls, l.length > lim.maxFieldLine)
+  | .trailerTooLarge =>
+      ∃ rl fs ah others, headDecodes ch input rl fs ah ∧
+        Framing ch ⟨true, [], 0, fs⟩ (.ok (.chunked others)) ∧
+        ∃ cb rest tlen, RecvChunked ch ch.foldAllowed ah cb rest tlen ∧ tlen > lim.maxTrailer
+  | .methodTooLong =>
+      ∃ start fls rest, HeadSplit ch true input start fls rest ∧
+        ∃ rl, RecvRequestLine ch start rl ∧ rl.method.length > lim.maxMethod
+  | .connectPort => ∃ rl fs ah h p, headDecodes ch input rl fs ah ∧ rl.target = .authority h p ∧
+      ¬ connectPortValid p
+  | .httpEmptyHost => ∃ rl fs ah u, headDecodes ch input rl fs ah ∧ rl.target = .absolute u ∧
+      ¬ u.httpHostOk
+  | .framing e => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ Framing ch ⟨true, [], 0, fs⟩ (.error e)
+  | .unknownCoding => ∃ rl fs ah k, headDecodes ch input rl fs ah ∧
+      Framing ch ⟨true, [], 0, fs⟩ (.ok k) ∧ ∃ tc ∈ codingsOf k, understood tc = false
+  | .chunkedParams => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ chunkedHasParams fs
+  | .badChunked => ∃ rl fs ah others, headDecodes ch input rl fs ah ∧
+      Framing ch ⟨true, [], 0, fs⟩ (.ok (.chunked others)) ∧
+      ChunkedBroken ch ch.foldAllowed ah
+  | .badRequestLine => ∃ start fls rest, HeadSplitAny ch true input start fls rest ∧
+      ¬ ∃ rl, RecvRequestLine ch start rl
+  | .versionNotSupported => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ rl.version.major ≠ 1
+  | .malformed => headComplete ch input ∧ (¬ ∃ rl fs ah, headDecodes ch input rl fs ah) ∧
+      ¬ hasWsBeforeColon ch input ∧ ¬ (ch.obsFold = .reject ∧ hasObsFold ch input) ∧
+      ¬ (∃ start fls rest, HeadSplitAny ch true input start fls rest ∧
+          ¬ ∃ rl, RecvRequestLine ch start rl)
+
+/-- The status codes a required error response may carry (MUST level). -/
+def ErrorStatusOk : RequestError → Nat → Prop
+  | .wsBeforeColon, s => s = 400
+  | .obsFold, s => s = 400
+  | .host, s => s = 400
+  | .targetTooLong, s => s = 414
+  | .headerTooLarge, s => isClientError s = true
+  | .trailerTooLarge, s => isClientError s = true
+  | .framing .teNotChunkedFinal, s => s = 400
+  | .framing .invalidContentLength, s => s = 400
+  | .badRequestLine, s => isErrorStatus s = true ∨ s = 301
+  | .versionNotSupported, s => isErrorStatus s = true
+  | _, s => isErrorStatus s = true
+
+/-- The error requires closing the connection after the response (RFC 9112 6.1,
+6.3 items 4 and 5). For the other errors the connection can only stay open when
+the whole request was read (`RequestEnd`), which a malformed head or body
+rules out. -/
+def ErrorMustClose : RequestError → Bool
+  | .framing .teNotChunkedFinal => true
+  | .framing .invalidContentLength => true
+  | .framing .bothClTe => true
+  | _ => false
+
+/-- The SHOULD-level answer to an error (RFC 9112 2.2, 3, 3.2, 6.1, 7.1; RFC 9110
+9.3.6): status, and `none` for closing the connection. -/
+def RecommendedAnswer : RequestError → Nat → Option Bytes → Prop
+  | .methodTooLong, s, _ => s = 501
+  | .unknownCoding, s, _ => s = 501
+  | .malformed, s, r => s = 400 ∧ r = none
+  | .badChunked, s, r => s = 400 ∧ r = none
+  | .badRequestLine, s, r => (s = 400 ∧ r = none) ∨ s = 301
+  | .connectPort, s, _ => s = 400
+  | .httpEmptyHost, s, _ => s = 400
+  | .chunkedParams, s, _ => s = 400
+  | e, s, r => ErrorStatusOk e s ∧ (ErrorMustClose e = true → r = none)
+
+/-- Where the request ends when the server keeps the connection after an error
+response: only when the framing is valid and the whole body was read (RFC 9112
+9.3: a server MUST read the entire request body or close the connection). -/
+def RequestEnd (ch : Choices) (input : Bytes) (eof : Bool) (rest : Bytes) : Prop :=
+  ∃ rl fs ah kind content trailers, headDecodes ch input rl fs ah ∧
+    ¬ closeRequired ch rl.version fs ∧
+    Framing ch ⟨true, [], 0, fs⟩ (.ok kind) ∧
+    ∃ tlen, ReadBody ch ch.foldAllowed eof kind ah content trailers (some rest) tlen
+
+/-- An outcome answers an applicable error. -/
+def AnswersError (ch : Choices) (input : Bytes) (eof : Bool) (e : RequestError) :
+    ServerOutcome → Prop
+  | .reject s r => ErrorStatusOk e s ∧
+      (match r with
+       | none => True
+       | some rest => ErrorMustClose e = false ∧ RequestEnd ch input eof rest)
+  | .accept _ _ _ => False
+  | .closeQuietly => False
+  | .wait => False
+
+/-- Errors that the server may choose to ignore and process the request anyway:
+the SHOULD-only ones. -/
+def ErrorOptional : RequestError → Bool
+  | .methodTooLong => true
+  | .unknownCoding => true
+  | .chunkedParams => true
+  | .versionNotSupported => true
+  | _ => false
+
+/-- The head is complete and valid as far as framing, but the body has not fully
+arrived, and more bytes could still complete it. A server may keep reading such
+a body before it answers, even when an error already applies (RFC 9112 9.3: it
+MUST read the entire body or close after responding). -/
+def bodyPending (ch : Choices) (input : Bytes) (eof : Bool) : Prop :=
+  ∃ rl fs ah kind, headDecodes ch input rl fs ah ∧ Framing ch ⟨true, [], 0, fs⟩ (.ok kind) ∧
+    (¬ ∃ c t r tl, ReadBody ch ch.foldAllowed eof kind ah c t (some r) tl) ∧
+    (∃ ext c t r tl, ReadBody ch ch.foldAllowed eof kind (ah ++ ext) c t (some r) tl)
+
+/-- What the server may do (MUST level plus the explicit choices) with the bytes
+`input` received so far on a connection; `eof` says the client closed after
+them; `understood` is the set of transfer codings it decodes (chunked always,
+RFC 9112 6.1). -/
+def ServerAllowedUnder (lim : Limits) (ch : Choices) (understood : TransferCoding → Bool)
+    (input : Bytes) (eof : Bool) (out : ServerOutcome) : Prop :=
+  let mandatory := fun e => RequestErrorAt lim ch understood input eof e ∧ ErrorOptional e = false
+  let undecided := (¬ ∃ req rest mc, RecvRequest lim ch input eof req rest mc) ∧
+    ((¬ ∃ e, RequestErrorAt lim ch understood input eof e) ∨ bodyPending ch input eof)
+  -- a valid request: deliver it
+  (∃ req rest mustClose d close, RecvRequest lim ch input eof req rest mustClose ∧
+      (¬ ∃ e, mandatory e) ∧ out = .accept d rest close ∧ Delivers req d ∧ (mustClose → close = true)) ∨
+  -- an error the RFC gives a rule for
+  (∃ e, RequestErrorAt lim ch understood input eof e ∧ AnswersError ch input eof e out) ∨
+  -- an incomplete request at end of input: MAY send an error response, then close
+  -- (RFC 9112 8)
+  (eof = true ∧ undecided ∧
+    (out = .closeQuietly ∨ ∃ s, isErrorStatus s = true ∧ out = .reject s none)) ∨
+  -- not yet complete: wait
+  (eof = false ∧ undecided ∧ out = .wait)
+
+def ServerAllowed (lim : Limits) (understood : TransferCoding → Bool) (input : Bytes)
+    (eof : Bool) (out : ServerOutcome) : Prop :=
+  ∃ ch, ServerAllowedUnder lim ch understood input eof out
+
+/-- The SHOULD-level server: also ignores at least one empty line before the
+request-line (RFC 9112 2.2), answers errors with the recommended status, closes
+after a malformed request (RFC 9112 2.2), treats chunked parameters as an error
+(7.1), answers 501 for a too-long method or unknown coding (3, 6.1), and
+supports request-lines of at least 8000 octets (3). -/
+def ServerRecommended (lim : Limits) (understood : TransferCoding → Bool) (input : Bytes)
+    (eof : Bool) (out : ServerOutcome) : Prop :=
+  (∀ rl : RequestLine, rl.render.length ≤ 8000 → rl.target.render.length ≤ lim.maxTarget) ∧
+  ∃ ch, ch.emptyLinesBeforeRequest ≥ 1 ∧ ServerAllowedUnder lim ch understood input eof out ∧
+    (∀ e, RequestErrorAt lim ch understood input eof e → e ≠ .versionNotSupported →
+      (out = .wait ∧ bodyPending ch input eof) ∨
+      ∃ e', RequestErrorAt lim ch understood input eof e' ∧ e' ≠ .versionNotSupported ∧
+        ∃ s r, out = .reject s r ∧ RecommendedAnswer e' s r)
+
+/-- A server conforms when, with one fixed set of limits, each of its decisions is
+allowed. -/
+def ServerConforms (impl : Bytes → Bool → ServerOutcome) (understood : TransferCoding → Bool) :
+    Prop :=
+  (∀ tc, isChunked tc = true ∧ tc.params = [] → understood tc = true) ∧
+  ∃ lim, ∀ input eof, ServerAllowed lim understood input eof (impl input eof)
+
+/-! ## Client: what it may do with received bytes -/
+
+/-- What follows a response on the connection. -/
+inductive After where
+  /-- the next response starts here -/
+  | next (rest : Bytes)
+  /-- 2xx to CONNECT: the bytes are tunnel data (RFC 9112 6.3 item 2) -/
+  | tunnel (rest : Bytes)
+  /-- 101: the bytes belong to the new protocol (RFC 9110 7.8) -/
+  | switched (rest : Bytes)
+  /-- the client must close (the response was close-delimited, or the connection
+  does not persist) -/
+  | close
+deriving DecidableEq, Repr
+
+inductive ClientOutcome where
+  | response (r : Response) (after : After)
+  /-- record the response as incomplete; the connection is closed (RFC 9112 8) -/
+  | incomplete
+  /-- close the connection and discard the response (RFC 9112 6.3 item 5) -/
+  | discard
+  | wait
+deriving DecidableEq, Repr
+
+/-- A complete, valid response at the start of `input`, answering a request with
+method `method`. -/
+def RecvResponse (ch : Choices) (method : Bytes) (input : Bytes) (eof : Bool) (resp : Response)
+    (after : After) : Prop :=
+  ∃ start fls afterHead sl kind next,
+    HeadSplit ch false input start fls afterHead ∧
+    RecvStatusLine ch start sl ∧
+    -- a user agent MUST replace obs-fold (RFC 9112 5.2)
+    RecvFieldSection ch true true fls resp.headers ∧
+    resp.version = sl.version ∧ resp.status = sl.code ∧ resp.reason = sl.reason ∧
+    Framing ch ⟨false, method, sl.code, resp.headers⟩ (.ok kind) ∧
+    (∃ tlen, ReadBody ch true eof kind afterHead resp.content resp.trailers next tlen) ∧
+    resp.codings = codingsOf kind ∧
+    (match kind, next with
+     | .tunnel, some r => after = .tunnel r
+     | .switched, some r => after = .switched r
+     | _, none => after = .close
+     | _, some r =>
+        -- RFC 9112 9.3 persistence; RFC 9112 6.1: an HTTP/1.0 message with
+        -- Transfer-Encoding is treated as faulty framing and the connection closed
+        let keep := persists ch sl.version resp.headers ∧
+          ¬ (sl.version = http10 ∧ countOf resp.headers (str "Transfer-Encoding") > 0)
+        (keep → after = .next r) ∧ (¬ keep → after = .close))
+
+def DeliversResponse (r d : Response) : Prop :=
+  d.version = r.version ∧ d.status = r.status ∧ d.reason = r.reason ∧
+  FieldsEquiv r.headers d.headers ∧ d.content = r.content ∧ d.codings = r.codings ∧
+  d.trailers.Sublist r.trailers
+
+/-- The head of a response decodes, with these fields. -/
+def respHeadDecodes (ch : Choices) (input : Bytes) (sl : StatusLine) (fields : List Field)
+    (afterHead : Bytes) : Prop :=
+  ∃ start fls, HeadSplit ch false input start fls afterHead ∧ RecvStatusLine ch start sl ∧
+    RecvFieldSection ch true true fls fields
+
+/-- What a user agent may do with the bytes received for the first outstanding
+request (method `method`), MUST level plus the explicit choices. -/
+def ClientAllowedUnder (ch : Choices) (method : Bytes) (input : Bytes) (eof : Bool)
+    (out : ClientOutcome) : Prop :=
+  ch.obsFold = .replaceWithSP ∧ ch.emptyLinesBeforeRequest = 0 ∧
+  (-- a valid response: deliver it
+   (∃ r a d, RecvResponse ch method input eof r a ∧ out = .response d a ∧ DeliversResponse r d) ∨
+   -- invalid Content-Length, or both fields treated as an error, or a rejected
+   -- repeated Content-Length: close and discard (RFC 9112 6.3 items 3, 5; RFC 9110 8.6)
+   (∃ sl fs ah e, respHeadDecodes ch input sl fs ah ∧
+      Framing ch ⟨false, method, sl.code, fs⟩ (.error e) ∧ out = .discard) ∨
+   -- a malformed chunked body: incomplete (RFC 9112 8)
+   (∃ sl fs ah others, respHeadDecodes ch input sl fs ah ∧
+      Framing ch ⟨false, method, sl.code, fs⟩ (.ok (.chunked others)) ∧
+      ChunkedBroken ch true ah ∧ out = .incomplete) ∨
+   -- a malformed header section: discard (no recovery, see the header)
+   (headCompleteResp ch input ∧ (¬ ∃ sl fs ah, respHeadDecodes ch input sl fs ah) ∧
+      out = .discard) ∨
+   -- the connection closed before the message was complete: incomplete
+   -- (RFC 9112 6.3 item 6, 8)
+   (eof = true ∧ (¬ ∃ r a, RecvResponse ch method input eof r a) ∧
+      (¬ ∃ sl fs ah e, respHeadDecodes ch input sl fs ah ∧
+          Framing ch ⟨false, method, sl.code, fs⟩ (.error e)) ∧
+      (headCompleteResp ch input → ∃ sl fs ah, respHeadDecodes ch input sl fs ah) ∧
+      out = .incomplete) ∨
+   -- not yet complete
+   (eof = false ∧ (¬ ∃ r a, RecvResponse ch method input eof r a) ∧
+      (¬ ∃ sl fs ah e, respHeadDecodes ch input sl fs ah ∧
+          Framing ch ⟨false, method, sl.code, fs⟩ (.error e)) ∧
+      (headCompleteResp ch input → ∃ sl fs ah, respHeadDecodes ch input sl fs ah) ∧
+      out = .wait))
+where
+  headCompleteResp (ch : Choices) (input : Bytes) : Prop :=
+    ∃ start fls rest, HeadSplitAny ch false input start fls rest
+
+def ClientAllowed (method : Bytes) (input : Bytes) (eof : Bool) (out : ClientOutcome) : Prop :=
+  ∃ ch, ClientAllowedUnder ch method input eof out
+
+/-! ## Connection rules (RFC 9112 Section 9) -/
+
+/-- What a client sees and does on one connection, in order. -/
+inductive ClientEvent where
+  /-- sent a request; `close`: it carried the "close" connection option -/
+  | sendRequest (method : Bytes) (close : Bool)
+  /-- received a complete response with this status; `persists`: per RFC 9112 9.3
+  the connection persists after it -/
+  | recvResponse (status : Nat) (persists : Bool)
+  /-- received bytes that are not CRLF with no request outstanding -/
+  | recvUnsolicited
+  /-- delivered a received message as a valid response -/
+  | deliverUnsolicited
+  /-- the client closed the connection -/
+  | close
+deriving DecidableEq, Repr
+
+/-- Outstanding requests after a prefix of events: requests sent that have not had
+a final (non-1xx) response, in order sent (RFC 9112 9.2). -/
+def outstanding : List ClientEvent → Nat
+  | [] => 0
+  | .sendRequest _ _ :: es => outstanding es + 1
+  | _ :: es => outstanding es
+
+/-- Number of final responses among the events. -/
+def finals (es : List ClientEvent) : Nat :=
+  (es.filter (fun e => match e with
+    | .recvResponse s _ => !isInformational s
+    | _ => false)).length
+
+def sends (es : List ClientEvent) : Nat :=
+  (es.filter (fun e => match e with | .sendRequest _ _ => true | _ => false)).length
+
+/-- Client connection rules, over every prefix `pre` followed by event `e`:
+* RFC 9112 9.6: after sending "close", no further requests; RFC 9112 9.3, 9.6:
+  after a response after which the connection does not persist, no further
+  requests.
+* RFC 9112 9.2: a response is associated with the first outstanding request; data
+  with no outstanding request is never delivered as a valid response.
+* RFC 9112 9.3.2: on a connection opened to retry requests (`retry`), no second
+  request is sent before the first has its final response.
+* RFC 9112 9.3: a client that does not support persistent connections
+  (`persistent = false`) sends "close" in every request.
+* RFC 9112 9.6: a client that sent "close" closes the connection after reading
+  the final response to that request. -/
+def ClientTraceOk (retry persistent : Bool) (es : List ClientEvent) : Prop :=
+  ∀ pre e post, es = pre ++ e :: post →
+    (∀ m c, e = .sendRequest m c →
+      (∀ m' , ¬ (ClientEvent.sendRequest m' true ∈ pre)) ∧
+      (∀ s, ¬ (ClientEvent.recvResponse s false ∈ pre ∧ isInformational s = false)) ∧
+      (retry = true → sends pre ≥ 1 → finals pre ≥ 1) ∧
+      (persistent = false → c = true)) ∧
+    (e = .deliverUnsolicited → False) ∧
+    (∀ s p, e = .recvResponse s p → sends pre > finals pre) ∧
+    (∀ m s p, ClientEvent.sendRequest m true ∈ pre → e = .recvResponse s p → isInformational s = false →
+      sends pre = finals pre + 1 → post.head? = some .close ∨ post = [])
+
+/-- What a server sees and does on one connection, in order. -/
+inductive ServerEvent where
+  /-- received request number `i` (0-based); `close`: it carried "close"; `v10`: it
+  was HTTP/1.0 -/
+  | recvRequest (i : Nat) (close : Bool) (v10 : Bool)
+  /-- began processing request `i` -/
+  | process (i : Nat)
+  /-- sent a response to request `i` with this status; `close`: it carried "close" -/
+  | sendResponse (i : Nat) (status : Nat) (close : Bool)
+  /-- closed (or half-closed, RFC 9112 9.6) the connection -/
+  | close
+deriving DecidableEq, Repr
+
+/-- Server connection rules:
+* RFC 9112 9.3.2: responses go out in the order the requests were received: a
+  response to request `i` only after final responses to all earlier requests.
+* RFC 9112 9.6: after receiving "close", or sending "close", the server processes
+  no further requests, and closes after the final response.
+* RFC 9110 15.2: no 1xx response to an HTTP/1.0 request.
+* RFC 9112 9.3: a server that does not support persistent connections sends
+  "close" in every non-1xx response. -/
+def ServerTraceOk (persistent : Bool) (es : List ServerEvent) : Prop :=
+  ∀ pre e post, es = pre ++ e :: post →
+    (∀ i s c, e = .sendResponse i s c →
+      (∀ j, j < i → ∃ s' c', ServerEvent.sendResponse j s' c' ∈ pre ∧ isInformational s' = false) ∧
+      (isInformational s = true → ∀ cl, ¬ (ServerEvent.recvRequest i cl true ∈ pre)) ∧
+      (persistent = false → isInformational s = false → c = true)) ∧
+    (∀ i, e = .process i →
+      (∀ j, j < i → ¬ (ServerEvent.recvRequest j true false ∈ pre ∨ ServerEvent.recvRequest j true true ∈ pre)) ∧
+      (∀ j s, ¬ ServerEvent.sendResponse j s true ∈ pre)) ∧
+    (∀ i s c, e = .sendResponse i s c → isInformational s = false →
+      (c = true ∨ ServerEvent.recvRequest i true false ∈ pre ∨ ServerEvent.recvRequest i true true ∈ pre) →
+      post.head? = some .close ∨ post = [])
+
+/-! ## Senders: what a request must look like -/
+
+/-- Fields whose definition allows several lines (list-based). Known to this spec:
+Transfer-Encoding, Connection, TE, Upgrade are list-based; Host and
+Content-Length are singletons. Other fields: the caller says. -/
+def listBasedKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
+  if ciEq n (str "Host") || ciEq n (str "Content-Length") then false
+  else if ciEq n (str "Transfer-Encoding") || ciEq n (str "Connection") || ciEq n (str "TE") ||
+      ciEq n (str "Upgrade") then true
+  else other n
+
+/-- RFC 9110 5.3: a sender MUST NOT generate several lines of one name in a message,
+headers and trailers together, unless the field is list-based. -/
+def NoForbiddenRepeats (listBased : Bytes → Bool) (fs : List Field) : Prop :=
+  ∀ f ∈ fs, countOf fs f.name ≥ 2 → listBased f.name = true
+
+/-- A field section a sender generates: each line matches field-line (RFC 9112 5).
+No obs-fold (5.2) or bare CR (2.2) can occur, since field-value excludes CR and
+LF. `lines` are the raw lines. -/
+def SendFields (lines : List Bytes) (fs : List Field) : Prop := Each2 FieldLine lines fs
+
+/-- Transfer-Encoding as a sender generates it: `1#transfer-coding` in the sender
+list syntax, without BWS (RFC 9112 6.1, RFC 9110 5.6.1.1, 5.6.3). -/
+def SenderTransferEncoding (s : Bytes) (tcs : List TransferCoding) : Prop :=
+  ∃ raws, SenderList1 (fun r => ∃ tc, TransferCodingParseB (lit []) r tc) s raws ∧
+    Each2 (TransferCodingParseB (lit [])) raws tcs
+
+/-- RFC 9110 2.2: a sender MUST NOT generate an element that does not match its
+grammar. For the fields this spec knows: Host (7.2), Content-Length (8.6),
+Transfer-Encoding (RFC 9112 6.1), Connection (7.6.1), TE (10.1.4), Upgrade (7.8),
+each value in the sender list syntax where it is a list. -/
+def KnownFieldsGrammar (fs : List Field) : Prop :=
+  (∀ v ∈ valuesOf fs (str "Host"), hostValue v) ∧
+  (∀ v ∈ valuesOf fs (str "Content-Length"), contentLengthValue v) ∧
+  (∀ v ∈ valuesOf fs (str "Transfer-Encoding"), ∃ tcs, SenderTransferEncoding v tcs) ∧
+  (∀ v ∈ valuesOf fs (str "Connection"), ∃ es, SenderList1 token v es) ∧
+  (∀ v ∈ valuesOf fs (str "TE"),
+    ∃ raws ms, SenderList (fun r => ∃ m, TEMemberParseB (lit []) r m) v raws ∧
+      Each2 (TEMemberParseB (lit [])) raws ms) ∧
+  (∀ v ∈ valuesOf fs (str "Upgrade"), ∃ es, SenderList1 protocol v es)
+
+/-- The body a sender generates under the framing fields of `fs`. `content` is the
+content with the codings `codings` (the Transfer-Encoding codings other than a
+final chunked) already applied. With chunked final: a chunked body carrying
+`content` (any partition into chunks, RFC 9112 7.1) with trailers `trailers`,
+chunk extensions without BWS. Otherwise the body is `content` itself, with no
+trailers. -/
+def SendBody (fs : List Field) (content : Bytes) (codings : List TransferCoding)
+    (trailers : List Field) (body : Bytes) : Prop :=
+  match combinedValue fs (str "Transfer-Encoding") with
+  | some tv =>
+    ∃ tcs, SenderTransferEncoding tv tcs ∧
+      (if chunkedFinal tcs then
+        codings = tcs.dropLast ∧
+        ∃ cb, ChunkedStrict body cb ∧ cb.content = content ∧ cb.trailers = trailers
+       else codings = tcs ∧ body = content ∧ trailers = [])
+  | none => codings = [] ∧ body = content ∧ trailers = []
+
+/-- Context a client generates a request in. -/
+structure ClientSendCtx where
+  /-- the client knows the server handles HTTP/1.1 (from configuration or a prior
+  response; RFC 9112 6.1, 6.3) -/
+  peerIs11 : Bool
+  /-- the request goes to a proxy (RFC 9112 3.2.2) -/
+  toProxy : Bool
+  /-- the target URI's authority with userinfo removed, if it has one (RFC 9112 3.2) -/
+  authority : Option Bytes
+  /-- the field definitions the client knows to be list-based -/
+  listBased : Bytes → Bool
+  /-- trailer field names whose definitions permit them in trailers (RFC 9110 6.5.1) -/
+  trailerAllowed : Bytes → Bool
+  /-- the client supports persistent connections (RFC 9112 9.3) -/
+  persistent : Bool
+
+/-- Request a user agent generates, as bytes on the wire. -/
+def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
+  let rl : RequestLine := ⟨req.method, req.target, req.version⟩
+  let te := combinedValue req.headers (str "Transfer-Encoding")
+  ∃ lines body,
+    -- RFC 9112 2.1, 2.2: no extra CRLF before or after; no whitespace between the
+    -- start-line and the first field (field-line starts with a token)
+    bytes = rl.render ++ CRLF ++ joinLines lines ++ CRLF ++ body ∧
+    -- RFC 9112 3; RFC 9110 2.5: the client's own version
+    rl.Valid ∧ req.version = http11 ∧
+    SendFields lines req.headers ∧ KnownFieldsGrammar req.headers ∧
+    NoForbiddenRepeats (listBasedKnown ctx.listBased) (req.headers ++ req.trailers) ∧
+    -- RFC 9112 3.2: exactly one Host, equal to the authority without userinfo, or empty
+    valuesOf req.headers (str "Host") = [ctx.authority.getD []] ∧
+    -- RFC 9112 3.2.1 - 3.2.4: the form of the request-target
+    (match req.target with
+     | .authority _ p => req.method = str "CONNECT" ∧ p ≠ []                 -- RFC 9110 9.3.6
+     | .asterisk => req.method = str "OPTIONS"
+     | .absolute u => ctx.toProxy = true ∧ req.method ≠ str "CONNECT" ∧
+         -- the target URI is the one sent; Host is its authority without userinfo
+         ctx.authority = u.authority.map (fun a => ({ a with userinfo := none } : Authority).render) ∧
+         -- RFC 9110 4.2.1, 4.2.2: no empty host; 4.2.4: no userinfo
+         (u.isHttpOrHttps = true → ∃ a, u.authority = some a ∧ a.userinfo = none ∧ a.host ≠ [])
+     | .origin _ _ => ctx.toProxy = false ∧ req.method ≠ str "CONNECT") ∧
+    -- RFC 9112 6.1: Transfer-Encoding only to an HTTP/1.1 server; chunked at most
+    -- once; chunked final when any other coding is applied; no Content-Length with it
+    (∀ tv, te = some tv →
+      ctx.peerIs11 = true ∧ countOf req.headers (str "Content-Length") = 0 ∧
+      ∃ tcs, SenderTransferEncoding tv tcs ∧ (tcs.filter isChunked).length ≤ 1 ∧
+        chunkedFinal tcs = true) ∧
+    -- RFC 9112 6.3: a request with a body has a valid Content-Length or chunked
+    (te = none →
+      (req.content ≠ [] → combinedValue req.headers (str "Content-Length") ≠ none) ∧
+      (∀ v, combinedValue req.headers (str "Content-Length") = some v →
+        contentLengthValue v ∧ decValue v = req.content.length)) ∧
+    -- RFC 9110 6.5.1: trailers only where the definition permits
+    (∀ f ∈ req.trailers, ctx.trailerAllowed f.name = true) ∧
+    SendBody req.headers req.content req.codings req.trailers body ∧
+    -- RFC 9112 7.4: no "chunked" in TE; TE goes with the "TE" connection option
+    (∀ tv ms, combinedValue req.headers (str "TE") = some tv → TEValue tv ms →
+      (∀ tc w, TEMember.coding tc w ∈ ms → isChunked tc = false) ∧
+      hasConnectionOption req.headers (str "TE")) ∧
+    -- RFC 9110 12.4.2: at most three digits after the decimal point (by QValue)
+    -- RFC 9110 7.8: Upgrade goes with the "upgrade" connection option
+    (countOf req.headers (str "Upgrade") > 0 → hasConnectionOption req.headers (str "Upgrade")) ∧
+    -- RFC 9112 9.3
+    (ctx.persistent = false → hasConnectionOption req.headers (str "close"))
+
+/-! ## Senders: what a response must look like -/
+
+/-- Context a server generates a response in. -/
+structure ServerSendCtx where
+  /-- the request's method -/
+  method : Bytes
+  /-- the request's version -/
+  requestVersion : Version
+  /-- the request's fields (Upgrade, TE) -/
+  requestFields : List Field
+  /-- for HEAD and 304: the content length a GET (200) response would have
+  (RFC 9110 8.6) -/
+  getLength : Option Nat
+  listBased : Bytes → Bool
+  trailerAllowed : Bytes → Bool
+  persistent : Bool
+
+/-- Response an origin server generates, as bytes on the wire; `closes` says the
+server closes the connection right after it. -/
+def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (closes : Bool) : Prop :=
+  let sl : StatusLine := ⟨resp.version, resp.status, resp.reason⟩
+  let fs := resp.headers
+  let te := combinedValue fs (str "Transfer-Encoding")
+  let hasCl := countOf fs (str "Content-Length") > 0
+  let noBody := ctx.method = str "HEAD" ∨ isInformational resp.status = true ∨
+    resp.status = 204 ∨ resp.status = 304
+  let connect2xx := ctx.method = str "CONNECT" ∧ isSuccessful resp.status = true
+  ∃ lines body,
+    bytes = sl.render ++ CRLF ++ joinLines lines ++ CRLF ++ body ∧
+    -- RFC 9112 4: the SP after the status code is always sent (in `render`);
+    -- RFC 9110 15: a valid status code
+    sl.Valid ∧ statusValid resp.status = true ∧
+    -- RFC 9112 2.3: HTTP/1.1, or HTTP/1.0 as an allowed downgrade
+    (resp.version = http11 ∨ resp.version = http10) ∧
+    SendFields lines fs ∧ KnownFieldsGrammar fs ∧
+    NoForbiddenRepeats (listBasedKnown ctx.listBased) (fs ++ resp.trailers) ∧
+    -- RFC 9110 15.2: no 1xx to an HTTP/1.0 client
+    (isInformational resp.status = true → ctx.requestVersion.atLeast11 = true) ∧
+    -- RFC 9112 6.1: no Transfer-Encoding in 1xx, 204, or 2xx to CONNECT; only to an
+    -- HTTP/1.1 request; no Content-Length with it
+    (te ≠ none →
+      isInformational resp.status = false ∧ resp.status ≠ 204 ∧ ¬ connect2xx ∧
+      ctx.requestVersion.atLeast11 = true ∧ ¬ hasCl) ∧
+    -- RFC 9110 8.6: no Content-Length in 1xx, 204, or 2xx to CONNECT; in HEAD and
+    -- 304 responses only the GET length
+    (hasCl → isInformational resp.status = false ∧ resp.status ≠ 204 ∧ ¬ connect2xx) ∧
+    (∀ v, combinedValue fs (str "Content-Length") = some v →
+      contentLengthValue v ∧
+      (if ctx.method = str "HEAD" ∨ resp.status = 304 then ctx.getLength = some (decValue v)
+       else decValue v = resp.content.length)) ∧
+    -- RFC 9112 6.3 item 1, 2: no body
+    (noBody ∨ connect2xx →
+      body = [] ∧ resp.content = [] ∧ resp.codings = [] ∧ resp.trailers = []) ∧
+    -- RFC 9112 6.1, 6.3: framing of a body; chunked at most once; a response whose
+    -- final coding is not chunked, or with no length, ends by closing the connection
+    (¬ noBody ∧ ¬ connect2xx →
+      SendBody fs resp.content resp.codings resp.trailers body ∧
+      (∀ tv tcs, te = some tv → SenderTransferEncoding tv tcs →
+        (tcs.filter isChunked).length ≤ 1 ∧ (chunkedFinal tcs = false → closes = true)) ∧
+      (te = none ∧ ¬ hasCl → closes = true)) ∧
+    (∀ f ∈ resp.trailers, ctx.trailerAllowed f.name = true) ∧
+    -- RFC 9110 7.8: 101 carries Upgrade, naming only protocols the client offered;
+    -- 426 carries Upgrade; a server ignores Upgrade in an HTTP/1.0 request
+    (resp.status = 101 →
+      ctx.requestVersion.atLeast11 = true ∧
+      ∃ v ps, combinedValue fs (str "Upgrade") = some v ∧ UpgradeValue v ps ∧ ps ≠ [] ∧
+        ∃ cv cps, combinedValue ctx.requestFields (str "Upgrade") = some cv ∧
+          UpgradeValue cv cps ∧ ∀ p ∈ ps, ∃ q ∈ cps, ciEq p q = true) ∧
+    (resp.status = 426 → countOf fs (str "Upgrade") > 0) ∧
+    (countOf fs (str "Upgrade") > 0 → hasConnectionOption fs (str "Upgrade")) ∧
+    -- RFC 9112 9.3, 9.6
+    (ctx.persistent = false ∧ isInformational resp.status = false →
+      hasConnectionOption fs (str "close")) ∧
+    (hasConnectionOption fs (str "close") → closes = true)
+
+/-! ## Checks that the definitions are not vacuous
+
+A plain request, `GET / HTTP/1.1` with one Host line, decodes to the expected
+request. -/
+
+theorem rep_oneOf (p : Byte → Bool) : ∀ s : Bytes, s.all p = true → rep s.length (oneOf p) s
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    exact ⟨[x], xs, rfl, ⟨x, rfl, h.1⟩, rep_oneOf p xs h.2⟩
+
+theorem star_oneOf (p : Byte → Bool) (s : Bytes) (h : s.all p = true) : star (oneOf p) s :=
+  ⟨s.length, rep_oneOf p s h⟩
+
+theorem repMin1_oneOf (p : Byte → Bool) (s : Bytes) (hne : s ≠ []) (h : s.all p = true) :
+    repMin 1 (oneOf p) s := by
+  refine ⟨s.length, ?_, rep_oneOf p s h⟩
+  cases s with
+  | nil => exact absurd rfl hne
+  | cons _ _ => simp
+
+theorem token_of (s : Bytes) (hne : s ≠ []) (h : s.all isTchar = true) : token s :=
+  repMin1_oneOf isTchar s hne h
+
+/-- A strict, conservative set of choices. -/
+def strictChoices : Choices :=
+  ⟨false, .reject, 1, false, .reject, .reject, .reject, .reject, .reject, .reject, false⟩
+
+def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192⟩
+
+def exInput : Bytes := str "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
+
+def exRequest : Request :=
+  ⟨str "GET", .origin (str "/") none, http11, [⟨str "Host", str "a"⟩], [], [], []⟩
+
+theorem ex_requestLine_valid : (RequestLine.mk (str "GET") (.origin (str "/") none) http11).Valid := by
+  refine ⟨token_of _ (by decide) (by decide), ⟨?_, ?_⟩, ⟨by decide, by decide⟩, ?_⟩
+  · refine ⟨1, Nat.le_refl _, ?_⟩
+    exact ⟨str "/", [], rfl, ⟨[bSlash], [], rfl, rfl, ⟨0, rfl⟩⟩, rfl⟩
+  · intro x hx; cases hx
+  · show str "GET" ≠ str "CONNECT"; decide
+
+theorem ex_fieldValue : fieldValue (str "a") :=
+  ⟨1, str "a", [], rfl, ⟨str "a", [], rfl, ⟨chr 'a', rfl, by decide⟩, Or.inl rfl⟩, rfl⟩
+
+theorem ex_hostValue : hostValue (str "a") :=
+  ⟨str "a", [], rfl, Or.inr (Or.inr (Or.inl
+    ⟨1, str "a", [], rfl, Or.inl ⟨chr 'a', rfl, by decide⟩, rfl⟩)), Or.inl rfl⟩
+
+theorem ex_recv :
+    RecvRequest bigLimits strictChoices exInput false exRequest []
+      (closeRequired strictChoices http11 exRequest.headers) := by
+  refine ⟨str "GET / HTTP/1.1", [str "Host: a"], [], ⟨str "GET", .origin (str "/") none, http11⟩,
+    .none, 0, ?head, ?rhead, rfl, rfl, rfl, by decide, by decide, ?fl, ?host, ?conn, ?abs, ?fr,
+    ReadBody.none, rfl, by decide, Iff.rfl⟩
+  case head =>
+    refine ⟨⟨[], 0, CRLF, str "Host: a\r\n", CRLF, by decide, rfl, Or.inl rfl, by decide,
+      by simp, fun h => absurd h (by decide), by decide, Or.inl rfl, ?_, Or.inl rfl⟩, by decide⟩
+    exact Lines.cons (l := str "Host: a") (t := CRLF) (rest := []) (by decide) (by decide)
+      (Or.inl rfl) Lines.nil
+  case rhead =>
+    refine ⟨⟨ex_requestLine_valid, Or.inl ⟨_, ⟨by decide, rfl⟩, rfl⟩⟩, ?_⟩
+    refine ⟨[str "Host: a"], [str "Host: a"], [str "Host: a"],
+      Each2.cons ⟨by decide, rfl⟩ Each2.nil, ⟨[], rfl, rfl, fun r hr => by simp at hr; subst hr; decide, Or.inr rfl⟩, ?_, ?_⟩
+    · exact Unfold.line (conts := []) (rest := []) (ks := []) (by decide) rfl (by simp)
+        (Or.inr rfl) rfl rfl Unfold.nil
+    · refine Each2.cons ?_ Each2.nil
+      refine ⟨[bSP], str "a", [], rfl, token_of _ (by decide) (by decide),
+        ⟨1, [bSP], [], rfl, ⟨bSP, rfl, rfl⟩, rfl⟩, ⟨0, rfl⟩, Or.inr ⟨rfl, rfl⟩, ?_⟩
+      show RecvFieldValue strictChoices (str "a") (str "a")
+      simp only [RecvFieldValue, strictChoices]
+      exact ⟨rfl, Or.inl ex_fieldValue⟩
+  case fl => intro l hl; simp at hl; subst hl; decide
+  case host =>
+    refine ⟨fun _ => by decide, by decide, ?_⟩
+    intro v hv
+    have : valuesOf exRequest.headers (str "Host") = [str "a"] := by decide
+    rw [this] at hv; simp at hv; subst hv; exact ex_hostValue
+  case conn => intro h p hp; cases hp
+  case abs => intro u hu; cases hu
+  case fr =>
+    have hte : combinedValue exRequest.headers (str "Transfer-Encoding") = none := by decide
+    have hcl : combinedValue exRequest.headers (str "Content-Length") = none := by decide
+    simp only [Framing, hte]
+    refine ⟨.absent, ?_, ?_⟩
+    · simp only [ContentLength, hcl]
+    · simp
+
+end Http1Spec
