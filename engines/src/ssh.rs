@@ -689,12 +689,7 @@ where
     }
 
     fn phase(&mut self, message: Message) -> Result<(), Error> {
-        let next = transition(self.state, message).ok_or(Error::State)?;
-        self.state = if message == Message::NewKeys {
-            self.resume
-        } else {
-            next
-        };
+        self.state = transition(self.state, message, self.resume).ok_or(Error::State)?;
         Ok(())
     }
 

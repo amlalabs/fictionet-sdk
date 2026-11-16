@@ -230,7 +230,7 @@ where
                 80..=82 | 90..=100 => Message::Connection,
                 _ => Message::Ignore,
             };
-            transition(self.state, kind).ok_or(Error::State)?;
+            transition(self.state, kind, self.resume).ok_or(Error::State)?;
             match kind {
                 Message::Algorithms => {
                     let value =
