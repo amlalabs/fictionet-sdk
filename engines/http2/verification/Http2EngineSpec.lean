@@ -12,19 +12,21 @@ namespace Http2Spec
 
 ## MUST and MUST NOT coverage
 
-Names without a prefix are in `Http2Spec`; boundary names are in `Interface`.
+Names without a prefix are in `Http2Spec`; boundary names are in `Interface`;
+names starting `Layers.` are in `Interface.Layers` at the end of this file,
+which states the rules for the parts around the engine (TLS, the HPACK coder,
+the driver, translation, forwarding, caches, the CONNECT relay).
 Single-frame format and HPACK obligations are stated by the imported
 `Http2ProtoSpec`, `HpackProtoSpec`, `HuffmanProtoSpec` and `PrefixIntProtoSpec`.
 Their opening tables enumerate those obligations. This table covers the
-endpoint state and HTTP mapping. Delegated duties are listed separately
-below: the current endpoint does not formally discharge them.
+endpoint state, the HTTP mapping and the rules for the surrounding parts.
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
 | §3.4 | Initial SETTINGS is sent first; reject other initial frames and acknowledge the peer's SETTINGS after the preface. | `Start`, `Interface.initial`, `FrameError`, `ApplySettings` |
 | §4.3 | Field blocks are contiguous and completely decompressed, including discarded blocks. | `Assemble`, `Interface.received`, `Interface.baseAdvance`, `Interface.State.processFields` |
 | §4.3 | Undecodable field blocks terminate the connection with COMPRESSION_ERROR. | `Interface.baseAdvance`, `Fail` |
-| §4.3.1 | Ordered settings reductions update compression contexts before the next block; missing required updates cause COMPRESSION_ERROR. | `Interface.baseAdvance`, `Interface.received`, `Fail`; codec contract below |
+| §4.3.1 | Ordered settings reductions update compression contexts before the next block; missing required updates cause COMPRESSION_ERROR. | `Interface.baseAdvance`, `Interface.received`, `Fail`, `Layers.applyTableSizes`, `Layers.decoderAfter`, `Layers.encoderAfter`, `Layers.DecoderReports`, `Layers.EncoderWrites` |
 | §5.1 idle | Reject disallowed idle-stream frames and invalid promises with connection PROTOCOL_ERROR. | `Transition`, `FrameError` |
 | §5.1 reserved local | Send only HEADERS, RST_STREAM or PRIORITY; reject received frames other than RST_STREAM, PRIORITY or WINDOW_UPDATE. | `Transition`, `FrameError` |
 | §5.1 reserved remote | Send only RST_STREAM, WINDOW_UPDATE or PRIORITY; reject received frames other than HEADERS, RST_STREAM or PRIORITY. | `Transition`, `FrameError` |
@@ -69,10 +71,10 @@ below: the current endpoint does not formally discharge them.
 | §8.1 | After the opening request HEADERS or final response HEADERS, receiving HEADERS without END_STREAM MUST make the request or response malformed. | `SequenceAllowed`, `FrameError` |
 | §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
 | §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
-| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`; forwarding duty below |
+| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable` |
 | §8.2 | Construct only lowercase field names. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
-| §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`; forwarding duty below |
+| §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`, `Layers.Forwardable` |
 | §8.2.2 | Generate no connection-specific fields; receipt is malformed; TE is request-only and contains only trailers. | `Interface.classify` |
 | §8.2.3 | Join split Cookie fields with semicolon-space before non-HTTP/2 delivery. | `Interface.applicationFields`, `Interface.notice`, `Interface.baseAdvance` trailer delivery |
 | §8.3 | Use only defined pseudo-fields in their defined request/response context, never in trailers; violations are malformed. | `Interface.classify`, `Interface.ordered` |
@@ -81,7 +83,7 @@ below: the current endpoint does not formally discharge them.
 | §8.3.1 | HTTP and HTTPS paths are nonempty, use slash for empty paths, and asterisk only for OPTIONS. | `Interface.classify` |
 | §8.3.1 | Every request has exactly one valid method, scheme and path except CONNECT. | `Interface.one`, `Interface.classify` |
 | §8.3.2 | Every response includes a status pseudo-field. | `Interface.classify` |
-| §8.4 | Pushed requests are safe and cacheable and indicate no content; unsafe/noncacheable/content-bearing promises reset the promised stream with PROTOCOL_ERROR or CANCEL. | `Interface.validPromise`, `FrameError`; cacheability knowledge supplied by HTTP layer |
+| §8.4 | Pushed requests are safe and cacheable and indicate no content; unsafe/noncacheable/content-bearing promises reset the promised stream with PROTOCOL_ERROR or CANCEL. | `Interface.validPromise`, `FrameError` |
 | §8.4 | A promise contains authority; unauthorized push causes stream PROTOCOL_ERROR. | `Interface.validPromise`, `Interface.originKey`, `Interface.baseAdvance` |
 | §8.4 | Servers reject any received PUSH_PROMISE with connection PROTOCOL_ERROR. | `FrameError` |
 | §8.4.1 | Promises contain a valid complete request and safe method; unsafe methods cause promised-stream PROTOCOL_ERROR. | `Interface.classify`, `Interface.validPromise`, `FrameError` |
@@ -90,33 +92,31 @@ below: the current endpoint does not formally discharge them.
 | §5.1, §8.4.2 | Initial pushed response HEADERS may be sent on the promised reserved local stream, transitioning it to half-closed remote, or closed with END_STREAM. | `HeadersTransition`, `Transition`, `Finish` |
 | §8.5 | CONNECT omits scheme and path. | `Interface.classify`, `Interface.connectAuthorityValid` |
 | §8.5 | Connected streams prohibit frames other than DATA, RST_STREAM, WINDOW_UPDATE and PRIORITY and treat forbidden frames as stream PROTOCOL_ERROR. | `FrameError` |
-| §8.5 | A proxy sends TCP RST for a tunnel stream error or HTTP/2 connection error. | `HandleFrame`, `TransportLost`, `Interface.notice`; TCP adapter duty below |
+| §8.5 | A proxy sends TCP RST for a tunnel stream error or HTTP/2 connection error. | `Fail`, `Reset`, `TransportLost`, `Interface.notice`, `Layers.TunnelResetsSent` |
 | §8.7 | Never mark application-processed streams unprocessed, use REFUSED_STREAM for them, or send GOAWAY below them. | `FrameError`, `GoawayAllowed`, `LastProcessed`, `Shutdown` |
-
-The current scope assigns the following MUST duties to other layers. There
-is no Lean predicate in this engine for these duties; naming the prose
-contract does not count as proving them:
-
-| RFC section | Delegated requirement | Owner |
-| --- | --- | --- |
-| §3.1–§3.3 | Do not negotiate h2c with TLS; use TLS negotiation and exchange prefaces. | TLS and codec |
-| §4.1–§4.2, §6 | Reserved bits, flags, padding, payload layouts, frame lengths, stream-zero checks and syntax error scopes. | `Http2ProtoSpec` |
-| §5.2.2 | Read and process frames promptly without depending on application reads. | Driver |
-| §5.5 | Negotiate state-changing extensions in advance; extension-setting defaults cannot enable an extension. | Extension negotiator |
-| §6.8 | Protect persistently stored GOAWAY debug data. | Storage adapter |
-| §8.2.2 | Remove HTTP/1 connection-specific fields before translation. | HTTP translator |
-| §8.3.1 | Prefer authority over Host, generate authority from the target URI when present, construct forwarded authority from control data, normalize scheme and authority, and use authority for HTTP/1 Host. | HTTP URI layer |
-| §8.4, §8.4.2 | Never cache noncacheable push; validate pushed authority or certificate, or forward as a proxy. | HTTP cache and authority layer |
-| §8.5 | Send TCP RST when the associated tunnel stream or HTTP/2 connection fails. | TCP tunnel adapter |
-| §9.1.1 | Validate reused-connection certificates against origin checks. | Connection manager |
-| §9.2 | TLS at least 1.2, SNI support and server_name for DNS peers. | TLS |
-| §9.2.1 | Disable TLS compression and renegotiation, reject renegotiation with connection PROTOCOL_ERROR, complete permitted preface-time renegotiation first; support prescribed key sizes and accept DHE through 4096 bits. | TLS |
-| §9.2.2 | Do not report INADEQUATE_SECURITY merely for an unlisted negotiated cipher; support the required TLS cipher and curve. | TLS |
-| §9.2.3 | Servers never send TLS post-handshake CertificateRequest; clients reject it with connection PROTOCOL_ERROR. | TLS |
-| §10.3 | Validate translated fields and remove or replace invalid fields before forwarding. | HTTP translator |
-| §10.4 | Prevent tenants pushing for other tenants; never use or cache unauthorized pushes. | Authority and cache layer |
-| §10.5.1 | Process the compression block to preserve state unless closing the connection. | HPACK adapter contract below |
-| §10.6 | Never mix confidential and attacker-controlled compression contexts, disable compression without reliable source identity, and never use generic stream compression. | Content coding and TLS |
+| §3.2 | Clients never offer, and servers never select, "h2c" in TLS. | `Layers.ClientOffer`, `Layers.ServerSelection` |
+| §3.2, §3.3 | HTTP/2 over TLS is selected by ALPN "h2"; both endpoints send a connection preface once TLS completes, or at once with prior knowledge. | `Layers.TlsCarries`, `Layers.PrefaceOctets`, `Interface.initial` |
+| §4.1, §4.2, §6 | Reserved bits, flags, padding, payload layouts, frame lengths, stream-zero checks and their error scopes. | `Http2.parseHeader`, `Http2.decodeBody`, `Http2.structuralViolations`, `Http2.padViolations`, `Http2.streamIdViolations`, `Http2.sizeViolation`, `Http2.encode` |
+| §4.3, §10.5.1 | Decompress every completed field block, discarded ones included, unless the connection is closed; a decoding error is connection COMPRESSION_ERROR. | `Layers.DecoderReports`, `Interface.receive`, `Interface.missing_decoded_block_fails_compression` |
+| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Layers.PromptRead`, `Layers.PromptReads` |
+| §5.5 | An extension that changes existing elements or state is negotiated before use; a negotiating setting's initial value leaves it disabled. | `Layers.ExtensionUsable`, `Layers.ExtensionDefined` |
+| §6.8 | Persistently stored GOAWAY debug data is safeguarded from unauthorized access. | `Layers.DebugDataProtected` |
+| §8.2.2 | An intermediary translating HTTP/1.x to HTTP/2 removes connection-specific fields. | `Layers.FromHttp1`, `Layers.connectionSpecific` |
+| §8.3.1 | A recipient never uses Host to determine the target URI when ":authority" is present. | `Layers.targetAuthority` |
+| §8.3.1 | A client generating a request directly, or an intermediary forwarding one over HTTP/2, sends ":authority" exactly when the target has authority information. | `Layers.AuthorityConveyed` |
+| §8.3.1 | A server other than an origin server compares Host and ":authority" after scheme-based normalization. | `Interface.originKey`, `Interface.classify` |
+| §8.3.1 | An intermediary generating Host uses the ":authority" value, replacing any other Host, unless it changes the request target. | `Layers.HostFromAuthority` |
+| §8.4 | A pushed response that is not cacheable is never stored by an HTTP cache. | `Layers.PushStorable` |
+| §8.4, §10.4 | A pushed response for which the server is not authoritative is never used or cached. | `Interface.validPromise`, `Interface.receive`, `Layers.PushStorable`, `Layers.AuthoritiesChecked` |
+| §9.1.1 | On a reused connection, the server certificate passes the checks for a new TLS connection to the host in the URI. | `Layers.ReuseAllowed`, `Layers.AuthoritiesChecked` |
+| §9.2 | TLS 1.2 or later; SNI is supported; a client sends server_name for a domain name unless another mechanism indicates the host. | `Layers.TlsCarries`, `Layers.Supports`, `Layers.ClientServerName` |
+| §9.2.1 | TLS 1.2 compression and renegotiation are disabled; a renegotiation is connection PROTOCOL_ERROR unless it precedes the preface. | `Layers.TlsCarries`, `Layers.tlsReceived`, `Layers.tlsMaySend` |
+| §9.2.1 | Support DHE of at least 2048 bits and ECDHE of at least 224 bits; a client accepts DHE up to 4096 bits. | `Layers.Supports` |
+| §9.2.2 | Never generate INADEQUATE_SECURITY for a cipher suite that is not prohibited; a TLS 1.2 deployment supports TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 with P-256. | `Layers.SecurityErrorAllowed`, `Layers.securityInadequate`, `Layers.prohibitedSuites`, `Layers.Supports` |
+| §9.2.3 | A server sends no post-handshake CertificateRequest; a client treats one as connection PROTOCOL_ERROR. | `Layers.tlsMaySend`, `Layers.tlsReceived` |
+| §10.3 | An intermediary validates fields under §8.2 before translating a message, and removes fields that require removal before forwarding. | `Layers.Forwardable`, `Layers.connectionSpecific` |
+| §10.4 | A server shared by tenants keeps tenants from pushing resources they have no authority over. | `Layers.TenantPush` |
+| §10.6 | On a secure channel, confidential and attacker-controlled content never share a compression dictionary; content of unknown source is not compressed; no generic stream compression is used. | `Layers.CompressionAllowed`, `Layers.TlsCarries` |
 
 ## INTERFACE
 
@@ -149,6 +149,9 @@ Its classified labels are not public inputs; the typed boundary derives
 them from actual decoded fields and stored request/response state.
 
 ## Scope and layer contracts
+
+The duties the paragraphs below give to other parts are stated as predicates
+in `Interface.Layers`; the table above names each one.
 
 This endpoint covers sections 3.4, 4.3, 4.3.1, 5, 6, 7 and the stateful
 HTTP mapping in section 8, including CONNECT and server push. RFC MUSTs are
@@ -4387,3 +4390,700 @@ example : ¬ Step readyClient (.sendData 1 true none [1])
 end Examples
 
 end Http2Spec.Interface
+
+/-! ## Rules for the parts around the engine
+
+RFC 9113 sections 3.2, 3.3, 4.3, 4.3.1, 5.2.2, 5.5, 6.8, 8.1.1, 8.2.1, 8.2.2,
+8.3.1, 8.4, 8.5, 9.1.1, 9.2, 10.3, 10.4, 10.5.1 and 10.6 also bind the parts of
+an HTTP/2 implementation around `Step`: protocol selection and TLS, the HPACK
+coder, the driver that feeds frames, extension definitions, GOAWAY debug-data
+storage, HTTP/1 translation and forwarding, HTTP caches, the CONNECT TCP relay
+and content coding. Each rule below is a predicate over the values that part
+chooses, stated with the engine's types where the rule touches them. An
+implementation conforms when its engine steps satisfy `Step` and each of its
+parts satisfies the predicates here. -/
+
+namespace Http2Spec.Interface.Layers
+
+/-! ### Protocol selection and the connection preface (sections 3.2 to 3.4) -/
+
+/-- §3.1: the ALPN protocol identifiers (RFC 7301). -/
+def h2 : Bytes := ascii "h2"
+def h2c : Bytes := ascii "h2c"
+
+/-- RFC 8446 §4.2.1: TLS 1.2 as a protocol version on the wire. -/
+def tls12 : Nat := 0x0303
+
+/-- §9.2.1: the ephemeral key exchange a handshake used, with its size in bits. -/
+inductive KeyExchange where
+  | dhe (bits : Nat) | ecdhe (bits : Nat) | static
+  deriving DecidableEq, Repr
+
+/-- What the TLS layer negotiated for one connection. -/
+structure TlsSession where
+  /-- The negotiated protocol version, as a wire value. -/
+  version : Nat
+  /-- ALPN protocol names the client offered (RFC 7301 §3.1). -/
+  offered : List Bytes
+  /-- The ALPN protocol name the server selected. -/
+  selected : Option Bytes
+  /-- The record compression method; 0 is null (RFC 5246 §6.2.2; TLS 1.3
+      allows only 0, RFC 8446 §4.1.2). -/
+  compression : Nat
+  /-- The negotiated cipher suite, by its IANA name. -/
+  suite : String
+  keyExchange : KeyExchange
+  /-- The server_name the client sent (RFC 6066 §3), if any. -/
+  serverName : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- §3.2: a client never offers "h2c" in TLS. -/
+def ClientOffer (offered : List Bytes) : Prop := h2c ∉ offered
+
+/-- §3.2: a server never selects "h2c" in TLS. -/
+def ServerSelection (selected : Option Bytes) : Prop := selected ≠ some h2c
+
+/-- §3.2, §3.3, §9.2, §9.2.1, §10.6: HTTP/2 runs over a TLS connection only
+    when ALPN negotiated "h2", neither side used "h2c", the version is TLS 1.2
+    or later, and TLS compression is disabled. -/
+def TlsCarries (s : TlsSession) : Prop :=
+  ClientOffer s.offered ∧ ServerSelection s.selected ∧ s.selected = some h2 ∧
+    tls12 ≤ s.version ∧ s.compression = 0
+
+/-- §3.2, §3.3, §3.4: once TLS completes, or at once on a prior-knowledge TCP
+    connection, an endpoint's first octets are its connection preface: the
+    client magic (clients only), then the encoding of the SETTINGS frame that
+    `initial` queued first. -/
+def PrefaceOctets (s : State) (written : Bytes) : Prop :=
+  ∃ ps rest, s.wire.head? = some (.frame (.settings false ps)) ∧
+    written = (if s.engine.role == .client then Http2.clientMagic else []) ++
+      Http2.encode (.settings false ps) ++ rest
+
+/-! ### TLS (sections 9.1.1, 9.2, 9.2.1, 9.2.2, 9.2.3, Appendix A) -/
+
+/-- §9.2: how a client identifies the server it connects to. -/
+inductive Target where
+  | domain (host : Bytes) | address (literal : Bytes)
+  deriving DecidableEq, Repr
+
+/-- §9.2: a client connecting to a server identified by a domain name sends
+    server_name with that name, unless another mechanism indicates the host. -/
+def ClientServerName (target : Target) (otherIndication : Bool) (s : TlsSession) : Prop :=
+  match target with
+  | .domain host => otherIndication = false → s.serverName = some host
+  | .address _ => True
+
+/-- §9.2, §9.2.1, §9.2.2: what the TLS implementation under HTTP/2 supports. -/
+structure TlsSupport where
+  serverName : Bool
+  /-- Finite-field DHE group sizes, in bits, it can use (and accepts). -/
+  dhe : Nat → Bool
+  /-- ECDHE curve sizes, in bits, it can use. -/
+  ecdhe : Nat → Bool
+  suites : List String
+  /-- Named elliptic curves, by IANA name. -/
+  groups : List String
+
+/-- §9.2: SNI is supported. §9.2.1: DHE of at least 2048 bits and ECDHE of at
+    least 224 bits can be used; a client accepts every DHE size from 2048 up
+    to 4096 bits (smaller sizes may be refused). §9.2.2: a TLS 1.2 deployment
+    supports TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 with P-256 (secp256r1). -/
+def Supports (role : Http2.Role) (tls12Deployed : Bool) (t : TlsSupport) : Prop :=
+  t.serverName = true ∧ (∃ n, 2048 ≤ n ∧ t.dhe n = true) ∧ (∃ n, 224 ≤ n ∧ t.ecdhe n = true) ∧
+  (role = .client → ∀ n, 2048 ≤ n → n ≤ 4096 → t.dhe n = true) ∧
+  (tls12Deployed = true →
+    "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256" ∈ t.suites ∧ "secp256r1" ∈ t.groups)
+
+/-- §9.2.1, §9.2.3: TLS messages after the handshake that HTTP/2 restricts. -/
+inductive TlsEvent where
+  /-- A TLS 1.2 renegotiation. -/
+  | renegotiation
+  /-- A TLS 1.3 post-handshake CertificateRequest (RFC 8446 §4.6.2). -/
+  | certificateRequest
+  deriving DecidableEq, Repr
+
+/-- §9.2.1, §9.2.3: the engine input the TLS layer feeds when it receives such
+    a message. A renegotiation the peer starts after sending its connection
+    preface, and any post-handshake CertificateRequest at a client (even one
+    that offered post_handshake_auth), are connection errors of type
+    PROTOCOL_ERROR; `decoderError` reports a connection error. A renegotiation
+    before the peer's preface is permitted. -/
+def tlsReceived (s : State) : TlsEvent → Option Input
+  | .renegotiation =>
+    if s.engine.prefaceReceived then some (.decoderError .protocolError) else none
+  | .certificateRequest =>
+    if s.engine.role == .client then some (.decoderError .protocolError) else none
+
+/-- §9.2.1, §9.2.3: this endpoint starts a renegotiation only before its own
+    preface is written, and never sends a post-handshake CertificateRequest
+    (a server must not; a client never does, RFC 8446 §4.3.2). -/
+def tlsMaySend (s : State) : TlsEvent → Bool
+  | .renegotiation => !s.prefaceDrained
+  | .certificateRequest => false
+
+/-- Appendix A: the prohibited TLS 1.2 cipher suites, in the RFC's order. -/
+def prohibitedSuites : List String := [
+  "TLS_NULL_WITH_NULL_NULL",
+  "TLS_RSA_WITH_NULL_MD5",
+  "TLS_RSA_WITH_NULL_SHA",
+  "TLS_RSA_EXPORT_WITH_RC4_40_MD5",
+  "TLS_RSA_WITH_RC4_128_MD5",
+  "TLS_RSA_WITH_RC4_128_SHA",
+  "TLS_RSA_EXPORT_WITH_RC2_CBC_40_MD5",
+  "TLS_RSA_WITH_IDEA_CBC_SHA",
+  "TLS_RSA_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_RSA_WITH_DES_CBC_SHA",
+  "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DH_DSS_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_DH_DSS_WITH_DES_CBC_SHA",
+  "TLS_DH_DSS_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DH_RSA_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_DH_RSA_WITH_DES_CBC_SHA",
+  "TLS_DH_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_DHE_DSS_WITH_DES_CBC_SHA",
+  "TLS_DHE_DSS_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_DHE_RSA_WITH_DES_CBC_SHA",
+  "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DH_anon_EXPORT_WITH_RC4_40_MD5",
+  "TLS_DH_anon_WITH_RC4_128_MD5",
+  "TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA",
+  "TLS_DH_anon_WITH_DES_CBC_SHA",
+  "TLS_DH_anon_WITH_3DES_EDE_CBC_SHA",
+  "TLS_KRB5_WITH_DES_CBC_SHA",
+  "TLS_KRB5_WITH_3DES_EDE_CBC_SHA",
+  "TLS_KRB5_WITH_RC4_128_SHA",
+  "TLS_KRB5_WITH_IDEA_CBC_SHA",
+  "TLS_KRB5_WITH_DES_CBC_MD5",
+  "TLS_KRB5_WITH_3DES_EDE_CBC_MD5",
+  "TLS_KRB5_WITH_RC4_128_MD5",
+  "TLS_KRB5_WITH_IDEA_CBC_MD5",
+  "TLS_KRB5_EXPORT_WITH_DES_CBC_40_SHA",
+  "TLS_KRB5_EXPORT_WITH_RC2_CBC_40_SHA",
+  "TLS_KRB5_EXPORT_WITH_RC4_40_SHA",
+  "TLS_KRB5_EXPORT_WITH_DES_CBC_40_MD5",
+  "TLS_KRB5_EXPORT_WITH_RC2_CBC_40_MD5",
+  "TLS_KRB5_EXPORT_WITH_RC4_40_MD5",
+  "TLS_PSK_WITH_NULL_SHA",
+  "TLS_DHE_PSK_WITH_NULL_SHA",
+  "TLS_RSA_PSK_WITH_NULL_SHA",
+  "TLS_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_DH_DSS_WITH_AES_128_CBC_SHA",
+  "TLS_DH_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_DHE_DSS_WITH_AES_128_CBC_SHA",
+  "TLS_DHE_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_DH_anon_WITH_AES_128_CBC_SHA",
+  "TLS_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_DH_DSS_WITH_AES_256_CBC_SHA",
+  "TLS_DH_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_DHE_DSS_WITH_AES_256_CBC_SHA",
+  "TLS_DHE_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_DH_anon_WITH_AES_256_CBC_SHA",
+  "TLS_RSA_WITH_NULL_SHA256",
+  "TLS_RSA_WITH_AES_128_CBC_SHA256",
+  "TLS_RSA_WITH_AES_256_CBC_SHA256",
+  "TLS_DH_DSS_WITH_AES_128_CBC_SHA256",
+  "TLS_DH_RSA_WITH_AES_128_CBC_SHA256",
+  "TLS_DHE_DSS_WITH_AES_128_CBC_SHA256",
+  "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA",
+  "TLS_DHE_RSA_WITH_AES_128_CBC_SHA256",
+  "TLS_DH_DSS_WITH_AES_256_CBC_SHA256",
+  "TLS_DH_RSA_WITH_AES_256_CBC_SHA256",
+  "TLS_DHE_DSS_WITH_AES_256_CBC_SHA256",
+  "TLS_DHE_RSA_WITH_AES_256_CBC_SHA256",
+  "TLS_DH_anon_WITH_AES_128_CBC_SHA256",
+  "TLS_DH_anon_WITH_AES_256_CBC_SHA256",
+  "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA",
+  "TLS_PSK_WITH_RC4_128_SHA",
+  "TLS_PSK_WITH_3DES_EDE_CBC_SHA",
+  "TLS_PSK_WITH_AES_128_CBC_SHA",
+  "TLS_PSK_WITH_AES_256_CBC_SHA",
+  "TLS_DHE_PSK_WITH_RC4_128_SHA",
+  "TLS_DHE_PSK_WITH_3DES_EDE_CBC_SHA",
+  "TLS_DHE_PSK_WITH_AES_128_CBC_SHA",
+  "TLS_DHE_PSK_WITH_AES_256_CBC_SHA",
+  "TLS_RSA_PSK_WITH_RC4_128_SHA",
+  "TLS_RSA_PSK_WITH_3DES_EDE_CBC_SHA",
+  "TLS_RSA_PSK_WITH_AES_128_CBC_SHA",
+  "TLS_RSA_PSK_WITH_AES_256_CBC_SHA",
+  "TLS_RSA_WITH_SEED_CBC_SHA",
+  "TLS_DH_DSS_WITH_SEED_CBC_SHA",
+  "TLS_DH_RSA_WITH_SEED_CBC_SHA",
+  "TLS_DHE_DSS_WITH_SEED_CBC_SHA",
+  "TLS_DHE_RSA_WITH_SEED_CBC_SHA",
+  "TLS_DH_anon_WITH_SEED_CBC_SHA",
+  "TLS_RSA_WITH_AES_128_GCM_SHA256",
+  "TLS_RSA_WITH_AES_256_GCM_SHA384",
+  "TLS_DH_RSA_WITH_AES_128_GCM_SHA256",
+  "TLS_DH_RSA_WITH_AES_256_GCM_SHA384",
+  "TLS_DH_DSS_WITH_AES_128_GCM_SHA256",
+  "TLS_DH_DSS_WITH_AES_256_GCM_SHA384",
+  "TLS_DH_anon_WITH_AES_128_GCM_SHA256",
+  "TLS_DH_anon_WITH_AES_256_GCM_SHA384",
+  "TLS_PSK_WITH_AES_128_GCM_SHA256",
+  "TLS_PSK_WITH_AES_256_GCM_SHA384",
+  "TLS_RSA_PSK_WITH_AES_128_GCM_SHA256",
+  "TLS_RSA_PSK_WITH_AES_256_GCM_SHA384",
+  "TLS_PSK_WITH_AES_128_CBC_SHA256",
+  "TLS_PSK_WITH_AES_256_CBC_SHA384",
+  "TLS_PSK_WITH_NULL_SHA256",
+  "TLS_PSK_WITH_NULL_SHA384",
+  "TLS_DHE_PSK_WITH_AES_128_CBC_SHA256",
+  "TLS_DHE_PSK_WITH_AES_256_CBC_SHA384",
+  "TLS_DHE_PSK_WITH_NULL_SHA256",
+  "TLS_DHE_PSK_WITH_NULL_SHA384",
+  "TLS_RSA_PSK_WITH_AES_128_CBC_SHA256",
+  "TLS_RSA_PSK_WITH_AES_256_CBC_SHA384",
+  "TLS_RSA_PSK_WITH_NULL_SHA256",
+  "TLS_RSA_PSK_WITH_NULL_SHA384",
+  "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DH_DSS_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DH_RSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DHE_DSS_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_DH_DSS_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_DH_RSA_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_DHE_DSS_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_DHE_RSA_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA256",
+  "TLS_EMPTY_RENEGOTIATION_INFO_SCSV",
+  "TLS_ECDH_ECDSA_WITH_NULL_SHA",
+  "TLS_ECDH_ECDSA_WITH_RC4_128_SHA",
+  "TLS_ECDH_ECDSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA",
+  "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA",
+  "TLS_ECDHE_ECDSA_WITH_NULL_SHA",
+  "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+  "TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+  "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+  "TLS_ECDH_RSA_WITH_NULL_SHA",
+  "TLS_ECDH_RSA_WITH_RC4_128_SHA",
+  "TLS_ECDH_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_ECDHE_RSA_WITH_NULL_SHA",
+  "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+  "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_ECDH_anon_WITH_NULL_SHA",
+  "TLS_ECDH_anon_WITH_RC4_128_SHA",
+  "TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDH_anon_WITH_AES_128_CBC_SHA",
+  "TLS_ECDH_anon_WITH_AES_256_CBC_SHA",
+  "TLS_SRP_SHA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_SRP_SHA_RSA_WITH_3DES_EDE_CBC_SHA",
+  "TLS_SRP_SHA_DSS_WITH_3DES_EDE_CBC_SHA",
+  "TLS_SRP_SHA_WITH_AES_128_CBC_SHA",
+  "TLS_SRP_SHA_RSA_WITH_AES_128_CBC_SHA",
+  "TLS_SRP_SHA_DSS_WITH_AES_128_CBC_SHA",
+  "TLS_SRP_SHA_WITH_AES_256_CBC_SHA",
+  "TLS_SRP_SHA_RSA_WITH_AES_256_CBC_SHA",
+  "TLS_SRP_SHA_DSS_WITH_AES_256_CBC_SHA",
+  "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+  "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+  "TLS_ECDH_ECDSA_WITH_AES_128_CBC_SHA256",
+  "TLS_ECDH_ECDSA_WITH_AES_256_CBC_SHA384",
+  "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+  "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+  "TLS_ECDH_RSA_WITH_AES_128_CBC_SHA256",
+  "TLS_ECDH_RSA_WITH_AES_256_CBC_SHA384",
+  "TLS_ECDH_ECDSA_WITH_AES_128_GCM_SHA256",
+  "TLS_ECDH_ECDSA_WITH_AES_256_GCM_SHA384",
+  "TLS_ECDH_RSA_WITH_AES_128_GCM_SHA256",
+  "TLS_ECDH_RSA_WITH_AES_256_GCM_SHA384",
+  "TLS_ECDHE_PSK_WITH_RC4_128_SHA",
+  "TLS_ECDHE_PSK_WITH_3DES_EDE_CBC_SHA",
+  "TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA",
+  "TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA",
+  "TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256",
+  "TLS_ECDHE_PSK_WITH_AES_256_CBC_SHA384",
+  "TLS_ECDHE_PSK_WITH_NULL_SHA",
+  "TLS_ECDHE_PSK_WITH_NULL_SHA256",
+  "TLS_ECDHE_PSK_WITH_NULL_SHA384",
+  "TLS_RSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_RSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DH_DSS_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DH_DSS_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DH_RSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DH_RSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DHE_DSS_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DHE_DSS_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DHE_RSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DHE_RSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DH_anon_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DH_anon_WITH_ARIA_256_CBC_SHA384",
+  "TLS_ECDHE_ECDSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_ECDHE_ECDSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_ECDH_ECDSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_ECDH_ECDSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_ECDHE_RSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_ECDHE_RSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_ECDH_RSA_WITH_ARIA_128_CBC_SHA256",
+  "TLS_ECDH_RSA_WITH_ARIA_256_CBC_SHA384",
+  "TLS_RSA_WITH_ARIA_128_GCM_SHA256",
+  "TLS_RSA_WITH_ARIA_256_GCM_SHA384",
+  "TLS_DH_RSA_WITH_ARIA_128_GCM_SHA256",
+  "TLS_DH_RSA_WITH_ARIA_256_GCM_SHA384",
+  "TLS_DH_DSS_WITH_ARIA_128_GCM_SHA256",
+  "TLS_DH_DSS_WITH_ARIA_256_GCM_SHA384",
+  "TLS_DH_anon_WITH_ARIA_128_GCM_SHA256",
+  "TLS_DH_anon_WITH_ARIA_256_GCM_SHA384",
+  "TLS_ECDH_ECDSA_WITH_ARIA_128_GCM_SHA256",
+  "TLS_ECDH_ECDSA_WITH_ARIA_256_GCM_SHA384",
+  "TLS_ECDH_RSA_WITH_ARIA_128_GCM_SHA256",
+  "TLS_ECDH_RSA_WITH_ARIA_256_GCM_SHA384",
+  "TLS_PSK_WITH_ARIA_128_CBC_SHA256",
+  "TLS_PSK_WITH_ARIA_256_CBC_SHA384",
+  "TLS_DHE_PSK_WITH_ARIA_128_CBC_SHA256",
+  "TLS_DHE_PSK_WITH_ARIA_256_CBC_SHA384",
+  "TLS_RSA_PSK_WITH_ARIA_128_CBC_SHA256",
+  "TLS_RSA_PSK_WITH_ARIA_256_CBC_SHA384",
+  "TLS_PSK_WITH_ARIA_128_GCM_SHA256",
+  "TLS_PSK_WITH_ARIA_256_GCM_SHA384",
+  "TLS_RSA_PSK_WITH_ARIA_128_GCM_SHA256",
+  "TLS_RSA_PSK_WITH_ARIA_256_GCM_SHA384",
+  "TLS_ECDHE_PSK_WITH_ARIA_128_CBC_SHA256",
+  "TLS_ECDHE_PSK_WITH_ARIA_256_CBC_SHA384",
+  "TLS_ECDHE_ECDSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_ECDHE_ECDSA_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_ECDHE_RSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_ECDHE_RSA_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_ECDH_RSA_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_ECDH_RSA_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_RSA_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_RSA_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_DH_RSA_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_DH_RSA_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_DH_DSS_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_DH_DSS_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_DH_anon_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_DH_anon_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_ECDH_ECDSA_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_ECDH_ECDSA_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_ECDH_RSA_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_ECDH_RSA_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_PSK_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_PSK_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_RSA_PSK_WITH_CAMELLIA_128_GCM_SHA256",
+  "TLS_RSA_PSK_WITH_CAMELLIA_256_GCM_SHA384",
+  "TLS_PSK_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_PSK_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_DHE_PSK_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_DHE_PSK_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_RSA_PSK_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_RSA_PSK_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_ECDHE_PSK_WITH_CAMELLIA_128_CBC_SHA256",
+  "TLS_ECDHE_PSK_WITH_CAMELLIA_256_CBC_SHA384",
+  "TLS_RSA_WITH_AES_128_CCM",
+  "TLS_RSA_WITH_AES_256_CCM",
+  "TLS_RSA_WITH_AES_128_CCM_8",
+  "TLS_RSA_WITH_AES_256_CCM_8",
+  "TLS_PSK_WITH_AES_128_CCM",
+  "TLS_PSK_WITH_AES_256_CCM",
+  "TLS_PSK_WITH_AES_128_CCM_8",
+  "TLS_PSK_WITH_AES_256_CCM_8"
+]
+
+/-- §9.2.1, §9.2.2, Appendix A: the conditions under which an endpoint may
+    close with INADEQUATE_SECURITY: a version below TLS 1.2, or on TLS 1.2 a
+    prohibited cipher suite, TLS compression, or an ephemeral key below
+    2048 (DHE) or 224 (ECDHE) bits. -/
+def securityInadequate (s : TlsSession) : Bool :=
+  s.version < tls12 || (s.version == tls12 && (prohibitedSuites.contains s.suite ||
+    s.compression != 0 || match s.keyExchange with
+      | .dhe bits => bits < 2048
+      | .ecdhe bits => bits < 224
+      | .static => false))
+
+/-- §9.2.2: INADEQUATE_SECURITY is never generated for a cipher suite that is
+    not prohibited: the TLS layer feeds that connection error only when one of
+    the conditions of `securityInadequate` holds. -/
+def SecurityErrorAllowed (s : TlsSession) (input : Input) : Prop :=
+  input = .decoderError .inadequateSecurity → securityInadequate s = true
+
+/-- §9.1.1: `valid host` is the check a client performs on this connection's
+    server certificate when forming a new TLS connection to `host`. A client
+    sends a request for an "https" authority on an existing connection only
+    when the check passes for the normalized authority (`originKey`). -/
+def ReuseAllowed (valid : Bytes → Bool) (fs : List Field) : Prop :=
+  ∀ scheme authority, one fs ":scheme" = some scheme → lower scheme = ascii "https" →
+    one fs ":authority" = some authority → valid (originKey scheme authority).2 = true
+
+/-- §9.1.1, §10.1: every "https" authority the engine accepts pushes for passed
+    the same certificate check. -/
+def AuthoritiesChecked (valid : Bytes → Bool) (s : State) : Prop :=
+  ∀ p ∈ s.authorities, lower p.1 = ascii "https" → valid (originKey p.1 p.2).2 = true
+
+/-! ### The driver, extensions and debug data (sections 5.2.2, 5.5, 6.8) -/
+
+/-- §5.2.2: `pending` are the complete frames waiting in the TCP receive buffer
+    and `input` is what the driver feeds next. While frames wait, the driver
+    feeds the first of them, or writes queued output; it never waits for the
+    application to read. -/
+def PromptRead (pending : List Frame) (input : Input) : Prop :=
+  match pending with
+  | [] => True
+  | f :: _ => (∃ decoded, input = .receive f decoded) ∨ input = .drainWire
+
+/-- §5.2.2: every step of a driver run reads promptly. -/
+def PromptReads (run : List (List Frame × Input)) : Prop :=
+  ∀ p ∈ run, PromptRead p.1 p.2
+
+/-- §5.5: an extension as its definition specifies it. -/
+structure Extension where
+  /-- It changes existing protocol elements or state. -/
+  changesExisting : Bool
+  /-- The setting that negotiates it, as identifier and initial value, if any. -/
+  setting : Option (Nat × Nat)
+  /-- The setting values that indicate willingness to use it. -/
+  willing : Nat → Bool
+
+/-- §6.5.2: an endpoint's value of a setting: the last value it sent, or the
+    initial value. -/
+def settingOf (id initial : Nat) (sent : List Setting) : Nat :=
+  ((sent.filter (·.id == id)).getLast?.map (·.value)).getD initial
+
+/-- §5.5: a setting used for negotiation starts with the extension disabled. -/
+def ExtensionDefined (e : Extension) : Prop :=
+  ∀ id initial, e.setting = some (id, initial) → e.willing initial = false
+
+/-- §5.5: an extension that changes existing elements is used only after it is
+    negotiated: through its setting, both endpoints' values indicate
+    willingness; through another method, that method has completed (`agreed`). -/
+def ExtensionUsable (e : Extension) (ours peers : List Setting) (agreed : Bool) : Prop :=
+  e.changesExisting = true → match e.setting with
+    | some (id, initial) =>
+      e.willing (settingOf id initial ours) = true ∧ e.willing (settingOf id initial peers) = true
+    | none => agreed = true
+
+/-- §6.8: the principals that read persistently stored GOAWAY debug data. Only
+    principals the storage authorizes read it. -/
+def DebugDataProtected (authorized : Nat → Bool) (readers : List Nat) : Prop :=
+  ∀ p ∈ readers, authorized p = true
+
+/-! ### The HPACK coder (sections 4.3, 4.3.1, 10.5.1) -/
+
+def fragmentBytes : Frame → Bytes
+  | .headers _ _ _ _ _ bytes | .pushPromise _ _ _ _ bytes | .continuation _ _ bytes => bytes
+  | _ => []
+
+def completesBlock : Frame → Bool
+  | .headers _ _ complete _ _ _ | .pushPromise _ complete _ _ _ | .continuation _ complete _ => complete
+  | _ => false
+
+/-- §4.3: the compressed field block a frame completes; CONTINUATION adds to
+    the fragments the engine saved. -/
+def blockBytes (s : State) (f : Frame) : Bytes :=
+  match f with
+  | .continuation .. => (s.fragments ++ [f]).flatMap fragmentBytes
+  | _ => fragmentBytes f
+
+/-- §4.3, §10.5.1: the decoder decompresses every completed block in its
+    context `ctx`, discarded streams included, and reports the decoded fields.
+    A decoding error is reported as a missing list, which the engine turns into
+    connection COMPRESSION_ERROR (`missing_decoded_block_fails_compression`).
+    Other frames carry no list and leave the context unchanged. Once the
+    connection is closed, nothing more need be decoded (§10.5.1). -/
+def DecoderReports (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame)
+    (decoded : Option (List Field)) (ctx' : Hpack.Ctx) : Prop :=
+  if s.engine.failure.isSome || s.engine.transportClosed then True
+  else if completesBlock f then
+    match decoded with
+    | some fs => ∃ hs, Hpack.Decodes L false ctx (blockBytes s f) hs ctx' ∧ hs.map (·.field) = fs
+    | none => Hpack.DecoderAllowed L ctx (blockBytes s f) .decodingError
+  else decoded = none ∧ ctx' = ctx
+
+/-- §4.3.1, §6.5.3: apply every SETTINGS_HEADER_TABLE_SIZE in order,
+    intermediate values included, through `Hpack.Ctx.setLimit`. -/
+def applyTableSizes (ctx : Hpack.Ctx) (entries : List Http2Spec.Setting) : Hpack.Ctx :=
+  entries.foldl (fun c e => match e with | .headerTableSize n => c.setLimit n | _ => c) ctx
+
+/-- §4.3.1: a `decoderSettings` notice updates the decoder context before the
+    next block. -/
+def decoderAfter (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
+  match n.event with | .decoderSettings entries => applyTableSizes ctx entries | _ => ctx
+
+/-- §4.3.1: an `encoderSettings` notice updates the encoder context before the
+    next block. -/
+def encoderAfter (ctx : Hpack.Ctx) (n : Notice) : Hpack.Ctx :=
+  match n.event with | .encoderSettings entries => applyTableSizes ctx entries | _ => ctx
+
+/-- §4.3, §4.3.1; RFC 7541 §4.2, §6.2.3: the field block written for a queued
+    HEADERS or PUSH_PROMISE carries exactly its fields, starts with a
+    conforming size update after a reduction, and keeps a forwarded field's
+    never-indexed form (`Hpack.EncoderAllowed`). -/
+def EncoderWrites (ctx : Hpack.Ctx) (t : Transmission) (hs : List Hpack.Input) (bs : Bytes)
+    (ctx' : Hpack.Ctx) : Prop :=
+  match t with
+  | .headers _ _ fs | .pushPromise _ _ fs => hs.map (·.field) = fs ∧ Hpack.EncoderAllowed ctx hs bs ctx'
+  | _ => False
+
+/-! ### Translation, forwarding and authority (sections 8.1.1, 8.2, 8.3.1, 10.3) -/
+
+def ows (b : UInt8) : Bool := b == 32 || b == 9
+
+def trim (bs : Bytes) : Bytes := ((bs.dropWhile ows).reverse.dropWhile ows).reverse
+
+/-- RFC 9110 §7.6.1: the connection options the Connection fields list,
+    folded to lowercase. -/
+def connectionOptions (fs : List Field) : List Bytes :=
+  (fs.filter (fun f => lower f.name == ascii "connection")).flatMap
+    (fun f => (f.value.splitOn 44).map (fun o => lower (trim o)))
+
+/-- RFC 9113 §8.2.2, RFC 9110 §7.6.1: whether `f` is connection-specific in
+    the message `fs`: Connection, a field it names, Proxy-Connection,
+    Keep-Alive, Transfer-Encoding or Upgrade, or TE with a value other than
+    "trailers". -/
+def connectionSpecific (fs : List Field) (f : Field) : Bool :=
+  let n := lower f.name
+  ["connection", "proxy-connection", "keep-alive", "transfer-encoding", "upgrade"].any
+    (fun x => n == ascii x) ||
+  (connectionOptions fs).contains n || (n == ascii "te" && f.value != ascii "trailers")
+
+/-- §8.2.2: an intermediary translating the HTTP/1.x message `http1` to HTTP/2
+    sends no field that is connection-specific in it. -/
+def FromHttp1 (http1 out : List Field) : Prop :=
+  ∀ f ∈ out, connectionSpecific http1 f = false
+
+/-- The stream of a notice that carries a received header section. -/
+def sectionStream : Event → Option Nat
+  | .request id | .response id | .trailers id | .informational id _ | .promised id _ => some id
+  | _ => none
+
+/-- §8.1.1, §8.2.1, §10.3: an intermediary that is not a tunnel forwards, or
+    translates to another HTTP version, a received header section only from a
+    notice that carries one (the engine emits none for a malformed block), on
+    a stream it has not reset; every field it sends is valid under §8.2 and
+    none requires removal under RFC 9110 §7.6.1. -/
+def Forwardable (s : State) (n : Notice) (forwarded : List Field) : Prop :=
+  ∃ id fs, sectionStream n.event = some id ∧ n.fields = some fs ∧
+    (Lookup s.engine id).failed = false ∧
+    ∀ f ∈ forwarded, fieldValid f = true ∧ connectionSpecific fs f = false
+
+/-- §8.3.1: the authority of a received request's target URI: ":authority"
+    when present; Host is used only when ":authority" is absent. -/
+def targetAuthority (fs : List Field) : Option Bytes :=
+  match values fs ":authority" with
+  | [] => one fs "host"
+  | _ => one fs ":authority"
+
+/-- §8.3.1: a request a client generates directly, or an intermediary forwards
+    over HTTP/2, carries ":authority" exactly when the target URI (for an
+    intermediary, the original request's control data) has authority
+    information, and then with that value. -/
+def AuthorityConveyed (authority : Option Bytes) (fs : List Field) : Prop :=
+  values fs ":authority" = authority.toList
+
+/-- §8.3.1: an intermediary that generates an HTTP/1.1 request `out` from the
+    HTTP/2 request `fs` without changing the request target writes exactly one
+    Host field, with the ":authority" value, replacing any other. -/
+def HostFromAuthority (fs out : List Field) (targetChanged : Bool) : Prop :=
+  targetChanged = false → ∀ authority, one fs ":authority" = some authority →
+    (out.filter (fun f => lower f.name == ascii "host")).map (·.value) = [authority]
+
+/-! ### Push, CONNECT and compression (sections 8.4, 8.5, 10.4, 10.6) -/
+
+/-- §8.4, §10.4: an HTTP cache stores a pushed response only when it is
+    cacheable (RFC 9111 §3, `cacheable`) and its promise was valid for an
+    authority of this connection (`validPromise`). The engine resets an invalid
+    promise and reports no `promised` notice for it, so it is never used. -/
+def PushStorable (s : State) (promise : List Field) (cacheable : Bool) : Prop :=
+  cacheable = true ∧ validPromise s promise = true
+
+/-- §10.4: a server shared by tenants pushes for tenant `t` only resources whose
+    normalized origin and path `owns t` grants it. -/
+def TenantPush (owns : Nat → Bytes × Bytes → Bytes → Bool) (t : Nat) (promise : List Field) : Prop :=
+  ∃ scheme authority path, one promise ":scheme" = some scheme ∧
+    one promise ":authority" = some authority ∧ one promise ":path" = some path ∧
+    owns t (originKey scheme authority) path = true
+
+/-- §8.5: what a proxy does on the TCP connection of a tunnel stream. -/
+inductive TcpAction where
+  | data (stream : Nat) (bytes : Bytes) (fin : Bool)
+  | reset (stream : Nat)
+  deriving DecidableEq, Repr
+
+/-- §8.5: for every `tunnelReset` notice (a stream error on a tunnel, or an
+    HTTP/2 connection error), the proxy sends a TCP segment with the RST bit on
+    that tunnel's connection. -/
+def TunnelResetsSent (events : List Notice) (tcp : List TcpAction) : Prop :=
+  ∀ n ∈ events, ∀ id, n.event = .tunnelReset id → TcpAction.reset id ∈ tcp
+
+/-- §10.6: where content given to a compressor comes from. -/
+inductive Source where
+  | confidential | attacker | unknown
+  deriving DecidableEq, Repr
+
+/-- §10.6: one compressor's input, as each segment's source and dictionary.
+    Content of unknown source is never compressed. On a secure channel,
+    confidential and attacker-controlled content never share a dictionary.
+    Generic stream compression is excluded by `TlsCarries`. -/
+def CompressionAllowed (secure : Bool) (segments : List (Source × Nat)) : Prop :=
+  (∀ p ∈ segments, p.1 ≠ .unknown) ∧
+  (secure = true → ∀ a ∈ segments, ∀ b ∈ segments,
+    a.1 = .confidential → b.1 = .attacker → a.2 ≠ b.2)
+
+namespace Examples
+
+def session : TlsSession :=
+  { version := 0x0303, offered := [h2, ascii "http/1.1"], selected := some h2, compression := 0,
+    suite := "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", keyExchange := .ecdhe 256,
+    serverName := some (ascii "example.org") }
+
+/-- §3.2, §9.2: an "h2" TLS 1.2 session without compression carries HTTP/2;
+    one where the client also offered "h2c" does not. -/
+example : TlsCarries session := by unfold TlsCarries ClientOffer ServerSelection; decide +kernel
+example : ¬ TlsCarries { session with offered := [h2, h2c] } := by
+  unfold TlsCarries ClientOffer ServerSelection; decide +kernel
+
+/-- Appendix A has 276 entries; the suite §9.2.2 requires is not one of them,
+    so it never justifies INADEQUATE_SECURITY, while a prohibited one does. -/
+example : prohibitedSuites.length = 276 := by decide +kernel
+example : securityInadequate session = false := by decide +kernel
+example : securityInadequate { session with suite := "TLS_RSA_WITH_AES_128_GCM_SHA256" } = true := by
+  decide +kernel
+example : securityInadequate { session with keyExchange := .dhe 1024 } = true := by decide +kernel
+
+/-- §9.2.1, §9.2.3: renegotiation after the peer's preface, and a
+    CertificateRequest at a client, are connection PROTOCOL_ERROR. -/
+example : tlsReceived { engine := { role := .client, prefaceReceived := true } } .renegotiation =
+    some (.decoderError .protocolError) := by decide +kernel
+example : tlsReceived { engine := { role := .server } } .renegotiation = none := by decide +kernel
+example : tlsReceived { engine := { role := .client } } .certificateRequest =
+    some (.decoderError .protocolError) := by decide +kernel
+
+/-- RFC 9110 §7.6.1 and RFC 9113 §8.2.2: "Connection: close, X-Hop" makes
+    X-Hop connection-specific; "TE: trailers" is kept and "TE: gzip" is not. -/
+def http1 : List Field :=
+  [⟨ascii "Connection", ascii "close, X-Hop"⟩, ⟨ascii "X-Hop", ascii "1"⟩,
+   ⟨ascii "Accept", ascii "*/*"⟩]
+example : connectionSpecific http1 ⟨ascii "x-hop", ascii "1"⟩ = true ∧
+    connectionSpecific http1 ⟨ascii "accept", ascii "*/*"⟩ = false ∧
+    connectionSpecific http1 ⟨ascii "te", ascii "trailers"⟩ = false ∧
+    connectionSpecific http1 ⟨ascii "te", ascii "gzip"⟩ = true := by decide +kernel
+
+/-- §8.3.1: ":authority" takes precedence over Host; Host is used without it. -/
+example : targetAuthority [⟨ascii ":authority", ascii "a.example"⟩, ⟨ascii "host", ascii "b.example"⟩] =
+    some (ascii "a.example") ∧
+    targetAuthority [⟨ascii "host", ascii "b.example"⟩] = some (ascii "b.example") := by decide +kernel
+
+end Examples
+
+end Http2Spec.Interface.Layers
