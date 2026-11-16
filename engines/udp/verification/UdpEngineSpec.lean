@@ -79,6 +79,9 @@ to IP, or lets either IP or UDP do.
   the range 49152-65535. However, ephemeral port selection algorithms should
   use the whole range 1024-65535." The range and the choice of port inside it
   are left open; the whole range 1024..65535 is the recommended setting.
+* Socket capacity: `socketCapacity` bounds the number of bindings. RFC 768
+  User Interface permits creating receive ports but sets no table size.
+  A free port is refused as `noRoom` only when the configured table is full.
 * Receive buffering: each binding holds unread datagrams up to `receiveBuffer`
   octets; beyond that a datagram is dropped and counted (RFC 1122 4.1.1: UDP
   offers "non-guaranteed datagram delivery"). ICMP errors are never dropped at
@@ -300,6 +303,9 @@ inductive BindError where
   | addressNotLocal
   | inUse
   | noEphemeral
+  /-- Engine configuration: the receive-port table is full. RFC 768 User
+  Interface sets no table size. -/
+  | noRoom
   deriving DecidableEq
 
 inductive SendError where
@@ -468,6 +474,9 @@ structure State where
   /-- IP's GET_SRCADDR and GET_MAXSIZES, fixed by IP. -/
   ip : IpServices
   bound : List Binding
+  /-- Engine configuration: maximum bindings. RFC 768 User Interface sets no
+  socket-table size; 65535 is the default, not a protocol limit. -/
+  socketCapacity : Nat := 65535
   /-- Unread deliveries per binding, oldest first. -/
   inbox : Binding → List Delivery
   receiveBuffer : Nat
@@ -482,10 +491,13 @@ structure State where
   ipTurn : IpTurn
   drops : DropReason → Nat
 
+/-- RFC 768 User Interface: initially no receive ports exist. The socket
+capacity is engine configuration, not an RFC limit. -/
 def initial (addresses : List Address) (ip : IpServices) (receiveBuffer : Nat)
-    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool) : State :=
+    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool)
+    (socketCapacity : Nat := 65535) : State :=
   { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, ephemeralPorts,
-    reportUnreachable,
+    socketCapacity, reportUnreachable,
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
@@ -608,17 +620,22 @@ def foreign (s : State) : Option Address → Bool
   | some a => decide (a ∉ s.addresses)
   | none => false
 
-/-- The allowed answers to a bind. A named port is granted exactly when free; a
-port 0 request gets any free ephemeral port, and fails only when none is free. -/
+/-- RFC 768 User Interface: create a receive port; RFC 6056 3.2: port 0
+selects a free ephemeral port. Engine configuration limits the socket table
+to `socketCapacity` bindings; neither RFC sets its size. An otherwise valid
+bind returns `noRoom` exactly when that table is full. Address, conflict and
+ephemeral-exhaustion errors retain precedence. -/
 def BindResult (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : Prop :=
   if foreign s address then
     result = .error .addressNotLocal
   else if port.val ≠ 0 then
-    result = if conflicts s ⟨address, port⟩ then .error .inUse else .ok ⟨address, port⟩
+    result = if conflicts s ⟨address, port⟩ then .error .inUse
+      else if s.socketCapacity ≤ s.bound.length then .error .noRoom else .ok ⟨address, port⟩
   else
     (∃ p, ephemeral s.ephemeralPorts p ∧ conflicts s ⟨address, p⟩ = false ∧
-        result = .ok ⟨address, p⟩) ∨
+        result = if s.socketCapacity ≤ s.bound.length then .error .noRoom
+          else .ok ⟨address, p⟩) ∨
     ((∀ p, ephemeral s.ephemeralPorts p → conflicts s ⟨address, p⟩ = true) ∧
         result = .error .noEphemeral)
 
@@ -936,6 +953,58 @@ theorem receive_keeps_command_room (s : State) (i : IpInput) :
 
 /-! ## Theorems: commands -/
 
+/-- RFC 768 User Interface, with the configured socket capacity: a grant
+always has a table entry available. -/
+theorem bind_ok_has_room (s : State) (address : Option Address) (port : Word) (b : Binding)
+    (allowed : BindResult s address port (.ok b)) : s.bound.length < s.socketCapacity := by
+  by_cases room : s.bound.length < s.socketCapacity
+  · exact room
+  have full : s.socketCapacity ≤ s.bound.length := by omega
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · split at allowed
+    · cases allowed
+    · simp at allowed
+  · simp at allowed
+
+/-- RFC 768 User Interface, with the configured socket capacity: `noRoom`
+cannot be used to refuse a bind while a table entry is available. -/
+theorem bind_no_room_only_when_full (s : State) (address : Option Address) (port : Word)
+    (allowed : BindResult s address port (.error .noRoom)) :
+    s.socketCapacity ≤ s.bound.length := by
+  by_cases h : s.socketCapacity ≤ s.bound.length
+  · exact h
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · split at allowed
+    · cases allowed
+    · simp at allowed
+  · simp at allowed
+
+/-- RFC 768 User Interface: a free named port fails exactly at the engine's
+configured capacity, while address and port conflicts retain precedence. -/
+theorem bind_named_no_room_iff (s : State) (address : Option Address) (port : Word)
+    (localAddress : foreign s address = false) (named : port.val ≠ 0) :
+    BindResult s address port (.error .noRoom) ↔
+      conflicts s ⟨address, port⟩ = false ∧ s.socketCapacity ≤ s.bound.length := by
+  cases h : conflicts s ⟨address, port⟩ <;> simp [BindResult, localAddress, named, h]
+
+/-- RFC 768 User Interface: an allowed bind preserves the configured table
+bound, including a table of capacity zero. -/
+theorem bind_keeps_capacity (s : State) (address : Option Address) (port : Word)
+    (result : Except BindError Binding) (bounded : s.bound.length ≤ s.socketCapacity)
+    (allowed : BindResult s address port result) :
+    (bind s address port result).bound.length ≤ (bind s address port result).socketCapacity := by
+  cases result with
+  | error e => simpa [bind] using bounded
+  | ok b =>
+    have room := bind_ok_has_room s address port b allowed
+    simpa [bind] using Nat.succ_le_of_lt room
+
 theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) (isLocal : ∀ a, address = some a → a ∈ s.addresses)
     (named : port.val ≠ 0) (taken : conflicts s ⟨address, port⟩ = true)
@@ -948,7 +1017,9 @@ theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
 theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     (allowed : BindResult s address ⟨0, by decide⟩ (.ok b)) :
     ephemeral s.ephemeralPorts b.port ∧ conflicts s b = false ∧ b.address = address := by
+  have room := Nat.not_le_of_lt (bind_ok_has_room s address ⟨0, by decide⟩ b allowed)
   unfold BindResult at allowed
+  simp only [room, ite_false] at allowed
   by_cases hx : foreign s address = true
   · rw [ite_eq_left hx] at allowed; cases allowed
   rw [ite_eq_right hx, ite_eq_right (by simp)] at allowed
@@ -1398,7 +1469,9 @@ theorem overlap_comm (x y : Binding) : overlap x y = overlap y x := by
 
 theorem bind_ok_free (s : State) (address : Option Address) (port : Word) (b : Binding)
     (allowed : BindResult s address port (.ok b)) : conflicts s b = false := by
+  have room := Nat.not_le_of_lt (bind_ok_has_room s address port b allowed)
   unfold BindResult at allowed
+  simp only [room, ite_false] at allowed
   split at allowed
   · cases allowed
   split at allowed
