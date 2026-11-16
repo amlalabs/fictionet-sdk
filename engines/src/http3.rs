@@ -509,6 +509,8 @@ impl<B: Bytes> Http3<B> {
                 slot.reset(code::REQUEST_REJECTED);
             } else {
                 slot.pending = true;
+            }
+            if slot.pending {
                 self.timers
                     .set(id, Time(now.0.saturating_add(self.settings.timeout)));
             }
