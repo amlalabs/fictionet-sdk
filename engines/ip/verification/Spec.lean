@@ -280,6 +280,10 @@ structure Config where
   leaves the convergent search strategy open; its recommended plateau search
   is the default. Validity requires every alternative to converge at 68. -/
   oldMtu : Nat → Nat → Nat → Nat := legacyMtu
+  /-- RFC 1191 sections 6.3/7.1 and RFC 8201 section 5.3 recommend aging stale
+  estimates on the order of ten minutes. `none` configures infinity. Aging
+  prompts an upward probe; it never raises the estimate without confirmation. -/
+  pmtuAge : Option Nat := some 600000
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -312,6 +316,7 @@ structure Config.Valid (cfg : Config) : Prop where
   errorRate : 0 < cfg.errorRate
   errorBurst : 0 < cfg.errorBurst
   probeInterval : 60000 ≤ cfg.probeInterval
+  pmtuAge : ∀ interval, cfg.pmtuAge = some interval → 300000 ≤ interval
   icmpHeader : cfg.upperHeader 58 = 8
   /-- RFC 8200 4.5, RFC 768 and RFC 9293 3.1: first fragments carry the
   complete upper-layer header; TCP's actual Data Offset is checked below. -/
@@ -945,7 +950,8 @@ def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
         if pos + 2 ≤ p.length then
           let n := if nh = 51 then 4 * (octet p (pos + 1) + 2)
             else 8 * (octet p (pos + 1) + 1)
-          if pos + n ≤ p.length then quotedUpper fuel p (octet p pos) (pos + n) else none
+          if nh = 51 ∧ (n < 12 ∨ n % 8 ≠ 0) then none
+          else if pos + n ≤ p.length then quotedUpper fuel p (octet p pos) (pos + n) else none
         else none
       else if nh = 44 then
         if pos + 8 ≤ p.length ∧ field16 p (pos + 2) / 8 = 0 then
@@ -1101,6 +1107,16 @@ inductive Output where
   | arp (p : Arp)
   | error (r : Report)
   | transportError (error : TransportError)
+  /-- Broadcast to every packetization-layer instance using this path, rather
+  than only the protocol named in an error quote (RFC 1191 section 6.2;
+  RFC 8201 section 5.2). This is size advice, never retransmission advice. -/
+  | pathMtuChanged (ipv6 : Bool) (source destination : List UInt8) (tos mtu : Nat)
+  /-- A stale estimate is due for a probe. The transport supplies fresh probe
+  data through `Message.probe`; no old application data is retransmitted. -/
+  | pathMtuProbeDue (ipv6 : Bool) (source destination : List UInt8) (tos mtu : Nat)
+  /-- Notify users of cached path properties after an actual next-hop change
+  (RFC 1191 section 6.3). The retained PMTU remains conservative until probed. -/
+  | routeChanged (ipv6 : Bool) (destination : List UInt8) (tos : Nat) (gateway : List UInt8)
   | refused (request : Send)
   | refusedSetting (value : Nat)
   /-- RFC 1122 3.4: GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S. -/
@@ -1455,17 +1471,36 @@ def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
   { start := 8 * fragOffset p position, bytes := slice p (position + 8) limit,
     more := fragMore p position }
 
-/-- RFC 8200 4.5: "If the first fragment does not include all headers through
-an Upper-Layer header". -/
+/-- The structural first-fragment walk continues through plaintext AH, while
+normal delivery stops for security processing. ESP counts as an eight-octet
+upper header (RFC 7112 section 5). Known header lengths cannot be overridden
+by `Config.upperHeader` (RFC 8200 section 4.5; RFC 4302 section 2.2;
+RFC 4303 section 2; RFC 9293 section 3.1; RFC 768). -/
+def firstHeaderEnd (cfg : Config) (p : List UInt8) (limit : Nat) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, nh, position =>
+    if position > limit then none
+    else if nh = 59 then some position
+    else if nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51 then
+      let size := if nh = 44 then 8 else if nh = 51 then 4 * (octet p (position + 1) + 2)
+        else 8 * (octet p (position + 1) + 1)
+      if position + 2 > limit ∨ position + size > limit then none
+      else if nh = 51 ∧ (size < 12 ∨ size % 8 ≠ 0) then none
+      else firstHeaderEnd cfg p limit fuel (octet p position) (position + size)
+    else
+      let size := if nh = 6 then max 20 (4 * (octet p (position + 12) / 16))
+        else if nh = 17 ∨ nh = 50 then 8
+        else if nh = 58 then
+          if octet p position = 1 ∨ octet p position = 2 ∨ octet p position = 3 ∨
+              octet p position = 4 ∨ octet p position = 128 ∨ octet p position = 129 then 8
+          else max 4 (cfg.upperHeader 58)
+        else if nh = 4 then max 20 (4 * (octet p position % 16))
+        else if nh = 41 then 40
+        else max 1 (cfg.upperHeader nh)
+      if position + size ≤ limit then some (position + size) else none
+
 def headersIncluded (cfg : Config) (p : List UInt8) (limit position : Nat) : Bool :=
-  match walkFrom cfg p limit (fragNext p position) (position + 8) position false with
-  | .upper protocol fp =>
-      let size := if protocol = 6 then
-        max (cfg.upperHeader protocol) (4 * (octet p (fp + 12) / 16))
-        else cfg.upperHeader protocol
-      decide (fp + size ≤ limit)
-  | .truncated => false
-  | _ => true
+  (firstHeaderEnd cfg p limit (limit + 1) (fragNext p position) (position + 8)).isSome
 
 def zero6of (cfg : Config) (p : List UInt8) (limit position field : Nat) (linkMulticast : Bool) : Zero :=
   { header := (p.take position).set field (UInt8.ofNat (fragNext p position)),
@@ -1686,10 +1721,26 @@ def expiryReport (e : Key × Reassembly) : Option Report :=
     | some z => if z.reportable then some (timeExceeded e.1 z) else none
     | none => none
 
+/-- Recommended aging policy, separate from the normative five-minute probe
+floor. At most one notice per path is emitted on a tick, even if several aging
+intervals elapsed. Disabled discovery and an infinite age produce no notice.
+The timestamps of failed probes also delay the next notice. -/
+def pmtuAgeDue (cfg : Config) (s : Machine) (now : Nat) (e : PathMtu) : Bool :=
+  match cfg.pmtuAge with
+  | none => false
+  | some age =>
+    let interval := max age (max cfg.probeInterval 300000)
+    let base := max (e.lastError.getD 0) (max (e.lastIncrease.getD 0) (e.lastProbe.getD 0))
+    (if e.ipv6 then cfg.discover6 else cfg.discover4) &&
+      e.mtu < (if e.ipv6 then cfg.mtu6 else cfg.mtu4) &&
+      (s.now - base) / interval < (now - base) / interval
+
 /-- The clock moves to `now`. Every reassembly whose deadline has come is
 removed at once. -/
 def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
   { s with now := now,
+           received := s.received ++ (s.pathMtu.filter (pmtuAgeDue cfg s now)).map (fun e =>
+             .pathMtuProbeDue e.ipv6 e.source e.destination e.tos e.mtu),
            slots := s.slots.filter (fun e => !due cfg now e),
            errors := s.errors ++ (s.slots.filter (due cfg now)).filterMap expiryReport,
            errorCredit := min (cfg.errorBurst * 1000)
@@ -1784,18 +1835,23 @@ def Machine.setPathMtu (s : Machine) (ipv6 : Bool) (source destination : List UI
   { s with pathMtu := s.pathMtu.filter (fun e => !e.on ipv6 source destination tos)
       ++ [⟨ipv6, source, destination, routeTos ipv6 tos, mtu, none, none, none, none⟩] }
 
+/-- Largest upper-layer message with the minimum IPv6 headers. Jumbo sending
+needs eight Hop-by-Hop octets; near the boundary an ordinary packet can carry
+more upper-layer data than a Jumbo packet (RFC 2675 sections 2-3). -/
+def maxMessage6 (budget : Nat) : Nat :=
+  max (min 65535 (budget - 40)) (min (2^32 - 1) (budget - 40) - 8)
+
 /-- RFC 1122 3.3.3 and 3.4: MMS_R = EMTU_R - <IP header size> and
 MMS_S = EMTU_S - <IP header size>, for the {source, destination, TOS} triplet
 of GET_MAXSIZES(local, remote, TOS). The header size here is the one without
 options (20 for IPv4, 40 for IPv6); a transport that sends IPv4 options
-subtracts their length as well. Total Length and Payload Length are 16 bits
-(RFC 791 3.1; RFC 8200 3), so neither size passes what those fields can carry:
-MMS_R comes from the reassembly limit `limit4` for IPv4, and from EMTU_R with a
-Payload Length of at most 65,535 for IPv6 (`Queueable`, `finish`). -/
+subtracts their length as well. IPv4 remains bounded by 16-bit Total Length.
+IPv6 includes the mandatory Jumbo Hop-by-Hop overhead when that gives the
+larger message budget; callers subtract any further extensions they request.
+Fragment reassembly still has the ordinary 65535-octet payload bound. -/
 def maxSizes (cfg : Config) (s : Machine) (source destination : List UInt8) (tos : Nat)
     (ipv6 : Bool) : Output :=
-  if ipv6 then .sizes (min (cfg.emtu6 - 40) (2^32 - 1))
-    (min (emtuS6 cfg s source destination - 40) (2^32 - 1))
+  if ipv6 then .sizes (maxMessage6 cfg.emtu6) (maxMessage6 (emtuS6 cfg s source destination))
   else .sizes (limit4 cfg - 20) (min (emtuS4 cfg s source destination tos) 65535 - 20)
 
 /-! ## Routing (RFC 1122 3.3.1; RFC 4861 5.2) -/
@@ -1895,14 +1951,30 @@ def RedirectValid (cfg : Config) (s : Machine) (ipv6 : Bool) (sender destination
   s.routes.any (·.redirected ipv6 sender destination tos) = true ∧
   (ipv6 = false → ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a gateway = true)
 
+/-- A probe sent through an old gateway cannot confirm an increase for the
+replacement route. Keep the conservative estimate and timing history, but
+invalidate pending probe evidence when the next hop changes or disappears
+(RFC 1191 section 6.3; RFC 8201 sections 4, 5.2-5.3). -/
+def pathsAfterRoutes (paths : List PathMtu) (before after : List Route) : List PathMtu :=
+  paths.map (fun e =>
+    if before.any (fun r => r.on e.ipv6 e.destination e.tos &&
+      !after.any (fun next => next.on e.ipv6 e.destination e.tos && next.gateway == r.gateway)) then
+      { e with probeMtu := none }
+    else e)
+
 /-- RFC 1122 3.3.1.2 (c): "When it receives a Redirect, the host updates the
 next-hop gateway in the appropriate route cache entry". RFC 4861 8.3: "A host
 receiving a valid redirect SHOULD update its Destination Cache accordingly". -/
 def Machine.redirect (s : Machine) (ipv6 : Bool) (sender destination : List UInt8)
     (tos : Option Nat) (gateway : List UInt8) : Machine :=
+  let routes := s.routes.map (fun r =>
+    if r.redirected ipv6 sender destination tos then { r with gateway := gateway } else r)
   { s with
-    routes := s.routes.map (fun r =>
-      if r.redirected ipv6 sender destination tos then { r with gateway := gateway } else r),
+    received := s.received ++ (s.routes.filter (fun r =>
+      r.redirected ipv6 sender destination tos && r.gateway != gateway)).map (fun r =>
+        .routeChanged ipv6 r.destination r.tos gateway),
+    routes := routes,
+    pathMtu := pathsAfterRoutes s.pathMtu s.routes routes,
     failed := s.failed.filter (· != (ipv6, sender)) }
 
 /-- The gateway is judged failed (RFC 1122 3.3.1.4). -/
@@ -1970,15 +2042,17 @@ def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
     20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ req.receiverLimit.getD 576) ∧
   Routable cfg s false req.source req.destination req.tos
 
+/-- RFC 2675 sections 2-3: insert the minimum Hop-by-Hop Jumbo header for a
+large upper-layer send unless the request already supplies Hop-by-Hop. -/
+def sendPayloadLength6 (req : Send) : Nat :=
+  req.payload.length + (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then 8 else 0)
+
 /-- RFC 8200 3 and 5: a packet no larger than the path allows (`emtuS6`). The source is the
 node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
 (RFC 4291 2.5.2). The loopback address "must never be sent outside a single
 node" (RFC 4291 2.5.3), as source or destination. A next hop must exist
 (`Routable`). -/
-def sendPayloadLength6 (req : Send) : Nat :=
-  req.payload.length + (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then 8 else 0)
-
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
@@ -2034,7 +2108,8 @@ def remember (cfg : Config) (s : Machine) (req : Send) (bytes : List UInt8) : Li
 
 /-- The IPv6 packet on the wire (RFC 8200 3): Version 6, Traffic Class from the
 request, any Flow Label, Payload Length, Next Header, Hop Limit (the request's,
-else the configured one), addresses, payload. -/
+else the configured one), addresses, payload, and a Jumbo Hop-by-Hop header
+when necessary (RFC 2675 sections 2-3). -/
 def Emits6 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   bytes.length = 40 + sendPayloadLength6 req ∧ octet bytes 0 / 16 = 6 ∧
   octet bytes 0 % 16 * 16 + octet bytes 1 / 16 = req.tos ∧
@@ -2201,11 +2276,15 @@ def reportReceived (cfg : Config) (s : Machine) (c : Control) : IcmpEffect :=
       (field32 c.bytes 4 < 1280 || !s.sent.any (quoteMatches true q)) then {}
   else {
     paths := some (receivedPmtu cfg s c)
-    output := match parsed with
+    output := ((receivedPmtu cfg s c).filter (fun e =>
+      e.mtu < (s.knownMtu e.ipv6 e.source e.destination e.tos).getD
+        (if e.ipv6 then cfg.mtu6 else cfg.mtu4))).map (fun e =>
+          .pathMtuChanged e.ipv6 e.source e.destination e.tos e.mtu) ++
+      (match parsed with
       | none => []
       | some (p, position) =>
           [.transportError ⟨c, p, q.take position, q.drop position,
-            if c.ipv6 then .v6 (icmp6Message c.bytes) else .v4 (icmp4Message c.bytes)⟩] }
+            if c.ipv6 then .v6 (icmp6Message c.bytes) else .v4 (icmp4Message c.bytes)⟩]) }
 
 def EchoSource6 (cfg : Config) (c : Control) (source : List UInt8) : Prop :=
   if multicast6 c.destination || cfg.anycast6 c.destination then
@@ -2267,7 +2346,12 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
       (valid : RedirectValid cfg s false c.source (destination4 q)
         (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)) :
       IcmpAction cfg s c
-        { routes := some (s.redirect false c.source (destination4 q)
+        { paths := some (s.redirect false c.source (destination4 q)
+            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).pathMtu
+          output := (s.redirect false c.source (destination4 q)
+            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).received.drop
+              s.received.length
+          routes := some (s.redirect false c.source (destination4 q)
             (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).routes
           failed := some (s.failed.filter (· != (false, c.source))) }
   | redirect4Bad (code gateway q) (family : c.ipv6 = false)
@@ -2496,7 +2580,9 @@ def ProbeSucceeded (cfg : Config) (s : Machine) (ipv6 : Bool) (src dst : List UI
 
 def Machine.probeSucceeded (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
     (tos mtu : Nat) : Machine :=
-  { s with pathMtu := s.pathMtu.map (fun e =>
+  { s with
+    received := s.received ++ [.pathMtuChanged ipv6 src dst (routeTos ipv6 tos) mtu]
+    pathMtu := s.pathMtu.map (fun e =>
       if e.on ipv6 src dst tos then
         { e with mtu := mtu, lastIncrease := some s.now, probeMtu := none } else e) }
 
@@ -2715,7 +2801,13 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | adviseNegative (s v l r t g routes) (found : s.route v r t = some g)
       (moved : routes.length = s.routes.length ∧
         ∀ e ∈ s.routes.zip routes, Rerouted cfg (s.markFailed v g) v g e.1 e.2) :
-      Transition cfg s (.advise v false l r t) { s.markFailed v g with routes := routes }
+      Transition cfg s (.advise v false l r t)
+        { s.markFailed v g with
+          received := s.received ++ (s.routes.zip routes).filterMap (fun e =>
+            if e.1.gateway = e.2.gateway then none else
+              some (.routeChanged e.2.ipv6 e.2.destination e.2.tos e.2.gateway))
+          routes := routes
+          pathMtu := pathsAfterRoutes s.pathMtu s.routes routes }
   | receive (s o rest) (head : s.received = o :: rest) :
       Transition cfg s .takeReceived { s with received := rest }
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
@@ -2898,6 +2990,33 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
     rustStep s message ≠ none)
 
 /-! ## Properties of the spec -/
+
+/-- Account for Jumbo overhead without losing the last ordinary message size. -/
+example : maxMessage6 65580 = 65535 ∧ maxMessage6 90000 = 89952 := by decide
+
+/-- Aging requests a probe; the timer itself cannot raise a cached estimate. -/
+example (cfg : Config) (s : Machine) (now : Nat) :
+    (s.tick cfg now).pathMtu = s.pathMtu := by rfl
+
+/-- Infinity disables the recommended aging timer. -/
+example (cfg : Config) (s : Machine) (now : Nat) (e : PathMtu)
+    (disabled : cfg.pmtuAge = none) : pmtuAgeDue cfg s now e = false := by
+  simp [pmtuAgeDue, disabled]
+
+/-- A gateway change keeps the conservative estimate but cancels a pending
+probe through the old gateway. Its error timestamp is preserved. -/
+example :
+    let path : PathMtu :=
+      { ipv6 := false, source := [192, 0, 2, 1], destination := [198, 51, 100, 1], tos := 0,
+        mtu := 1400, lastError := some 0, probeMtu := some 1500 }
+    let oldRoute : Route := ⟨false, [198, 51, 100, 1], 0, [192, 0, 2, 254]⟩
+    let newRoute : Route := ⟨false, [198, 51, 100, 1], 0, [192, 0, 2, 253]⟩
+    (pathsAfterRoutes [path] [oldRoute] [newRoute]).map
+      (fun p => (p.mtu, p.probeMtu, p.lastError)) = [(1400, none, some 0)] := by decide
+
+/-- Security handoff recognition cannot make an empty ESP fixed header
+satisfy the first-fragment rule. -/
+example (cfg : Config) : firstHeaderEnd cfg [] 0 1 50 0 = none := by rfl
 
 /-- RFC 791 3.2 and RFC 815: when every fragment carries the original's octets,
 the reassembled data of the original's length is the original. -/
