@@ -1,6 +1,48 @@
 /-
 QPACK (RFC 9204), written from the RFC text alone.
 
+MUST and MUST NOT requirements
+
+Sections are RFC 9204 unless another RFC is named. The exclusions below apply.
+These are names of specification rules, not implementation proof claims.
+
+| Section | Mandatory requirement | Definition |
+| --- | --- | --- |
+| 2.1 | Emit representations in input field order. | `EncodedSection` |
+| 2.1.1 | Do not insert or duplicate if eviction would remove an entry that is not evictable. | `EncoderState.evictable`, `EncoderMaySend` |
+| 2.1.2 | Keep potentially blocked streams within the advertised limit. | `EncoderState.blockingOk`, `EncodedSection` |
+| 2.1.2 | Excess blocked streams require connection QPACK_DECOMPRESSION_FAILED. | `decodeSection`, `resumeSection` |
+| 2.2 | Emit decoded fields in representation order. | `decodeLines`, `decodeSection`, `DecoderStep` |
+| 2.2.1 | A Required Insert Count below what is needed requires connection QPACK_DECOMPRESSION_FAILED. | `resolveFieldRef`, `decodeLines` |
+| 2.2.2.1 | Acknowledge completed sections with dynamic references. | `DecoderState.afterSection`, `DecoderState.owes`, `DecoderTraceComplete` |
+| 2.2.3 | Evicted field references or absolute indices at or above Required Insert Count require connection QPACK_DECOMPRESSION_FAILED. | `resolveFieldRef` |
+| 2.2.3 | Evicted encoder-instruction references require connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoderInstr`, `processEncoderStream` |
+| 3.1 | Invalid static field indices require connection QPACK_DECOMPRESSION_FAILED. | `staticEntry`, `resolveFieldRef` |
+| 3.1 | Invalid static encoder-instruction indices require connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoderInstr`, `processEncoderStream` |
+| 3.2 | Accept duplicate dynamic entries. | `DynTable.insert`, `applyEncoderInstr` |
+| 3.2.2 | Evict only evictable entries. | `EncoderState.evictable`, `EncoderMaySend` |
+| 3.2.2 | An entry larger than capacity requires connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoderInstr`, `processEncoderStream` |
+| 3.2.3 | Do not set capacity above the advertised maximum. | `EncoderMaySend` |
+| 3.2.3 | A nonzero remembered maximum must be repeated in server SETTINGS. | `zeroRttSettingOk`, `zeroRttSettingError`, `EncoderStep` |
+| 3.2.3 | Maximum zero forbids insertions and all encoder instructions. | `EncoderMaySend`, `applyEncoderInstr` |
+| 4.1.1 | Decode integers through 62 bits. | `Limits.value_floor`, `Limits.octets_floor`, `readInt` |
+| 4.2 | Initiate at most one encoder and one decoder stream. | `EndpointStreamActionsOk` |
+| 4.2 | A second stream of either type requires connection H3_STREAM_CREATION_ERROR. | `onCriticalStreamOpened` |
+| 4.2 | Do not close either local critical stream or request peer closure. | `EndpointStreamActionsOk` |
+| 4.2 | Critical-stream closure requires connection H3_CLOSED_CRITICAL_STREAM. | `onCriticalStreamClosed` |
+| 4.2 | Allow both peer critical streams even when settings prevent their use. | `onCriticalStreamOpened` |
+| 4.3.1 | Capacity cannot exceed the maximum; excess receipt requires connection QPACK_ENCODER_STREAM_ERROR. | `EncoderMaySend`, `applyEncoderInstr`, `processEncoderStream` |
+| 4.3.1 | Capacity reduction cannot evict entries that are not evictable. | `EncoderMaySend` |
+| 4.4.1 | An acknowledgment with no unacknowledged nonzero section requires connection QPACK_DECODER_STREAM_ERROR. | `applyDecoderInstr`, `processDecoderStream` |
+| 4.4.3 | Zero increment or an increment beyond sent insertions requires connection QPACK_DECODER_STREAM_ERROR. | `applyDecoderInstr`, `processDecoderStream` |
+| 4.5.1.1 | An impossible encoded Required Insert Count requires connection QPACK_DECOMPRESSION_FAILED. | `decodeRequiredInsertCount`, `decodeSection` |
+| 4.5.1.2 | Base cannot be negative; reject Sign one when Required Insert Count is at most Delta Base. | `decodeBase`, `decodeSection`, `PrefixOctets` |
+| 4.5.4 | A field marked never-indexed stays literal, including forwarding a received marked field. | `RepFor`, `EncodedSection`, `EncoderMayInsertField` |
+| 7.1.3 | Do not re-encode a never-indexed literal as indexed; QPACK forwarding retains a literal with the N bit set. | `RepFor`, `EncodedSection`, `EncoderMayInsertField` |
+| 7.4 | An over-limit value on a request stream requires stream QPACK_DECOMPRESSION_FAILED; on encoder or decoder streams it requires the appropriate connection error. | `sectionFail`, `processEncoderStream`, `processDecoderStream`, `QpackError.allows` |
+| RFC 7541 5.1 | Integer value or octet length beyond implementation limits requires a decoding error. | `readInt`, `sectionFail`, `processEncoderStream`, `processDecoderStream` |
+| RFC 7541 5.2 | Huffman padding is at most seven bits and an EOS prefix; reject longer or incorrect padding and a decoded EOS symbol. | `huffmanDecode`, `readStr` |
+
 This file states the QPACK wire format and its rules: which byte strings are
 valid encoder instructions, decoder instructions and encoded field sections;
 what each one means; which inputs a decoder must reject and with which error;
@@ -2079,5 +2121,41 @@ example : ResumeOutcomeAllowed floorLimits strictPolicy
     (some (.error dfConnection)) := by
   refine ⟨.error dfConnection, rfl, Or.inr ?_⟩
   exact ⟨dfConnection, by decide +kernel, by simp [QpackError.allows, dfConnection]⟩
+
+/-! The literal exchange in Appendix B.1 is also checked as a complete
+decoder history. The bad history claims that the same bytes decoded no fields. -/
+
+namespace Examples
+
+def literalBytes : Bytes :=
+  [0x00, 0x00, 0x51, 0x0b, 0x2f, 0x69, 0x6e, 0x64, 0x65, 0x78, 0x2e, 0x68, 0x74, 0x6d, 0x6c]
+
+def literalResult : SectionOutcome :=
+  .decoded 0 [⟨ascii ":path", ascii "/index.html", false⟩]
+
+def literalRun : List DecoderEvent := [.section 0 literalBytes literalResult]
+
+def emptyLiteralRun : List DecoderEvent := [.section 0 literalBytes (.decoded 0 [])]
+
+example : DecoderTraceComplete floorLimits strictPolicy 0 0 literalRun
+    (DecoderState.initial 0 0) := by
+  refine ⟨DecoderRun.cons (DecoderStep.section (by decide) ?_) DecoderRun.nil,
+    rfl, ?_⟩
+  · intro e h
+    cases h
+  · simp [DecoderState.settled, DecoderState.initial]
+
+example : ¬ DecoderTrace floorLimits strictPolicy 0 0 emptyLiteralRun
+    (DecoderState.initial 0 0) := by
+  intro h
+  cases h with
+  | cons step tail =>
+    cases step with
+    | «section» decoded _ =>
+      have mismatch : decodeSection floorLimits strictPolicy (DecoderState.initial 0 0)
+          0 literalBytes ≠ .decoded 0 [] := by decide
+      exact mismatch decoded
+
+end Examples
 
 end Qpack
