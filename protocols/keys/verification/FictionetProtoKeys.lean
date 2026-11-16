@@ -28,14 +28,14 @@ noncomputable section
 namespace fictionet_proto_keys
 
 /-- [core::char::methods::{char}::from_u32]:
-    Source: '/rustc/library/core/src/char/methods.rs', lines 202:4-202:49
+    Source: '/rustc/library/core/src/char/methods.rs'
     Name pattern: [core::char::methods::{char}::from_u32]
     Visibility: public -/
 @[rust_fun "core::char::methods::{char}::from_u32"]
 axiom core.char.methods.Char.from_u32 : Std.U32 → Result (Option Char)
 
 /-- Trait implementation: [core::clone::impls::{impl core::clone::Clone for &'_0 T}]
-    Source: '/rustc/library/core/src/clone.rs', lines 780:4-780:44
+    Source: '/rustc/library/core/src/clone.rs'
     Name pattern: [core::clone::Clone<&'0 @T>] -/
 @[reducible, rust_trait_impl "core::clone::Clone<&'0 @T>"]
 def Shared0T.Insts.CoreCloneClone (T : Type _) : core.clone.Clone T := {
@@ -43,7 +43,7 @@ def Shared0T.Insts.CoreCloneClone (T : Type _) : core.clone.Clone T := {
 }
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -52,7 +52,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -61,7 +61,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -69,7 +69,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -78,7 +78,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u128, core::num::error::TryFromIntError> for u32}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 480:0-480:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u32, u128, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -89,7 +89,7 @@ axiom U32.Insts.CoreConvertTryFromU128TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Debug for str}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2917:4-2917:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<str>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<str>}::fmt"]
@@ -99,7 +99,7 @@ axiom Str.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for str}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 2916:0-2916:18
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<str>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<str>"]
 def Str.Insts.CoreFmtDebug : core.fmt.Debug Str := {
@@ -107,7 +107,7 @@ def Str.Insts.CoreFmtDebug : core.fmt.Debug Str := {
 }
 
 /-- [core::fmt::{impl core::fmt::Debug for (U, T)}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3094:16-3094:62; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3123:0-3123:46
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<(@U, @T)>}::fmt"]
@@ -118,7 +118,7 @@ axiom Pair.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for (U, T)}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3092:12-3092:57; this code is generated from a macro invocation at: '/rustc/library/core/src/fmt/mod.rs', lines 3123:0-3123:46
+    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<(@U, @T)>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<(@U, @T)>"]
 def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
@@ -128,14 +128,14 @@ def Pair.Insts.CoreFmtDebug {U : Type _} {T : Type _} (DebugInst :
 }
 
 /-- [core::iter::sources::once::Once]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 66:0-66:18
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::Once]
     Visibility: public -/
 @[rust_type "core::iter::sources::once::Once"]
 axiom core.iter.sources.once.Once (T : Type _) : Type
 
 /-- [core::iter::sources::once::once]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 56:0-56:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::once]
     Visibility: public -/
 @[rust_fun "core::iter::sources::once::once"]
@@ -143,7 +143,7 @@ axiom core.iter.sources.once.once
   {T : Type _} : T → Result (core.iter.sources.once.Once T)
 
 /-- [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}::next]:
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 74:4-74:35
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::sources::once::{core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -154,7 +154,7 @@ axiom core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator.next
     (core.iter.sources.once.Once T))
 
 /-- Trait implementation: [core::iter::sources::once::{impl core::iter::traits::iterator::Iterator<T> for core::iter::sources::once::Once<T>}]
-    Source: '/rustc/library/core/src/iter/sources/once.rs', lines 71:0-71:28
+    Source: '/rustc/library/core/src/iter/sources/once.rs'
     Name pattern: [core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>] -/
 @[reducible, rust_trait_impl
   "core::iter::traits::iterator::Iterator<core::iter::sources::once::Once<@T>, @T>"]
@@ -165,7 +165,7 @@ def core.iter.sources.once.Once.Insts.CoreIterTraitsIteratorIterator (T :
 }
 
 /-- Trait implementation: [core::marker::{impl core::marker::Copy for &'_0 T}]
-    Source: '/rustc/library/core/src/marker.rs', lines 488:0-488:33
+    Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::Copy<&'0 @T>] -/
 @[reducible, rust_trait_impl "core::marker::Copy<&'0 @T>"]
 def Shared0T.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy T := {
@@ -173,42 +173,42 @@ def Shared0T.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy T := {
 }
 
 /-- [core::num::{u8}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shl"]
 axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::num::{u8}::is_ascii]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 632:4-632:40
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii"]
 axiom core.num.U8.is_ascii : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
 axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_digit]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_digit]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1356:4-1382:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u128}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u128}::checked_shr"]
@@ -216,7 +216,7 @@ axiom core.num.U128.checked_shr
   : Std.U128 → Std.U32 → Result (Option Std.U128)
 
 /-- [core::num::{usize}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1454:4-1478:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{usize}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{usize}::checked_shr"]
@@ -224,7 +224,7 @@ axiom core.num.Usize.checked_shr
   : Std.Usize → Std.U32 → Result (Option Std.Usize)
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -236,7 +236,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -246,7 +246,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -255,7 +255,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs', lines 1539:4-1541:61
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::and_then]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
@@ -265,7 +265,7 @@ axiom core.option.Option.and_then
   Option T → F → Result (Option U)
 
 /-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs', lines 1576:4-1579:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::filter"]
@@ -275,7 +275,7 @@ axiom core.option.Option.filter
   Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -284,7 +284,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{core::option::Option<core::result::Result<T, E>>}::transpose]:
-    Source: '/rustc/library/core/src/option.rs', lines 2239:4-2239:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<core::result::Result<@T, @E>>}::transpose]
     Visibility: public -/
 @[rust_fun
@@ -294,7 +294,7 @@ axiom core.option.OptionResult.transpose
   Option (core.result.Result T E) → Result (core.result.Result (Option T) E)
 
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -304,7 +304,7 @@ axiom core.option.Option.Insts.CoreCloneClone.clone
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -314,7 +314,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -324,7 +324,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -334,7 +334,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -346,7 +346,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -356,7 +356,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::result::{core::result::Result<T, E>}::is_err]:
-    Source: '/rustc/library/core/src/result.rs', lines 647:4-647:38
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::is_err]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::is_err"]
@@ -364,7 +364,7 @@ axiom core.result.Result.is_err
   {T : Type _} {E : Type _} : core.result.Result T E → Result Bool
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -375,7 +375,7 @@ axiom core.result.Result.Insts.CoreCloneClone.clone
   core.result.Result T E → Result (core.result.Result T E)
 
 /-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl
   "core::clone::Clone<core::result::Result<@T, @E>>"]
@@ -387,7 +387,7 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
 }
 
 /-- [core::slice::{[T]}::first_mut]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 180:4-180:55
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first_mut]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first_mut"]
@@ -395,14 +395,14 @@ axiom core.slice.Slice.first_mut
   {T : Type _} : Slice T → Result ((Option T) × (Option T → Slice T))
 
 /-- [core::str::traits::{impl core::cmp::PartialEq<str> for str}::eq]:
-    Source: '/rustc/library/core/src/str/traits.rs', lines 29:4-29:37
+    Source: '/rustc/library/core/src/str/traits.rs'
     Name pattern: [core::str::traits::{core::cmp::PartialEq<str, str>}::eq]
     Visibility: public -/
 @[rust_fun "core::str::traits::{core::cmp::PartialEq<str, str>}::eq"]
 axiom Str.Insts.CoreCmpPartialEqStr.eq : Str → Str → Result Bool
 
 /-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::ge]:
-    Source: '/rustc/library/core/src/tuple.rs', lines 81:16-81:55; this code is generated from a macro invocation at: '/rustc/library/core/src/tuple.rs', lines 238:0-238:37
+    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
     Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge]
     Visibility: public -/
 @[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::ge"]
@@ -412,7 +412,7 @@ axiom Pair.Insts.CoreCmpPartialOrdPair.ge
   (U × T) → (U × T) → Result Bool
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::{fictionet_codec::parse::Fed<@T>}::{core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>}::call_once]
     Visibility: public -/
 @[rust_fun
@@ -425,7 +425,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT.call_once
   fictionet_codec.parse.Fed.found args
 
 /-- Trait implementation: [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}]
-    Source: 'codec/src/parse.rs', lines 25:4-25:27
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (fictionet_codec::parse::Fed<@T>), @T>"]
@@ -436,7 +436,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleFedT (T : Type _) :
 }
 
 /-- [fictionet_proto_keys::keys::ED25519_PKCS8_V1]
-    Source: 'protocols/keys/src/keys.rs', lines 14:0-16:2
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def keys.ED25519_PKCS8_V1 : Array Std.U8 16#usize :=
@@ -446,7 +446,7 @@ def keys.ED25519_PKCS8_V1 : Array Std.U8 16#usize :=
     ]
 
 /-- [fictionet_proto_keys::keys::Error]
-    Source: 'protocols/keys/src/keys.rs', lines 18:0-26:1
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Error where
@@ -459,28 +459,28 @@ inductive keys.Error where
 | Bits : keys.Error
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Error}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 17:9-17:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCloneClone.clone
   (self : keys.Error) : Result keys.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:9-17:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreCloneClone : core.clone.Clone keys.Error := {
   clone := keys.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:16-17:20 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreMarkerCopy : core.marker.Copy keys.Error := {
   cloneInst := keys.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Error}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 17:22-17:27
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreFmtDebug.fmt
   (self : keys.Error) (f : core.fmt.Formatter) :
@@ -500,21 +500,21 @@ def keys.Error.Insts.CoreFmtDebug.fmt
   | keys.Error.Bits => core.fmt.Formatter.write_str f (toStr "Bits")
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:22-17:27 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreFmtDebug : core.fmt.Debug keys.Error := {
   fmt := keys.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:29-17:38 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.Error := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 17:29-17:38
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCmpPartialEqError.eq
   (self : keys.Error) (other : keys.Error) : Result Bool := do
@@ -543,7 +543,7 @@ def keys.Error.Insts.CoreCmpPartialEqError.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:29-17:38 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq keys.Error
   keys.Error := {
@@ -553,14 +553,14 @@ impl_def keys.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq keys.Error
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 17:40-17:42
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.Error) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 17:40-17:42 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreCmpEq : core.cmp.Eq keys.Error := {
   partialEqInst := keys.Error.Insts.CoreCmpPartialEqError
@@ -568,14 +568,14 @@ def keys.Error.Insts.CoreCmpEq : core.cmp.Eq keys.Error := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}::from]:
-    Source: 'protocols/keys/src/keys.rs', lines 28:4-30:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_asn1.asn1.Error) : Result keys.Error := do
   ok (keys.Error.Der error)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::convert::From<fictionet_proto_asn1::asn1::Error> for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 27:0-31:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreConvertFromError : core.convert.From keys.Error
   fictionet_proto_asn1.asn1.Error := {
@@ -583,7 +583,7 @@ def keys.Error.Insts.CoreConvertFromError : core.convert.From keys.Error
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Display for fictionet_proto_keys::keys::Error}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 33:4-35:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Error.Insts.CoreFmtDisplay.fmt
   (self : keys.Error) (out : core.fmt.Formatter) :
@@ -602,14 +602,14 @@ def keys.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt out a1
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Display for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 32:0-36:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreFmtDisplay : core.fmt.Display keys.Error := {
   fmt := keys.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::error::Error for fictionet_proto_keys::keys::Error}]
-    Source: 'protocols/keys/src/keys.rs', lines 37:0-37:36 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Error.Insts.CoreErrorError : core.error.Error keys.Error := {
   fmtDebugInst := keys.Error.Insts.CoreFmtDebug
@@ -617,7 +617,7 @@ def keys.Error.Insts.CoreErrorError : core.error.Error keys.Error := {
 }
 
 /-- [fictionet_proto_keys::keys::Kind]
-    Source: 'protocols/keys/src/keys.rs', lines 39:0-60:1
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Kind where
@@ -643,28 +643,28 @@ inductive keys.Kind where
 | Raw : keys.Kind
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Kind}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 38:9-38:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Kind.Insts.CoreCloneClone.clone
   (self : keys.Kind) : Result keys.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:9-38:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Kind.Insts.CoreCloneClone : core.clone.Clone keys.Kind := {
   clone := keys.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:16-38:20 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Kind.Insts.CoreMarkerCopy : core.marker.Copy keys.Kind := {
   cloneInst := keys.Kind.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Kind}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 38:22-38:27
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Kind.Insts.CoreFmtDebug.fmt
   (self : keys.Kind) (f : core.fmt.Formatter) :
@@ -702,21 +702,21 @@ def keys.Kind.Insts.CoreFmtDebug.fmt
   | keys.Kind.Raw => core.fmt.Formatter.write_str f (toStr "Raw")
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:22-38:27 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Kind.Insts.CoreFmtDebug : core.fmt.Debug keys.Kind := {
   fmt := keys.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:29-38:38 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.Kind := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Kind> for fictionet_proto_keys::keys::Kind}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 38:29-38:38
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : keys.Kind) (other : keys.Kind) : Result Bool := do
@@ -725,7 +725,7 @@ def keys.Kind.Insts.CoreCmpPartialEqKind.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Kind> for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:29-38:38 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq keys.Kind
   keys.Kind := {
@@ -735,7 +735,7 @@ impl_def keys.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq keys.Kind
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Kind}]
-    Source: 'protocols/keys/src/keys.rs', lines 38:40-38:42 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Kind.Insts.CoreCmpEq : core.cmp.Eq keys.Kind := {
   partialEqInst := keys.Kind.Insts.CoreCmpPartialEqKind
@@ -744,7 +744,7 @@ impl_def keys.Kind.Insts.CoreCmpEq : core.cmp.Eq keys.Kind := {
 }
 
 /-- [fictionet_proto_keys::keys::Event]
-    Source: 'protocols/keys/src/keys.rs', lines 62:0-78:1
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive keys.Event where
@@ -762,28 +762,28 @@ inductive keys.Event where
   keys.Event
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Event}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 61:9-61:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreCloneClone.clone
   (self : keys.Event) : Result keys.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs', lines 61:9-61:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Event.Insts.CoreCloneClone : core.clone.Clone keys.Event := {
   clone := keys.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs', lines 61:16-61:20 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Event.Insts.CoreMarkerCopy : core.marker.Copy keys.Event := {
   cloneInst := keys.Event.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 80:4-125:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : keys.Event) (other : keys.Event) : Result Bool := do
@@ -839,7 +839,7 @@ def keys.Event.Insts.CoreCmpPartialEqEvent.eq
       else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Event> for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs', lines 79:0-126:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq keys.Event
   keys.Event := {
@@ -849,14 +849,14 @@ impl_def keys.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq keys.Event
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Event}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 61:22-61:24
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.Event) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs', lines 61:22-61:24 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Event.Insts.CoreCmpEq : core.cmp.Eq keys.Event := {
   partialEqInst := keys.Event.Insts.CoreCmpPartialEqEvent
@@ -864,7 +864,7 @@ def keys.Event.Insts.CoreCmpEq : core.cmp.Eq keys.Event := {
 }
 
 /-- [fictionet_proto_keys::keys::debug_event]:
-    Source: 'protocols/keys/src/keys.rs', lines 134:0-169:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.debug_event
   (event : keys.Event) (out : core.fmt.Formatter) :
   Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
@@ -1052,7 +1052,7 @@ def keys.debug_event
       ok (r1, out1)
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Event}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 129:4-131:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Event.Insts.CoreFmtDebug.fmt
   (self : keys.Event) (out : core.fmt.Formatter) :
@@ -1061,14 +1061,14 @@ def keys.Event.Insts.CoreFmtDebug.fmt
   keys.debug_event self out
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Event}]
-    Source: 'protocols/keys/src/keys.rs', lines 128:0-132:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Event.Insts.CoreFmtDebug : core.fmt.Debug keys.Event := {
   fmt := keys.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_keys::keys::PrivateKeyInfo]
-    Source: 'protocols/keys/src/keys.rs', lines 174:8-174:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.PrivateKeyInfo where
   version : fictionet_codec.parse.Span
@@ -1078,14 +1078,14 @@ structure keys.PrivateKeyInfo where
   public_key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::PrivateKeyInfo}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.Insts.CoreCloneClone.clone
   (self : keys.PrivateKeyInfo) : Result keys.PrivateKeyInfo := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.PrivateKeyInfo.Insts.CoreCloneClone : core.clone.Clone
   keys.PrivateKeyInfo := {
@@ -1093,7 +1093,7 @@ def keys.PrivateKeyInfo.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:24-173:28; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.PrivateKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
   keys.PrivateKeyInfo := {
@@ -1101,7 +1101,7 @@ def keys.PrivateKeyInfo.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::PrivateKeyInfo}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.Insts.CoreFmtDebug.fmt
   (self : keys.PrivateKeyInfo) (f : core.fmt.Formatter) :
@@ -1123,7 +1123,7 @@ def keys.PrivateKeyInfo.Insts.CoreFmtDebug.fmt
     (toStr "attributes") dyn3 (toStr "public_key") dyn4
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.PrivateKeyInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.PrivateKeyInfo
   := {
@@ -1131,14 +1131,14 @@ def keys.PrivateKeyInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.PrivateKeyInfo
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.PrivateKeyInfo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.PrivateKeyInfo := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
   (self : keys.PrivateKeyInfo) (other : keys.PrivateKeyInfo) :
@@ -1172,7 +1172,7 @@ def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::PrivateKeyInfo> for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo :
   core.cmp.PartialEq keys.PrivateKeyInfo keys.PrivateKeyInfo := {
@@ -1182,14 +1182,14 @@ impl_def keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::PrivateKeyInfo}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.PrivateKeyInfo) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::PrivateKeyInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.PrivateKeyInfo.Insts.CoreCmpEq : core.cmp.Eq keys.PrivateKeyInfo := {
   partialEqInst := keys.PrivateKeyInfo.Insts.CoreCmpPartialEqPrivateKeyInfo
@@ -1198,7 +1198,7 @@ def keys.PrivateKeyInfo.Insts.CoreCmpEq : core.cmp.Eq keys.PrivateKeyInfo := {
 }
 
 /-- [fictionet_proto_keys::keys::Frame]
-    Source: 'protocols/keys/src/keys.rs', lines 274:0-289:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 structure keys.Frame where
   result : core.result.Result Unit keys.Error
   out : Option (core.result.Result (keys.Kind × Std.Usize) keys.Error)
@@ -1216,7 +1216,7 @@ structure keys.Frame where
   curve_len : Std.Usize
 
 /-- [fictionet_proto_keys::keys::Get]
-    Source: 'protocols/keys/src/keys.rs', lines 388:0-395:1
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.Get where
   root : keys.Kind
@@ -1228,7 +1228,7 @@ structure keys.Get where
     fictionet_proto_asn1.asn1.Event) keys.Error)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::new]:
-    Source: 'protocols/keys/src/keys.rs', lines 311:4-328:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Frame.new
   (kind : keys.Kind) (slot : Std.Usize) : Result keys.Frame := do
   let a := Array.repeat 10#usize fictionet_codec.parse.Span.EMPTY
@@ -1251,21 +1251,21 @@ def keys.Frame.new
     }
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Frame}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 273:9-273:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Frame.Insts.CoreCloneClone.clone
   (self : keys.Frame) : Result keys.Frame := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 273:9-273:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.CoreCloneClone : core.clone.Clone keys.Frame := {
   clone := keys.Frame.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::new]:
-    Source: 'protocols/keys/src/keys.rs', lines 397:4-406:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.new (root : keys.Kind) : Result keys.Get := do
   let v ←
     fictionet_proto_asn1.asn1.Value.new 4294967295#u32 false
@@ -1277,13 +1277,13 @@ def keys.Get.new (root : keys.Kind) : Result keys.Get := do
     }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::PrivateKeyInfo}::parser]:
-    Source: 'protocols/keys/src/keys.rs', lines 176:12-176:60; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.parser : Result keys.Get := do
   keys.Get.new keys.Kind.PrivateKeyInfo
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::PrivateKeyInfo}::found]:
-    Source: 'protocols/keys/src/keys.rs', lines 177:12-179:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.found
   (event : keys.Event) : Result (Option keys.PrivateKeyInfo) := do
@@ -1373,12 +1373,12 @@ def keys.PrivateKeyInfo.found
     | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}]
-    Source: 'protocols/keys/src/keys.rs', lines 797:44-800:13 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure_2 := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}<'a, '_1, '_2>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 797:44-800:13 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan.call_once
   (c : keys.Put.new.closure_2) (tupled_args : fictionet_codec.parse.Span) :
@@ -1387,7 +1387,7 @@ def
   ok tupled_args
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), fictionet_codec::parse::Span> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#2}<'a, '_1, '_2>}]
-    Source: 'protocols/keys/src/keys.rs', lines 797:44-800:13 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
   core.ops.function.FnOnce keys.Put.new.closure_2 fictionet_codec.parse.Span
@@ -1397,12 +1397,12 @@ def keys.Put.new.closure_2.Insts.CoreOpsFunctionFnOnceTupleShared1SpanSpan :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}]
-    Source: 'protocols/keys/src/keys.rs', lines 767:51-767:68 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure_1 := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 767:51-767:68 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize.call_once
   (c : keys.Put.new.closure_1) (tupled_args : fictionet_codec.parse.Span) :
@@ -1411,7 +1411,7 @@ def
   fictionet_codec.parse.Span.len tupled_args
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), usize> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure#1}<'a, '_1, '_2>}]
-    Source: 'protocols/keys/src/keys.rs', lines 767:51-767:68 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
   core.ops.function.FnOnce keys.Put.new.closure_1 fictionet_codec.parse.Span
@@ -1421,12 +1421,12 @@ def keys.Put.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1SpanUsize :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 758:29-758:84 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure := Std.Usize
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 758:29-758:84 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool.call_once
   (c : keys.Put.new.closure) (tupled_args : fictionet_codec.parse.Span) :
@@ -1437,7 +1437,7 @@ def
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/keys/src/keys.rs', lines 758:29-758:84 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool :
   core.ops.function.FnOnce keys.Put.new.closure fictionet_codec.parse.Span Bool
@@ -1447,7 +1447,7 @@ def keys.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool :
 }
 
 /-- [fictionet_proto_keys::keys::Put]
-    Source: 'protocols/keys/src/keys.rs', lines 733:0-740:1
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.Put where
   header : fictionet_proto_asn1.asn1.PutHeader
@@ -1458,12 +1458,12 @@ structure keys.Put where
   offset : Std.Usize
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 689:31-689:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.ParseGetEventError.end.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 689:31-689:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : keys.ParseGetEventError.end.closure)
@@ -1473,7 +1473,7 @@ def
   keys.Error.Insts.CoreConvertFromError.from tupled_args
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Error,), fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end::{closure}}]
-    Source: 'protocols/keys/src/keys.rs', lines 689:31-689:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def
   keys.ParseGetEventError.end.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -1484,7 +1484,7 @@ def
 }
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::end]:
-    Source: 'protocols/keys/src/keys.rs', lines 688:4-690:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseParseEventError.end
   (self : keys.Get) :
@@ -1500,7 +1500,7 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError.end
   ok (r1, { self with der := v })
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}::full]:
-    Source: 'protocols/keys/src/keys.rs', lines 590:4-592:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseBytewise.full
   (self : keys.Get) : Result Bool := do
@@ -1515,7 +1515,7 @@ def keys.Get.Insts.Fictionet_codecParseBytewise.full
         self.der
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<(fictionet_proto_keys::keys::Kind, usize), fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Frame}::next]:
-    Source: 'protocols/keys/src/keys.rs', lines 949:4-951:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
   (self : keys.Frame) :
@@ -1526,13 +1526,13 @@ def keys.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError.next
   ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 939:38-939:60 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.SMFrameTag.step.closure.closure (I : Type _) :=
   fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}::{closure}<'_0, I>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 939:38-939:60 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   {I : Type _} (fictionet_coreSourceITagInst : fictionet_core.Source I
@@ -1544,7 +1544,7 @@ def
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}::{closure}<'_0, I>}]
-    Source: 'protocols/keys/src/keys.rs', lines 939:38-939:60 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def
   keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
@@ -1558,12 +1558,12 @@ def
 }
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 914:25-944:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.SMFrameTag.step.closure (I : Type _) :=
   keys.Kind × Std.Usize × Std.U8 × fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::tag]:
-    Source: 'protocols/keys/src/keys.rs', lines 200:4-216:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Kind.tag
   (self : keys.Kind) : Result (Option fictionet_proto_asn1.asn1.Tag) := do
   match self with
@@ -1628,7 +1628,7 @@ def keys.Kind.tag
   | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{impl core::ops::function::FnMut<(), core::result::Result<(fictionet_proto_keys::keys::Kind, usize), fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}<'_0, '_1, '_2, '_3, I>}::call_mut]:
-    Source: 'protocols/keys/src/keys.rs', lines 914:25-944:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.SMFrameTag.step.closure.Insts.CoreOpsFunctionFnMutTupleResultPairKindUsizeError.call_mut
   {I : Type _} (fictionet_coreSourceITagInst : fictionet_core.Source I
@@ -4716,7 +4716,7 @@ def
           ok (r1, c, back)
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step]:
-    Source: 'protocols/keys/src/keys.rs', lines 909:4-946:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Frame.Insts.Fictionet_coreSMTag.step
   {I : Type _} (fictionet_coreSourceITagInst : fictionet_core.Source I
@@ -4745,12 +4745,12 @@ def keys.Frame.Insts.Fictionet_coreSMTag.step
       ok (o1, self, inputs1)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure#1}]
-    Source: 'protocols/keys/src/keys.rs', lines 305:26-305:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.advance_byte.closure_1 := Std.U8
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 305:26-305:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Frame.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : keys.Frame.advance_byte.closure_1) (tupled_args : Std.U128) :
@@ -4760,7 +4760,7 @@ def
   ok (U128.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure#1}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 305:26-305:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def
   keys.Frame.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -4771,12 +4771,12 @@ def
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 304:26-304:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.advance_byte.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 304:26-304:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : keys.Frame.advance_byte.closure) (tupled_args : Std.U128) :
@@ -4785,7 +4785,7 @@ def
   ok (U128.checked_mul tupled_args 256#u128)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte::{closure}}]
-    Source: 'protocols/keys/src/keys.rs', lines 304:26-304:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def
   keys.Frame.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
@@ -4796,7 +4796,7 @@ def
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_byte]:
-    Source: 'protocols/keys/src/keys.rs', lines 291:4-309:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Frame.advance_byte
   (self : keys.Frame) (byte : Std.U8) :
   Result ((core.result.Result Unit keys.Error) × keys.Frame)
@@ -4842,7 +4842,7 @@ def keys.Frame.advance_byte
     ok (r1, { self with first := i, second := i1, nonzero := b1, oid := o })
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Frame}::step]: loop 0:
-    Source: 'protocols/keys/src/keys.rs', lines 897:8-903:9
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[rust_loop]
 def keys.Frame.Insts.Fictionet_coreSMU8.step_loop
@@ -4874,7 +4874,7 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Frame}::step]:
-    Source: 'protocols/keys/src/keys.rs', lines 895:4-905:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Frame.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4923,12 +4923,12 @@ def keys.Frame.Insts.Fictionet_coreSMU8.step
       }, inputs1)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 513:51-513:70 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.event.closure := fictionet_proto_asn1.asn1.Tag
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 513:51-513:70 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
   (c : keys.Get.event.closure) (tupled_args : fictionet_proto_asn1.asn1.Tag) :
   Result Bool
@@ -4937,7 +4937,7 @@ def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool.call_once
     fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag tupled_args c
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{impl core::ops::function::FnOnce<(fictionet_proto_asn1::asn1::Tag,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event::{closure}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 513:51-513:70 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
   core.ops.function.FnOnce keys.Get.event.closure fictionet_proto_asn1.asn1.Tag
@@ -4947,12 +4947,12 @@ def keys.Get.event.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 478:59-478:79 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.close.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 478:59-478:79 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
   (c : keys.Get.close.closure) (tupled_args : Std.Usize) :
@@ -4961,7 +4961,7 @@ def
   ok (Usize.checked_add tupled_args 2#usize)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}}]
-    Source: 'protocols/keys/src/keys.rs', lines 478:59-478:79 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize :
   core.ops.function.FnOnce keys.Get.close.closure Std.Usize (Option Std.Usize)
@@ -4971,12 +4971,12 @@ def keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 341:66-341:83 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.finish.closure.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}::{closure}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 341:66-341:83 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool.call_once
   (c : keys.Frame.finish.closure.closure)
@@ -4987,7 +4987,7 @@ def
   ok (¬ b)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}::{impl core::ops::function::FnOnce<(&'_0 fictionet_codec::parse::Span,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}::{closure}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 341:66-341:83 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def
   keys.Frame.finish.closure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0SpanBool
@@ -4998,12 +4998,12 @@ def
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 341:18-341:84 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.finish.closure := keys.Frame
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{impl core::ops::function::Fn<(usize,), bool> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish::{closure}<'_0>}::call]:
-    Source: 'protocols/keys/src/keys.rs', lines 341:18-341:84 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call
   (c : keys.Frame.finish.closure) (tupled_args : Std.Usize) : Result Bool := do
   let s ← lift (Array.to_slice c.fields)
@@ -5015,7 +5015,7 @@ def keys.Frame.finish.closure.Insts.CoreOpsFunctionFnTupleUsizeBool.call
     o ()
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish]:
-    Source: 'protocols/keys/src/keys.rs', lines 339:4-384:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Frame.finish
   (self : keys.Frame) : Result (core.result.Result Unit keys.Error) := do
   match self.kind with
@@ -5137,12 +5137,12 @@ def keys.Frame.finish
   | keys.Kind.Raw => ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure#1}]
-    Source: 'protocols/keys/src/keys.rs', lines 335:26-335:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.is_oid.closure_1 := Std.U8
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure#1}<'_0>}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 335:26-335:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Frame.is_oid.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : keys.Frame.is_oid.closure_1) (tupled_args : Std.U128) :
@@ -5152,7 +5152,7 @@ def
   ok (U128.checked_add tupled_args i)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure#1}<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 335:26-335:61 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.is_oid.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
   : core.ops.function.FnOnce keys.Frame.is_oid.closure_1 Std.U128 (Option
@@ -5162,12 +5162,12 @@ def keys.Frame.is_oid.closure_1.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 334:26-334:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.is_oid.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 334:26-334:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
   (c : keys.Frame.is_oid.closure) (tupled_args : Std.U128) :
@@ -5176,7 +5176,7 @@ def
   ok (U128.checked_mul tupled_args 256#u128)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid::{closure}}]
-    Source: 'protocols/keys/src/keys.rs', lines 334:26-334:48 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 :
   core.ops.function.FnOnce keys.Frame.is_oid.closure Std.U128 (Option Std.U128)
@@ -5186,7 +5186,7 @@ def keys.Frame.is_oid.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128 :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]: loop 0:
-    Source: 'protocols/keys/src/keys.rs', lines 332:8-336:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Frame.is_oid_loop
   (iter : core.slice.iter.Iter Std.U8) (oid : Option Std.U128) :
@@ -5208,7 +5208,7 @@ def keys.Frame.is_oid_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::is_oid]:
-    Source: 'protocols/keys/src/keys.rs', lines 330:4-338:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Frame.is_oid
   (self : keys.Frame) (expected : Slice Std.U8) : Result Bool := do
   let iter ←
@@ -5223,7 +5223,7 @@ def keys.Frame.is_oid
   else ok false
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close]:
-    Source: 'protocols/keys/src/keys.rs', lines 407:4-490:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.close
   (self : keys.Get) (span : fictionet_codec.parse.Span) (depth : Std.Usize) :
   Result ((core.result.Result keys.Frame keys.Error) × keys.Get)
@@ -7567,7 +7567,7 @@ def keys.Get.close
     ok (r1, self)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::event]:
-    Source: 'protocols/keys/src/keys.rs', lines 491:4-550:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.event
   (self : keys.Get)
   (event : fictionet_codec.parse.Fed fictionet_proto_asn1.asn1.Event)
@@ -7815,7 +7815,7 @@ def keys.Get.event
       ok (r1, self1)
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}::byte]:
-    Source: 'protocols/keys/src/keys.rs', lines 594:4-609:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseBytewise.byte
   (self : keys.Get) (byte : Std.U8) : Result keys.Get := do
@@ -7851,7 +7851,7 @@ def keys.Get.Insts.Fictionet_codecParseBytewise.byte
       else ok { self1 with out := (some out) }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Bytewise for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 589:0-610:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise keys.Get := {
@@ -7861,7 +7861,7 @@ def keys.Get.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Get}::step]:
-    Source: 'protocols/keys/src/keys.rs', lines 613:4-615:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -7872,12 +7872,12 @@ def keys.Get.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}]
-    Source: 'protocols/keys/src/keys.rs', lines 581:50-581:56 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.validate.closure := Unit
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}::call_once]:
-    Source: 'protocols/keys/src/keys.rs', lines 581:50-581:56 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def
   keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple.call_once
   (c : keys.Get.validate.closure)
@@ -7887,7 +7887,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<fictionet_proto_asn1::asn1::Event>,), ()> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate::{closure}}]
-    Source: 'protocols/keys/src/keys.rs', lines 581:50-581:56 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple :
   core.ops.function.FnOnce keys.Get.validate.closure (fictionet_codec.parse.Fed
@@ -7897,7 +7897,7 @@ def keys.Get.validate.closure.Insts.CoreOpsFunctionFnOnceTupleFedEventTuple :
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::take_event]:
-    Source: 'protocols/keys/src/keys.rs', lines 551:4-565:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.take_event
   (self : keys.Get) :
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed
@@ -7943,7 +7943,7 @@ def keys.Get.take_event
     { root := k, der := v, frames := a, depth := i, done := b1, out := o2 })
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate]: loop 0:
-    Source: 'protocols/keys/src/keys.rs', lines 572:8-585:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Get.validate_loop
   (self : keys.Get) (piece : fictionet_core.piece.Piece (Slice Std.U8))
@@ -7986,7 +7986,7 @@ def keys.Get.validate_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::validate]:
-    Source: 'protocols/keys/src/keys.rs', lines 567:4-587:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Get.validate
   (self : keys.Get) (source : Slice Std.U8) (span : fictionet_codec.parse.Span)
   :
@@ -8008,7 +8008,7 @@ def keys.Get.validate
     ok (result, self)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 0:
-    Source: 'protocols/keys/src/keys.rs', lines 755:8-760:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop0
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -8034,7 +8034,7 @@ def keys.Put.new_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 1:
-    Source: 'protocols/keys/src/keys.rs', lines 766:8-773:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop1
   (parts : Array fictionet_codec.parse.Span 10#usize) (count : Std.Usize)
@@ -8064,7 +8064,7 @@ def keys.Put.new_loop1
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]: loop 2:
-    Source: 'protocols/keys/src/keys.rs', lines 796:8-806:9 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[rust_loop]
 def keys.Put.new_loop2
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -8099,7 +8099,7 @@ def keys.Put.new_loop2
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Put<'a>}::new]:
-    Source: 'protocols/keys/src/keys.rs', lines 742:4-820:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Put.new
   (kind : keys.Kind) (tag : fictionet_proto_asn1.asn1.Tag)
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
@@ -8187,7 +8187,7 @@ def keys.Put.new
     else ok (core.result.Result.Err keys.Error.Shape)
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::PrivateKeyInfo}::emitter]:
-    Source: 'protocols/keys/src/keys.rs', lines 180:12-189:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 193:0-193:106
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.PrivateKeyInfo.emitter
   (self : keys.PrivateKeyInfo) (source : Slice Std.U8) :
@@ -8286,7 +8286,7 @@ def keys.PrivateKeyInfo.emitter
         keys.Put (core.convert.FromSame keys.Error) residual
 
 /-- [fictionet_proto_keys::keys::EcPrivateKey]
-    Source: 'protocols/keys/src/keys.rs', lines 174:8-174:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.EcPrivateKey where
   version : fictionet_codec.parse.Span
@@ -8295,14 +8295,14 @@ structure keys.EcPrivateKey where
   public_key : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::EcPrivateKey}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.Insts.CoreCloneClone.clone
   (self : keys.EcPrivateKey) : Result keys.EcPrivateKey := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
   := {
@@ -8310,7 +8310,7 @@ def keys.EcPrivateKey.Insts.CoreCloneClone : core.clone.Clone keys.EcPrivateKey
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:24-173:28; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
   := {
@@ -8318,7 +8318,7 @@ def keys.EcPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy keys.EcPrivateKey
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::EcPrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.Insts.CoreFmtDebug.fmt
   (self : keys.EcPrivateKey) (f : core.fmt.Formatter) :
@@ -8338,7 +8338,7 @@ def keys.EcPrivateKey.Insts.CoreFmtDebug.fmt
     "public_key") dyn3
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.EcPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.EcPrivateKey
   := {
@@ -8346,14 +8346,14 @@ def keys.EcPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.EcPrivateKey
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.EcPrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.EcPrivateKey := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::EcPrivateKey> for fictionet_proto_keys::keys::EcPrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey.eq
   (self : keys.EcPrivateKey) (other : keys.EcPrivateKey) : Result Bool := do
@@ -8379,7 +8379,7 @@ def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::EcPrivateKey> for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey :
   core.cmp.PartialEq keys.EcPrivateKey keys.EcPrivateKey := {
@@ -8389,14 +8389,14 @@ impl_def keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::EcPrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.EcPrivateKey) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::EcPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.EcPrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.EcPrivateKey := {
   partialEqInst := keys.EcPrivateKey.Insts.CoreCmpPartialEqEcPrivateKey
@@ -8405,13 +8405,13 @@ def keys.EcPrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.EcPrivateKey := {
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs', lines 176:12-176:60; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.parser : Result keys.Get := do
   keys.Get.new keys.Kind.EcPrivateKey
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::found]:
-    Source: 'protocols/keys/src/keys.rs', lines 177:12-179:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.found
   (event : keys.Event) : Result (Option keys.EcPrivateKey) := do
@@ -8489,7 +8489,7 @@ def keys.EcPrivateKey.found
     | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::EcPrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs', lines 180:12-189:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 194:0-194:91
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.EcPrivateKey.emitter
   (self : keys.EcPrivateKey) (source : Slice Std.U8) :
@@ -8568,7 +8568,7 @@ def keys.EcPrivateKey.emitter
         keys.Put (core.convert.FromSame keys.Error) residual
 
 /-- [fictionet_proto_keys::keys::RsaPrivateKey]
-    Source: 'protocols/keys/src/keys.rs', lines 174:8-174:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.RsaPrivateKey where
   version : fictionet_codec.parse.Span
@@ -8583,14 +8583,14 @@ structure keys.RsaPrivateKey where
   other_prime_infos : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPrivateKey}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.Insts.CoreCloneClone.clone
   (self : keys.RsaPrivateKey) : Result keys.RsaPrivateKey := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.RsaPrivateKey.Insts.CoreCloneClone : core.clone.Clone
   keys.RsaPrivateKey := {
@@ -8598,7 +8598,7 @@ def keys.RsaPrivateKey.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:24-173:28; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.RsaPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
   keys.RsaPrivateKey := {
@@ -8606,7 +8606,7 @@ def keys.RsaPrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::RsaPrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.Insts.CoreFmtDebug.fmt
   (self : keys.RsaPrivateKey) (f : core.fmt.Formatter) :
@@ -8651,7 +8651,7 @@ def keys.RsaPrivateKey.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.RsaPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.RsaPrivateKey
   := {
@@ -8659,14 +8659,14 @@ def keys.RsaPrivateKey.Insts.CoreFmtDebug : core.fmt.Debug keys.RsaPrivateKey
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.RsaPrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.RsaPrivateKey := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::RsaPrivateKey> for fictionet_proto_keys::keys::RsaPrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey.eq
   (self : keys.RsaPrivateKey) (other : keys.RsaPrivateKey) : Result Bool := do
@@ -8728,7 +8728,7 @@ def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::RsaPrivateKey> for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey :
   core.cmp.PartialEq keys.RsaPrivateKey keys.RsaPrivateKey := {
@@ -8738,14 +8738,14 @@ impl_def keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::RsaPrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.RsaPrivateKey) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::RsaPrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.RsaPrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.RsaPrivateKey := {
   partialEqInst := keys.RsaPrivateKey.Insts.CoreCmpPartialEqRsaPrivateKey
@@ -8754,13 +8754,13 @@ def keys.RsaPrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.RsaPrivateKey := {
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs', lines 176:12-176:60; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.parser : Result keys.Get := do
   keys.Get.new keys.Kind.RsaPrivateKey
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPrivateKey}::found]:
-    Source: 'protocols/keys/src/keys.rs', lines 177:12-179:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.found
   (event : keys.Event) : Result (Option keys.RsaPrivateKey) := do
@@ -8914,7 +8914,7 @@ def keys.RsaPrivateKey.found
     | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::RsaPrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs', lines 180:12-189:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 195:0-195:193
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.RsaPrivateKey.emitter
   (self : keys.RsaPrivateKey) (source : Slice Std.U8) :
@@ -9153,7 +9153,7 @@ def keys.RsaPrivateKey.emitter
         keys.Put (core.convert.FromSame keys.Error) residual
 
 /-- [fictionet_proto_keys::keys::OtherPrimeInfo]
-    Source: 'protocols/keys/src/keys.rs', lines 174:8-174:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.OtherPrimeInfo where
   prime : fictionet_codec.parse.Span
@@ -9161,14 +9161,14 @@ structure keys.OtherPrimeInfo where
   coefficient : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::OtherPrimeInfo}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.Insts.CoreCloneClone.clone
   (self : keys.OtherPrimeInfo) : Result keys.OtherPrimeInfo := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.OtherPrimeInfo.Insts.CoreCloneClone : core.clone.Clone
   keys.OtherPrimeInfo := {
@@ -9176,7 +9176,7 @@ def keys.OtherPrimeInfo.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:24-173:28; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.OtherPrimeInfo.Insts.CoreMarkerCopy : core.marker.Copy
   keys.OtherPrimeInfo := {
@@ -9184,7 +9184,7 @@ def keys.OtherPrimeInfo.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::OtherPrimeInfo}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.Insts.CoreFmtDebug.fmt
   (self : keys.OtherPrimeInfo) (f : core.fmt.Formatter) :
@@ -9200,7 +9200,7 @@ def keys.OtherPrimeInfo.Insts.CoreFmtDebug.fmt
     (toStr "prime") dyn (toStr "exponent") dyn1 (toStr "coefficient") dyn2
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.OtherPrimeInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.OtherPrimeInfo
   := {
@@ -9208,14 +9208,14 @@ def keys.OtherPrimeInfo.Insts.CoreFmtDebug : core.fmt.Debug keys.OtherPrimeInfo
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.OtherPrimeInfo.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.OtherPrimeInfo := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::OtherPrimeInfo> for fictionet_proto_keys::keys::OtherPrimeInfo}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo.eq
   (self : keys.OtherPrimeInfo) (other : keys.OtherPrimeInfo) :
@@ -9237,7 +9237,7 @@ def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::OtherPrimeInfo> for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo :
   core.cmp.PartialEq keys.OtherPrimeInfo keys.OtherPrimeInfo := {
@@ -9247,14 +9247,14 @@ impl_def keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::OtherPrimeInfo}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.OtherPrimeInfo) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::OtherPrimeInfo}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.OtherPrimeInfo.Insts.CoreCmpEq : core.cmp.Eq keys.OtherPrimeInfo := {
   partialEqInst := keys.OtherPrimeInfo.Insts.CoreCmpPartialEqOtherPrimeInfo
@@ -9263,13 +9263,13 @@ def keys.OtherPrimeInfo.Insts.CoreCmpEq : core.cmp.Eq keys.OtherPrimeInfo := {
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::OtherPrimeInfo}::parser]:
-    Source: 'protocols/keys/src/keys.rs', lines 176:12-176:60; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.parser : Result keys.Get := do
   keys.Get.new keys.Kind.OtherPrimeInfo
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::OtherPrimeInfo}::found]:
-    Source: 'protocols/keys/src/keys.rs', lines 177:12-179:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.found
   (event : keys.Event) : Result (Option keys.OtherPrimeInfo) := do
@@ -9331,7 +9331,7 @@ def keys.OtherPrimeInfo.found
     | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::OtherPrimeInfo}::emitter]:
-    Source: 'protocols/keys/src/keys.rs', lines 180:12-189:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 196:0-196:75
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.OtherPrimeInfo.emitter
   (self : keys.OtherPrimeInfo) (source : Slice Std.U8) :
@@ -9393,20 +9393,20 @@ def keys.OtherPrimeInfo.emitter
         keys.Put (core.convert.FromSame keys.Error) residual
 
 /-- [fictionet_proto_keys::keys::Ed25519PrivateKey]
-    Source: 'protocols/keys/src/keys.rs', lines 174:8-174:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 structure keys.Ed25519PrivateKey where
   seed : fictionet_codec.parse.Span
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Ed25519PrivateKey}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.Insts.CoreCloneClone.clone
   (self : keys.Ed25519PrivateKey) : Result keys.Ed25519PrivateKey := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:17-173:22; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Ed25519PrivateKey.Insts.CoreCloneClone : core.clone.Clone
   keys.Ed25519PrivateKey := {
@@ -9414,7 +9414,7 @@ def keys.Ed25519PrivateKey.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:24-173:28; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Ed25519PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
   keys.Ed25519PrivateKey := {
@@ -9422,7 +9422,7 @@ def keys.Ed25519PrivateKey.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Ed25519PrivateKey}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.Insts.CoreFmtDebug.fmt
   (self : keys.Ed25519PrivateKey) (f : core.fmt.Formatter) :
@@ -9435,7 +9435,7 @@ def keys.Ed25519PrivateKey.Insts.CoreFmtDebug.fmt
     (toStr "seed") dyn
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:30-173:35; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Ed25519PrivateKey.Insts.CoreFmtDebug : core.fmt.Debug
   keys.Ed25519PrivateKey := {
@@ -9443,14 +9443,14 @@ def keys.Ed25519PrivateKey.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::StructuralPartialEq for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Ed25519PrivateKey.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq keys.Ed25519PrivateKey := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Ed25519PrivateKey> for fictionet_proto_keys::keys::Ed25519PrivateKey}::eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey.eq
   (self : keys.Ed25519PrivateKey) (other : keys.Ed25519PrivateKey) :
@@ -9459,7 +9459,7 @@ def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey.eq
   fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.seed other.seed
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::PartialEq<fictionet_proto_keys::keys::Ed25519PrivateKey> for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:37-173:46; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 impl_def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey :
   core.cmp.PartialEq keys.Ed25519PrivateKey keys.Ed25519PrivateKey := {
@@ -9469,14 +9469,14 @@ impl_def keys.Ed25519PrivateKey.Insts.CoreCmpPartialEqEd25519PrivateKey :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Ed25519PrivateKey}::assert_fields_are_eq]:
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.Insts.CoreCmpEq.assert_fields_are_eq
   (self : keys.Ed25519PrivateKey) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::cmp::Eq for fictionet_proto_keys::keys::Ed25519PrivateKey}]
-    Source: 'protocols/keys/src/keys.rs', lines 173:48-173:50; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54 -/
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Ed25519PrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.Ed25519PrivateKey
   := {
@@ -9487,13 +9487,13 @@ def keys.Ed25519PrivateKey.Insts.CoreCmpEq : core.cmp.Eq keys.Ed25519PrivateKey
 }
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Ed25519PrivateKey}::parser]:
-    Source: 'protocols/keys/src/keys.rs', lines 176:12-176:60; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.parser : Result keys.Get := do
   keys.Get.new keys.Kind.Ed25519PrivateKey
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Ed25519PrivateKey}::found]:
-    Source: 'protocols/keys/src/keys.rs', lines 177:12-179:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.found
   (event : keys.Event) : Result (Option keys.Ed25519PrivateKey) := do
@@ -9535,7 +9535,7 @@ def keys.Ed25519PrivateKey.found
     | keys.Kind.Raw => ok none
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Ed25519PrivateKey}::emitter]:
-    Source: 'protocols/keys/src/keys.rs', lines 180:12-189:13; this code is generated from a macro invocation at: 'protocols/keys/src/keys.rs', lines 197:0-197:54
+    Source: 'protocols/keys/src/keys.rs'; this code is generated from a macro invocation in: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Ed25519PrivateKey.emitter
   (self : keys.Ed25519PrivateKey) (source : Slice Std.U8) :
@@ -9563,7 +9563,7 @@ def keys.Ed25519PrivateKey.emitter
         keys.Put (core.convert.FromSame keys.Error) residual
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::name]:
-    Source: 'protocols/keys/src/keys.rs', lines 217:4-240:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Kind.name (self : keys.Kind) : Result Str := do
   match self with
   | keys.Kind.PrivateKeyInfo => ok (toStr "private key info")
@@ -9588,7 +9588,7 @@ def keys.Kind.name (self : keys.Kind) : Result Str := do
   | keys.Kind.Raw => ok (toStr "value")
 
 /-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Kind}::field]:
-    Source: 'protocols/keys/src/keys.rs', lines 241:4-270:5 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.Kind.field (self : keys.Kind) (slot : Std.Usize) : Result Str := do
   match self with
   | keys.Kind.PrivateKeyInfo =>
@@ -9778,14 +9778,14 @@ def keys.Kind.field (self : keys.Kind) (slot : Std.Usize) : Result Str := do
     ok (core.option.Option.unwrap_or o1 (toStr "value"))
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::marker::Copy for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 273:16-273:20 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.CoreMarkerCopy : core.marker.Copy keys.Frame := {
   cloneInst := keys.Frame.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Frame}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 273:22-273:27
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Frame.Insts.CoreFmtDebug.fmt
   (self : keys.Frame) (f : core.fmt.Formatter) :
@@ -9833,14 +9833,14 @@ def keys.Frame.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Frame") s values
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 273:22-273:27 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.CoreFmtDebug : core.fmt.Debug keys.Frame := {
   fmt := keys.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Get}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 387:9-387:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.CoreCloneClone.clone
   (self : keys.Get) : Result keys.Get := do
@@ -9859,14 +9859,14 @@ def keys.Get.Insts.CoreCloneClone.clone
   ok { root := k, der := v, frames := a, depth := i, done := b, out := o }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 387:9-387:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.CoreCloneClone : core.clone.Clone keys.Get := {
   clone := keys.Get.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Get}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 387:16-387:21
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.CoreFmtDebug.fmt
   (self : keys.Get) (f : core.fmt.Formatter) :
@@ -9898,14 +9898,14 @@ def keys.Get.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Get") s values
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 387:16-387:21 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.CoreFmtDebug : core.fmt.Debug keys.Get := {
   fmt := keys.Get.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 612:0-616:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.Fictionet_coreSMU8 : fictionet_core.SM keys.Get Std.U8 := {
   step := fun {I : Type} (fictionet_coreSourcePU8Inst : fictionet_core.Source I
@@ -9914,7 +9914,7 @@ def keys.Get.Insts.Fictionet_coreSMU8 : fictionet_core.SM keys.Get Std.U8 := {
 }
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_keys::keys::Event>, fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Get}::next]:
-    Source: 'protocols/keys/src/keys.rs', lines 618:4-682:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_coreSourceResultFedEventError.next
   (self : keys.Get) :
@@ -10042,7 +10042,7 @@ def keys.Get.Insts.Fictionet_coreSourceResultFedEventError.next
     ok (o1, self1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_keys::keys::Event>, fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 617:0-683:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.Fictionet_coreSourceResultFedEventError :
   fictionet_core.Source keys.Get (core.result.Result (fictionet_codec.parse.Fed
@@ -10055,7 +10055,7 @@ def keys.Get.Insts.Fictionet_coreSourceResultFedEventError :
 }
 
 /-- [fictionet_proto_keys::keys::show_event]:
-    Source: 'protocols/keys/src/keys.rs', lines 699:0-730:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.show_event
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (event : keys.Event) (place : fictionet_codec.view.Place) (view : V) :
@@ -10087,7 +10087,7 @@ def keys.show_event
   | keys.Event.Close _ _ _ => fictionet_codecviewViewInst.close view
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::show]:
-    Source: 'protocols/keys/src/keys.rs', lines 694:4-696:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -10098,14 +10098,14 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError.show
   keys.show_event fictionet_codecviewViewInst event place view
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}::reset]:
-    Source: 'protocols/keys/src/keys.rs', lines 691:4-693:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Get.Insts.Fictionet_codecParseParseEventError.reset
   (self : keys.Get) : Result keys.Get := do
   keys.Get.new self.root
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::parse::Parse<fictionet_proto_keys::keys::Event, fictionet_proto_keys::keys::Error> for fictionet_proto_keys::keys::Get}]
-    Source: 'protocols/keys/src/keys.rs', lines 685:0-697:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Get.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse keys.Get keys.Event keys.Error := {
@@ -10121,7 +10121,7 @@ def keys.Get.Insts.Fictionet_codecParseParseEventError :
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Put<'a>}::clone]:
-    Source: 'protocols/keys/src/keys.rs', lines 732:9-732:14
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Put.Insts.CoreCloneClone.clone
   (self : keys.Put) : Result keys.Put := do
@@ -10145,14 +10145,14 @@ def keys.Put.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::clone::Clone for fictionet_proto_keys::keys::Put<'a>}]
-    Source: 'protocols/keys/src/keys.rs', lines 732:9-732:14 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.Insts.CoreCloneClone : core.clone.Clone keys.Put := {
   clone := keys.Put.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Put<'_0>}::fmt]:
-    Source: 'protocols/keys/src/keys.rs', lines 823:4-835:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Put.Insts.CoreFmtDebug.fmt
   (self : keys.Put) (out : core.fmt.Formatter) :
@@ -10259,14 +10259,14 @@ def keys.Put.Insts.CoreFmtDebug.fmt
     ok (r1, out1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl core::fmt::Debug for fictionet_proto_keys::keys::Put<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 822:0-836:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.Insts.CoreFmtDebug : core.fmt.Debug keys.Put := {
   fmt := keys.Put.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_keys::keys::copy_part]:
-    Source: 'protocols/keys/src/keys.rs', lines 839:0-856:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 def keys.copy_part
   (source : Slice Std.U8) (parts : Array fictionet_codec.parse.Span 10#usize)
   (next : Std.Usize) (offset : Std.Usize) (out : Slice Std.U8) :
@@ -10323,7 +10323,7 @@ def keys.copy_part
     ok (o1, out)
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}::emit]: loop 0:
-    Source: 'protocols/keys/src/keys.rs', lines 866:8-889:9
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 @[rust_loop]
 def keys.Put.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -10362,7 +10362,7 @@ def keys.Put.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}::emit]:
-    Source: 'protocols/keys/src/keys.rs', lines 859:4-891:5
+    Source: 'protocols/keys/src/keys.rs'
     Visibility: public -/
 def keys.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : keys.Put) (out : Slice Std.U8) :
@@ -10386,7 +10386,7 @@ def keys.Put.Insts.Fictionet_codecEmitEmit.emit
   else ok ((used, false), { self with header := ph }, out1)
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_codec::emit::Emit for fictionet_proto_keys::keys::Put<'_0>}]
-    Source: 'protocols/keys/src/keys.rs', lines 858:0-892:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit keys.Put
   := {
@@ -10394,7 +10394,7 @@ def keys.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit keys.Put
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::SM<u8> for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 894:0-906:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.Fictionet_coreSMU8 : fictionet_core.SM keys.Frame Std.U8
   := {
@@ -10404,7 +10404,7 @@ def keys.Frame.Insts.Fictionet_coreSMU8 : fictionet_core.SM keys.Frame Std.U8
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 908:0-947:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.Fictionet_coreSMTag : fictionet_core.SM keys.Frame
   fictionet_proto_asn1.asn1.Tag := {
@@ -10414,7 +10414,7 @@ def keys.Frame.Insts.Fictionet_coreSMTag : fictionet_core.SM keys.Frame
 }
 
 /-- Trait implementation: [fictionet_proto_keys::keys::{impl fictionet_core::Source<core::result::Result<(fictionet_proto_keys::keys::Kind, usize), fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::Frame}]
-    Source: 'protocols/keys/src/keys.rs', lines 948:0-952:1 -/
+    Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
 def keys.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError :
   fictionet_core.Source keys.Frame (core.result.Result (keys.Kind × Std.Usize)
