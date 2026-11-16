@@ -4061,7 +4061,7 @@ where it is.
   the recipient choices, the understood codings and the field definitions; for
   a client also the known status codes and its field-line limit.
 
-`DecoderObligations` and `EncoderObligations`, at the end, are what a codec
+`CodecObligations`, at the end, is what a codec
 implementation proves.
 -/
 
@@ -4299,31 +4299,6 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
       Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.error x)
   | _ :: _ => False
 
-/-- The obligations of a decoder implementation for one connection's
-configuration. `server` says which side the connection is: a server reads
-requests, a client reads responses. -/
-structure DecoderObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool) : Prop where
-  /-- RFC 9112 6.1: a server decodes chunked. -/
-  understandsChunked : server = true →
-    ∀ tc, isChunked tc = true → tc.params = [] → cfg.understood tc = true
-  /-- RFC 9112 2.2: a server ignores at least one empty line before the
-  request-line. -/
-  ignoresEmptyLine : server = true → cfg.choices.emptyLinesBeforeRequest ≥ 1
-  /-- RFC 9112 3: a server supports request-lines of at least 8000 octets. -/
-  requestLines : server = true → ∀ rl : RequestLine, rl.Valid → rl.render.length ≤ 8000 →
-    rl.target.render.length ≤ cfg.limits.maxTarget ∧ rl.method.length ≤ cfg.limits.maxMethod
-  /-- Reading more octets, or the end of the stream, only adds events to an
-  unfinished message's report: no event is retracted or changed. -/
-  streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →
-    (dec.read cfg side input .open).events <+: (dec.read cfg side (input ++ more) conn).events
-  /-- Every report on a request. -/
-  request : server = true →
-    ∀ input conn, RequestReportOk cfg input conn (dec.read cfg .request input conn)
-  /-- Every report on a response. -/
-  response : server = false → ∀ method requestFields input conn,
-    ResponseReportOk cfg method requestFields input conn
-      (dec.read cfg (.response method requestFields) input conn)
-
 /-- An encoder, as the obligations see it, over its own state `σ`. Each call
 gives the octets to write, or refuses (`none`) and writes nothing. After a head,
 `none` as the next state means the message is complete. Rust: the `Put*`
@@ -4362,10 +4337,34 @@ def Encoder.message {σ : Type} (enc : Encoder σ) (kind : BodyKind) :
     | none => none
   | _, _, _ => none
 
-/-- The obligations of an encoder implementation. Sender context comes from the
-connection (see the engine's `Interface.RequestCtxOk` and
+/-- The obligations of a codec implementation for one connection: its decoder
+`dec` with configuration `cfg`, and its encoder `enc`. `server` says which side
+the connection is: a server reads requests, a client reads responses. The
+encoder fields hold for every sender context; the engine fixes the context from
+its state and configuration (the engine's `Interface.RequestCtxOk` and
 `Interface.ResponseCtxOk`). -/
-structure EncoderObligations {σ : Type} (enc : Encoder σ) : Prop where
+structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
+    {σ : Type} (enc : Encoder σ) : Prop where
+  /-- RFC 9112 6.1: a server decodes chunked. -/
+  understandsChunked : server = true →
+    ∀ tc, isChunked tc = true → tc.params = [] → cfg.understood tc = true
+  /-- RFC 9112 2.2: a server ignores at least one empty line before the
+  request-line. -/
+  ignoresEmptyLine : server = true → cfg.choices.emptyLinesBeforeRequest ≥ 1
+  /-- RFC 9112 3: a server supports request-lines of at least 8000 octets. -/
+  requestLines : server = true → ∀ rl : RequestLine, rl.Valid → rl.render.length ≤ 8000 →
+    rl.target.render.length ≤ cfg.limits.maxTarget ∧ rl.method.length ≤ cfg.limits.maxMethod
+  /-- Reading more octets, or the end of the stream, only adds events to an
+  unfinished message's report: no event is retracted or changed. -/
+  streams : ∀ side input more conn, (dec.read cfg side input .open).stop = none →
+    (dec.read cfg side input .open).events <+: (dec.read cfg side (input ++ more) conn).events
+  /-- Every report on a request. -/
+  request : server = true →
+    ∀ input conn, RequestReportOk cfg input conn (dec.read cfg .request input conn)
+  /-- Every report on a response. -/
+  response : server = false → ∀ method requestFields input conn,
+    ResponseReportOk cfg method requestFields input conn
+      (dec.read cfg (.response method requestFields) input conn)
   /-- RFC 9112 6.3: a request head is complete exactly when its kind frames no
   octets after it. -/
   requestHeadOnly : ∀ ctx r kind h st, enc.request ctx r kind = some (h, st) →
@@ -4398,31 +4397,6 @@ structure EncoderObligations {σ : Type} (enc : Encoder σ) : Prop where
     Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind) →
     ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes →
     enc.message kind (enc.response ctx r kind closes) pieces trailers ≠ none
-
-/-- The head of a request a user agent may send is not refused. -/
-theorem EncoderObligations.requestHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
-    {ctx : ClientSendCtx} {r : Request} {kind : BodyKind} {pieces : List Bytes}
-    {trailers : List Field} {bytes : Bytes} (hc : r.content = []) (ht : r.trailers = [])
-    (hp : ∀ p ∈ pieces, p ≠ []) (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
-    (hf : Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind))
-    (hs : RequestSendOk ctx { r with content := concat pieces, trailers } bytes) :
-    enc.request ctx r kind ≠ none := by
-  intro hn
-  exact h.requestComplete ctx r kind pieces trailers bytes hc ht hp ho hf hs
-    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
-
-/-- The head of a response an origin server may send is not refused. -/
-theorem EncoderObligations.responseHead {σ : Type} {enc : Encoder σ} (h : EncoderObligations enc)
-    {ctx : ServerSendCtx} {r : Response} {kind : BodyKind} {closes : Bool}
-    {pieces : List Bytes} {trailers : List Field} {bytes : Bytes} (hc : r.content = [])
-    (ht : r.trailers = []) (hp : ∀ p ∈ pieces, p ≠ [])
-    (ho : headOnly kind = true → pieces = [] ∧ trailers = [])
-    (hf : Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind))
-    (hs : ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes) :
-    enc.response ctx r kind closes ≠ none := by
-  intro hn
-  exact h.responseComplete ctx r kind closes pieces trailers bytes hc ht hp ho hf hs
-    (by rw [hn]; cases pieces <;> cases trailers <;> rfl)
 
 end Interface
 
