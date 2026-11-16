@@ -1902,7 +1902,8 @@ sits an adapter, part of the engine implementation:
   unicast capability (`Inbound`).
 * Send: a `Send` becomes a wire message that means the engine message and
   reads back the same up to the order of `parameters` (`Means`,
-  `ClientWire`, `ReplyWire`), which the codec encodes; its `Dest` becomes
+  `ClientWire`, `ReplyWire`) and adds no trailing NUL to text
+  (`Dhcp.Interface.TextNulFree`), which the codec encodes; its `Dest` becomes
   the protocol's (`Dest.toWire`). A wire message keeps no option order.
   The order on the wire is the encoding's, and for a reply the codec puts
   the requested options in the client's order and the subnet mask before
@@ -2002,17 +2003,21 @@ def ReadsAll (m : Dhcp.Message) : Prop :=
     c = 52 ∨ c = 53 ∨ c = 55 ∨ c = 60 ∨ c = 61 ∨ (m.value c).isSome
 
 /-- The wire message for a client send `m`: it means `m`, carries nothing
-more, and has the constant fields of RFC 2131 Table 5 and §2. -/
+more, adds no trailing NUL to NVT ASCII text (RFC 2132 §2; `Means`
+compares text after the NULs are removed, so this makes the wire text the
+engine's), and has the constant fields of RFC 2131 Table 5 and §2. -/
 def ClientWire (m : Message) (w : Dhcp.Message) : Prop :=
-  Means w m ∧ ReadsAll w ∧ w.op = .bootRequest ∧ w.hops = 0 ∧
-    w.reservedFlags = 0 ∧ w.hlen.toNat = m.hwAddr.length
+  Means w m ∧ ReadsAll w ∧ Dhcp.Interface.TextNulFree w ∧ w.op = .bootRequest ∧
+    w.hops = 0 ∧ w.reservedFlags = 0 ∧ w.hlen.toNat = m.hwAddr.length
 
 /-- The wire message for a server reply `m` to the wire request `req`: it
-means `m`, carries nothing more, and copies 'hlen', 'chaddr' and the
-reserved flags from `req` (RFC 2131 Table 3). -/
+means `m`, carries nothing more, adds no trailing NUL to NVT ASCII text
+(RFC 2132 §2), and copies 'hlen', 'chaddr' and the reserved flags from
+`req` (RFC 2131 Table 3). -/
 def ReplyWire (req : Dhcp.Message) (m : Message) (w : Dhcp.Message) : Prop :=
-  Means w m ∧ ReadsAll w ∧ w.op = .bootReply ∧ w.hops = 0 ∧
-    w.hlen = req.hlen ∧ w.chaddr = req.chaddr ∧ w.reservedFlags = req.reservedFlags
+  Means w m ∧ ReadsAll w ∧ Dhcp.Interface.TextNulFree w ∧ w.op = .bootReply ∧
+    w.hops = 0 ∧ w.hlen = req.hlen ∧ w.chaddr = req.chaddr ∧
+    w.reservedFlags = req.reservedFlags
 
 /-- The protocol's kind of a reply `m` to `req` (RFC 2131 Table 3,
 §4.3.5). -/
@@ -2260,13 +2265,23 @@ example : ofWire Dhcp.Examples.discoverMessage = some
 example : ClientWire
     { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
       broadcast := true } Dhcp.Examples.discoverMessage := by
-  refine ⟨Means.of_ofWire (by decide +kernel), fun c hc => ?_, rfl, rfl, rfl, rfl⟩
-  have : c = 53 := by
-    revert hc
-    unfold Dhcp.Message.has Dhcp.Examples.discoverMessage
-    revert c
-    decide +kernel
-  exact Or.inr (Or.inl this)
+  refine ⟨Means.of_ofWire (by decide +kernel), fun c hc => ?_, fun c v hk hv => ?_,
+    rfl, rfl, rfl, rfl⟩
+  · have : c = 53 := by
+      revert hc
+      unfold Dhcp.Message.has Dhcp.Examples.discoverMessage
+      revert c
+      decide +kernel
+    exact Or.inr (Or.inl this)
+  · have hc : c = 53 := by
+      have hs : (Dhcp.Examples.discoverMessage.opts c).isSome := by rw [hv]; rfl
+      clear hk hv
+      revert hs
+      unfold Dhcp.Examples.discoverMessage
+      revert c
+      decide +kernel
+    subst hc
+    exact absurd hk (by decide +kernel)
 
 private def badServerId : Dhcp.Message :=
   { Dhcp.Examples.discoverMessage with opts := Dhcp.collect [(53, [1]), (54, [10, 0, 0])] }
@@ -2318,6 +2333,13 @@ private def nulMessageNak : Dhcp.Message :=
 
 example : (ofWire nulMessageNak).map (·.diagnostic) = some (some [98, 97, 100]) := by
   decide +kernel
+
+/-! The same DHCPNAK is not a wire message the engine may send: its text
+keeps the NUL the engine message does not have. -/
+
+example : ¬ Dhcp.Interface.TextNulFree nulMessageNak := by
+  intro h
+  exact h 56 [98, 97, 100, 0] (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-! ### Obligations -/
 
