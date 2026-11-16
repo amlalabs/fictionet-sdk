@@ -2,7 +2,7 @@
 //! CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE, CHANNEL_WINDOW_ADJUST,
 //! CHANNEL_DATA, CHANNEL_EXTENDED_DATA, CHANNEL_EOF, CHANNEL_CLOSE,
 //! CHANNEL_REQUEST, CHANNEL_SUCCESS and CHANNEL_FAILURE; RFC 4254 sections
-//! 4 through 8. Named requests cover forwarding, terminal allocation,
+//! 4 through 8. Named requests cover forwarding, X11, terminal allocation,
 //! environment, shell, command, subsystem, window changes, signals and exits.
 //!
 //! Input ends at the transport payload boundary. Unknown named requests
@@ -32,6 +32,10 @@ layout! { pub struct TcpIp else Error {
     host: Octets, port: u32 be, originator: Octets, originator_port: u32 be,
 } }
 layout! { pub struct Forward else Error { address: Octets, port: u32 be, } }
+layout! { pub struct X11 else Error { originator: Octets, originator_port: u32 be, } }
+layout! { pub struct X11Request else Error {
+    single: Boolean, protocol: Octets, cookie: Octets, screen: u32 be,
+} }
 layout! { pub struct GlobalHead else Error { want_reply: Boolean, } }
 layout! { pub struct OpenHead {
     sender: u32 be, window: u32 be, max_packet: u32 be,
@@ -640,10 +644,12 @@ named! { ChannelOpen, OpenKind, OpenHead;
     Session([u8; 0]) = b"session",
     DirectTcpIp(TcpIp) = b"direct-tcpip",
     ForwardedTcpIp(TcpIp) = b"forwarded-tcpip",
+    X11(X11) = b"x11",
 }
 named! { Request, SessionRequest, RequestHead;
     Pty(Pty) = b"pty-req", Shell([u8; 0]) = b"shell", Exec(Exec) = b"exec",
     Env(Env) = b"env", Subsystem(Subsystem) = b"subsystem",
+    X11(X11Request) = b"x11-req",
     WindowChange(Dimensions) = b"window-change", Signal(Signal) = b"signal",
     ExitStatus(ExitStatus) = b"exit-status", ExitSignal(ExitSignal) = b"exit-signal",
 }
@@ -804,10 +810,15 @@ mod tests {
                 source,
             ));
             messages.push((Message::RequestFailure([]), vec![]));
-            for name in ["session", "direct-tcpip", "forwarded-tcpip"] {
+            for name in ["session", "direct-tcpip", "forwarded-tcpip", "x11"] {
                 let mut source = vec![0; 17 + name.len()];
                 let kind = if name == "session" {
                     OpenKind::Session([])
+                } else if name == "x11" {
+                    OpenKind::X11(X11 {
+                        originator: field(&mut source, b"192.0.2.9"),
+                        originator_port: id,
+                    })
                 } else {
                     let host = field(&mut source, b"localhost");
                     source.extend_from_slice(&[0; 4]);
@@ -892,6 +903,7 @@ mod tests {
             ]);
             for name in [
                 "pty-req",
+                "x11-req",
                 "shell",
                 "exec",
                 "env",
@@ -920,6 +932,18 @@ mod tests {
                             terminal,
                             dimensions,
                             modes,
+                        })
+                    }
+                    "x11-req" => {
+                        source.push(flag);
+                        let protocol = field(&mut source, b"MIT-MAGIC-COOKIE-1");
+                        let cookie = field(&mut source, b"0123456789abcdef");
+                        source.extend_from_slice(&id.to_be_bytes());
+                        SessionRequest::X11(X11Request {
+                            single: Boolean { value: flag },
+                            protocol,
+                            cookie,
+                            screen: id,
                         })
                     }
                     "shell" => SessionRequest::Shell([]),
