@@ -77,6 +77,9 @@ that the peer saw a stream close (§5.1), and closing the connection (§5.4.1).
   discharged when sent; this endpoint's own settings take effect for the
   peer as the peer may have processed them (acknowledged, or any prefix of
   the unacknowledged frames).
+* §3.4, §6.5.3, §6.7  over whole runs (`Conn.Run`): every owed SETTINGS
+  acknowledgement and PING reply is sent (`Conn.Run.RepliesSent`), the
+  acknowledgement before any other frame.
 * §6.8  the Last-Stream-ID rules, and the frames an endpoint may discard after
   sending GOAWAY.
 * §6.9.1, §6.9.2  every window: the connection windows, and per stream the
@@ -93,8 +96,11 @@ that the peer saw a stream close (§5.1), and closing the connection (§5.4.1).
   (§4.3: a block that does not decode is a connection error of type
   COMPRESSION_ERROR). The prefix-integer encoding of RFC 7541 §5.1 and the
   Dynamic Table Size Update of RFC 7541 §6.3 are stated here because §4.3.1
-  requires a conformant update at the start of a block. The RFC 7541 limit on
-  the size an encoder may declare is RFC 7541's rule and is left to it.
+  requires a conformant update at the start of a block and limits the size an
+  encoder may declare to the peer's acknowledged SETTINGS_HEADER_TABLE_SIZE
+  (`SendRule.tableSizeAboveMax`). On receipt that limit is the decoder's
+  (RFC 7541 §6.3: a larger value "MUST be treated as a decoding error"); the
+  decoder is told each new maximum (`HpackEvent.maxSize`).
 * HTTP semantics of §8 (pseudo-header fields, malformed messages, field
   validity, CONNECT, server push request rules) except the §8.4 rule above.
   Reason: §8 is the HTTP mapping above the framing layer, outside the
@@ -123,10 +129,6 @@ that the peer saw a stream close (§5.1), and closing the connection (§5.4.1).
   not a list). Reason: the RFC leaves the set open. The endpoint's
   conclusion enters as the step `Event.peerSaw`, and the PROTOCOL_ERROR it
   then allows is stated.
-* Liveness of the PING reply (§6.7: "MUST send a PING frame with the ACK flag
-  set in response"). Reason: the RFC gives it no deadline, and a one-step
-  relation cannot state "eventually". The owed reply is recorded
-  (`Conn.pendingPingAcks`) and only an owed reply may be sent.
 
 ## Readings where the RFC text is not explicit
 
@@ -207,7 +209,15 @@ that the peer saw a stream close (§5.1), and closing the connection (§5.4.1).
 * The frames that report an error (RST_STREAM, GOAWAY) obey the ordering
   rules of the other frames: they go out after the preface (§3.4), outside a
   field block of this endpoint (§4.3), and after any owed SETTINGS
-  acknowledgement (§6.5.3, "immediately").
+  acknowledgement (§6.5.3, "immediately"). When those are outstanding, the
+  endpoint sends them first, in the same response, so the error is still
+  reported as the RFC requires (RST_STREAM for a stream error, §5.4.2; GOAWAY
+  for a connection window overflow, §6.9.1).
+* §6.4 "After receiving a RST_STREAM on a stream, the receiver MUST NOT send
+  additional frames for that stream, except for PRIORITY" overrides the stream
+  errors other rules require on that stream (for example §6.1 STREAM_CLOSED
+  for DATA): they cannot be sent, so they are allowed, not required, and §5.4.1
+  still lets the endpoint treat them as connection errors.
 -/
 
 namespace Http2
@@ -681,8 +691,16 @@ inductive ClosedBy where
   frame" sent before the peer processed it. -/
   | localEndStream
   /-- The peer's frame closed the stream: its END_STREAM on a half-closed
-  (local) stream, or its RST_STREAM. -/
-  | peerClosed
+  (local) stream, its END_STREAM on HEADERS that opened a reserved (remote)
+  stream, or its RST_STREAM. `localEndStreamSent` holds when this endpoint
+  had sent END_STREAM on the stream (it was half-closed (local)). §5.1: "An
+  endpoint that sends a frame with the END_STREAM flag set ... might receive
+  a WINDOW_UPDATE or RST_STREAM frame from its peer in the time before the
+  peer receives and processes the frame that closes the stream": the peer
+  may have sent its END_STREAM from its own open state and then, from
+  half-closed (local), a RST_STREAM, before it processed this endpoint's
+  END_STREAM. -/
+  | peerClosed (localEndStreamSent : Bool)
   /-- §5.1.1: the stream never left the idle state and was closed when a
   stream with a higher identifier of the same initiator was opened or
   reserved: "an endpoint may skip a stream identifier, with the effect being
@@ -723,9 +741,13 @@ structure Streams where
   maxServer : Nat
   /-- The state of each stream that has left the idle state. -/
   used : Nat → Option StreamState
+  /-- §6.4: this endpoint has received a RST_STREAM on the stream ("After
+  receiving a RST_STREAM on a stream, the receiver MUST NOT send additional
+  frames for that stream, except for PRIORITY"). -/
+  resetReceived : Nat → Bool
 
 /-- §5.1: "All streams start in the idle state." -/
-def Streams.init : Streams := ⟨0, 0, fun _ => none⟩
+def Streams.init : Streams := ⟨0, 0, fun _ => none, fun _ => false⟩
 
 /-- The highest identifier initiator `r` has used. -/
 def Streams.maxOf (ss : Streams) : Role → Nat
@@ -801,22 +823,25 @@ def Streams.onRecv (ss : Streams) : Frame → Streams
     match ss.state s with
     | .idle => (ss.bump s).set s (if es then .halfClosedRemote else .open)
     | .reservedRemote =>
-      ss.set s (if es then .closed .peerClosed false false else .halfClosedLocal)
+      ss.set s (if es then .closed (.peerClosed false) false false else .halfClosedLocal)
     | .open => if es then ss.set s .halfClosedRemote else ss
-    | .halfClosedLocal => if es then ss.set s (.closed .peerClosed false false) else ss
+    | .halfClosedLocal =>
+      if es then ss.set s (.closed (.peerClosed true) false false) else ss
     | _ => ss
   | .data s es _ _ =>
     if es then
       match ss.state s with
       | .open => ss.set s .halfClosedRemote
-      | .halfClosedLocal => ss.set s (.closed .peerClosed false false)
+      | .halfClosedLocal => ss.set s (.closed (.peerClosed true) false false)
       | _ => ss
     else ss
   | .pushPromise _ _ _ p _ => (ss.bump p).set p .reservedRemote
   | .rstStream s _ =>
+    let ss' : Streams :=
+      { ss with resetReceived := fun i => if i == s then true else ss.resetReceived i }
     match ss.state s with
-    | .closed .. => ss
-    | _ => ss.set s (.closed .peerClosed false true)
+    | .closed .. => ss'
+    | _ => ss'.set s (.closed (.peerClosed false) false true)
   | _ => ss
 
 /-- §5.1: this endpoint has a signal that the peer processed the frames that
@@ -1239,6 +1264,13 @@ structure Conn where
   /-- §4.3.1: `some m` when the next field block this endpoint sends must open
   with a Dynamic Table Size Update to at most `m`. -/
   mustSignalTableSize : Option Nat
+  /-- §4.3.1: the largest dynamic table size this endpoint's encoder may
+  declare: the peer's SETTINGS_HEADER_TABLE_SIZE as of the last SETTINGS
+  frame this endpoint acknowledged ("Any change to the maximum value set
+  using SETTINGS_HEADER_TABLE_SIZE takes effect when the endpoint
+  acknowledges settings"; "The HPACK encoder at that endpoint can set the
+  dynamic table to any size up to the maximum value set by the decoder"). -/
+  encoderMaxSize : Nat
   /-- §6.8: a GOAWAY was received. -/
   goawayReceived : Bool
   /-- §6.8: the Last-Stream-ID of the last GOAWAY this endpoint sent. -/
@@ -1283,6 +1315,7 @@ def Conn.init (r : Role) : Conn :=
     tableSizeUpdateDue := none
     encoderTableSize := defaultHeaderTableSize
     mustSignalTableSize := none
+    encoderMaxSize := defaultHeaderTableSize
     goawayReceived := false
     lastGoawaySent := none
     lastPeerStreamProcessed := 0
@@ -1581,10 +1614,14 @@ def stateViolations (c : Conn) (t : FrameType) (s : Nat) : List Violation :=
         | .localReset false | .localEndStream =>
           if t == .windowUpdate || t == .rstStream then []
           else [mayConn .closedFrame .streamClosed]
-        | .peerClosed =>
+        | .peerClosed localEnd =>
           -- A peer that sent END_STREAM may still send WINDOW_UPDATE (§6.9:
-          -- "A receiver MUST NOT treat this as an error").
-          if t == .windowUpdate then [] else [mayConn .closedFrame .streamClosed]
+          -- "A receiver MUST NOT treat this as an error"). If this endpoint
+          -- had sent END_STREAM, the peer may also have sent RST_STREAM before
+          -- processing it (§5.1, the exception for an endpoint that sends a
+          -- frame with END_STREAM).
+          if t == .windowUpdate || (localEnd && t == .rstStream) then []
+          else [mayConn .closedFrame .streamClosed]
         | .skipped => [mayConn .closedFrame .streamClosed]
   -- §6.6: the stream a PUSH_PROMISE is associated with.
   let pushRule : List Violation :=
@@ -1720,6 +1757,17 @@ def afterStreamReported (env : Env) (c : Conn) (s : Nat) (vs : List Violation) :
       else some v
   | _ => vs
 
+/-- §6.4: "After receiving a RST_STREAM on a stream, the receiver MUST NOT
+send additional frames for that stream, except for PRIORITY." A stream error
+on a stream the peer reset cannot be sent as RST_STREAM, so it is not
+required; it stays listed, so §5.4.1 ("An endpoint MAY choose to treat a
+stream error as a connection error") still allows a connection error with its
+code. `ReceiveAllowed` rules out the RST_STREAM itself. -/
+def afterPeerReset (c : Conn) (s : Nat) (vs : List Violation) : List Violation :=
+  if s != 0 && c.streams.resetReceived s then
+    vs.map fun v => if v.scope == .stream s then { v with mandatory := false } else v
+  else vs
+
 /-- The rules that keep the connection-level state consistent: framing and
 frame size, field block contiguity, stream identifiers, payload layout, the
 preface, and field compression. §6.8: frames an endpoint discards after
@@ -1742,7 +1790,7 @@ def receiveViolations (dec : HpackDecoder) (env : Env) (c : Conn) (h : FrameHead
     | some (.windowUpdate s inc) => windowUpdateViolations c s inc
     | some (.data s _ _ _) => dataFlowViolations c s p.length
     | _ => []
-  afterStreamReported env c s
+  afterPeerReset c s <| afterStreamReported env c s
     (frameLevelViolations dec c h p ++ stateViolations c t s ++ content ++
       resourceViolations env t s ++ timeoutViolations env c)
 
@@ -1797,6 +1845,10 @@ by `parseHeader`).
   PRIORITY frame of the wrong length, a frame of unknown type that is too
   large) cannot be sent as RST_STREAM; since the error must still be
   reported, it is reported as a connection error (§5.4.1).
+* §6.4 "After receiving a RST_STREAM on a stream, the receiver MUST NOT send
+  additional frames for that stream, except for PRIORITY": no stream error is
+  sent on a stream the peer reset (`afterPeerReset` makes its stream errors
+  optional, so a connection error or no error report remains).
 * §6.8: a frame on a stream this endpoint may discard may be discarded,
   unless it breaks a required connection-level rule (`frameLevelViolations`).
 -/
@@ -1810,7 +1862,8 @@ def ReceiveAllowed (dec : HpackDecoder) (env : Env) (c : Conn) (h : FrameHeader)
     FrameType.ofNat h.type ≠ .rstStream ∧
     (∀ v ∈ vs, v.mandatory = true → v.scope ≠ .connection) ∧
     (∃ v ∈ vs, v.scope = .stream s ∧ substitutes v.code code = true) ∧
-    (streamsAfterFrame c.streams decoded).state s ≠ .idle
+    (streamsAfterFrame c.streams decoded).state s ≠ .idle ∧
+    c.streams.resetReceived s = false
   | .connectionError code =>
     if vs.any (fun v => v.mandatory && v.scope == .connection) then
       ∃ v ∈ vs, v.mandatory = true ∧ v.scope = .connection ∧ substitutes v.code code = true
@@ -1896,6 +1949,11 @@ inductive SendRule where
   /-- §4.3.1: the first field block after an acknowledged table size
   reduction does not start with a conformant Dynamic Table Size Update. -/
   | missingTableSizeUpdate
+  /-- §4.3.1: a Dynamic Table Size Update declaring a size above the peer's
+  SETTINGS_HEADER_TABLE_SIZE in effect ("The HPACK encoder at that endpoint
+  can set the dynamic table to any size up to the maximum value set by the
+  decoder"). -/
+  | tableSizeAboveMax
   /-- §3.4, §6.5: the first frame an endpoint sends is not a SETTINGS frame
   without ACK ("This sequence MUST be followed by a SETTINGS frame"; the
   server's SETTINGS "MUST be the first frame the server sends"; "A SETTINGS
@@ -2028,7 +2086,16 @@ def sendViolations (c : Conn) (f : Frame) : List SendRule :=
        if f.endsBlock then
          (if startsWithSizeUpdateAtMost block m then [] else [.missingTableSizeUpdate])
        else if sizeUpdatePrefixOk block m then [] else [.missingTableSizeUpdate]
-     | _, _ => [])
+     | _, _ => []) ++
+    -- §4.3.1: every size the block's Dynamic Table Size Updates declare (those
+    -- complete in the fragments sent so far) is at most the maximum the peer
+    -- set and this endpoint acknowledged.
+    (match f.fragment with
+     | some frag =>
+       let block := c.sendPrefix f ++ frag
+       if (leadingSizeUpdates block.length block).all (· ≤ c.encoderMaxSize) then []
+       else [.tableSizeAboveMax]
+     | none => [])
   let specific : List SendRule :=
     match f with
     | .data s es pad _ =>
@@ -2094,39 +2161,6 @@ first application data octets of a connection"). -/
 def Emits (c : Conn) (bs : Bytes) : Prop :=
   ∃ f, SendValid c f ∧
     bs = (if c.role == .client && !c.prefaceSent then clientMagic else []) ++ encode f
-
-/-- The frames that report an error may go out now: the preface is sent
-(§3.4), no field block of this endpoint is in progress (§4.3: "Field blocks
-MUST be transmitted as a contiguous sequence of frames"), and no SETTINGS
-acknowledgement is owed (§6.5.3: it goes out "immediately"). -/
-def Conn.readyToRespond (c : Conn) : Bool :=
-  c.prefaceSent && c.sendBlock.isNone && c.settingsToAck.isEmpty
-
-/-- §6.9.1: "If a sender receives a WINDOW_UPDATE that causes a flow-control
-window to exceed this maximum ... for the connection, a GOAWAY frame with an
-error code of FLOW_CONTROL_ERROR is sent." -/
-def goawayRequired (vs : List Violation) : Bool :=
-  vs.any (fun v => v.rule == .windowOverflow && v.scope == .connection && v.mandatory)
-
-/-- §5.4.1, §5.4.2, §6.4, §6.8, §6.9.1: the frames that carry the receiver's
-response to a frame breaking the rules `vs`. An accepted or discarded frame is
-answered by no error frame (the replies an accepted frame obliges are
-recorded by `Conn.afterRecv` and sent under `SendValid`). A stream error is
-one RST_STREAM on the stream with the error code. For a connection error the
-endpoint "SHOULD first send a GOAWAY frame", which §3.4 allows omitting for an
-invalid preface and §6.8 for misbehaving peers, except that §6.9.1 requires it
-for a connection window overflow; its Last-Stream-ID obeys the §6.8 rules
-(`goawayLastViolations`). The connection is then closed (`Conn.afterRecv`). -/
-def ResponseFrames (c : Conn) (vs : List Violation) : Response → List Frame → Prop
-  | .accept _, out => out = []
-  | .discard, out => out = []
-  | .streamError s code, out =>
-    c.readyToRespond = true ∧ out = [.rstStream s code] ∧ code.valid = true
-  | .connectionError code, out =>
-    (out = [] ∧ goawayRequired vs = false) ∨
-      (c.readyToRespond = true ∧
-        ∃ last dbg, out = [.goaway last code dbg] ∧ code.valid = true ∧
-          goawayLastViolations c last = [])
 
 /-! ## How the state changes -/
 
@@ -2219,9 +2253,9 @@ def Conn.afterRecv (c : Conn) (h : FrameHeader) (p : Bytes) : Response → Conn
 after this endpoint sends frame `f`. The preface is sent; the stream makes its
 transition; a field block opens, continues or ends (its leading Dynamic Table
 Size Updates set the encoder's table size, and an owed update is discharged);
-a SETTINGS ACK acknowledges the oldest received SETTINGS frame, after which a
-reduction of SETTINGS_HEADER_TABLE_SIZE below the encoder's table size must be
-signalled; a SETTINGS frame waits for its acknowledgement; an owed PING reply
+a SETTINGS ACK acknowledges the oldest received SETTINGS frame, whose
+SETTINGS_HEADER_TABLE_SIZE becomes the encoder's maximum and whose reduction
+below the encoder's table size must be signalled; a SETTINGS frame waits for its acknowledgement; an owed PING reply
 is discharged; a GOAWAY records its Last-Stream-ID, and one for an error
 condition (an error code other than NO_ERROR) closes the connection ("After
 sending the GOAWAY frame for an error condition, the endpoint MUST close the
@@ -2248,7 +2282,8 @@ def Conn.afterSend (c : Conn) (f : Frame) : Conn :=
     | ps :: rest =>
       { c2 with
         settingsToAck := rest
-        mustSignalTableSize := reducedBound c2.mustSignalTableSize c2.encoderTableSize ps }
+        mustSignalTableSize := reducedBound c2.mustSignalTableSize c2.encoderTableSize ps
+        encoderMaxSize := (headerTableSizes ps).getLastD c2.encoderMaxSize }
   | .settings false ps => { c2 with localPending := c2.localPending ++ [ps] }
   | .ping true d => { c2 with pendingPingAcks := c2.pendingPingAcks.erase d }
   | .goaway last code _ =>
@@ -2264,6 +2299,75 @@ def Conn.afterSend (c : Conn) (f : Frame) : Conn :=
 
 /-- Send frames in order. -/
 def Conn.sendAll (c : Conn) (out : List Frame) : Conn := out.foldl Conn.afterSend c
+
+/-- Frames sent in order, each allowed by `SendValid` in the state left by the
+ones before it. -/
+def SendsValid : Conn → List Frame → Prop
+  | _, [] => True
+  | c, f :: fs => SendValid c f ∧ SendsValid (c.afterSend f) fs
+
+/-- The frames that report an error may go out now: the preface is sent
+(§3.4), no field block of this endpoint is in progress (§4.3: "Field blocks
+MUST be transmitted as a contiguous sequence of frames"), and no SETTINGS
+acknowledgement is owed (§6.5.3: it goes out "immediately"). -/
+def Conn.readyToRespond (c : Conn) : Bool :=
+  c.prefaceSent && c.sendBlock.isNone && c.settingsToAck.isEmpty
+
+/-- The frames an endpoint may send ahead of an error frame to become ready
+to send it (`Conn.readyToRespond`): its preface SETTINGS (§3.4), the
+CONTINUATION frames that finish its own field block (§4.3), and the SETTINGS
+acknowledgements it owes (§6.5.3). Each must still be allowed by `SendValid`
+when sent. -/
+def Frame.preliminary : Frame → Bool
+  | .continuation .. => true
+  | .settings .. => true
+  | _ => false
+
+/-- §6.9.1: "If a sender receives a WINDOW_UPDATE that causes a flow-control
+window to exceed this maximum ... for the connection, a GOAWAY frame with an
+error code of FLOW_CONTROL_ERROR is sent." -/
+def goawayRequired (vs : List Violation) : Bool :=
+  vs.any (fun v => v.rule == .windowOverflow && v.scope == .connection && v.mandatory)
+
+/-- §5.4.1, §5.4.2, §6.4, §6.8, §6.9.1: the frames that carry the receiver's
+response to a frame breaking the rules `vs`, sent from state `base`. An
+accepted or discarded frame is answered by no error frame (the replies an
+accepted frame obliges are recorded by `Conn.afterRecv` and sent under
+`SendValid`). A stream error is one RST_STREAM on the stream with the error
+code ("An endpoint that detects a stream error sends a RST_STREAM frame"). For
+a connection error the endpoint "SHOULD first send a GOAWAY frame", which §3.4
+allows omitting for an invalid preface and §6.8 for misbehaving peers, except
+that §6.9.1 requires it for a connection window overflow; its Last-Stream-ID
+obeys the §6.8 rules (`goawayLastViolations`). The connection is then closed
+(`Conn.afterRecv`).
+
+The error frame obeys the ordering rules of every frame (§3.4, §4.3, §6.5.3).
+When the endpoint is not ready to send it, it first sends what makes it
+ready (`Frame.preliminary`): the preface, the rest of its own field block, and
+the owed SETTINGS acknowledgements. So a stream error is reported by
+RST_STREAM, and a connection window overflow by GOAWAY, also while a field
+block or an acknowledgement is outstanding. -/
+def ResponseFrames (base : Conn) (vs : List Violation) : Response → List Frame → Prop
+  | .accept _, out => out = []
+  | .discard, out => out = []
+  | .streamError s code, out =>
+    ∃ pre, out = pre ++ [.rstStream s code] ∧ pre.all Frame.preliminary = true ∧
+      SendsValid base pre ∧ (base.sendAll pre).readyToRespond = true ∧ code.valid = true
+  | .connectionError code, out =>
+    (out = [] ∧ goawayRequired vs = false) ∨
+      ∃ pre last dbg, out = pre ++ [.goaway last code dbg] ∧
+        pre.all Frame.preliminary = true ∧ SendsValid base pre ∧
+        (base.sendAll pre).readyToRespond = true ∧ code.valid = true ∧
+        goawayLastViolations (base.sendAll pre) last = []
+
+/-- The state the error frames of a response go out from: for a stream error,
+after the frame's own transition (§5.1); for a connection error, the state
+before the frame, which is not processed (§5.4.1: it "prevents further
+processing of the frame layer"). -/
+def Conn.responseBase (c : Conn) (h : FrameHeader) (p : Bytes) (r : Response) : Conn :=
+  match r with
+  | .connectionError _ => c
+  | _ => c.afterRecv h p r
 
 /-- What happens to one endpoint. -/
 inductive Event where
@@ -2305,7 +2409,7 @@ inductive Conn.Step (dec : HpackDecoder) (env : Env) : Conn → Event → Conn �
       c.closed = false → c.magicReceived = true →
       parseHeader frame = some (h, p) → p.length = h.length →
       ReceiveAllowed dec env c h p r →
-      ResponseFrames c (receiveViolations dec env c h p) r out →
+      ResponseFrames (c.responseBase h p r) (receiveViolations dec env c h p) r out →
       Conn.Step dec env c (.recv frame r out) ((c.afterRecv h p r).sendAll out)
   /-- A frame sent on the endpoint's own initiative. -/
   | send {c : Conn} {f : Frame} :
@@ -2323,6 +2427,92 @@ inductive Conn.Reachable (dec : HpackDecoder) : Conn → Prop
   | init (r : Role) : Conn.Reachable dec (Conn.init r)
   | step {c c' : Conn} (env : Env) (e : Event) :
       Conn.Reachable dec c → Conn.Step dec env c e c' → Conn.Reachable dec c'
+
+/-! ## Replies an endpoint owes (§3.4, §6.5.3, §6.7) -/
+
+/-- The frames an event sends. -/
+def Event.sentFrames : Event → List Frame
+  | .magic _ out => out
+  | .recv _ _ out => out
+  | .send f => [f]
+  | _ => []
+
+/-- The frame an event receives and accepts. -/
+def Event.accepted : Event → Option Frame
+  | .recv _ (.accept f) _ => some f
+  | _ => none
+
+/-- §6.7: a PING without ACK, which owes a reply. -/
+def Frame.owesPingReply : Frame → Bool
+  | .ping false _ => true
+  | _ => false
+
+/-- §6.7: a PING with ACK. -/
+def Frame.isPingReply : Frame → Bool
+  | .ping true _ => true
+  | _ => false
+
+/-- §6.5.3: a SETTINGS frame without ACK, which owes an acknowledgement. -/
+def Frame.owesSettingsAck : Frame → Bool
+  | .settings false _ => true
+  | _ => false
+
+/-- §6.5.3: a SETTINGS frame with ACK. -/
+def Frame.isSettingsAck : Frame → Bool
+  | .settings true _ => true
+  | _ => false
+
+/-- `g 0 + ... + g (n - 1)`. -/
+def sumBelow (g : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => sumBelow g n + g n
+
+/-- An endless run of one endpoint from the start of a connection: its states,
+the events between them, and the receiver's judgements at each step. No step
+is possible on a closed connection, so an endless run never closes; a run
+that closes is finite. -/
+structure Conn.Run (dec : HpackDecoder) where
+  role : Role
+  state : Nat → Conn
+  event : Nat → Event
+  env : Nat → Env
+  start : state 0 = Conn.init role
+  step : ∀ i, Conn.Step dec (env i) (state i) (event i) (state (i + 1))
+
+/-- The number of frames with property `q` received and accepted in the
+first `n` events. -/
+def Conn.Run.received {dec : HpackDecoder} (run : Conn.Run dec) (q : Frame → Bool)
+    (n : Nat) : Nat :=
+  sumBelow (fun k => match (run.event k).accepted with
+    | some f => if q f then 1 else 0
+    | none => 0) n
+
+/-- The number of frames with property `q` sent in the first `n` events. -/
+def Conn.Run.sent {dec : HpackDecoder} (run : Conn.Run dec) (q : Frame → Bool)
+    (n : Nat) : Nat :=
+  sumBelow (fun k => ((run.event k).sentFrames.filter q).length) n
+
+/-- §3.4, §6.5.3, §6.7: every owed reply is sent. "Receivers of a PING frame
+that does not include an ACK flag MUST send a PING frame with the ACK flag set
+in response"; "Once all values have been processed, the recipient MUST
+immediately emit a SETTINGS frame with the ACK flag set"; "The SETTINGS frames
+received from a peer as part of the connection preface MUST be acknowledged".
+
+`SendValid` lets a PING ACK answer only an owed PING with the same data
+(`SendRule.pingAck`) and a SETTINGS ACK acknowledge only an owed SETTINGS frame
+(`SendRule.settingsAck`), so counting suffices: for every point of the run,
+the replies sent later catch up with the PINGs and SETTINGS frames accepted up
+to that point. "Immediately" is the ordering rule `SendRule.settingsAckNotImmediate`
+together with this property: the acknowledgement is the next frame sent once
+the endpoint's preface is out and its own field block is finished, and it is
+sent. A connection may end at any time (§5.4.1: "An endpoint can end a
+connection at any time"), which ends what it owes; such a run is finite and
+this property is about endless runs. An endpoint conforms when every endless
+run of it satisfies this. -/
+def Conn.Run.RepliesSent {dec : HpackDecoder} (run : Conn.Run dec) : Prop :=
+  ∀ i, ∃ j,
+    run.received Frame.owesPingReply i ≤ run.sent Frame.isPingReply j ∧
+    run.received Frame.owesSettingsAck i ≤ run.sent Frame.isSettingsAck j
 
 /-! ## Sanity checks of the definitions on concrete frames -/
 
@@ -2352,6 +2542,15 @@ closed with the reset recorded. -/
 example :
     ((Streams.init.onRecv (.headers 1 false false none none [])).onSend
       (.rstStream 1 .cancel)).state 1 = .closed (.localReset true) true false := by decide
+
+/-- §5.1: a client stream this endpoint half-closed with END_STREAM and the
+peer then closed records that END_STREAM was sent; §6.4: a later RST_STREAM
+from the peer is recorded as received. -/
+example :
+    let ss := ((Streams.init.onSend (.headers 1 true true none none [])).onRecv
+      (.data 1 true none []))
+    ss.state 1 = .closed (.peerClosed true) false false ∧
+      (ss.onRecv (.rstStream 1 .cancel)).resetReceived 1 = true := by decide
 
 /-- §4.3.1: a block opening with the update "size 0" (0x20) declares size 0. -/
 example : tableSizeAfter 4096 [0x20, 0x82] = 0 := by decide
