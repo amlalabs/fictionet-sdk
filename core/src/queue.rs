@@ -1,0 +1,105 @@
+//! A first-in, first-out queue of at most a fixed number of items.
+
+/// At most `N` items, taken out in the order they were put in. Nothing
+/// grows: a push onto a full queue is refused and hands the item back.
+pub struct Queue<T, const N: usize> {
+    slots: [Option<T>; N],
+    /// The slot of the oldest item.
+    head: usize,
+    len: usize,
+}
+
+impl<T, const N: usize> Default for Queue<T, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T, const N: usize> Queue<T, N> {
+    /// An empty queue.
+    pub fn new() -> Self {
+        Self {
+            slots: core::array::from_fn(|_| None),
+            head: 0,
+            len: 0,
+        }
+    }
+
+    /// The count of items held.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether the queue holds no item.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Puts `item` after the newest, or hands it back when the queue is full.
+    pub fn push(&mut self, item: T) -> Result<(), T> {
+        if self.len >= N {
+            return Err(item);
+        }
+        // The slot after the newest, past the end counted from the start.
+        let room = N - self.head;
+        let at = if self.len < room {
+            self.head + self.len
+        } else {
+            self.len - room
+        };
+        self.slots[at] = Some(item);
+        self.len += 1;
+        Ok(())
+    }
+
+    /// Takes the oldest item out.
+    pub fn pop(&mut self) -> Option<T> {
+        if self.len == 0 {
+            return None;
+        }
+        if self.head >= N {
+            return None;
+        }
+        let item = self.slots[self.head].take();
+        self.head += 1;
+        if self.head >= N {
+            self.head = 0;
+        }
+        self.len -= 1;
+        item
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn items_come_out_in_order_across_the_wrap() {
+        let mut queue: Queue<u8, 3> = Queue::new();
+        for round in 0..4u8 {
+            assert_eq!(queue.push(round), Ok(()));
+            assert_eq!(queue.push(round + 10), Ok(()));
+            assert_eq!(queue.pop(), Some(round));
+            assert_eq!(queue.pop(), Some(round + 10));
+        }
+        assert!(queue.is_empty());
+        assert_eq!(queue.pop(), None);
+    }
+
+    #[test]
+    fn a_full_queue_refuses() {
+        let mut queue: Queue<u8, 2> = Queue::new();
+        assert_eq!(queue.push(1), Ok(()));
+        assert_eq!(queue.push(2), Ok(()));
+        assert_eq!(queue.push(3), Err(3));
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue.pop(), Some(1));
+        assert_eq!(queue.push(3), Ok(()));
+        assert_eq!(queue.pop(), Some(2));
+        assert_eq!(queue.pop(), Some(3));
+        let mut none: Queue<u8, 0> = Queue::new();
+        assert_eq!(none.push(1), Err(1));
+        assert_eq!(none.pop(), None);
+    }
+}
