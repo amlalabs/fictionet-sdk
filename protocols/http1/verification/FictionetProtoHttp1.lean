@@ -4346,7 +4346,6 @@ def http1.Message.new
   let m ← http1.Matches.new
   let t ← http1.Target.new false false
   let a ← http1.Authority.new
-  let s ← fictionet_codec.parse.Span.EMPTY
   ok
     {
       side,
@@ -4355,8 +4354,8 @@ def http1.Message.new
       position := 0#usize,
       line_start := 0#usize,
       cr := false,
-      first := s,
-      second := s,
+      first := fictionet_codec.parse.Span.EMPTY,
+      second := fictionet_codec.parse.Span.EMPTY,
       version := http1.Version.Http11,
       version_read := 0#usize,
       status := 0#u16,
