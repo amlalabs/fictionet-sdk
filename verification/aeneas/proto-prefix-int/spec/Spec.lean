@@ -60,8 +60,13 @@ Left out, each with its reason:
 * The mapping of an HPACK decoding error to the HTTP/2 connection error
   COMPRESSION_ERROR: that is RFC 9113 (formerly RFC 7540), not RFC 7541.
   RFC 7541 defines one error, the decoding error (`Outcome.decodingError`).
-* QPACK (RFC 9204 Section 4.1.1) reuses this representation by reference;
-  it adds no rule to it.
+* QPACK (RFC 9204 Section 4.1.1) uses this representation unchanged, with
+  some prefix sizes HPACK does not use, and adds one rule on top: "QPACK
+  implementations MUST be able to decode integers up to and including 62
+  bits long." So a QPACK decoder may not choose its `Limits` freely: its
+  value limit must be at least 2^62-1, and its octet-length limit must admit
+  at least the minimal representation of every such value. That floor is
+  stated here as `QpackLimits`; the rest of QPACK belongs to its own spec.
 -/
 
 namespace PrefixInt
@@ -227,10 +232,16 @@ decoder may report `o` exactly when:
   either limit, Section 5.1 says it "MUST be treated as decoding errors". A
   non-minimal representation within the limits is a valid integer and must
   be accepted.
-* If the input ends inside a representation: the decoder reports that it
-  needs more octets. It may instead report the decoding error, but only when
-  every way the representation could finish exceeds a limit, since the
-  representation then exceeds the limits whatever follows.
+* If the input ends inside a representation: when some way the
+  representation could finish stays within the limits, the decoder reports
+  that it needs more octets. When every way it could finish exceeds a limit
+  (more octets than `maxOctets` already, or a partial value already above
+  `maxValue`, since later groups only add to it), the representation exceeds
+  the limits whatever follows, and Section 5.1 requires the decoding error
+  now. This is the padded-encoding case ("send a large number of zero
+  values ... could be used to overflow integer values") that the octet-length
+  limit of Sections 5.1 and 7.4 exists for: a decoder may not keep buffering
+  an over-long run of 0x80 octets.
 
 The octets after the representation are not the integer's; the decoder does
 not look at them. -/
@@ -239,9 +250,19 @@ def DecoderMust (N : PrefixSize) (L : Limits) (input : List UInt8) (o : Outcome)
       (Within L rep v → o = .value v rep.length) ∧
       (¬ Within L rep v → o = .decodingError)) ∧
   (¬ HasRep N input →
-      o = .needMore ∨
-      (o = .decodingError ∧
-        ∀ ext v, Represents N (input ++ ext) v → ¬ Within L (input ++ ext) v))
+      ((∃ ext v, Represents N (input ++ ext) v ∧ Within L (input ++ ext) v) →
+          o = .needMore) ∧
+      ((∀ ext v, Represents N (input ++ ext) v → ¬ Within L (input ++ ext) v) →
+          o = .decodingError))
+
+/-- RFC 9204 Section 4.1.1: "QPACK implementations MUST be able to decode
+integers up to and including 62 bits long." A QPACK use of this
+representation with prefix size `N` must set limits that admit every value
+below 2^62 in its minimal form: the value limit is at least 2^62-1, and the
+octet-length limit is at least the length of the RFC 7541 encoder's output for
+2^62-1, the longest minimal representation of any such value. -/
+def QpackLimits (N : PrefixSize) (L : Limits) : Prop :=
+  2 ^ 62 - 1 ≤ L.maxValue ∧ (rfcEncode N 0 (2 ^ 62 - 1)).length ≤ L.maxOctets
 
 /-! ## Consistency of the rules
 
@@ -305,9 +326,15 @@ theorem decoderMust_satisfiable (N : PrefixSize) (L : Limits) (input : List UInt
       subst h1; subst h2
       exact ⟨fun hw => by simp [hw], fun hw => by simp [hw]⟩
     · intro hn; exact absurd ⟨rep, v, rest, he, hr⟩ hn
-  · refine ⟨.needMore, ?_, fun _ => Or.inl rfl⟩
-    intro rep v rest he hr
-    exact absurd ⟨rep, v, rest, he, hr⟩ h
+  · by_cases hc : ∃ ext v, Represents N (input ++ ext) v ∧ Within L (input ++ ext) v
+    · refine ⟨.needMore, ?_, fun _ => ⟨fun _ => rfl, fun hall => ?_⟩⟩
+      · intro rep v rest he hr
+        exact absurd ⟨rep, v, rest, he, hr⟩ h
+      · obtain ⟨ext, v, hr, hw⟩ := hc
+        exact absurd hw (hall ext v hr)
+    · refine ⟨.decodingError, ?_, fun _ => ⟨fun hex => absurd hex hc, fun _ => rfl⟩⟩
+      intro rep v rest he hr
+      exact absurd ⟨rep, v, rest, he, hr⟩ h
 
 /-! ## The RFC's encoder is an allowed encoder -/
 
@@ -425,5 +452,37 @@ example : Represents N5 [0x1f, 0x80, 0x80, 0x00] 31 := by
   have := Represents.extended (N := N5) 0x1f [0x80, 0x80, 0x00] (by decide) (by decide)
   exact this
 example : ¬ IsMinimal [0x1f, 0x80, 0x80, 0x00] := by unfold IsMinimal; decide
+
+/-- Sections 5.1 and 7.4, the padded-encoding attack: with an octet-length
+limit of 3, an unfinished run 0x1f 0x80 0x80 0x80 already exceeds the limit
+however it ends, so the decoder must report the decoding error, not ask for
+more octets. -/
+example (o : Outcome) (L : Limits) (hL : L.maxOctets = 3)
+    (h : DecoderMust N5 L [0x1f, 0x80, 0x80, 0x80] o) : o = .decodingError := by
+  have hn : ¬ HasRep N5 [0x1f, 0x80, 0x80, 0x80] := by
+    rintro ⟨rep, v, rest, he, hr⟩
+    cases hr with
+    | inPrefix b hb =>
+      simp only [List.cons_append, List.nil_append, List.cons.injEq] at he
+      obtain ⟨rfl, -⟩ := he; exact absurd hb (by decide)
+    | extended b cs hb hc =>
+      simp only [List.cons_append, List.cons.injEq] at he
+      obtain ⟨rfl, he⟩ := he
+      match cs, he, hc with
+      | [], _, hc => simp [isContList] at hc
+      | [c], he, hc =>
+        simp only [List.cons_append, List.nil_append, List.cons.injEq] at he
+        obtain ⟨rfl, -⟩ := he; exact absurd hc (by decide)
+      | [c, d], he, hc =>
+        simp only [List.cons_append, List.nil_append, List.cons.injEq] at he
+        obtain ⟨rfl, rfl, -⟩ := he; exact absurd hc (by decide)
+      | [c, d, e], he, hc =>
+        simp only [List.cons_append, List.nil_append, List.cons.injEq] at he
+        obtain ⟨rfl, rfl, rfl, -⟩ := he; exact absurd hc (by decide)
+      | _ :: _ :: _ :: _ :: _, he, _ => simp at he
+  refine (h.2 hn).2 ?_
+  intro ext v _ hw
+  have := hw.2
+  simp [hL] at this
 
 end PrefixInt
