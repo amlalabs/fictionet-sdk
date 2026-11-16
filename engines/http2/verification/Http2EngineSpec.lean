@@ -74,6 +74,7 @@ below: the current endpoint does not formally discharge them.
 | §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`; forwarding duty below |
 | §8.2.2 | Generate no connection-specific fields; receipt is malformed; TE is request-only and contains only trailers. | `Interface.classify` |
+| §8.2.3 | Join split Cookie fields with semicolon-space before non-HTTP/2 delivery. | `Interface.applicationFields`, `Interface.notice`, `Interface.baseAdvance` trailer delivery |
 | §8.3 | Use only defined pseudo-fields in their defined request/response context, never in trailers; violations are malformed. | `Interface.classify`, `Interface.ordered` |
 | §8.3 | Pseudo-fields precede ordinary fields and never repeat; violations are malformed. | `Interface.ordered`, `Interface.classify` |
 | §8.3.1 | Do not generate Host disagreeing with authority; authority contains no userinfo. | `Interface.classify`, `Interface.originKey` |
@@ -84,7 +85,9 @@ below: the current endpoint does not formally discharge them.
 | §8.4 | A promise contains authority; unauthorized push causes stream PROTOCOL_ERROR. | `Interface.validPromise`, `Interface.originKey`, `Interface.baseAdvance` |
 | §8.4 | Servers reject any received PUSH_PROMISE with connection PROTOCOL_ERROR. | `FrameError` |
 | §8.4.1 | Promises contain a valid complete request and safe method; unsafe methods cause promised-stream PROTOCOL_ERROR. | `Interface.classify`, `Interface.validPromise`, `FrameError` |
-| §8.4.2 | Clients never send PUSH_PROMISE; pushed responses begin only on open or half-closed remote streams. | `FrameError`, `Transition` |
+| §8.4.1 | Clients never send PUSH_PROMISE. | `FrameError` |
+| §6.6, §8.4.1 | Send PUSH_PROMISE only on an associated client-initiated stream that is open or half-closed remote with respect to the server. | `FrameError`, `Transition` |
+| §5.1, §8.4.2 | Initial pushed response HEADERS may be sent on the promised reserved local stream, transitioning it to half-closed remote, or closed with END_STREAM. | `HeadersTransition`, `Transition`, `Finish` |
 | §8.5 | CONNECT omits scheme and path. | `Interface.classify`, `Interface.connectAuthorityValid` |
 | §8.5 | Connected streams prohibit frames other than DATA, RST_STREAM, WINDOW_UPDATE and PRIORITY and treat forbidden frames as stream PROTOCOL_ERROR. | `FrameError` |
 | §8.5 | A proxy sends TCP RST for a tunnel stream error or HTTP/2 connection error. | `HandleFrame`, `TransportLost`, `Interface.notice`; TCP adapter duty below |
@@ -102,7 +105,6 @@ contract does not count as proving them:
 | §5.5 | Negotiate state-changing extensions in advance; extension-setting defaults cannot enable an extension. | Extension negotiator |
 | §6.8 | Protect persistently stored GOAWAY debug data. | Storage adapter |
 | §8.2.2 | Remove HTTP/1 connection-specific fields before translation. | HTTP translator |
-| §8.2.3 | Join split Cookie fields with semicolon-space before non-HTTP/2 delivery. | HTTP translator |
 | §8.3.1 | Prefer authority over Host, generate authority from the target URI when present, construct forwarded authority from control data, normalize scheme and authority, and use authority for HTTP/1 Host. | HTTP URI layer |
 | §8.4, §8.4.2 | Never cache noncacheable push; validate pushed authority or certificate, or forward as a proxy. | HTTP cache and authority layer |
 | §8.5 | Send TCP RST when the associated tunnel stream or HTTP/2 connection fails. | TCP tunnel adapter |
@@ -4273,7 +4275,7 @@ theorem failed_connection_retains_no_field_fragments :
     next.engine.failure = some .compressionError ∧ next.fragments = [] := by
   exact ⟨rfl, rfl⟩
 
-/-! ## RFC 9113 section 8.8 examples
+/-! ## RFC 9113 sections 8.2.3 and 8.8 examples
 
 Field lists preserve the order printed in the RFC. The complex request's
 field block can be split across HEADERS and CONTINUATION; classification
@@ -4283,6 +4285,14 @@ uses the complete decoded list, never a fragment alone.
 namespace Examples
 
 private def field («name» value : String) : Field := ⟨ascii «name», ascii value⟩
+
+/-- Section 8.2.3: split and combined Cookie fields yield the same application field. -/
+example :
+    applicationFields [field "cookie" "a=b", field "cookie" "c=d", field "cookie" "e=f"] =
+      [field "cookie" "a=b; c=d; e=f"] ∧
+    applicationFields [field "cookie" "a=b; c=d; e=f"] =
+      [field "cookie" "a=b; c=d; e=f"] := by decide +kernel
+
 private def simpleRequest : List Field := [field ":method" "GET", field ":scheme" "https",
   field ":authority" "example.org", field ":path" "/resource", field "host" "example.org",
   field "accept" "image/jpeg"]
