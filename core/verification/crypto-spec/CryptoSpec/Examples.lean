@@ -554,8 +554,26 @@ def ecdhExample (g : NamedGroup) (c : NistCurve) (i gix giy r grx gry girx : Nat
 -- legacy_form, and another length are refused.
 #guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
   (secp256r1.encode (some (ecdh256_grx, ecdh256_gry + 1))) == none
+/-- A point of secp256r1 with x = 0. -/
+def p256X0Y : Nat := 0x66485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4
+-- (0, y) is on the curve and accepted. x = p fits in 32 octets without
+-- wrapping and is 0 modulo p, so (p, y) satisfies the curve equation; only
+-- the range check x < p refuses it.
+#guard secp256r1.onCurve 0 p256X0Y
+#guard secp256r1.decode (secp256r1.encode (some (0, p256X0Y))) == some (0, p256X0Y)
+#guard secp256r1.p < 2 ^ 256 && secp256r1.onCurve secp256r1.p p256X0Y
+#guard beNat (beBytes 32 secp256r1.p) == secp256r1.p
+#guard secp256r1.decode (secp256r1.encode (some (secp256r1.p, p256X0Y))) == none
 #guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
-  (secp256r1.encode (some (ecdh256_grx + secp256r1.p, ecdh256_gry))) == none
+  (secp256r1.encode (some (secp256r1.p, p256X0Y))) == none
+-- secp521r1 has room above p in 66 octets: G with p added to y, or to x,
+-- satisfies the curve equation modulo p and is refused for the range alone.
+#guard secp521r1.gy + secp521r1.p < 2 ^ 528 && secp521r1.gx + secp521r1.p < 2 ^ 528
+#guard secp521r1.onCurve secp521r1.gx (secp521r1.gy + secp521r1.p)
+#guard secp521r1.onCurve (secp521r1.gx + secp521r1.p) secp521r1.gy
+#guard secp521r1.decode (secp521r1.encode (some (secp521r1.gx, secp521r1.gy))) == some (secp521r1.gx, secp521r1.gy)
+#guard secp521r1.decode (secp521r1.encode (some (secp521r1.gx, secp521r1.gy + secp521r1.p))) == none
+#guard secp521r1.decode (secp521r1.encode (some (secp521r1.gx + secp521r1.p, secp521r1.gy))) == none
 #guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
   (byte 3 :: (secp256r1.encode (some (ecdh256_grx, ecdh256_gry))).tail) == none
 #guard NamedGroup.secp256r1.group.agree (beBytes 32 ecdh256_i)
