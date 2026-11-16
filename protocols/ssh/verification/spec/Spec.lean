@@ -15,14 +15,22 @@ How the spec is organised
   sender's output must be `encodeMsg m` for an `m` that satisfies the rule.
 * Where the RFC leaves a choice, the spec states the set of allowed choices as
   a relation: packet padding (`SendPacket`), the receiver's packet-size limit
-  (`RecvLimit`), whether a receiver rejects content that breaks a sender rule
+  (`RecvLimits`), whether a receiver rejects content that breaks a sender rule
   (`RecvAllowed`), which error a receiver reports when several rules fail
-  (`PacketRejects`), how identification lines end (`IdentMode`), and the
-  server's replies to authentication requests (`ServerAuthReplyAllowed`).
+  (`PacketRejects`), how identification lines end (`IdentMode`), zlib
+  output (`Prims.zlibOk`), and the server's replies to authentication
+  requests (`MethodReplyAllowed`, `ServerAuthStep`).
+* Each direction's wire bytes are stated in full (`DirectionWire`): packets,
+  compression, MAC and encryption per key epoch, with the algorithms and keys
+  that each key exchange produces (`epochAt`, §6.2-§6.4, §7.2, §7.3).
 * Protocol rules that span several messages (key-exchange windows,
-  re-exchange, guessed packets, UNIMPLEMENTED replies, service requests,
-  authentication replies, global and channel request replies, channel windows,
-  channel close) are stated as predicates over message sequences.
+  re-exchange, guessed packets, DISCONNECT, UNIMPLEMENTED replies, service
+  requests, authentication sequences, global and channel request replies,
+  channel windows, channel close) are stated over message sequences or over a
+  party's local trace (`Trace`: what it sent and received, in its own order,
+  and how it handled each received message). Rules that say a party "will
+  respond" are stated as: when the party can only wait for input (`Idle`),
+  every reply it owes has been sent.
 
 Scope: what a stock SSH client or server uses from the assigned RFCs.
 
@@ -47,20 +55,28 @@ Scope: what a stock SSH client or server uses from the assigned RFCs.
 
 Left out, each with its reason
 
-* The internals of the ciphers, MAC algorithms and zlib compression named in
-  RFC 4253 §6.2-6.4 (3des-cbc, aes*-cbc, hmac-sha1, ...). They are defined by
-  FIPS 46-3 / FIPS 197 / RFC 2104 / RFC 1950-1951, not by the SSH RFCs. The
-  spec is parametric in them: `Cipher` (length preserving, one stream per
-  direction), `Framing.mac` (MAC over sequence number and unencrypted packet)
-  and `Framing.macLen`. Compression is taken as "none" (RFC 4253 §6.2:
-  initially MUST be "none"); zlib's bit format is RFC 1950/1951.
-* The signature and hash mathematics (RSASSA-PKCS1-v1_5, DSS, SHA-1). They are
-  defined by RFC 3447 / FIPS 186-2 / FIPS 180-2. The spec is parametric in
-  `hash` and in the `verify` predicates; what is signed, and the exact bytes
-  hashed, are stated.
-* pgp-sign-rsa / pgp-sign-dss key blobs (RFC 4253 §6.6): their content is the
-  OpenPGP format of RFC 2440, outside the assigned RFCs. The blob is carried as
-  an opaque string, which is what RFC 4253 §6.6 says the outer format is.
+* The block functions of DES, Blowfish, Twofish, AES, Serpent, IDEA and
+  CAST-128, the ARCFOUR key stream, SHA-1 and MD5, and the DEFLATE / zlib
+  stream format. They are defined by FIPS 46-3, FIPS 197, RFC 2144, FIPS
+  180-2, RFC 1321 and RFC 1950/1951 (and the cipher papers RFC 4253 cites),
+  not by the SSH RFCs, and are parameters (`Prims`). Every rule that RFC 4253
+  itself states about them is in the spec: key lengths, block sizes and IV
+  lengths (§6.3), the three-key EDE split of 3des-cbc with outer CBC chaining,
+  CBC chaining across packets, the HMAC construction of RFC 2104 that §6.4
+  names, digest and key lengths and the "-96" truncation (§6.4), which derived
+  key (A-F) feeds which direction's IV, cipher and MAC (§7.2), the epoch
+  switch at NEWKEYS (§7.3), and the zlib framing rules (§6.2: payload only,
+  per direction, fresh context after each key exchange, partial flush at the
+  end of each packet; §6.1: the 32768-byte limit is on the uncompressed
+  payload).
+* The signature mathematics (RSASSA-PKCS1-v1_5, DSS). They are defined by
+  RFC 3447 / FIPS 186-2 and are parameters (`Prims.rsaVerify`,
+  `Prims.dssVerify`). What is signed (H), with which key (K_S), in which blob
+  format (§6.6), and the exact bytes hashed, are stated.
+* pgp-sign-rsa / pgp-sign-dss key and signature contents (RFC 4253 §6.6): the
+  OpenPGP format of RFC 2440, outside the assigned RFCs. The outer format
+  identifier is stated; the contents and their verification are a parameter
+  (`Prims.pgpVerify`).
 * SSH 1.x compatibility mode (RFC 4253 §5.1 server side, §5.2): it reverts to
   the undocumented SSH-1 protocol, which this stack never speaks. The client
   rule of §5.1 (treat "1.99" as "2.0") is included.
@@ -73,9 +89,15 @@ Left out, each with its reason
   (curve25519-sha256 RFC 8731, ssh-ed25519 RFC 8709, rsa-sha2-* RFC 8332,
   ext-info RFC 8308, keyboard-interactive RFC 4256, OpenSSH vendor
   extensions): outside the assigned RFC set. They pass through this spec's
-  generic layer (algorithm names, opaque key and signature blobs, unknown
-  auth-method fields, unknown global and channel requests, message numbers
-  30-49 outside a DH exchange) and each needs its own spec.
+  generic layer and each needs its own spec: algorithm names in KEXINIT,
+  unknown auth methods (`AuthMethod.other`, with method-specific replies
+  60-79), unknown global and channel requests and channel types, and
+  extension messages (`Msg.unrecognized`: a number with no meaning in the
+  current context, such as 30-49 outside a DH exchange or 7 for ext-info).
+  This spec allows such messages to be sent (`Msg.SendValid`) and fixes only
+  their framing; their content is the extension's. Packets under algorithms
+  not defined in RFC 4253 have no wire form in this spec (`epochAt` is
+  `none`).
 
 Readings of the RFC text that the spec fixes (each is cited where it is used)
 
@@ -204,6 +226,32 @@ def validLabel (l : Bytes) : Bool :=
   l.all (fun b => isAlpha b || isDigit b || b = 45)
 
 def validFqdn (d : Bytes) : Bool := (splitOnByte 46 d).all validLabel
+
+/-- A host name label, RFC 1123 §2.1: as RFC 1034 §3.5, except that "the
+restriction on the first character is relaxed to allow either a letter or a
+digit". -/
+def validHostLabel (l : Bytes) : Bool :=
+  1 ≤ l.length && l.length ≤ 63 &&
+  (match l.head? with | some c => isAlpha c || isDigit c | none => false) &&
+  (match l.getLast? with | some c => isAlpha c || isDigit c | none => false) &&
+  l.all (fun b => isAlpha b || isDigit b || b = 45)
+
+/-- RFC 4252 §9 "client host name expressed as the FQDN in US-ASCII": a fully
+qualified host name, labels per RFC 1123 §2.1 separated by dots, optionally
+written in absolute form with one final dot (RFC 1034 §3.1: a name "which
+ends with a dot" is absolute), and at most 255 octets in DNS wire form
+(RFC 1034 §3.1: one length octet per label plus the root octet). -/
+def validHostFqdn (d : Bytes) : Bool :=
+  let body := if d.getLast? = some 46 then d.dropLast else d
+  let labels := splitOnByte 46 body
+  !body.isEmpty && labels.all validHostLabel &&
+  (labels.map (fun l => l.length + 1)).sum + 1 ≤ 255
+
+example : validHostFqdn (nm "client.example.com") = true ∧
+    validHostFqdn (nm "client.example.com.") = true ∧
+    validHostFqdn (nm "3com.example") = true ∧
+    validHostFqdn [] = false ∧ validHostFqdn (nm "foo bar") = false ∧
+    validHostFqdn (nm "a..b") = false := by decide
 
 /-- RFC 4251 §6: algorithm and method names. Non-empty, at most 64
 characters, printable US-ASCII with no comma, whitespace, control characters or
@@ -434,6 +482,11 @@ def isKexMethodSpecific (n : Nat) : Bool := 30 ≤ n && n ≤ 49
 def isUserauthGeneric (n : Nat) : Bool := 50 ≤ n && n ≤ 59
 def isUserauthMethodSpecific (n : Nat) : Bool := 60 ≤ n && n ≤ 79
 def isConnectionRange (n : Nat) : Bool := 80 ≤ n && n ≤ 127
+
+/-- The numbers whose meaning the assigned RFCs fix independently of the
+method in progress (RFC 4253 §12, RFC 4252 §6, RFC 4254 §9). -/
+def fixedNumbers : List Nat :=
+  [1, 2, 3, 4, 5, 6, 20, 21, 50, 51, 52, 53, 80, 81, 82] ++ (List.range 11).map (· + 90)
 
 /-! ## RFC 4253 §11.1 and RFC 4254 §5.1, §5.2: code tables -/
 
@@ -976,14 +1029,21 @@ def definedModeOpcodes : List Nat :=
   (List.range 13).map (· + 50) ++ (List.range 6).map (· + 70) ++
   (List.range 4).map (· + 90) ++ [128, 129]
 
-/-- A sender's mode stream: pairs with opcodes 1-159, then TTY_OP_END, then
-nothing ("The stream is terminated by opcode TTY_OP_END"). Opcodes 160-255
-are not yet defined, so a sender does not use them. -/
-def encModes (l : List (UInt8 × UInt32)) : Bytes :=
-  (l.map (fun (op, a) => op :: encU32 a)).flatten ++ [0]
+/-- Opcode-argument pairs, each opcode followed by its uint32 argument. -/
+def encModePairs (l : List (UInt8 × UInt32)) : Bytes :=
+  (l.map (fun (op, a) => op :: encU32 a)).flatten
 
+/-- A sender's mode stream ending in TTY_OP_END: "The stream is terminated by
+opcode TTY_OP_END (0x00)". -/
+def encModes (l : List (UInt8 × UInt32)) : Bytes := encModePairs l ++ [0]
+
+/-- RFC 4254 §8 sender rule: pairs with opcodes 1-159, then either
+TTY_OP_END and nothing after it, or one opcode 160-255 followed by any bytes:
+"Opcodes 160 to 255 are not yet defined, and cause parsing to stop (they
+should only be used after any other data)". -/
 def ModesSendValid (m : Bytes) : Prop :=
-  ∃ l : List (UInt8 × UInt32), (∀ p ∈ l, 1 ≤ p.1 ∧ p.1 ≤ 159) ∧ m = encModes l
+  ∃ l : List (UInt8 × UInt32), (∀ p ∈ l, 1 ≤ p.1 ∧ p.1 ≤ 159) ∧
+    (m = encModes l ∨ ∃ op rest, 160 ≤ op ∧ m = encModePairs l ++ op :: rest)
 
 /-- Every string field of a message fits a uint32 length. Implied by the
 packet-length limit, stated for completeness. -/
@@ -995,7 +1055,7 @@ def AuthMethod.SendValid : AuthMethod → Prop
   | .password p => validUtf8 p
   | .passwordChange o n => validUtf8 o ∧ validUtf8 n
   -- RFC 4252 §9: host name "expressed as the FQDN in US-ASCII", user name UTF-8
-  | .hostbased a _ h u _ => validAlgName a ∧ h.all isAscii ∧ validUtf8 u
+  | .hostbased a _ h u _ => validAlgName a ∧ validHostFqdn h ∧ validUtf8 u
   -- RFC 4252 §4: method names follow RFC 4251 §6
   | .other name _ => validAlgName name ∧ name ∉ authMethodKnown
 
@@ -1069,13 +1129,21 @@ def Msg.SendValid : Msg → Prop
   | .channelRequest _ w q => q.SendValid w
   | .channelSuccess _ => True
   | .channelFailure _ => True
-  -- A sender emits only messages it defines; a number with no meaning to it is
-  -- outside this spec.
-  | .unrecognized _ _ => False
+  -- An extension message (RFC 4251 §7: numbers 1-255; 30-49 and 60-79 "can be
+  -- reused" by methods; 192-255 local extensions). Its content is the
+  -- extension's. It must not carry a number whose meaning this spec fixes in
+  -- every context; `MaySendIn` adds the context-dependent numbers.
+  | .unrecognized n _ => n ≠ 0 ∧ n.toNat ∉ fixedNumbers
 
 /-- A side may send `m`: its role allows it and its content follows the rules. -/
 def MaySend (side : Side) (m : Msg) : Prop :=
   (senderOf m = none ∨ senderOf m = some side) ∧ m.SendValid
+
+/-- In context `ctx`, what the receiver decodes is what was sent: each message
+has one meaning (RFC 4251 §7, RFC 4253 §12, RFC 4252 §6: 30-49 and 60-79 mean
+what the method in progress defines). -/
+def MaySendIn (ctx : Ctx) (side : Side) (m : Msg) : Prop :=
+  MaySend side m ∧ decodeMsg ctx (encodeMsg m) = .ok m
 
 /-! ## Receiving a payload
 
@@ -1095,6 +1163,147 @@ def RecvAllowed (ctx : Ctx) (payload : Bytes) : RecvResult → Prop
   | .accept m => decodeMsg ctx payload = .ok m
   | .reject e => decodeMsg ctx payload = .error e
   | .rejectContent m => decodeMsg ctx payload = .ok m ∧ ¬ m.SendValid
+
+/-! ## A party's local trace
+
+Rules that relate what a party receives to what it does are stated over its
+local trace: the messages it sent and received, in its own order. A `recv`
+event is the point where the party processes the message (messages are
+processed in the order received); it records the packet's sequence number
+(RFC 4253 §6.4) and how the party handled it. -/
+
+/-- Why a party treated a received message as an error. -/
+inductive Refusal where
+  /-- RFC 4253 §7.1: the peer sent, inside its key exchange window, a message
+  that the window does not allow. -/
+  | kexWindow
+  /-- RFC 4252 §6: number 80 or higher before authentication is complete. -/
+  | beforeAuth
+  /-- The content breaks a sender rule (`RecvAllowed.rejectContent`). -/
+  | content
+  /-- RFC 4253 §8: a DH value outside [1, p-1]. -/
+  | dhValue
+  /-- An error defined by a layer above or by an extension. -/
+  | other
+  deriving DecidableEq, Repr
+
+inductive Handling where
+  /-- Acted on, or passed to the layer above. -/
+  | processed
+  /-- Dropped without effect. -/
+  | ignored
+  /-- Treated as an error. -/
+  | refused (r : Refusal)
+  deriving DecidableEq, Repr
+
+inductive Ev where
+  | send (m : Msg)
+  | recv (seq : Nat) (m : Msg) (h : Handling)
+  deriving DecidableEq, Repr
+
+abbrev Trace := List Ev
+
+/-- A party, described by the local traces it can produce. -/
+abbrev Party := Trace → Prop
+
+def sentMsgs (t : Trace) : List Msg :=
+  t.filterMap (fun e => match e with | .send m => some m | _ => none)
+
+def recvMsgs (t : Trace) : List Msg :=
+  t.filterMap (fun e => match e with | .recv _ m _ => some m | _ => none)
+
+def recvSeqMsgs (t : Trace) : List (Nat × Msg) :=
+  t.filterMap (fun e => match e with | .recv s m _ => some (s, m) | _ => none)
+
+def isRecvEv : Ev → Bool
+  | .recv .. => true
+  | _ => false
+
+def isDisconnectMsg : Msg → Bool
+  | .disconnect .. => true
+  | _ => false
+
+def isDisconnectSendAt (t : Trace) (j : Nat) : Bool :=
+  match t[j]? with
+  | some (Ev.send m) => isDisconnectMsg m
+  | _ => false
+
+/-- Neither side's DISCONNECT is in the trace. -/
+def NoDisconnect (t : Trace) : Prop :=
+  ∀ e ∈ t, match e with
+    | .send m => isDisconnectMsg m = false
+    | .recv _ m _ => isDisconnectMsg m = false
+
+/-- The party has processed everything it received and can only wait for
+input: the connection is open, it can still receive, and every event it can
+produce next is a receive. A rule that a party "will respond" or "MUST
+respond" holds at every such point. -/
+def Idle (T : Party) (t : Trace) : Prop :=
+  T t ∧ NoDisconnect t ∧ (∃ s m h, T (t ++ [.recv s m h])) ∧
+  ∀ e, T (t ++ [e]) → isRecvEv e = true
+
+/-- Number the elements of a list from 0. -/
+def indexedFrom {α : Type} : Nat → List α → List (Nat × α)
+  | _, [] => []
+  | i, x :: xs => (i, x) :: indexedFrom (i + 1) xs
+
+def indexed {α : Type} (l : List α) : List (Nat × α) := indexedFrom 0 l
+
+/-! ## Primitives defined outside the SSH RFCs
+
+These are parameters (see the header). Everything the SSH RFCs say about how
+they are used is stated where they are used. -/
+
+/-- The block algorithms of the CBC ciphers named in RFC 4253 §6.3. -/
+inductive BlockAlg where
+  | des | blowfish | twofish | aes | serpent | idea | cast128
+  deriving DecidableEq, Repr
+
+/-- Block length in bytes. RFC 4253 §6.3 states 8 for 3DES ("a block cipher
+with 8-byte blocks") and Blowfish, and 16 for Twofish. The others come from
+their own definitions: AES 16 (FIPS 197 §3.1, "128 bits"), Serpent 16
+(128-bit blocks), IDEA 8 (64-bit blocks) and CAST-128 8 (RFC 2144 §2,
+"64-bit plaintext"). -/
+def BlockAlg.blockLen : BlockAlg → Nat
+  | .des => 8
+  | .blowfish => 8
+  | .twofish => 16
+  | .aes => 16
+  | .serpent => 16
+  | .idea => 8
+  | .cast128 => 8
+
+structure Prims where
+  /-- The forward block function `E_key(block)` of a block algorithm. For
+  `des` it is single DES (FIPS 46-3); 3des-cbc composes it (`des3Enc`). -/
+  blockEnc : BlockAlg → (key block : Bytes) → Bytes
+  /-- The inverse block function `D_key(block)`. -/
+  blockDec : BlockAlg → (key block : Bytes) → Bytes
+  /-- The first `n` bytes of the ARCFOUR key stream for `key`. -/
+  arcfourStream : (key : Bytes) → (n : Nat) → Bytes
+  /-- SHA-1 (FIPS 180-2), 20-byte output. -/
+  sha1 : Bytes → Bytes
+  /-- MD5 (RFC 1321), 16-byte output. -/
+  md5 : Bytes → Bytes
+  /-- `zlibOk prevIn prevOut input out`: `out` is a valid continuation of a
+  zlib stream (RFC 1950/1951) whose earlier packets carried `prevOut` as the
+  compression of `prevIn`, decompressing to exactly `input`, and ending with
+  the partial flush of RFC 4253 §6.2 ("the current compressed block is ended
+  and all data will be output. If the current block is not a stored block,
+  one or more empty blocks are added after the current block to ensure that
+  there are at least 8 bits, counting from the start of the end-of-block code
+  of the current block to the end of the packet payload"). DEFLATE allows
+  many encodings of the same data, so this is a relation. -/
+  zlibOk : (prevIn prevOut : List Bytes) → (input out : Bytes) → Prop
+  /-- DSS verification with SHA-1 (FIPS 186-2): key p q g y, signature r s,
+  signed data. -/
+  dssVerify : (p q g y : Int) → (r s : Nat) → (data : Bytes) → Bool
+  /-- RSASSA-PKCS1-v1_5 verification with SHA-1 (RFC 3447): key e n,
+  signature s, signed data. -/
+  rsaVerify : (e n : Int) → (s : Nat) → (data : Bytes) → Bool
+  /-- OpenPGP verification (RFC 2440) for "pgp-sign-rsa" / "pgp-sign-dss":
+  algorithm name, key blob, signature blob, signed data. -/
+  pgpVerify : (alg keyBlob sigBlob data : Bytes) → Bool
 
 /-! ## RFC 4253 §6.6 host key and signature blobs -/
 
@@ -1135,13 +1344,39 @@ def encSignature (s : Signature) : Bytes := encStr s.format ++ encStr s.blob
 def decodeSignature (b : Bytes) : Except DecodeError Signature :=
   (do let f ← pStr; let s ← pStr; pEnd; pure (Signature.mk f s) : Parser Signature).run' b
 
-def Signature.SendValid (s : Signature) : Prop :=
-  (s.format = nm "ssh-dss" → s.blob.length = 40)
-
 /-- "Public key/certificate formats that do not explicitly specify a signature
 format identifier MUST use the public key/certificate format identifier as
 the signature identifier." -/
 def signatureFormatMatches (keyFormat : Bytes) (s : Signature) : Prop := s.format = keyFormat
+
+/-- §6.6: `sig` is a signature on `data` by the key `kS` of host key
+algorithm `alg`, in the format that algorithm defines.
+* "ssh-dss": K_S is the "ssh-dss" key encoding (string "ssh-dss", mpint p, q,
+  g, y); the signature is string "ssh-dss", string dss_signature_blob with r
+  then s as 160-bit unsigned integers (40 bytes); DSS with SHA-1.
+* "ssh-rsa": K_S is string "ssh-rsa", mpint e, mpint n; the signature is
+  string "ssh-rsa", string rsa_signature_blob holding s unsigned in network
+  byte order; RSASSA-PKCS1-v1_5 with SHA-1.
+* "pgp-sign-rsa" / "pgp-sign-dss": "Certificates and public keys are encoded
+  as: string certificate or public key format identifier, byte[n]
+  key/certificate data", signatures as "string signature format identifier,
+  byte[n] signature blob"; the identifier is the key format identifier
+  ("MUST use the public key/certificate format identifier as the signature
+  identifier"); the contents are OpenPGP.
+Other host key algorithms are outside the assigned RFCs. -/
+def SignatureVerifies (P : Prims) (alg kS sig data : Bytes) : Prop :=
+  if alg = nm "ssh-dss" then
+    ∃ p q g y s, decodeHostKey kS = .ok (some (HostKey.dss p q g y)) ∧
+      decodeSignature sig = .ok s ∧ signatureFormatMatches alg s ∧ s.blob.length = 40 ∧
+      P.dssVerify p q g y (beVal (s.blob.take 20)) (beVal (s.blob.drop 20)) data = true
+  else if alg = nm "ssh-rsa" then
+    ∃ e n s, decodeHostKey kS = .ok (some (HostKey.rsa e n)) ∧
+      decodeSignature sig = .ok s ∧ signatureFormatMatches alg s ∧
+      P.rsaVerify e n (beVal s.blob) data = true
+  else if alg = nm "pgp-sign-rsa" ∨ alg = nm "pgp-sign-dss" then
+    ∃ keyData sigData, kS = encStr alg ++ keyData ∧ sig = encStr alg ++ sigData ∧
+      P.pgpVerify alg kS sigData data = true
+  else False
 
 /-! ## RFC 4253 §4.2, §5.1 version exchange -/
 
@@ -1362,13 +1597,6 @@ sequence number as uint32. `Framing.mac` receives the number and the packet;
 this is the MAC input, for MAC algorithms parametrised over the bytes. -/
 def macInput (seq : Nat) (unenc : Bytes) : Bytes := beNat 4 seq ++ unenc
 
-/-- §6.1: a receiver chooses its total packet size limit. "All
-implementations MUST be able to process packets with an uncompressed payload
-length of 32768 bytes or less and a total packet size of 35000 bytes or less
-(including 'packet_length', 'padding_length', 'payload', 'random padding',
-and 'mac')". -/
-def RecvLimit (limit : Nat) : Prop := 35000 ≤ limit
-
 /-- A sender's packet. The RFC's choices are the padding length and the
 padding bytes ("Arbitrary-length padding"; "SHOULD consist of random bytes").
 Rules: at least four bytes of padding and at most 255; the concatenation of
@@ -1445,14 +1673,15 @@ def PacketRejects (f : Framing) (limit seq : Nat) (s : Bytes) (e : PacketError) 
 padding of all packets in one direction are encrypted as one stream ("The
 encrypted data in all packets sent in one direction SHOULD be considered a
 single data stream"); the MAC follows each packet unencrypted ("MUST be
-transmitted without encryption as the last part of the packet"). A cipher is
-length preserving on the stream. -/
+transmitted without encryption as the last part of the packet"). Each key
+epoch starts a fresh stream with its own key and IV (§7.3); `CipherAlg.cipher`
+gives the cipher of each algorithm. -/
 structure Cipher where
   encrypt : Bytes → Bytes
-  lengthPreserving : ∀ b, (encrypt b).length = b.length
+  decrypt : Bytes → Bytes
 
 /-- The cipher "none". -/
-def Cipher.none : Cipher := ⟨id, fun _ => rfl⟩
+def Cipher.none : Cipher := ⟨id, id⟩
 
 /-- Interleave the encrypted stream, cut at the packet lengths, with the MACs. -/
 def interleave : List Nat → List Bytes → Bytes → Bytes
@@ -1464,11 +1693,17 @@ their MACs `macs`) under one cipher. -/
 def wireOf (c : Cipher) (pkts macs : List Bytes) : Bytes :=
   interleave (pkts.map List.length) macs (c.encrypt pkts.flatten)
 
-/-- §7.3: "All messages sent after this message MUST use the new keys and
-algorithms." The i-th packet of a direction uses the keys of epoch
-`keyEpoch msgs i`: the number of NEWKEYS messages before it. -/
-def keyEpoch (msgs : List Msg) (i : Nat) : Nat :=
-  ((msgs.take i).filter (· == Msg.newkeys)).length
+/-- §7.3: "This message is sent with the old keys and algorithms. All messages
+sent after this message MUST use the new keys and algorithms. When this
+message is received, the new keys and algorithms MUST be used for receiving."
+The i-th packet of a direction, whose uncompressed payloads are `payloads`,
+belongs to key epoch `epochIdx payloads i`: the number of NEWKEYS payloads
+(exactly `[21]`, §7.3) before it. Epoch 0 is the initial state; epoch n+1
+uses the output of the (n+1)-th key exchange (`epochAt`). The same function
+serves the sender and the receiver of the direction. -/
+def epochIdx (payloads : List Bytes) (i : Nat) : Nat :=
+  ((payloads.take i).filter (· == [21])).length
+
 
 /-! ## RFC 4253 §7.1 algorithm negotiation -/
 
@@ -1602,10 +1837,19 @@ def beforeFirstKexOk : List Msg → Bool
 
 def BeforeFirstKexOk (sent : List Msg) : Prop := beforeFirstKexOk sent = true
 
-/-- §11.1: "The sender MUST NOT send or receive any data after this
-message": a DISCONNECT is the last message a party sends. -/
-def NothingAfterDisconnect (sent : List Msg) : Prop :=
-  ∀ i, i + 1 < sent.length → ∀ r d l, sent[i]? ≠ some (.disconnect r d l)
+/-- §11.1: "The sender MUST NOT send or receive any data after this message,
+and the recipient MUST NOT accept any data after receiving this message." A
+sent DISCONNECT is the last event of the sender's trace; after a received
+DISCONNECT the recipient processes no further message. -/
+def DisconnectRule (t : Trace) : Prop :=
+  (∀ i, isDisconnectSendAt t i = true → i + 1 = t.length) ∧
+  (∀ i s m h, t[i]? = some (Ev.recv s m h) → isDisconnectMsg m = true →
+    ∀ j, i < j → j < t.length → ∀ s' m' h', t[j]? ≠ some (Ev.recv s' m' h'))
+
+/-- §11.2: "All implementations MUST understand (and ignore) this message at
+any time". -/
+def IgnoreRule (t : Trace) : Prop :=
+  ∀ (i : Nat) s d h, t[i]? = some (Ev.recv s (.ignore d) h) → h = Handling.ignored
 
 /-- §11.4: "An implementation MUST respond to all unrecognized messages with an
 SSH_MSG_UNIMPLEMENTED message in the order in which the messages were
@@ -1623,6 +1867,54 @@ def unimplementedSent (sent : List Msg) : List UInt32 :=
 
 def UnimplementedRepliesOk (received : List (Nat × Msg)) (sent : List Msg) : Prop :=
   unimplementedSent sent <+: unrecognizedSeqs received
+
+/-- §11.4 over a party's trace: "An implementation MUST respond to all
+unrecognized messages with an SSH_MSG_UNIMPLEMENTED message in the order in
+which the messages were received. Such messages MUST be otherwise ignored."
+* at every point, the UNIMPLEMENTED replies sent are, in order, a prefix of
+  the sequence numbers of the unrecognized messages received so far;
+* an unrecognized message is ignored, and its reply is sent before the party
+  processes any later received message and before it sends a DISCONNECT
+  (replies follow the order in which messages were received).
+An unrecognized number 80 or higher that a server receives before
+authentication is complete is answered by disconnecting instead (RFC 4252
+§6, `ServerAuthGateOk`), so it is refused with `beforeAuth`. -/
+def UnimplementedTraceOk (t : Trace) : Prop :=
+  (∀ n, n ≤ t.length → UnimplementedRepliesOk (recvSeqMsgs (t.take n)) (sentMsgs (t.take n))) ∧
+  ∀ i s n b h, t[i]? = some (Ev.recv s (.unrecognized n b) h) → h ≠ Handling.refused .beforeAuth →
+    h = Handling.ignored ∧
+    ∀ j, i < j → j < t.length →
+      (∃ e, t[j]? = some e ∧ isRecvEv e = true) ∨ isDisconnectSendAt t j = true →
+      ∃ k, i < k ∧ k < j ∧ t[k]? = some (Ev.send (.unimplemented (UInt32.ofNat s)))
+
+/-- And every unrecognized message has its reply by the time the party can
+only wait for input. -/
+def UnimplementedComplete (T : Party) : Prop :=
+  ∀ t, Idle T t → ∀ (i : Nat) s n b h, t[i]? = some (Ev.recv s (.unrecognized n b) h) →
+    h ≠ Handling.refused .beforeAuth →
+    ∃ k, i < k ∧ t[k]? = some (Ev.send (.unimplemented (UInt32.ofNat s)))
+
+/-- In receive order, the peer is inside its key exchange window: the last
+KEXINIT received came after the last NEWKEYS received. -/
+def recvKexState : Bool → List Ev → Bool
+  | st, [] => st
+  | st, .recv _ m _ :: r =>
+    recvKexState (if msgNum m = 20 then true else if msgNum m = 21 then false else st) r
+  | st, _ :: r => recvKexState st r
+
+def peerInKexWindow (t : Trace) (i : Nat) : Bool := recvKexState false (t.take i)
+
+/-- §7.1: "during a key re-exchange, after sending a SSH_MSG_KEXINIT message,
+each party MUST be prepared to process an arbitrary number of messages that
+may be in-flight before receiving a SSH_MSG_KEXINIT message from the other
+party." A message is refused for the key exchange window only if the peer
+was inside its own window when it sent it (it had sent KEXINIT and not yet
+NEWKEYS, in receive order) and the window does not allow its number. So any
+number of messages received after this party's KEXINIT and before the peer's
+are never refused for the key exchange. -/
+def KexRefusalOk (t : Trace) : Prop :=
+  ∀ i s m, t[i]? = some (Ev.recv s m (Handling.refused .kexWindow)) →
+    peerInKexWindow t i = true ∧ kexAllowed (msgNum m) = false
 
 /-- §9: "When this message is received, a party MUST respond with its own
 SSH_MSG_KEXINIT message, except when the received SSH_MSG_KEXINIT already was
@@ -1703,13 +1995,37 @@ def exchangeHashInput (vC vS iC iS kS : Bytes) (e f K : Int) : Bytes :=
 def exchangeHash (hash : Bytes → Bytes) (vC vS : Ident) (iC iS kS : Bytes) (e f K : Int) : Bytes :=
   hash (exchangeHashInput (identBody vC) (identBody vS) iC iS kS e f K)
 
-/-- Step 3: "C verifies that K_S really is the host key for S" (or accepts it)
-"and verifies the signature s on H"; "The signature algorithm MUST be applied
-over H, not the original data." `verify key sig data` is the host key
-algorithm's verification. -/
-def ClientAcceptsReply (verify : Bytes → Bytes → Bytes → Bool) (hostKeyTrusted : Bytes → Bool)
-    (G : DhGroup) (kS : Bytes) (f : Int) (sig H : Bytes) : Prop :=
-  dhValueOk G f ∧ hostKeyTrusted kS ∧ verify kS sig H
+/-- Step 2 and the KEXDH_REPLY format: S "computes K = e^y mod p, H =
+hash(V_C || V_S || I_C || I_S || K_S || e || f || K) ..., and signature s on
+H with its private host key. S sends (K_S || f || s)". K_S is "S's public
+host key", here `ownHostKey`, in the format of the negotiated host key
+algorithm `hostKeyAlg`, and s is a §6.6 signature in that algorithm's format
+which verifies under K_S ("The signature algorithm MUST be applied over H,
+not the original data"). HASH is SHA-1 for both DH methods (§8.1, §8.2).
+`iC` and `iS` are the KEXINIT payloads exactly as exchanged, message number
+byte included ("I_C, the payload of the client's SSH_MSG_KEXINIT"). `e` is
+the received value and `y` the server's secret exponent. -/
+def ServerKexdhReplyOk (P : Prims) (G : DhGroup) (vC vS : Ident) (iC iS : Bytes)
+    (hostKeyAlg ownHostKey : Bytes) (e : Int) (y : Nat) : Msg → Prop
+  | .kexdhReply kS f sig =>
+    kS = ownHostKey ∧
+    ∃ K, ServerDhOk G y e f K ∧
+      SignatureVerifies P hostKeyAlg kS sig (exchangeHash P.sha1 vC vS iC iS kS e f K)
+  | _ => False
+
+/-- Step 3: "C verifies that K_S really is the host key for S (e.g., using
+certificates or a local database). C is also allowed to accept the key
+without verification" (`hostKeyTrusted` is the client's choice, possibly
+constant TRUE); "C then computes K = f^x mod p, H = hash(V_C || V_S || I_C ||
+I_S || K_S || e || f || K), and verifies the signature s on H", where `x`
+and `e` are the client's own values. The client takes the keys into use
+(sends NEWKEYS) only if this holds; otherwise the key exchange fails. -/
+def ClientAcceptsReply (P : Prims) (hostKeyTrusted : Bytes → Bool) (G : DhGroup)
+    (vC vS : Ident) (iC iS hostKeyAlg : Bytes) (x : Nat) (e : Int)
+    (kS : Bytes) (f : Int) (sig : Bytes) : Prop :=
+  dhValueOk G f ∧ hostKeyTrusted kS = true ∧
+  SignatureVerifies P hostKeyAlg kS sig
+    (exchangeHash P.sha1 vC vS iC iS kS e f (ClientSharedSecret G x f))
 
 /-! ## RFC 4253 §7.2 key derivation -/
 
@@ -1734,6 +2050,339 @@ def encKeyC2S := (67 : UInt8)
 def encKeyS2C := (68 : UInt8)
 def macKeyC2S := (69 : UInt8)
 def macKeyS2C := (70 : UInt8)
+
+/-! ## RFC 4253 §6.2-§6.4, §7.2, §7.3: algorithms, keys and key epochs -/
+
+/-- §6.3 ciphers. `cbc b keyLen` is block algorithm `b` in CBC mode with a
+`keyLen`-byte key. -/
+inductive CipherAlg where
+  | none
+  | des3Cbc
+  | cbc (b : BlockAlg) (keyLen : Nat)
+  | arcfour
+  deriving DecidableEq, Repr
+
+/-- §6.3 cipher names. Key lengths: "This requires 24 bytes of key data"
+(3des-cbc); "Blowfish in CBC mode, with 128-bit keys"; twofish256-cbc /
+"twofish-cbc" ("alias for twofish256-cbc"), twofish192-cbc, twofish128-cbc;
+aes256-cbc, aes192-cbc, aes128-cbc; serpent256-cbc, serpent192-cbc,
+serpent128-cbc; "arcfour ... with 128-bit keys"; "cast128-cbc ... with a
+128-bit key"; idea-cbc (IDEA's key is 128 bits by its definition). -/
+def cipherAlgOf (n : Bytes) : Option CipherAlg :=
+  if n = nm "3des-cbc" then some .des3Cbc
+  else if n = nm "blowfish-cbc" then some (.cbc .blowfish 16)
+  else if n = nm "twofish256-cbc" ∨ n = nm "twofish-cbc" then some (.cbc .twofish 32)
+  else if n = nm "twofish192-cbc" then some (.cbc .twofish 24)
+  else if n = nm "twofish128-cbc" then some (.cbc .twofish 16)
+  else if n = nm "aes256-cbc" then some (.cbc .aes 32)
+  else if n = nm "aes192-cbc" then some (.cbc .aes 24)
+  else if n = nm "aes128-cbc" then some (.cbc .aes 16)
+  else if n = nm "serpent256-cbc" then some (.cbc .serpent 32)
+  else if n = nm "serpent192-cbc" then some (.cbc .serpent 24)
+  else if n = nm "serpent128-cbc" then some (.cbc .serpent 16)
+  else if n = nm "arcfour" then some .arcfour
+  else if n = nm "idea-cbc" then some (.cbc .idea 16)
+  else if n = nm "cast128-cbc" then some (.cbc .cast128 16)
+  else if n = nm "none" then some .none
+  else none
+
+/-- The block size used for packet alignment (§6: "a multiple of the cipher
+block size or 8, whichever is larger"); a stream cipher and "none" have no
+block size above 8. -/
+def CipherAlg.framingBlock : CipherAlg → Nat
+  | .none => 8
+  | .des3Cbc => 8
+  | .cbc b _ => b.blockLen
+  | .arcfour => 8
+
+/-- Encryption key length in bytes (`deriveKey` takes this many). -/
+def CipherAlg.keyLen : CipherAlg → Nat
+  | .none => 0
+  | .des3Cbc => 24
+  | .cbc _ k => k
+  | .arcfour => 16
+
+/-- IV length in bytes: one block for CBC ("there is only one initialization
+vector" for 3des-cbc, of its 8-byte block); none for a stream cipher. -/
+def CipherAlg.ivLen : CipherAlg → Nat
+  | .none => 0
+  | .des3Cbc => 8
+  | .cbc b _ => b.blockLen
+  | .arcfour => 0
+
+def xorBytes (a b : Bytes) : Bytes := List.zipWith (· ^^^ ·) a b
+
+/-- Cut into `n`-byte blocks (structural on a fuel bound). -/
+def chunks (n : Nat) : Nat → Bytes → List Bytes
+  | 0, _ => []
+  | fuel + 1, d => if d.isEmpty then [] else d.take n :: chunks n fuel (d.drop n)
+
+def blocksOf (n : Nat) (d : Bytes) : List Bytes := chunks n d.length d
+
+/-- CBC: C_i = E(P_i xor C_(i-1)), C_0 = IV. -/
+def cbcEncBlocks (E : Bytes → Bytes) : Bytes → List Bytes → Bytes
+  | _, [] => []
+  | prev, p :: ps => let c := E (xorBytes p prev); c ++ cbcEncBlocks E c ps
+
+/-- CBC decryption: P_i = D(C_i) xor C_(i-1). -/
+def cbcDecBlocks (D : Bytes → Bytes) : Bytes → List Bytes → Bytes
+  | _, [] => []
+  | prev, c :: cs => xorBytes (D c) prev ++ cbcDecBlocks D c cs
+
+/-- 3des-cbc: "three-key triple-DES (encrypt-decrypt-encrypt), where the first
+8 bytes of the key are used for the first encryption, the next 8 bytes for the
+decryption, and the following 8 bytes for the final encryption". -/
+def des3Enc (P : Prims) (key block : Bytes) : Bytes :=
+  P.blockEnc .des ((key.drop 16).take 8)
+    (P.blockDec .des ((key.drop 8).take 8) (P.blockEnc .des (key.take 8) block))
+
+def des3Dec (P : Prims) (key block : Bytes) : Bytes :=
+  P.blockDec .des (key.take 8)
+    (P.blockEnc .des ((key.drop 8).take 8) (P.blockDec .des ((key.drop 16).take 8) block))
+
+/-- The cipher of one epoch and direction, over its whole stream ("The
+encrypted data in all packets sent in one direction SHOULD be considered a
+single data stream. For example, initialization vectors SHOULD be passed from
+the end of one packet to the beginning of the next packet"). 3des-cbc uses
+outer chaining: CBC around the EDE block function, one IV ("To implement CBC
+mode, outer chaining MUST be used"). ARCFOUR XORs the key stream. -/
+def CipherAlg.cipher (P : Prims) (key iv : Bytes) : CipherAlg → Cipher
+  | .none => Cipher.none
+  | .des3Cbc =>
+    ⟨fun d => cbcEncBlocks (des3Enc P key) iv (blocksOf 8 d),
+     fun d => cbcDecBlocks (des3Dec P key) iv (blocksOf 8 d)⟩
+  | .cbc b _ =>
+    ⟨fun d => cbcEncBlocks (P.blockEnc b key) iv (blocksOf b.blockLen d),
+     fun d => cbcDecBlocks (P.blockDec b key) iv (blocksOf b.blockLen d)⟩
+  | .arcfour =>
+    ⟨fun d => xorBytes d (P.arcfourStream key d.length),
+     fun d => xorBytes d (P.arcfourStream key d.length)⟩
+
+/-- §6.4 MAC algorithms. -/
+inductive MacAlg where
+  | none | hmacSha1 | hmacSha1_96 | hmacMd5 | hmacMd5_96
+  deriving DecidableEq, Repr
+
+def macAlgOf (n : Bytes) : Option MacAlg :=
+  if n = nm "hmac-sha1" then some .hmacSha1
+  else if n = nm "hmac-sha1-96" then some .hmacSha1_96
+  else if n = nm "hmac-md5" then some .hmacMd5
+  else if n = nm "hmac-md5-96" then some .hmacMd5_96
+  else if n = nm "none" then some .none
+  else none
+
+/-- Digest length: "hmac-sha1 (digest length = key length = 20)",
+"hmac-sha1-96 (digest length = 12, key length = 20)", "hmac-md5 (digest
+length = key length = 16)", "hmac-md5-96 (digest length = 12, key length =
+16)"; "Initially, no MAC will be in effect, and its length MUST be zero". -/
+def MacAlg.len : MacAlg → Nat
+  | .none => 0
+  | .hmacSha1 => 20
+  | .hmacSha1_96 => 12
+  | .hmacMd5 => 16
+  | .hmacMd5_96 => 12
+
+def MacAlg.keyLen : MacAlg → Nat
+  | .none => 0
+  | .hmacSha1 => 20
+  | .hmacSha1_96 => 20
+  | .hmacMd5 => 16
+  | .hmacMd5_96 => 16
+
+/-- HMAC as RFC 2104 §2 defines it, which RFC 4253 §6.4 names: with block
+length B (64 bytes for SHA-1 and MD5), a key longer than B is first hashed,
+then padded with zeros to B bytes; HMAC = H(K xor opad, H(K xor ipad, text))
+with ipad = 0x36 and opad = 0x5C repeated B times. -/
+def hmac (H : Bytes → Bytes) (B : Nat) (key text : Bytes) : Bytes :=
+  let k := if B < key.length then H key else key
+  let k0 := k ++ List.replicate (B - k.length) 0
+  H (xorBytes k0 (List.replicate B 0x5C) ++ H (xorBytes k0 (List.replicate B 0x36) ++ text))
+
+/-- "mac = MAC(key, sequence_number || unencrypted_packet)"; "The '*-n' MACs
+use only the first n bits of the resulting value." -/
+def MacAlg.compute (P : Prims) (key : Bytes) (seq : Nat) (unenc : Bytes) : MacAlg → Bytes
+  | .none => []
+  | .hmacSha1 => hmac P.sha1 64 key (macInput seq unenc)
+  | .hmacSha1_96 => (hmac P.sha1 64 key (macInput seq unenc)).take 12
+  | .hmacMd5 => hmac P.md5 64 key (macInput seq unenc)
+  | .hmacMd5_96 => (hmac P.md5 64 key (macInput seq unenc)).take 12
+
+/-- §6.2 compression methods. -/
+inductive CompAlg where
+  | none | zlib
+  deriving DecidableEq, Repr
+
+def compAlgOf (n : Bytes) : Option CompAlg :=
+  if n = nm "none" then some .none else if n = nm "zlib" then some .zlib else none
+
+/-- §6.2: "the 'payload' field (and only it) will be compressed"; "The
+compression context is initialized after each key exchange, and is passed
+from one packet to the next". `prevIn` / `prevOut` are the earlier payloads
+of the same direction and key epoch and their compressed forms. -/
+def CompressOk (P : Prims) : CompAlg → (prevIn prevOut : List Bytes) → (input out : Bytes) → Prop
+  | .none, _, _, i, o => o = i
+  | .zlib, pi, po, i, o => P.zlibOk pi po i o
+
+inductive Dir where
+  | c2s
+  | s2c
+  deriving DecidableEq, Repr
+
+/-- What one key exchange produced (§7.2: "a shared secret K, and an exchange
+hash H"), with the algorithms it negotiated. -/
+structure KexOutput where
+  neg : Negotiated
+  K : Int
+  H : Bytes
+
+/-- §7.2 "Each key exchange method specifies a hash function ... The same hash
+algorithm MUST be used in key derivation": SHA-1 for both DH methods (§8.1,
+§8.2). -/
+def kexHashOf (P : Prims) (kex : Bytes) : Option (Bytes → Bytes) :=
+  match dhGroupOf kex with
+  | some _ => some P.sha1
+  | none => none
+
+/-- The algorithms and keys a direction uses in one key epoch. -/
+structure EpochState where
+  cipher : CipherAlg
+  mac : MacAlg
+  comp : CompAlg
+  iv : Bytes
+  encKey : Bytes
+  macKey : Bytes
+
+/-- Epoch 0: cipher, MAC and compression "none" (§6: "Initially, no MAC will
+be in effect"; §6.2, §6.3; the first key exchange starts in the clear). -/
+def EpochState.initial : EpochState := ⟨.none, .none, .none, [], [], []⟩
+
+def dirAlgNames (n : Negotiated) : Dir → Bytes × Bytes × Bytes
+  | .c2s => (n.encC2S, n.macC2S, n.compC2S)
+  | .s2c => (n.encS2C, n.macS2C, n.compS2C)
+
+/-- §7.2: client to server uses "A" (initial IV), "C" (encryption key) and
+"E" (integrity key); server to client uses "B", "D" and "F". -/
+def dirLetters : Dir → UInt8 × UInt8 × UInt8
+  | .c2s => (ivC2S, encKeyC2S, macKeyC2S)
+  | .s2c => (ivS2C, encKeyS2C, macKeyS2C)
+
+/-- The epoch after key exchange `k`, for direction `dir`, with session
+identifier `sid`: the direction's negotiated cipher, MAC and compression, and
+keys of exactly the lengths they need ("As many bytes as needed are taken from
+the beginning of the hash value"). `none` for an algorithm outside RFC 4253. -/
+def epochFromKex (P : Prims) (sid : Bytes) (dir : Dir) (k : KexOutput) : Option EpochState := do
+  let hash ← kexHashOf P k.neg.kex
+  let (cn, mn, zn) := dirAlgNames k.neg dir
+  let c ← cipherAlgOf cn
+  let m ← macAlgOf mn
+  let z ← compAlgOf zn
+  let (li, lk, lm) := dirLetters dir
+  pure ⟨c, m, z, deriveKey hash k.K k.H li sid c.ivLen,
+    deriveKey hash k.K k.H lk sid c.keyLen, deriveKey hash k.K k.H lm sid m.keyLen⟩
+
+/-- Epoch n of a direction, given the outputs of the key exchanges so far in
+order: epoch 0 is the initial state, epoch n+1 uses the n-th output (from 0).
+The session identifier is H of the first exchange (§7.2: "Once computed, the
+session identifier is not changed, even if keys are later re-exchanged"). -/
+def epochAt (P : Prims) (dir : Dir) (kexes : List KexOutput) : Nat → Option EpochState
+  | 0 => some EpochState.initial
+  | n + 1 =>
+    match kexes[n]?, kexes.head? with
+    | some k, some k0 => epochFromKex P k0.H dir k
+    | _, _ => none
+
+def EpochState.framing (P : Prims) (s : EpochState) : Framing :=
+  ⟨s.cipher.framingBlock, s.mac.len, fun seq unenc => s.mac.compute P s.macKey seq unenc⟩
+
+def EpochState.cipherOf (P : Prims) (s : EpochState) : Cipher := s.cipher.cipher P s.encKey s.iv
+
+/-- RFC 4253 §6.3, §6.4 table entries, checked. -/
+example : cipherAlgOf (nm "3des-cbc") = some .des3Cbc ∧ CipherAlg.des3Cbc.keyLen = 24 ∧
+    CipherAlg.des3Cbc.ivLen = 8 ∧ cipherAlgOf (nm "twofish-cbc") = some (.cbc .twofish 32) ∧
+    cipherAlgOf (nm "aes128-cbc") = some (.cbc .aes 16) ∧
+    (CipherAlg.cbc .aes 16).framingBlock = 16 ∧ cipherAlgOf (nm "aes128-ctr") = none := by decide
+example : macAlgOf (nm "hmac-sha1-96") = some .hmacSha1_96 ∧ MacAlg.hmacSha1_96.len = 12 ∧
+    MacAlg.hmacSha1_96.keyLen = 20 ∧ MacAlg.hmacMd5.len = 16 ∧ MacAlg.none.len = 0 := by decide
+/-- The initial epoch frames as `Framing.initial`: block 8, no MAC. -/
+example (P : Prims) : (EpochState.initial.framing P).blockSize = Framing.initial.blockSize ∧
+    (EpochState.initial.framing P).macLen = Framing.initial.macLen := ⟨rfl, rfl⟩
+
+/-- The packet-size limits of a receiver: largest uncompressed payload and
+largest total packet. -/
+structure Limits where
+  payload : Nat
+  total : Nat
+
+/-- §6.1: "All implementations MUST be able to process packets with an
+uncompressed payload length of 32768 bytes or less and a total packet size of
+35000 bytes or less (including 'packet_length', 'padding_length', 'payload',
+'random padding', and 'mac')". -/
+def RecvLimits (L : Limits) : Prop := 32768 ≤ L.payload ∧ 35000 ≤ L.total
+
+/-- What a sender may assume of its peer, unless "the identification string
+indicates that the other party is able to process" more (§6.1). -/
+def defaultPeerLimits : Limits := ⟨32768, 35000⟩
+
+/-- The indices of the packets of epoch `e`. -/
+def epochIdxs (payloads : List Bytes) (e : Nat) : List Nat :=
+  (List.range payloads.length).filter (fun i => epochIdx payloads i = e)
+
+def pick (l : List Bytes) (is : List Nat) : List Bytes := is.filterMap (l[·]?)
+
+/-- The wire bytes `wire` of one direction carrying the uncompressed payloads
+`payloads`, given the outputs `kexes` of the key exchanges and the limits `L`
+of the receiver. For every packet i, in key epoch e = `epochIdx payloads i`:
+* the epoch's algorithms and keys are `epochAt P dir kexes e` (§7.3);
+* the payload is compressed with the epoch's method, its context starting
+  fresh at the epoch (§6.2); the uncompressed payload is at most `L.payload`
+  bytes (§6.1) and holds a message number;
+* the packet is framed by `SendPacket` with the epoch's block size, MAC and
+  MAC key over the compressed payload ("The 'packet_length' field and 'mac'
+  will be computed from the compressed payload"), sequence number i mod 2^32
+  (§6.4: "never reset"), and total size at most `L.total`;
+and the wire is, epoch by epoch, the packets encrypted as one stream with the
+epoch's cipher, key and IV, each followed by its unencrypted MAC ("Encryption
+will be done after compression"). -/
+def DirectionWire (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
+    (payloads : List Bytes) (wire : Bytes) : Prop :=
+  ∃ comp unencs macs : List Bytes,
+    comp.length = payloads.length ∧ unencs.length = payloads.length ∧
+    macs.length = payloads.length ∧
+    (∀ i, i < payloads.length →
+      ∃ s, epochAt P dir kexes (epochIdx payloads i) = some s ∧
+        (let same := (List.range i).filter (fun j => epochIdx payloads j = epochIdx payloads i)
+         CompressOk P s.comp (pick payloads same) (pick comp same)
+           (payloads.getD i []) (comp.getD i [])) ∧
+        payloads.getD i [] ≠ [] ∧ (payloads.getD i []).length ≤ L.payload ∧
+        SendPacket (s.framing P) L.total (seqNo i) (comp.getD i []) (unencs.getD i [])
+          (macs.getD i [])) ∧
+    wire = ((List.range (epochIdx payloads payloads.length + 1)).map (fun e =>
+      match epochAt P dir kexes e with
+      | some s => wireOf (s.cipherOf P) (pick unencs (epochIdxs payloads e))
+                    (pick macs (epochIdxs payloads e))
+      | none => [])).flatten
+
+/-- A sender's direction: its wire is a `DirectionWire` of the payloads it
+sends, for the limits it may assume of the peer (`defaultPeerLimits` unless
+it knows more). -/
+def SendDirectionOk (P : Prims) (dir : Dir) (kexes : List KexOutput) (peer : Limits)
+    (payloads : List Bytes) (wire : Bytes) : Prop :=
+  DirectionWire P dir kexes peer payloads wire
+
+/-- A receiver with limits `L` (`RecvLimits L`) that has read `wire` delivers
+payloads `delivered` only if some prefix of the wire is a `DirectionWire` of
+them (it switches keys on receiving NEWKEYS, since `epochIdx` counts the
+received NEWKEYS payloads). -/
+def RecvDirectionSound (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
+    (wire : Bytes) (delivered : List Bytes) : Prop :=
+  ∃ used rest, wire = used ++ rest ∧ DirectionWire P dir kexes L delivered used
+
+/-- And it delivers every payload of every prefix that is one ("MUST be able
+to process"). -/
+def RecvDirectionComplete (P : Prims) (dir : Dir) (kexes : List KexOutput) (L : Limits)
+    (wire : Bytes) (delivered : List Bytes) : Prop :=
+  ∀ payloads used rest, wire = used ++ rest → DirectionWire P dir kexes L payloads used →
+    payloads <+: delivered
 
 /-! ## RFC 4253 §10 service request -/
 
@@ -1772,8 +2421,12 @@ def hostbasedSignedData (sid user service alg hostKey hostName clientUser : Byte
 structure AuthPolicy where
   userExists : Bytes → Bool
   serviceExists : Bytes → Bool
-  /-- "If no authentication is needed for the user". -/
-  noAuthNeeded : Bytes → Bool
+  /-- Whether the methods that have succeeded, in order, for this user and
+  service complete the authentication (RFC 4252 §5.1: SUCCESS "is not sent
+  after each step in a multi-method authentication sequence, but only when
+  the authentication is complete"). `enough user service []` means "no
+  authentication is needed for the user" (§5.2). -/
+  enough : (user service : Bytes) → List Bytes → Bool
   /-- "the key is a valid authenticator for the user". -/
   keyAuthorized : (user alg key : Bytes) → Bool
   /-- signature verification by the named public key algorithm. -/
@@ -1785,97 +2438,273 @@ structure AuthPolicy where
   /-- "the host key actually belongs to the client host named in the message,
   that the given user on that host is allowed to log in". -/
   hostbasedAuthorized : (user alg hostKey hostName clientUser : Bytes) → Bool
+  /-- Whether the server implements a method outside this spec (`.other`). -/
+  supportsOther : Bytes → Bool
+  /-- Whether the server can flush accumulated authentication state (§5). -/
+  canFlush : Bool
 
 /-- RFC 4252 §5.1 FAILURE: "The value of 'partial success' MUST be TRUE if
 the authentication request to which this is a response was successful. It
-MUST be FALSE if the request was not successfully processed." A successful
-step answered with FAILURE means more authentications are needed. -/
+MUST be FALSE if the request was not successfully processed." §5.2: "none"
+"MUST NOT be listed as supported by the server". -/
 def isFailure (partialSuccess : Bool) : Msg → Prop
   | .userauthFailure l p => p = partialSuccess ∧ nm "none" ∉ l
   | _ => False
 
-/-- The replies a server may give to one USERAUTH_REQUEST (RFC 4252 §5-§9).
-`sid` is the session identifier. In every case: "if the service does not
-exist, authentication MUST NOT be accepted" and "if the 'user name' does not
-exist, the authentication request MUST NOT be accepted". -/
-def ServerAuthReplyAllowed (P : AuthPolicy) (sid : Bytes) (user service : Bytes) :
-    AuthMethod → Msg → Prop
-  | m, reply =>
-    let known := P.userExists user ∧ P.serviceExists service
-    (reply = .userauthSuccess → known) ∧
-    match m with
-    -- §5.2: "If no authentication is needed for the user, the server MUST
-    -- return SSH_MSG_USERAUTH_SUCCESS. Otherwise, the server MUST return
-    -- SSH_MSG_USERAUTH_FAILURE".
-    | .methodNone =>
-      if P.noAuthNeeded user ∧ known
-      then reply = .userauthSuccess
-      else isFailure false reply
-    -- §7: "The server MUST respond to this message with either
-    -- SSH_MSG_USERAUTH_FAILURE or with" PK_OK echoing the algorithm and blob.
-    | .publickeyQuery alg blob => isFailure false reply ∨ reply = .userauthPkOk alg blob
-    -- §7: success iff the key is acceptable and the signature is correct;
-    -- then SUCCESS, or FAILURE with partial success if more is needed.
-    | .publickeySigned alg key sig =>
-      if known ∧ P.keyAuthorized user alg key ∧
-         P.verify alg key sig (publickeySignedData sid user service alg key)
-      then reply = .userauthSuccess ∨ isFailure true reply
-      else isFailure false reply
-    -- §8: "the server MUST NOT allow an expired password to be used for
-    -- authentication"; it SHOULD answer an expired password with
-    -- PASSWD_CHANGEREQ.
-    | .password pw =>
-      if P.passwordExpired user then
-        isFailure false reply ∨ ∃ p l, reply = .userauthPasswdChangereq p l
-      else if known ∧ P.passwordCorrect user pw then reply = .userauthSuccess ∨ isFailure true reply
-      else isFailure false reply
-    -- §8 change: SUCCESS (changed, done), FAILURE with partial success
-    -- (changed, more needed), FAILURE without (not changed: "Either password
-    -- changing was not supported, or the old password was bad"), or
-    -- PASSWD_CHANGEREQ ("the new password was not acceptable").
-    | .passwordChange old new =>
-      if known ∧ P.passwordCorrect user old then
-        if P.newPasswordAcceptable user new then
-          reply = .userauthSuccess ∨ isFailure true reply ∨ isFailure false reply
-        else (∃ p l, reply = .userauthPasswdChangereq p l) ∨ isFailure false reply
-      else isFailure false reply
-    -- §9: verify host key ownership, user permission and signature.
-    | .hostbased alg key host cuser sig =>
-      if known ∧ P.hostbasedAuthorized user alg key host cuser ∧
-         P.verify alg key sig (hostbasedSignedData sid user service alg key host cuser)
-      then reply = .userauthSuccess ∨ isFailure true reply
-      else isFailure false reply
-    -- §5: "the server SHOULD simply reject requests that it does not
-    -- recognize"; a method outside this spec may define its own replies.
-    | .other _ _ => True
+def isPartial : Msg → Bool
+  | .userauthFailure _ true => true
+  | _ => false
 
-/-- RFC 4252 §5.1: "SSH_MSG_USERAUTH_SUCCESS MUST be sent only once." -/
-def SuccessAtMostOnce (serverSent : List Msg) : Prop :=
-  (serverSent.filter (· == Msg.userauthSuccess)).length ≤ 1
+def methodName : AuthMethod → Bytes
+  | .methodNone => nm "none"
+  | .publickeyQuery .. | .publickeySigned .. => nm "publickey"
+  | .password _ | .passwordChange .. => nm "password"
+  | .hostbased .. => nm "hostbased"
+  | .other n _ => n
+
+/-- The reply message a server may give to one USERAUTH_REQUEST (RFC 4252
+§5-§9), given the methods `acc` that have already succeeded for this user and
+service. `sid` is the session identifier. In every case: "if the service does
+not exist, authentication MUST NOT be accepted" and "if the 'user name' does
+not exist, the authentication request MUST NOT be accepted" (neither SUCCESS
+nor a partial success; the server "MAY send a bogus list of acceptable
+authentication 'method name' values"). A method that succeeds is answered
+with SUCCESS if that completes the authentication and with FAILURE with
+partial success TRUE otherwise (§5.1). -/
+def MethodReplyAllowed (P : AuthPolicy) (sid : Bytes) (acc : List Bytes) (user service : Bytes)
+    (m : AuthMethod) (reply : Msg) : Prop :=
+  let known := P.userExists user = true ∧ P.serviceExists service = true
+  let succeeded :=
+    if P.enough user service (acc ++ [methodName m]) then reply = .userauthSuccess
+    else isFailure true reply
+  ((reply = .userauthSuccess ∨ isPartial reply = true) → known) ∧
+  match m with
+  -- §5.2: "If no authentication is needed for the user, the server MUST
+  -- return SSH_MSG_USERAUTH_SUCCESS. Otherwise, the server MUST return
+  -- SSH_MSG_USERAUTH_FAILURE".
+  | .methodNone =>
+    if known ∧ P.enough user service acc = true then reply = .userauthSuccess
+    else isFailure false reply
+  -- §7: "The server MUST respond to this message with either
+  -- SSH_MSG_USERAUTH_FAILURE or with" PK_OK echoing the algorithm and blob.
+  | .publickeyQuery alg blob => isFailure false reply ∨ reply = .userauthPkOk alg blob
+  -- §7: the method succeeds iff the key is acceptable and the signature is
+  -- correct.
+  | .publickeySigned alg key sig =>
+    if known ∧ P.keyAuthorized user alg key = true ∧
+       P.verify alg key sig (publickeySignedData sid user service alg key) = true
+    then succeeded else isFailure false reply
+  -- §8: "the server MUST NOT allow an expired password to be used for
+  -- authentication"; it SHOULD answer an expired password with
+  -- PASSWD_CHANGEREQ.
+  | .password pw =>
+    if P.passwordExpired user then
+      isFailure false reply ∨ ∃ p l, reply = .userauthPasswdChangereq p l
+    else if known ∧ P.passwordCorrect user pw = true then succeeded
+    else isFailure false reply
+  -- §8 change: changed (the method succeeded), FAILURE without partial
+  -- success ("Either password changing was not supported, or the old password
+  -- was bad"), or PASSWD_CHANGEREQ ("the new password was not acceptable").
+  | .passwordChange old new =>
+    if known ∧ P.passwordCorrect user old = true then
+      if P.newPasswordAcceptable user new then succeeded ∨ isFailure false reply
+      else (∃ p l, reply = .userauthPasswdChangereq p l) ∨ isFailure false reply
+    else isFailure false reply
+  -- §9: host key ownership, user permission and signature.
+  | .hostbased alg key host cuser sig =>
+    if known ∧ P.hostbasedAuthorized user alg key host cuser = true ∧
+       P.verify alg key sig (hostbasedSignedData sid user service alg key host cuser) = true
+    then succeeded else isFailure false reply
+  -- §5: "the server SHOULD simply reject requests that it does not
+  -- recognize", and §5.1 "If the server rejects the authentication request,
+  -- it MUST respond with SSH_MSG_USERAUTH_FAILURE". A method the server
+  -- implements outside this spec ends with SUCCESS (only if that completes
+  -- the authentication) or FAILURE; its method-specific messages 60-79 are
+  -- not final replies.
+  | .other n _ =>
+    if P.supportsOther n then
+      (reply = .userauthSuccess → P.enough user service (acc ++ [n]) = true) ∧
+      (reply = .userauthSuccess ∨ isFailure true reply ∨ isFailure false reply)
+    else isFailure false reply
+
+/-- What the server did with one received USERAUTH_REQUEST. -/
+inductive AuthOutcome where
+  /-- Its final reply (FAILURE, SUCCESS, PK_OK or PASSWD_CHANGEREQ), sent at
+  trace position `pos`. -/
+  | reply (pos : Nat) (m : Msg)
+  /-- "A request that requires further messages to be exchanged will be
+  aborted by a subsequent request"; "A SSH_MSG_USERAUTH_FAILURE message MUST
+  NOT be sent for an aborted method". -/
+  | aborted
+  /-- The server disconnected. -/
+  | disconnected
+  /-- Received after SUCCESS was sent: "any further authentication requests
+  received after that SHOULD be silently ignored". -/
+  | ignored
+  deriving DecidableEq, Repr
+
+def AuthOutcome.replyAt : AuthOutcome → Option (Nat × Msg)
+  | .reply p m => some (p, m)
+  | _ => none
+
+/-- The server's authentication state: the user and service of the previous
+request, the methods that have succeeded since the state was last flushed,
+and whether SUCCESS has been sent. -/
+structure AuthState where
+  prev : Option (Bytes × Bytes)
+  acc : List Bytes
+  done : Bool
+
+def AuthState.start : AuthState := ⟨none, [], false⟩
+
+/-- One request in the server's authentication sequence (RFC 4252 §5, §5.1):
+* "The 'user name' and 'service name' are repeated in every new
+  authentication attempt, and MAY change. The server implementation ... MUST
+  flush any accumulated authentication states if they change. If it is unable
+  to flush an authentication state, it MUST disconnect if the 'user name' or
+  'service name' changes";
+* a DISCONNECT is allowed at any request (RFC 4253 §11: "Either party may
+  send any of the following messages at any time"; RFC 4252 §5 "If the
+  requested service is not available, the server MAY disconnect immediately
+  or at any later time", "If the requested 'user name' does not exist, the
+  server MAY disconnect");
+* "SSH_MSG_USERAUTH_SUCCESS MUST be sent only once": after it, a request is
+  ignored or rejected, never accepted again;
+* otherwise the reply follows `MethodReplyAllowed`. -/
+def ServerAuthStep (P : AuthPolicy) (sid : Bytes) (st : AuthState) (user service : Bytes)
+    (m : AuthMethod) (o : AuthOutcome) (st' : AuthState) : Prop :=
+  let changed : Bool := st.prev.isSome && st.prev != some (user, service)
+  let mustDisconnect : Bool := changed && !P.canFlush
+  let acc := if changed then [] else st.acc
+  match o with
+  | .disconnected => st' = st
+  | .ignored => st.done = true ∧ st' = st
+  | .aborted =>
+    mustDisconnect = false ∧ st.done = false ∧ st' = ⟨some (user, service), acc, false⟩
+  | .reply _ r =>
+    mustDisconnect = false ∧
+    if st.done then (∃ l p, r = .userauthFailure l p) ∧ st' = st
+    else
+      MethodReplyAllowed P sid acc user service m r ∧
+      st' = ⟨some (user, service),
+        (if r = .userauthSuccess ∨ isPartial r = true then acc ++ [methodName m] else acc),
+        decide (r = .userauthSuccess)⟩
+
+def AuthStepsOk (P : AuthPolicy) (sid : Bytes) :
+    AuthState → List (Bytes × Bytes × AuthMethod) → List AuthOutcome → Prop
+  | _, _, [] => True
+  | _, [], _ :: _ => False
+  | st, (u, s, m) :: rs, o :: os => ∃ st', ServerAuthStep P sid st u s m o st' ∧ AuthStepsOk P sid st' rs os
+
+/-- The USERAUTH_REQUESTs in a server's trace, with their positions. -/
+def authRequestsRecv (t : Trace) : List (Nat × Bytes × Bytes × AuthMethod) :=
+  (indexed t).filterMap (fun (i, e) => match e with
+    | .recv _ (.userauthRequest u s m) _ => some (i, u, s, m)
+    | _ => none)
+
+def isAuthFinal : Msg → Bool
+  | .userauthFailure .. | .userauthSuccess | .userauthPkOk .. | .userauthPasswdChangereq .. => true
+  | _ => false
+
+/-- The final authentication replies a server sent, with their positions. -/
+def authFinalsSent (t : Trace) : List (Nat × Msg) :=
+  (indexed t).filterMap (fun (i, e) => match e with
+    | .send m => if isAuthFinal m then some (i, m) else none
+    | _ => none)
+
+/-- A method-specific message (60-79, RFC 4252 §6) sent at position j. -/
+def isMethodSpecificSendAt (t : Trace) (j : Nat) : Bool :=
+  match t[j]? with
+  | some (.send m) => 60 ≤ msgNum m && msgNum m ≤ 79
+  | _ => false
+
+/-- The server's authentication sequence with outcomes `outs` for its first
+requests (RFC 4252 §5, §5.1):
+* the final replies in the trace are exactly the outcomes' replies, in
+  request order: one per request, no FAILURE for an aborted method;
+* "The server MUST process each request completely and acknowledge any failed
+  requests with a SSH_MSG_USERAUTH_FAILURE message before processing the next
+  request": a request's reply comes after it and before the next request is
+  processed;
+* a request is aborted only if it "requires further messages to be
+  exchanged" (a method outside this spec that the server implements, which
+  has sent method-specific messages) and a later request arrives, in which
+  case "the server MUST abandon the previous authentication attempt and
+  continue with the new one";
+* a disconnect is the last outcome and the server sends nothing after it but
+  a DISCONNECT;
+* each step follows `ServerAuthStep` from the start state. -/
+def ServerAuthTraceWith (P : AuthPolicy) (sid : Bytes) (t : Trace) (outs : List AuthOutcome) : Prop :=
+  let reqs := authRequestsRecv t
+  outs.length ≤ reqs.length ∧
+  outs.filterMap AuthOutcome.replyAt = authFinalsSent t ∧
+  (∀ (k : Nat) p m, outs[k]? = some (.reply p m) →
+    ∃ q u s a, reqs[k]? = some (q, u, s, a) ∧ q < p ∧
+      ∀ q' u' s' a', reqs[k + 1]? = some (q', u', s', a') → p < q') ∧
+  (∀ (k : Nat), outs[k]? = some .aborted →
+    ∃ q u s n f q' u' s' a', reqs[k]? = some (q, u, s, .other n f) ∧ P.supportsOther n = true ∧
+      reqs[k + 1]? = some (q', u', s', a') ∧
+      ∃ j, q < j ∧ j < q' ∧ isMethodSpecificSendAt t j = true) ∧
+  (∀ (k : Nat), outs[k]? = some .disconnected →
+    k + 1 = outs.length ∧ ∃ q u s a, reqs[k]? = some (q, u, s, a) ∧
+      ∀ j, q < j → j < t.length → isDisconnectSendAt t j = true) ∧
+  AuthStepsOk P sid AuthState.start (reqs.map (fun (_, u, s, a) => (u, s, a))) outs
+
+def ServerAuthTraceOk (P : AuthPolicy) (sid : Bytes) (t : Trace) : Prop :=
+  ∃ outs, ServerAuthTraceWith P sid t outs
+
+/-- And every request has an outcome by the time the server can only wait for
+input. -/
+def ServerAuthComplete (P : AuthPolicy) (sid : Bytes) (T : Party) : Prop :=
+  ∀ t, Idle T t → ∃ outs, ServerAuthTraceWith P sid t outs ∧ outs.length = (authRequestsRecv t).length
+
+/-- A server authentication message (51, 52, or method-specific 60-79). -/
+def isAuthResponse (m : Msg) : Bool :=
+  msgNum m = 51 || msgNum m = 52 || (60 ≤ msgNum m && msgNum m ≤ 79)
+
+def authRequestSendPositions (t : Trace) : List Nat :=
+  (indexed t).filterMap (fun (i, e) => match e with
+    | .send (.userauthRequest ..) => some i
+    | _ => none)
+
+/-- RFC 4252 §5.1: "A client MUST NOT send a subsequent request if it has not
+received a response from the server for a previous request." Between two
+consecutive requests the client has received an authentication message from
+the server. (The same paragraph also says "The client MAY send several
+authentication requests without waiting for responses from previous
+requests"; the MUST NOT is the rule a client follows, and the server rule
+above covers clients that do not.) -/
+def ClientAuthTraceOk (t : Trace) : Prop :=
+  ∀ (k : Nat) i j, (authRequestSendPositions t)[k]? = some i →
+    (authRequestSendPositions t)[k + 1]? = some j →
+    ∃ p s m h, i < p ∧ p < j ∧ t[p]? = some (Ev.recv s m h) ∧ isAuthResponse m = true
+
+/-- The position of the request that resulted in SUCCESS: the last request
+the server processed before it sent SUCCESS (it processes each request
+completely before the next). -/
+def successRequestPos (t : Trace) : Option Nat :=
+  match (authFinalsSent t).find? (fun (_, m) => m == .userauthSuccess) with
+  | some (p, _) => ((authRequestsRecv t).filter (fun r => r.1 < p)).getLast?.map (·.1)
+  | none => none
 
 /-- RFC 4252 §6: "Message numbers of 80 and higher are reserved for protocols
 running after this authentication protocol, so receiving one of them before
 authentication is complete is an error, to which the server MUST respond by
-disconnecting". -/
-def ServerMustDisconnectBeforeAuth (authComplete : Bool) (m : Msg) : Bool :=
-  !authComplete && 80 ≤ msgNum m
-
-/-- RFC 4252 §5: the server "MUST flush any accumulated authentication
-states if" the user name or service name changes between requests (or
-disconnect if it cannot). -/
-def MustFlushAuthState (prevUser prevService user service : Bytes) : Bool :=
-  prevUser != user || prevService != service
-
-/-- RFC 4252 §5.1: "A client MUST NOT send a subsequent request if it has not
-received a response from the server for a previous request" and "A
-SSH_MSG_USERAUTH_FAILURE message MUST NOT be sent for an aborted method";
-"The server MUST process each request completely and acknowledge any failed
-requests with a SSH_MSG_USERAUTH_FAILURE message before processing the next
-request." Replies match requests in order. -/
-def authReplies (serverSent : List Msg) : List Msg :=
-  serverSent.filter (fun m => match m with
-    | .userauthFailure .. | .userauthSuccess | .userauthPkOk .. | .userauthPasswdChangereq .. => true
-    | _ => false)
+disconnecting"; §5.1: "Any non-authentication messages sent by the client
+after the request that resulted in SSH_MSG_USERAUTH_SUCCESS being sent MUST
+be passed to the service being run on top of this protocol. Such messages
+can be identified by their message numbers". A message the service does not
+recognize is answered with UNIMPLEMENTED (RFC 4253 §11.4). -/
+def ServerAuthGateOk (t : Trace) : Prop :=
+  ∀ (i : Nat) s m h, t[i]? = some (Ev.recv s m h) → 80 ≤ msgNum m →
+    let afterSuccess := match successRequestPos t with
+      | some q => decide (q < i)
+      | none => false
+    if afterSuccess then
+      h = Handling.processed ∨ ((∃ n b, m = .unrecognized n b) ∧ h = Handling.ignored)
+    else
+      h = Handling.refused .beforeAuth ∧
+      ∀ j, i < j → j < t.length → (∃ m', t[j]? = some (Ev.send m')) → isDisconnectSendAt t j = true
 
 /-- RFC 4252 §5.4: a banner is sent "after this authentication protocol
 starts and before authentication is successful". -/
@@ -1917,6 +2746,18 @@ def GlobalRepliesOk (supported : GlobalReq → Bool) (received sent : List Msg) 
   (globalReplies sent).length ≤ (wantReplyGlobals received).length ∧
   ∀ (i : Nat) r m, (wantReplyGlobals received)[i]? = some r → (globalReplies sent)[i]? = some m →
     GlobalReplyContentOk supported r m
+
+/-- Over a party's trace: at every point the replies sent so far follow
+`GlobalRepliesOk` for the requests received so far, so a reply never precedes
+its request. -/
+def GlobalRepliesTraceOk (supported : GlobalReq → Bool) (t : Trace) : Prop :=
+  ∀ n, n ≤ t.length → GlobalRepliesOk supported (recvMsgs (t.take n)) (sentMsgs (t.take n))
+
+/-- "The recipient will respond to this message with SSH_MSG_REQUEST_SUCCESS
+or SSH_MSG_REQUEST_FAILURE if 'want reply' is TRUE": every such request has
+its reply by the time the party can only wait for input. -/
+def GlobalRepliesComplete (T : Party) : Prop :=
+  ∀ t, Idle T t → (globalReplies (sentMsgs t)).length = (wantReplyGlobals (recvMsgs t)).length
 
 /-- RFC 4254 §5.1: the result of a channel open. -/
 inductive OpenReply where
@@ -2027,6 +2868,62 @@ def ChanRepliesOk (supported : ChanReq → Bool) (received sent : List Msg) : Pr
   (chanReplies sent).length ≤ (wantReplyChanReqs received).length ∧
   ∀ (i : Nat) q m, (wantReplyChanReqs received)[i]? = some q → (chanReplies sent)[i]? = some m →
     (∀ r, m = Msg.channelSuccess r → supported q)
+
+/-- RFC 4254 §5.1: at trace position `b` a channel is open with local number
+`c` and peer number `pc`: this party sent CHANNEL_OPEN with sender channel c
+and received the confirmation with recipient c and sender pc, or received
+CHANNEL_OPEN with sender channel pc and sent the confirmation with recipient
+pc and sender c. -/
+def ChannelBoundAt (t : Trace) (c pc : UInt32) (b : Nat) : Prop :=
+  (∃ i w mp ty s w' mp' d h, i < b ∧ t[i]? = some (Ev.send (.channelOpen c w mp ty)) ∧
+    t[b]? = some (Ev.recv s (.channelOpenConfirmation c pc w' mp' d) h)) ∨
+  (∃ i s w mp ty h w' mp' d, i < b ∧ t[i]? = some (Ev.recv s (.channelOpen pc w mp ty) h) ∧
+    t[b]? = some (Ev.send (.channelOpenConfirmation pc c w' mp' d)))
+
+/-- The events of a channel's life: up to and including the point where this
+party has both sent and received CHANNEL_CLOSE (§5.3: then "the party may
+reuse the channel number"). -/
+def untilClosed (c pc : UInt32) : Bool → Bool → List Ev → List Ev
+  | _, _, [] => []
+  | sent, recvd, e :: r =>
+    let sent' := sent || e == Ev.send (.channelClose pc)
+    let recvd' := recvd || (match e with | .recv _ (.channelClose x) _ => x == c | _ => false)
+    if sent' && recvd' then [e] else e :: untilClosed c pc sent' recvd' r
+
+def chanLife (t : Trace) (c pc : UInt32) (b : Nat) : List Ev := untilClosed c pc false false (t.drop (b + 1))
+
+/-- The want-reply requests received on the channel and the SUCCESS / FAILURE
+replies sent on it, during its life. -/
+def chanRequestsIn (es : List Ev) (c : UInt32) : List Msg :=
+  (recvMsgs es).filter (fun m => match m with | .channelRequest r _ _ => r == c | _ => false)
+
+def chanRepliesIn (es : List Ev) (pc : UInt32) : List Msg :=
+  (sentMsgs es).filter (fun m => match m with
+    | .channelSuccess r | .channelFailure r => r == pc
+    | _ => false)
+
+def chanCloseIn (es : List Ev) (c pc : UInt32) : Bool :=
+  es.any (fun e => match e with
+    | .send (.channelClose r) => r == pc
+    | .recv _ (.channelClose r) _ => r == c
+    | _ => false)
+
+/-- Over a party's trace, for every open channel: at every point the replies
+sent on it so far follow `ChanRepliesOk` for the requests received on it so
+far. -/
+def ChanRepliesTraceOk (supported : ChanReq → Bool) (t : Trace) : Prop :=
+  ∀ c pc b, ChannelBoundAt t c pc b → ∀ n, b < n → n ≤ t.length →
+    ChanRepliesOk supported (chanRequestsIn (chanLife (t.take n) c pc b) c)
+      (chanRepliesIn (chanLife (t.take n) c pc b) pc)
+
+/-- §5.4 "If 'want reply' is FALSE, no response will be sent to the request.
+Otherwise, the recipient responds": when the party can only wait for input,
+every want-reply request on a channel that neither side has closed has its
+reply. -/
+def ChanRepliesComplete (T : Party) : Prop :=
+  ∀ t, Idle T t → ∀ c pc b, ChannelBoundAt t c pc b → chanCloseIn (chanLife t c pc b) c pc = false →
+    (chanReplies (chanRepliesIn (chanLife t c pc b) pc)).length =
+      (wantReplyChanReqs (chanRequestsIn (chanLife t c pc b) c)).length
 
 /-- RFC 4254 §6.5: "Only one of these requests can succeed per channel"
 (shell, exec, subsystem). -/
