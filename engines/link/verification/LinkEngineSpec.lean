@@ -33,7 +33,7 @@ from the hardware address.
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
 | RFC 4861 6.3.5 | Removing an expired router forces next-hop determination for all dependent destinations | `expireCaches`, `removeRouter` |
 | RFC 4861 6.3.7 | After sending RS, a nonzero-lifetime RA stops further RS until reinitialization | `receiveRa`, `serviceRs`, `reinitialize` |
-| RFC 4861 7.2 | Solicitations, Router Advertisements and Redirects without link address options do not create or change cache entries except the specified IsRouter update | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
+| RFC 4861 7.2 | Solicitations, Router Advertisements and Redirects without link address options do not create or change cache entries except the IsRouter updates of 6.3.4 and 7.2.5; a TLLA-less Redirect with Target unequal to Destination also sets IsRouter on an existing entry, following 8.3, which 7.2's exception list omits (a disagreement between the two sections, kept as 8.3 states it) | `sourceMac`, `targetMac`, `receiveRa`, `receiveNs`, `receiveRedirect` |
 | RFC 4861 7.2.1 | Join all-nodes and each assigned address's solicited-node group; join and leave as addresses change | `initial`, `installAddress`, `serviceDad`, `removeAddress`, `reinitialize` |
 | RFC 4861 7.2.1 | Do not leave a solicited-node group still used by another assigned address | `removeAddress` |
 | RFC 4861 7.2.2 | Multicast resolution NS includes SLLA | `nsPacket`, `serviceNeighbor` |
@@ -65,8 +65,8 @@ from the hardware address.
 | RFC 4862 5.4.3 | Never answer NS for a tentative address | `receiveNs`, `dadSolicitation` |
 | RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNa` |
 | RFC 4862 5.5.3 | SLAAC defaults enabled; ignore prefix when prefix length plus identifier length is not 128 | `Config.autoconfigure`, `autonomousPrefix` |
-| RFC 4862 5.5.4 | Deprecated addresses remain usable; no default facility blocks their use | `assigned`, `send6`, `expireAddress`, `Output.deprecated`; IP delivery obligation below |
-| RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`; IP delivery obligation below |
+| RFC 4862 5.5.4 | Deprecated addresses remain usable as sources and unicast destinations; no default facility blocks their use | `assigned`, `send6`, `receiveNd`, `expireAddress`, `Output.deprecated` |
+| RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`, `receiveNd` |
 
 INTERFACE
 Inputs: decoded ARP and validated decoded Neighbor Discovery packets, outgoing
@@ -92,8 +92,9 @@ security association and replay state belongs to the IPsec provider, not the
 ND cache (RFC 4861 sections 3.3 and 11.2).
 IP selects outgoing interfaces and data-packet source addresses (RFC 4861
 section 5); it delivers ND multicast while listening is requested and observes
-address lifecycle events, accepts deprecated destinations, and discards invalid
-or tentative unicast destinations. Authentication is supplied by the authenticating
+address lifecycle events, and for data packets accepts deprecated destinations
+and discards invalid or tentative unicast destinations; for ND, `receiveNd`
+states that rule itself. Authentication is supplied by the authenticating
 protocol; it is used only by RFC 4862's authenticated lifetime exception.
 Choices are samples in explicitly bounded integer ranges, uniformly drawn by
 the environment where the RFC calls for randomness. All SHOULDs are required.
@@ -978,9 +979,13 @@ def receiveRedirect (s : State) (ip : IpFields) (m : NdMessage) (target destinat
 
 /-- RFC 4861 sections 6 through 8 and RFC 4862 section 5.4: a host ignores
 RS, never responds to a tentative target, and drops every packet whose IP
-destination is tentative, including an otherwise valid NS or NA. -/
+destination is tentative, including an otherwise valid NS or NA. RFC 4862
+section 5.5.4: an invalid address is not recognized as a unicast destination,
+so ND unicast to any address not `assigned` is dropped; deprecated addresses
+remain `assigned` and keep receiving. -/
 def receiveNd (s : State) (ip : IpFields) (m : NdMessage) (authenticated : Bool) (c : Choices) : State :=
   if !s.ipv6Enabled || s.addresses.any (fun a => a.address == ip.dst && a.status == .tentative)
+      || (!multicast ip.dst && !assigned s ip.dst)
   then s else
   match m.body with
   | .rs => s
@@ -1433,6 +1438,24 @@ example : ∀ isRouter : Bool,
     (neighbor s peer).map (fun n => (n.isRouter, n.mac, n.nud)) =
       some (isRouter, some config.mac, .stale) ∧
     s.destinations = [{ address := peer, nextHop := peer, lastUsed := s.now }] := by decide
+
+/-- RFC 4862 section 5.5.4: once its valid lifetime ends, an address is no
+longer a unicast destination, so a Redirect sent to it changes nothing; a
+deprecated address still receives it. -/
+def expiring : State := { beforeRedirect false with
+  now := 5
+  addresses := [{ address := localAddress, status := .preferred, joined := true
+                  validUntil := some 5 }] }
+def invalidated : State := expireAddress expiring localAddress
+def deprecatedLocal : State := { beforeRedirect false with
+  addresses := [{ address := localAddress, status := .deprecated, joined := true }] }
+
+example : invalidated.addresses = [] ∧
+    receiveNd invalidated redirectIp ⟨.redirect peer peer, []⟩ false choices = invalidated ∧
+    receiveNd expiring redirectIp ⟨.redirect peer peer, []⟩ false choices = expiring := by decide
+
+example : (receiveNd deprecatedLocal redirectIp ⟨.redirect peer peer, []⟩ false choices).destinations =
+    [{ address := peer, nextHop := peer, lastUsed := deprecatedLocal.now }] := by decide
 
 def delayed : State := sendToHop stale data6 peer
 def failedResolution : State := { incomplete with
