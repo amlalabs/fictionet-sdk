@@ -496,6 +496,16 @@ theorem usize_add_one (n : Usize) (h : n.val + 1 ≤ Usize.max) :
     rw [he] at hs
     exact ⟨m, rfl, by simpa using hs.2.1⟩
 
+/-- Setting a place to `some b` sets it to `b`. -/
+theorem set_opt_some {α : Type} (l : List α) (i : Nat) (b : α) :
+    l.set_opt i (some b) = l.set i b := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons x l ih =>
+    cases i with
+    | zero => simp [List.set_opt]
+    | succ i => simp [List.set_opt, ih]
+
 theorem tail_feed (s : layout.Tail) (l : List U8) (hg : s.given = false)
     (hb : s.len.val + l.length ≤ Usize.max) :
     ∃ t, feed (·.given) (byteMeaning layout.Tail.Insts.Fictionet_codecParseBytewise) s l =
