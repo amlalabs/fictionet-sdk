@@ -267,7 +267,6 @@ fn translate_crate(
         .args([
             "-backend",
             "lean",
-            "-sequential",
             "-no-progress-bar",
             "-warnings-as-errors",
             "-abort-on-error",
