@@ -43,6 +43,7 @@ inductive Message where
   | priority
   | windowUpdate (more : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
+  | ping (data : Nat) | pingAck (data : Nat)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Lengths describe delivered content;
@@ -53,6 +54,7 @@ inductive Event where
   | data (stream bytes : Nat) | endStream (stream : Nat)
   | reset (stream : Nat) (error : ErrorCode) | closed (stream : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
+  | pingAck (data : Nat)
   | error (error : ErrorCode)
   deriving DecidableEq, Repr
 
@@ -147,7 +149,7 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
     | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send => .accept s
     | .closed, .receive => .accept .closed
     | _, _ => Forbidden s d true
-  | .goaway _ _ => Forbidden s d true
+  | .goaway _ _ | .ping _ | .pingAck _ => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
 def MaxWindow : Nat := 2 ^ 31 - 1
@@ -197,6 +199,7 @@ structure Connection where
   goawaySent : Option Nat := none
   goawayReceived : Option Nat := none
   transportClosed : Bool := false
+  pings : List Nat := []
 
 /- RFC 9113 section 5.1.1. -/
 def Local (c : Connection) (id : Nat) : Bool :=
@@ -309,6 +312,8 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
       | some e => return some (Scope d true e)
       | none => return none
     | .goaway _ _ => return (if d == .send then some .blocked else none)
+    | .ping _ => return none
+    | .pingAck _ => return (if d == .send then some .blocked else none)
     | _ => return some (Scope d true .protocolError)
   -- RFC 9113 section 6.8: a GOAWAY in either direction ends new streams.
   if d == .send && (c.goawaySent.isSome || c.goawayReceived.isSome) then
@@ -438,6 +443,12 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
       return (out, if d == .receive then { c with sendWindow := c.sendWindow + more }
                    else { c with recvWindow := c.recvWindow + more })
     | .goaway last e => return ReceiveGoaway c last e
+    | .ping x =>
+      if d == .receive then return ({ wire := [.frame 0 (.pingAck x)] }, c)
+      else return (out, { c with pings := c.pings ++ [x] })
+    | .pingAck x =>
+      if x ∈ c.pings then return ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })
+      else return ({}, c)
     | _ => return (out, c)
   let s := Lookup c id
   if let .reset e := m then
@@ -908,6 +919,44 @@ theorem no_error_reset_keeps_response (c : Connection) (id : Nat)
     ((AcceptFrame c .receive id (.reset .noError)).2.streams id).delivered =
       (Lookup c id).delivered := by
   simp [AcceptFrame, nonzero, client, half, ended, RfcState, Put]
+
+/- RFC 9113 section 6.8. Only stream frames and promises are ever ignored. -/
+theorem control_not_ignored (c : Connection) (d : Direction) (m : Message)
+    (h : ∀ p, m ≠ .pushPromise p) : Ignored c d 0 m = false := by
+  unfold Ignored
+  cases c.goawaySent <;> cases m <;> simp_all
+
+/- RFC 9113 section 6.7. "Receivers of a PING frame that does not include
+   an ACK flag MUST send a PING frame with the ACK flag set in response, with
+   an identical frame payload." The answer is the step's only obligation. -/
+theorem ping_answered (c : Connection) (x : Nat) :
+    HandleFrame c .receive 0 (.ping x) = ({ wire := [.frame 0 (.pingAck x)] }, c) := by
+  simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow]
+
+/- RFC 9113 section 6.7. A PING on a stream is a connection PROTOCOL_ERROR. -/
+theorem ping_on_stream_fails (c : Connection) (id x : Nat) (valid : ValidId id)
+    (h : Ignored c .receive id (.ping x) = false) :
+    HandleFrame c .receive id (.ping x) = Fail c .protocolError := by
+  obtain ⟨pos, bound⟩ := valid
+  have big : ¬ id > MaxWindow := by omega
+  have nz : id ≠ 0 := by omega
+  simp [HandleFrame, h, FrameError, big, nz, Transition, Forbidden]
+
+/- RFC 9113 section 6.7. A sent PING is outstanding until its ACK. -/
+theorem ping_sent_outstanding (c : Connection) (x : Nat) :
+    (HandleFrame c .send 0 (.ping x)).2.pings = c.pings ++ [x] ∧
+    (HandleFrame c .send 0 (.ping x)).1.wire = [.frame 0 (.ping x)] := by
+  simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow]
+
+/- RFC 9113 section 6.7. An ACK matching an outstanding PING answers it
+   once; an ACK that matches none changes nothing. -/
+theorem ping_ack_matches (c : Connection) (x : Nat) :
+    (x ∈ c.pings → HandleFrame c .receive 0 (.pingAck x) =
+      ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })) ∧
+    (x ∉ c.pings → HandleFrame c .receive 0 (.pingAck x) = ({}, c)) := by
+  constructor
+  · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
+  · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/
