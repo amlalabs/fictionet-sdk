@@ -2470,6 +2470,17 @@ def PssCertificateParametersOk (hash : SignatureHash) (signature : Bytes)
       .cons (X509Spec.tC 2) [X509Spec.intDer (Int.ofNat hash.length)]]).encode) ∧
   (∀ publicParameters, key = some publicParameters → signature = publicParameters)
 
+/-- RFC 8446 section 4.2.3: the required parameters are read from the
+actual transmitted certificate's signatureAlgorithm, not an independently
+supplied byte string. The corresponding issuer key parameters are PKI facts. -/
+def CertificatePssSignatureOk (hash : SignatureHash) (bytes : Bytes)
+    (key : Option Bytes) : Prop :=
+  ∃ certificate : X509Spec.Certificate,
+    X509Spec.Denotes bytes certificate ∧
+    certificate.signatureAlgorithm.algorithm = [1, 2, 840, 113549, 1, 1, 10] ∧
+    ∃ parameters, certificate.signatureAlgorithm.parameters = some parameters ∧
+      PssCertificateParametersOk hash parameters.encode key
+
 /-- RFC 7250 section 3: exactly a DER SubjectPublicKeyInfo, including
 well-formed algorithm parameters and no trailing bytes. -/
 def DerSubjectPublicKeyInfo (bytes : Bytes) : Prop :=
@@ -2501,9 +2512,8 @@ structure CertFacts where
   /-- The SignatureScheme (§4.2.3) the certificate is signed with, when its
   signature algorithm is one. -/
   sigScheme : Bytes → Option UInt16
-  /-- The actual signature parameters and corresponding issuer public-key
-  parameters, as read by the certificate service (section 4.2.3). -/
-  signatureParameters : Bytes → Bytes
+  /-- The corresponding issuer public-key parameters, as read by the
+  certificate service (section 4.2.3). -/
   signerKeyParameters : Bytes → Option Bytes
   /-- The certificate's signature uses the SHA-1 hash. -/
   usesSha1 : Bytes → Prop
@@ -2547,8 +2557,7 @@ applies to every transmitted non-anchor certificate using that scheme. -/
 def CertFacts.CertificateSignatureOk (facts : CertFacts) (certificate : Bytes) : Prop :=
   ∀ scheme hash, facts.sigScheme certificate = some scheme →
     Tls.signatureParameters scheme = some (.pss hash true) →
-    PssCertificateParametersOk hash (facts.signatureParameters certificate)
-      (facts.signerKeyParameters certificate)
+    CertificatePssSignatureOk hash certificate (facts.signerKeyParameters certificate)
 
 structure CertificateCtx where
   recog : Recognition

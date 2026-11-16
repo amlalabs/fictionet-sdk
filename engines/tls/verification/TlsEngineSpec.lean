@@ -482,9 +482,8 @@ structure Crypto where
   aeadOpen : UInt16 → Bytes → Bytes → Bytes → Bytes → Option Bytes
   certKey : Bytes → Bytes
   certScheme : Bytes → Option UInt16
-  /-- RFC 8446 section 4.2.3: the actual certificate signature parameters
-  and corresponding signing public-key parameters supplied by the PKI service. -/
-  signatureParameters : Bytes → Bytes
+  /-- RFC 8446 section 4.2.3: corresponding signing public-key parameters
+  supplied by the PKI service. Signature parameters come from the certificate DER. -/
   signerKeyParameters : Bytes → Option Bytes
   beginsPath : Bytes → Bool
   /-- Sections 4.2.3 and 4.4.3: enforce the public-key algorithm and
@@ -626,8 +625,7 @@ def CertificateServicesOk (k : Crypto) : Prop :=
   (∀ certificate scheme hash, k.beginsPath certificate = false →
     k.certScheme certificate = some scheme →
     Tls.signatureParameters scheme = some (.pss hash true) →
-    Tls.PssCertificateParametersOk hash (k.signatureParameters certificate)
-      (k.signerKeyParameters certificate))
+    Tls.CertificatePssSignatureOk hash certificate (k.signerKeyParameters certificate))
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
