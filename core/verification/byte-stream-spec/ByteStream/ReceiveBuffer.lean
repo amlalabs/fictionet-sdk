@@ -703,13 +703,111 @@ def cryptoMinimum : Nat := 4096
 
 /-- A buffer whose reader has taken every readable byte accepts every segment
 that ends at most `n` bytes past the first missing byte, when it has at least
-`n` slots. With `n = cryptoMinimum` this is RFC 9000 section 7.5 as this spec
-reads it: the 4096 bytes are measured from the first missing byte to the end
-of a frame (see "Choices the RFCs leave open" in `ByteStream`). -/
+`n` slots. -/
 theorem not_overflows_of_caught_up (b : ReceiveBuffer α) (s : OffsetData α) (n : Nat)
     (caught : b.frontier = b.base) (room : n ≤ b.capacity) (ends : s.stop ≤ b.frontier + n) :
     ¬ b.Overflows s :=
   b.not_overflows s (by unfold rightEdge; omega)
+
+/-- How many offsets at or past the first missing byte hold a byte once `s`
+is added, counting every byte of `s` as if the buffer had room for it: the
+out-of-order data held after `s` arrives, with a frame that starts at the
+first missing byte counted too. -/
+def outOfOrderWith (b : ReceiveBuffer α) (s : OffsetData α) : Nat :=
+  ((List.range (max b.rightEdge s.stop)).filter fun p =>
+    decide (b.frontier ≤ p) && ((b.get p).isSome || (s.get p).isSome)).length
+
+/-- The two readings of RFC 9000 section 7.5: "Implementations MUST support
+buffering at least 4096 bytes of data received in out-of-order CRYPTO
+frames." The RFC does not say how the 4096 bytes are measured. -/
+inductive CryptoReading where
+  /-- From the first missing byte to the end of the frame: every frame that
+  ends at most 4096 bytes past the first missing byte is held. -/
+  | span
+  /-- By the bytes held: every frame is held while the out-of-order bytes
+  held, with it, number at most 4096, wherever they sit. -/
+  | count
+  deriving DecidableEq, Repr
+
+/-- The frames a reading says the buffer must hold whole: RFC 9000 section
+7.5 for the frame `s` arriving at `b`. -/
+def CryptoReading.Requires (r : CryptoReading) (b : ReceiveBuffer α) (s : OffsetData α) : Prop :=
+  match r with
+  | .span => s.stop ≤ b.frontier + cryptoMinimum
+  | .count => b.outOfOrderWith s ≤ cryptoMinimum
+
+instance (r : CryptoReading) (b : ReceiveBuffer α) (s : OffsetData α) : Decidable (r.Requires b s) :=
+  match r with
+  | .span => inferInstanceAs (Decidable (s.stop ≤ b.frontier + cryptoMinimum))
+  | .count => inferInstanceAs (Decidable (b.outOfOrderWith s ≤ cryptoMinimum))
+
+/-- Every buffer of `capacity` slots holds whole every frame the reading
+requires, when its reader has taken every readable byte. The reader being
+caught up is QUIC's to keep: RFC 9001 section 4.1.3, new CRYPTO data "is
+delivered to TLS in order", and TLS consumes it. A frame held whole is not
+refused and loses nothing to trimming (`Overflows` is false). -/
+def MeetsCrypto (α : Type) (r : CryptoReading) (capacity : Nat) : Prop :=
+  ∀ (b : ReceiveBuffer α) (s : OffsetData α), b.capacity = capacity → b.frontier = b.base →
+    r.Requires b s → ¬ b.Overflows s
+
+/-- With at least `cryptoMinimum` slots the buffer meets the span reading. -/
+theorem meetsCrypto_span (capacity : Nat) (h : cryptoMinimum ≤ capacity) : MeetsCrypto α .span capacity := by
+  intro b s hc caught req
+  exact b.not_overflows_of_caught_up s cryptoMinimum caught (by omega) req
+
+/-- A frame of one byte at offset `capacity`, against an empty buffer of
+`capacity` slots at offset 0: it overflows. -/
+private theorem overflows_one (capacity : Nat) (x : α) :
+    (empty capacity 0 : ReceiveBuffer α).Overflows ⟨capacity, [x]⟩ := by
+  unfold Overflows OffsetData.stop; rw [rightEdge_empty]; simp
+
+theorem frontier_empty (capacity base : Nat) : (empty capacity base : ReceiveBuffer α).frontier = base := by
+  unfold frontier readableLength readable empty; rw [leadingRun_replicate_none]; rfl
+
+/-- And only then: with fewer slots a one-byte frame within 4096 bytes of the
+first missing byte overflows. -/
+theorem le_of_meetsCrypto_span [Inhabited α] (capacity : Nat) (h : MeetsCrypto α .span capacity) :
+    cryptoMinimum ≤ capacity := by
+  apply Classical.byContradiction; intro hlt
+  refine h (empty capacity 0) ⟨capacity, [(default : α)]⟩ (capacity_empty _ _) (frontier_empty _ _) ?_
+    (overflows_one capacity default)
+  show capacity + 1 ≤ (empty capacity 0 : ReceiveBuffer α).frontier + cryptoMinimum
+  rw [frontier_empty]; omega
+
+/-- No number of slots meets the count reading: a lone byte just past the
+right edge is one byte held out of order, and it overflows. A buffer for the
+count reading has to store runs, not slots by offset. -/
+theorem not_meetsCrypto_count [Inhabited α] (capacity : Nat) : ¬ MeetsCrypto α .count capacity := by
+  intro h
+  refine h (empty capacity 0) ⟨capacity, [(default : α)]⟩ (capacity_empty _ _) (frontier_empty _ _) ?_
+    (overflows_one capacity default)
+  show outOfOrderWith (empty capacity 0) ⟨capacity, [(default : α)]⟩ ≤ cryptoMinimum
+  have hmax : max (empty capacity 0 : ReceiveBuffer α).rightEdge (OffsetData.stop ⟨capacity, [(default : α)]⟩) =
+      capacity + 1 := by
+    rw [rightEdge_empty]; unfold OffsetData.stop; simp
+  unfold outOfOrderWith
+  rw [hmax, List.range_succ, List.filter_append, List.length_append]
+  have hnil : (List.range capacity).filter (fun p =>
+      decide ((empty capacity 0 : ReceiveBuffer α).frontier ≤ p) &&
+        (((empty capacity 0 : ReceiveBuffer α).get p).isSome ||
+          ((⟨capacity, [(default : α)]⟩ : OffsetData α).get p).isSome)) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro p hp
+    rw [List.mem_range] at hp
+    simp only [get_empty, Option.isSome_none, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq,
+      not_and]
+    intro _ hs
+    have := (OffsetData.get_isSome.mp hs).1
+    simp only at this
+    omega
+  rw [hnil]
+  simp only [List.length_nil, Nat.zero_add]
+  have hone : ([capacity].filter fun p =>
+      decide ((empty capacity 0 : ReceiveBuffer α).frontier ≤ p) &&
+        (((empty capacity 0 : ReceiveBuffer α).get p).isSome ||
+          ((⟨capacity, [(default : α)]⟩ : OffsetData α).get p).isSome)).length ≤ 1 :=
+    List.length_filter_le _ _
+  unfold cryptoMinimum; omega
 
 end ReceiveBuffer
 
