@@ -9,6 +9,66 @@ fn command<const N: usize>(m: &mut Http2<N>, input: Command) {
     SM::<Command>::step(m, Time(1), &mut FromIter(core::iter::once(input)));
 }
 
+fn limited(limit: u32) -> Settings {
+    Settings {
+        max_concurrent_streams: Some(limit),
+        ..Settings::DEFAULT
+    }
+}
+
+/// The peer acknowledges the SETTINGS we send next.
+fn acknowledged<const N: usize>(m: &mut Http2<N>, settings: Settings) {
+    assert!(matches!(
+        wire(m),
+        Some(Wire::Frame {
+            stream: 0,
+            message: Message::Settings(_)
+        })
+    ));
+    peer(
+        m,
+        Input::Frame {
+            stream: 0,
+            message: Message::SettingsAck,
+        },
+    );
+    if N != 0 {
+        assert!(m.local == settings);
+        assert!(matches!(event(m), Some(Event::Settings { local, .. }) if local == settings));
+    }
+}
+
+/// A connection whose own concurrency limit is in effect.
+fn machine<const N: usize>(role: Role, limit: u32, timeout: u64) -> Http2<N> {
+    let mut m = Http2::<N>::new(role, limited(limit), timeout);
+    acknowledged(&mut m, limited(limit));
+    m
+}
+
+fn limit<const N: usize>(m: &mut Http2<N>, limit: u32) {
+    command(m, Command::Settings(limited(limit)));
+    acknowledged(m, limited(limit));
+}
+
+/// The peer sends one setting; we apply it and acknowledge.
+fn peer_settings<const N: usize>(m: &mut Http2<N>, setting: Setting) {
+    peer(
+        m,
+        Input::Frame {
+            stream: 0,
+            message: Message::Settings(alloc::vec![setting]),
+        },
+    );
+    assert!(matches!(
+        wire(m),
+        Some(Wire::Frame {
+            stream: 0,
+            message: Message::SettingsAck
+        })
+    ));
+    assert!(matches!(event(m), Some(Event::Settings { .. })));
+}
+
 fn headers(stream: u32, end_stream: bool) -> Input {
     Input::Frame {
         stream,
@@ -60,8 +120,8 @@ fn credit<const N: usize>(m: &mut Http2<N>, id: u32) -> u32 {
 #[test]
 fn local_refusal_preserves_table_and_names() {
     for limit in 0..=3 {
-        let mut m = Http2::<4>::new(Role::Client, 3, 10);
-        peer(&mut m, Input::PeerLimit(limit));
+        let mut m = machine::<4>(Role::Client, 3, 10);
+        peer_settings(&mut m, Setting::MaxConcurrentStreams(limit));
         for _ in 0..limit {
             client(&mut m);
         }
@@ -75,7 +135,7 @@ fn local_refusal_preserves_table_and_names() {
 
 #[test]
 fn resets_release_capacity_and_names_never_repeat() {
-    let mut m = Http2::<2>::new(Role::Client, 1, 10);
+    let mut m = machine::<2>(Role::Client, 1, 10);
     let mut previous = 0;
     for _ in 0..128 {
         let id = client(&mut m);
@@ -102,8 +162,8 @@ fn resets_release_capacity_and_names_never_repeat() {
 
 #[test]
 fn half_closed_streams_use_concurrency_until_both_ends_close() {
-    let mut m = Http2::<3>::new(Role::Client, 2, 10);
-    peer(&mut m, Input::PeerLimit(1));
+    let mut m = machine::<3>(Role::Client, 2, 10);
+    peer_settings(&mut m, Setting::MaxConcurrentStreams(1));
     command(&mut m, Command::Open { end_stream: true });
     let Some(Event::Opened { stream }) = event(&mut m) else {
         panic!("open is reported");
@@ -121,7 +181,7 @@ fn half_closed_streams_use_concurrency_until_both_ends_close() {
 
 #[test]
 fn reservations_do_not_count_but_activation_needs_concurrency() {
-    let mut m = Http2::<4>::new(Role::Server, 3, 10);
+    let mut m = machine::<4>(Role::Server, 3, 10);
     peer(&mut m, headers(1, false));
     event(&mut m);
     command(
@@ -132,7 +192,7 @@ fn reservations_do_not_count_but_activation_needs_concurrency() {
         },
     );
     wire(&mut m);
-    peer(&mut m, Input::PeerLimit(0));
+    peer_settings(&mut m, Setting::MaxConcurrentStreams(0));
     command(&mut m, Command::Promise { stream: 1 });
     let Some(Event::Opened { stream }) = event(&mut m) else {
         panic!("reservation is reported");
@@ -153,7 +213,7 @@ fn reservations_do_not_count_but_activation_needs_concurrency() {
         },
     );
     assert!(matches!(m.state(stream), Ok(State::ReservedLocal)));
-    peer(&mut m, Input::PeerLimit(1));
+    peer_settings(&mut m, Setting::MaxConcurrentStreams(1));
     command(
         &mut m,
         Command::Answer {
@@ -173,7 +233,7 @@ fn reservations_do_not_count_but_activation_needs_concurrency() {
 
 #[test]
 fn refusal_occupies_a_row_until_reset_is_pulled_and_blocks_input() {
-    let mut m = Http2::<2>::new(Role::Server, 0, 10);
+    let mut m = machine::<2>(Role::Server, 0, 10);
     let mut source =
         FromIter([headers(1, false), headers(3, false), headers(5, false)].into_iter());
     SM::<Input>::step(&mut m, Time(1), &mut source);
@@ -194,8 +254,8 @@ fn refusal_occupies_a_row_until_reset_is_pulled_and_blocks_input() {
     ));
     SM::<Input>::step(&mut m, Time(2), &mut source);
     assert!(source.0.len() < left);
-    command(&mut m, Command::LocalLimit(2));
     while wire(&mut m).is_some() {}
+    limit(&mut m, 2);
     for id in [1, 3, 5] {
         peer(&mut m, headers(id, false));
         assert!(matches!(m.state(id), Ok(State::Closed)));
@@ -204,7 +264,7 @@ fn refusal_occupies_a_row_until_reset_is_pulled_and_blocks_input() {
 
 #[test]
 fn spare_refusal_row_preserves_live_stream_progress() {
-    let mut m = Http2::<3>::new(Role::Server, u32::MAX, 10);
+    let mut m = machine::<3>(Role::Server, u32::MAX, 10);
     peer(&mut m, headers(1, false));
     peer(&mut m, headers(3, false));
     peer(&mut m, headers(5, false));
@@ -217,10 +277,10 @@ fn spare_refusal_row_preserves_live_stream_progress() {
 
 #[test]
 fn lowered_limits_preserve_existing_streams() {
-    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let mut m = machine::<4>(Role::Client, 3, 10);
     let id = client(&mut m);
     let state = m.state(id);
-    peer(&mut m, Input::PeerLimit(0));
+    peer_settings(&mut m, Setting::MaxConcurrentStreams(0));
     assert!(m.state(id) == state);
     let high = m.local_high;
     command(&mut m, Command::Open { end_stream: false });
@@ -230,7 +290,7 @@ fn lowered_limits_preserve_existing_streams() {
 #[test]
 fn invalid_identifiers_and_idle_resets_close_without_allocating_rows() {
     for id in [0, 1, 2, 0x8000_0000, u32::MAX] {
-        let mut m = Http2::<2>::new(Role::Server, 2, 10);
+        let mut m = machine::<2>(Role::Server, 2, 10);
         peer(&mut m, reset(id));
         assert!(m.error.is_some());
         assert!(m.vacancy().1 == m.slots.len());
@@ -242,7 +302,7 @@ fn invalid_identifiers_and_idle_resets_close_without_allocating_rows() {
 
 #[test]
 fn priority_never_allocates_a_stream() {
-    let mut m = Http2::<1>::new(Role::Server, 0, 10);
+    let mut m = machine::<1>(Role::Server, 0, 10);
     for id in [1, 2, 0x7fff_ffff] {
         peer(
             &mut m,
@@ -254,7 +314,7 @@ fn priority_never_allocates_a_stream() {
         assert!(m.vacancy().1 == m.slots.len());
         assert!(event(&mut m).is_none() && wire(&mut m).is_none());
     }
-    let mut empty = Http2::<0>::new(Role::Server, 0, 10);
+    let mut empty = machine::<0>(Role::Server, 0, 10);
     let mut source = FromIter(core::iter::once(headers(1, false)));
     SM::<Input>::step(&mut empty, Time(0), &mut source);
     assert!(source.next().is_some());
@@ -262,7 +322,7 @@ fn priority_never_allocates_a_stream() {
 
 #[test]
 fn question_has_one_answer_and_a_deadline_even_if_never_pulled() {
-    let mut m = Http2::<4>::new(Role::Server, 3, 5);
+    let mut m = machine::<4>(Role::Server, 3, 5);
     peer(&mut m, headers(1, false));
     assert!(matches!(event(&mut m), Some(Event::Request { .. })));
     command(
@@ -325,7 +385,7 @@ fn question_has_one_answer_and_a_deadline_even_if_never_pulled() {
 
 #[test]
 fn over_credit_resets_only_its_stream_and_consumes_later_commands() {
-    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let mut m = machine::<4>(Role::Client, 3, 10);
     let a = client(&mut m);
     let b = client(&mut m);
     let amount = credit(&mut m, a);
@@ -352,7 +412,7 @@ fn over_credit_resets_only_its_stream_and_consumes_later_commands() {
 
 #[test]
 fn connection_credit_is_reserved_once_and_window_updates_replenish_it() {
-    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let mut m = machine::<4>(Role::Client, 3, 10);
     let a = client(&mut m);
     let b = client(&mut m);
     let amount = credit(&mut m, a);
@@ -388,7 +448,7 @@ fn connection_credit_is_reserved_once_and_window_updates_replenish_it() {
 
 #[test]
 fn unread_data_is_retained_and_other_streams_can_deliver() {
-    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let mut m = machine::<4>(Role::Client, 3, 10);
     let a = client(&mut m);
     let b = client(&mut m);
     peer(&mut m, headers(a, false));
@@ -458,7 +518,7 @@ fn unread_data_is_retained_and_other_streams_can_deliver() {
 
 #[test]
 fn settings_can_make_a_window_negative_without_revoking_granted_credit() {
-    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let mut m = machine::<3>(Role::Client, 2, 10);
     let id = client(&mut m);
     let amount = credit(&mut m, id);
     command(
@@ -469,7 +529,7 @@ fn settings_can_make_a_window_negative_without_revoking_granted_credit() {
         },
     );
     wire(&mut m);
-    peer(&mut m, Input::InitialWindow(0));
+    peer_settings(&mut m, Setting::InitialWindowSize(0));
     command(
         &mut m,
         Command::Write {
@@ -498,7 +558,7 @@ fn settings_can_make_a_window_negative_without_revoking_granted_credit() {
 #[test]
 fn invalid_windows_and_excess_receive_data_have_correct_error_scope() {
     for amount in [0, MAX_WINDOW, u32::MAX] {
-        let mut m = Http2::<3>::new(Role::Client, 2, 10);
+        let mut m = machine::<3>(Role::Client, 2, 10);
         let id = client(&mut m);
         peer(
             &mut m,
@@ -509,7 +569,7 @@ fn invalid_windows_and_excess_receive_data_have_correct_error_scope() {
         );
         assert!(m.error.is_none());
         assert!(matches!(m.state(id), Ok(State::Closed)));
-        let mut n = Http2::<1>::new(Role::Server, 1, 10);
+        let mut n = machine::<1>(Role::Server, 1, 10);
         peer(
             &mut n,
             Input::Frame {
@@ -519,7 +579,7 @@ fn invalid_windows_and_excess_receive_data_have_correct_error_scope() {
         );
         assert!(n.error.is_some());
     }
-    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let mut m = machine::<3>(Role::Client, 2, 10);
     let id = client(&mut m);
     peer(&mut m, headers(id, false));
     peer(
@@ -539,7 +599,7 @@ fn invalid_windows_and_excess_receive_data_have_correct_error_scope() {
 #[test]
 fn promises_need_a_live_server_parent_and_reset_is_the_last_event() {
     for role in [Role::Client, Role::Server] {
-        let mut m = Http2::<3>::new(role, 2, 10);
+        let mut m = machine::<3>(role, 2, 10);
         for stream in [0, 1, MAX_WINDOW, u32::MAX] {
             command(&mut m, Command::Promise { stream });
             assert!(m.vacancy().1 == m.slots.len());
@@ -547,7 +607,7 @@ fn promises_need_a_live_server_parent_and_reset_is_the_last_event() {
         }
     }
     for drain_peer_first in [false, true] {
-        let mut m = Http2::<3>::new(Role::Client, 2, 10);
+        let mut m = machine::<3>(Role::Client, 2, 10);
         let id = client(&mut m);
         command(&mut m, Command::Reset { stream: id });
         if drain_peer_first {
@@ -577,7 +637,7 @@ fn promises_need_a_live_server_parent_and_reset_is_the_last_event() {
 #[test]
 fn pushed_requests_wait_for_one_decision_even_when_the_response_arrives_first() {
     for accept in [false, true] {
-        let mut m = Http2::<4>::new(Role::Client, 3, 10);
+        let mut m = machine::<4>(Role::Client, 3, 10);
         let parent = client(&mut m);
         peer(
             &mut m,
@@ -649,7 +709,7 @@ fn pushed_requests_wait_for_one_decision_even_when_the_response_arrives_first() 
 
 #[test]
 fn no_error_reset_after_a_complete_response_keeps_the_response() {
-    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let mut m = machine::<3>(Role::Client, 2, 10);
     let id = client(&mut m);
     let amount = credit(&mut m, id);
     command(
@@ -725,7 +785,7 @@ fn goaway(last_stream: u32) -> Input {
 
 #[test]
 fn error_goaway_names_the_last_peer_stream_and_then_closes() {
-    let mut m = Http2::<4>::new(Role::Server, 3, 10);
+    let mut m = machine::<4>(Role::Server, 3, 10);
     peer(&mut m, headers(1, false));
     peer(&mut m, headers(3, false));
     let high = m.remote_high;
@@ -750,7 +810,7 @@ fn error_goaway_names_the_last_peer_stream_and_then_closes() {
 
 #[test]
 fn graceful_shutdown_ignores_later_peer_streams_and_finishes_earlier_ones() {
-    let mut m = Http2::<4>::new(Role::Server, 3, 10);
+    let mut m = machine::<4>(Role::Server, 3, 10);
     peer(&mut m, headers(1, true));
     command(&mut m, Command::Shutdown);
     let Some(Wire::Frame {
@@ -805,7 +865,7 @@ fn graceful_shutdown_ignores_later_peer_streams_and_finishes_earlier_ones() {
 
 #[test]
 fn received_goaway_refuses_streams_above_the_last_and_stops_new_ones() {
-    let mut m = Http2::<4>::new(Role::Client, 3, 10);
+    let mut m = machine::<4>(Role::Client, 3, 10);
     let a = client(&mut m);
     let b = client(&mut m);
     peer(&mut m, goaway(a));
@@ -847,7 +907,7 @@ fn ping(data: [u8; 8]) -> Input {
 
 #[test]
 fn every_ping_is_answered_with_its_own_data_before_other_frames() {
-    let mut m = Http2::<3>::new(Role::Client, 2, 10);
+    let mut m = machine::<3>(Role::Client, 2, 10);
     let id = client(&mut m);
     let amount = credit(&mut m, id);
     command(
@@ -874,7 +934,7 @@ fn every_ping_is_answered_with_its_own_data_before_other_frames() {
 
 #[test]
 fn a_ping_ack_matches_an_outstanding_ping_once() {
-    let mut m = Http2::<2>::new(Role::Client, 1, 10);
+    let mut m = machine::<2>(Role::Client, 1, 10);
     let data = [9; 8];
     command(&mut m, Command::Ping { data });
     assert!(matches!(
@@ -908,7 +968,7 @@ fn a_ping_ack_matches_an_outstanding_ping_once() {
 
 #[test]
 fn ping_on_a_stream_is_a_connection_error() {
-    let mut m = Http2::<2>::new(Role::Server, 1, 10);
+    let mut m = machine::<2>(Role::Server, 1, 10);
     peer(&mut m, headers(1, false));
     peer(
         &mut m,
@@ -918,4 +978,248 @@ fn ping_on_a_stream_is_a_connection_error() {
         },
     );
     assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
+
+fn settings_frame(entries: Vec<Setting>) -> Input {
+    Input::Frame {
+        stream: 0,
+        message: Message::Settings(entries),
+    }
+}
+
+fn acks<const N: usize>(m: &mut Http2<N>) -> usize {
+    let mut count = 0;
+    while let Some(w) = wire(m) {
+        if matches!(
+            w,
+            Wire::Frame {
+                message: Message::SettingsAck,
+                ..
+            }
+        ) {
+            count += 1;
+        }
+    }
+    count
+}
+
+#[test]
+fn invalid_setting_values_are_connection_errors_with_their_codes_and_get_no_ack() {
+    let cases = [
+        (
+            Role::Server,
+            Setting::EnablePush(2),
+            ErrorCode::ProtocolError,
+        ),
+        (
+            Role::Client,
+            Setting::EnablePush(1),
+            ErrorCode::ProtocolError,
+        ),
+        (
+            Role::Server,
+            Setting::InitialWindowSize(MAX_WINDOW + 1),
+            ErrorCode::FlowControlError,
+        ),
+        (
+            Role::Server,
+            Setting::MaxFrameSize(MIN_FRAME - 1),
+            ErrorCode::ProtocolError,
+        ),
+        (
+            Role::Server,
+            Setting::MaxFrameSize(MAX_FRAME + 1),
+            ErrorCode::ProtocolError,
+        ),
+    ];
+    for (role, setting, code) in cases {
+        let mut m = machine::<2>(role, 1, 10);
+        peer(&mut m, settings_frame(alloc::vec![setting]));
+        assert!(m.error == Some(code));
+        assert!(acks(&mut m) == 0);
+    }
+}
+
+#[test]
+fn unknown_settings_are_ignored_and_each_frame_gets_one_ack() {
+    let mut m = machine::<2>(Role::Server, 1, 10);
+    peer(
+        &mut m,
+        settings_frame(alloc::vec![
+            Setting::Unknown { id: 0x99, value: 7 },
+            Setting::Unknown { id: 0x9a, value: 0 },
+        ]),
+    );
+    assert!(m.error.is_none() && m.peer == Settings::DEFAULT);
+    assert!(acks(&mut m) == 1);
+    peer(
+        &mut m,
+        settings_frame(alloc::vec![
+            Setting::HeaderTableSize(0),
+            Setting::MaxHeaderListSize(100),
+        ]),
+    );
+    assert!(m.peer.header_table_size == 0 && m.peer.max_header_list_size == Some(100));
+    assert!(acks(&mut m) == 1);
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 0,
+            message: Message::SettingsAck,
+        },
+    );
+    assert!(m.error.is_none() && m.local == limited(1));
+}
+
+#[test]
+fn settings_on_a_stream_are_a_connection_error() {
+    let mut m = machine::<2>(Role::Server, 1, 10);
+    peer(&mut m, headers(1, false));
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 1,
+            message: Message::Settings(Vec::new()),
+        },
+    );
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
+
+#[test]
+fn our_settings_take_effect_only_when_acknowledged() {
+    let mut m = machine::<4>(Role::Server, 3, 10);
+    command(&mut m, Command::Settings(limited(0)));
+    peer(&mut m, headers(1, false));
+    assert!(matches!(m.state(1), Ok(State::Open)));
+    acknowledged(&mut m, limited(0));
+    peer(&mut m, headers(3, false));
+    assert!(matches!(m.state(3), Ok(State::Refused)));
+}
+
+#[test]
+fn lowering_our_initial_window_lowers_open_stream_receive_windows() {
+    let mut m = machine::<3>(Role::Client, 2, 10);
+    let id = client(&mut m);
+    peer(&mut m, headers(id, false));
+    command(
+        &mut m,
+        Command::Settings(Settings {
+            initial_window_size: 10,
+            ..limited(2)
+        }),
+    );
+    acknowledged(
+        &mut m,
+        Settings {
+            initial_window_size: 10,
+            ..limited(2)
+        },
+    );
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: id,
+            message: Message::Data {
+                bytes: alloc::vec![0; 11],
+                padding: 0,
+                end_stream: false,
+            },
+        },
+    );
+    assert!(m.error.is_none());
+    assert!(matches!(m.state(id), Ok(State::Closed)));
+}
+
+#[test]
+fn peer_settings_apply_before_the_ack_and_bound_outgoing_frames() {
+    let mut m = machine::<3>(Role::Client, 2, 10);
+    let id = client(&mut m);
+    peer(
+        &mut m,
+        settings_frame(alloc::vec![
+            Setting::MaxConcurrentStreams(0),
+            Setting::MaxFrameSize(20_000),
+        ]),
+    );
+    assert!(acks(&mut m) == 1);
+    let high = m.local_high;
+    command(&mut m, Command::Open { end_stream: false });
+    assert!(m.local_high == high);
+    let amount = credit(&mut m, id);
+    command(
+        &mut m,
+        Command::Write {
+            stream: id,
+            bytes: alloc::vec![3; amount as usize],
+        },
+    );
+    let mut largest = 0;
+    while let Some(w) = wire(&mut m) {
+        if let Wire::Frame {
+            message: Message::Data { bytes, .. },
+            ..
+        } = w
+        {
+            largest = largest.max(bytes.len());
+        }
+    }
+    assert!(largest > MIN_FRAME as usize && largest <= 20_000);
+}
+
+#[test]
+fn a_server_never_pushes_when_the_client_disabled_push() {
+    let mut m = machine::<4>(Role::Server, 3, 10);
+    peer(&mut m, settings_frame(alloc::vec![Setting::EnablePush(0)]));
+    assert!(acks(&mut m) == 1);
+    peer(&mut m, headers(1, false));
+    let high = m.local_high;
+    command(&mut m, Command::Promise { stream: 1 });
+    assert!(m.local_high == high);
+}
+
+#[test]
+fn a_push_promise_after_push_was_disabled_and_acknowledged_is_a_connection_error() {
+    let mut m = Http2::<4>::new(
+        Role::Client,
+        Settings {
+            enable_push: false,
+            ..Settings::DEFAULT
+        },
+        10,
+    );
+    let parent_before_ack = client_after_preface(&mut m);
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: parent_before_ack,
+            message: Message::PushPromise { promised: 2 },
+        },
+    );
+    assert!(m.error.is_none());
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: 0,
+            message: Message::SettingsAck,
+        },
+    );
+    peer(
+        &mut m,
+        Input::Frame {
+            stream: parent_before_ack,
+            message: Message::PushPromise { promised: 4 },
+        },
+    );
+    assert!(matches!(m.error, Some(ErrorCode::ProtocolError)));
+}
+
+fn client_after_preface<const N: usize>(m: &mut Http2<N>) -> u32 {
+    assert!(matches!(
+        wire(m),
+        Some(Wire::Frame {
+            message: Message::Settings(_),
+            ..
+        })
+    ));
+    client(m)
 }

@@ -3,9 +3,12 @@ import Std.Tactic
 namespace Http2Spec
 
 /- RFC 9113 sections 4.3 and 6.5. This specification starts after frame
-   decoding, field compression and SETTINGS synchronization, as does Http2.
+   decoding and field compression, as does Http2. It covers SETTINGS and
+   their acknowledgment (6.5), PING (6.7) and GOAWAY (6.8).
    HEADERS denotes a complete, validated field block. Its status and fields
    are outside this interface; informational responses cannot be distinguished.
+   Left out here: CONTINUATION assembly (6.10), PRIORITY validation (5.3)
+   and informational responses (8.1).
    DATA carries content length and total padding length, including its length
    octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
    Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
@@ -34,6 +37,25 @@ inductive ErrorCode where
   | refusedStream | cancel | other (code : Nat)
   deriving DecidableEq, Repr
 
+/- RFC 9113 section 6.5.2. One SETTINGS entry with its value as sent.
+   Unknown identifiers are carried and ignored. -/
+inductive Setting where
+  | headerTableSize (v : Nat) | enablePush (v : Nat) | maxConcurrentStreams (v : Nat)
+  | initialWindowSize (v : Nat) | maxFrameSize (v : Nat) | maxHeaderListSize (v : Nat)
+  | unknown (id v : Nat)
+  deriving DecidableEq, Repr
+
+/- RFC 9113 section 6.5.2. The values one endpoint has set; the defaults
+   are the initial values. None is the initial unlimited value. -/
+structure Settings where
+  headerTableSize : Nat := 4096
+  enablePush : Bool := true
+  maxConcurrentStreams : Option Nat := none
+  initialWindowSize : Nat := 65535
+  maxFrameSize : Nat := 16384
+  maxHeaderListSize : Option Nat := none
+  deriving DecidableEq, Repr
+
 /- RFC 9113 sections 6.1 through 6.4, 6.6 and 6.9. -/
 inductive Message where
   | headers (endStream : Bool)
@@ -44,6 +66,7 @@ inductive Message where
   | windowUpdate (more : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
   | ping (data : Nat) | pingAck (data : Nat)
+  | settings (entries : List Setting) | settingsAck
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Lengths describe delivered content;
@@ -55,6 +78,7 @@ inductive Event where
   | reset (stream : Nat) (error : ErrorCode) | closed (stream : Nat)
   | goaway (lastStream : Nat) (error : ErrorCode)
   | pingAck (data : Nat)
+  | settings (localSettings peerSettings : Settings)
   | error (error : ErrorCode)
   deriving DecidableEq, Repr
 
@@ -149,7 +173,7 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
     | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send => .accept s
     | .closed, .receive => .accept .closed
     | _, _ => Forbidden s d true
-  | .goaway _ _ | .ping _ | .pingAck _ => Forbidden s d true
+  | .goaway _ _ | .ping _ | .pingAck _ | .settings _ | .settingsAck => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
 def MaxWindow : Nat := 2 ^ 31 - 1
@@ -190,9 +214,9 @@ structure Connection where
   streams : Nat → Stream := fun _ => {}
   localHigh : Nat := 0
   remoteHigh : Nat := 0
-  peerLimit : Option Nat := none
-  localLimit : Option Nat := none
-  initialSend : Nat := InitialWindow
+  peerSettings : Settings := {}
+  localSettings : Settings := {}
+  unacked : List Settings := []
   sendWindow : Int := InitialWindow
   recvWindow : Int := InitialWindow
   failure : Option ErrorCode := none
@@ -299,10 +323,10 @@ def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
 
 /- RFC 9113 sections 4.2, 5.1, 5.1.1, 5.1.2, 6.1, 6.4, 6.6, 6.9 and 8.1.
    Priority is universally permitted but still requires a nonzero stream ID.
-   The push-enabled setting is assumed validated by the SETTINGS layer.
+   PUSH_PROMISE needs push enabled by its receiver (6.5.2).
    Closed frames bypass message sequencing, never connection DATA accounting.
-   Outbound DATA uses the engine's default maximum frame payload of 16384;
-   inbound frame sizes have already been validated by the frame decoder. -/
+   Outbound DATA fits the peer's MAX_FRAME_SIZE (4.2); inbound frame sizes
+   are checked by the frame decoder against our acknowledged value. -/
 def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
   if id > MaxWindow then return some (Scope d true .protocolError)
   if id == 0 then
@@ -314,6 +338,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     | .goaway _ _ => return (if d == .send then some .blocked else none)
     | .ping _ => return none
     | .pingAck _ => return (if d == .send then some .blocked else none)
+    | .settings _ | .settingsAck => return (if d == .send then some .blocked else none)
     | _ => return some (Scope d true .protocolError)
   -- RFC 9113 section 6.8: a GOAWAY in either direction ends new streams.
   if d == .send && (c.goawaySent.isSome || c.goawayReceived.isSome) then
@@ -323,7 +348,7 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     | _ => pure ()
   if let .data bytes padding last := m then
     if padding > 256 then return some (Scope d true .frameSizeError)
-    if d == .send && bytes + padding > 16384 then return some .blocked
+    if d == .send && bytes + padding > c.peerSettings.maxFrameSize then return some .blocked
     let cw := if d == .send then c.sendWindow else c.recvWindow
     if !DataAllowed cw cw bytes padding last then
       return some (Scope d true .flowControlError)
@@ -344,11 +369,14 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
         return some (Scope d true .protocolError)
     let opening := s.state == .idle || s.state == .reservedLocal || s.state == .reservedRemote
     if opening && !Room (ActiveCount c (Local c id))
-        (if Local c id then c.peerLimit else c.localLimit) then
+        (if Local c id then c.peerSettings.maxConcurrentStreams
+         else c.localSettings.maxConcurrentStreams) then
       return some (Scope d false .refusedStream)
   | .pushPromise promised =>
     if (d == .send && c.role != .server) || (d == .receive && c.role != .client) ||
-        id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle then
+        id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle ||
+        (d == .send && !c.peerSettings.enablePush) ||
+        (d == .receive && !c.localSettings.enablePush) then
       return some (Scope d true .protocolError)
   | .data bytes padding last =>
     let cw := if d == .send then c.sendWindow else c.recvWindow
@@ -429,11 +457,99 @@ def DebitConnection (c : Connection) (d : Direction) (m : Message) : Connection 
     else { c with recvWindow := c.recvWindow - (bytes + padding : Nat) }
   | _ => c
 
+/- RFC 9113 sections 6.5.2 and 6.9.2. Settings are applied in arrival
+   order. Existing streams can exceed a newly
+   lowered concurrency limit. Only stream windows change with initial size. -/
+def SettingsWindow (c : Connection) (new : Nat) : Connection :=
+  { c with peerSettings := { c.peerSettings with initialWindowSize := new }, streams := fun id =>
+      let s := c.streams id
+      if s.state == .idle then s
+      else { s with sendWindow := s.sendWindow + (new : Int) - c.peerSettings.initialWindowSize } }
+
+/- RFC 9113 section 6.9.2. Overflow of any maintained window is a
+   connection error, rather than a per-stream reset. -/
+def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
+  new ≤ MaxWindow ∧ ∀ id, (c.streams id).state ≠ .idle →
+    (c.streams id).sendWindow + (new : Int) - c.peerSettings.initialWindowSize ≤ (MaxWindow : Int)
+
+/- RFC 9113 section 4.2. The largest frame payload any endpoint may allow. -/
+def MaxFrame : Nat := 2 ^ 24 - 1
+
+/- RFC 9113 section 6.5.2. Values a sender may set. -/
+def Settings.Valid (v : Settings) : Bool :=
+  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame
+
+/- RFC 9113 sections 6.5.1 and 6.5.2. The entries sent for some values.
+   A server leaves out ENABLE_PUSH: "if a server does include a value, it
+   MUST be 0", and its value has no meaning for a server. -/
+def Entries (r : Role) (v : Settings) : List Setting :=
+  [.headerTableSize v.headerTableSize] ++
+  (if r == .client then [.enablePush (if v.enablePush then 1 else 0)] else []) ++
+  (match v.maxConcurrentStreams with | some n => [.maxConcurrentStreams n] | none => []) ++
+  [.initialWindowSize v.initialWindowSize, .maxFrameSize v.maxFrameSize] ++
+  (match v.maxHeaderListSize with | some n => [.maxHeaderListSize n] | none => [])
+
+/- RFC 9113 section 6.5.2. One received entry, with the connection error
+   each invalid value requires; unknown identifiers "MUST" be ignored. -/
+noncomputable def ApplySetting (c : Connection) (x : Setting) : Except ErrorCode Connection := by
+  classical
+  exact match x with
+  | .headerTableSize v => .ok { c with peerSettings := { c.peerSettings with headerTableSize := v } }
+  | .enablePush v =>
+    if 1 < v || (v == 1 && c.role == .client) then .error .protocolError
+    else .ok { c with peerSettings := { c.peerSettings with enablePush := v == 1 } }
+  | .maxConcurrentStreams v =>
+    .ok { c with peerSettings := { c.peerSettings with maxConcurrentStreams := some v } }
+  | .initialWindowSize v =>
+    if SettingsAllowed c v then .ok (SettingsWindow c v) else .error .flowControlError
+  | .maxFrameSize v =>
+    if 16384 ≤ v && v ≤ MaxFrame then
+      .ok { c with peerSettings := { c.peerSettings with maxFrameSize := v } }
+    else .error .protocolError
+  | .maxHeaderListSize v =>
+    .ok { c with peerSettings := { c.peerSettings with maxHeaderListSize := some v } }
+  | .unknown _ _ => .ok c
+
+/- RFC 9113 section 6.5.3. "The values in the SETTINGS frame MUST be
+   processed in the order they appear". -/
+noncomputable def ApplySettings (c : Connection) : List Setting → Except ErrorCode Connection
+  | [] => .ok c
+  | x :: xs =>
+    match ApplySetting c x with
+    | .ok c' => ApplySettings c' xs
+    | .error e => .error e
+
+/- RFC 9113 section 6.5.3. "Once all values have been processed, the
+   recipient MUST immediately emit a SETTINGS frame with the ACK flag set."
+   An invalid value is a connection error instead, with no ACK. -/
+noncomputable def ReceiveSettings (c : Connection) (entries : List Setting) : Output × Connection :=
+  match ApplySettings c entries with
+  | .ok c' => ({ wire := [.frame 0 .settingsAck],
+                 events := [.settings c'.localSettings c'.peerSettings] }, c')
+  | .error e => Fail c e
+
+/- RFC 9113 section 6.9.2. A receiver adjusts every stream window it
+   maintains by the difference when its own initial size takes effect. -/
+def LocalWindow (c : Connection) (delta : Int) : Connection :=
+  { c with streams := fun id =>
+      let s := c.streams id
+      if s.state == .idle then s else { s with recvWindow := s.recvWindow + delta } }
+
+/- RFC 9113 section 6.5.3. Our values take effect when the peer
+   acknowledges them, oldest first. An ACK for nothing changes nothing. -/
+def ReceiveAck (c : Connection) : Output × Connection :=
+  match c.unacked with
+  | [] => ({}, c)
+  | v :: rest =>
+    ({ events := [.settings v c.peerSettings] },
+     LocalWindow { c with localSettings := v, unacked := rest }
+       ((v.initialWindowSize : Int) - c.localSettings.initialWindowSize))
+
 /- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
    emit exactly their wire obligation or application indication. Content is
    buffered by position and delivered by Deliver, so padding cannot leak.
    Push reservation is performed even when its parent is already closed. -/
-def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection := Id.run do
+noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection := Id.run do
   let out : Output := {
     wire := (if d == .send then [.frame id m] else [])
     processFields := d == .receive && (match m with | .headers _ | .pushPromise _ => true | _ => false) }
@@ -449,6 +565,8 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
     | .pingAck x =>
       if x ∈ c.pings then return ({ events := [.pingAck x] }, { c with pings := c.pings.erase x })
       else return ({}, c)
+    | .settings entries => return ReceiveSettings c entries
+    | .settingsAck => return ReceiveAck c
     | _ => return (out, c)
   let s := Lookup c id
   if let .reset e := m then
@@ -460,7 +578,8 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
   if let .pushPromise promised := m then
     let reserved : Stream := {
       state := (if d == .send then .reservedLocal else .reservedRemote)
-      sendWindow := c.initialSend
+      sendWindow := c.peerSettings.initialWindowSize
+      recvWindow := c.localSettings.initialWindowSize
       sendPhase := (if d == .receive then .ended else .initial)
       recvPhase := (if d == .send then .ended else .initial)
       endDelivered := d == .send
@@ -470,10 +589,12 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
   let c' := DebitConnection c d m
   if RfcState s.state == .closed then return (out, c')
   let state := match Transition s.state d m with | .accept next => next | _ => s.state
-  let sw := if s.state == .idle then (c.initialSend : Int) else s.sendWindow
+  let sw := if s.state == .idle then (c.peerSettings.initialWindowSize : Int) else s.sendWindow
+  let rw := if s.state == .idle then (c.localSettings.initialWindowSize : Int) else s.recvWindow
   let s' := { s with
     state := state
     sendWindow := sw
+    recvWindow := rw
     sendPhase := if d == .send then NextPhase s.sendPhase m else s.sendPhase,
     recvPhase := if d == .receive then NextPhase s.recvPhase m else s.recvPhase }
   let s' := match m with
@@ -501,7 +622,7 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
 
 /- RFC 9113 sections 5.1, 5.4.2 and 6.9. No RST_STREAM response to reset,
    including malformed reset input. Stream errors preserve connection accounting. -/
-def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+noncomputable def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
   if Ignored c d id m then ({}, DebitConnection c d m) else
   match FrameError c d id m with
   | none => AcceptFrame c d id m
@@ -515,27 +636,12 @@ def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
       ({ out with processFields := d == .receive &&
           (match m with | .headers _ | .pushPromise _ => true | _ => false) }, c')
 
-/- RFC 9113 sections 6.5.2 and 6.9.2. Settings are applied in arrival
-   order after upstream synchronization. Existing streams can exceed a newly
-   lowered concurrency limit. Only stream windows change with initial size. -/
-def SettingsWindow (c : Connection) (new : Nat) : Connection :=
-  { c with initialSend := new, streams := fun id =>
-      let s := c.streams id
-      if s.state == .idle then s
-      else { s with sendWindow := s.sendWindow + (new : Int) - c.initialSend } }
-
-/- RFC 9113 section 6.9.2. Overflow of any maintained window is a
-   connection error, rather than a per-stream reset. -/
-def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
-  new ≤ MaxWindow ∧ ∀ id, (c.streams id).state ≠ .idle →
-    (c.streams id).sendWindow + (new : Int) - c.initialSend ≤ (MaxWindow : Int)
-
 /- RFC 9113 sections 5.1, 5.4 and 6.5.2. Frames include both directions;
    application Read causes Deliver. Pause represents an idle scheduler turn.
    Timeout cancellation is an application policy expressed as an ordinary reset. -/
 inductive Input where
   | frame (d : Direction) (stream : Nat) (message : Message)
-  | peerLimit (limit : Nat) | localLimit (limit : Nat) | initialWindow (size : Nat)
+  | settings (values : Settings)
   | deliver (stream bytes : Nat)
   | endStream (stream : Nat)
   | closed (stream : Nat)
@@ -558,10 +664,10 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
   exact if c.failure.isSome then ({}, c) else
     match input with
     | .frame d id m => HandleFrame c d id m
-    | .peerLimit n => ({}, { c with peerLimit := some n })
-    | .localLimit n => ({}, { c with localLimit := some n })
-    | .initialWindow n =>
-      if SettingsAllowed c n then ({}, SettingsWindow c n) else Fail c .flowControlError
+    | .settings v =>
+      if v.Valid then
+        ({ wire := [.frame 0 (.settings (Entries c.role v))] }, { c with unacked := c.unacked ++ [v] })
+      else ({}, c)
     | .deliver id bytes =>
       let s := Lookup c id
       if !s.failed && 0 < bytes && s.delivered + bytes ≤ s.received then
@@ -734,7 +840,7 @@ theorem settings_connection_unchanged (c : Connection) (n : Nat) :
 theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed c n)
     (live : (c.streams id).state ≠ .idle) :
     InitialWindowChange (c.streams id).sendWindow
-      ((SettingsWindow c n).streams id).sendWindow c.initialSend n := by
+      ((SettingsWindow c n).streams id).sendWindow c.peerSettings.initialWindowSize n := by
   simp [SettingsWindow, live, InitialWindowChange, allowed.1, allowed.2 id live]
 
 /- RFC 9113 section 6.9.2. Decreasing initial size can produce a negative
@@ -957,6 +1063,92 @@ theorem ping_ack_matches (c : Connection) (x : Nat) :
   constructor
   · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
   · intro h; simp [HandleFrame, control_not_ignored, FrameError, AcceptFrame, MaxWindow, h]
+
+/- RFC 9113 section 6.5.2. The initial window default is section 6.9.2's. -/
+theorem default_window : ({} : Settings).initialWindowSize = InitialWindow := rfl
+
+/- RFC 9113 section 6.5.2. ENABLE_PUSH: "Any value other than 0 or 1 MUST
+   be treated as a connection error ... of type PROTOCOL_ERROR", and "A client
+   MUST treat receipt of a SETTINGS frame with SETTINGS_ENABLE_PUSH set to 1"
+   the same way. -/
+theorem enable_push_errors (c : Connection) (v : Nat) (h : 1 < v ∨ (v = 1 ∧ c.role = .client)) :
+    ApplySetting c (.enablePush v) = .error .protocolError := by
+  rcases h with big | ⟨one, client⟩
+  · simp [ApplySetting, big]
+  · simp [ApplySetting, one, client]
+
+/- RFC 9113 sections 6.5.2 and 6.9.2. INITIAL_WINDOW_SIZE above 2^31-1 is
+   a FLOW_CONTROL_ERROR. -/
+theorem window_setting_error (c : Connection) (v : Nat) (h : MaxWindow < v) :
+    ApplySetting c (.initialWindowSize v) = .error .flowControlError := by
+  have no : ¬ SettingsAllowed c v := fun allowed => by have := allowed.1; omega
+  simp [ApplySetting, no]
+
+/- RFC 9113 section 6.5.2. MAX_FRAME_SIZE outside [2^14, 2^24-1] is a
+   PROTOCOL_ERROR. -/
+theorem frame_size_setting_error (c : Connection) (v : Nat) (h : v < 16384 ∨ MaxFrame < v) :
+    ApplySetting c (.maxFrameSize v) = .error .protocolError := by
+  have no : ¬ (16384 ≤ v ∧ v ≤ MaxFrame) := by omega
+  simp only [ApplySetting]
+  split
+  · rename_i yes
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at yes
+    exact absurd yes no
+  · rfl
+
+/- RFC 9113 section 6.5.2. "An endpoint that receives a SETTINGS frame with
+   any unknown or unsupported identifier MUST ignore that setting." -/
+theorem unknown_setting_ignored (c : Connection) (i v : Nat) :
+    ApplySetting c (.unknown i v) = .ok c := rfl
+
+/- RFC 9113 section 6.5.3. Valid peer values are applied, then
+   acknowledged once; an invalid one is a connection error with no ACK. -/
+theorem peer_settings_acknowledged (c c' : Connection) (entries : List Setting)
+    (h : ApplySettings c entries = .ok c') :
+    ReceiveSettings c entries =
+      ({ wire := [.frame 0 .settingsAck]
+         events := [.settings c'.localSettings c'.peerSettings] }, c') := by
+  simp [ReceiveSettings, h]
+
+theorem invalid_settings_not_acknowledged (c : Connection) (entries : List Setting) (e : ErrorCode)
+    (h : ApplySettings c entries = .error e) :
+    ReceiveSettings c entries = Fail c e ∧
+    Wire.frame 0 .settingsAck ∉ (ReceiveSettings c entries).1.wire := by
+  simp [ReceiveSettings, h, Fail]
+
+/- RFC 9113 section 6.5.3. Sending values does not apply them. -/
+theorem our_settings_wait_for_ack (c : Connection) (v : Settings) (live : c.failure = none) :
+    (Advance c (.settings v)).2.localSettings = c.localSettings := by
+  by_cases valid : v.Valid = true <;> simp [Advance, live, valid]
+
+/- RFC 9113 section 6.5.3. Each ACK applies the oldest unacknowledged
+   values; an ACK with none outstanding changes nothing. -/
+theorem ack_applies_oldest (c : Connection) (v : Settings) (rest : List Settings)
+    (h : c.unacked = v :: rest) :
+    (ReceiveAck c).2.localSettings = v ∧ (ReceiveAck c).2.unacked = rest := by
+  simp [ReceiveAck, h, LocalWindow]
+
+theorem stray_ack_ignored (c : Connection) (h : c.unacked = []) : ReceiveAck c = ({}, c) := by
+  simp [ReceiveAck, h]
+
+/- RFC 9113 section 6.9.2. When our initial window takes effect, every
+   maintained stream's receive window moves by exactly the difference. -/
+theorem ack_moves_receive_windows (c : Connection) (v : Settings) (rest : List Settings) (id : Nat)
+    (h : c.unacked = v :: rest) (live : (c.streams id).state ≠ .idle) :
+    ((ReceiveAck c).2.streams id).recvWindow =
+      (c.streams id).recvWindow + v.initialWindowSize - c.localSettings.initialWindowSize := by
+  simp [ReceiveAck, h, LocalWindow, live]
+  omega
+
+/- RFC 9113 sections 6.5.2 and 6.6. With push disabled, a received
+   PUSH_PROMISE is never accepted. -/
+theorem push_disabled_never_accepted (c : Connection) (id p : Nat)
+    (off : c.localSettings.enablePush = false) :
+    FrameError c .receive id (.pushPromise p) ≠ none := by
+  unfold FrameError
+  simp [off]
+  repeat' split
+  all_goals simp_all
 
 /- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
    is not obtained by excluding stalled executions from the transition system. -/
