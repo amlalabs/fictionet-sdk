@@ -15,11 +15,6 @@ namespace PrefixIntRefines
 
 /-! ## The prefix mask -/
 
-/-- A program that meets a specification returns a value that meets it. -/
-theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) :
-    ∃ v, m = ok v ∧ P v := by
-  cases m <;> simp_all
-
 theorem prefix_size_spec (p : U8) :
     ∃ q, prefix_int.prefix_size p = ok q ∧ 1 ≤ q.val ∧ q.val ≤ 8 ∧
       (1 ≤ p.val → p.val ≤ 8 → q = p) := by
