@@ -252,7 +252,7 @@ impl<const N: usize> Authority<N> {
         let mut wake: Option<Time> = None;
         for place in &mut self.slots {
             let slot = *place;
-            *place = slot.expire(now);
+            place.step(now, &mut fictionet_core::FromIter(core::iter::empty()));
             if !matches!(slot, Slot::Empty) && matches!(*place, Slot::Empty) {
                 self.dropped = self.dropped.saturating_add(1);
             }
@@ -336,8 +336,10 @@ impl<const N: usize> SM<AuthorityCommand> for Authority<N> {
         {
             taken = true;
             for place in &mut self.slots {
-                let slot = *place;
-                *place = slot.answer(question, address, ttl);
+                place.step(
+                    now,
+                    &mut fictionet_core::FromIter(core::iter::once((question, address, ttl))),
+                );
             }
         }
         if taken { Some(now) } else { wake }
@@ -415,7 +417,8 @@ impl Resolver {
 
     fn expire(&mut self, now: Time) -> bool {
         let waiting = matches!(self.state, State::Waiting(_));
-        self.state = self.state.expire(now);
+        self.state
+            .step(now, &mut fictionet_core::FromIter(core::iter::empty()));
         waiting && matches!(self.state, State::Complete(_))
     }
 
@@ -476,16 +479,16 @@ impl<B: AsRef<[u8]>> SM<Datagram<B>> for Resolver {
                 } else {
                     message.address.ok_or(Failure::NoAddress)
                 };
-                self.state = self.state.receive(
+                self.state.step(
                     now,
-                    Reply {
+                    &mut fictionet_core::FromIter(core::iter::once(Reply {
                         id: message.id,
                         name: message.name,
                         kind: message.kind,
                         source,
                         destination,
                         result,
-                    },
+                    })),
                 );
             }
             return Some(now);
