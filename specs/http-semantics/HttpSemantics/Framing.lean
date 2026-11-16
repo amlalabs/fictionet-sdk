@@ -54,9 +54,9 @@ def ParseLength (capacity : Option Nat) (cl : ContentLength) (out : ParsedLength
   | .repeated n => out = .rejectedDuplicate ∨ accepted n
 /-- RFC 9110 section 8.6: forwarding must use a single syntactically valid
 declaration consistent with the known framing. HEAD/304 use representation length. -/
-def ForwardLength (fs out : List Field) (knownIncorrect : Bool) : Prop :=
+def ForwardLength (sourceVersion : Version) (fs out : List Field) (knownIncorrect : Bool) : Prop :=
   knownIncorrect = false ∧
-  (match contentLength .http3 fs with
+  (match contentLength sourceVersion fs with
   | .absent => evaluatedValues out (ascii "content-length") = []
   | .invalid => False
   | .value n | .repeated n =>
@@ -109,13 +109,25 @@ def SendContent (kind : MessageKind) (content : Bytes) (trailers : List Field) :
   (contentPermitted kind = false → content = []) ∧
   (lengthApplies kind = false → trailers = [])
 
-/-- RFC 9110 sections 6.4.1 and 8.6: generated Content-Length agrees with
+/-- RFC 9112 section 6.3 items 4, 6 and 7: an HTTP/1 request carrying content
+has either one valid length or a transfer coding ending in chunked. The HTTP/1
+owner additionally checks the complete transfer-coding grammar and chunk encoding. -/
+def RequestBodyFramed (headers : List Field) (content : Bytes) : Prop :=
+  content ≠ [] → contentLength .http1 headers = .value content.length ∨
+    ∃ raw, combined headers (ascii "transfer-encoding") = some raw ∧
+      ((raw.splitOn (Wire.byte 44)).getLast?).any
+        (fun coding => sameName (trim coding) (ascii "chunked")) = true
+
+/-- RFC 9110 sections 6.4.1 and 8.6; RFC 9112 section 6.3: generated Content-Length agrees with
 the actual content unless it describes a hypothetical representation. In
 particular, a 205 cannot declare nonzero content and then send no content. -/
-def SendMessage (kind : MessageKind) (representationLength : Option Nat)
+def SendMessage (v : Version) (kind : MessageKind) (representationLength : Option Nat)
     (headers : List Field) (content : Bytes) (trailers : List Field) : Prop :=
   SendContent kind content trailers ∧ SendLength kind representationLength headers ∧
   SendTransferEncoding kind headers ∧
+  (v = .http1 → match kind with
+    | .request _ => RequestBodyFramed headers content
+    | .response _ _ => True) ∧
   (lengthApplies kind = true → ∀ n, contentLength .http3 headers = .value n → content.length = n)
 
 /-- RFC 9112 section 6.3: input from the transfer-coding grammar owned by

@@ -4,8 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoUdp
-public import FictionetEngineUdp.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
-public import FictionetEngineUdp.Groups.core_result_Result_Insts_CoreCmpPartialEqResult_eq
 public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.BindError
 @[expose] public section
@@ -23,9 +21,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::SendError]
@@ -134,127 +129,6 @@ def Answer.Insts.CoreCloneClone : core.clone.Clone Answer := {
 @[reducible]
 def Answer.Insts.CoreMarkerCopy : core.marker.Copy Answer := {
   cloneInst := Answer.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::marker::StructuralPartialEq for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Answer := {
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Answer> for fictionet_engine_udp::Answer}::eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Answer.Insts.CoreCmpPartialEqAnswer.eq
-  (self : Answer) (other : Answer) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | Answer.Bound __self_0 __self_1 __self_2 =>
-      match other with
-      | Answer.Bound __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← lift (core.cmp.impls.PartialEqU16.eq __self_1 __arg1_1)
-        if b
-        then
-          let b1 ←
-            core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              Address.Insts.CoreCmpPartialEqAddress __self_0 __arg1_0
-          if b1
-          then
-            core.result.Result.Insts.CoreCmpPartialEqResult.eq
-              Binding.Insts.CoreCmpPartialEqBinding
-              BindError.Insts.CoreCmpPartialEqBindError __self_2 __arg1_2
-          else ok false
-        else ok false
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.Sent __self_0 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent __arg1_0 =>
-        core.result.Result.Insts.CoreCmpPartialEqResult.eq
-          Address.Insts.CoreCmpPartialEqAddress
-          SendError.Insts.CoreCmpPartialEqSendError __self_0 __arg1_0
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.Source __self_0 __self_1 __self_2 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source __arg1_0 __arg1_1 __arg1_2 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
-        if b
-        then
-          let b1 ← Address.Insts.CoreCmpPartialEqAddress.eq __self_0 __arg1_0
-          if b1
-          then
-            core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              Address.Insts.CoreCmpPartialEqAddress __self_2 __arg1_2
-          else ok false
-        else ok false
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised _ => fail panic
-    | Answer.MaxSizes __self_0 __self_1 __self_2 __self_3 __self_4 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes __arg1_0 __arg1_1 __arg1_2 __arg1_3 __arg1_4 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_2 __arg1_2)
-        if b
-        then
-          let b1 ← Address.Insts.CoreCmpPartialEqAddress.eq __self_0 __arg1_0
-          if b1
-          then
-            let b2 ←
-              Address.Insts.CoreCmpPartialEqAddress.eq __self_1 __arg1_1
-            if b2
-            then
-              let b3 ←
-                lift (core.cmp.impls.PartialEqUsize.eq __self_3 __arg1_3)
-              if b3
-              then lift (core.cmp.impls.PartialEqUsize.eq __self_4 __arg1_4)
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      | Answer.Advised _ => fail panic
-    | Answer.Advised __self_0 =>
-      match other with
-      | Answer.Bound _ _ _ => fail panic
-      | Answer.Sent _ => fail panic
-      | Answer.Source _ _ _ => fail panic
-      | Answer.MaxSizes _ _ _ _ _ => fail panic
-      | Answer.Advised __arg1_0 =>
-        Advice.Insts.CoreCmpPartialEqAdvice.eq __self_0 __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::PartialEq<fictionet_engine_udp::Answer> for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreCmpPartialEqAnswer : core.cmp.PartialEq Answer Answer := {
-  eq := Answer.Insts.CoreCmpPartialEqAnswer.eq
-}
-
-/-- [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Answer}::assert_fields_are_eq]:
-    Source: 'engines/udp/src/lib.rs'
-    Visibility: public -/
-def Answer.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : Answer) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_engine_udp::{impl core::cmp::Eq for fictionet_engine_udp::Answer}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Answer.Insts.CoreCmpEq : core.cmp.Eq Answer := {
-  partialEqInst := Answer.Insts.CoreCmpPartialEqAnswer
-  assert_fields_are_eq := Answer.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 end fictionet_engine_udp
