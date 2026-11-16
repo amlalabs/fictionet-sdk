@@ -1,0 +1,154 @@
+import CodecMeaning
+import Library
+
+/-! # Driving a parser with `pull`
+
+`Parser.pull_from`: the translated driver `pull` (every `SM<u8>::step` of a
+parser), from any state the parser reaches from one where it is lawful
+(`LawfulFrom`, which a `Record` gives), takes bytes as `feed` does, however
+the source cuts them. `piece_fifo`: a core `Piece` holds the bytes of its
+range of the buffer, in order. Together they say what one `step` of a
+parser over a `Piece` leaves, so a parser's theorem (`ReadsFrom`) says what
+`next` then gives. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_codec CodecInputProofs Wire
+
+namespace CodecMeaning
+
+/-- One `pull` from a state the parser reaches from `s0` takes bytes as
+`feed` does, from any ordered source. -/
+theorem Parser.pull_from {P α ε I : Type} (m : Parser P α ε) {s0 s : P}
+    (h : m.LawfulFrom s0) (hs : m.Reach s0 s) (src : fictionet_core.Source I U8)
+    (held : I → List U8) (valid : I → Prop) (hI : Fifo src held valid)
+    (now : fictionet_core.Time) (i : I) (hi : valid i) :
+    ∃ tick s1 i1, parse.pull m.bytes src s now i = ok (tick, s1, i1) ∧ valid i1 ∧
+      m.feed s (held i) = (s1, held i1) :=
+  pull_refines_on m.bytes src m.full m.byte held valid (m.Reach s0)
+    ⟨fun t ht => h.full_eq t ht, fun t ht => h.byte_eq t ht,
+      fun t ht r hf => h.run_eq t ht hf r, fun _ ht b => ht.byte b⟩ hI s hs now i hi
+
+section Piece
+
+variable {B : Type} (view : B → Slice U8)
+
+/-- The bytes a `Piece` still holds: its range of the buffer `view` shows. -/
+def pieceHeld (p : fictionet_core.piece.Piece B) : List U8 :=
+  (view p.bytes).val.slice p.start.val p.end.val
+
+/-- A `Piece` whose range lies in its buffer, as every `Piece` the code
+makes does. -/
+def pieceValid (p : fictionet_core.piece.Piece B) : Prop :=
+  p.start.val ≤ p.end.val ∧ p.end.val ≤ (view p.bytes).val.length
+
+theorem usize_sat_sub_val (a b : Usize) :
+    (core.num.Usize.saturating_sub a b).val = a.val - b.val := by
+  change (max 0 (a.val - b.val)) % 2 ^ UScalarTy.Usize.numBits = _
+  rw [Nat.zero_max, Nat.mod_eq_of_lt]
+  have := a.hmax
+  have := Nat.two_pow_pos UScalarTy.Usize.numBits
+  scalar_tac
+
+theorem slice_cons (l : List U8) (s e : Nat) (h1 : s < e) (h2 : e ≤ l.length) :
+    l.slice s e = l[s]'(by omega) :: l.slice (s + 1) e := by
+  simp only [List.slice]
+  rw [List.drop_eq_getElem_cons (by omega), show e - s = (e - (s + 1)) + 1 by omega,
+    List.take_succ_cons]
+
+theorem slice_drop (l : List U8) (s e n : Nat) :
+    (l.slice s e).drop n = l.slice (s + n) e := by
+  simp only [List.slice, List.drop_take, List.drop_drop]
+  rw [show e - s - n = e - (s + n) by omega]
+
+/-- `ready` shows every byte a `Piece` holds. -/
+theorem piece_ready (asRef : core.convert.AsRef B (Slice U8))
+    (hv : ∀ b, asRef.as_ref b = ok (view b)) (p : fictionet_core.piece.Piece B)
+    (hp : pieceValid view p) :
+    ∃ r, fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready asRef p = ok r ∧
+      r.val = pieceHeld view p := by
+  obtain ⟨h1, h2⟩ := hp
+  have hok : (p.start ≤ p.end ∧ p.end ≤ (view p.bytes).length) :=
+    ⟨(UScalar.le_equiv _ _).mpr h1, h2⟩
+  refine ⟨Slice.from (pieceHeld view p) (by
+    have := (view p.bytes).property
+    simp only [pieceHeld, List.slice, List.length_take, List.length_drop]
+    omega), ?_, Slice.from_val _ _⟩
+  simp [fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready,
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, hv, core.slice.Slice.get,
+    core.slice.index.SliceIndexRangeUsizeSlice.get,
+    hok, pieceHeld]
+
+/-- A `Piece` holds the bytes of its range in order: `next` gives the first,
+`ready` shows them all, and `skip` takes any number of them. -/
+theorem piece_fifo (asRef : core.convert.AsRef B (Slice U8))
+    (hv : ∀ b, asRef.as_ref b = ok (view b)) :
+    Fifo (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef)
+      (pieceHeld view) (pieceValid view) where
+  next_eq := by
+    intro p ⟨h1, h2⟩
+    by_cases hlt : p.start.val < p.end.val
+    · have hl := (view p.bytes).property
+      have hc := Usize.checked_add_bv_spec p.start 1#usize
+      rcases hca : Usize.checked_add p.start 1#usize with _ | st
+      · rw [hca] at hc
+        simp at hc
+        scalar_tac
+      · rw [hca] at hc
+        obtain ⟨-, hst, -⟩ := hc
+        rw [pieceHeld, slice_cons _ _ _ hlt h2]
+        refine ⟨{ p with start := st }, ?_, ⟨by simp at hst ⊢; omega, h2⟩, ?_⟩
+        · have hne : ¬ (p.start ≥ p.end) := by
+            intro hge; have := (UScalar.le_equiv _ _).mp hge; omega
+          simp only [
+            fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+            fictionet_core.piece.Piece.is_empty, hne, decide_false, Bool.false_eq_true,
+            ↓reduceIte, bind_ok, hv, core.slice.Slice.get,
+            core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
+            List.getElem?_eq_getElem (show p.start.val < (view p.bytes).val.length by omega),
+            lift, hca]
+        · simp only [pieceHeld]
+          simp at hst
+          rw [hst]
+    · have he : p.start.val = p.end.val := by omega
+      have hh : pieceHeld view p = [] := by simp [pieceHeld, List.slice, he]
+      rw [hh]
+      refine ⟨p, ?_, ⟨h1, h2⟩, hh⟩
+      have hge : p.start ≥ p.end := (UScalar.le_equiv _ _).mpr (by omega)
+      simp [
+        fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.next,
+        fictionet_core.piece.Piece.is_empty, hge]
+  ready_eq := by
+    intro p hp
+    obtain ⟨r, hr, hrv⟩ := piece_ready view asRef hv p hp
+    exact ⟨r, hr, hrv ▸ List.prefix_refl _⟩
+  skip_eq := by
+    intro p ⟨h1, h2⟩ r hr n hn
+    obtain ⟨r', hr', hrv⟩ := piece_ready view asRef hv p ⟨h1, h2⟩
+    have hr2 : fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.ready asRef p = ok r := hr
+    rw [hr2] at hr'
+    have hrr : r = r' := by simpa using hr'
+    rw [← hrr] at hrv
+    have hlen : r.val.length = p.end.val - p.start.val := by
+      rw [hrv, pieceHeld]
+      simp only [List.slice, List.length_take, List.length_drop]
+      omega
+    have hmax : p.end.val ≤ Usize.max := by scalar_tac
+    obtain ⟨st, hst⟩ : ∃ st : Usize, core.num.Usize.saturating_add p.start
+        (core.cmp.impls.OrdUsize.min n (core.num.Usize.saturating_sub p.end p.start)) = st :=
+      ⟨_, rfl⟩
+    have hsum : st.val = p.start.val + n.val := by
+      rw [← hst, Library.usize_sat_add_val, core.cmp.impls.OrdUsize.min_val, usize_sat_sub_val]
+      omega
+    refine ⟨{ p with start := st }, ?_, ⟨by simp only; omega, h2⟩, ?_⟩
+    · simp [
+        fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8.skip,
+        fictionet_core.piece.Piece.len, lift, hst]
+    · simp only [pieceHeld]
+      rw [hsum, slice_drop]
+
+end Piece
+
+#print axioms Parser.pull_from
+#print axioms piece_fifo
+
+end CodecMeaning
