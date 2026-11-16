@@ -1418,12 +1418,11 @@ impl Get {
         self.depth = depth.checked_add(1).ok_or(Error::Limit)?;
         if kind == Kind::Extensions {
             self.id_count = 0;
-            if self
-                .frames
-                .iter()
-                .take(depth)
-                .any(|p| p.kind == Kind::TbsCertList && p.flags & 3 != 1)
-            {
+            let mut invalid = false;
+            for frame in self.frames.iter().take(depth) {
+                invalid |= frame.kind == Kind::TbsCertList && frame.flags & 3 != 1;
+            }
+            if invalid {
                 return Err(Error::Version);
             }
         }

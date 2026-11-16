@@ -439,11 +439,17 @@ layout! {
         languages_server_to_client: Languages,
         first_kex_packet_follows: Boolean,
         reserved: u32 be where (0, else Error::Reserved) where {
-            [kex_algorithms, server_host_key_algorithms, encryption_client_to_server,
-             encryption_server_to_client, mac_client_to_server, mac_server_to_client,
-             compression_client_to_server, compression_server_to_client,
-             languages_client_to_server, languages_server_to_client]
-                .iter().fold(KEXINIT_FIXED, |total, list| total.saturating_add(list.len())) <= MAX_PAYLOAD,
+            KEXINIT_FIXED
+                .saturating_add(kex_algorithms.len())
+                .saturating_add(server_host_key_algorithms.len())
+                .saturating_add(encryption_client_to_server.len())
+                .saturating_add(encryption_server_to_client.len())
+                .saturating_add(mac_client_to_server.len())
+                .saturating_add(mac_server_to_client.len())
+                .saturating_add(compression_client_to_server.len())
+                .saturating_add(compression_server_to_client.len())
+                .saturating_add(languages_client_to_server.len())
+                .saturating_add(languages_server_to_client.len()) <= MAX_PAYLOAD,
             else Error::Length
         },
     }

@@ -736,7 +736,11 @@ impl Frame {
             if let Some(span) = span {
                 padding = get(span)?;
                 let n = u8::try_from(padding.len()).map_err(|_| Error::Padding)?;
-                if padding.iter().any(|&b| b != 0) {
+                let mut nonzero = false;
+                for &byte in padding {
+                    nonzero |= byte != 0;
+                }
+                if nonzero {
                     return Err(Error::PaddingOctets);
                 }
                 put_fields(&mut fields, &mut len, &[n])?;

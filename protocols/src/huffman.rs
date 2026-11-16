@@ -80,14 +80,15 @@ fn symbol(code: u32, len: u8) -> Option<u16> {
 }
 
 pub fn encoded_len(plain: &[u8]) -> usize {
-    plain
-        .iter()
-        .fold(0usize, |bits, byte| {
-            bits.saturating_add(usize::from(
-                LENGTHS.get(usize::from(*byte)).copied().unwrap_or(0),
-            ))
-        })
-        .div_ceil(8)
+    let mut bits = 0usize;
+    for &byte in plain {
+        let length = match LENGTHS.get(usize::from(byte)).copied() {
+            Some(length) => usize::from(length),
+            None => 0,
+        };
+        bits = bits.saturating_add(length);
+    }
+    bits.div_ceil(8)
 }
 
 /// Transforms coded octets into symbols, stopping until its output is taken.
