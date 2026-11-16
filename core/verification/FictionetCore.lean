@@ -97,6 +97,9 @@ public import FictionetCore.Groups.net_Network_arrive
 public import FictionetCore.Groups.net_Network_Insts_Fictionet_coreSource_next
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.serial_Comparison
+public import FictionetCore.Groups.serial_modulus
+public import FictionetCore.Groups.serial_packet_window
 public import FictionetCore.Groups.stack_example_Evens
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_Down
