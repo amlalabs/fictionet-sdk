@@ -23,23 +23,46 @@ to IP, or lets either IP or UDP do.
   discards the sources it can recognize from the address alone (`invalidSource`).
 * `Datagram.replyAllowed` is IP's verdict on the RFC 1122 3.2.2 cases that UDP
   cannot see: link-layer broadcast, a source that is not a single host
-  (zero, loopback, directed broadcast, Class E), and ICMP rate limits. UDP adds
-  the destination check it can do itself (`groupDestination`).
+  (zero, loopback, directed broadcast, Class E), and ICMP rate limits.
+* `Datagram.directedBroadcast` is IP's verdict that the destination is a
+  directed broadcast: RFC 1122 3.2.1.3 forms (d) { <Network-number>, -1 }, (e)
+  { <Network-number>, <Subnet-number>, -1 } and (f) { <Network-number>, -1, -1
+  }. Telling these apart needs the address masks, which IP holds. UDP adds the
+  destination check it can do from the address alone (`groupDestination`), and
+  together they cover RFC 1122 3.2.2's "a datagram destined to an IP broadcast
+  or IP multicast address" (`broadcastOrMulticast`).
 * On sending, IP builds any IPv6 Routing header. The destination UDP puts in
   the pseudo-header is the final destination, as RFC 8200 8.1 requires: on
   sending it is the destination the application names, on receipt it is the
   IPv6 Destination Address field that IP passes up.
-* IP passes up every ICMP error about a UDP datagram this host sent, with the
-  quoted part of that datagram (RFC 1122 4.1.3.3 "receives from the IP layer").
+* IP passes up every ICMP error about a UDP datagram this host sent as RFC
+  1122 3.4 RECV_ICMP gives it: the ICMP message's source, destination and
+  options, its header, "the original Internet header plus all the octets of
+  the original message that are included in the ICMP message" (RFC 1122
+  4.1.3.3 "receives from the IP layer"). IP reads the original source and
+  destination addresses out of the quoted Internet header for UDP.
 * `State.addresses` lists this host's unicast addresses (RFC 1122 3.2.1.3: the
   source "MUST be one of its own IP addresses (but not a broadcast or
   multicast address)"). IP fixes this list; the engine only reads it.
+* `State.ip` holds the IP-layer calls of RFC 1122 3.4 that UDP hands on to the
+  application (RFC 1122 4.1.4: "an application using UDP needs the functions
+  of the GET_SRCADDR(), GET_MAXSIZES(), ADVISE_DELIVPROB(), and RECV_ICMP()
+  calls"): GET_SRCADDR (`IpServices.source`, RFC 1122 3.3.4.3) and
+  GET_MAXSIZES (`IpServices.maxSizes`, RFC 1122 3.3.2 and 3.3.3). What
+  GET_SRCADDR answers is one of this host's addresses of the remote's family
+  (`SourceSound`). ADVISE_DELIVPROB goes to IP as an output.
 
 ## Left out, with the reason
 
-* RFC 1122 4.1.4's GET_MAXSIZES() and ADVISE_DELIVPROB(): these are IP-layer
-  services (RFC 1122 3.4) that the application calls on IP directly. UDP adds
-  nothing to them.
+* Sending with Source Port zero (RFC 768: the field is optional, "If not used,
+  a value of zero is inserted"). Every send goes out from a bound endpoint, so
+  RFC 1122 4.1.3.3's "UDP MUST pass to the application layer all ICMP error
+  messages" can always find the sender: an ICMP error about a datagram from
+  port zero could reach no application. Stock clients always send from a
+  port (a socket gets an ephemeral one before its first send), which an
+  application gets here with `bind` to port 0.
+* IPv6 jumbograms (RFC 2675, UDP Length 0): not used by stock clients or
+  servers. A UDP datagram is limited to the 16-bit Length field.
 * RFC 8200 8.1 zero-checksum mode for tunnels (RFC 6936): not used by stock
   clients or servers. An IPv6 send with checksums off is refused instead.
 * RFC 1122 4.1.3.1 refers to TCP's well-known port rules (4.2.2.1). Which
@@ -49,7 +72,11 @@ to IP, or lets either IP or UDP do.
 
 ## Choices the RFCs leave open, stated as choices
 
-* Ephemeral ports: any free port in 49152..65535 (RFC 6335 section 6 range).
+* Ephemeral ports: any free port in the configured range `ephemeralPorts`,
+  which lies inside 1024..65535. RFC 6056 3.2: "the dynamic ports consist of
+  the range 49152-65535. However, ephemeral port selection algorithms should
+  use the whole range 1024-65535." The range and the choice of port inside it
+  are left open; the whole range 1024..65535 is the recommended setting.
 * Receive buffering: each binding holds unread datagrams up to `receiveBuffer`
   octets; beyond that a datagram is dropped and counted (RFC 1122 4.1.1: UDP
   offers "non-guaranteed datagram delivery"). ICMP errors are never dropped at
@@ -158,7 +185,8 @@ instance (s d : Address) (b : List Octet) (n : Nat) : Decidable (sumChecks s d b
 `specificDestination` is RFC 1122 3.2.1.3's specific-destination address.
 `options` are the IP options as received, opaque (RFC 1122 4.1.3.2 DISCUSSION:
 UDP "should not make any assumptions about the format or content of options").
-`tos` is the received TOS / Traffic Class. -/
+`tos` is the received TOS / Traffic Class. `replyAllowed` and
+`directedBroadcast` are IP's verdicts (see the header). -/
 structure Datagram where
   source : Address
   destination : Address
@@ -167,15 +195,34 @@ structure Datagram where
   options : List Octet
   tos : Octet
   replyAllowed : Bool
+  directedBroadcast : Bool
   deriving DecidableEq
 
 /-- An ICMP error IP received about a datagram this host sent (RFC 1122
-4.1.3.3). `quoted` starts at the original UDP header; ICMP quotes at least its
-first 8 octets (RFC 792, RFC 4443 3). `localAddress` and `remote` are the original
-datagram's source and destination. -/
+4.1.3.3), whole, as RFC 1122 3.4 RECV_ICMP passes it up ("result, src, dst,
+len, opt"; "the data that is passed up MUST include the original Internet
+header plus all the octets of the original message that are included in the
+ICMP message").
+* `sender`, `destination`, `options`: the ICMP message's own IP source,
+  destination and options (RECV_ICMP's src, dst and opt).
+* `type`, `code`, `rest`: the ICMP header. `rest` is the four octets after the
+  checksum (RFC 792; RFC 4443 2.1 "Message Body"): unused, the Parameter
+  Problem pointer, or the next-hop MTU of Fragmentation Needed (RFC 1191) and
+  Packet Too Big (RFC 4443 3.2).
+* `originalHeader`: the quoted original Internet header, opaque.
+* `localAddress`, `remote`: the original datagram's source and destination,
+  which IP reads from `originalHeader`.
+* `quoted`: every quoted octet of the original UDP datagram, from its header
+  on. ICMP quotes at least the first 8 (RFC 1122 3.2.2, RFC 4443 2.4 (c)), so
+  it carries both ports. -/
 structure IcmpError where
+  sender : Address
+  destination : Address
+  options : List Octet
   type : Octet
   code : Octet
+  rest : List Octet
+  originalHeader : List Octet
   localAddress : Address
   remote : Address
   quoted : List Octet
@@ -197,20 +244,40 @@ structure Binding where
   deriving DecidableEq
 
 /-- RFC 768 User Interface: a send specifies "the data, source and destination
-ports and addresses". RFC 1122 4.1.3.5: the source address may be left
-unspecified (`none`). RFC 1122 4.1.3.2 and 4.1.4: the application sets IP
-options, TTL and TOS, passed to IP as given (`none` leaves IP's default).
-RFC 1122 4.1.3.4: checksumming defaults to on. -/
+ports and addresses". The source port is that of the sending endpoint
+`binding` (RFC 768 Fields: the source port "indicates the port of the sending
+process"), so ICMP errors about the datagram come back to it (RFC 1122
+4.1.3.3). The source address is the binding's address when it names one;
+under a wildcard binding the application may name it or leave it unspecified
+(`none`, RFC 1122 4.1.3.5). RFC 1122 3.4 SEND(src, dst, prot, TOS, TTL,
+BufPTR, len, Id, DF, opt) and 4.1.4: the application sets IP options, TTL,
+TOS, Id and DF, passed to IP as given (`none` leaves IP's default; "Passing an
+Id parameter is optional", RFC 1122 3.4 and 3.2.1.5). RFC 1122 4.1.3.4:
+checksumming defaults to on. -/
 structure Send where
-  source : Option Address
+  binding : Binding
+  source : Option Address := none
   destination : Address
-  sourcePort : Word
   destinationPort : Word
   payload : List Octet
   options : List Octet := []
   ttl : Option Octet := none
   tos : Option Octet := none
+  id : Option Word := none
+  dontFragment : Bool := false
   checksum : Bool := true
+  deriving DecidableEq
+
+/-- RFC 1122 3.2.1.6: the TOS default "is all zero bits". -/
+def Send.tosValue (c : Send) : Octet := c.tos.getD 0
+
+/-- RFC 1122 3.4 ADVISE_DELIVPROB(sense, local, remote, TOS); `positive` is the
+1-bit sense (RFC 1122 3.3.1.4). -/
+structure Advice where
+  positive : Bool
+  localAddress : Address
+  remote : Address
+  tos : Octet
   deriving DecidableEq
 
 inductive Command where
@@ -219,6 +286,12 @@ inductive Command where
   | bind (address : Option Address) (port : Word)
   | unbind (b : Binding)
   | send (c : Send)
+  /-- RFC 1122 4.1.4 and 3.4: GET_SRCADDR(remote, TOS) -> local. -/
+  | sourceAddress (remote : Address) (tos : Octet)
+  /-- RFC 1122 4.1.4 and 3.4: GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S. -/
+  | maxSizes (localAddress remote : Address) (tos : Octet)
+  /-- RFC 1122 4.1.4 and 3.4: ADVISE_DELIVPROB(sense, local, remote, TOS). -/
+  | advise (a : Advice)
   deriving DecidableEq
 
 inductive BindError where
@@ -228,7 +301,11 @@ inductive BindError where
   deriving DecidableEq
 
 inductive SendError where
-  /-- Length is a 16-bit field counting header and data (RFC 768 Fields). -/
+  /-- The sending endpoint is not bound. -/
+  | notBound
+  /-- The binding names a source address and the send names another. -/
+  | sourceMismatch
+  /-- The datagram does not fit what IP can carry (`fits`). -/
   | tooLong
   /-- RFC 8200 8.1: an IPv6 node "must compute a UDP checksum". -/
   | checksumRequired
@@ -243,10 +320,15 @@ inductive SendError where
 /-! ## Outputs -/
 
 /-- RFC 1122 4.1.3.5: the chosen source "SHOULD" be reported up, so a send's
-answer carries it. -/
+answer carries it. `source` answers GET_SRCADDR (`none`: IP has no source for
+that remote). `maxSizes` answers GET_MAXSIZES in UDP payload octets, the
+"effective maximum UDP ... datagram size" of RFC 1122 4.1.4 (`maxPayload`). -/
 inductive Answer where
   | bound (address : Option Address) (port : Word) (result : Except BindError Binding)
   | sent (result : Except SendError Address)
+  | source (remote : Address) (tos : Octet) (result : Option Address)
+  | maxSizes (localAddress remote : Address) (tos : Octet) (receive send : Nat)
+  | advised (a : Advice)
 
 /-- RFC 768 User Interface: receive returns "the data octets and an indication
 of source port and source address". RFC 1122 4.1.3.5: the specific-destination
@@ -264,13 +346,11 @@ structure Received where
   checksummed : Bool
   deriving DecidableEq
 
-/-- RFC 1122 4.1.3.3: the ICMP error passed up, with the endpoint it concerns. -/
+/-- RFC 1122 4.1.3.3: the ICMP error passed up whole, with the ports UDP read
+from the quoted UDP header: the sending endpoint's and the remote one's. -/
 structure IcmpReport where
-  type : Octet
-  code : Octet
-  localAddress : Address
+  error : IcmpError
   localPort : Nat
-  remote : Address
   remotePort : Nat
   deriving DecidableEq
 
@@ -288,13 +368,28 @@ structure Outgoing where
   options : List Octet
   ttl : Option Octet
   tos : Option Octet
+  id : Option Word
+  dontFragment : Bool
+  deriving DecidableEq
+
+/-- A command's request to IP: a datagram, or delivery advice passed through
+(RFC 1122 4.1.4). -/
+inductive Request where
+  | send (o : Outgoing)
+  | advise (a : Advice)
   deriving DecidableEq
 
 inductive IpOutput where
   | send (o : Outgoing)
+  /-- RFC 1122 3.4 ADVISE_DELIVPROB, passed on as the application gave it. -/
+  | advise (a : Advice)
   /-- RFC 1122 4.1.3.1: ask IP to send ICMP Port Unreachable for this datagram. -/
   | portUnreachable (original : Datagram)
   deriving DecidableEq
+
+def Request.output : Request → IpOutput
+  | .send o => .send o
+  | .advise a => .advise a
 
 /-- Why a datagram, ICMP error or report was discarded. -/
 inductive DropReason where
@@ -312,6 +407,44 @@ inductive DropReason where
   | icmpNoPort
   deriving DecidableEq
 
+/-! ## IP-layer calls UDP hands on (RFC 1122 3.4, 4.1.4) -/
+
+/-- The IP-layer calls of RFC 1122 3.4 that UDP gives the application. IP
+fixes them; the engine only reads them.
+* `source remote tos`: GET_SRCADDR(remote, TOS) -> local (RFC 1122 3.3.4.3:
+  "the transport layer must ask the IP layer to perform the conceptual
+  mapping"). `none` when IP has no source for that remote.
+* `maxSizes local remote tos`: GET_MAXSIZES(local, remote, TOS) -> MMS_R,
+  MMS_S: the largest transport message IP can receive and reassemble (RFC
+  1122 3.3.2) and send (3.3.3) for that triplet. MMS_S leaves out options the
+  transport layer inserts (RFC 1122 3.3.3: the header size is 20 "unless the
+  IP reserves space to insert IP options for its own purposes in addition to
+  any options inserted by the transport layer"). -/
+structure IpServices where
+  source : Address → Octet → Option Address
+  maxSizes : Address → Address → Octet → Nat × Nat
+
+/-- Environment: GET_SRCADDR answers one of this host's addresses of the
+remote's family (RFC 1122 4.1.3.6: the source "MUST be (one of) the IP
+address(es) of the host"). -/
+def SourceSound (ip : IpServices) (addresses : List Address) : Prop :=
+  ∀ remote tos a, ip.source remote tos = some a → a ∈ addresses ∧ sameFamily a remote = true
+
+/-- The largest UDP Length IP can carry with `optionOctets` octets of IP
+options or IPv6 extension headers. RFC 791 3.1: IPv4 Total Length is 16 bits,
+"including internet header and data", and the header is 20 octets plus
+options. RFC 8200 3: IPv6 Payload Length is 16 bits and "any extension
+headers ... are considered part of the payload". The UDP Length field is 16
+bits too (RFC 768 Fields), which neither bound exceeds. -/
+def lengthLimit (v4 : Bool) (optionOctets : Nat) : Nat :=
+  (if v4 then 65535 - 20 else 65535) - optionOctets
+
+/-- RFC 1122 4.1.4: GET_MAXSIZES gives "the effective maximum UDP maximum
+datagram size". In payload octets: IP's message size, capped by the length
+fields, less the 8-octet UDP header. -/
+def maxPayload (v4 : Bool) (messageSize : Nat) : Nat :=
+  min messageSize (lengthLimit v4 0) - 8
+
 /-! ## State -/
 
 inductive IpTurn where
@@ -319,25 +452,38 @@ inductive IpTurn where
   | report
   deriving DecidableEq
 
+/-- A range of ephemeral ports inside 1024..65535 (RFC 6056 3.2: selection
+"should use the whole range 1024-65535"). -/
+structure PortRange where
+  low : Word
+  high : Word
+  registered : 1024 ≤ low.val
+  ordered : low.val ≤ high.val
+
 structure State where
   /-- This host's unicast addresses, fixed by IP. -/
   addresses : List Address
+  /-- IP's GET_SRCADDR and GET_MAXSIZES, fixed by IP. -/
+  ip : IpServices
   bound : List Binding
   /-- Unread deliveries per binding, oldest first. -/
   inbox : Binding → List Delivery
   receiveBuffer : Nat
+  /-- Where port 0 binds pick from (RFC 6056 3.2). -/
+  ephemeralPorts : PortRange
   reportUnreachable : Bool
   requireChecksum : Bool
   answer : Option Answer
-  pending : Option Outgoing
+  pending : Option Request
   report : Option Datagram
   /-- Which kind of IP output goes first when both wait. -/
   ipTurn : IpTurn
   drops : DropReason → Nat
 
-def initial (addresses : List Address) (receiveBuffer : Nat)
-    (reportUnreachable requireChecksum : Bool) : State :=
-  { addresses, bound := [], inbox := fun _ => [], receiveBuffer, reportUnreachable,
+def initial (addresses : List Address) (ip : IpServices) (receiveBuffer : Nat)
+    (ephemeralPorts : PortRange) (reportUnreachable requireChecksum : Bool) : State :=
+  { addresses, ip, bound := [], inbox := fun _ => [], receiveBuffer, ephemeralPorts,
+    reportUnreachable,
     requireChecksum, answer := none, pending := none, report := none,
     ipTurn := .send, drops := fun _ => 0 }
 
@@ -393,10 +539,16 @@ def received (p : Datagram) (h : Header) : Received :=
     payload := (p.bytes.take h.length).drop 8, options := p.options, tos := p.tos,
     checksummed := h.checksum ≠ 0 }
 
+/-- RFC 1122 3.2.2: "a datagram destined to an IP broadcast or IP multicast
+address": multicast and limited broadcast from the address, directed broadcast
+from IP's verdict. -/
+def broadcastOrMulticast (p : Datagram) : Bool :=
+  groupDestination p.destination || p.directedBroadcast
+
 /-- RFC 1122 4.1.3.1 SHOULD, under RFC 1122 3.2.2's MUST NOTs: no ICMP error for
 a datagram to a broadcast or multicast address, nor where IP forbids it. -/
 def unreachable (s : State) (p : Datagram) : State :=
-  if s.reportUnreachable && p.replyAllowed && !groupDestination p.destination then
+  if s.reportUnreachable && p.replyAllowed && !broadcastOrMulticast p then
     if s.report.isNone then { s with report := some p } else drop s .reportWaiting
   else drop s .noPort
 
@@ -412,15 +564,17 @@ def receive (s : State) (p : Datagram) : State :=
     | none => unreachable s p
 
 /-- RFC 1122 4.1.3.3: "UDP MUST pass to the application layer all ICMP error
-messages that it receives from the IP layer." The endpoint is the original
-datagram's source address and source port. With no binding there is no
-application to pass it to. -/
+messages that it receives from the IP layer." The error goes up whole to the
+endpoint that sent the original datagram: its source address and source port.
+Every send goes out from a bound endpoint (`sendResult`), and bound endpoints
+never overlap (`NoOverlap`), so while the sender stays bound the error reaches
+it (`icmp_reaches_sender`). It is dropped only when no binding covers that
+address and port: the sender has unbound, so no application is left to pass
+it to, or the original was not sent by this engine. -/
 def receiveIcmp (s : State) (e : IcmpError) : State :=
   match e.quoted with
   | a :: b :: c :: d :: _ =>
-    let report : IcmpReport :=
-      { type := e.type, code := e.code, localAddress := e.localAddress, localPort := word a b,
-        remote := e.remote, remotePort := word c d }
+    let report : IcmpReport := { error := e, localPort := word a b, remotePort := word c d }
     match lookup s e.localAddress report.localPort with
     | some k => enqueue s k (.icmpError report)
     | none => drop s .icmpNoPort
@@ -432,13 +586,20 @@ def ipInput (s : State) : IpInput → State
 
 /-! ## Commands -/
 
-def ephemeral (port : Word) : Prop := 49152 ≤ port.val
+/-- RFC 6056 3.2: a port in the configured ephemeral range. -/
+def ephemeral (r : PortRange) (port : Word) : Prop := r.low.val ≤ port.val ∧ port.val ≤ r.high.val
 
 /-- Two bindings on one port overlap when either is a wildcard or they name
 the same address. -/
+def overlap (x y : Binding) : Bool :=
+  x.port == y.port && (x.address.isNone || y.address.isNone || x.address == y.address)
+
 def conflicts (s : State) (b : Binding) : Bool :=
-  s.bound.any (fun x => x.port == b.port &&
-    (x.address.isNone || b.address.isNone || x.address == b.address))
+  s.bound.any (fun x => overlap x b)
+
+/-- No two bindings overlap, so each address and port has one receiver. -/
+def NoOverlap (s : State) : Prop :=
+  ∀ x ∈ s.bound, ∀ y ∈ s.bound, overlap x y = true → x = y
 
 /-- A named address that is not one of this host's. -/
 def foreign (s : State) : Option Address → Bool
@@ -454,8 +615,10 @@ def BindResult (s : State) (address : Option Address) (port : Word)
   else if port.val ≠ 0 then
     result = if conflicts s ⟨address, port⟩ then .error .inUse else .ok ⟨address, port⟩
   else
-    (∃ p, ephemeral p ∧ conflicts s ⟨address, p⟩ = false ∧ result = .ok ⟨address, p⟩) ∨
-    ((∀ p, ephemeral p → conflicts s ⟨address, p⟩ = true) ∧ result = .error .noEphemeral)
+    (∃ p, ephemeral s.ephemeralPorts p ∧ conflicts s ⟨address, p⟩ = false ∧
+        result = .ok ⟨address, p⟩) ∨
+    ((∀ p, ephemeral s.ephemeralPorts p → conflicts s ⟨address, p⟩ = true) ∧
+        result = .error .noEphemeral)
 
 def bind (s : State) (address : Option Address) (port : Word)
     (result : Except BindError Binding) : State :=
@@ -469,24 +632,52 @@ def unbind (s : State) (b : Binding) : State :=
     bound := s.bound.filter (fun x => x != b),
     inbox := fun x => if x = b then [] else s.inbox x }
 
-/-- The allowed answers to a send, errors in this order. A named source must be
-local and of the destination's family. An unspecified source becomes any local
-address of that family (RFC 1122 4.1.3.5 "the networking software will choose
-an appropriate source address"). -/
+/-- The source address a send names: the binding's when it names one (a send
+naming another is refused), else the one the send names, if any. -/
+def namedSource (c : Send) : Except SendError (Option Address) :=
+  match c.binding.address, c.source with
+  | some a, some a' => if a = a' then .ok (some a) else .error .sourceMismatch
+  | some a, none => .ok (some a)
+  | none, x => .ok x
+
+/-- The source address of a send. A named source must be of the destination's
+family and local (RFC 1122 4.1.3.6). An unspecified one is IP's GET_SRCADDR
+for the destination and TOS (RFC 1122 4.1.3.5 "the networking software will
+choose an appropriate source address"; 3.3.4.3 "the transport layer must ask
+the IP layer"), so a GET_SRCADDR query names the address a send would use. -/
+def chooseSource (s : State) (c : Send) : Except SendError Address :=
+  match namedSource c with
+  | .error e => .error e
+  | .ok (some a) =>
+    if sameFamily a c.destination = false then .error .familyMismatch
+    else if a ∉ s.addresses then .error .sourceNotLocal
+    else .ok a
+  | .ok none =>
+    match s.ip.source c.destination c.tosValue with
+    | some a => .ok a
+    | none => .error .noSourceAddress
+
+/-- A datagram fits when its UDP Length, with the options, fits the IP length
+field of the destination's family (`lengthLimit`), and fits MMS_S for the
+source, destination and TOS (RFC 1122 3.3.3: the application layer "does not
+send a datagram exceeding MMS_S in size"; options inserted by the transport
+layer are on top of IP's own). -/
+def fits (s : State) (c : Send) (source : Address) : Bool :=
+  decide (c.payload.length + 8 ≤ lengthLimit c.destination.isV4 c.options.length) &&
+  decide (c.payload.length + 8 + c.options.length ≤
+    (s.ip.maxSizes source c.destination c.tosValue).2)
+
+/-- The answer to a send, errors in this order. A send goes out only from a
+bound endpoint. -/
+def sendResult (s : State) (c : Send) : Except SendError Address :=
+  if c.binding ∉ s.bound then .error .notBound
+  else if c.checksum = false ∧ c.destination.isV4 = false then .error .checksumRequired
+  else match chooseSource s c with
+    | .error e => .error e
+    | .ok a => if fits s c a then .ok a else .error .tooLong
+
 def SendResult (s : State) (c : Send) (result : Except SendError Address) : Prop :=
-  if c.payload.length + 8 > 65535 then result = .error .tooLong
-  else if c.checksum = false ∧ c.destination.isV4 = false then
-    result = .error .checksumRequired
-  else match c.source with
-    | some a =>
-      result =
-        if sameFamily a c.destination = false then .error .familyMismatch
-        else if a ∉ s.addresses then .error .sourceNotLocal
-        else .ok a
-    | none =>
-      (∃ a, a ∈ s.addresses ∧ sameFamily a c.destination = true ∧ result = .ok a) ∨
-      ((∀ a ∈ s.addresses, sameFamily a c.destination = false) ∧
-        result = .error .noSourceAddress)
+  result = sendResult s c
 
 /-- The datagram for a send from `source`. RFC 768: the checksum is the one's
 complement of the one's complement sum, so it is 65535 minus the sum mod 65535;
@@ -494,20 +685,36 @@ this is never 0, so a computed zero goes out as all ones (RFC 768, RFC 8200
 8.1). With checksums off (IPv4 only) the field is 0 (RFC 768). -/
 def datagramFor (c : Send) (source : Address) : List Octet :=
   let length := c.payload.length + 8
-  let sum := pseudoSum source c.destination length + c.sourcePort.val +
+  let sum := pseudoSum source c.destination length + c.binding.port.val +
     c.destinationPort.val + length + words c.payload
   let checksum := if c.checksum then 65535 - sum % 65535 else 0
-  octets c.sourcePort ++ octets c.destinationPort ++ octets ⟨length % 65536, Nat.mod_lt _ (by decide)⟩ ++
+  octets c.binding.port ++ octets c.destinationPort ++
+    octets ⟨length % 65536, Nat.mod_lt _ (by decide)⟩ ++
     octets ⟨checksum % 65536, Nat.mod_lt _ (by decide)⟩ ++ c.payload
 
 def outgoing (c : Send) (source : Address) : Outgoing :=
   { source, destination := c.destination, bytes := datagramFor c source,
-    options := c.options, ttl := c.ttl, tos := c.tos }
+    options := c.options, ttl := c.ttl, tos := c.tos, id := c.id,
+    dontFragment := c.dontFragment }
 
 def send (s : State) (c : Send) (result : Except SendError Address) : State :=
   { s with
-    pending := (match result with | .ok a => some (outgoing c a) | .error _ => none),
+    pending := (match result with | .ok a => some (.send (outgoing c a)) | .error _ => none),
     answer := some (.sent result) }
+
+/-- GET_SRCADDR answered from IP (RFC 1122 4.1.4, 3.4). -/
+def querySource (s : State) (remote : Address) (tos : Octet) : State :=
+  { s with answer := some (.source remote tos (s.ip.source remote tos)) }
+
+/-- GET_MAXSIZES answered from IP, in UDP payload octets (RFC 1122 4.1.4). -/
+def queryMaxSizes (s : State) (localAddress remote : Address) (tos : Octet) : State :=
+  let m := s.ip.maxSizes localAddress remote tos
+  { s with answer := some (.maxSizes localAddress remote tos
+      (maxPayload remote.isV4 m.1) (maxPayload remote.isV4 m.2)) }
+
+/-- ADVISE_DELIVPROB passed on to IP (RFC 1122 4.1.4, 3.4). -/
+def advise (s : State) (a : Advice) : State :=
+  { s with pending := some (.advise a), answer := some (.advised a) }
 
 /-! ## Outputs -/
 
@@ -515,10 +722,10 @@ def send (s : State) (c : Send) (result : Except SendError Address) : State :=
 neither starves the other. -/
 def ipOutput (s : State) : Option IpOutput × State :=
   match s.pending, s.report, s.ipTurn with
-  | some o, some _, .send => (some (.send o), { s with pending := none, ipTurn := .report })
+  | some o, some _, .send => (some o.output, { s with pending := none, ipTurn := .report })
   | some _, some r, .report =>
       (some (.portUnreachable r), { s with report := none, ipTurn := .send })
-  | some o, none, _ => (some (.send o), { s with pending := none, ipTurn := .report })
+  | some o, none, _ => (some o.output, { s with pending := none, ipTurn := .report })
   | none, some r, _ => (some (.portUnreachable r), { s with report := none, ipTurn := .send })
   | none, none, _ => (none, s)
 
@@ -563,6 +770,15 @@ inductive Transition : State → Action → Observation → State → Prop where
   | userSend (s : State) (c : Send) (result : Except SendError Address)
       (room : userRoom s = true) (allowed : SendResult s c result) :
       Transition s (.userStep (some (.send c))) (.stepped true) (send s c result)
+  | userSource (s : State) (remote : Address) (tos : Octet) (room : userRoom s = true) :
+      Transition s (.userStep (some (.sourceAddress remote tos))) (.stepped true)
+        (querySource s remote tos)
+  | userMaxSizes (s : State) (localAddress remote : Address) (tos : Octet)
+      (room : userRoom s = true) :
+      Transition s (.userStep (some (.maxSizes localAddress remote tos))) (.stepped true)
+        (queryMaxSizes s localAddress remote tos)
+  | userAdvise (s : State) (a : Advice) (room : userRoom s = true) :
+      Transition s (.userStep (some (.advise a))) (.stepped true) (advise s a)
   | drainUser (s : State) (b : Binding) :
       Transition s (.drainUser b) (.delivery b (userOutput s b).1) (userOutput s b).2
   | drainAnswer (s : State) :
@@ -665,16 +881,16 @@ theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.destinationPort = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
-    (unicast : groupDestination p.destination = false) (free : s.report = none) :
+    (unicast : broadcastOrMulticast p = false) (free : s.report = none) :
     receive s p = { s with report := some p } := by
   simp [receive, valid, unbound, unreachable, reports, allowed, unicast, free]
 
 /-- RFC 1122 3.2.2: no ICMP error for a datagram sent to a broadcast or
-multicast address. -/
+multicast address, directed broadcasts included. -/
 theorem no_unreachable_for_group (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
     (unbound : lookup s p.specificDestination h.destinationPort = none)
-    (group : groupDestination p.destination = true) :
+    (group : broadcastOrMulticast p = true) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, group]
 
@@ -695,8 +911,7 @@ theorem icmp_passed_up (s : State) (e : IcmpError) (a b c d : Octet) (rest : Lis
     (k : Binding) (quoted : e.quoted = a :: b :: c :: d :: rest)
     (found : lookup s e.localAddress (word a b) = some k) :
     receiveIcmp s e = enqueue s k (.icmpError
-      { type := e.type, code := e.code, localAddress := e.localAddress, localPort := word a b,
-        remote := e.remote, remotePort := word c d }) := by
+      { error := e, localPort := word a b, remotePort := word c d }) := by
   simp [receiveIcmp, quoted, found]
 
 theorem receive_keeps_command_room (s : State) (i : IpInput) :
@@ -730,7 +945,7 @@ theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
 
 theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     (allowed : BindResult s address ⟨0, by decide⟩ (.ok b)) :
-    ephemeral b.port ∧ conflicts s b = false ∧ b.address = address := by
+    ephemeral s.ephemeralPorts b.port ∧ conflicts s b = false ∧ b.address = address := by
   unfold BindResult at allowed
   by_cases hx : foreign s address = true
   · rw [if_pos hx] at allowed; cases allowed
@@ -739,31 +954,87 @@ theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
   · cases eq; exact ⟨eph, free, rfl⟩
   · cases bad
 
+theorem sendResult_ok (s : State) (c : Send) (a : Address) (ok : sendResult s c = .ok a) :
+    c.binding ∈ s.bound ∧ chooseSource s c = .ok a ∧ fits s c a = true := by
+  unfold sendResult at ok
+  split at ok
+  · cases ok
+  next mem =>
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    next a' hc =>
+      split at ok
+      · next hf => cases ok; exact ⟨Classical.not_not.mp mem, hc, hf⟩
+      · cases ok
+
+/-- A send's source is one of this host's addresses, of the destination's
+family (RFC 1122 4.1.3.6), given IP's GET_SRCADDR does so. -/
 theorem send_source_local (s : State) (c : Send) (a : Address)
-    (allowed : SendResult s c (.ok a)) :
+    (sound : SourceSound s.ip s.addresses) (allowed : SendResult s c (.ok a)) :
     a ∈ s.addresses ∧ sameFamily a c.destination = true := by
-  unfold SendResult at allowed
-  split at allowed
-  · cases allowed
-  split at allowed
-  · cases allowed
-  split at allowed
-  · next src _ =>
-    split at allowed
-    · cases allowed
-    split at allowed
-    · cases allowed
+  have ⟨_, hc, _⟩ := sendResult_ok s c a allowed.symm
+  unfold chooseSource at hc
+  split at hc
+  · cases hc
+  · split at hc
+    · cases hc
+    split at hc
+    · cases hc
     next fam nl =>
-      cases allowed
+      cases hc
       exact ⟨Classical.not_not.mp nl, by simpa using fam⟩
-  · rcases allowed with ⟨a', mem, fam, eq⟩ | ⟨_, bad⟩
-    · cases eq; exact ⟨mem, fam⟩
-    · cases bad
+  · split at hc
+    · next a' h => cases hc; exact sound _ _ _ h
+    · cases hc
+
+/-- A send goes out only from a bound endpoint, so the datagram's source port
+is a bound port (RFC 768 Fields: "the port of the sending process"). -/
+theorem send_from_binding (s : State) (c : Send) (a : Address)
+    (allowed : SendResult s c (.ok a)) : c.binding ∈ s.bound :=
+  (sendResult_ok s c a allowed.symm).1
+
+/-- An unbound endpoint cannot send. -/
+theorem unbound_send_refused (s : State) (c : Send) (r : Except SendError Address)
+    (unbound : c.binding ∉ s.bound) (allowed : SendResult s c r) : r = .error .notBound := by
+  simp [SendResult, sendResult, unbound] at allowed; exact allowed
+
+/-- What is sent fits the length field of its family with its options, and
+MMS_S (RFC 791 3.1, RFC 8200 3, RFC 1122 3.3.3). -/
+theorem sent_fits (s : State) (c : Send) (a : Address) (allowed : SendResult s c (.ok a)) :
+    c.payload.length + 8 ≤ lengthLimit c.destination.isV4 c.options.length ∧
+      c.payload.length + 8 + c.options.length ≤
+        (s.ip.maxSizes a c.destination c.tosValue).2 := by
+  have ⟨_, _, hf⟩ := sendResult_ok s c a allowed.symm
+  simpa [fits] using hf
+
+/-- An IPv4 datagram is never accepted beyond what Total Length can carry. -/
+theorem ipv4_send_fits_total_length (s : State) (c : Send) (a : Address)
+    (v4 : c.destination.isV4 = true) (allowed : SendResult s c (.ok a)) :
+    20 + c.options.length + (c.payload.length + 8) ≤ 65535 := by
+  have h := (sent_fits s c a allowed).1
+  simp [lengthLimit, v4] at h
+  omega
 
 theorem oversize_send_refused (s : State) (c : Send) (r : Except SendError Address)
     (large : c.payload.length + 8 > 65535) (allowed : SendResult s c r) :
-    r = .error .tooLong := by
-  simp_all [SendResult]
+    ∀ a, r ≠ .ok a := by
+  intro a ok
+  subst ok
+  have h := (sent_fits s c a allowed).1
+  unfold lengthLimit at h
+  split at h <;> omega
+
+/-- GET_SRCADDR names the source an unspecified send would use. -/
+theorem query_matches_send (s : State) (c : Send) (a : Address)
+    (wild : c.binding.address = none) (unnamed : c.source = none)
+    (allowed : SendResult s c (.ok a)) : s.ip.source c.destination c.tosValue = some a := by
+  have ⟨_, hc, _⟩ := sendResult_ok s c a allowed.symm
+  simp only [chooseSource, namedSource, wild, unnamed] at hc
+  split at hc
+  · next a' h => cases hc; exact h
+  · cases hc
 
 theorem held_command_waits (s s' : State) (c : Command) (o : Observation)
     (busy : userRoom s = false) (t : Transition s (.userStep (some c)) o s') : s' = s := by
@@ -779,9 +1050,9 @@ theorem word_octets (n : Word) (rest : List Octet) :
 
 theorem header_datagramFor (c : Send) (a : Address) :
     header (datagramFor c a) = some
-      ⟨c.sourcePort.val, c.destinationPort.val, (c.payload.length + 8) % 65536,
+      ⟨c.binding.port.val, c.destinationPort.val, (c.payload.length + 8) % 65536,
         (if c.checksum then 65535 - (pseudoSum a c.destination (c.payload.length + 8) +
-          c.sourcePort.val + c.destinationPort.val + (c.payload.length + 8) +
+          c.binding.port.val + c.destinationPort.val + (c.payload.length + 8) +
           words c.payload) % 65535 else 0) % 65536⟩ := by
   simp only [datagramFor, octets, List.cons_append, List.nil_append, header, word,
     Header.mk.injEq, Option.some.injEq]
@@ -795,10 +1066,10 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
     (family : sameFamily a c.destination = true) (valid : invalidSource a = false)
     (src : d.source = a) (dst : d.destination = c.destination)
     (bytes : d.bytes = datagramFor c a) :
-    ∃ h, validate r d = .ok h ∧ h.sourcePort = c.sourcePort.val ∧
+    ∃ h, validate r d = .ok h ∧ h.sourcePort = c.binding.port.val ∧
       h.destinationPort = c.destinationPort.val ∧ h.length = c.payload.length + 8 ∧
       h.checksum ≠ 0 ∧ (received d h).payload = c.payload := by
-  generalize hT : pseudoSum a c.destination (c.payload.length + 8) + c.sourcePort.val +
+  generalize hT : pseudoSum a c.destination (c.payload.length + 8) + c.binding.port.val +
     c.destinationPort.val + (c.payload.length + 8) + words c.payload = T
   have hdr := header_datagramFor c a
   simp only [on, ↓reduceIte, hT] at hdr
@@ -807,7 +1078,7 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
   rw [lmod, cmod] at hdr
   have len : (datagramFor c a).length = c.payload.length + 8 := by
     simp [datagramFor, octets] <;> omega
-  have w : words (datagramFor c a) = c.sourcePort.val + c.destinationPort.val +
+  have w : words (datagramFor c a) = c.binding.port.val + c.destinationPort.val +
       (c.payload.length + 8) % 65536 + (65535 - T % 65535) % 65536 + words c.payload := by
     simp only [datagramFor, on, ↓reduceIte, List.append_assoc, word_octets, hT]
     omega
@@ -818,7 +1089,7 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
     omega
   have fam' : sameFamily d.source d.destination = true := by rw [src, dst]; exact family
   have v' : invalidSource d.source = false := by rw [src]; exact valid
-  refine ⟨⟨c.sourcePort.val, c.destinationPort.val, c.payload.length + 8, 65535 - T % 65535⟩,
+  refine ⟨⟨c.binding.port.val, c.destinationPort.val, c.payload.length + 8, 65535 - T % 65535⟩,
     ?_, rfl, rfl, rfl, ?_, ?_⟩
   · have notShort : ¬(c.payload.length + 8 < 8 ∨ c.payload.length + 8 < c.payload.length + 8) := by
       omega
@@ -873,6 +1144,9 @@ theorem not_drainIp_keeps_report (s s' : State) (a : Action) (o : Observation) (
   | userBind => simp [bind, has]
   | userUnbind => simp [unbind, has]
   | userSend => simp [send, has]
+  | userSource => simp [querySource, has]
+  | userMaxSizes => simp [queryMaxSizes, has]
+  | userAdvise => simp [advise, has]
   | drainUser b =>
     simp only [userOutput]; split <;> simp [has]
   | drainAnswer => simp [answerOutput, has]
@@ -880,7 +1154,7 @@ theorem not_drainIp_keeps_report (s s' : State) (a : Action) (o : Observation) (
   | _ => exact ⟨has, rfl⟩
 
 theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
-    (out : Outgoing) (t : Transition s a o s') (notIp : a.isDrainIp = false)
+    (out : Request) (t : Transition s a o s') (notIp : a.isDrainIp = false)
     (has : s.pending = some out) : s'.pending = some out ∧ s'.ipTurn = s.ipTurn := by
   have busy : userRoom s = false := by simp [userRoom, has]
   cases t with
@@ -908,6 +1182,9 @@ theorem not_drainIp_keeps_pending (s s' : State) (a : Action) (o : Observation)
   | userBind _ _ _ room => simp_all
   | userUnbind _ room => simp_all
   | userSend _ _ room => simp_all
+  | userSource _ _ room => simp_all
+  | userMaxSizes _ _ _ room => simp_all
+  | userAdvise _ room => simp_all
   | drainUser b =>
     simp only [userOutput]; split <;> simp [has]
   | drainAnswer => simp [answerOutput, has]
@@ -961,12 +1238,12 @@ theorem report_sent (s s' : State) (acts : List Action) (obs : List Observation)
             omega
       | _ => simp [Action.isDrainIp] at hA
 
-/-- An accepted send goes to IP within two `drainIp` steps, however many
-reports arrive. -/
+/-- An accepted send, or delivery advice, goes to IP within two `drainIp`
+steps, however many reports arrive. -/
 theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
-    (out : Outgoing) (run : Run s acts obs s') (has : s.pending = some out)
+    (out : Request) (run : Run s acts obs s') (has : s.pending = some out)
     (drained : (if s.ipTurn = .send then 1 else 2) ≤ acts.countP Action.isDrainIp) :
-    Observation.ip (some (.send out)) ∈ obs := by
+    Observation.ip (some out.output) ∈ obs := by
   induction run with
   | nil s₀ =>
     simp only [List.countP_nil] at drained
@@ -983,12 +1260,12 @@ theorem send_sent (s s' : State) (acts : List Action) (obs : List Observation)
       | drainIp =>
         cases hr : s₀.report with
         | none =>
-          have e : (ipOutput s₀).1 = some (.send out) := by simp [ipOutput, hr, has]
+          have e : (ipOutput s₀).1 = some out.output := by simp [ipOutput, hr, has]
           rw [e]; exact List.mem_cons_self
         | some rep =>
           cases ht : s₀.ipTurn with
           | send =>
-            have e : (ipOutput s₀).1 = some (.send out) := by simp [ipOutput, hr, has, ht]
+            have e : (ipOutput s₀).1 = some out.output := by simp [ipOutput, hr, has, ht]
             rw [e]; exact List.mem_cons_self
           | report =>
             have e : (ipOutput s₀).2.pending = some out ∧ (ipOutput s₀).2.ipTurn = .send := by
@@ -1046,6 +1323,9 @@ theorem step_grows (s s' : State) (a : Action) (o : Observation) (b : Binding)
     have : x ≠ b := by simpa [Action.unbinds] using notUnbind
     exact ⟨[], by simp [unbind, Ne.symm this]⟩
   | userSend => exact ⟨[], by simp [send]⟩
+  | userSource => exact ⟨[], by simp [querySource]⟩
+  | userMaxSizes => exact ⟨[], by simp [queryMaxSizes]⟩
+  | userAdvise => exact ⟨[], by simp [advise]⟩
   | drainUser x =>
     have : x ≠ b := by simpa [Action.drains] using notDrain
     simp only [userOutput]
@@ -1098,5 +1378,167 @@ theorem delivery_read (s s' : State) (acts : List Action) (obs : List Observatio
             · simp [userOutput, hq]; simpa [hq] using at_
             · rw [countP_cons_true hA] at reads; omega
       | _ => simp [Action.drains] at hA
+
+/-! ## Theorems: ICMP errors reach the sender (RFC 1122 4.1.3.3)
+
+Every send goes out from a bound endpoint, bindings never overlap, so an ICMP
+error about a datagram this engine sent reaches the endpoint that sent it,
+whole, as long as that endpoint is still bound. -/
+
+theorem overlap_comm (x y : Binding) : overlap x y = overlap y x := by
+  unfold overlap
+  have h1 : (x.port == y.port) = (y.port == x.port) :=
+    Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq]; exact eq_comm)
+  have h2 : (x.address == y.address) = (y.address == x.address) :=
+    Bool.eq_iff_iff.mpr (by simp only [beq_iff_eq]; exact eq_comm)
+  rw [h1, h2]
+  cases x.address.isNone <;> cases y.address.isNone <;> simp
+
+theorem bind_ok_free (s : State) (address : Option Address) (port : Word) (b : Binding)
+    (allowed : BindResult s address port (.ok b)) : conflicts s b = false := by
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · split at allowed
+    · cases allowed
+    · next free => cases allowed; simpa using free
+  · rcases allowed with ⟨p, _, free, eq⟩ | ⟨_, bad⟩
+    · cases eq; exact free
+    · cases bad
+
+theorem ipInput_bound (s : State) (i : IpInput) : (ipInput s i).bound = s.bound := by
+  cases i with
+  | datagram p =>
+    simp only [ipInput, receive]
+    split
+    · rfl
+    · split
+      · split <;> rfl
+      · simp only [unreachable]; split
+        · split <;> rfl
+        · rfl
+  | icmp e =>
+    simp only [ipInput, receiveIcmp]
+    split
+    · split <;> rfl
+    · rfl
+
+theorem bind_keeps_noOverlap (s : State) (address : Option Address) (port : Word)
+    (result : Except BindError Binding) (inv : NoOverlap s)
+    (allowed : BindResult s address port result) : NoOverlap (bind s address port result) := by
+  cases result with
+  | error e => intro x mx y my hxy; exact inv x mx y my hxy
+  | ok b =>
+    have free := bind_ok_free s address port b allowed
+    have none : ∀ y ∈ s.bound, overlap y b = false := by
+      intro y my
+      cases h : overlap y b
+      · rfl
+      · have : conflicts s b = true := List.any_eq_true.mpr ⟨y, my, h⟩
+        rw [free] at this; cases this
+    intro x mx y my hxy
+    simp only [bind, List.singleton_append, List.mem_cons] at mx my
+    rcases mx with rfl | mx <;> rcases my with rfl | my
+    · rfl
+    · rw [overlap_comm] at hxy; rw [none y my] at hxy; cases hxy
+    · rw [none x mx] at hxy; cases hxy
+    · exact inv x mx y my hxy
+
+/-- Bindings never overlap: every step keeps it. -/
+theorem transition_keeps_noOverlap (s s' : State) (a : Action) (o : Observation)
+    (inv : NoOverlap s) (t : Transition s a o s') : NoOverlap s' := by
+  cases t with
+  | ipInput i => intro x mx y my; rw [ipInput_bound] at mx my; exact inv x mx y my
+  | userBind _ _ result _ allowed => exact bind_keeps_noOverlap s _ _ result inv allowed
+  | userUnbind b =>
+    intro x mx y my
+    simp only [unbind, List.mem_filter] at mx my
+    exact inv x mx.1 y my.1
+  | userSend => exact inv
+  | userSource => exact inv
+  | userMaxSizes => exact inv
+  | userAdvise => exact inv
+  | drainUser b =>
+    simp only [userOutput]; split
+    · exact inv
+    · exact inv
+  | drainAnswer => exact inv
+  | drainIp => simp only [ipOutput]; split <;> exact inv
+  | _ => exact inv
+
+theorem initial_noOverlap (addresses : List Address) (ip : IpServices) (n : Nat)
+    (e : PortRange) (r c : Bool) : NoOverlap (initial addresses ip n e r c) := by
+  intro x mx; simp [initial] at mx
+
+/-- With no overlapping bindings, an address and port a binding covers are
+looked up to that binding. -/
+theorem lookup_finds (s : State) (inv : NoOverlap s) (k : Binding) (mem : k ∈ s.bound)
+    (address : Address) (port : Nat) (p : k.port.val = port)
+    (covers : k.address = none ∨ k.address = some address) :
+    lookup s address port = some k := by
+  have portEq : ∀ b : Binding, b.port.val = port → b.port = k.port := fun b h =>
+    Fin.ext (by rw [h, p])
+  unfold lookup
+  rcases covers with wild | named
+  · have exactNone : s.bound.find? (fun b => b.address == some address && b.port.val == port)
+        = none := by
+      cases h : s.bound.find? (fun b => b.address == some address && b.port.val == port) with
+      | none => rfl
+      | some b =>
+        have pb := List.find?_some h
+        have mb := List.mem_of_find?_eq_some h
+        simp only [Bool.and_eq_true, beq_iff_eq] at pb
+        have ov : overlap b k = true := by simp [overlap, portEq b pb.2, wild]
+        have := inv b mb k mem ov
+        subst this
+        rw [wild] at pb; cases pb.1
+    rw [exactNone]
+    cases h : s.bound.find? (fun b => b.address.isNone && b.port.val == port) with
+    | none =>
+      have := List.find?_eq_none.mp h k mem
+      simp [wild, p] at this
+    | some b =>
+      have pb := List.find?_some h
+      have mb := List.mem_of_find?_eq_some h
+      simp only [Bool.and_eq_true, beq_iff_eq] at pb
+      have ov : overlap b k = true := by simp [overlap, portEq b pb.2, wild]
+      simp [inv b mb k mem ov]
+  · cases h : s.bound.find? (fun b => b.address == some address && b.port.val == port) with
+    | none =>
+      have := List.find?_eq_none.mp h k mem
+      simp [named, p] at this
+    | some b =>
+      have pb := List.find?_some h
+      have mb := List.mem_of_find?_eq_some h
+      simp only [Bool.and_eq_true, beq_iff_eq] at pb
+      have ov : overlap b k = true := by simp [overlap, portEq b pb.2, pb.1, named]
+      simp [inv b mb k mem ov]
+
+/-- RFC 1122 4.1.3.3: an ICMP error about a datagram sent from binding `k`
+(its source address is one `k` covers, and the quoted UDP header starts with
+`k`'s port) is queued, whole, at `k` while `k` is bound. -/
+theorem icmp_reaches_sender (s : State) (e : IcmpError) (k : Binding) (inv : NoOverlap s)
+    (mem : k ∈ s.bound) (covers : k.address = none ∨ k.address = some e.localAddress)
+    (c d : Octet) (rest : List Octet)
+    (quoted : e.quoted = octets k.port ++ c :: d :: rest) :
+    receiveIcmp s e = enqueue s k (.icmpError
+      { error := e, localPort := k.port.val, remotePort := word c d }) := by
+  have wk : words (octets k.port) = k.port.val := by
+    have := word_octets k.port []; simpa [words] using this
+  cases ho : octets k.port with
+  | nil => simp [octets] at ho
+  | cons a tl =>
+    cases tl with
+    | nil => simp [octets] at ho
+    | cons b tl' =>
+      cases tl' with
+      | cons _ _ => simp [octets] at ho
+      | nil =>
+        rw [ho] at quoted
+        have hw : word a b = k.port.val := by rw [ho] at wk; simpa [words] using wk
+        have found := lookup_finds s inv k mem e.localAddress (word a b) hw.symm covers
+        have := icmp_passed_up s e a b c d rest k (by simpa using quoted) found
+        rw [this, hw]
 
 end UdpSpec
