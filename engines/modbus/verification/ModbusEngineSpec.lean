@@ -119,6 +119,7 @@ the standards promise no rollback. Invalid requests never execute.
 
 The Lean form of this section is `Spec.Interface` at the end of the file,
 ending with `EngineObligations`, what an engine implementation proves.
+The delivery of complete ADUs above is `Engine.Read` there.
 
 ## Scope and choices
 
@@ -1346,6 +1347,8 @@ the pieces a Rust engine needs around it:
 * reading: `IndicationOf` (a received request PDU as the `indication`
   input, with `probesOf` its address operands) and `ClientInbound` (a
   received response, read against the pending request it answers);
+* the layer below: `Engine.Read`, what a connection's driver feeds
+  the engine when bytes arrive, including after a frame error;
 * writing: `OutboundBytes`, the bytes of one queued `TcpOutput`;
 * application demands: `Demand`, an `Input.submit` or `Input.startStream`
   whose transaction identifier the engine chooses (`freshTid`);
@@ -1358,7 +1361,7 @@ Nothing here adds a rule. -/
 
 namespace Interface
 
-open Modbus.Interface (Codec CodecObligations exceptionPdu)
+open Modbus.Interface (Codec CodecObligations exceptionPdu Header readStream)
 
 /-! ### Reading requests -/
 
@@ -1863,6 +1866,82 @@ engine stops offering one (as `ConsumersFair` does for the queues). -/
 def Engine.InternalFair (e : Engine σ) (states : Nat → σ) (inputs : Nat → Input) : Prop :=
   ∀ n, ∃ m, n ≤ m ∧ (e.internal (states m) = none ∨ e.internal (states m) = some (inputs m))
 
+/-! ### The layer below: a connection's received bytes
+
+The prose INTERFACE: the protocol layer "delivers complete ADUs once, in
+stream order, including all ADUs already buffered without requiring
+another network read [TCP 3.1.2]". `Engine.Read` is that assumption: what
+the driver of one connection feeds the engine when bytes arrive. The
+bytes are framed by `Modbus.Interface.readStream`; each complete ADU
+becomes one input, in stream order (`Engine.feed`); the incomplete tail
+waits for the next read. After a frame error the driver feeds what
+`FrameErrorInput` allows and reads nothing more from that connection,
+since the Length field is the stream's only message boundary. -/
+
+/-- The `indication` for a header the stream reader refused: its fields
+around `unusable` ([TCP] 4.4.2.2 figure 16, "Error on MBAP" then "MB
+Indication discarded"; the engine discards it or closes the connection,
+`Transition.unusableDiscard`, `Transition.unusableClose`). -/
+def unusableEnvelope (h : Header) : Envelope Indication :=
+  ⟨field16 h.transactionId, field16 h.protocolId, h.unitId, .unusable⟩
+
+/-- What a connection's driver may feed after a frame error. On a server
+connection, the `unusable` indication of the refused header. On a client
+connection there is no response to feed: neither document defines one,
+and the prose INTERFACE allows discard or close ("impossible
+framing/oversize have no specified exchange"), so the driver closes the
+connection or feeds nothing. -/
+inductive FrameErrorInput (conn : Nat) (h : Header) : Role → Option Input → Prop where
+  | serverUnusable : FrameErrorInput conn h .server (some (.indication conn (unusableEnvelope h)))
+  | clientClose : FrameErrorInput conn h .client (some (.close conn))
+  | clientDiscard : FrameErrorInput conn h .client none
+
+/-- A connection's receive side: the bytes received and not yet framed,
+or stopped after a frame error. -/
+inductive RecvBuffer where
+  | bytes (b : Bytes)
+  | stopped
+  deriving DecidableEq
+
+/-- The input for an ADU read on a connection: an `indication` on a
+server connection ([TCP] 4.4.2.2), a `response` read against the
+engine's current state on a client connection ([TCP] 4.4.1.3). -/
+def Engine.inbound (e : Engine σ) (role : Role) (conn : Nat) (s : σ) (a : Modbus.Adu) : Input :=
+  match role with
+  | .server => .indication conn (e.indication a)
+  | .client => .response conn (e.response s conn a)
+
+/-- The engine after it takes one input per ADU, in order. -/
+def Engine.feed (e : Engine σ) (role : Role) (conn : Nat) : σ → List Modbus.Adu → σ
+  | s, [] => s
+  | s, a :: rest => e.feed role conn (e.step s (e.inbound role conn s a)).2 rest
+
+/-- The engine after an optional last input. -/
+def Engine.stepOpt (e : Engine σ) (s : σ) : Option Input → σ
+  | none => s
+  | some i => (e.step s i).2
+
+/-- One read on connection `conn` with role `role`: the bytes `more`
+arrive. The driver frames the kept bytes and `more` with `readStream`,
+feeds every complete ADU in stream order, and keeps the incomplete tail.
+After a frame error it feeds what `FrameErrorInput` allows and stops.
+A stopped connection's bytes are not read ([TCP] 3.1.2). -/
+inductive Engine.Read (e : Engine σ) (role : Role) (conn : Nat) :
+    σ → RecvBuffer → Bytes → σ → RecvBuffer → Prop where
+  | stopped (s : σ) (more : Bytes) : e.Read role conn s .stopped more s .stopped
+  | needMore (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (rest : Bytes)
+      (h : readStream (buf ++ more) = (adus, .needMore rest)) :
+      e.Read role conn s (.bytes buf) more (e.feed role conn s adus) (.bytes rest)
+  | error (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (fe : Modbus.FrameError)
+      (hd : Header) (i : Option Input)
+      (h : readStream (buf ++ more) = (adus, .error fe hd)) (hi : FrameErrorInput conn hd role i) :
+      e.Read role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
+
+/-- What a connection's driver proves: each read is an `Engine.Read`. -/
+def Engine.Driver (e : Engine σ) (role : Role) (conn : Nat)
+    (read : σ → RecvBuffer → Bytes → σ × RecvBuffer) : Prop :=
+  ∀ s buf more, e.Read role conn s buf more (read s buf more).1 (read s buf more).2
+
 /-- What an engine implementation proves. The spec side owns this
 structure; provers never edit it. -/
 structure EngineObligations (c : Config) (e : Engine σ) : Prop where
@@ -1917,6 +1996,106 @@ theorem adapters_sound {c : Codec} (h : CodecObligations c) :
     (∀ out, (∃ w, OutboundBytes out w) → (encodeWith c out).isSome) :=
   ⟨fun _ ha => indicationWith_sound ha, fun s conn _ ha => responseWith_sound s conn ha,
     fun _ _ he => encodeWith_sound h he, fun _ hw => encodeWith_complete h hw⟩
+
+/-! ### Reads by the layer below -/
+
+theorem Engine.feed_append (e : Engine σ) (role : Role) (conn : Nat) (s : σ)
+    (xs ys : List Modbus.Adu) :
+    e.feed role conn s (xs ++ ys) = e.feed role conn (e.feed role conn s xs) ys := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons a xs ih => exact ih _
+
+/-- Two reads feed the same ADUs, in the same order, as one read of their
+bytes together: no ADU is fed twice, skipped or reordered, however the
+stream is split into reads ([TCP] 3.1.2). -/
+theorem Engine.Read.append {e : Engine σ} {role : Role} {conn : Nat} {s s1 s2 : σ}
+    {b b1 b2 : RecvBuffer} {m1 m2 : Bytes}
+    (h1 : e.Read role conn s b m1 s1 b1) (h2 : e.Read role conn s1 b1 m2 s2 b2) :
+    e.Read role conn s b (m1 ++ m2) s2 b2 := by
+  cases h1 with
+  | stopped => cases h2 with
+    | stopped => exact .stopped _ _
+  | needMore buf _ adus rest h =>
+    cases h2 with
+    | needMore _ _ adus2 rest2 h' =>
+      rw [← Engine.feed_append]
+      exact .needMore _ _ _ _ _ (by
+        rw [← List.append_assoc, Modbus.Interface.readStream_append_needMore h, h'])
+    | error _ _ adus2 fe hd i h' hi =>
+      rw [← Engine.feed_append]
+      exact .error _ _ _ _ fe hd i (by
+        rw [← List.append_assoc, Modbus.Interface.readStream_append_needMore h, h']) hi
+  | error buf _ adus fe hd i h hi =>
+    cases h2 with
+    | stopped =>
+      exact .error _ _ _ _ fe hd i (by
+        rw [← List.append_assoc]; exact Modbus.Interface.readStream_append_error h _) hi
+
+/-- The fact `indication_enabled` needs, open in the report: a rejected
+static address error carries an operand that fails on every device
+([APP] 4.4, 7). -/
+def AddressErrorsFail : Prop :=
+  ∀ pdu fc probes, IndicationOf pdu (.rejected fc .addressOutOfRange probes) →
+    ∃ p ∈ probes, ∀ m, ¬ProbeOk m p
+
+/-- What the driver feeds after a frame error is always taken. -/
+theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Option Input}
+    (hi : FrameErrorInput conn hd role i) (c : Config) (s : State) :
+    ∀ x, i = some x → Enabled c s x := by
+  intro x hx
+  cases hi with
+  | serverUnusable =>
+    cases hx
+    exact indication_enabled c s conn _ (by simp [unusableEnvelope])
+      (by simp [unusableEnvelope]) (by simp [unusableEnvelope])
+  | clientClose => cases hx; exact ⟨_, _, .close s conn⟩
+  | clientDiscard => cases hx
+
+/-- Feeding well-formed ADUs keeps an engine that meets its obligations
+in reachable states, so `EngineObligations.step` applies to every input
+fed. -/
+theorem Engine.feed_reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
+    (hgap : AddressErrorsFail) (role : Role) (conn : Nat) :
+    ∀ (adus : List Modbus.Adu) (s : σ), e.Reachable c s → (∀ a ∈ adus, a.WellFormed) →
+      e.Reachable c (e.feed role conn s adus) := by
+  intro adus
+  induction adus with
+  | nil => intro s hs _; exact hs
+  | cons a rest ih =>
+    intro s hs hw
+    apply ih _ _ (fun x hx => hw x (List.mem_cons_of_mem _ hx))
+    refine .step _ _ hs ?_
+    have ha := hw a List.mem_cons_self
+    cases role with
+    | server =>
+      have hin := h.indication a ha
+      refine ServerInbound.enabled c (e.view s) conn hin (fun fc probes hpdu => ?_)
+      obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
+      rw [hpdu'] at hpdu
+      subst hpdu
+      obtain ⟨p, hp, hf⟩ := hgap a.pdu fc probes hind
+      exact ⟨p, hp, hf _⟩
+    | client => exact response_enabled c (e.view s) conn _
+
+/-- Every read by the layer below keeps an engine that meets its
+obligations in reachable states: each input a read feeds is enabled, so
+it is one `Transition` ([TCP] 3.1.2, 4.4.1.3, 4.4.2.2). -/
+theorem Engine.Read.reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
+    (hgap : AddressErrorsFail) {role : Role} {conn : Nat} {s s' : σ} {b b' : RecvBuffer}
+    {more : Bytes} (hs : e.Reachable c s) (hr : e.Read role conn s b more s' b') :
+    e.Reachable c s' := by
+  cases hr with
+  | stopped => exact hs
+  | needMore _ _ adus rest hrd =>
+    exact Engine.feed_reachable h hgap role conn adus s hs
+      (Modbus.Interface.readStream_bytes hrd).1
+  | error _ _ adus fe hd i hrd hi =>
+    have hf := Engine.feed_reachable h hgap role conn adus s hs (fun a ha =>
+      Modbus.Interface.readStream_wellFormed (by rw [hrd]; exact ha))
+    cases i with
+    | none => exact hf
+    | some x => exact .step _ _ hf (hi.enabled c _ x rfl)
 
 /-! ### Checks on source PDUs -/
 

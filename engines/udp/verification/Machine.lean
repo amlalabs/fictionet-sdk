@@ -10,8 +10,8 @@ normally, keeps the relation `Rel`, and takes a spec `Run` whose actions
 are the calls' actions and whose observations are what the engine gave.
 
 The hypotheses are environment facts: `AsRefLaw` (the caller's buffers),
-the IP law for the IP interface (`IpLaw`, stated for every value of the
-interface type, see `IpLawEverywhere`), and, per call, that the caller's
+the IP law for the engine's IP interface value (`IpLaw ipI s.ip`; every step
+keeps `s.ip`, proved with each refinement), and, per call, that the caller's
 sources hold their inputs in order. -/
 
 open Aeneas Aeneas.Std Result
@@ -87,11 +87,6 @@ def run (bytes : B → List UdpSpec.Octet) (ipI : Ip P) (asRef : core.convert.As
     let (s2, o2) ← run bytes ipI asRef s1 cs
     ok (s2, o1 ++ o2)
 
-/-- The IP law, for every value of the IP interface type. -/
-def IpLawEverywhere (ipI : Ip P) (addresses : List UdpSpec.Address) (svc : UdpSpec.IpServices) :
-    Prop :=
-  ∀ x, IpLaw ipI x addresses svc
-
 theorem Run.append {a b c : UdpSpec.State} {xs ys : List UdpSpec.Action}
     {os ps : List UdpSpec.Observation} (h1 : UdpSpec.Run a xs os b) (h2 : UdpSpec.Run b ys ps c) :
     UdpSpec.Run a (xs ++ ys) (os ++ ps) c := by
@@ -125,20 +120,20 @@ theorem Run.env {a a' : UdpSpec.State} {xs : List UdpSpec.Action} {os : List Udp
 theorem run1_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a)
-    (hip : IpLawEverywhere ipI a.addresses a.ip) (c : Call B) :
-    ∃ s' os a', run1 bytes ipI asRef s c = ok (s', os) ∧ Rel bytes s' a' ∧
+    (hip : IpLaw ipI s.ip a.addresses a.ip) (c : Call B) :
+    ∃ s' os a', run1 bytes ipI asRef s c = ok (s', os) ∧ Rel bytes s' a' ∧ s'.ip = s.ip ∧
       UdpSpec.Run a (actionsOf bytes c) os a' := by
   cases c with
   | ip f =>
-    obtain ⟨s', a', i', hs, -, -, hrel, hrun⟩ := UdpIpSteps.step_refines bytes ipI asRef hasRef
+    obtain ⟨s', a', i', hs, -, -, hrel, hrun, hsip⟩ := UdpIpSteps.step_refines bytes ipI asRef hasRef
       f.src f.held f.valid f.ordered s a h f.now f.start f.start_valid
-    exact ⟨s', _, a', by simp [run1, hs], hrel, hrun⟩
+    exact ⟨s', _, a', by simp [run1, hs], hrel, hsip, hrun⟩
   | user f =>
     rcases f with ⟨src, start, input, after, hn, now⟩
     cases hroom : UdpSpec.userRoom a with
     | false =>
       have hb := UdpCommands.user_step_busy bytes ipI asRef s a h hroom src now start
-      refine ⟨s, [.stepped false], a, by simp [run1, hb], h, ?_⟩
+      refine ⟨s, [.stepped false], a, by simp [run1, hb], h, rfl, ?_⟩
       simp only [actionsOf]
       cases input with
       | none => exact .cons (.userEmpty a) (.nil a)
@@ -150,27 +145,27 @@ theorem run1_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         intro hn
         have he := UdpCommands.user_step_empty bytes ipI asRef s a h hroom src now start
           after hn
-        refine ⟨s, [.stepped false], a, by simp [run1, he], h, ?_⟩
+        refine ⟨s, [.stepped false], a, by simp [run1, he], h, rfl, ?_⟩
         exact .cons (.userEmpty a) (.nil a)
       | some c =>
         intro hn
-        obtain ⟨s', a', hs, hrel, ht⟩ := UdpSend.user_step_refines bytes ipI asRef hasRef s a h
-          (hip s.ip) c hroom src now start after hn
-        refine ⟨s', [.stepped true], a', by simp [run1, hs], hrel, ?_⟩
+        obtain ⟨s', a', hs, hrel, ht, hsip⟩ := UdpSend.user_step_refines bytes ipI asRef hasRef s a h
+          hip c hroom src now start after hn
+        refine ⟨s', [.stepped true], a', by simp [run1, hs], hrel, hsip, ?_⟩
         exact .cons ht (.nil a')
   | read b =>
-    obtain ⟨o, s', hs, ho, hrel⟩ := read_refines bytes ipI asRef s a h b
-    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, ?_⟩
+    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := read_refines bytes ipI asRef s a h b
+    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, hsip, ?_⟩
     rw [ho]
     exact .cons (.drainUser a (binding b)) (.nil _)
   | answer =>
-    obtain ⟨o, s', hs, ho, hrel⟩ := UdpOutputs.answer_refines bytes s a h
-    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, ?_⟩
+    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.answer_refines bytes s a h
+    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, hsip, ?_⟩
     rw [ho]
     exact .cons (.drainAnswer a) (.nil _)
   | out =>
-    obtain ⟨o, s', hs, ho, hrel⟩ := UdpOutputs.ip_refines bytes s a h
-    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, ?_⟩
+    obtain ⟨o, s', hs, ho, hrel, hsip⟩ := UdpOutputs.ip_refines bytes s a h
+    refine ⟨s', _, _, by simp only [run1, hs, bind_ok]; rfl, hrel, hsip, ?_⟩
     rw [ho]
     exact .cons (.drainIp a) (.nil _)
 
@@ -180,14 +175,14 @@ of the calls' actions, observing exactly what the engine gave. -/
 theorem machine_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes) :
     ∀ (cs : List (Call B)) (s : Udp P B N M) (a : UdpSpec.State), Rel bytes s a →
-      IpLawEverywhere ipI a.addresses a.ip →
+      IpLaw ipI s.ip a.addresses a.ip →
       ∃ s' os a', run bytes ipI asRef s cs = ok (s', os) ∧ Rel bytes s' a' ∧
         UdpSpec.Run a (cs.flatMap (actionsOf bytes)) os a'
   | [], s, a, h, _ => ⟨s, [], a, rfl, h, .nil a⟩
   | c :: cs, s, a, h, hip => by
-    obtain ⟨s1, o1, a1, h1, hrel1, hrun1⟩ := run1_refines bytes ipI asRef hasRef s a h hip c
+    obtain ⟨s1, o1, a1, h1, hrel1, hsip1, hrun1⟩ := run1_refines bytes ipI asRef hasRef s a h hip c
     obtain ⟨he1, he2⟩ := Run.env hrun1
-    have hip1 : IpLawEverywhere ipI a1.addresses a1.ip := by rw [he1, he2]; exact hip
+    have hip1 : IpLaw ipI s1.ip a1.addresses a1.ip := by rw [hsip1, he1, he2]; exact hip
     obtain ⟨s2, o2, a2, h2, hrel2, hrun2⟩ := machine_refines bytes ipI asRef hasRef cs s1 a1 hrel1 hip1
     exact ⟨s2, o1 ++ o2, a2, by simp [run, h1, h2], hrel2, by
       simpa [List.flatMap_cons] using Run.append hrun1 hrun2⟩
