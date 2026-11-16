@@ -616,7 +616,7 @@ fn direct_quic_stream_calls_deliver_a_request_and_response() -> Result<(), u64> 
         &mut FromIter(core::iter::once(QInput::Frame(QFrame::Stream {
             stream: 0,
             offset: 0,
-            bytes,
+            bytes: Piece::new(bytes),
             length,
             fin: true,
         }))),
@@ -659,7 +659,7 @@ fn direct_quic_stream_calls_deliver_a_request_and_response() -> Result<(), u64> 
             }) => {
                 append(
                     &mut response_bytes,
-                    bytes.get(..length).ok_or(code::INTERNAL_ERROR)?,
+                    bytes.as_ref().get(..length).ok_or(code::INTERNAL_ERROR)?,
                     4096,
                 )?;
                 finished |= fin;
