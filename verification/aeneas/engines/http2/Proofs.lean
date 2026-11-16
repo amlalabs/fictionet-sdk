@@ -250,7 +250,7 @@ theorem answered_request_rejects_another_answer {N : Usize} (s : http2.Http2 N)
     (located : http2.Http2.find s id = ok (some i))
     (found : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice http2.Slot)
       (Array.to_slice s.slots) i = ok (some slot))
-    (answered : slot.pending = false) (opened : slot.state = .Open) :
+    (answered : slot.pending = none) (opened : slot.state = .Open) :
     http2.Http2.command s (.Answer id flag) = ok s := by
   simp [http2.Http2.command, located, lift, found,
     core.option.OptionShared0T.copied, answered, opened,
