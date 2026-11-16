@@ -383,20 +383,21 @@ fn fields_valid(fields: &[Field], trailers: bool, response: bool) -> Result<Fiel
     Ok(state)
 }
 
-fn field_size(fields: &[Field]) -> Result<u64, u64> {
+fn field_size(total: u64, field: &Field) -> Option<u64> {
+    total
+        .checked_add(field.name.len() as u64)?
+        .checked_add(field.value.len() as u64)?
+        .checked_add(32)
+}
+
+fn fields_size(fields: &[Field]) -> Result<u64, u64> {
     let mut size = Some(0u64);
     let mut at = 0usize;
     while at < fields.len() {
-        if let Some(field) = fields.get(at) {
-            if let Some(total) = size {
-                size = total.checked_add(field.name.len() as u64);
-            }
-            if let Some(total) = size {
-                size = total.checked_add(field.value.len() as u64);
-            }
-            if let Some(total) = size {
-                size = total.checked_add(32);
-            }
+        if let Some(field) = fields.get(at)
+            && let Some(total) = size
+        {
+            size = field_size(total, field);
         }
         at = at.saturating_add(1);
     }
@@ -632,7 +633,7 @@ impl<B: Bytes> Http3<B> {
                             Some(maximum) => maximum,
                             None => u64::MAX,
                         };
-                        let size = field_size(&fields)?;
+                        let size = fields_size(&fields)?;
                         let validity = if size > maximum {
                             Err(code::EXCESSIVE_LOAD)
                         } else {
