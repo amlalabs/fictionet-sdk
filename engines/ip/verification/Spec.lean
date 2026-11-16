@@ -2865,8 +2865,13 @@ and a fresh unique id; rekeying never resets a live SA in place. The result's
 transport chain or tunnel receive path must be processed before delivery.
 No result authorizes bypassing the ordinary IP/transport validity checks. -/
 structure IpsecServiceContract (crypto : IpsecTransforms)
+    (install : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receive : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
     (send : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop where
+  installs : ∀ sas a after, install sas a = some after →
+    a.Initial ∧ (∀ b ∈ sas, b.id ≠ a.id) ∧ after = sas ++ [a]
+  installs_when_new : ∀ sas a, a.Initial → (∀ b ∈ sas, b.id ≠ a.id) →
+    install sas a = some (sas ++ [a])
   receives : ∀ sas d, IpsecReceive crypto sas d (receive sas d).1 (receive sas d).2
   sends : ∀ a nh data after sealed, send a nh data = some (after, sealed) →
     IpsecSend crypto a after nh data sealed
@@ -2881,7 +2886,11 @@ enabled input. The initial-state and closure requirements prevent an empty
 reachability predicate from making the contract vacuous. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
-    (interpret : RustState → Machine) (reachable : RustState → Prop) : Prop :=
+    (interpret : RustState → Machine) (reachable : RustState → Prop)
+    (crypto : IpsecTransforms) (installSecurity : List IpsecSa → IpsecSa → Option (List IpsecSa))
+    (receiveSecurity : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
+    (sendSecurity : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop :=
+  IpsecServiceContract crypto installSecurity receiveSecurity sendSecurity ∧
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
     reachable after ∧ Transition cfg (interpret s) message (interpret after)) ∧
