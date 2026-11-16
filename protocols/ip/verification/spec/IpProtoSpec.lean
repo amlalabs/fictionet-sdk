@@ -73,7 +73,10 @@ not a claim that an implementation has proved it.
 | 8200 4, 4.1 | Process extension headers strictly in order; accept arbitrary order/repetition except Hop-by-Hop immediately after the base header | `walkChain`, `Ipv6ReceiverContract`; `Ipv6RecommendedOrder` is advisory |
 | 8200 4.2 | Process options in order and use all eight type bits; unknown actions skip, discard or report as encoded | `walkOptions`, `optionAction`, `Ipv6Error.AllowedReport` |
 | 8200 4.2 | Recognize Pad1 and PadN; padding is zero on send; honor option alignment | `walkOptions`, `Ipv6Encodes` |
-| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when computing or verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `ahZeroMutableOptions`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable_options` |
+| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when computing or verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
 | 8200 4.3, 4.6 | Options headers have the specified eight-octet length and placement | `extSize`, `walkChain`, `Ipv6Encodes` |
 | 8200 4.4; 5095 3 | Treat Routing Type zero as unknown: ignore at Segments Left zero; otherwise discard and point at Routing Type | `walkChain`, `Ipv6Error.report` |
 | 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6Forward` |
@@ -2604,11 +2607,82 @@ decreasing_by
   have := extSize_pos nh (l.getD 1 0).toNat
   simp only [List.length_drop]; omega
 
-/-- An IPv6 packet, or its header chain, with mutable option data zeroed as AH
-computes and verifies its ICV (RFC 8200 4.2; RFC 4302 3.3.3.1.2.2). The
-40-octet base header is kept; the chain starts at its Next Header field. -/
-def ahZeroMutableOptions (p : Bytes) : Bytes :=
-  p.take 40 ++ zeroMutableExtOptions (p.getD 6 0).toNat (p.drop 40)
+/-- The IPv6 base header as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.2.1). "Mutable (zeroed prior to ICV calculation)": DSCP and ECN (the
+Traffic Class, the low four bits of octet 0 and the high four of octet 1),
+Flow Label (the rest of octet 1, and octets 2 and 3) and Hop Limit (octet 7).
+Version, Payload Length, Next Header, Source Address and Destination Address
+are immutable and kept. With a Routing header the Destination Address is
+"mutable but predictable": at the receiver it already holds the final
+destination, the value the sender predicted, so it is kept too. -/
+def ahZeroIpv6Base (h : Bytes) : Bytes :=
+  h.mapIdx fun i b =>
+    if i = 0 then b &&& 0xF0 else if i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 7 then 0 else b
+
+/-- An IPv6 packet, or its header chain, as AH computes and verifies its ICV
+(RFC 4302 3.3.3.1): the mutable base fields zeroed (`ahZeroIpv6Base`,
+3.3.3.1.2.1) and the data of every option that may change en route zeroed
+(`zeroMutableExtOptions`; RFC 8200 4.2, RFC 4302 3.3.3.1.2.2). The chain starts
+at the base header's Next Header field. -/
+def ahZeroMutable6 (p : Bytes) : Bytes :=
+  ahZeroIpv6Base (p.take 40) ++ zeroMutableExtOptions (p.getD 6 0).toNat (p.drop 40)
+
+/-- RFC 4302 Appendix A1, "IMMUTABLE -- included in ICV calculation": End of
+Options List (0), No Operation (1), Security (130), Extended Security (133),
+Commercial Security (134), Router Alert (148) and Sender Directed
+Multi-Destination Delivery (149). Every other option type is zeroed: those the
+appendix lists as mutable or as experimental and superseded, and any the
+implementation does not recognize (3.3.3.1: "it should zero the whole
+option"). -/
+def ipv4OptionImmutable (t : Nat) : Bool :=
+  t == 0 || t == 1 || t == 130 || t == 133 || t == 134 || t == 148 || t == 149
+
+/-- An IPv4 options area as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.1.2: "if an option is classified as mutable, the entire option is
+zeroed for ICV computation purposes"; 3.3.3.1: "using the second byte of the
+option as the length"). No Operation is one octet. End of Options List ends
+the options: the octets after it are header padding, kept as they are. A
+length below two still covers the type and length octets. The length of the
+area is unchanged. -/
+def zeroMutableIpv4Options : Bytes → Bytes
+  | [] => []
+  | t :: rest =>
+    if t.toNat = 0 then t :: rest
+    else if t.toNat = 1 then t :: zeroMutableIpv4Options rest
+    else
+      let n := max 2 (rest.getD 0 0).toNat
+      let option := (t :: rest).take n
+      (if ipv4OptionImmutable t.toNat then option else List.replicate option.length 0) ++
+        zeroMutableIpv4Options (rest.drop (n - 1))
+termination_by l => l.length
+decreasing_by all_goals (simp only [List.length_cons, List.length_drop]; omega)
+
+/-- The IPv4 base header as AH computes and verifies its ICV (RFC 4302
+3.3.3.1.1.1). "Mutable (zeroed prior to ICV calculation)": DSCP and ECN
+(octet 1), Flags and Fragment Offset (octets 6 and 7), Time to Live (octet 8)
+and Header Checksum (octets 10 and 11). Version, IHL, Total Length,
+Identification, Protocol, Source Address and Destination Address are immutable
+and kept. With loose or strict source routing the Destination Address is
+"mutable but predictable": at the receiver it already holds the final
+destination, the value the sender predicted, so it is kept too. -/
+def ahZeroIpv4Base (h : Bytes) : Bytes :=
+  h.mapIdx fun i b => if i = 1 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 10 ∨ i = 11 then 0 else b
+
+/-- An IPv4 datagram, or its header, as AH computes and verifies its ICV (RFC
+4302 3.3.3.1.1): the mutable base fields zeroed (`ahZeroIpv4Base`) and every
+mutable option zeroed whole (`zeroMutableIpv4Options`). The options run from
+octet 20 to the end of the header (IHL 32-bit words); the octets after the
+header are kept. -/
+def ahZeroMutable4 (p : Bytes) : Bytes :=
+  let size := max 20 ((p.getD 0 0).toNat % 16 * 4)
+  ahZeroIpv4Base (p.take 20) ++ zeroMutableIpv4Options ((p.take size).drop 20) ++ p.drop size
+
+/-- An IP packet, or its header, with every field that may change in transit
+zeroed, as AH computes and verifies its ICV (RFC 4302 3.3.3.1: "If a field may
+be modified during transit, the value of the field is set to zero for purposes
+of the ICV computation"). -/
+def ahZeroMutable (ipv6 : Bool) (p : Bytes) : Bytes :=
+  if ipv6 then ahZeroMutable6 p else ahZeroMutable4 p
 
 /-- The upper-layer protocol that ends the header chain starting with Next Header
 `nh` at the start of `l` (RFC 8200 4: "the first one that is not an extension
@@ -4231,22 +4305,51 @@ example : (walkOptions config6 true 40 8 42 [64, 0, 128, 0]).stop =
     (walkOptions config6 true 40 8 42 [192, 0]).stop =
       some (.optionUnrecognized 42 3) := by decide +kernel
 
-/-- RFC 8200 4.2; RFC 4302 3.3.3.1.2.2: an IPv6 packet whose Hop-by-Hop header
-carries a Quick-Start option (type 0x26, data may change en route; RFC 4782),
-an RSVP Router Alert (type 5, immutable) and PadN, followed by AH. Only the
-Quick-Start data is zeros as AH authenticates it. -/
-def ahBase : Bytes := [0x60, 0, 0, 0, 0, 24, 0, 64] ++ List.replicate 32 1
+/-- RFC 8200 4.2; RFC 4302 3.3.3.1.2.1, 3.3.3.1.2.2: an IPv6 packet with
+Traffic Class 0xB8, Flow Label 0x12345 and Hop Limit 64, whose Hop-by-Hop
+header carries a Quick-Start option (type 0x26, data may change en route; RFC
+4782), an RSVP Router Alert (type 5, immutable) and PadN, followed by AH. As AH
+authenticates it, the Traffic Class, Flow Label and Hop Limit are zeros and so
+is the Quick-Start data; Version, Payload Length, Next Header, the addresses
+and the Router Alert are kept. -/
+def ahBase (traffic flow : Bytes) (hopLimit : UInt8) : Bytes :=
+  traffic ++ flow ++ [0, 24, 0, hopLimit] ++ List.replicate 32 1
 
 def ahHopByHop (quickStart : Bytes) : Bytes :=
   [51, 1, 0x26, 6] ++ quickStart ++ [5, 2, 0, 1, 1, 0]
 
 def ahStart : Bytes := [6, 1, 0, 0, 0, 0, 1, 0]
 
-example : ahZeroMutableOptions (ahBase ++ ahHopByHop [1, 2, 3, 4, 5, 6] ++ ahStart) =
-    ahBase ++ ahHopByHop [0, 0, 0, 0, 0, 0] ++ ahStart := by
-  simp [ahZeroMutableOptions, ahBase, ahHopByHop, ahStart, zeroMutableExtOptions,
-    zeroMutableOptionData, extSize, optionMayChange, nhHopByHop, nhDestination, nhRouting,
-    nhFragment, nhAuth]
+example : ahZeroMutable true (ahBase [0x6B, 0x81] [0x23, 0x45] 64 ++
+      ahHopByHop [1, 2, 3, 4, 5, 6] ++ ahStart) =
+    ahBase [0x60, 0] [0, 0] 0 ++ ahHopByHop [0, 0, 0, 0, 0, 0] ++ ahStart := by
+  decide +kernel
+
+/-- RFC 4302 3.3.3.1.1.1, 3.3.3.1.1.2, Appendix A1: an IPv4 AH datagram with
+DSCP and ECN set, DF set, TTL 64 and a checksum, whose options are a Router
+Alert (148, immutable), a Record Route (7, mutable) and End of Options List.
+As AH authenticates it, DSCP, ECN, Flags, TTL and the checksum are zeros and
+the whole Record Route option is zeros, type and length included; Version,
+IHL, Total Length, Identification, Protocol, the addresses, the Router Alert
+and End of Options List are kept. -/
+def ah4Header (tos flags ttl checksum recordRoute : Bytes) : Bytes :=
+  [0x48] ++ tos ++ [0, 44, 0x12, 0x34] ++ flags ++ ttl ++ [51] ++ checksum ++
+    [192, 0, 2, 1, 198, 51, 100, 7] ++ [148, 4, 0, 0] ++ recordRoute ++ [0]
+
+def ah4Start : Bytes := [6, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+example : ahZeroMutable false
+      (ah4Header [0xB9] [0x40, 0] [64] [0xAB, 0xCD] [7, 7, 8, 10, 0, 0, 1] ++ ah4Start) =
+    ah4Header [0] [0, 0] [0] [0, 0] [0, 0, 0, 0, 0, 0, 0] ++ ah4Start := by
+  decide +kernel
+
+/-- RFC 4302 3.3.3.1: "If the IPsec implementation encounters an IPv4 option
+that it does not recognize, it should zero the whole option, using the second
+byte of the option as the length." Type 30 is not in Appendix A1; its four
+octets become zeros and the No Operation after it is kept. -/
+example : zeroMutableIpv4Options [30, 4, 9, 9, 1, 148, 4, 0, 0] =
+    [0, 0, 0, 0, 1, 148, 4, 0, 0] := by
+  decide +kernel
 
 /-- RFC 1122 3.2.2.8(a), (b): a value on a 60 Hz clock, 16 ms behind the
 operator-set clock within the same 64 ms step, is standard; one a full step
