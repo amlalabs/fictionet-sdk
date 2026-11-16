@@ -14,7 +14,6 @@ unsafe_code = "forbid"
 fictionet-core = { path = "../core" }
 fictionet-codec = { path = "../codec" }
 fictionet-crypto = { path = "../crypto" }
-fictionet-quic = { path = "../quic" }
 smoltcp = { path = "../smoltcp" }
 
 [dev-dependencies]
