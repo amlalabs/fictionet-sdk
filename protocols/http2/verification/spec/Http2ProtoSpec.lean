@@ -118,10 +118,14 @@ module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
 | §7 | Unknown error codes cause no special behavior. | `ErrorCode.ofNat`, `substitutes`, `Conn.afterRecv` |
 | §8.4 | Servers reject any PUSH_PROMISE with connection PROTOCOL_ERROR. | `pushViolations` |
 
-Driver scheduling (§5.2.2), extension negotiation and safe initial values for
-new extension settings (§5.5), and protection of persistently stored GOAWAY
-debug data (§6.8) require operations outside this base framing model. They
-remain external obligations, not claims discharged by a framing predicate.
+Three MUSTs constrain parts outside the framing layer. The engine spec
+`Http2EngineSpec` states them in `Http2Spec.Interface.Layers`:
+
+| RFC section | Requirement | Definition |
+| --- | --- | --- |
+| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Http2Spec.Interface.Layers.PromptRead`, `Http2Spec.Interface.Layers.PromptReads` |
+| §5.5 | Negotiate an extension that changes existing elements or state before use; a negotiating setting's initial value leaves it disabled. | `Http2Spec.Interface.Layers.ExtensionUsable`, `Http2Spec.Interface.Layers.ExtensionDefined` |
+| §6.8 | Safeguard persistently stored GOAWAY debug data from unauthorized access. | `Http2Spec.Interface.Layers.DebugDataProtected` |
 
 This file states the HTTP/2 framing rules of RFC 9113 in Lean. It is written
 from the RFC text alone and imports no translation of any implementation, so
