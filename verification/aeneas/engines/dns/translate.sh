@@ -35,7 +35,7 @@ flock "$lock" "${scope[@]}" MemoryMax=40G \
   --include 'fictionet_crypto::*' --include 'fictionet_quic::*' \
   --dest-file "$proof/.lake/fictionet_engines.llbc" -- \
   --crate-name fictionet_engines --crate-type lib --edition=2024 \
-  --target x86_64-unknown-linux-gnu engines/src/lib.rs "${libraries[@]}" "${externs[@]}"
+  --target x86_64-unknown-linux-gnu engines/src/lib.rs "${libraries[@]}" "${externs[@]}" 2>&1 | tail -c 16384
 flock "$lock" "${scope[@]}" MemoryMax=40G \
   "$aeneas" -backend lean -sequential -loops-to-rec -no-progress-bar -warnings-as-errors -abort-on-error \
-  -dest "$proof" "$proof/.lake/fictionet_engines.llbc"
+  -dest "$proof" "$proof/.lake/fictionet_engines.llbc" 2>&1 | tail -c 16384
