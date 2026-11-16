@@ -7,6 +7,71 @@ namespace QuicEndpointSpec
 /-!
 # QUIC endpoint
 
+## MUST and MUST NOT coverage
+
+Names are in `QuicEndpointSpec`. `ConnectionPort` states handoffs to the
+connection and protocol layers. `Crypto` states external source contracts;
+it is not a proof of the security of its cryptographic primitives.
+
+| RFC section | Mandatory obligation | Definition |
+| --- | --- | --- |
+| 9000 5.1 | Issued IDs observer-uncorrelated and never repeated | `Crypto.connectionId`, `Fresh`, `record` |
+| 9000 5.1 | Zero-length IDs do not share a local tuple among concurrent connections | `Fresh`, `ConfigValid` |
+| 9000 5.1.1 | Newly issued ID sequence increases by one; route every active issued ID; respect peer active limit | `Operation.issueId`, `owns`, `activeIds` |
+| 9000 5.1.1 | Excess peer active IDs closes with CONNECTION_ID_LIMIT_ERROR | `PeerError`, `Operation.badPeerId` |
+| 9000 5.1.2 | Stop sending below cutoff immediately; queue retirement before adding replacement; never forget unretired IDs | `pendingRetirePriorTo`, `SendAllowed`, `PeerUpdate`, `Retirements`, `Operation.peerId`, `Operation.retirementAck` |
+| 9000 5.2 | Provisional failures roll back or close | `Operation.failedAdmission`, `Operation.failedReset`, `ConnectionPort` |
+| 9000 5.2.1; 9369 4.1 | Drop wrong versions except retained original-version Initial and zero-RTT | `VersionAccept`, `acceptable` |
+| 9000 5.2.2 | Drop small unsupported-version packets and other unmatched traffic | `InitialRequest`, `Operation.retainNegotiation`, `Enabled`, `Step.ignore` |
+| 9000 5.2.3, 21.11 | Avoid reset oracle across all instances sharing static reset key | `ConnectionPort.resetOwner`, `Fresh`, `Operation.retainReset`, `Operation.resetOutput` |
+| 9000 6.1; 9368 2.1 | Clients never send VN; servers ignore VN; never respond to VN with VN | `Operation.retainNegotiation`, `NegotiationResponse`, `Step.ignore` |
+| 9000 6.2; 9368 4 | Ignore VN after processed traffic or acted-on VN, or containing original version; otherwise select fresh attempt or abandon | `CanNegotiate`, `NegotiationValid`, `Operation.negotiateClient`, `Operation.abandon` |
+| 9000 7.2 | Initial client destination ID unpredictable and at least eight bytes; update only on first valid Initial or Retry | `Crypto.destinationId`, `Operation.open`, `Operation.processed`, `Operation.retryClient` |
+| 9000 7.2 | Reject changed source ID after first processed Initial | `acceptable`, `ResultOrder`, `Operation.processed` |
+| 9000 7.3 | Match authenticated initial, original and Retry IDs; missing or inconsistent fields are transport parameter errors | `sentIds`, `IdError`, `IdsValid`, `Operation.badParameters` |
+| 9000 8, 8.1 | Limit each unvalidated address to three times received bytes; count all attributable datagrams, even discarded packets | `account`, `beforeInput`, `CanSend`, `SendAllowed`, `Operation.network` |
+| 9000 8.1.1 | Tokens integrity protected; Retry tokens authenticate original destination ID | `Crypto.tokenClaims`, `retryState`, `tokenValid` |
+| 9000 8.1.1 | Distinguish Retry tokens from NEW_TOKEN tokens | `TokenKind`, `Crypto.tokenKind`, `Crypto.tokenKindCorrect` |
+| 9000 8.1.2 | Invalid Retry token refuses with INVALID_TOKEN; one Retry response per datagram | `Operation.invalidRetry`, `Operation.retry`, `Operation.retryPull`, `RefusalResponse` |
+| 9000 8.1.3; 9001 9.2 | Client stores tokens as opaque values, uses at most once and never reuses Retry tokens in new connections | `CachedToken`, `Operation.open`, `Operation.retryClient`, `Operation.receiveToken`, `Operation.discardUsedToken` |
+| 9000 8.1.3 | Token applies to target server and appears in every Initial until Retry replaces it | `Operation.open`, `SendAllowed`, `Operation.retryClient` |
+| 9000 8.1.3 | NEW_TOKEN values unlinked to issuance connection and unique except retransmissions | `Crypto.tokensUnlinkable`, `Crypto.tokenUnique`, `Operation.issueToken` |
+| 9000 8.1.3 | NEW_TOKEN is nonempty and server-only; distinct token issuance and address validation | `Operation.issueToken`, `Operation.receiveToken`, `tokenValidates` |
+| 9000 8.1.4 | Validate token integrity, freshness, version and single use; Retry binds client tuple | `tokenValid`, `tokenValidates`, `Operation.admit` |
+| 9000 8.1.4 | Unguessable tokens; verify client IP or retain amplification bound; prevent or bound replay | `Crypto.tokensUnpredictable`, `tokenValidates`, `CanSend`, `State.usedTokens` |
+| 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
+| 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
+| 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
+| 9000 9.7 | Flow labels minimize linkability with previously used labels | `Crypto.flowLabel`, `Crypto.flowLabelsUnlinkable`, `UdpSendOk` |
+| 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
+| 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
+| 9000 10.2.3 | Early application close converts to transport close with empty reason | `ContainsCloseReason` |
+| 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
+| 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix` |
+| 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
+| 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | `resetHit`, `Crypto.equalToken`, `Crypto.equalLeakFree` |
+| 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState` |
+| 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
+| 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
+| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `NetworkHandoff` |
+| 9000 14.1 | Client Initial and ack-eliciting server Initial datagrams at least twelve hundred bytes; discard undersized server Initial | `AckInitial`, `SendAllowed`, `InitialRequest`, `acceptable` |
+| 9000 17.2.1 | VN zero version, both IDs echoed, unused bits ignored, at most one response | `Packet.versionNegotiation`, `NegotiationResponse`, `NegotiationValid`, `Operation.negotiate` |
+| 9000 17.2.2 | Server Initial token empty; use actual saved client token | `SendAllowed` |
+| 9000 17.2.5 | Retry original version and echoed client source ID; ignore unused bits; discard empty token, bad tag or unchanged original destination ID | `RetryValid`, `Operation.retryClient`, `Operation.retryPull` |
+| 9000 17.2.5.2, 17.2.5.3 | First Retry only, before processed server traffic; preserve source ID, ClientHello and packet numbers | `CanRetry`, `Operation.retryClient`, `ConnectionPort`, `RestartCause.retry` |
+| 9000 18.2 | Active CID limit at least two; client omits server-only parameters; server sends matching ID and reset values | `LocalView`, `sentIds`, `IdError`, `Operation.parameters`, `Operation.badParameters` |
+| 9000 19.15 | Retire Prior To no larger than sequence; reject zero-ID mode; exact duplicates are harmless; stale cutoffs ignored; low-sequence IDs retired | `PeerError`, `PeerUpdate`, `Retirements`, `Operation.duplicatePeerId`, `Operation.peerId` |
+| 9000 19.16 | Reject unsent retirement and zero-ID mode; emitted retirement cannot name packet destination ID | `Operation.badRetire`, `Operation.retireId`, `ConnectionPort` |
+| 9001 5.8 | Retry integrity uses original destination ID and version-specific tag calculation | `Crypto.retryTag`, `RetryValid` |
+| 9368 2.2, 2.3 | Explicit compatibility and supported offered version only | `Selection`, `Operation.compatibleVersion` |
+| 9368 3, 4 | Authenticated chosen and available lists; parse failure, zero versions and missing client chosen version cause parameter error | `SentVersionInfo`, `VersionInfoError`, `VersionInfoValid`, `Operation.badParameters` |
+| 9368 4, 8 | Validate chosen version and downgrade selection after VN; forbid missing information after negotiated restart except specified legacy fallback | `effectiveVersionInfo`, `VersionInfoError`, `Operation.parameters`, `Operation.badParameters` |
+| 9368 6 | Incompatible restart starts fresh application negotiation | `ConnectionPort`, `RestartCause.negotiation`, `Operation.negotiateClient` |
+| 9369 4 | Version-two endpoints send, process and validate version information | `SentVersionInfo`, `VersionInfoValid`, `LocalView` |
+| 9369 4.1 | Retry and token-bearing Initial keep original version; negotiated server CRYPTO waits for parameters | `RetryValid`, `Operation.retryClient`, `SendAllowed`, `Operation.compatibleVersion` |
+| 9369 4.1 | Retain original Initial keys until negotiated Handshake success; Handshake and one-RTT use negotiated version, zero-RTT stays original | `VersionAccept`, `Operation.processed`, `SendAllowed`, `ConnectionPort` |
+| 9369 5 | No token or ticket crosses versions; server validates the originating version of tokens and tickets | `Operation.open`, `tokenValid`, `Operation.issueToken`; connection `QuicSpec.TlsSendOk` for tickets |
+
 RFC 9000 sections 5 to 10, 12.2, 14.1, 17.2 and 18.2; RFC 9001
 sections 4 and 5.8; RFC 9368 sections 2 to 4 and 8; RFC 9369 sections 3 to 5.
 
@@ -20,7 +85,7 @@ are owned by the connection. Codec requirements, lengths, fixed and reserved
 bits, Retry encoding and integrity input are in the protocol specification.
 
 The Packet constructors below have the names, order and shapes of
-QuicSpec.Packet in protocols/quic/verification/spec/Spec.lean. Version and
+QuicSpec.Packet in protocols/quic/verification/spec/QuicProtoSpec.lean. Version and
 Bytes have the same meanings. Header.unsupported is the RFC 8999 invariant
 prefix of a version the codec cannot interpret. Header.invalid retains a
 datagram whose first header cannot be decoded; it still needs reset checking.
@@ -275,6 +340,15 @@ structure Crypto where
   prefixSize : ∀ nonce n, (resetPrefix nonce n).length = n
   equalCorrect : ∀ a b, equalToken a b = true ↔ a = b
   equalLeakFree : LeakFree equalToken
+  /- RFC 9000 9.7: the IPv6 flow label for a path and Destination Connection
+  ID. "The flow label generation MUST be designed to minimize the chances of
+  linkability with a previously used flow label"; deriving it from the
+  addresses and the Destination Connection ID keeps its changes synchronized
+  with the other observable identifiers. -/
+  flowLabel : Path → Bytes → Nat
+  flowLabelSize : ∀ path dcid, flowLabel path dcid < 2 ^ 20
+  UnlinkableLabels : (Path → Bytes → Nat) → Prop
+  flowLabelsUnlinkable : UnlinkableLabels flowLabel
 
 /- RFC 9368 2.1 and 4: one consistent client selection policy, indexed by
 the Original Version across attempts. If that original version is supported
@@ -819,8 +893,8 @@ Handshake processing, accepts original-version 0-RTT with its original keys,
 and sends all CRYPTO in the negotiated version (RFC 9369 4.1).
 TLS session tickets are scoped to their originating QUIC version and discarded
 when an incompatible version restart changes it (RFC 9369 5).
-The UDP handoff MUST avoid IP fragmentation, setting IPv4 DF when possible
-(RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
+The UDP handoff of each network output is `NetworkHandoff`: no IP fragmentation, IPv4 DF
+where possible and the flow label of RFC 9000 9.7 (RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
 structure ConnectionPort where
   decode : Path → Bytes → Header × List Packet
   payload : Packet → Option (List Frame)
@@ -1074,6 +1148,38 @@ inductive Output where
   | notification (notice : Notice)
   | statelessReset (path : Path) (resetPrefix token : Bytes)
   deriving DecidableEq
+
+/- RFC 9000 14 and 9.7: what the endpoint hands UDP/IP for one datagram.
+`fragmentable` allows the IP layer to fragment it; `dontFragment` sets the
+IPv4 DF bit; `flowLabel` is the IPv6 flow label, if one is applied. -/
+structure UdpSend where
+  path : Path
+  bytes : Bytes
+  fragmentable : Bool
+  dontFragment : Bool
+  flowLabel : Option Nat
+  deriving DecidableEq
+
+/- RFC 9000 14: "UDP datagrams MUST NOT be fragmented at the IP layer. In
+IPv4, the DF bit MUST be set if possible". `dfPossible` is true when the path
+is IPv4 and the socket can set DF. RFC 9000 9.7: an IPv6 flow label, which the
+endpoint SHOULD apply when the local API allows, comes from the endpoint's
+`Crypto.flowLabel` for the path and the datagram's Destination Connection ID. -/
+def UdpSendOk (crypto : Crypto) (dfPossible : Bool) (path : Path) (bytes dcid : Bytes)
+    (u : UdpSend) : Prop :=
+  u.path = path ∧ u.bytes = bytes ∧ u.fragmentable = false ∧
+  (dfPossible = true → u.dontFragment = true) ∧
+  ∀ label, u.flowLabel = some label → label = crypto.flowLabel path dcid
+
+/- RFC 9000 14 and 9.7: each UDP-bound output reaches UDP as one `UdpSend`.
+A network datagram keys its flow label by its Destination Connection ID. A
+stateless reset's bytes are formatted by the protocol codec; it carries no
+connection ID of this endpoint's choosing, so its label is keyed by the empty
+ID. Other outputs send nothing. -/
+def NetworkHandoff (crypto : Crypto) (dfPossible : Path → Bool) : Output → UdpSend → Prop
+  | .network d, u => UdpSendOk crypto (dfPossible d.path) d.path d.bytes d.header.dcid u
+  | .statelessReset path _ _, u => ∃ bytes, UdpSendOk crypto (dfPossible path) path bytes [] u
+  | _, _ => False
 
 /- RFC 9000 10.2.1: only the connection's closing packet can be repeated.
 It is rate limited by at least one current PTO and still obeys amplification. -/
@@ -2018,5 +2124,49 @@ theorem reset_emission_unassociated
 #print axioms draining_keeps_ids
 #print axioms authenticated_no_restart
 #print axioms retried_no_retry
+
+/-! ## RFC examples and rejected runs -/
+
+/-- RFC 9000 section 5.2.2: a named unsupported-version receive run cannot
+manufacture amplification credit for a connection. -/
+private def unsupportedDatagram : Datagram :=
+  ⟨⟨⟨[127, 0, 0, 1], 443⟩, ⟨[127, 0, 0, 2], 50000⟩⟩,
+    List.replicate 1200 0, .unsupported 0x1a1a1a1a [1] [2], []⟩
+
+example (s : State) : account s unsupportedDatagram = s := by
+  exact unsupported_no_connection_credit s unsupportedDatagram rfl
+
+/-- RFC 9000 section 10: the socket's closed state consumes no further
+inputs. The closing transition clears pending network traffic. -/
+private def openSocket (s : State) : State := { s with socketOpen := true }
+
+private def closedSocket (s : State) : State :=
+  { openSocket s with
+    connections := [], retries := [], refusals := [], resets := [], early := [],
+    network := [], resetOutput := [], negotiations := [], notices := [],
+    socketOpen := false, config := { s.config with listening := false } }
+
+example (crypto : Crypto) (port : ConnectionPort) (s : State) :
+    Step crypto port (openSocket s) .socketClosed .consumed (closedSocket s) ∧
+    Step crypto port (closedSocket s) (.tick 1) .ignored (closedSocket s) := by
+  constructor
+  · apply Step.perform rfl
+    · intro d impossible
+      cases impossible
+    · exact Operation.socketClosed (openSocket s)
+  · exact Step.ignore (.inl rfl)
+
+/-- The rejected run silently ignores closure while the socket is open,
+even though the mandatory close operation is enabled. -/
+example (crypto : Crypto) (port : ConnectionPort) (s : State) :
+    ¬ Step crypto port (openSocket s) .socketClosed .ignored (openSocket s) := by
+  intro bad
+  cases bad with
+  | perform _ _ operation => cases operation
+  | ignore disabled =>
+    rcases disabled with closed | ⟨d, impossible, _⟩ | absent
+    · cases closed
+    · cases impossible
+    · exact absent ⟨.consumed, closedSocket s, Operation.socketClosed (openSocket s)⟩
 
 end QuicEndpointSpec
