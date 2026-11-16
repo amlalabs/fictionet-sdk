@@ -32,8 +32,11 @@ defined in §7.2 (DATA, HEADERS, CANCEL_PUSH, SETTINGS, PUSH_PROMISE, GOAWAY,
 MAX_PUSH_ID, reserved types); SETTINGS identifiers, defaults, reserved and duplicate
 rules and the 0-RTT compatibility rules (§7.2.4); push ID rules (§4.6, §6.2.2,
 §7.2.3, §7.2.5, §7.2.7); GOAWAY identifier rules (§5.2, §7.2.6); stream and
-connection errors and every error code (§8, §8.1, §11.2.3); the reserved code
-points 0x1f * N + 0x21 for stream types, frame types, settings and error codes.
+connection errors and every error code (§8, §8.1, §11.2.3), with the meaning of a
+received code by context and the rules on which code a sender may use (§4.1.1, §8);
+the server's 0-RTT acceptance and SETTINGS rules (§7.2.4.2); the closing of request,
+response and push streams (§4.1); the reserved code points 0x1f * N + 0x21 for
+stream types, frame types, settings and error codes.
 
 Left out, with the reason:
 
@@ -53,7 +56,8 @@ Left out, with the reason:
 * QUIC itself (RFC 9000): stream IDs are used only for their initiator and direction
   bits (RFC 9000 §2.1), and the one transport-parameter rule of §6.2 is stated.
 * Timing rules ("as soon as the transport is ready", "in a reasonable amount of
-  time") in §7.2.4.2 and §4.6, and SHOULD-level advice: they constrain when an
+  time") in §7.2.4.2 and §4.6, the rule that "clients MUST NOT make stream closure
+  dependent on receiving a response" (§4.1), and SHOULD-level advice: they constrain when an
   endpoint acts, not which bytes are valid or which errors apply. SHOULD rules that
   name an error code appear as permitted (`may`) outcomes.
 * Resource limits and H3_EXCESSIVE_LOAD (§10.5): Section 10 gives no wire rule, and
@@ -182,7 +186,13 @@ A receiver may treat it as reserved (H3_SETTINGS_ERROR) or ignore it as an
 identifier it does not understand; both are allowed. -/
 def isTableReservedSetting (id : Nat) : Bool := id == 0x00
 
-/-! ## 3. Error codes (§8.1, §11.2.3 Table 4) -/
+/-- Which endpoint the receiver or sender is. -/
+inductive Role where
+  | client
+  | server
+  deriving DecidableEq, Repr
+
+/-! ## 3. Error codes (§8, §8.1, §11.2.3 Table 4) -/
 
 /-- The HTTP/3 error codes (§8.1). -/
 inductive H3Error where
@@ -249,15 +259,143 @@ def H3Error.all : List H3Error :=
    .settingsError, .missingSettings, .requestRejected, .requestCancelled,
    .requestIncomplete, .messageError, .connectError, .versionFallback]
 
-/-- The meaning of a received error code. "Receipt of an unknown error code MUST be
-treated as equivalent to H3_NO_ERROR" (§8); the reserved codes 0x1f * N + 0x21 are
-unknown by construction (§8.1). (The other half of that sentence, a known code
-"used in an unexpected context", depends on context the wire does not carry; it is
-the caller's duty to map such a code to `noError` too.) -/
+/-- The error code a wire value names, if it is one this document defines (§8.1). The
+reserved codes 0x1f * N + 0x21 are not defined codes (§8.1). -/
+def knownErrorCode (n : Nat) : Option H3Error := H3Error.all.find? (fun e => e.code == n)
+
+/-- The meaning of a received error code taken alone. "Receipt of an unknown error code
+MUST be treated as equivalent to H3_NO_ERROR" (§8). The context rule is in
+`codeMeanings`. -/
 def interpretErrorCode (n : Nat) : H3Error :=
-  match H3Error.all.find? (fun e => e.code == n) with
+  match knownErrorCode n with
   | some e => e
   | none => .noError
+
+/-- The kind of stream an error code on RESET_STREAM or STOP_SENDING refers to: a request
+stream (§6.1), a push stream (§6.2.2), a control stream (§6.2.1), a QPACK stream (RFC
+9204 §4.2), or another unidirectional stream (unknown or reserved type, or one whose
+type was not read yet, §6.2). -/
+inductive AbortStream where
+  | request
+  | push
+  | control
+  | qpack
+  | other
+  deriving DecidableEq, Repr
+
+/-- Where an endpoint receives or sends an HTTP/3 error code (§8, §8.1: codes are used
+"when abruptly terminating streams, aborting reading of streams, or immediately
+closing HTTP/3 connections"): in a CONNECTION_CLOSE frame (RFC 9000 §19.19), on a
+RESET_STREAM (RFC 9000 §19.4) or on a STOP_SENDING (RFC 9000 §19.5) for a stream. -/
+inductive CodeSite where
+  | connClose
+  | resetStream (k : AbortStream)
+  | stopSending (k : AbortStream)
+  deriving DecidableEq, Repr
+
+/-- Whether a site is an abort of a request stream, in either direction. -/
+def CodeSite.onRequest : CodeSite → Bool
+  | .resetStream .request | .stopSending .request => true
+  | _ => false
+
+/-- Whether a site is an abort of a request or push stream, in either direction. -/
+def CodeSite.onMessage : CodeSite → Bool
+  | .resetStream .request | .stopSending .request
+  | .resetStream .push | .stopSending .push => true
+  | _ => false
+
+/-- A known code that arrives in a context the RFC rules out for it. `role` is the
+receiver; `askedRejected` says the receiver (a server) had itself closed a direction
+of this request stream with H3_REQUEST_REJECTED.
+
+* H3_REQUEST_REJECTED received by a server on a request stream: "Clients MUST NOT use
+  the H3_REQUEST_REJECTED error code, except when a server has requested closure of
+  the request stream with this error code" (§4.1.1). The RFC does not say which frame
+  the server's request is, so both a STOP_SENDING and a RESET_STREAM by the server with
+  that code count.
+* H3_REQUEST_INCOMPLETE received by a server: the code means "The client's stream
+  terminated without containing a fully formed request" (§8.1), the server's complaint
+  about the client's request stream (§4.1).
+* H3_VERSION_FALLBACK received by a server: "The peer should retry over HTTP/1.1"
+  (§8.1); retrying a request is the client's act, so only a server sends it.
+* H3_MISSING_SETTINGS, H3_SETTINGS_ERROR and H3_CLOSED_CRITICAL_STREAM on a stream
+  abort: they name conditions of the control streams and SETTINGS (§8.1), which the
+  RFC makes connection errors only (§6.2.1, §7.2.4, §7.2.4.1, §7.2.4.2). -/
+def unexpectedCode (role : Role) (site : CodeSite) (askedRejected : Bool) : H3Error → Bool
+  | .requestRejected => role == .server && site.onRequest && !askedRejected
+  | .requestIncomplete => role == .server
+  | .versionFallback => role == .server
+  | .missingSettings | .settingsError | .closedCriticalStream => site != .connClose
+  | _ => false
+
+/-- A known code in a context where the RFC itself uses it.
+
+* H3_NO_ERROR anywhere: "used when the connection or stream needs to be closed, but
+  there is no error to signal" (§8.1).
+* H3_REQUEST_CANCELLED on a request or push stream abort, in either direction (§4.1.1,
+  §4.6, §7.2.3).
+* H3_REQUEST_REJECTED received by a client on a request stream reset (§4.1.1), and
+  received by a server that had asked for it (§4.1.1).
+* H3_REQUEST_INCOMPLETE received by a client on a request stream abort (§4.1).
+* H3_MESSAGE_ERROR on a request or push stream abort (§4.1.2).
+* H3_CONNECT_ERROR received by a client on a request stream reset (§4.4).
+* H3_STREAM_CREATION_ERROR in a connection close (§6.1, §6.2.1, §6.2.2) and on a
+  STOP_SENDING for an unknown unidirectional stream (§6.2).
+* The codes of the connection errors of §4 to §7 and §8.1 (H3_GENERAL_PROTOCOL_ERROR,
+  H3_INTERNAL_ERROR, H3_CLOSED_CRITICAL_STREAM, H3_FRAME_UNEXPECTED, H3_FRAME_ERROR,
+  H3_EXCESSIVE_LOAD, H3_ID_ERROR, H3_SETTINGS_ERROR, H3_MISSING_SETTINGS) in a
+  connection close.
+* H3_VERSION_FALLBACK received by a client (§8.1). -/
+def expectedCode (role : Role) (site : CodeSite) (askedRejected : Bool) : H3Error → Bool
+  | .noError => true
+  | .requestCancelled => site.onMessage
+  | .requestRejected =>
+    (role == .client && site == .resetStream .request) ||
+    (role == .server && site.onRequest && askedRejected)
+  | .requestIncomplete => role == .client && site.onRequest
+  | .messageError => site.onMessage
+  | .connectError => role == .client && site == .resetStream .request
+  | .streamCreationError => site == .connClose || site == .stopSending .other
+  | .generalProtocolError | .internalError | .closedCriticalStream | .frameUnexpected
+  | .frameError | .excessiveLoad | .idError | .settingsError | .missingSettings =>
+    site == .connClose
+  | .versionFallback => role == .client
+
+/-- The meanings a receiver may give a received error code (§8): "use of an error code in
+an unexpected context or receipt of an unknown error code MUST be treated as
+equivalent to H3_NO_ERROR".
+
+* An unknown code (the reserved codes 0x1f * N + 0x21 included): H3_NO_ERROR only.
+* A known code in a context the RFC rules out (`unexpectedCode`): H3_NO_ERROR only.
+* A known code in a context where the RFC uses it (`expectedCode`): that code only.
+* Any other known code: the RFC does not define which contexts are expected beyond
+  the cases above, so the receiver may take the code as sent or as H3_NO_ERROR.
+
+"However, closing a stream can have other effects regardless of the error code"
+(§8): the meaning of the code does not undo the reset or the close. -/
+def codeMeanings (role : Role) (site : CodeSite) (askedRejected : Bool) (n : Nat) :
+    List H3Error :=
+  match knownErrorCode n with
+  | none => [.noError]
+  | some e =>
+    if unexpectedCode role site askedRejected e then [.noError]
+    else if expectedCode role site askedRejected e then [e]
+    else [e, .noError]
+
+/-- The rules on which code an endpoint may send at a site (§4.1.1). `processed` says
+the server passed some data of the request "to some higher layer of software that
+might have taken some action as a result" (§4.1.1); `peerAskedRejected` says the
+server closed a direction of this request stream with H3_REQUEST_REJECTED.
+
+* "Servers MUST NOT use the H3_REQUEST_REJECTED error code for requests that were
+  partially or fully processed."
+* "Clients MUST NOT use the H3_REQUEST_REJECTED error code, except when a server has
+  requested closure of the request stream with this error code." -/
+def CanSendCode (role : Role) (site : CodeSite) (processed peerAskedRejected : Bool)
+    (e : H3Error) : Prop :=
+  e = .requestRejected →
+    (role = .server → site.onRequest = true → processed = false) ∧
+    (role = .client → site.onRequest = true ∧ peerAskedRejected = true)
 
 /-- The codes an endpoint may put on the wire when it means H3_NO_ERROR: 0x0100 itself
 or a reserved code, which "Implementations SHOULD select ... with some probability
@@ -500,13 +638,27 @@ def zeroRttSettingsViolation (remembered new : List Setting) : Bool :=
   | some _, none => true
   | some a, some b => b < a
 
-/-! ## 6. Receiving: connection and stream state -/
+/-- Whether a server can determine that the settings a client remembered are compatible
+with its current settings `cur` (§7.2.4.2): "Remembered settings are compatible if a
+client complying with those settings would not violate the server's current
+settings." `remembered` is what the server knows of them: `some ps` when it stored
+or recovered the settings it advertised, `none` when it has no record, in which
+case the client may comply with any stored values or with the defaults. For
+SETTINGS_MAX_FIELD_SECTION_SIZE: a server with no limit is compatible with any
+client; a server with a limit `c` needs a known remembered limit no larger than `c`
+(a client complying with "unlimited" may send any size). -/
+def rememberedCompatible (remembered : Option (List Setting)) (cur : SettingsValues) : Bool :=
+  match cur.maxFieldSectionSize with
+  | none => true
+  | some c =>
+    match remembered with
+    | none => false
+    | some ps =>
+      match lookupSetting ps SettingId.maxFieldSectionSize with
+      | some a => decide (a ≤ c)
+      | none => false
 
-/-- Which endpoint the receiver is. -/
-inductive Role where
-  | client
-  | server
-  deriving DecidableEq, Repr
+/-! ## 6. Receiving: connection and stream state -/
 
 /-- Stream ID types by the two low bits (RFC 9000 §2.1 Table 1): 0x0 client-initiated
 bidirectional, 0x1 server-initiated bidirectional, 0x2 client-initiated
@@ -524,13 +676,13 @@ structure ConnState where
   /-- The peer's SETTINGS parameters, once received (§7.2.4). -/
   peerSettings : Option (List Setting) := none
   /-- The current maximum push ID. For a client, the largest value it has sent in
-  MAX_PUSH_ID; for a server, the largest it has received. `none` until the first
-  MAX_PUSH_ID: "The maximum push ID is unset when an HTTP/3 connection is created"
-  (§7.2.7). -/
+  MAX_PUSH_ID (recorded by `step` on a `.sent` event); for a server, the largest it
+  has received. `none` until the first MAX_PUSH_ID: "The maximum push ID is unset
+  when an HTTP/3 connection is created" (§7.2.7). -/
   maxPushId : Option Nat := none
   /-- Push IDs promised so far, with the decompressed request field list. For a
-  server, the promises it has sent (§7.2.3); for a client, the promises it has
-  received (§7.2.5). -/
+  server, the promises it has sent (§7.2.3), recorded by `step` on a `.sent` event;
+  for a client, the promises it has received (§7.2.5). -/
   promised : List (Nat × FieldList) := []
   /-- Client: push IDs already seen in a push stream header (§6.2.2). -/
   pushStreamIds : List Nat := []
@@ -561,8 +713,9 @@ inductive StreamState where
   /-- The peer's control stream; `settingsSeen` once its first frame was SETTINGS
   (§6.2.1). -/
   | control (settingsSeen : Bool)
-  /-- Server: a request stream, reading the request (§6.1, §4.1). -/
-  | request (phase : MsgPhase)
+  /-- Server: a request stream, reading the request (§6.1, §4.1). `askedRejected` once
+  the server closed a direction of this stream with H3_REQUEST_REJECTED (§4.1.1). -/
+  | request (phase : MsgPhase) (askedRejected : Bool)
   /-- Client: one of its request streams, reading the response (§4.1). -/
   | response (phase : MsgPhase)
   /-- Client: a push stream for `pushId`, reading the pushed response (§6.2.2, §4.1). -/
@@ -571,6 +724,10 @@ inductive StreamState where
   | qpack
   /-- A unidirectional stream of unknown type being discarded (§6.2). -/
   | discarded
+  /-- A unidirectional stream this endpoint opened, of kind `k`: its control stream,
+  a push stream (server), a QPACK stream or a reserved one. The receiver sees only the
+  peer's STOP_SENDING on it and the closing of its sending part. -/
+  | own (k : AbortStream)
   deriving DecidableEq, Repr
 
 /-- The state of a request stream a client has just opened: it reads a response. -/
@@ -596,8 +753,24 @@ inductive Event where
   /-- The peer ended the stream cleanly; `leftover` is what remained after the last
   complete frame (§7.1). -/
   | finish (leftover : Bytes)
-  /-- The peer reset the stream (§8, RFC 9000 §2.4). -/
-  | reset
+  /-- The peer reset the stream with this error code (§8, RFC 9000 §2.4, §19.4). -/
+  | reset (code : Nat)
+  /-- The peer asked this endpoint to stop sending on the stream, with this error code
+  (STOP_SENDING, RFC 9000 §19.5). -/
+  | stopSending (code : Nat)
+  /-- The sending part of this endpoint's own stream closed, cleanly or by reset,
+  whatever the cause (RFC 9000 §3.1). -/
+  | sendClosed
+  /-- This endpoint reset its sending part or aborted reading on this stream with this
+  error code (§4.1.1). -/
+  | localAbort (code : Nat)
+  /-- The peer closed the connection with this application error code
+  (CONNECTION_CLOSE, RFC 9000 §19.19; §8). Delivered to any stream. -/
+  | connClose (code : Nat)
+  /-- This endpoint sent frame `f` on some stream; `fields` is the decompressed field
+  list of a PUSH_PROMISE. It records the sender's side of the push ID state that the
+  receiving rules check (§7.2.3, §7.2.5, §7.2.7). Delivered to any stream. -/
+  | sent (f : Frame) (fields : FieldList)
   deriving Repr
 
 /-- What a receiver does with one event. -/
@@ -613,13 +786,15 @@ inductive Outcome where
   deriving DecidableEq, Repr
 
 /-- The rules for one event: required and permitted errors, whether aborting the read
-is permitted, the decoded frame (when the event is a frame with a valid layout), and
-the state after a successful step. -/
+is permitted, the decoded frame (when the event is a frame with a valid layout), the
+meanings the receiver may give an error code the event carries (`codeMeanings`; empty
+when the event carries none), and the state after a successful step. -/
 structure Verdict where
   must : List Err := []
   may : List Err := []
   abortOk : Bool := false
   frame : Option Frame := none
+  peerCodes : List H3Error := []
   next : ConnState × StreamState
   deriving Repr
 
@@ -725,12 +900,15 @@ single HEADERS frame", "optionally, the content ... as a series of DATA frames",
 preceded by interim responses, which "do not contain content or trailer sections".
 "Receipt of an invalid sequence of frames MUST be treated as a connection error of
 type H3_FRAME_UNEXPECTED. In particular, a DATA frame before any HEADERS frame, or a
-HEADERS or DATA frame after the trailing HEADERS frame, is considered invalid." On a
-given stream, "receipt of multiple requests or receipt of an additional HTTP response
-following a final HTTP response MUST be treated as malformed", a stream error of
-type H3_MESSAGE_ERROR (§4.1.2); a HEADERS after the trailers breaks both rules, so
-both codes are allowed. Content after an interim response is likewise both an
-invalid frame sequence and a malformed message.
+HEADERS or DATA frame after the trailing HEADERS frame, is considered invalid." A HEADERS
+after the trailers is named there as an invalid sequence of frames, so it requires
+H3_FRAME_UNEXPECTED alone: a malformed message (H3_MESSAGE_ERROR) is "an otherwise
+valid sequence of frames" (§4.1.2), which this is not. Content after an interim
+response is a DATA frame after a header section, a valid sequence of frames by
+frame type, made invalid only by the interim status, which "do[es] not contain
+content" (§4.1): read as an invalid frame sequence it is H3_FRAME_UNEXPECTED, read
+as an invalid sequence of HTTP messages it is malformed (§4.1.2); the RFC does not
+pick one, so either code is allowed.
 
 Returns the required errors and the next phase. -/
 def messageSequence (k : MsgKind) (ph : MsgPhase) (r : RawFrame) (fields : FieldList) :
@@ -746,7 +924,7 @@ def messageSequence (k : MsgKind) (ph : MsgPhase) (r : RawFrame) (fields : Field
     | .header _ =>
       if k != .request && isInterim fields then ([], .header true) else ([], .body)
     | .body => ([], .trailers)
-    | .trailers => ([.conn .frameUnexpected, .stream .messageError], ph)
+    | .trailers => ([.conn .frameUnexpected], ph)
   else ([], ph)
 
 /-- A frame on a request stream or push stream (§4.1, §7.2, Table 1).
@@ -788,17 +966,50 @@ def messageFrame (c : ConnState) (k : MsgKind) (ph : MsgPhase) (mk : MsgPhase �
 /-- The clean end of a request or push stream. A truncated last frame is
 H3_FRAME_ERROR (§7.1). A request stream that ends before a complete request permits
 H3_REQUEST_INCOMPLETE on the response stream (§4.1, SHOULD). A response or push
-stream that ends before a final response is an invalid sequence of HTTP messages,
-which permits H3_MESSAGE_ERROR (§4.1.2). -/
+stream that ends before a final response breaks "followed by a single final HTTP
+response" (§4.1, §6.2.2): it is an invalid sequence of HTTP messages, so the
+response is malformed (§4.1.2). At the clean end the client always sees this, and
+"Malformed requests or responses that are detected MUST be treated as a stream error
+of type H3_MESSAGE_ERROR" and "Clients MUST NOT accept a malformed response"
+(§4.1.2), so H3_MESSAGE_ERROR is required. -/
 def messageFinish (c : ConnState) (k : MsgKind) (ph : MsgPhase) (mk : MsgPhase → StreamState)
     (leftover : Bytes) : Verdict :=
   let incomplete := match ph with | .header _ => true | _ => false
-  { must := errIf (!leftover.isEmpty) (.conn .frameError)
-    may := errIf (incomplete && k == .request) (.stream .requestIncomplete) ++
-           errIf (incomplete && k != .request) (.stream .messageError)
+  { must := errIf (!leftover.isEmpty) (.conn .frameError) ++
+            errIf (incomplete && k != .request) (.stream .messageError)
+    may := errIf (incomplete && k == .request) (.stream .requestIncomplete)
     next := (c, mk ph) }
 
-/-- One receiving step (§6, §7, §8).
+/-- The kind of stream a stream state belongs to, for reading error codes (§8.1). -/
+def StreamState.kind : StreamState → AbortStream
+  | .request _ _ | .response _ => .request
+  | .awaitingPushId | .push _ _ => .push
+  | .control _ => .control
+  | .qpack => .qpack
+  | .own k => k
+  | .fresh | .awaitingType | .discarded => .other
+
+/-- Whether the receiver (a server) closed a direction of this request stream with
+H3_REQUEST_REJECTED (§4.1.1). -/
+def StreamState.askedRejected : StreamState → Bool
+  | .request _ a => a
+  | _ => false
+
+/-- Recording a frame this endpoint sent, for the push ID rules the receiver checks: a
+server's PUSH_PROMISE adds a promise, against which a client's CANCEL_PUSH is judged
+(§7.2.3, "a push ID that has not yet been mentioned by a PUSH_PROMISE frame"); a
+client's MAX_PUSH_ID sets the maximum push ID, against which push IDs from the
+server are judged (§4.6, §7.2.5, §7.2.7). -/
+def recordSent (c : ConnState) (f : Frame) (fields : FieldList) : ConnState :=
+  match c.role, f with
+  | .server, .pushPromise v _ =>
+    if c.promised.any (fun p => p.1 == v) then c
+    else { c with promised := c.promised ++ [(v, fields)] }
+  | .client, .maxPushId v =>
+    { c with maxPushId := some (match c.maxPushId with | some p => max p v | none => v) }
+  | _, _ => c
+
+/-- One receiving step on one stream (§6, §7, §8).
 
 New streams:
 * A server-initiated bidirectional stream received by a client: H3_STREAM_CREATION_ERROR
@@ -813,26 +1024,33 @@ New streams:
   further processing" and "MUST NOT consider unknown stream types to be a connection
   error of any kind" (§6.2). Both choices are allowed; the abort code is the
   recipient's choice (SHOULD be H3_STREAM_CREATION_ERROR or a reserved code).
-* A push ID with no MAX_PUSH_ID sent, beyond the maximum, or already used in another
-  push stream header: H3_ID_ERROR (§4.6, §6.2.2).
+* A push ID with no MAX_PUSH_ID sent or beyond the maximum: H3_ID_ERROR (§4.6). A push
+  ID already used in another push stream header: H3_ID_ERROR "If a client detects"
+  it (§6.2.2), so a permitted error, not a required one.
 * "A receiver MUST tolerate unidirectional streams being closed or reset prior to the
   reception of the unidirectional stream header" (§6.2).
 
-The control stream: frames per `controlFrame`; "If either control stream is closed at
-any point, this MUST be treated as a connection error of type
-H3_CLOSED_CRITICAL_STREAM" (§6.2.1), for a clean end and a reset alike; a clean end
-inside a frame also breaks §7.1.
+The control streams: frames per `controlFrame`. "If either control stream is closed
+at any point, this MUST be treated as a connection error of type
+H3_CLOSED_CRITICAL_STREAM" (§6.2.1): for the peer's control stream, a clean end and a
+reset alike (a clean end inside a frame also breaks §7.1); for this endpoint's own
+control stream, the closing of its sending part for any cause, and a STOP_SENDING
+from the peer, since "the receiver MUST NOT request that the sender close the control
+stream" and the request closes it (RFC 9000 §3.5).
 
 Request and push streams: per `messageFrame` and `messageFinish`; a reset by the peer
-is a cancellation, not an error (§4.1.1). -/
-def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
+is a cancellation, not an error (§4.1.1).
+
+Error codes: a reset, a STOP_SENDING and a connection close carry a code, whose
+allowed meanings are given by `codeMeanings` (§8). -/
+def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   match s, ev with
   | .fresh, .newBidi sid =>
     match c.role with
     | .client =>
       { must := errIf (isServerBidi sid) (.conn .streamCreationError), next := (c, .discarded) }
     | .server =>
-      if isClientBidi sid then { next := (c, .request (.header false)) }
+      if isClientBidi sid then { next := (c, .request (.header false) false) }
       else { next := (c, .discarded) }
   | .fresh, .newUni => { next := (c, .awaitingType) }
   | .awaitingType, .streamType t =>
@@ -848,26 +1066,51 @@ def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
     else
       { abortOk := true, next := (c, .discarded) }
   | .awaitingPushId, .pushId v =>
-    { must := errIf (beyondMaxPushId c.maxPushId v) (.conn .idError) ++
-              errIf (c.pushStreamIds.contains v) (.conn .idError)
+    { must := errIf (beyondMaxPushId c.maxPushId v) (.conn .idError)
+      may := errIf (c.pushStreamIds.contains v) (.conn .idError)
       next := ({ c with pushStreamIds := c.pushStreamIds ++ [v] }, .push v (.header false)) }
   | .awaitingType, .finish _ => { next := (c, .discarded) }
-  | .awaitingType, .reset => { next := (c, .discarded) }
+  | .awaitingType, .reset code =>
+    { peerCodes := codeMeanings c.role (.resetStream .other) false code, next := (c, .discarded) }
   | .awaitingPushId, .finish _ => { next := (c, .discarded) }
-  | .awaitingPushId, .reset => { next := (c, .discarded) }
+  | .awaitingPushId, .reset code =>
+    { peerCodes := codeMeanings c.role (.resetStream .push) false code, next := (c, .discarded) }
   | .control seen, .frame r _ => controlFrame c seen r
   | .control seen, .finish leftover =>
     { must := .conn .closedCriticalStream :: errIf (!leftover.isEmpty) (.conn .frameError)
       next := (c, .control seen) }
-  | .control seen, .reset =>
-    { must := [.conn .closedCriticalStream], next := (c, .control seen) }
-  | .request ph, .frame r fs => messageFrame c .request ph .request r fs
+  | .control seen, .reset code =>
+    { must := [.conn .closedCriticalStream]
+      peerCodes := codeMeanings c.role (.resetStream .control) false code
+      next := (c, .control seen) }
+  | .own .control, .stopSending code =>
+    { must := [.conn .closedCriticalStream]
+      peerCodes := codeMeanings c.role (.stopSending .control) false code
+      next := (c, .own .control) }
+  | .own .control, .sendClosed =>
+    { must := [.conn .closedCriticalStream], next := (c, .own .control) }
+  | .request ph a, .frame r fs => messageFrame c .request ph (fun p => .request p a) r fs
   | .response ph, .frame r fs => messageFrame c .response ph .response r fs
   | .push pid ph, .frame r fs => messageFrame c .push ph (.push pid) r fs
-  | .request ph, .finish l => messageFinish c .request ph .request l
+  | .request ph a, .finish l => messageFinish c .request ph (fun p => .request p a) l
   | .response ph, .finish l => messageFinish c .response ph .response l
   | .push pid ph, .finish l => messageFinish c .push ph (.push pid) l
+  | .request ph a, .localAbort code =>
+    { next := (c, .request ph (a || code == H3Error.requestRejected.code)) }
+  | s, .reset code =>
+    { peerCodes := codeMeanings c.role (.resetStream s.kind) s.askedRejected code, next := (c, s) }
+  | s, .stopSending code =>
+    { peerCodes := codeMeanings c.role (.stopSending s.kind) s.askedRejected code, next := (c, s) }
   | s, _ => { next := (c, s) }
+
+/-- One receiving step (§6, §7, §8): events for the whole connection (a connection
+close, a frame this endpoint sent) first, then `streamStep`. A connection close's code
+has the meanings `codeMeanings` gives for a CONNECTION_CLOSE (§8). -/
+def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
+  match ev with
+  | .connClose code => { peerCodes := codeMeanings c.role .connClose false code, next := (c, s) }
+  | .sent f fields => { next := (recordSent c f fields, s) }
+  | _ => streamStep c s ev
 
 /-! ## 7. Sending: encodings -/
 
@@ -957,6 +1200,12 @@ structure SendState where
   knownPushIds : List Nat := []
   /-- Whether a GOAWAY was received from the peer (§5.2). -/
   goawayReceived : Bool := false
+  /-- The endpoint's current settings, the values its SETTINGS frame advertises
+  (§7.2.4.1, §7.2.4.2). -/
+  settings : SettingsValues := {}
+  /-- Server: `some r` once it accepted the client's 0-RTT data, where `r` is what it
+  knows of the settings the client remembered (see `rememberedCompatible`) (§7.2.4.2). -/
+  zeroRttAccepted : Option (Option (List Setting)) := none
 
 /-- "Each side MUST initiate a single control stream" (§6.2.1). -/
 def CanOpenControlStream (s : SendState) : Prop := s.controlOpened = false
@@ -979,7 +1228,13 @@ def CanAbortReadingPeerControlStream (_ : SendState) : Prop := False
   frame" (§5.2).
 * CANCEL_PUSH: a push ID within the current maximum, since the receiver must treat a
   larger one as H3_ID_ERROR (§7.2.3); from a client, a push ID the server has used,
-  since a server must treat an unpromised one as H3_ID_ERROR (§7.2.3). -/
+  since a server must treat an unpromised one as H3_ID_ERROR (§7.2.3).
+* SETTINGS from a server that accepted 0-RTT data (§7.2.4.2): "its SETTINGS frame MUST
+  NOT reduce any limits or alter any values that might be violated by the client with
+  its 0-RTT data" (judged against the remembered settings when the server knows
+  them; when it does not, the client may have complied with any value, so no limit
+  may be set), and "The server MUST include all settings that differ from their
+  default values". -/
 def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
   SendableFrame f ∧
   (s.controlSent = [] → f.type = FrameType.settings) ∧
@@ -992,7 +1247,22 @@ def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
    | .cancelPush v =>
      beyondMaxPushId s.maxPushId v = false ∧
      (s.role = .client → v ∈ s.knownPushIds)
+   | .settings ps =>
+     s.role = .server →
+       ∀ rem, s.zeroRttAccepted = some rem →
+         (match rem with
+          | some r => zeroRttSettingsViolation r ps = false
+          | none => lookupSetting ps SettingId.maxFieldSectionSize = none) ∧
+         (∀ v, s.settings.maxFieldSectionSize = some v →
+           lookupSetting ps SettingId.maxFieldSectionSize = some v)
    | _ => True)
+
+/-- Accepting 0-RTT data (§7.2.4.2): "If the server cannot determine that the settings
+remembered by a client are compatible with its current settings, it MUST NOT accept
+0-RTT data." `remembered` is what the server knows of the client's remembered
+settings. Accepting is never required ("A server MAY accept 0-RTT"). -/
+def CanAcceptZeroRtt (s : SendState) (remembered : Option (List Setting)) : Prop :=
+  s.role = .server ∧ rememberedCompatible remembered s.settings = true
 
 /-- The largest GOAWAY identifier a server may send to start a graceful shutdown,
 2^62 - 4, the largest client-initiated bidirectional stream ID; a client may send
@@ -1042,6 +1312,50 @@ def CanSendMessageFrame (s : SendState) (k : MsgKind) (ph : MsgPhase) (f : Frame
    | .pushPromise v _ => k = .response ∧ CanSendPushPromise s v fields
    | _ => True)
 
+/-- The message phase on a request or push stream after the sender sent `frames` (each
+with the decompressed fields of a HEADERS frame), following the frame sequence of
+§4.1 (`messageSequence`). -/
+def sentPhase (k : MsgKind) : MsgPhase → List (Frame × FieldList) → MsgPhase
+  | ph, [] => ph
+  | ph, (f, fs) :: rest => sentPhase k (messageSequence k ph ⟨f.type, []⟩ fs).2 rest
+
+/-- How the sending part of a stream ends: cleanly (FIN) or by RESET_STREAM with a wire
+error code (RFC 9000 §3.1). -/
+inductive SendEnd where
+  | fin
+  | reset (code : Nat)
+  deriving DecidableEq, Repr
+
+/-- The rules for the whole sending part of a request stream (`k = .request` for the
+client's request, `.response` for the server's response) or a push stream
+(`k = .push`). `frames` are the frames sent on it in order; `close` is how it ended,
+or `none` when the connection closed first (open streams "are implicitly closed when
+the connection is closed", §5.3).
+
+* Each frame obeys `CanSendMessageFrame` in the phase the frames before it reached,
+  under the sender state at the moment it was sent (paired with it in `frames`).
+* "After sending a request, a client MUST close the stream for sending" and "After
+  sending a final response, the server MUST close the stream for sending" (§4.1):
+  while the connection lives, the sending part ends, so `close` is `none` only when the
+  connection closed.
+* A clean end comes only after a complete message: a client "MUST send only a single
+  request", a server sends "zero or more interim HTTP responses ... followed by a
+  single final HTTP response" (§4.1, and §6.2.2 for push streams). A FIN in the header
+  phase (no header section yet, or only interim responses) ends the stream without
+  one, which the receiver treats as incomplete or malformed (`messageFinish`).
+* A reset may come at any point (§4.1.1); its code obeys `CanSendCode` (left to the
+  caller, who knows whether the request was processed).
+* Nothing is sent after the end: `frames` is all there is. -/
+def MessageSendHistoryOk (k : MsgKind) (frames : List (SendState × Frame × FieldList))
+    (close : Option SendEnd) (connClosed : Bool) : Prop :=
+  (∀ pre s f fs post, frames = pre ++ (s, f, fs) :: post →
+    CanSendMessageFrame s k (sentPhase k (.header false) (pre.map (·.2))) f fs) ∧
+  (close = none → connClosed = true) ∧
+  (close = some .fin →
+    match sentPhase k (.header false) (frames.map (·.2)) with
+    | .header _ => False
+    | _ => True)
+
 /-- "The transport parameters sent by both clients and servers MUST allow the peer to
 create at least three unidirectional streams" (§6.2); `initialMaxStreamsUni` is the
 QUIC initial_max_streams_uni transport parameter (RFC 9000 §18.2). -/
@@ -1064,5 +1378,29 @@ example : checkPayload ⟨0x21, [0xff]⟩ = { frame := some (.unknown 0x21 [0xff
 
 /-- Unknown and reserved error codes mean H3_NO_ERROR (§8). -/
 example : interpretErrorCode 0x21 = .noError ∧ interpretErrorCode 0x0108 = .idError := by decide
+
+/-- H3_REQUEST_REJECTED from a client on a request stream reset means H3_NO_ERROR unless
+the server asked for it (§4.1.1, §8); from a server it is the code itself. -/
+example : codeMeanings .server (.resetStream .request) false 0x010b = [.noError] ∧
+    codeMeanings .server (.resetStream .request) true 0x010b = [.requestRejected] ∧
+    codeMeanings .client (.resetStream .request) false 0x010b = [.requestRejected] := by
+  decide
+
+/-- H3_MISSING_SETTINGS on a stream reset means H3_NO_ERROR (§6.2.1, §8). -/
+example : codeMeanings .client (.resetStream .request) false 0x010a = [.noError] := by decide
+
+/-- A HEADERS frame after the trailers requires H3_FRAME_UNEXPECTED alone (§4.1). -/
+example : (messageSequence .request .trailers ⟨0x01, []⟩ []).1 = [.conn .frameUnexpected] := by
+  decide
+
+/-- A response stream that ends cleanly before a final response requires
+H3_MESSAGE_ERROR (§4.1, §4.1.2). -/
+example : (messageFinish { role := .client } .response (.header true) .response []).must =
+    [.stream .messageError] := by decide
+
+/-- The peer's STOP_SENDING on this endpoint's control stream requires
+H3_CLOSED_CRITICAL_STREAM (§6.2.1). -/
+example : (step { role := .server } (.own .control) (.stopSending 0x0100)).must =
+    [.conn .closedCriticalStream] := by decide
 
 end Http3Spec
