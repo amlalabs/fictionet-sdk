@@ -83,9 +83,16 @@ impl Emit for PutBytes<'_> {
     #[inline]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let count = self.rest.len().min(out.len());
-        if let (Some((now, later)), Some(to)) =
-            (self.rest.split_at_checked(count), out.get_mut(..count))
-        {
+        let rest = self.rest;
+        let now = match rest.get(..count) {
+            Some(now) => now,
+            None => return (0, rest.is_empty()),
+        };
+        let later = match rest.get(count..) {
+            Some(later) => later,
+            None => return (0, rest.is_empty()),
+        };
+        if let Some(to) = out.get_mut(..count) {
             to.copy_from_slice(now);
             self.rest = later;
         }
