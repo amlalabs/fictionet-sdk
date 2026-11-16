@@ -59,7 +59,12 @@ pub(super) fn frame(
     append(out, payload, capacity)
 }
 
-pub(super) fn text(literal: Literal, wire: &[u8], capacity: usize) -> Result<Vec<u8>, u64> {
+pub(super) fn text(
+    now: Time,
+    literal: Literal,
+    wire: &[u8],
+    capacity: usize,
+) -> Result<Vec<u8>, u64> {
     let bytes = literal
         .value
         .of(wire)
@@ -71,7 +76,7 @@ pub(super) fn text(literal: Literal, wire: &[u8], capacity: usize) -> Result<Vec
         let mut done = false;
         let mut error = None;
         while !done && error.is_none() {
-            decoder.step(Time(0), &mut input);
+            decoder.step(now, &mut input);
             match decoder.next() {
                 Some(Ok(byte)) => {
                     if let Err(failure) = append(&mut out, &[byte], capacity) {
@@ -103,10 +108,11 @@ pub(super) fn literal(bytes: &[u8]) -> Literal {
 }
 
 pub(super) fn section(
+    now: Time,
     parser: &mut qpack::FieldSection,
     input: &mut Piece<&[u8]>,
 ) -> Result<qpack::Section, u64> {
-    parser.step(Time(0), input);
+    parser.step(now, input);
     match parser.next() {
         Some(Ok(part)) => Ok(part.found()),
         Some(Err(_)) => Err(code::QPACK_DECOMPRESSION_FAILED),
@@ -121,6 +127,7 @@ pub(super) fn section(
 }
 
 pub(super) fn decode_field(
+    now: Time,
     line: qpack::Section,
     wire: &[u8],
     capacity: usize,
@@ -141,11 +148,12 @@ pub(super) fn decode_field(
             ..
         } => {
             let (name, _) = qpack::static_entry(index).ok_or(code::QPACK_DECOMPRESSION_FAILED)?;
-            (Vec::<u8>::copy(name)?, text(value, wire, capacity)?)
+            (Vec::<u8>::copy(name)?, text(now, value, wire, capacity)?)
         }
-        qpack::Section::LiteralWithLiteralName { name, value, .. } => {
-            (text(name, wire, capacity)?, text(value, wire, capacity)?)
-        }
+        qpack::Section::LiteralWithLiteralName { name, value, .. } => (
+            text(now, name, wire, capacity)?,
+            text(now, value, wire, capacity)?,
+        ),
         _ => return Err(code::QPACK_DECOMPRESSION_FAILED),
     };
     Ok(Field { name, value })
@@ -172,10 +180,10 @@ pub(super) fn add_field(
     Ok(size)
 }
 
-pub(super) fn decode(wire: &[u8], capacity: usize) -> Result<Vec<Field>, u64> {
+pub(super) fn decode(now: Time, wire: &[u8], capacity: usize) -> Result<Vec<Field>, u64> {
     let mut parser = qpack::FieldSection::new();
     let mut input = Piece::new(wire);
-    match section(&mut parser, &mut input)? {
+    match section(now, &mut parser, &mut input)? {
         qpack::Section::Prefix(prefix) => {
             let base = prefix
                 .base(0, 0)
@@ -191,9 +199,9 @@ pub(super) fn decode(wire: &[u8], capacity: usize) -> Result<Vec<Field>, u64> {
     let mut error = None;
     let mut finished = false;
     while !finished && error.is_none() {
-        match section(&mut parser, &mut input) {
+        match section(now, &mut parser, &mut input) {
             Ok(qpack::Section::End) => finished = true,
-            Ok(line) => match decode_field(line, wire, capacity) {
+            Ok(line) => match decode_field(now, line, wire, capacity) {
                 Ok(field) => match add_field(&mut fields, size, field, capacity) {
                     Ok(next) => size = next,
                     Err(failure) => error = Some(failure),
@@ -260,14 +268,14 @@ pub(super) fn encode_field(field: &Field, out: &mut Vec<u8>, capacity: usize) ->
     )
 }
 
-pub(super) fn settings_valid<B: AsRef<[u8]>>(bytes: B) -> Result<Option<u64>, u64> {
+pub(super) fn settings_valid<B: AsRef<[u8]>>(now: Time, bytes: B) -> Result<Option<u64>, u64> {
     let mut parser = fictionet_protocols::http3::Setting::parser();
     let mut input = Piece::new(bytes);
     let mut ids = Vec::new();
     let mut error = None;
     let mut maximum = None;
     while !input.is_empty() && error.is_none() {
-        parser.step(Time(0), &mut input);
+        parser.step(now, &mut input);
         match parser.next() {
             Some(Ok(entry)) => {
                 let setting = entry.found();
@@ -347,7 +355,7 @@ impl<B> Slot<B> {
 }
 
 impl<B: Bytes> Http3<B> {
-    pub(super) fn control_frame(&mut self, i: usize) -> Result<(), u64> {
+    pub(super) fn control_frame(&mut self, now: Time, i: usize) -> Result<(), u64> {
         let slot = self.slots.get_mut(i).ok_or(code::INTERNAL_ERROR)?;
         if !slot.settings && slot.frame_kind != 4 {
             return Err(code::MISSING_SETTINGS);
@@ -357,13 +365,13 @@ impl<B: Bytes> Http3<B> {
                 if slot.settings {
                     return Err(code::FRAME_UNEXPECTED);
                 }
-                self.peer_fields = settings_valid(&slot.assembled)?;
+                self.peer_fields = settings_valid(now, &slot.assembled)?;
                 slot.settings = true;
             }
             7 | 0x0d | 3 => {
                 let mut parser = fictionet_protocols::quic::Integer::default();
                 let mut input = Piece::new(slot.assembled.as_slice());
-                parser.step(Time(0), &mut input);
+                parser.step(now, &mut input);
                 let value = match parser.next() {
                     Some(Ok(value)) => value.found().value,
                     _ => return Err(code::FRAME_ERROR),
@@ -396,15 +404,15 @@ impl<B: Bytes> Http3<B> {
         Ok(())
     }
 
-    pub(super) fn complete(&mut self, i: usize) -> Result<(), u64> {
+    pub(super) fn complete(&mut self, now: Time, i: usize) -> Result<(), u64> {
         let kind = self.slots.get(i).ok_or(code::INTERNAL_ERROR)?.kind;
         if kind == Kind::Control {
-            self.control_frame(i)?;
+            self.control_frame(now, i)?;
         }
         let slot = self.slots.get_mut(i).ok_or(code::INTERNAL_ERROR)?;
         if kind == Kind::Request && slot.frame_kind == 1 {
             let trailers = slot.state == State::Trailers;
-            let fields = decode(&slot.assembled, self.settings.buffer)?;
+            let fields = decode(now, &slot.assembled, self.settings.buffer)?;
             match fields_valid(&fields, trailers, false) {
                 Ok(valid) => {
                     if !trailers {
@@ -427,7 +435,7 @@ impl<B: Bytes> Http3<B> {
         Ok(())
     }
 
-    pub(super) fn process_piece(&mut self, i: usize) -> Result<bool, u64> {
+    pub(super) fn process_piece(&mut self, now: Time, i: usize) -> Result<bool, u64> {
         let slot = self.slots.get_mut(i).ok_or(code::INTERNAL_ERROR)?;
         let bytes = match slot.rx.front() {
             Some(piece) => piece.as_ref(),
@@ -436,7 +444,7 @@ impl<B: Bytes> Http3<B> {
         let mut input = Piece::new(bytes);
         let mut emitted = false;
         if slot.kind == Kind::Prefix {
-            slot.prefix.step(Time(0), &mut input);
+            slot.prefix.step(now, &mut input);
             if let Some(result) = slot.prefix.next() {
                 emitted = true;
                 let prefix = result.or(Err(code::STREAM_CREATION_ERROR))?.found();
@@ -468,12 +476,12 @@ impl<B: Bytes> Http3<B> {
             }
         } else if slot.kind == Kind::Encoder {
             // A zero maximum capacity forbids every encoder instruction.
-            slot.encoder.step(Time(0), &mut input);
+            slot.encoder.step(now, &mut input);
             if slot.encoder.next().is_some() {
                 return Err(code::QPACK_ENCODER_STREAM_ERROR);
             }
         } else if slot.kind == Kind::Decoder {
-            slot.decoder.step(Time(0), &mut input);
+            slot.decoder.step(now, &mut input);
             if let Some(instruction) = slot.decoder.next() {
                 emitted = true;
                 match instruction {
@@ -488,7 +496,7 @@ impl<B: Bytes> Http3<B> {
             input.skip(count);
         } else {
             if !slot.frame {
-                slot.head.step(Time(0), &mut input);
+                slot.head.step(now, &mut input);
                 if let Some(result) = slot.head.next() {
                     emitted = true;
                     let header = result.or(Err(code::FRAME_ERROR))?.found();
@@ -532,13 +540,14 @@ impl<B: Bytes> Http3<B> {
         slot.held = slot.held.saturating_sub(used);
         slot.read_more = slot.read_more.saturating_add(used);
         if slot.frame && slot.left == 0 {
-            self.complete(i)?;
+            self.complete(now, i)?;
             emitted = true;
         }
         Ok(used != 0 || emitted)
     }
 
-    pub(super) fn process(&mut self, i: usize) -> Result<(), u64> {
+    pub(super) fn process(&mut self, now: Time, i: usize) -> Result<bool, u64> {
+        let mut did = false;
         let mut running = true;
         let mut error = None;
         while running && error.is_none() {
@@ -555,8 +564,11 @@ impl<B: Bytes> Http3<B> {
             if !ready {
                 running = false;
             } else {
-                match self.process_piece(i) {
-                    Ok(progress) => running = progress,
+                match self.process_piece(now, i) {
+                    Ok(progress) => {
+                        running = progress;
+                        did |= progress;
+                    }
                     Err(failure) => error = Some(failure),
                 }
             }
@@ -576,6 +588,7 @@ impl<B: Bytes> Http3<B> {
                 return Err(code::CLOSED_CRITICAL_STREAM);
             }
             if slot.kind == Kind::Request {
+                did = true;
                 if slot.frame || slot.head.end().is_err() {
                     return Err(code::FRAME_ERROR);
                 }
@@ -595,6 +608,6 @@ impl<B: Bytes> Http3<B> {
                 }
             }
         }
-        Ok(())
+        Ok(did)
     }
 }

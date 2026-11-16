@@ -2,9 +2,9 @@ use super::*;
 use fictionet_codec::{Fed, Parse};
 use fictionet_protocols::quic::{Packet, ReadPacket, route::ReadRoute};
 
-pub(super) fn decode(bytes: &[u8]) -> Result<Route, Error> {
+pub(super) fn decode(now: Time, bytes: &[u8]) -> Result<Route, Error> {
     let mut parser = ReadRoute::new(8).or(Err(Error::Encoding))?;
-    parser.step(Time(0), &mut Piece::new(bytes));
+    parser.step(now, &mut Piece::new(bytes));
     match parser.next() {
         Some(Ok(Fed::Last(route))) => Ok(route),
         _ => Err(Error::Encoding),
@@ -30,7 +30,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
             self.drain(at);
             return Ok(());
         }
-        let route = decode(datagram.bytes.as_ref())?;
+        let route = decode(self.now, datagram.bytes.as_ref())?;
         if let Some(at) = self.route(route, &datagram) {
             let slot = self.slots.get(at).ok_or(Error::Capacity)?;
             let restarted = if slot.client {
@@ -109,7 +109,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                 return Err(Error::Encoding);
             }
             let mut parser = ReadPacket::new(8).or(Err(Error::Encoding))?;
-            parser.step(Time(0), &mut Piece::new(bytes));
+            parser.step(self.now, &mut Piece::new(bytes));
             parser.end().or(Err(Error::Encoding))?;
             let Some(Ok(Fed::Last(Packet::VersionNegotiation { versions, .. }))) = parser.next()
             else {
@@ -201,7 +201,7 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                     .ok_or(Error::Encoding)?;
                 peer = datagram.peer;
                 let wire = datagram.bytes.as_ref();
-                let route = decode(wire)?;
+                let route = decode(self.now, wire)?;
                 let dcid = route.destination.of(wire).ok_or(Error::Encoding)?;
                 let scid = route.source.of(wire).ok_or(Error::Encoding)?;
                 let mut random = [0];
@@ -268,16 +268,14 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<Connec
             if state == State::Active {
                 if slot.restart {
                     let mut datagram = self.received.get_mut(at)?.take()?;
-                    let route = decode(datagram.bytes.as_ref()).ok()?;
+                    let route = decode(self.now, datagram.bytes.as_ref()).ok()?;
                     let (start, length) = if route.version == 0 {
                         (0, 0)
                     } else {
                         let tag = datagram.bytes.len().checked_sub(16)?;
                         (route.end, tag.checked_sub(route.end)?)
                     };
-                    for _ in 0..start {
-                        let _ = Source::<u8>::next(&mut datagram.bytes);
-                    }
+                    datagram.bytes.skip(start);
                     datagram.bytes.truncate(length);
                     self.slots.get_mut(at)?.restart = false;
                     output = Some(ConnectionOutput::Restart {

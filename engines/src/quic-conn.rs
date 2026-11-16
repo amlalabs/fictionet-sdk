@@ -621,7 +621,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         }
     }
 
-    fn frame(&mut self, space: Space, frame: wire::Frame, remaining: &[u8]) -> Result<(), Error> {
+    fn frame(
+        &mut self,
+        space: Space,
+        frame: wire::Frame,
+        remaining: &[u8],
+        streams: &mut bool,
+    ) -> Result<(), Error> {
         match frame {
             wire::Frame::Padding(_) | wire::Frame::Ping(_) => Ok(()),
             wire::Frame::Crypto(crypto) => self.receive_crypto(
@@ -673,7 +679,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             | wire::Frame::StreamsBlockedUni(_)
                 if space == Space::Application =>
             {
-                self.stream_cursor = 1;
+                *streams = true;
                 Ok(())
             }
             _ => Err(Error::Protocol),
@@ -888,19 +894,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Takes<Network<B>>
                     self.fail(error);
                 }
             }
-            Network::Datagram(mut bytes) => {
-                self.stream_cursor = 0;
-                if let Err(error) = self.receive_datagram(bytes.as_mut()) {
-                    if matches!(error, Error::Encoding | Error::Protection | Error::Keys) {
-                        self.drops = self.drops.saturating_add(1);
-                    } else {
-                        self.fail(error);
-                    }
-                } else if self.stream_cursor > 0 {
-                    self.stream_cursor = 0;
-                    self.stream_receive = Some(bytes);
+            Network::Datagram(mut bytes) => match self.receive_datagram(bytes.as_mut()) {
+                Ok(true) => self.stream_receive = Some(bytes),
+                Ok(false) => {}
+                Err(Error::Encoding | Error::Protection | Error::Keys) => {
+                    self.drops = self.drops.saturating_add(1);
                 }
-            }
+                Err(error) => self.fail(error),
+            },
         }
     }
 }
@@ -1202,8 +1203,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<StreamInput<
                     self.stream_receive = Some(bytes);
                     return Some(StreamInput::Frame(frame));
                 }
-                Err(error) => self.fail(error),
-                Ok(None) => {}
+                Err(error) => {
+                    self.stream_cursor = 0;
+                    self.fail(error);
+                }
+                Ok(None) => self.stream_cursor = 0,
             }
         }
         None
