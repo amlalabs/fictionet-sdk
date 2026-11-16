@@ -11,7 +11,7 @@ pub enum Address {
 /// of zero covers every address of its family: a default route.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Prefix {
-    address: Address,
+    pub(super) address: Address,
     pub(super) length: u8,
 }
 
@@ -27,45 +27,6 @@ impl Prefix {
         }
         Some(Self { address, length })
     }
-
-    /// Whether `wanted` is in this prefix. An address of the other family
-    /// never is.
-    pub(super) fn covers(&self, wanted: Address) -> bool {
-        match self.address {
-            Address::V4(network) => match wanted {
-                Address::V4(value) => same_v4(network, value, self.length),
-                Address::V6(_) => false,
-            },
-            Address::V6(network) => match wanted {
-                Address::V6(value) => same_v6(network, value, self.length),
-                Address::V4(_) => false,
-            },
-        }
-    }
-}
-
-/// Whether the first `length` bits of two IPv4 addresses agree.
-fn same_v4(network: u32, value: u32, length: u8) -> bool {
-    if length == 0 {
-        return true;
-    }
-    if length > 32 {
-        return false;
-    }
-    let shift = 32 - length as u32;
-    network >> shift == value >> shift
-}
-
-/// Whether the first `length` bits of two IPv6 addresses agree.
-fn same_v6(network: u128, value: u128, length: u8) -> bool {
-    if length == 0 {
-        return true;
-    }
-    if length > 128 {
-        return false;
-    }
-    let shift = 128 - length as u32;
-    network >> shift == value >> shift
 }
 
 /// The destination of a whole IPv4 or IPv6 packet, or `None` when the outer
