@@ -3,15 +3,37 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::{Emit, Parse};
 
+pub(super) fn contains_algorithm(list: &[u8], name: &[u8]) -> bool {
+    let mut start = 0usize;
+    let mut at = 0usize;
+    let mut found = false;
+    while at < list.len() && !found {
+        if list.get(at) == Some(&b',') {
+            found = list.get(start..at) == Some(name);
+            start = at.saturating_add(1);
+        }
+        at = at.saturating_add(1);
+    }
+    found || list.get(start..) == Some(name)
+}
+
+pub(super) fn first_algorithm(list: &[u8], name: &[u8]) -> bool {
+    !name.contains(&b',')
+        && list.starts_with(name)
+        && (list.len() == name.len() || list.get(name.len()) == Some(&b','))
+}
+
 pub(super) fn read<L: Layout<Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
-    parser.end().map_err(Into::<wire::Error>::into)?;
+    parser
+        .end()
+        .map_err(|failure| Into::<wire::Error>::into(failure))?;
     let found = parser
         .next()
         .ok_or(Error::Limit)?
-        .map_err(Into::<wire::Error>::into)?;
+        .map_err(|failure| Into::<wire::Error>::into(failure))?;
     if !piece.is_empty() {
         Err(Error::State)
     } else {
