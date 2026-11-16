@@ -8,8 +8,6 @@ members = [
     "quic",
     "smoltcp",
     "engines",
-    "tokio",
-    "axum",
 ]
 resolver = "3"
 
