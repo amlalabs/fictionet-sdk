@@ -11,4 +11,3 @@ package protoDns where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoDns
-@[default_target] lean_lib DnsDhcp
