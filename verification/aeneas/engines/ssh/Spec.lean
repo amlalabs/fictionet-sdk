@@ -13,11 +13,16 @@ namespace SshSpec
    xon-xoff, and signal notices), 6.10 (exit notifications, sent and
    received), and 7 (TCP/IP forwarding) are specified below.
 
-   Left out on purpose: SSH versions before 2.0; SHA-1 key exchange and
-   MACs, the MODP Diffie-Hellman groups, CBC ciphers, and arcfour, which
-   RFC 9142 and RFC 8758 deprecate; and compression other than "none",
-   which the transport leaves out by choice. Terminal execution and
-   terminal-mode interpretation are application policy. -/
+   The transport negotiates one suite: curve25519-sha256 key exchange
+   (RFC 8731), ssh-ed25519 host keys (RFC 8709), aes128-gcm@openssh.com,
+   and hmac-sha2-256 (RFC 6668).
+
+   Left out: SSH versions before 2.0; every other algorithm, among them
+   those RFC 4253 lists as REQUIRED (3des-cbc in section 6.3, hmac-sha1 in
+   section 6.4, ssh-dss in section 6.6) and diffie-hellman-group14-sha256,
+   which RFC 9142 section 4 makes a MUST; arcfour, which RFC 8758 forbids;
+   and compression other than "none". Terminal execution and terminal-mode
+   interpretation are application policy. -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
