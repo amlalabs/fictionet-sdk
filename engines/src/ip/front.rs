@@ -5,10 +5,11 @@ use fictionet_codec::{checksum::Internet, parse::Bytewise};
 use fictionet_protocols::{ethernet, icmp, ndp};
 
 pub(super) fn read<P: Parse, B: AsRef<[u8]>>(
+    now: Time,
     mut parser: P,
     bytes: &mut Piece<B>,
 ) -> Result<P::Out, Error> {
-    parser.step(Time(0), bytes);
+    parser.step(now, bytes);
     match parser.next() {
         Some(Ok(Fed::Last(value))) => Ok(value),
         _ => Err(Error::Header),
@@ -44,11 +45,12 @@ fn options(mut bytes: &[u8]) -> Result<(), Error> {
 }
 
 fn extension<B: AsRef<[u8]>>(
+    now: Time,
     kind: wire::ExtensionKind,
     bytes: &mut Piece<B>,
 ) -> Result<wire::Extension, Error> {
     let beginning = bytes.start();
-    let value = read(wire::ReadExtension::new(kind, icmp::Family::V6), bytes)?;
+    let value = read(now, wire::ReadExtension::new(kind, icmp::Family::V6), bytes)?;
     if let wire::Extension::HopByHop { options: span, .. }
     | wire::Extension::DestinationOptions { options: span, .. } = value
     {
@@ -62,18 +64,19 @@ fn extension<B: AsRef<[u8]>>(
     Ok(value)
 }
 
-fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
-    let link = read(ethernet::Header::parser(), &mut bytes)?;
+fn decode<B: AsRef<[u8]>>(now: Time, mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
+    let link = read(now, ethernet::Header::parser(), &mut bytes)?;
     let mut kind = link.length_type;
     if kind == 0x8100 {
-        read(ethernet::TagControl::parser(), &mut bytes)?;
+        read(now, ethernet::TagControl::parser(), &mut bytes)?;
         kind = read(
+            now,
             fictionet_codec::parse::Uint::<2, fictionet_codec::parse::Be, u16>::new(),
             &mut bytes,
         )?;
     }
     if kind == 0x0806 {
-        return Ok(Heard::Arp(read(arp::Packet::parser(), &mut bytes)?));
+        return Ok(Heard::Arp(read(now, arp::Packet::parser(), &mut bytes)?));
     }
     let mut header = Header {
         source: Address::V4([0; 4]),
@@ -93,7 +96,7 @@ fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
     let mut fragment_header = false;
     if kind == 0x0800 {
         let beginning = bytes.start();
-        let value = read(wire::ReadIpv4::new(), &mut bytes)?;
+        let value = read(now, wire::ReadIpv4::new(), &mut bytes)?;
         if bytes.len() < usize::from(value.payload_length) {
             return Err(Error::Length);
         }
@@ -124,7 +127,7 @@ fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
             return Err(Error::Length);
         }
     } else if kind == 0x86dd {
-        let value = read(wire::Ipv6::parser(), &mut bytes)?;
+        let value = read(now, wire::Ipv6::parser(), &mut bytes)?;
         if bytes.len() < usize::from(value.payload_length) {
             return Err(Error::Length);
         }
@@ -149,7 +152,7 @@ fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
             };
             if let Some(extension_kind) = extension_kind {
                 let beginning = bytes.start();
-                match extension(extension_kind, &mut bytes) {
+                match extension(now, extension_kind, &mut bytes) {
                     Ok(wire::Extension::Fragment {
                         next_header,
                         offset: units,
@@ -189,7 +192,7 @@ fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
     } else {
         return Err(Error::Unsupported);
     }
-    Ok(Heard::Packet {
+    Ok(Heard::Packet(Packet {
         header,
         identification,
         offset,
@@ -197,10 +200,11 @@ fn decode<B: AsRef<[u8]>>(mut bytes: Piece<B>) -> Result<Heard<B>, Error> {
         fragmented,
         fragment_header,
         bytes,
-    })
+    }))
 }
 
 fn deliver<B: AsRef<[u8]>, const F: usize>(
+    now: Time,
     datagram: Datagram<B, F>,
     fragmented: bool,
 ) -> Result<Event<B, F>, Error> {
@@ -247,7 +251,7 @@ fn deliver<B: AsRef<[u8]>, const F: usize>(
     });
     let mut valid = true;
     while at < F && valid {
-        match checksum_fragments(&datagram.fragments, &mut sum, &mut parser, cursor) {
+        match checksum_fragments(now, &datagram.fragments, &mut sum, &mut parser, cursor) {
             Ok(end) => cursor = end,
             Err(_) => valid = false,
         }
@@ -286,7 +290,7 @@ fn deliver<B: AsRef<[u8]>, const F: usize>(
         let mut fragment_index = 0usize;
         while fragment_index < F {
             if let Some(Fragment::Held { bytes, .. }) = datagram.fragments.get(fragment_index) {
-                match neighbor_piece(&mut message, bytes.as_ref()) {
+                match neighbor_piece(now, &mut message, bytes.as_ref()) {
                     Ok(Some(value)) => header = Some(value),
                     Ok(None) => {}
                     Err(_) => failure = true,
@@ -427,10 +431,19 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Pie
     for Ip<B, T, D, F>
 {
     fn room(&self) -> bool {
-        Takes::<Result<Heard<B>, Error>>::room(self)
+        Takes::<Result<Event<B, F>, Error>>::room(self)
     }
     fn take(&mut self, now: Time, bytes: Piece<B>) {
-        Takes::take(self, now, decode(bytes));
+        let event = match decode(now, bytes) {
+            Ok(Heard::Arp(packet)) => Ok(Event::Arp(packet)),
+            Ok(Heard::Packet(packet)) => match self.receive(now, packet) {
+                Ok(Some((datagram, fragmented))) => deliver(now, datagram, fragmented),
+                Ok(None) => return,
+                Err(error) => Err(error),
+            },
+            Err(error) => Err(error),
+        };
+        Takes::take(self, now, event);
     }
 }
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> SM<Piece<B>>
@@ -474,19 +487,8 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> SM<arp::P
         drive(self, now, inputs)
     }
 }
-impl<B: AsRef<[u8]>, T, const D: usize, const F: usize> Source<Result<Event<B, F>, Error>>
-    for Ip<B, T, D, F>
-{
-    fn next(&mut self) -> Option<Result<Event<B, F>, Error>> {
-        Some(match self.take_said()? {
-            Ok(Said::Arp(packet)) => Ok(Event::Arp(packet)),
-            Ok(Said::Datagram(datagram, fragmented)) => deliver(datagram, fragmented),
-            Err(error) => Err(error),
-        })
-    }
-}
-
 fn checksum_fragments<B: AsRef<[u8]>, P: Parse>(
+    now: Time,
     fragments: &[Fragment<B>],
     sum: &mut Internet,
     parser: &mut P,
@@ -498,19 +500,23 @@ fn checksum_fragments<B: AsRef<[u8]>, P: Parse>(
             && *offset == cursor
         {
             sum.run(bytes.as_ref());
-            parser.step(Time(0), &mut Piece::new(bytes.as_ref()));
+            parser.step(now, &mut Piece::new(bytes.as_ref()));
             cursor = cursor.checked_add(bytes.len()).ok_or(Error::Length)?;
         }
         index = index.saturating_add(1);
     }
     Ok(cursor)
 }
-fn neighbor_piece(message: &mut ndp::Message, bytes: &[u8]) -> Result<Option<ndp::Header>, Error> {
+fn neighbor_piece(
+    now: Time,
+    message: &mut ndp::Message,
+    bytes: &[u8],
+) -> Result<Option<ndp::Header>, Error> {
     let mut piece = Piece::new(bytes);
     let mut header = None;
     let mut failure = false;
     while !piece.is_empty() && !failure {
-        message.step(Time(0), &mut piece);
+        message.step(now, &mut piece);
         match message.next() {
             Some(Ok(Fed::More(ndp::Event::Header(value)))) => header = Some(value),
             Some(Err(_)) | None => failure = true,

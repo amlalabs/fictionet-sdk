@@ -5,7 +5,11 @@ use smoltcp::{
     wire::{IpRepr, TcpPacket, TcpRepr},
 };
 
-pub(super) fn decode<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<(IpRepr, Header, u8)> {
+/// A segment whose addresses, lengths and checksum are good: its IP header,
+/// its TCP packet and fields, and its hop limit.
+fn open<B: AsRef<[u8]>>(
+    segment: &Segment<B>,
+) -> Option<(IpRepr, TcpPacket<&[u8]>, TcpRepr<'_>, u8)> {
     let bytes = segment.bytes.as_ref();
     let ip = IpRepr::parse(bytes).ok()?;
     let (protocol, ttl) = match ip {
@@ -15,11 +19,18 @@ pub(super) fn decode<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<(IpRepr, He
     if protocol != 6 || ttl == 0 {
         return None;
     }
-    let tcp = bytes.get(ip.header_len()..ip.buffer_len())?;
-    let packet = TcpPacket::new_checked(tcp).ok()?;
-    TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
+    let packet = TcpPacket::new_checked(bytes.get(ip.header_len()..ip.buffer_len())?).ok()?;
+    let tcp = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
+    Some((ip, packet, tcp, ttl))
+}
+
+pub(super) fn decode<B: AsRef<[u8]>>(
+    now: Time,
+    segment: &Segment<B>,
+) -> Option<(IpRepr, Header, u8)> {
+    let (ip, packet, _, ttl) = open(segment)?;
     let mut parser = Header::parser();
-    parser.step(Time(0), &mut Piece::new(tcp));
+    parser.step(now, &mut Piece::new(packet.as_ref()));
     match parser.next() {
         Some(Ok(Fed::Last(header))) => Some((ip, header, ttl)),
         _ => None,
@@ -82,13 +93,7 @@ impl TcpSocket for SmolSocket<'static> {
         context: &mut Context,
         segment: &Segment<B>,
     ) -> Option<Segment<B>> {
-        let (ip, _, _) = decode(segment)?;
-        let bytes = segment
-            .bytes
-            .as_ref()
-            .get(ip.header_len()..ip.buffer_len())?;
-        let packet = TcpPacket::new_checked(bytes).ok()?;
-        let tcp = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
+        let (ip, packet, tcp, _) = open(segment)?;
         let (ip, tcp) = SmolSocket::process(self, context, &ip, &tcp, packet.options())?;
         encode(ip, tcp)
     }
@@ -104,16 +109,10 @@ impl TcpSocket for SmolSocket<'static> {
         out
     }
     fn rst_reply<B: AsRef<[u8]> + From<Vec<u8>>>(segment: &Segment<B>) -> Option<Segment<B>> {
-        let (ip, header, _) = decode(segment)?;
-        if header.flags & flags::RST != 0 {
+        let (ip, _, tcp, _) = open(segment)?;
+        if tcp.is_reset() {
             return None;
         }
-        let bytes = segment
-            .bytes
-            .as_ref()
-            .get(ip.header_len()..ip.buffer_len())?;
-        let packet = TcpPacket::new_checked(bytes).ok()?;
-        let tcp = TcpRepr::parse(&packet, &ip.src_addr(), &ip.dst_addr()).ok()?;
         let (ip, tcp) = SmolSocket::<smoltcp::socket::tcp::NoSegments>::rst_reply(&ip, &tcp);
         encode(ip, tcp)
     }
@@ -152,8 +151,8 @@ impl TcpSocket for SmolSocket<'static> {
     }
 }
 
-fn hear<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<Syn> {
-    let (ip, header, ttl) = decode(segment)?;
+fn hear<B: AsRef<[u8]>>(now: Time, segment: &Segment<B>) -> Option<Syn> {
+    let (ip, header, ttl) = decode(now, segment)?;
     let transport = segment
         .bytes
         .as_ref()
@@ -180,7 +179,7 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Segment
         self.reply.is_none()
     }
     fn take(&mut self, now: Time, segment: Segment<B>) {
-        let syn = hear(&segment);
+        let syn = hear(now, &segment);
         Takes::take(self, now, Heard { segment, syn });
     }
 }
