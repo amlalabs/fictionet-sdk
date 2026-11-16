@@ -1,5 +1,6 @@
 import Receive
 import Outputs
+import ProtoBridge
 
 /-! # Validating a datagram
 
@@ -308,7 +309,36 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
                 · simp at hx; subst hx; exact hdok⟩
             (by rw [hused']; omega)
 
+/-- Protocol and engine joined, for receiving: on every datagram from IP,
+the engine's validation takes an outcome the UDP protocol spec allows
+(`Udp.Receive`, RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). A
+datagram it accepts is accepted there with the meaning the engine delivers;
+one it discards may be discarded there. `ha` says the IP header's addresses
+are of one family; `hsd` is IP's fact about the specific destination. -/
+theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (p : Datagram B) (addrs : Udp.IpAddrs)
+    (ha : UdpBridge.addrsOf (addr p.source) (addr p.destination) = some addrs)
+    (hsd : Udp.SpecificDestinationValid
+      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)) :
+    ∃ r, Udp.validate ipI asRef s p = ok r ∧
+      match r with
+      | .Ok v => Udp.Receive (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+          ((bytes p.bytes).map UdpBridge.toU)
+          (.accept (UdpBridge.delivered (datagram bytes p) (hdr v) addrs))
+      | .Err _ => ∃ re, Udp.Receive
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs)
+          ((bytes p.bytes).map UdpBridge.toU) (.reject re false false) := by
+  obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
+  refine ⟨r, hr, ?_⟩
+  cases r with
+  | Ok v =>
+    exact UdpBridge.validate_accepts _ (datagram bytes p) (hdr v) hrv.symm addrs ha hsd
+  | Err e =>
+    exact UdpBridge.validate_rejects _ (datagram bytes p) (reason e) hrv.symm addrs ha
+
 #print axioms validate_refines
+#print axioms validate_wire
 #print axioms receive_refines
 
 end UdpValidate
