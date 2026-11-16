@@ -10,5 +10,3 @@ package protoQuic where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoQuic
-lean_lib Feed
-@[default_target] lean_lib QuicVarint
