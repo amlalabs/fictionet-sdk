@@ -1,3 +1,4 @@
+import Charsets.Iso2022
 /-
 # Private key formats: the specification
 
@@ -155,16 +156,23 @@ those sets; it may pick any of them when several rules are broken.
   Reason: this package specifies private-key messages and their contained
   public keys, not certificates, signing operations or a display interface.
 
-## Incomplete character-string validation
+## Character strings defined by the International Register
 
-The legacy registered character strings still need the ISO 2022 repertoire
-and designation state rules, including DER's restrictions on redundant
-designations and selection of the lowest available G or C register
-(X.690 8.21 and 11.4). This is an outstanding requirement, not a scope
-exclusion. The intrinsic predicates below enforce scalar encodings and
-the stated transfer-control restrictions, but do not yet establish full
-BER or DER validity for arbitrary registered character strings in open
-attribute values or unknown algorithm parameters.
+TeletexString, VideotexString, GraphicString, GeneralString and
+ObjectDescriptor contents are read as `Charsets.Iso2022` states: the
+ISO 2022 code structure with the assumed designations of X.690 (2002)
+Table 3 (8.21.5), and under DER the one coding 11.4 leaves, with no
+designation of an entry already designated and every designation into the
+lowest numbered G or C set (`RegisterString`, `CharacterContent`).
+
+TeletexString is read with the register entries that module holds, which
+are all the entries that define the type. The other types are defined by
+entries it does not hold: VideotexString by 13, 72, 73, 89, 108, 128 and
+129 besides the ones held, GraphicString by every G set, GeneralString by
+every G and every C set (X.680 (2002) Table 6). For them the register is a
+parameter `reg` of every definition that reads an open value. A receiver's
+register agrees with the entries held (`Charsets.Iso2022.Register.Extends`)
+and is sound (`Charsets.Iso2022.Register.Sound`); see `OakReceiver`.
 -/
 import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Data.Int.ModEq
@@ -608,15 +616,51 @@ def GeneralizedTimeContent (r : Rules) (b : Bytes) : Prop :=
       (fraction = [] ∨ ∃ digits last initial,
         fraction = 46 :: digits ∧ digits = initial ++ [last] ∧ last ≠ 48))
 
-/-- X.690 8.21: intrinsic contents rules of the character string types
-whose alphabets do not depend on ISO 2022 character-set registration. -/
-def CharacterContent (tag : Nat) (b : Bytes) : Prop :=
+/-- Contents of a character string type that the International Register
+defines, of type `T`, read with the register `reg`.
+* BER, X.690 (2002) 8.21.5: "the octets specified in ISO/IEC 2022 for
+  encodings in an 8-bit environment, using the escape sequence and character
+  codings registered in accordance with ISO 2375"; 8.21.5.1: only escape
+  sequences that the entries defining the type specify; 8.21.5.2 and Table
+  3: the assumed G0, C0 and C1; 8.21.5.3: "any escape sequence allowed by
+  8.21.5.1 can appear at any time".
+* DER, X.690 (2002) 11.4: escape sequences "only when the register entry
+  for the character is not currently designated as the G0, G1, G2, G3, C0,
+  or C1 set", and "All designations and invocations shall be into the
+  smallest numbered G or C set for which there is an escape sequence
+  defined in the entry". With 7.4 that leaves one coding
+  (`Charsets.Iso2022.derCoding`). -/
+def RegisterString (r : Rules) (reg : Charsets.Iso2022.Register)
+    (T : Charsets.Iso2022.StringType) (b : Bytes) : Prop :=
+  match r with
+  | .ber => Charsets.Iso2022.IsBer reg T (b.map UInt8.toNat)
+  | .der => Charsets.Iso2022.IsDer reg T (b.map UInt8.toNat)
+
+instance (r : Rules) (reg : Charsets.Iso2022.Register) (T : Charsets.Iso2022.StringType)
+    (b : Bytes) : Decidable (RegisterString r reg T b) := by
+  unfold RegisterString
+  cases r <;> infer_instance
+
+/-- X.690 (2002) 8.21: intrinsic contents rules of the character string
+types. The types of X.680 (2002) Table 6 that the International Register
+defines are read as `RegisterString` says:
+* 20, TeletexString: with the entries `Charsets.Iso2022.held` has, which are
+  all the entries that define it;
+* 21, VideotexString; 25, GraphicString; 27, GeneralString; 7,
+  ObjectDescriptor, which is "[UNIVERSAL 7] IMPLICIT GraphicString"
+  (X.680 (2002) 44.3): with the register `reg`, since entries that
+  `Charsets.Iso2022.held` does not have define them. -/
+def CharacterContent (r : Rules) (reg : Charsets.Iso2022.Register) (tag : Nat) (b : Bytes) :
+    Prop :=
   match tag with
+  | 7 | 25 => RegisterString r reg Charsets.Iso2022.graphic b
+  | 20 => RegisterString r Charsets.Iso2022.held Charsets.Iso2022.teletex b
+  | 21 => RegisterString r reg Charsets.Iso2022.videotex b
+  | 27 => RegisterString r reg Charsets.Iso2022.general b
   | 12 => Utf8Content b
   | 18 => ∀ x ∈ b, x = 32 ∨ AsciiDigit x
   | 19 => ∀ x ∈ b, PrintableOctet x
   | 22 => (∀ x ∈ b, x.toNat < 128) ∧ NoEscapeSequences (b.map UInt8.toNat)
-  | 25 => ∀ x ∈ b, x ≠ 0
   | 26 => ∀ x ∈ b, 32 ≤ x.toNat ∧ x.toNat ≤ 126
   | 28 => ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n) ∧ NoCharsetSwitches chars ∧
       b = chars.flatMap (fun n => [((n / 16777216) % 256).toUInt8,
@@ -669,7 +713,7 @@ def UntypedSetOrder (r : Rules) (children : List Tlv) : Prop :=
 /-- X.690 clauses 8 and 10 to 11: an open type does not discard the
 intrinsic rules of a universal tag. Profile-specific component constraints
 still require the attribute or algorithm's own ASN.1 declaration. -/
-def UniversalNode (r : Rules) (t : Tlv) : Prop :=
+def UniversalNode (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv) : Prop :=
   if t.cls ≠ .universal then True else
   match t.num with
   | 0 | 14 | 15 => False
@@ -688,21 +732,21 @@ def UniversalNode (r : Rules) (t : Tlv) : Prop :=
   | 23 => ∃ b, OctetStr r .universal 23 t b ∧ UtcTimeContent r b
   | 24 => ∃ b, OctetStr r .universal 24 t b ∧ GeneralizedTimeContent r b
   | 7 | 12 | 18 | 19 | 20 | 21 | 22 | 25 | 26 | 27 | 28 | 30 =>
-      ∃ b, OctetStr r .universal t.num t b ∧ CharacterContent t.num b
+      ∃ b, OctetStr r .universal t.num t b ∧ CharacterContent r reg t.num b
   -- X.680 (2002) Table 1 reserves all remaining universal tags.
   | _ => False
 
 mutual
 /-- X.690 8.1.4: the same intrinsic rules apply recursively inside open
 constructed values, including unknown algorithm parameters and attributes. -/
-def Tlv.intrinsic (r : Rules) (t : Tlv) : Prop :=
-  UniversalNode r t ∧ match t with
+def Tlv.intrinsic (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv) : Prop :=
+  UniversalNode r reg t ∧ match t with
     | .prim _ _ _ => True
-    | .cons _ _ children => Tlv.intrinsicList r children
+    | .cons _ _ children => Tlv.intrinsicList r reg children
 
-def Tlv.intrinsicList (r : Rules) : List Tlv → Prop
+def Tlv.intrinsicList (r : Rules) (reg : Charsets.Iso2022.Register) : List Tlv → Prop
   | [] => True
-  | t :: ts => t.intrinsic r ∧ Tlv.intrinsicList r ts
+  | t :: ts => t.intrinsic r reg ∧ Tlv.intrinsicList r reg ts
 end
 
 /-! ## 3. ASN.1 structures, as parsed from TLV trees
@@ -724,14 +768,15 @@ structure Attribute where
   attrType : Oid
   values : List Tlv
 
-def AttributeTlv (r : Rules) (t : Tlv) (a : Attribute) : Prop :=
+def AttributeTlv (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv) (a : Attribute) : Prop :=
   ∃ ot, t = .cons .universal 16 [ot, .cons .universal 17 a.values] ∧
-    OidTlv ot a.attrType ∧ SetOfOrder r a.values ∧ Tlv.intrinsicList r a.values
+    OidTlv ot a.attrType ∧ SetOfOrder r a.values ∧ Tlv.intrinsicList r reg a.values
 
 /-- RFC 5958 Section 2: `attributes [0] Attributes OPTIONAL` with
 `Attributes ::= SET OF Attribute`, implicitly tagged. -/
-def AttributesTlv (r : Rules) (t : Tlv) (as : List Attribute) : Prop :=
-  ∃ ts, t = .cons .contextSpecific 0 ts ∧ List.Forall₂ (AttributeTlv r) ts as ∧ SetOfOrder r ts
+def AttributesTlv (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv)
+    (as : List Attribute) : Prop :=
+  ∃ ts, t = .cons .contextSpecific 0 ts ∧ List.Forall₂ (AttributeTlv r reg) ts as ∧ SetOfOrder r ts
 
 /-- AlgorithmIdentifier (RFC 8410 Section 3, RFC 5958 Appendix A via
 RFC 5912): `SEQUENCE { algorithm OBJECT IDENTIFIER, parameters ANY DEFINED
@@ -758,23 +803,24 @@ structure RawOak where
   publicKey : Option (List Bool)
   extensions : List Tlv
 
-def OakTlv (r : Rules) (t : Tlv) (k : RawOak) : Prop :=
+def OakTlv (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv) (k : RawOak) : Prop :=
   ∃ vt at_ pt rest, t = .cons .universal 16 (vt :: at_ :: pt :: rest) ∧
-    UInt vt k.version ∧ AlgIdTlv at_ k.privateKeyAlgorithm ∧ at_.intrinsic r ∧
+    UInt vt k.version ∧ AlgIdTlv at_ k.privateKeyAlgorithm ∧ at_.intrinsic r reg ∧
     OctetStr r .universal 4 pt k.privateKey ∧
     ∃ attrPart pubPart, rest = attrPart ++ pubPart ++ k.extensions ∧
       (match k.attributes with
         | none => attrPart = []
-        | some as => ∃ x, attrPart = [x] ∧ AttributesTlv r x as) ∧
+        | some as => ∃ x, attrPart = [x] ∧ AttributesTlv r reg x as) ∧
       (match k.publicKey with
         | none => pubPart = []
         | some bits => ∃ x, pubPart = [x] ∧ BitStr r .contextSpecific 1 x bits) ∧
-      (∀ x ∈ k.extensions, ¬ x.HasTag .contextSpecific 0 ∧ ¬ x.HasTag .contextSpecific 1 ∧ x.intrinsic r)
+      (∀ x ∈ k.extensions, ¬ x.HasTag .contextSpecific 0 ∧ ¬ x.HasTag .contextSpecific 1 ∧ x.intrinsic r reg)
 
 /-- RFC 5958 Section 2: `AsymmetricKeyPackage ::= SEQUENCE SIZE (1..MAX) OF
 OneAsymmetricKey`. The size bound is the rule `.emptyPackage`. -/
-def PackageTlv (r : Rules) (t : Tlv) (ks : List RawOak) : Prop :=
-  ∃ ts, t = .cons .universal 16 ts ∧ List.Forall₂ (OakTlv r) ts ks
+def PackageTlv (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv)
+    (ks : List RawOak) : Prop :=
+  ∃ ts, t = .cons .universal 16 ts ∧ List.Forall₂ (OakTlv r reg) ts ks
 
 /-- EncryptedPrivateKeyInfo (RFC 5208 Section 6, RFC 5958 Section 3):
 `SEQUENCE { encryptionAlgorithm AlgorithmIdentifier, encryptedData OCTET
@@ -783,9 +829,10 @@ structure EncryptedPrivateKeyInfo where
   encryptionAlgorithm : AlgId
   encryptedData : Bytes
 
-def EpkiTlv (r : Rules) (t : Tlv) (v : EncryptedPrivateKeyInfo) : Prop :=
+def EpkiTlv (r : Rules) (reg : Charsets.Iso2022.Register) (t : Tlv)
+    (v : EncryptedPrivateKeyInfo) : Prop :=
   ∃ at_ dt, t = .cons .universal 16 [at_, dt] ∧ AlgIdTlv at_ v.encryptionAlgorithm ∧
-    at_.intrinsic r ∧ OctetStr r .universal 4 dt v.encryptedData
+    at_.intrinsic r reg ∧ OctetStr r .universal 4 dt v.encryptedData
 
 /-- RFC 8017 A.1.2: `OtherPrimeInfo ::= SEQUENCE { prime, exponent,
 coefficient }`, all INTEGER. -/
@@ -1982,29 +2029,32 @@ def Format.Generated {V : Type} (F : Format V) (r : Rules) (v : V) (b : Bytes) :
 
 /-- OneAsymmetricKey / PrivateKeyInfo (RFC 5958 Section 2, RFC 5208
 Section 5). -/
-def oneAsymmetricKey (km : KeyMath) : Format OneAsymmetricKey where
-  denotes r b v := ∃ t, Encodes r t b ∧ OakTlv r t v.raw ∧ MaterialOf r v.raw v.material
-  must r b e := LayerMust r (OakTlv r) (OakMust r) b e
-  may r b e := LayerMay r (OakTlv r) (OakMay km r) b e
+def oneAsymmetricKey (km : KeyMath) (reg : Charsets.Iso2022.Register) :
+    Format OneAsymmetricKey where
+  denotes r b v := ∃ t, Encodes r t b ∧ OakTlv r reg t v.raw ∧ MaterialOf r v.raw v.material
+  must r b e := LayerMust r (OakTlv r reg) (OakMust r) b e
+  may r b e := LayerMay r (OakTlv r reg) (OakMay km r) b e
   equiv := OneAsymmetricKey.Equiv
   generatorRules _ _ v := OakGeneratorRules v.raw
 
 /-- AsymmetricKeyPackage (RFC 5958 Section 2). -/
-def asymmetricKeyPackage (km : KeyMath) : Format (List OneAsymmetricKey) where
+def asymmetricKeyPackage (km : KeyMath) (reg : Charsets.Iso2022.Register) :
+    Format (List OneAsymmetricKey) where
   denotes r b vs := ∃ t ts, Encodes r t b ∧ t = .cons .universal 16 ts ∧
-    List.Forall₂ (fun x v => OakTlv r x v.raw ∧ MaterialOf r v.raw v.material) ts vs
-  must r b e := LayerMust r (PackageTlv r)
+    List.Forall₂ (fun x v => OakTlv r reg x v.raw ∧ MaterialOf r v.raw v.material) ts vs
+  must r b e := LayerMust r (PackageTlv r reg)
     (fun ks e => (e = .emptyPackage ∧ ks = []) ∨ ∃ k ∈ ks, OakMust r k e) b e
-  may r b e := LayerMay r (PackageTlv r) (fun ks e => ∃ k ∈ ks, OakMay km r k e) b e
+  may r b e := LayerMay r (PackageTlv r reg) (fun ks e => ∃ k ∈ ks, OakMay km r k e) b e
   equiv := List.Forall₂ OneAsymmetricKey.Equiv
   generatorRules _ _ vs := ∀ v ∈ vs, OakGeneratorRules v.raw
 
 /-- EncryptedPrivateKeyInfo (RFC 5958 Section 3, RFC 5208 Section 6). The
 encryption algorithm set is open (KeyEncryptionAlgorithms, "Extensible");
 these RFCs put no rule on the outer value beyond its syntax. -/
-def encryptedPrivateKeyInfo : Format EncryptedPrivateKeyInfo where
-  denotes r b v := ∃ t, Encodes r t b ∧ EpkiTlv r t v
-  must r b e := LayerMust r (EpkiTlv r) (fun _ _ => False) b e
+def encryptedPrivateKeyInfo (reg : Charsets.Iso2022.Register) :
+    Format EncryptedPrivateKeyInfo where
+  denotes r b v := ∃ t, Encodes r t b ∧ EpkiTlv r reg t v
+  must r b e := LayerMust r (EpkiTlv r reg) (fun _ _ => False) b e
   may _ _ _ := False
   equiv := (· = ·)
 
@@ -2016,20 +2066,20 @@ structure Decryption where
 /-- RFC 5958 Section 3: encryptedData is the encryption of the encoded
 PrivateKeyInfo; "receivers MUST support BER", so the plaintext is read as BER
 (which includes DER). -/
-def EncryptedHolds (km : KeyMath) (dec : Decryption) (v : EncryptedPrivateKeyInfo)
-    (k : OneAsymmetricKey) : Prop :=
+def EncryptedHolds (km : KeyMath) (reg : Charsets.Iso2022.Register) (dec : Decryption)
+    (v : EncryptedPrivateKeyInfo) (k : OneAsymmetricKey) : Prop :=
   ∃ pt, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
-    (oneAsymmetricKey km).Acceptable .ber pt k
+    (oneAsymmetricKey km reg).Acceptable .ber pt k
 
 /-- RFC 5958 Section 3, steps 1 and 2: a generator encrypts a conforming
 PrivateKeyInfo encoding. Syntactic plaintext acceptance alone would allow
 invalid key values that a permissive decoder is allowed to return. The
 decryption operation belongs to the selected encryption algorithm. -/
-def EncryptedGenerated (km : KeyMath) (dec : Decryption)
+def EncryptedGenerated (km : KeyMath) (reg : Charsets.Iso2022.Register) (dec : Decryption)
     (v : EncryptedPrivateKeyInfo) (k : OneAsymmetricKey) (r : Rules) (b : Bytes) : Prop :=
-  encryptedPrivateKeyInfo.Generated r v b ∧
+  (encryptedPrivateKeyInfo reg).Generated r v b ∧
   ∃ pt, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
-    (oneAsymmetricKey km).Generated .ber k pt
+    (oneAsymmetricKey km reg).Generated .ber k pt
 
 /-- ECPrivateKey on its own (RFC 5915 Sections 3 and 4) with its curve:
 `none` when the key names a curve outside the scope (accepted without
@@ -2066,8 +2116,9 @@ def rsaPublicKey : Format RsaPublicKey where
 DER-encoded PrivateKeyInfo." The DER covers the PrivateKeyInfo encoding, not
 the octets inside its privateKey and publicKey strings (RFC 5208 Section 5:
 the RSA contents "are a BER encoding"). -/
-def Pkcs8MediaType (km : KeyMath) (v : OneAsymmetricKey) (b : Bytes) : Prop :=
-  (oneAsymmetricKey km).Generated .der v b
+def Pkcs8MediaType (km : KeyMath) (reg : Charsets.Iso2022.Register) (v : OneAsymmetricKey)
+    (b : Bytes) : Prop :=
+  (oneAsymmetricKey km reg).Generated .der v b
 
 /-- RFC 8017 Appendix C: "When id-sha1, id-sha224, id-sha256, id-sha384,
 id-sha512, id-sha512-224, and id-sha512-256 are used in an
@@ -2128,33 +2179,68 @@ def EncryptedRecommended (plaintextRules : Rules) : Prop := plaintextRules = .de
 
 /-- RFC 5958 Section 3, step 1, and the contained key's recommendations.
 The DER obligation here concerns the octets that were encrypted. -/
-def EncryptedPlaintextRecommended (km : KeyMath) (dec : Decryption)
+def EncryptedPlaintextRecommended (km : KeyMath) (reg : Charsets.Iso2022.Register)
+    (dec : Decryption)
     (v : EncryptedPrivateKeyInfo) : Prop :=
   ∃ pt k, dec.decrypt v.encryptionAlgorithm v.encryptedData = some pt ∧
-    (oneAsymmetricKey km).Generated .der k pt ∧ OakRecommended .der k
+    (oneAsymmetricKey km reg).Generated .der k pt ∧ OakRecommended .der k
 
 /-! ### Receivers -/
 
 /-- RFC 5958 Section 2: "receivers MUST support BER [X.690], which also
 includes DER". A conforming receiver of OneAsymmetricKey / PrivateKeyInfo is
-a BER decoder. -/
-def OakReceiver (km : KeyMath) (dec : Bytes → Except Error OneAsymmetricKey) : Prop :=
-  (oneAsymmetricKey km).Decoder .ber dec
+a BER decoder. `reg` is the International Register as the receiver holds
+it, for the string types that the entries of `Charsets.Iso2022.held` do not
+define in full: it agrees with those entries and is sound. -/
+def OakReceiver (km : KeyMath) (reg : Charsets.Iso2022.Register)
+    (dec : Bytes → Except Error OneAsymmetricKey) : Prop :=
+  reg.Extends ∧ reg.Sound ∧ (oneAsymmetricKey km reg).Decoder .ber dec
 
 /-- RFC 5958 Section 2, the same rule for AsymmetricKeyPackage. -/
-def PackageReceiver (km : KeyMath) (dec : Bytes → Except Error (List OneAsymmetricKey)) : Prop :=
-  (asymmetricKeyPackage km).Decoder .ber dec
+def PackageReceiver (km : KeyMath) (reg : Charsets.Iso2022.Register)
+    (dec : Bytes → Except Error (List OneAsymmetricKey)) : Prop :=
+  reg.Extends ∧ reg.Sound ∧ (asymmetricKeyPackage km reg).Decoder .ber dec
 
 /-- RFC 5958 Section 3 step 1 imposes BER support on the plaintext, not
 the outer EncryptedPrivateKeyInfo. The outer syntax has no specified
 mandatory receiver encoding profile; both rule sets are represented. -/
-def EpkiReceiver (dec : Bytes → Except Error EncryptedPrivateKeyInfo) : Prop :=
-  ∃ r, encryptedPrivateKeyInfo.Decoder r dec
+def EpkiReceiver (reg : Charsets.Iso2022.Register)
+    (dec : Bytes → Except Error EncryptedPrivateKeyInfo) : Prop :=
+  reg.Extends ∧ reg.Sound ∧ ∃ r, (encryptedPrivateKeyInfo reg).Decoder r dec
 
 /-- RFC 5915 Section 4: receivers "SHOULD be prepared to handle Basic Encoding
 Rules (BER) [X.690] and DER". BER handling is a SHOULD, so a stand-alone
 ECPrivateKey decoder conforms under either rule set. -/
 def EcKeyReceiver (km : KeyMath) (dec : Bytes → Except Error EcKeyValue) : Prop :=
   ∃ r, (ecPrivateKey km).Decoder r dec
+
+/-! ### Register-defined strings: examples -/
+
+/-- A TeletexString that designates entry 102 as G0, where X.690 (2002)
+Table 3 has it already, is BER and is not DER (11.4). So is one that
+designates entry 103 as G1 where the entry has a sequence for G0. Neither
+depends on the register a receiver holds. -/
+example (reg : Charsets.Iso2022.Register) :
+    CharacterContent .ber reg 20 [0x1B, 0x28, 0x75, 0x41] ∧
+    ¬ CharacterContent .der reg 20 [0x1B, 0x28, 0x75, 0x41] ∧
+    CharacterContent .der reg 20 [0x41] ∧
+    CharacterContent .ber reg 20 [0x1B, 0x29, 0x76, 0x0E, 0x21] ∧
+    ¬ CharacterContent .der reg 20 [0x1B, 0x29, 0x76, 0x0E, 0x21] ∧
+    CharacterContent .der reg 20 [0x1B, 0x28, 0x76, 0x21] := by
+  simp only [CharacterContent]
+  decide +kernel
+
+/-- The same for GeneralString, GraphicString and ObjectDescriptor read with
+the entries held: the assumed ESC 2/8 4/2 of X.690 (2002) Table 3 written
+out is BER and is not DER. -/
+example :
+    CharacterContent .ber Charsets.Iso2022.held 27 [0x1B, 0x28, 0x42, 0x41] ∧
+    ¬ CharacterContent .der Charsets.Iso2022.held 27 [0x1B, 0x28, 0x42, 0x41] ∧
+    CharacterContent .ber Charsets.Iso2022.held 25 [0x1B, 0x28, 0x42, 0x41] ∧
+    ¬ CharacterContent .der Charsets.Iso2022.held 25 [0x1B, 0x28, 0x42, 0x41] ∧
+    ¬ CharacterContent .der Charsets.Iso2022.held 7 [0x1B, 0x28, 0x42, 0x41] ∧
+    CharacterContent .der Charsets.Iso2022.held 7 [0x41] := by
+  simp only [CharacterContent]
+  decide +kernel
 
 end Keys
