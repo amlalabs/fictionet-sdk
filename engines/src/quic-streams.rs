@@ -1146,7 +1146,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                 let mut running = true;
                 while running
                     && current < slot.written
-                    && length < buffer.as_ref().iter().len().min(1000)
+                    && length < buffer.as_ref().len().min(1000)
                     && result.is_ok()
                 {
                     match slot.transmit(current, buffer, length) {
@@ -1246,7 +1246,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
                 let mut running = true;
                 let mut result = Ok(());
                 while running
-                    && length < buffer.as_ref().iter().len()
+                    && length < buffer.as_ref().len()
                     && length < slot.read_credit
                     && slot.read < slot.high
                     && result.is_ok()
