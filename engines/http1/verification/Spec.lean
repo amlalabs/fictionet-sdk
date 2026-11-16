@@ -40,7 +40,9 @@ Errors. A request fault makes the server answer with the fault's status in
 request order and then close (3.2, 5.1, 5.2, 6.1, 6.3 rules 4 and 5, 2.2,
 9110 5.4, 8.6, 15.5.14, 15.5.15, 15.6.2, 15.6.6). A response fault makes the
 client report the error, discard the response and close (6.3 rule 5;
-9.2). An incomplete message is reported as incomplete (8; 6.3 rule 6).
+9.2). An incomplete message is reported as incomplete (8; 6.3 rule 6),
+and so is a response whose chunked decoding fails, after its cause (8,
+`BodyFault`).
 
 Conventions. A SHOULD is stated as a requirement unless the section below
 it says the deviation is an allowed choice. Where the RFC allows several
@@ -72,8 +74,8 @@ Left out, with the reason:
   Method semantics appear only where framing depends on them (HEAD,
   CONNECT, OPTIONS). A method within the request-line limit passes through,
   and a method the application does not implement is the application's to
-  answer (9110 9.1, 15.6.2). A method longer than the request-line limit is
-  longer than any the engine passes on, so the engine answers it with 501
+  answer (9110 9.1, 15.6.2). A method too long for any request-line within
+  the limit is longer than any the engine passes on, so the engine answers it with 501
   itself (3, `Fault.methodTooLong`).
 - Transfer codings other than chunked (7.2, 7.3): decoding them is outside
   the engine; `Config.decodes` says which the application can decode, and a
@@ -350,7 +352,8 @@ the RFC allows in place of rejecting:
 - `lf`: accept a bare LF as the line terminator (2.2 MAY).
 - `cr`: replace each bare CR with SP (2.2).
 - `nul`: replace each NUL in the field value with SP (9110 5.5).
-- `ctl`: retain other CTLs in the field value (9110 5.5 MAY).
+- `ctl`: retain other CTLs in the value of a field the engine does not
+  interpret, a safe context (9110 5.5 MAY; `valueOk`).
 - `colon`: drop whitespace between field name and colon; only a client may
   (5.1: a server MUST reject).
 - `lenient`: whitespace-delimited start-line parsing (3, 4 MAY).
@@ -398,20 +401,32 @@ def parseStart (role : Role) (f : Fix) (l : RawLine) : Except SyntaxError StartL
     | some s => .ok s
     | none => .error .startLine
 
-/-- 9110 5.5: field-value = *field-content of VCHAR, obs-text, SP and HTAB.
-CR, LF and NUL are invalid; other CTLs MAY be retained. -/
-def valueOk (f : Fix) (v : Octets) : Bool :=
-  v.all (fun b => isVChar b || isObsText b || isWS b ||
-    (f.ctl && isCtl b && b != NUL && b != CR && b != LF))
+/-- The fields whose values the engine itself parses, for framing,
+persistence, the request-target's authority and 100-continue (3.2, 6.1,
+6.3, 7.4, 9.3, 9.6; 9110 7.2, 7.6.1, 8.6, 10.1.1). A value of one of them is
+never a safe context in the sense of 9110 5.5: the engine is the HTTP parser
+that processes it. -/
+def interpreted (name : Octets) : Bool :=
+  [bytes "connection", bytes "content-length", bytes "transfer-encoding", bytes "host",
+    bytes "expect", bytes "te"].contains (lowerAll name)
 
-def fieldValue (f : Fix) (post : Octets) : Except SyntaxError Octets :=
+/-- 9110 5.5: field-value = *field-content of VCHAR, obs-text, SP and HTAB.
+CR, LF and NUL are invalid. Other CTLs MAY be retained "when they appear
+within a safe context (e.g., an application-specific quoted string that will
+not be processed by any downstream HTTP parser)": only in the value of a
+field the engine does not interpret (`interpreted`). -/
+def valueOk (f : Fix) (name v : Octets) : Bool :=
+  v.all (fun b => isVChar b || isObsText b || isWS b ||
+    (f.ctl && !interpreted name && isCtl b && b != NUL && b != CR && b != LF))
+
+def fieldValue (f : Fix) (name post : Octets) : Except SyntaxError Octets :=
   let fixed : Except SyntaxError Octets :=
     if post.contains NUL then
       if f.nul then .ok (post.map (fun b => if b == NUL then SP else b)) else .error .fieldValue
     else .ok post
   match fixed with
   | .error e => .error e
-  | .ok p => if valueOk f (trim p) then .ok (trim p) else .error .fieldValue
+  | .ok p => if valueOk f name (trim p) then .ok (trim p) else .error .fieldValue
 
 /-- 5 and 5.1: field-line = field-name ":" OWS field-value OWS. -/
 inductive LineShape where
@@ -453,17 +468,17 @@ def readFields : List (Fix × RawLine) → List Field → Except SyntaxError (Li
         | [] => if f.skip then readFields rest [] else .error .wsAfterStartLine
         | a :: older =>
           if f.join then
-            match fieldValue f text with
+            match fieldValue f a.name text with
             | .error e => .error e
             | .ok more => readFields rest (joinFold a more :: older)
           else .error .obsFold
       | .field name post =>
-        match fieldValue f post with
+        match fieldValue f name post with
         | .error e => .error e
         | .ok v => readFields rest (⟨name, v⟩ :: acc)
       | .spaceBeforeColon name post =>
         if f.colon then
-          match fieldValue f post with
+          match fieldValue f name post with
           | .error e => .error e
           | .ok v => readFields rest (⟨name, v⟩ :: acc)
         else .error .spaceBeforeColon
@@ -916,10 +931,12 @@ inductive Fault where
   /-- 6.1: a coding the server does not understand. -/
   | unknownCoding
   /-- 3: a request-line beyond the configured limit because its
-  request-target is. -/
+  request-target leaves no room for the request-line within it
+  (`linePart`). -/
   | lineTooLong
-  /-- 3: a request-line beyond the configured limit because its method is:
-  longer than any method the engine passes on. -/
+  /-- 3: a request-line beyond the configured limit because its method
+  leaves no room for a request-line within it: longer than any method the
+  engine passes on (`linePart`). -/
   | methodTooLong
   /-- 9110 5.4: a header or trailer section beyond the configured limit. -/
   | headTooLarge
@@ -1126,25 +1143,34 @@ def readSizeLine (cfg : Config) (l : RawLine) : SizeLine :=
 
 /-! ## Receiving: from octets to pieces -/
 
-/-- Which part of a request-line runs past the limit (3): the method, the
-request-target, or neither (the method and target end within the limit, so
-what overflows follows the target, where the request-line allows only SP
-and the 8-octet HTTP-version). -/
+/-- Which part of a request-line makes it run past the limit (3): the
+method, the request-target, or neither. `rest` means the method and the
+target, followed by SP and an 8-octet HTTP-version, would fit within the
+limit, so the line overflows only because octets follow where the
+request-line allows none (3: request-line = method SP request-target SP
+HTTP-version). -/
 inductive LinePart where
   | method | target | rest
   deriving DecidableEq, Repr
 
 def notLooseWS (b : UInt8) : Bool := !isLooseWS b
 
-/-- 3: the part of the request-line `l` (octets before its LF) that runs past
-`limit` octets, reading words as the lenient parser does (3 MAY), so no
-choice of parsing places the overflow in an earlier part. -/
+/-- 3: the part of the request-line `l` (octets before its LF) that makes it
+run past `limit` octets, reading words as the lenient parser does (3 MAY),
+so no choice of parsing places the overflow in an earlier part. A
+request-line with method `m` and target `t` is at least `m + 1 + t + 9`
+octets (SP, then SP "HTTP/" DIGIT "." DIGIT). The method is too long when
+no request-line with it fits, even with a one-octet target (`m + 11`); it is
+then longer than any method the engine passes on. Otherwise the target is
+too long when the sum exceeds the limit, whatever follows. Only beyond a
+full request-line is the overflow in the grammar (3.2), never inside a
+valid one. -/
 def linePart (limit : Nat) (l : Octets) : LinePart :=
   let s := l.dropWhile isLooseWS
   let m := s.takeWhile notLooseWS
   let t := ((s.drop m.length).dropWhile isLooseWS).takeWhile notLooseWS
-  if limit < m.length then .method
-  else if limit < m.length + 1 + t.length then .target
+  if limit < m.length + 1 + 1 + 9 then .method
+  else if limit < m.length + 1 + t.length + 9 then .target
   else .rest
 
 inductive Limit where
@@ -1256,7 +1282,9 @@ structure Exchange where
   persist : Bool := true
   /-- 6.1: framing faults processed anyway; close after responding. -/
   closeAfter : Bool := false
-  /-- Server: 100 (Continue) or a final status is owed (9110 10.1.1). -/
+  /-- Server: 100 (Continue) or a final status is owed (9110 10.1.1), until
+  either is written or some of the request's content is taken
+  (`Conn.opened`). -/
   expect : Bool := false
   /-- Server: reading the request body failed; close after its response. -/
   aborted : Bool := false
@@ -1568,19 +1596,36 @@ def markLast (g : Exchange → Exchange) (q : List Exchange) : List Exchange :=
   | x :: xs => (g x :: xs).reverse
 
 /-- A fault in a body already delivered. A server stops processing requests
-and closes after the response to this request; it MAY answer the request
-with the error status itself if no response to it has started (2.2, 8). A
-client reports the error, discards the response and closes (6.3 rule 5,
-8). -/
+and closes after the response to this request.
+
+While the faulty request still awaits its final response (it is then the
+last in the queue), the server answers it with the fault's status itself
+(`replace`): 2.2 (400, a SHOULD stated as a requirement), 9110 5.4 ("MUST
+respond with an appropriate 4xx") for a trailer section beyond the limit,
+7.1.1 (4xx) for a chunk line beyond it, 9110 15.5.14 (413) for a size it
+cannot represent. The error response waits for earlier responses (9.2,
+9.3.2). Only once the final response to it has begun (the queue is empty)
+can no status be sent, and the server marks the exchange aborted (`abort`).
+For an incomplete request, 8 makes the error response a MAY ("MAY send an
+error response prior to closing the connection"), so `abort` is allowed
+then too.
+
+A client reports the error, discards the response and closes (6.3 rule 5).
+8: "A client that receives an incomplete response message, which can occur
+when a connection is closed prematurely or when decoding a supposedly
+chunked transfer coding fails, MUST record the message as incomplete": every
+body fault at a client is one of those, so the client reports the message as
+incomplete, after the cause when the cause is another fault. -/
 inductive BodyFault (cfg : Config) (c : Conn) (f : Fault) : List Out → Conn → Prop
-  | abort : cfg.role = .server →
+  | abort : cfg.role = .server → (c.queue = [] ∨ f = .incomplete) →
       BodyFault cfg c f [.deliverError f]
         { c with recv := .discard, stop := true, queue := markLast (fun e => { e with aborted := true }) c.queue }
   | replace (s : Nat) : cfg.role = .server → f.Status s → c.queue ≠ [] →
-      (c.queue.length = 1 → c.send = .ready) →
       BodyFault cfg c f [.deliverError f]
         { c with recv := .discard, stop := true, queue := markLast (fun e => { e with error := some s }) c.queue }
-  | client : cfg.role = .client → BodyFault cfg c f [.deliverError f, .close] c.closed
+  | client : cfg.role = .client →
+      BodyFault cfg c f
+        ((if f = .incomplete then [] else [.deliverError f]) ++ [.deliverError .incomplete, .close]) c.closed
 
 /-- Server: the final response to the oldest request is fully written.
 9.6: after a response with "close", initiate closure and process no
@@ -1629,15 +1674,19 @@ def settle (role : Role) (c : Conn) : List Out × Conn :=
   let q := settleClose p.2
   (p.1 ++ q.1, q.2)
 
-/-- 9110 10.1.1: "The origin server MUST NOT wait for the content before
-sending the 100 (Continue) response." The request being read is the last in
-the queue. While 100 or a final status is owed to it, the server reads none
-of its content: the content stays in the received octets, and the
-application, which has none of it, cannot make its answer wait for it. Once
-100 or a final status is written, reading resumes. The wire behaviors stay
-those 10.1.1 allows: 100 then the final status, or the final status alone. -/
-def BodyOpen (cfg : Config) (c : Conn) : Prop :=
-  cfg.role = .server → ∀ e, c.queue.getLast? = some e → e.expect = false
+/-- 9110 10.1.1: "A server MAY omit sending a 100 (Continue) response if it
+has already received some or all of the content for the corresponding
+request." The request being read is the last in the queue (an earlier one's
+content ended before it was read; a request whose final response was sent
+has left the queue). A body piece is cut from octets already received
+(`NextPiece`), so a server that takes one has received some of that
+request's content, and the 100 it owed becomes optional: taking the piece
+clears `expect`. Until then the 100 or a final status is owed without
+waiting for content that has not arrived (`ContinueLive`). -/
+def Conn.opened (cfg : Config) (c : Conn) : Conn :=
+  match cfg.role with
+  | .server => { c with queue := markLast (fun e => { e with expect := false }) c.queue }
+  | .client => c
 
 /-- 9.5: "If the client sees a response that indicates the server does not
 wish to receive the message body and is closing the connection, the client
@@ -1672,8 +1721,10 @@ inductive Move (cfg : Config) : Conn → Input → List Out → Conn → Prop
       cfg.role = .server → c.recv = .start → ReadHead .server lines (.ok h) →
       RequestFraming cfg h (.fault f) → f.Status s →
       Move cfg c (.piece (.head lines)) [] (c.failServer h.method s)
-  /- 3: 414 for a request-target beyond the limit, 501 for a method beyond
-     it; past both, the request-line breaks its grammar (400 or 301, 3.2).
+  /- 3: 414 for a request-target that leaves no room for a request-line
+     within the limit, 501 for a method that does; when both fit with the
+     SP and HTTP-version after them, the octets past the limit follow a full
+     request-line, which breaks its grammar (400 or 301, 3.2; `linePart`).
      9110 5.4: 4xx for fields. -/
   | serverOverflow (c : Conn) (l : Limit) (m : Method) (f : Fault) (s : Nat) :
       cfg.role = .server → c.recv = .start →
@@ -1697,57 +1748,59 @@ inductive Move (cfg : Config) : Conn → Input → List Out → Conn → Prop
       c.recv = .discard → Move cfg c (.peerClosed clean left) [] { c with recv := .done }
   | discardData (c : Conn) (k : Nat) : c.recv = .discard → Move cfg c (.piece (.data k)) [] c
 
-  /- ### Bodies (7.1, 6.3), both roles -/
+  /- ### Bodies (7.1, 6.3), both roles
+     Each body piece is content already received, so a server that takes
+     one may omit the 100 it owed (9110 10.1.1; `Conn.opened`). -/
   | fixedMore (c : Conn) (r k : Nat) (a : After) :
-      c.recv = .body (.fixed r) a → BodyOpen cfg c → k < r →
-      Move cfg c (.piece (.data k)) [.deliverData k] { c with recv := .body (.fixed (r - k)) a }
+      c.recv = .body (.fixed r) a → k < r →
+      Move cfg c (.piece (.data k)) [.deliverData k] { Conn.opened cfg c with recv := .body (.fixed (r - k)) a }
   | fixedLast (c : Conn) (r : Nat) (a : After) :
-      c.recv = .body (.fixed r) a → BodyOpen cfg c →
-      Move cfg c (.piece (.data r)) (.deliverData r :: .deliverEnd :: (endMessage cfg.role c a).1)
-        (endMessage cfg.role c a).2
+      c.recv = .body (.fixed r) a →
+      Move cfg c (.piece (.data r)) (.deliverData r :: .deliverEnd :: (endMessage cfg.role (Conn.opened cfg c) a).1)
+        (endMessage cfg.role (Conn.opened cfg c) a).2
   | sizeZero (c : Conn) (l : RawLine) (a : After) :
-      c.recv = .body .size a → BodyOpen cfg c → readSizeLine cfg l = .ok 0 →
-      Move cfg c (.piece (.sizeLine l)) [] { c with recv := .body .trailers a }
+      c.recv = .body .size a → readSizeLine cfg l = .ok 0 →
+      Move cfg c (.piece (.sizeLine l)) [] { Conn.opened cfg c with recv := .body .trailers a }
   | sizeSome (c : Conn) (l : RawLine) (n : Nat) (a : After) :
-      c.recv = .body .size a → BodyOpen cfg c → readSizeLine cfg l = .ok n → 0 < n →
-      Move cfg c (.piece (.sizeLine l)) [] { c with recv := .body (.data n) a }
+      c.recv = .body .size a → readSizeLine cfg l = .ok n → 0 < n →
+      Move cfg c (.piece (.sizeLine l)) [] { Conn.opened cfg c with recv := .body (.data n) a }
   | sizeBad (c : Conn) (l : RawLine) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .size a → BodyOpen cfg c → readSizeLine cfg l = .bad → BodyFault cfg c .badChunk o c' →
+      c.recv = .body .size a → readSizeLine cfg l = .bad → BodyFault cfg (Conn.opened cfg c) .badChunk o c' →
       Move cfg c (.piece (.sizeLine l)) o c'
   /- 7.1 and 9110 8.6: a size the engine cannot represent is a fault, never a
      truncated boundary. -/
   | sizeLarge (c : Conn) (l : RawLine) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .size a → BodyOpen cfg c → readSizeLine cfg l = .tooLarge → BodyFault cfg c .tooLarge o c' →
+      c.recv = .body .size a → readSizeLine cfg l = .tooLarge → BodyFault cfg (Conn.opened cfg c) .tooLarge o c' →
       Move cfg c (.piece (.sizeLine l)) o c'
   | chunkMore (c : Conn) (r k : Nat) (a : After) :
-      c.recv = .body (.data r) a → BodyOpen cfg c → k < r →
-      Move cfg c (.piece (.data k)) [.deliverData k] { c with recv := .body (.data (r - k)) a }
+      c.recv = .body (.data r) a → k < r →
+      Move cfg c (.piece (.data k)) [.deliverData k] { Conn.opened cfg c with recv := .body (.data (r - k)) a }
   | chunkLast (c : Conn) (r : Nat) (a : After) :
-      c.recv = .body (.data r) a → BodyOpen cfg c →
-      Move cfg c (.piece (.data r)) [.deliverData r] { c with recv := .body .dataEnd a }
+      c.recv = .body (.data r) a →
+      Move cfg c (.piece (.data r)) [.deliverData r] { Conn.opened cfg c with recv := .body .dataEnd a }
   | chunkEnd (c : Conn) (a : After) :
-      c.recv = .body .dataEnd a → BodyOpen cfg c →
-      Move cfg c (.piece (.dataEnd [CR, LF])) [] { c with recv := .body .size a }
+      c.recv = .body .dataEnd a →
+      Move cfg c (.piece (.dataEnd [CR, LF])) [] { Conn.opened cfg c with recv := .body .size a }
   | chunkEndBad (c : Conn) (a : After) (octets : Octets) (o : List Out) (c' : Conn) :
-      c.recv = .body .dataEnd a → BodyOpen cfg c → octets ≠ [CR, LF] → BodyFault cfg c .badChunk o c' →
+      c.recv = .body .dataEnd a → octets ≠ [CR, LF] → BodyFault cfg (Conn.opened cfg c) .badChunk o c' →
       Move cfg c (.piece (.dataEnd octets)) o c'
   /- 7.1.2: trailer fields MAY be retained (separately from the header
      section, never merged) or discarded. -/
   | trailers (c : Conn) (lines : List RawLine) (fs : List Field) (a : After) (keep : Bool) :
-      c.recv = .body .trailers a → BodyOpen cfg c → ReadTrailers cfg.role lines (.ok fs) →
+      c.recv = .body .trailers a → ReadTrailers cfg.role lines (.ok fs) →
       Move cfg c (.piece (.trailers lines))
-        ((if keep then [.deliverTrailers fs] else []) ++ .deliverEnd :: (endMessage cfg.role c a).1)
-        (endMessage cfg.role c a).2
+        ((if keep then [.deliverTrailers fs] else []) ++ .deliverEnd :: (endMessage cfg.role (Conn.opened cfg c) a).1)
+        (endMessage cfg.role (Conn.opened cfg c) a).2
   | trailersBad (c : Conn) (lines : List RawLine) (e : SyntaxError) (a : After) (o : List Out) (c' : Conn) :
-      c.recv = .body .trailers a → BodyOpen cfg c → ReadTrailers cfg.role lines (.error e) →
-      BodyFault cfg c (.syntax e) o c' → Move cfg c (.piece (.trailers lines)) o c'
+      c.recv = .body .trailers a → ReadTrailers cfg.role lines (.error e) →
+      BodyFault cfg (Conn.opened cfg c) (.syntax e) o c' → Move cfg c (.piece (.trailers lines)) o c'
   | bodyOverflow (c : Conn) (r : Reading) (a : After) (l : Limit) (m : Method) (f : Fault) (o : List Out)
       (c' : Conn) :
-      c.recv = .body r a → BodyOpen cfg c →
+      c.recv = .body r a →
       ((l = .sizeLine ∧ f = .chunkLineTooLong) ∨ (l = .trailers ∧ f = .headTooLarge)) →
-      BodyFault cfg c f o c' → Move cfg c (.piece (.overflow l m)) o c'
+      BodyFault cfg (Conn.opened cfg c) f o c' → Move cfg c (.piece (.overflow l m)) o c'
   | untilCloseData (c : Conn) (k : Nat) (a : After) :
-      c.recv = .body .untilClose a → BodyOpen cfg c → Move cfg c (.piece (.data k)) [.deliverData k] c
+      c.recv = .body .untilClose a → Move cfg c (.piece (.data k)) [.deliverData k] c
   /- 8 and 6.3 rule 6: a peer close before the body ends leaves the message
      incomplete; the connection closes. -/
   | bodyEof (c : Conn) (r : Reading) (a : After) (clean left : Bool) (o : List Out) (c' : Conn) :
@@ -1942,7 +1995,16 @@ the peer (`stream`), what arrives at each step (`arrive`), the octets the
 engine writes at each step (`wire`), and the inputs, outputs and states.
 Pieces come from the buffered octets (`NextPiece`); the written octets are
 the ones the step's outputs write (`Writes`, `Wire`), so every sender rule
-on octets binds the engine. -/
+on octets binds the engine.
+
+The peer's close comes after every octet it sent, so the engine takes the
+close only once no piece can be cut from the buffered octets: what is left
+is the start of an unfinished piece, or nothing. A complete request or
+response that arrives with the FIN is read as a message first (9.6: "a TCP
+connection that is half-closed by the client does not delimit a request
+message, nor does it imply that the client is no longer interested in a
+response"; 8: a message is incomplete only when its octets did not all
+arrive). -/
 structure Run (cfg : Config) where
   conn : Nat → Conn
   input : Nat → Input
@@ -1957,7 +2019,8 @@ structure Run (cfg : Config) where
     (∀ p, input n = .piece p →
       ∃ rest, NextPiece cfg (conn n).recv (stream n) p rest ∧ stream (n + 1) = rest ++ arrive n) ∧
     ((∀ p, input n ≠ .piece p) → stream (n + 1) = stream n ++ arrive n) ∧
-    (∀ clean left, input n = .peerClosed clean left → left = !(stream n).isEmpty)
+    (∀ clean left, input n = .peerClosed clean left →
+      left = !(stream n).isEmpty ∧ ∀ p rest, ¬ NextPiece cfg (conn n).recv (stream n) p rest)
   quiet : ∀ n m clean left, input n = .peerClosed clean left → n < m → arrive m = []
 
 def finalHead (h : Head) : Bool :=
@@ -1967,8 +2030,7 @@ def finalHead (h : Head) : Bool :=
 
 /-- A piece can be cut from the received octets and the engine has a move
 for it: the connection is live, `NextPiece` cuts a piece in the current
-reading state, and some `Move` takes that piece (so reading a 100-continue
-request's content is not enabled before 100 or a final status, `BodyOpen`). -/
+reading state, and some `Move` takes that piece. -/
 def PieceReady (cfg : Config) (c : Conn) (s : Octets) : Prop :=
   c.live = true ∧ ∃ p rest o c', NextPiece cfg c.recv s p rest ∧ Move cfg c (.piece p) o c'
 
@@ -2006,17 +2068,24 @@ def AppFair {cfg : Config} (r : Run cfg) : Prop :=
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨ (r.conn m).send = .ready ∨ (r.conn m).send = .shut))
 
 /-- 9110 10.1.1: an origin server that receives 100-continue sends 100 or a
-final status, without waiting for the content. This is the engine's
-obligation: the application's fairness gives no answer for a request whose
-content has not arrived, and the content is not read before 100 or a final
-status (`BodyOpen`), so the engine sends 100 itself (`serverContinue`) when
-the application does not answer. Only the second clause of `AppFair` is
-used: a response body already being written to an earlier request must end
-before the 100 (9.2, 9.3.2: responses in request order). -/
+final status, without waiting for the content, unless it "has already
+received some or all of the content" (MAY omit the 100). The third
+disjunct is that choice: the server takes a body piece, octets of the
+content already received. While `expect` is set on the oldest request, no
+piece of its content has been taken (`Conn.opened` clears it), so it is the
+request being read and a body piece taken is its content. A client that
+waits for the 100 sends no content, no body piece can be cut, and only the
+100 or a final status meets this. This is the engine's obligation: the
+application's fairness gives no answer for a request whose content has not
+arrived, so the engine sends 100 itself (`serverContinue`) when the
+application does not answer. Only the second clause of `AppFair` is used: a
+response body already being written to an earlier request must end before
+the 100 (9.2, 9.3.2: responses in request order). -/
 def ContinueLive {cfg : Config} (r : Run cfg) : Prop :=
   ∀ n e rest, (r.conn n).queue = e :: rest → e.expect = true →
     ∃ m, n ≤ m ∧ ((r.conn m).live = false ∨
-      ∃ h, Out.writeHead h ∈ r.out m ∧ (statusOf h = some 100 ∨ finalHead h = true))
+      (∃ h, Out.writeHead h ∈ r.out m ∧ (statusOf h = some 100 ∨ finalHead h = true)) ∨
+      ∃ p rd a, r.input m = .piece p ∧ (r.conn m).recv = .body rd a)
 
 /-- 9110 10.1.1: "A server that sends a 100 (Continue) response MUST
 ultimately send a final status code, once it receives and processes the
@@ -2127,7 +2196,17 @@ its method (501), not its target (414). -/
 theorem long_method_part : linePart 3 (bytes "LONGMETHOD / HTTP/1.1") = .method := by
   decide
 
-theorem long_target_part : linePart 6 (bytes "GET /longpath HTTP/1.1") = .target := by
+theorem long_target_part : linePart 20 (bytes "GET /longpath HTTP/1.1") = .target := by
+  decide
+
+/-- 3: a grammatically valid request-line that overflows the limit by less
+than its " HTTP/1.1" tail overflows in its target (414), not in the grammar
+(400 or 301). -/
+theorem valid_line_overflow_is_target : linePart 21 (bytes "GET /longpath HTTP/1.1") = .target := by
+  decide
+
+/-- 3.2: octets after a full request-line are what overflows (400 or 301). -/
+theorem trailing_octets_part : linePart 22 (bytes "GET /longpath HTTP/1.1 x") = .rest := by
   decide
 
 end HttpSpec
