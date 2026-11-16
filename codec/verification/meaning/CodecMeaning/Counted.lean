@@ -662,13 +662,6 @@ theorem counted_no_end_value {V C : Type} (D : Bytes → Verdict V C) (head : Na
     · trivial
   all_goals trivial
 
-theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
-    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
-  cases x with
-  | ret r => exact ⟨r, rfl, by simpa using h⟩
-  | vis i k => simp [vis_not_ok] at h
-  | div => simp at h
-
 section Parts
 
 variable {S V R Em C : Type} (L : layout.Layout S V error.Flaw R Em C)
@@ -817,11 +810,12 @@ example (a0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (ha : (P8).parser
 /-- `count` one-byte-length strings. -/
 example (p0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (hp : (P8).parser = ok p0)
     (count : Usize) (s : parse.Repeat _) (hs : parse.Repeat.new p0 count = ok s) :
-    (repeatParser (P8).parseParseInst (P8).parseBytewiseInst).Reads s
+    (repeatParser (P8).parseParseInst (P8).parseBytewiseInst).ReadsFrom s
       (repeatReads
         (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
         count) :=
-  repeat_reads (P8).parseParseInst (P8).parseBytewiseInst p0 _ (prefixed_u8_reads p0 hp)
+  repeat_reads (P8).parseParseInst (P8).parseBytewiseInst p0 _
+    (prefixed_u8_reads p0 hp).reads_from
     (counted_no_end_value _ _ _ _) _
     (counted_keeps _ _ _ rfl (fun t => uint_reset 1#usize parse.Be.Insts.Fictionet_codecParseEndian
       U8.Insts.Fictionet_codecParseNumber t) p0 hp) count s hs
