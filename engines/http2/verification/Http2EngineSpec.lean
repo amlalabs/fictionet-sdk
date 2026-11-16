@@ -84,7 +84,9 @@ below: the current endpoint does not formally discharge them.
 | §8.4 | A promise contains authority; unauthorized push causes stream PROTOCOL_ERROR. | `Interface.validPromise`, `Interface.originKey`, `Interface.baseAdvance` |
 | §8.4 | Servers reject any received PUSH_PROMISE with connection PROTOCOL_ERROR. | `FrameError` |
 | §8.4.1 | Promises contain a valid complete request and safe method; unsafe methods cause promised-stream PROTOCOL_ERROR. | `Interface.classify`, `Interface.validPromise`, `FrameError` |
-| §8.4.2 | Clients never send PUSH_PROMISE; pushed responses begin only on open or half-closed remote streams. | `FrameError`, `Transition` |
+| §8.4.1 | Clients never send PUSH_PROMISE. | `FrameError` |
+| §6.6, §8.4.1 | Send PUSH_PROMISE only on an associated client-initiated stream that is open or half-closed remote with respect to the server. | `FrameError`, `Transition` |
+| §5.1, §8.4.2 | Initial pushed response HEADERS may be sent on the promised reserved local stream, transitioning it to half-closed remote, or closed with END_STREAM. | `HeadersTransition`, `Transition`, `Finish` |
 | §8.5 | CONNECT omits scheme and path. | `Interface.classify`, `Interface.connectAuthorityValid` |
 | §8.5 | Connected streams prohibit frames other than DATA, RST_STREAM, WINDOW_UPDATE and PRIORITY and treat forbidden frames as stream PROTOCOL_ERROR. | `FrameError` |
 | §8.5 | A proxy sends TCP RST for a tunnel stream error or HTTP/2 connection error. | `HandleFrame`, `TransportLost`, `Interface.notice`; TCP adapter duty below |
