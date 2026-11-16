@@ -10,56 +10,15 @@ namespace LinkArpDecode
 local notation "HeaderLayout" =>
   arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw
 
-theorem headerValue_take (l : Bytes) :
-    LinkArpHeader.headerValue (l.take 8) = LinkArpHeader.headerValue l := by
-  have hf : ∀ i n, i + n ≤ 8 → LinkArpHeader.num (l.take 8) i n = LinkArpHeader.num l i n := by
-    intro i n h
-    simp only [LinkArpHeader.num, List.drop_take, List.take_take]
-    congr 2
-    omega
-  simp only [LinkArpHeader.headerValue, hf 0 2 (by omega), hf 2 2 (by omega),
-    hf 4 1 (by omega), hf 5 1 (by omega), hf 6 2 (by omega)]
-
 theorem header_spec (sl : Slice U8) :
     arp.header sl = ok (if sl.val.length < 8 then .Err .Truncated
       else .Ok (LinkArpHeader.headerValue sl.val)) := by
   unfold arp.header
   by_cases h8 : sl.val.length < 8
-  · have hlt : Slice.len sl < 8#usize := (UScalar.lt_equiv _ _).mpr (by simpa using h8)
+  · have hlt : Slice.len sl < 8#usize := h8
     simp [hlt, h8]
-  · have hn : ¬ Slice.len sl < 8#usize := by
-      intro h
-      exact h8 (by simpa using (UScalar.lt_equiv _ _).mp h)
+  · have hn : ¬ Slice.len sl < 8#usize := h8
     simp only [hn, ↓reduceIte, h8]
-    obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hl⟩ :
-        ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest,
-          sl.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
-      match sl.val, h8 with
-      | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, _ =>
-        exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
-      | [], h => simp at h
-      | [_], h => simp at h
-      | [_, _], h => simp at h
-      | [_, _, _], h => simp at h
-      | [_, _, _, _], h => simp at h
-      | [_, _, _, _, _], h => simp at h
-      | [_, _, _, _, _, _], h => simp at h
-      | [_, _, _, _, _, _, _], h => simp at h
-    have idx : ∀ (i : Usize) (b : U8), sl.val[i.val]? = some b → Slice.index_usize sl i = ok b := by
-      intro i b hb
-      have hi : i.val < sl.val.length := by
-        by_contra hc
-        rw [List.getElem?_eq_none (by omega)] at hb
-        cases hb
-      obtain ⟨x, hx, hxv⟩ := Library.ok_of_spec (Slice.index_usize_spec sl i hi)
-      rw [hx, hxv]
-      rw [List.getElem?_eq_getElem hi] at hb
-      cases hb
-      rfl
-    simp only [idx 0#usize b0 (by simp [hl]), idx 1#usize b1 (by simp [hl]),
-      idx 2#usize b2 (by simp [hl]), idx 3#usize b3 (by simp [hl]),
-      idx 4#usize b4 (by simp [hl]), idx 5#usize b5 (by simp [hl]),
-      idx 6#usize b6 (by simp [hl]), idx 7#usize b7 (by simp [hl]), bind_ok]
     obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := by
       refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, LinkArpHeader.nothing,
         (CodecMeaning.Parts.uintStart U16 2#usize,
@@ -74,45 +33,33 @@ theorem header_spec (sl : Slice U8) :
       simp only [bind_ok]
     have hs' : arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.parser = ok s := hs
     rw [hs', bind_ok]
-    generalize harr : Array.make 8#usize [b0, b1, b2, b3, b4, b5, b6, b7] = arr
-    have harrv : arr.val = [b0, b1, b2, b3, b4, b5, b6, b7] := by rw [← harr]; rfl
-    have hpn : fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice U8 8#usize) arr =
-        ok ⟨arr, 0#usize, 8#usize⟩ := by
-      simp [fictionet_core.piece.Piece.new, Array.Insts.CoreConvertAsRefSlice.as_ref]
-      apply UScalar.eq_of_val_eq
-      simp [harrv]
-    rw [hpn, bind_ok]
-    have hR := LinkArpHeader.header_reads s hs
-    have hfifo := piece_fifo (fun a : Array U8 8#usize => Array.to_slice a)
-      (Array.Insts.CoreConvertAsRefSlice U8 8#usize) (fun _ => rfl)
-    obtain ⟨tick, s1, i1, hpull, _, hfeed⟩ := (layoutParser HeaderLayout).pull_from hR.lawful
-      .start _ _ _ hfifo (0#u64) ⟨arr, 0#usize, 8#usize⟩ ⟨by simp, by simp [Array.to_slice, harrv]⟩
+    have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
+        ok ⟨sl, 0#usize, Slice.len sl⟩ := by
+      simp [fictionet_core.piece.Piece.new, parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref]
+    rw [hp, bind_ok]
+    have hr := LinkArpHeader.header_reads s hs
+    have hfifo := piece_fifo (fun s : Slice U8 => s)
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+    obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HeaderLayout).pull_from hr.lawful
+      .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
     have hstep : layout.Record.Insts.Fictionet_coreSMU8.step
         arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          (Array.Insts.CoreConvertAsRefSlice U8 8#usize)) s 0#u64 ⟨arr, 0#usize, 8#usize⟩ =
+          parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64 ⟨sl, 0#usize, Slice.len sl⟩ =
         ok (tick, s1, i1) := hpull
     rw [hstep, bind_ok]
-    have hheld : pieceHeld (fun a : Array U8 8#usize => Array.to_slice a)
-        ⟨arr, 0#usize, 8#usize⟩ = [b0, b1, b2, b3, b4, b5, b6, b7] := by
-      simp [pieceHeld, List.slice, Array.to_slice, harrv]
+    have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
+      simp [pieceHeld, List.slice]
     rw [hheld] at hfeed
-    have hm := hR.meets [b0, b1, b2, b3, b4, b5, b6, b7]
-    simp only [LinkArpHeader.headerReads, List.length_cons, List.length_nil,
-      show 8 ≤ 8 from le_refl 8, ↓reduceIte] at hm
-    obtain ⟨_, s1', s2, hf', _, hnext⟩ := hm
+    have hm := hr.meets sl.val
+    simp only [LinkArpHeader.headerReads, show 8 ≤ sl.val.length by omega, ↓reduceIte] at hm
+    obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
     have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
     subst he
     have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
         arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts s1 =
-        ok (some (.Ok (.Last (LinkArpHeader.headerValue [b0, b1, b2, b3, b4, b5, b6, b7]))), s2) := hnext
-    simp only [uncurry_apply_pair]
-    rw [hnext', bind_ok]
-    have hv : LinkArpHeader.headerValue sl.val =
-        LinkArpHeader.headerValue [b0, b1, b2, b3, b4, b5, b6, b7] := by
-      rw [← headerValue_take sl.val, hl]
-      rfl
-    simp [hv]
+        ok (some (.Ok (.Last (LinkArpHeader.headerValue sl.val))), s2) := hnext
+    simp [hnext']
 
 #print axioms header_spec
 
