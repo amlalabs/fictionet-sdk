@@ -1,6 +1,42 @@
 /-
 UDP wire specification, written from the RFC text alone.
 
+MUST and MUST NOT index. Every mandatory requirement on one UDP datagram
+in scope, including the lowercase "must" of RFC 8200 8.1 and RFC 1122
+4.1.3.4 and 4.1.3.6 and the mandatory statements of RFC 768, which
+predates the keywords. Names are in `Udp`. Requirements on the port
+table, ICMP and the application interface (RFC 1122 4.1.3.1 to 4.1.3.3,
+4.1.4; RFC 6633 5) are behavior, indexed in the engine spec's table
+(`UdpSpec`). The exclusions listed under "Left out" below still apply.
+
+| RFC section | Mandatory requirement | Definition stating it |
+| --- | --- | --- |
+| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `Header`, `parseHeader`, `be16`, `u16be`, `layout` |
+| 768 Fields | Length counts header and data and is at least eight; octets past Length are not part of the datagram | `headerLen`, `maxLength`, `LengthOk`, `datagramBytes`, `datagramData`, `RejectAllowed`, `Encodes` |
+| 768 Fields; 9293 3.1 | Checksum: one's complement of the one's complement sum over pseudo-header, header and data padded to 16 bits, with the checksum field taken as zero | `words`, `onesAdd`, `onesSum`, `onesComplement`, `zeroChecksumField`, `computedChecksum` |
+| 768 Fields, Protocol Number; 8200 8.1 | IPv4 pseudo-header: source, destination, zero, protocol 17, UDP Length | `pseudoHeader`, `protocolNumber`, `u16be` |
+| 768 Fields; 1122 4.1.3.4; 8200 8.1 | A computed zero checksum is transmitted as all ones | `transmittedChecksum`, `Encodes` |
+| 768 Fields | A zero checksum field means none was generated | `noChecksum`, `AcceptAllowed`, `Delivered.checksummed` |
+| 768 Fields | A zero source port means no reply port | `replyPort`, `Delivered.srcPort` |
+| 768 User Interface | Receive gives data, source port and source address | `Delivered`, `AcceptAllowed` |
+| 1122 4.1.3.4 | Generate and validate checksums | `Encodes`, `ChecksumMatches`, `AcceptAllowed` |
+| 1122 4.1.3.4 | Checksumming defaults to on | `SendCtx.checksumOff` (default `false`), `MayOmitChecksum` |
+| 1122 4.1.3.4 | Silently discard a datagram whose checksum is nonzero and invalid | `RejectAllowed`, `RecvError.checksumMismatch`, `AcceptAllowed` |
+| 1122 4.1.3.5 | Pass the specific-destination address up | `Delivered.specificDestination`, `RecvCtx.specificDestination`, `SpecificDestinationValid`, `AcceptAllowed` |
+| 1122 4.1.3.6 | Discard a datagram from an invalid source, by UDP or by IP | `RecvCtx.sourceInvalid`, `RecvError.invalidSource`, `RejectAllowed`, `AcceptAllowed` |
+| 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination (last Routing header address at the sender, the header destination at the receiver), 32-bit UDP Length, next header 17 | `pseudoHeader`, `u32be`, `routingAddrs`, `SendCtx.checksumAddrs` |
+| 8200 8.1 | An IPv6 sender computes the checksum (except an enabled tunnel port) | `Encodes`, `MayOmitChecksum` |
+| 8200 8.1 | An IPv6 receiver discards a zero checksum (except an enabled tunnel port) | `ZeroChecksumPermitted`, `RecvError.zeroChecksumIPv6`, `RejectAllowed`, `AcceptAllowed` |
+| 8200 8.1 | Zero-checksum mode follows RFC 6936 | `TunnelMode`, `TunnelEnabled`, `TunnelPorts` |
+| 6936 4 item 3 | A way to enable sending zero checksums on given ports | `SendCtx.tunnelPorts`, `MayOmitChecksum` |
+| 6936 4 item 4 | A way to require a checksum on one datagram, at any time | `SendCtx.requireChecksum`, `MayOmitChecksum` |
+| 6936 4 item 5 | By default, discard IPv6 zero checksums | `noTunnelPorts`, `RecvCtx.tunnelPorts`, `ZeroChecksumPermitted` |
+| 6936 4 item 6 | A way to enable receiving zero checksums on given ports | `RecvCtx.tunnelPorts`, `TunnelEnabled`, `ZeroChecksumPermitted` |
+| 6936 4 item 7 | An enabled port also accepts calculated checksums, verified as usual when nonzero | `AcceptAllowed`, `ChecksumMatches`, `RecvError.checksumMismatch` |
+| 6936 4 item 8 | An enabled port does not log a datagram only for its zero checksum | `ZeroChecksumError`, `Receive` |
+| 6936 5 item 1 | Enable zero checksums only for given ports, at both endpoints | `TunnelPorts`, `SendCtx.tunnelPorts`, `RecvCtx.tunnelPorts` |
+| 6936 5 items 3, 4, 5 | The tunnel protocol adds integrity checks where corruption can rise, carries a CRC for non-IP payloads, and accumulates no incorrect state from corrupt headers | `TunnelAssessment`, `TunnelRequirements`, `TunnelMode.requirements` |
+
 Sources:
 * RFC 768, User Datagram Protocol: header format, fields, Length,
   checksum, the IPv4 pseudo-header, the zero checksum, protocol 17.
@@ -853,5 +889,44 @@ example : ¬ SpecificDestinationValid
   intro h
   have hm := h.2
   simp [exMulticastCtx, exSrc] at hm
+
+/-! ## RFC 8200 8.1 figure, RFC 768 Length, RFC 1122 4.1.3.6 -/
+
+/-- The IPv6 pseudo-header of the figure in RFC 8200 8.1: Source Address,
+Destination Address, the 32-bit Upper-Layer Packet Length (the UDP Length,
+11), three zero octets and Next Header 17. -/
+example : pseudoHeader exAddrs6 11 =
+    (List.replicate 15 0 ++ [1]) ++ (List.replicate 15 0 ++ [2]) ++ [0, 0, 0, 11] ++
+      [0, 0, 0, 17] := by decide
+
+/-- The IPv4 pseudo-header of RFC 768: source, destination, zero, protocol
+17, UDP Length. -/
+example : pseudoHeader exAddrs 11 = exSrc ++ exDst ++ [0, 17, 0, 11] := by decide
+
+/-- RFC 768 Fields: a Length past the octets IP delivered is rejected, and
+no acceptance is allowed. -/
+example : Receive (exRecvCtx false) ((layout exDatagram 0x4A37).take 10)
+    (.reject .lengthExceedsPayload false false) :=
+  rejectWithoutLogs ⟨⟨1234, 53, 11, 0x4A37⟩, by decide, by decide⟩
+
+example (d : Delivered) :
+    ¬ Receive (exRecvCtx false) ((layout exDatagram 0x4A37).take 10) (.accept d) := by
+  rintro ⟨h, hp, hl, _⟩
+  have e : parseHeader ((layout exDatagram 0x4A37).take 10) = some ⟨1234, 53, 11, 0x4A37⟩ := by
+    decide
+  rw [e] at hp
+  cases hp
+  exact absurd hl.2 (by decide)
+
+/-- RFC 1122 4.1.3.6: the example datagram from an invalid source (as IP
+classifies it) is never accepted, whatever its checksum. -/
+example (d : Delivered) :
+    ¬ Receive { addrs := exAddrs, sourceInvalid := true } (layout exDatagram 0x4A37) (.accept d) := by
+  rintro ⟨_, _, _, hs, _⟩
+  cases hs
+
+example : Receive { addrs := exAddrs, sourceInvalid := true } (layout exDatagram 0x4A37)
+    (.reject .invalidSource false false) :=
+  rejectWithoutLogs rfl
 
 end Udp
