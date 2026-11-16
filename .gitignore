@@ -10,3 +10,6 @@ logs/
 # Secrets and local state
 .env
 /.aws
+# Lean build output
+.lake/
+lake-manifest.json
