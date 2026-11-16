@@ -1,8 +1,9 @@
 #![allow(dead_code)]
 use core::fmt::Debug;
+use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
-use fictionet_codec::{Emit, Fed, Parse};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{Piece, Time};
 use std::vec::Vec;
 
@@ -290,4 +291,64 @@ impl Varied {
     pub fn bytes(&mut self, len: usize) -> Vec<u8> {
         (0..len).map(|_| (self.next() >> 24) as u8).collect()
     }
+}
+
+pub fn read<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<P::Out, P::Error>
+where
+    P::Error: From<Flaw>,
+{
+    let mut piece = Piece::new(bytes);
+    parser.step(Time(0), &mut piece);
+    parser.end()?;
+    if !piece.is_empty() {
+        return Err(Flaw::Spare.into());
+    }
+    match parser.next() {
+        Some(Ok(Fed::Last(value))) => Ok(value),
+        Some(Err(error)) => Err(error),
+        _ => Err(Flaw::Cut.into()),
+    }
+}
+
+pub fn property<'wire, L>(value: &L::Value, source: &'wire [u8]) -> Result<Vec<u8>, L::Error>
+where
+    L: Layout<'wire>,
+    L::Value: core::fmt::Debug + PartialEq,
+    L::Error: core::fmt::Debug,
+    <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
+{
+    let wire = emit_in(L::emitter(value, source)?, 4096);
+    for size in [1, 2, 7] {
+        assert_eq!(
+            emit_in(L::emitter(value, source)?, size),
+            wire,
+            "emission is independent of output room"
+        );
+    }
+    let whole = run(L::parser(), &[&wire]).map_err(|error| Into::into(error))?;
+    assert_eq!(
+        whole,
+        [Fed::Last(*value)],
+        "encoding preserves message values and positions"
+    );
+    for cut in 0..=wire.len() {
+        let (first, second) = wire.split_at(cut);
+        assert_eq!(
+            run(L::parser(), &[first, second]),
+            Ok(whole.clone()),
+            "parsing is independent of input boundaries"
+        );
+    }
+    let chunks: Vec<&[u8]> = wire.chunks(1).collect();
+    assert_eq!(run(L::parser(), &chunks), Ok(whole));
+    let mut tree = Tree::default();
+    fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree)
+        .map_err(|error| Into::into(error))?;
+    tree.closed();
+    assert!(
+        tree.leaves
+            .iter()
+            .all(|leaf| !matches!(leaf.value, Kept::Missing))
+    );
+    Ok(wire)
 }
