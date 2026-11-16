@@ -1,118 +1,935 @@
+import Std.Tactic
+
 namespace Http2Spec
 
-/- RFC 9113 section 5.1. Directions are relative to one endpoint. These are
-   stream lifecycle events after connection and frame validation. -/
+/- RFC 9113 sections 4.3 and 6.5. This specification starts after frame
+   decoding, field compression and SETTINGS synchronization, as does Http2.
+   HEADERS denotes a complete, validated field block. Its status and fields
+   are outside this interface; informational responses cannot be distinguished.
+   DATA carries content length and total padding length, including its length
+   octet. No HTTP/2 frame acknowledges individual bytes (sections 5.2 and 6.9).
+   Refused is the engine's pending refusal bookkeeping, not an eighth RFC state.
+   Outputs describe observable obligations, independently of polling order. -/
+
+/- RFC 9113 section 5.1, Figure 2, and section 7 (REFUSED_STREAM). -/
 inductive State where
   | idle | reservedLocal | reservedRemote | opened
-  | halfClosedLocal | halfClosedRemote | closed
-  deriving DecidableEq
+  | halfClosedLocal | halfClosedRemote | closed | refused
+  deriving DecidableEq, Repr
 
+/- RFC 9113 sections 2.2 and 5.1. Directions are relative to this endpoint. -/
 inductive Direction where
   | send | receive
-  deriving DecidableEq
+  deriving DecidableEq, Repr
 
+/- RFC 9113 section 2.2. -/
+inductive Role where
+  | client | server
+  deriving DecidableEq, Repr
+
+/- RFC 9113 section 7. Only errors used by the typed engine are classified;
+   unknown wire error codes retain their value and have no special behavior. -/
+inductive ErrorCode where
+  | noError | protocolError | flowControlError | streamClosed | frameSizeError
+  | refusedStream | cancel | other (code : Nat)
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 6.1 through 6.4, 6.6 and 6.9. -/
 inductive Message where
   | headers (endStream : Bool)
-  | data (endStream : Bool)
-  | promise | reset | priority | window
-  deriving DecidableEq
+  | data (bytes padding : Nat) (endStream : Bool)
+  | pushPromise (promised : Nat)
+  | reset (error : ErrorCode)
+  | priority
+  | windowUpdate (more : Nat)
+  deriving DecidableEq, Repr
 
-open State Direction Message
+/- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Lengths describe delivered content;
+   padding is never delivered. These names follow the engine's Event enum. -/
+inductive Event where
+  | request (stream : Nat) | opened (stream : Nat)
+  | promised (stream parent : Nat) | response (stream : Nat)
+  | data (stream bytes : Nat) | endStream (stream : Nat)
+  | reset (stream : Nat) (error : ErrorCode) | closed (stream : Nat)
+  | error (error : ErrorCode)
+  deriving DecidableEq, Repr
 
-def Active (s : State) : Prop :=
-  s = .opened ∨ s = halfClosedLocal ∨ s = halfClosedRemote
+/- RFC 9113 sections 5.4.1 and 6.8. Transport closure is an obligation of
+   the driver after an error GOAWAY, whose last identifier is mandatory. -/
+inductive Wire where
+  | frame (stream : Nat) (message : Message)
+  | goaway (lastStream : Nat) (error : ErrorCode)
+  | closeTransport
+  deriving DecidableEq, Repr
 
-instance (s : State) : Decidable (Active s) := inferInstanceAs (Decidable (_ ∨ _))
+/- RFC 9113 sections 5.1 and 5.4.2. Compression processing remains required
+   even when a closed stream's field block is discarded. -/
+structure Output where
+  wire : List Wire := []
+  events : List Event := []
+  processFields : Bool := false
+  deriving DecidableEq, Repr
 
-/- END_STREAM is a separate event from opening, including on reserved streams. -/
+/- RFC 9113 section 5.1. A refused stream is already RFC-closed. -/
+def RfcState : State → State
+  | .refused => .closed
+  | s => s
+
+/- RFC 9113 section 5.1.2. Reserved streams do not count toward concurrency. -/
+def Active (s : State) : Bool :=
+  s == .opened || s == .halfClosedLocal || s == .halfClosedRemote
+
+/- RFC 9113 section 5.1. END_STREAM is processed after HEADERS opens a stream. -/
 def Finish (s : State) (d : Direction) (flag : Bool) : State :=
   if flag then
     match s, d with
-    | .opened, send => halfClosedLocal
-    | .opened, receive => halfClosedRemote
-    | halfClosedLocal, receive | halfClosedRemote, send => closed
+    | .opened, .send => .halfClosedLocal
+    | .opened, .receive => .halfClosedRemote
+    | .halfClosedLocal, .receive | .halfClosedRemote, .send => .closed
     | _, _ => s
   else s
 
-/- The constructors enumerate the allowed edges of the stream state diagram.
-   Reset and priority permissions come from sections 5.1, 6.3 and 6.4.
-   Closed receive edges model the minimal processing policy in section 5.1. -/
-inductive Step : State → Direction → Message → State → Prop where
-  | priority (s d) : Step s d .priority s
-  | reset (s d) (live : s ≠ idle) (canSend : s ≠ closed ∨ d = receive) :
-      Step s d .reset closed
-  | window (s d)
-      (allowed : (s = reservedLocal ∧ d = receive) ∨
-        (s = reservedRemote ∧ d = send) ∨ Active s ∨ (s = closed ∧ d = receive)) :
-      Step s d .window s
-  | openHeaders (d flag) : Step idle d (.headers flag) (Finish .opened d flag)
-  | localHeaders (flag) :
-      Step reservedLocal send (.headers flag) (Finish halfClosedRemote send flag)
-  | remoteHeaders (flag) :
-      Step reservedRemote receive (.headers flag) (Finish halfClosedLocal receive flag)
-  | headers (s d flag)
-      (allowed : s = .opened ∨ (s = halfClosedLocal ∧ d = receive) ∨
-        (s = halfClosedRemote ∧ d = send)) :
-      Step s d (.headers flag) (Finish s d flag)
-  | data (s d flag)
-      (allowed : s = .opened ∨ (s = halfClosedLocal ∧ d = receive) ∨
-        (s = halfClosedRemote ∧ d = send)) :
-      Step s d (.data flag) (Finish s d flag)
-  | promise (s d)
-      (allowed : s = .opened ∨ (s = halfClosedLocal ∧ d = receive) ∨
-        (s = halfClosedRemote ∧ d = send) ∨ (s = closed ∧ d = receive)) :
-      Step s d .promise s
-  | closedHeaders (flag) : Step closed receive (.headers flag) closed
-  | closedData (flag) : Step closed receive (.data flag) closed
+/- RFC 9113 sections 5.1 and 5.4. Illegal sends are blocked locally, while
+   illegal receives cause a stream or connection error with the required scope. -/
+inductive Outcome where
+  | accept (state : State)
+  | blocked
+  | streamError (error : ErrorCode)
+  | connectionError (error : ErrorCode)
+  deriving DecidableEq, Repr
 
-/- A promise acts on two streams: Step checks its parent, and Reserve checks
-   the promised stream. Only servers may send promises; identifiers are even. -/
-inductive Reserve : Direction → State → State → Prop where
-  | local : Reserve send idle reservedLocal
-  | remote : Reserve receive idle reservedRemote
-
-/- Stream concurrency in section 5.1.2 is directional. Reservations do not
-   count. Reducing a setting may leave existing streams above the new limit. -/
-structure Connection where
-  streams : Nat → State
-  localHigh : Nat
-  remoteHigh : Nat
-  peerLimit : Nat
-  localLimit : Nat
-  localActive : Nat
-  remoteActive : Nat
-
-def ValidId (id : Nat) : Prop := 0 < id ∧ id < 2 ^ 31
-
-def Refusal (before after : Connection) (d : Direction) (id : Nat) : Prop :=
+/- RFC 9113 sections 5.1, 5.4 and 6.6. PUSH_PROMISE has a connection error
+   for an invalid parent state, including half-closed (remote) on receipt. -/
+def Forbidden (s : State) (d : Direction) (promise : Bool := false) : Outcome :=
   match d with
-  | send => after = before
-  | receive => after.streams id = closed ∧
-      after.remoteHigh = max before.remoteHigh id ∧
-      after.localHigh = before.localHigh ∧
-      after.peerLimit = before.peerLimit ∧ after.localLimit = before.localLimit ∧
-      ∀ other, other ≠ id → before.streams other ≠ idle →
-        after.streams other = before.streams other
+  | .send => .blocked
+  | .receive =>
+    if promise then .connectionError .protocolError
+    else if s == .halfClosedRemote then .streamError .streamClosed
+    else .connectionError .protocolError
 
-def Reset (before after : Connection) (id : Nat) : Prop :=
-  after.streams id = closed ∧
-  after.localActive ≤ before.localActive ∧ after.remoteActive ≤ before.remoteActive ∧
-  after.localHigh = before.localHigh ∧ after.remoteHigh = before.remoteHigh ∧
-  ∀ other, other ≠ id → after.streams other = before.streams other
+/- RFC 9113 sections 5.1, 6.3, 6.4 and 6.6. This covers every state and
+   typed frame in both directions. Closed receives use the RFC's permitted
+   minimal-processing policy for all closed streams, not a timer heuristic.
+   Reservation of the promised stream is checked separately by FrameError. -/
+def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
+  let s := RfcState state
+  match m with
+  | .priority => .accept s
+  | .reset _ =>
+    if s == .idle then Forbidden s d
+    else if s == .closed && d == .send then .blocked
+    else .accept .closed
+  | .windowUpdate _ =>
+    if s == .idle || (s == .reservedLocal && d == .send) ||
+        (s == .reservedRemote && d == .receive) then Forbidden s d
+    else if s == .closed && d == .send then .blocked
+    else .accept s
+  | .headers flag =>
+    match s, d with
+    | .idle, _ => .accept (Finish .opened d flag)
+    | .reservedLocal, .send => .accept (Finish .halfClosedRemote d flag)
+    | .reservedRemote, .receive => .accept (Finish .halfClosedLocal d flag)
+    | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send =>
+      .accept (Finish s d flag)
+    | .closed, .receive => .accept .closed
+    | _, _ => Forbidden s d
+  | .data _ _ flag =>
+    match s, d with
+    | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send =>
+      .accept (Finish s d flag)
+    | .closed, .receive => .accept .closed
+    | _, _ => Forbidden s d
+  | .pushPromise _ =>
+    match s, d with
+    | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send => .accept s
+    | .closed, .receive => .accept .closed
+    | _, _ => Forbidden s d true
 
-/- RFC 9113 sections 5.2 and 6.9. Credit reserves room in the per-stream
-   buffer, the stream window and the connection window simultaneously. -/
-def Grant (queued outstanding more capacity window connection : Nat) : Prop :=
-  queued + outstanding + more ≤ capacity ∧ more ≤ connection ∧
-    more ≤ window - (queued + outstanding)
+/- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
+def MaxWindow : Nat := 2 ^ 31 - 1
 
-def ReceiveDebit (before after bytes padding : Nat) : Prop :=
-  after + bytes + padding = before
+/- RFC 9113 sections 5.2.1 and 6.9.2. -/
+def InitialWindow : Nat := 65535
 
+/- RFC 9113 section 5.1.1. Zero is reserved for connection control. -/
+def ValidId (id : Nat) : Prop := 0 < id ∧ id ≤ MaxWindow
+
+/- RFC 9113 section 8.1. The typed engine has no informational-status input;
+   initial HEADERS here means request or final response HEADERS. -/
+inductive Phase where
+  | initial | body | ended
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 5.1, 5.2 and 8.1. Counters identify content positions,
+   not wire sequence numbers. Reset preserves counters for run specifications. -/
+structure Stream where
+  state : State := .idle
+  sendWindow : Int := InitialWindow
+  recvWindow : Int := InitialWindow
+  sendPhase : Phase := .initial
+  recvPhase : Phase := .initial
+  received : Nat := 0
+  delivered : Nat := 0
+  requested : Bool := false
+  responded : Bool := false
+  failed : Bool := false
+  endDelivered : Bool := false
+  closedDelivered : Bool := false
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 5.1.1, 5.1.2, 6.5.2 and 6.9.2. None means the initial
+   unlimited concurrent-stream setting; zero is an ordinary finite limit. -/
+structure Connection where
+  role : Role
+  streams : Nat → Stream := fun _ => {}
+  localHigh : Nat := 0
+  remoteHigh : Nat := 0
+  peerLimit : Option Nat := none
+  localLimit : Option Nat := none
+  initialSend : Nat := InitialWindow
+  sendWindow : Int := InitialWindow
+  recvWindow : Int := InitialWindow
+  failure : Option ErrorCode := none
+
+/- RFC 9113 section 5.1.1. -/
+def Local (c : Connection) (id : Nat) : Bool :=
+  match c.role with | .client => id % 2 == 1 | .server => id % 2 == 0
+
+/- RFC 9113 section 5.1.1. Skipped idle identifiers are implicitly closed. -/
+def Lookup (c : Connection) (id : Nat) : Stream :=
+  let s := c.streams id
+  let high := if Local c id then c.localHigh else c.remoteHigh
+  if s.state == .idle && id ≤ high then { s with state := .closed } else s
+
+/- RFC 9113 section 5.1.1. An update changes exactly one explicit stream. -/
+def Put (c : Connection) (id : Nat) (s : Stream) : Connection :=
+  { c with streams := fun other => if other = id then s else c.streams other }
+
+/- RFC 9113 section 5.1.1. Opening and reserving both advance the high-water mark. -/
+def Establish (c : Connection) (id : Nat) (s : Stream) : Connection :=
+  let c' := Put c id s
+  if Local c id then { c' with localHigh := max c.localHigh id }
+  else { c' with remoteHigh := max c.remoteHigh id }
+
+/- RFC 9113 section 5.1.2. Count active streams independently for each initiator. -/
+def ActiveCount (c : Connection) (localSide : Bool) : Nat :=
+  ((List.range ((if localSide then c.localHigh else c.remoteHigh) + 1)).filter
+    fun id => id != 0 && Local c id == localSide && Active (Lookup c id).state).length
+
+/- RFC 9113 sections 5.1.2 and 6.5.2. A reduced limit does not invalidate
+   existing streams, but forbids another opening while at or over the limit. -/
+def Room (count : Nat) (limit : Option Nat) : Bool :=
+  match limit with | none => true | some n => count < n
+
+/- RFC 9113 section 5.1.1. There is no reuse and no wrap at exhaustion. -/
+def Fresh (c : Connection) (d : Direction) (id : Nat) : Bool :=
+  0 < id && id ≤ MaxWindow &&
+    (match d with
+    | .send => Local c id && c.localHigh < id
+    | .receive => !Local c id && c.remoteHigh < id)
+
+/- RFC 9113 sections 5.2.1, 6.1 and 6.9.1. The full DATA payload consumes
+   both windows. A zero-length END_STREAM is allowed even with negative credit. -/
+def DataAllowed (stream connection : Int) (bytes padding : Nat) (last : Bool) : Bool :=
+  let size := bytes + padding
+  (size == 0 && last) ||
+    (0 ≤ stream && 0 ≤ connection && (size : Int) ≤ stream && (size : Int) ≤ connection)
+
+/- RFC 9113 sections 6.1 and 6.9.1. Frame headers consume no flow credit. -/
+def ReceiveDebit (before after : Int) (bytes padding : Nat) : Prop :=
+  after = before - (bytes + padding : Nat)
+
+/- RFC 9113 sections 6.9 and 6.9.1. A zero increment is PROTOCOL_ERROR;
+   overflowing the upper bound is FLOW_CONTROL_ERROR. Negative windows are valid. -/
+def WindowError (before : Int) (more : Nat) : Option ErrorCode :=
+  if more = 0 || more > MaxWindow then some .protocolError
+  else if before + (more : Int) > (MaxWindow : Int) then some .flowControlError
+  else none
+
+/- RFC 9113 sections 6.9 and 6.9.1. -/
 def WindowIncrease (before after : Int) (more : Nat) : Prop :=
-  0 < more ∧ more ≤ 2 ^ 31 - 1 ∧ after = before + more ∧ after ≤ 2 ^ 31 - 1
+  0 < more ∧ more ≤ MaxWindow ∧ after = before + more ∧ after ≤ (MaxWindow : Int)
 
+/- RFC 9113 section 6.9.2. A SETTINGS delta applies to every maintained
+   stream window. There is deliberately no lower-bound clamp. -/
 def InitialWindowChange (before after : Int) (old new : Nat) : Prop :=
-  after = before + (new : Int) - old ∧ after ≤ 2 ^ 31 - 1
+  new ≤ MaxWindow ∧ after = before + (new : Int) - old ∧ after ≤ (MaxWindow : Int)
+
+/- RFC 9113 sections 5.2 and 6.9.1. Writable reservations must fit the
+   stream buffer, its unconsumed window and the unreserved connection credit.
+   The bounded buffer capacity is the engine's resource policy, not an RFC size. -/
+def Grant (queued outstanding more capacity : Nat) (window connection : Int) : Prop :=
+  queued + outstanding + more ≤ capacity ∧
+    ((queued + outstanding + more : Nat) : Int) ≤ window ∧ (more : Int) ≤ connection
+
+/- RFC 9113 section 8.1. Initial headers precede DATA; additional headers
+   are trailers and must terminate the message. Field validation is upstream. -/
+def SequenceAllowed (phase : Phase) (m : Message) : Bool :=
+  match m with
+  | .headers last => phase == .initial || (phase == .body && last)
+  | .data _ _ _ => phase == .body
+  | _ => true
+
+/- RFC 9113 section 8.1. -/
+def NextPhase (phase : Phase) (m : Message) : Phase :=
+  match m with
+  | .headers last | .data _ _ last => if last then .ended else .body
+  | .reset _ => .ended
+  | _ => phase
+
+/- RFC 9113 sections 5.4 and 7. -/
+inductive Fault where
+  | blocked | stream (error : ErrorCode) | connection (error : ErrorCode)
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 5.4 and 6.9. An illegal local command emits no frame. -/
+def Scope (d : Direction) (connection : Bool) (error : ErrorCode) : Fault :=
+  if d == .send then .blocked
+  else if connection then .connection error else .stream error
+
+/- RFC 9113 sections 4.2, 5.1, 5.1.1, 5.1.2, 6.1, 6.4, 6.6, 6.9 and 8.1.
+   Priority is universally permitted but still requires a nonzero stream ID.
+   The push-enabled setting is assumed validated by the SETTINGS layer.
+   Closed frames bypass message sequencing, never connection DATA accounting.
+   Outbound DATA uses the engine's default maximum frame payload of 16384;
+   inbound frame sizes have already been validated by the frame decoder. -/
+def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Option Fault := Id.run do
+  if id > MaxWindow then return some (Scope d true .protocolError)
+  if id == 0 then
+    match m with
+    | .windowUpdate more =>
+      match WindowError (if d == .receive then c.sendWindow else c.recvWindow) more with
+      | some e => return some (Scope d true e)
+      | none => return none
+    | _ => return some (Scope d true .protocolError)
+  if let .data bytes padding last := m then
+    if padding > 256 then return some (Scope d true .frameSizeError)
+    if d == .send && bytes + padding > 16384 then return some .blocked
+    let cw := if d == .send then c.sendWindow else c.recvWindow
+    if !DataAllowed cw cw bytes padding last then
+      return some (Scope d true .flowControlError)
+  let s := Lookup c id
+  match Transition s.state d m with
+  | .blocked => return some .blocked
+  | .streamError e => return some (.stream e)
+  | .connectionError e => return some (.connection e)
+  | .accept _ => pure ()
+  let phase := if d == .send then s.sendPhase else s.recvPhase
+  if RfcState s.state != .closed && !SequenceAllowed phase m then
+    return some (Scope d false .protocolError)
+  match m with
+  | .headers _ =>
+    if s.state == .idle then
+      if !Fresh c d id || (d == .send && c.role != .client) ||
+          (d == .receive && c.role != .server) then
+        return some (Scope d true .protocolError)
+    let opening := s.state == .idle || s.state == .reservedLocal || s.state == .reservedRemote
+    if opening && !Room (ActiveCount c (Local c id))
+        (if Local c id then c.peerLimit else c.localLimit) then
+      return some (Scope d false .refusedStream)
+  | .pushPromise promised =>
+    if (d == .send && c.role != .server) || (d == .receive && c.role != .client) ||
+        id % 2 != 1 || !Fresh c d promised || (Lookup c promised).state != .idle then
+      return some (Scope d true .protocolError)
+  | .data bytes padding last =>
+    let cw := if d == .send then c.sendWindow else c.recvWindow
+    let sw := if d == .send then s.sendWindow else s.recvWindow
+    if RfcState s.state != .closed && !DataAllowed sw cw bytes padding last then
+      return some (Scope d false .flowControlError)
+  | .windowUpdate more =>
+    if RfcState s.state != .closed then
+      match WindowError (if d == .receive then s.sendWindow else s.recvWindow) more with
+      | some e => return some (Scope d false e)
+      | none => pure ()
+  | _ => pure ()
+  return none
+
+/- RFC 9113 sections 5.4.1 and 6.8. On a connection error, no new stream
+   work is permitted; the last peer identifier, error and transport closure
+   must be emitted. This is the error GOAWAY path the engine implements. -/
+def Fail (c : Connection) (e : ErrorCode) : Output × Connection :=
+  ({ wire := [.goaway c.remoteHigh e, .closeTransport], events := [.error e] },
+   { c with failure := some e })
+
+/- RFC 9113 sections 5.4.2, 6.4 and 7. Refusal happens before application
+   processing. A received reset never elicits a reset; this is also enforced
+   for errors on an invalid reset by HandleFrame's escalation rule. -/
+def Reset (c : Connection) (id : Nat) (e : ErrorCode) (send : Bool) : Output × Connection :=
+  let s := Lookup c id
+  let s' := { s with
+    state := (if e == .refusedStream && send then .refused else .closed)
+    failed := true
+    sendPhase := .ended
+    recvPhase := .ended }
+  ({ wire := if send then [.frame id (.reset e)] else [], events := [.reset id e] },
+   Establish c id s')
+
+/- RFC 9113 sections 5.1 and 6.9. Even discarded or erroneous DATA
+   debits the connection window unless processing terminates the connection. -/
+def DebitConnection (c : Connection) (d : Direction) (m : Message) : Connection :=
+  match m with
+  | .data bytes padding _ =>
+    if d == .send then { c with sendWindow := c.sendWindow - (bytes + padding : Nat) }
+    else { c with recvWindow := c.recvWindow - (bytes + padding : Nat) }
+  | _ => c
+
+/- RFC 9113 sections 5.1, 6.1, 6.2, 6.4, 6.6, 6.9 and 8.1. Successful frames
+   emit exactly their wire obligation or application indication. Content is
+   buffered by position and delivered by Deliver, so padding cannot leak.
+   Push reservation is performed even when its parent is already closed. -/
+def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection := Id.run do
+  let out : Output := {
+    wire := (if d == .send then [.frame id m] else [])
+    processFields := d == .receive && (match m with | .headers _ | .pushPromise _ => true | _ => false) }
+  if id == 0 then
+    match m with
+    | .windowUpdate more =>
+      return (out, if d == .receive then { c with sendWindow := c.sendWindow + more }
+                   else { c with recvWindow := c.recvWindow + more })
+    | _ => return (out, c)
+  let s := Lookup c id
+  if let .reset e := m then
+    if RfcState s.state == .closed then return (out, c)
+    if d == .receive && e == .noError && c.role == .client && s.recvPhase == .ended then
+      return ({ out with events := [.reset id e] },
+        Put c id { s with state := .closed, sendPhase := .ended })
+    let (resetOut, c') := Reset c id e false
+    return ({ out with events := resetOut.events }, c')
+  if let .pushPromise promised := m then
+    let reserved : Stream := {
+      state := (if d == .send then .reservedLocal else .reservedRemote)
+      sendWindow := c.initialSend
+      sendPhase := (if d == .receive then .ended else .initial)
+      recvPhase := (if d == .send then .ended else .initial)
+      endDelivered := d == .send
+      requested := true }
+    return ({ out with events := if d == .receive then [.promised promised id] else [.opened promised] },
+      Establish c promised reserved)
+  let c' := DebitConnection c d m
+  if RfcState s.state == .closed then return (out, c')
+  let state := match Transition s.state d m with | .accept next => next | _ => s.state
+  let sw := if s.state == .idle then (c.initialSend : Int) else s.sendWindow
+  let s' := { s with
+    state := state
+    sendWindow := sw
+    sendPhase := if d == .send then NextPhase s.sendPhase m else s.sendPhase,
+    recvPhase := if d == .receive then NextPhase s.recvPhase m else s.recvPhase }
+  let s' := match m with
+    | .data bytes padding _ =>
+      if d == .send then { s' with sendWindow := s'.sendWindow - (bytes + padding : Nat) }
+      else { s' with recvWindow := s'.recvWindow - (bytes + padding : Nat), received := s'.received + bytes }
+    | .windowUpdate more =>
+      if d == .receive then { s' with sendWindow := s'.sendWindow + more }
+      else { s' with recvWindow := s'.recvWindow + more }
+    | _ => s'
+  let events := match m with
+    | .headers _ =>
+      if s.state == .idle then
+        if d == .send then [Event.opened id] else [.request id]
+      else if d == .receive && s.recvPhase == .initial then [.response id] else []
+    | _ => []
+  let s' := match m with
+    | .headers _ =>
+      if s.state == .idle then { s' with requested := true }
+      else if d == .receive && c.role == .client then { s' with responded := true }
+      else if d == .send && c.role == .server then { s' with responded := true }
+      else s'
+    | _ => s'
+  return ({ out with events := events }, Establish c' id s')
+
+/- RFC 9113 sections 5.1, 5.4.2 and 6.9. No RST_STREAM response to reset,
+   including malformed reset input. Stream errors preserve connection accounting. -/
+def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+  match FrameError c d id m with
+  | none => AcceptFrame c d id m
+  | some .blocked => ({}, c)
+  | some (.connection e) => Fail c e
+  | some (.stream e) =>
+    match m with
+    | .reset _ => Fail c e
+    | _ =>
+      let (out, c') := Reset (DebitConnection c d m) id e true
+      ({ out with processFields := d == .receive &&
+          (match m with | .headers _ | .pushPromise _ => true | _ => false) }, c')
+
+/- RFC 9113 sections 6.5.2 and 6.9.2. Settings are applied in arrival
+   order after upstream synchronization. Existing streams can exceed a newly
+   lowered concurrency limit. Only stream windows change with initial size. -/
+def SettingsWindow (c : Connection) (new : Nat) : Connection :=
+  { c with initialSend := new, streams := fun id =>
+      let s := c.streams id
+      if s.state == .idle then s
+      else { s with sendWindow := s.sendWindow + (new : Int) - c.initialSend } }
+
+/- RFC 9113 section 6.9.2. Overflow of any maintained window is a
+   connection error, rather than a per-stream reset. -/
+def SettingsAllowed (c : Connection) (new : Nat) : Prop :=
+  new ≤ MaxWindow ∧ ∀ id, (c.streams id).state ≠ .idle →
+    (c.streams id).sendWindow + (new : Int) - c.initialSend ≤ (MaxWindow : Int)
+
+/- RFC 9113 sections 5.1, 5.4 and 6.5.2. Frames include both directions;
+   application Read causes Deliver. Pause represents an idle scheduler turn.
+   Timeout cancellation is an application policy expressed as an ordinary reset. -/
+inductive Input where
+  | frame (d : Direction) (stream : Nat) (message : Message)
+  | peerLimit (limit : Nat) | localLimit (limit : Nat) | initialWindow (size : Nat)
+  | deliver (stream bytes : Nat)
+  | endStream (stream : Nat)
+  | closed (stream : Nat)
+  | connectionError (error : ErrorCode)
+  | pause
+  deriving DecidableEq, Repr
+
+/- RFC 9113 sections 5.1, 5.4 and 8.1. END is delivered only after all
+   buffered content. Reset discards undelivered content except that a client
+   retains a completed response after a received NO_ERROR cancellation. -/
+noncomputable def Advance (c : Connection) (input : Input) : Output × Connection := by
+  classical
+  exact if c.failure.isSome then ({}, c) else
+    match input with
+    | .frame d id m => HandleFrame c d id m
+    | .peerLimit n => ({}, { c with peerLimit := some n })
+    | .localLimit n => ({}, { c with localLimit := some n })
+    | .initialWindow n =>
+      if SettingsAllowed c n then ({}, SettingsWindow c n) else Fail c .flowControlError
+    | .deliver id bytes =>
+      let s := Lookup c id
+      if !s.failed && 0 < bytes && s.delivered + bytes ≤ s.received then
+        ({ events := [.data id bytes] }, Put c id { s with delivered := s.delivered + bytes })
+      else ({}, c)
+    | .endStream id =>
+      let s := Lookup c id
+      if !s.failed && !s.endDelivered && s.recvPhase == .ended && s.delivered == s.received then
+        ({ events := [.endStream id] }, Put c id { s with endDelivered := true })
+      else ({}, c)
+    | .closed id =>
+      let s := Lookup c id
+      if !s.failed && !s.closedDelivered && s.state == .closed && s.endDelivered then
+        ({ events := [.closed id] }, Put c id { s with closedDelivered := true })
+      else ({}, c)
+    | .connectionError e => Fail c e
+    | .pause => ({}, c)
+
+/- RFC 9113 sections 5.1 through 5.4. This relation is the complete
+   specification step, including errors and the effects each step requires. -/
+def Step (before : Connection) (input : Input) (output : Output) (after : Connection) : Prop :=
+  Advance before input = (output, after)
+
+/- RFC 9113 sections 5.1 through 5.4. Every input has a specified result,
+   including forbidden commands, protocol errors and terminal connections. -/
+theorem step_total (c : Connection) (i : Input) : ∃ o c', Step c i o c' := by
+  exact ⟨(Advance c i).1, (Advance c i).2, rfl⟩
+
+/- RFC 9113 sections 5.1 through 5.4. A single observed input cannot have
+   conflicting obligations in the chosen minimal-processing policy. -/
+theorem step_deterministic (h₁ : Step c i o₁ c₁) (h₂ : Step c i o₂ c₂) :
+    o₁ = o₂ ∧ c₁ = c₂ := by
+  have h := h₁.symm.trans h₂
+  exact ⟨(Prod.mk.inj h).1, (Prod.mk.inj h).2⟩
+
+/- RFC 9113 section 5.1. Closed/refused streams never reopen through a frame. -/
+theorem closed_absorbing (d : Direction) (m : Message) (next : State)
+    (h : Transition .closed d m = .accept next) : next = .closed := by
+  cases d <;> cases m <;> simp_all [Transition, RfcState, Forbidden]
+
+/- RFC 9113 section 5.1. Refusal is the same terminal RFC state as closure. -/
+theorem refusal_is_closed (d : Direction) (m : Message) :
+    Transition .refused d m = Transition .closed d m := by rfl
+
+/- RFC 9113 sections 5.1 and 6.3. Priority neither opens nor closes a stream. -/
+theorem priority_preserves (s : State) (d : Direction) :
+    Transition s d .priority = .accept (RfcState s) := by rfl
+
+/- RFC 9113 sections 5.1 and 6.4. Every nonterminal state can advance to
+   closure; the only state with no state-changing frame is the RFC terminal one. -/
+theorem terminal_exactly_closed (s : State) :
+    (¬ ∃ d m next, Transition s d m = .accept next ∧ next ≠ RfcState s) ↔
+      RfcState s = .closed := by
+  constructor
+  · intro h
+    cases s with
+    | idle => exact False.elim (h ⟨.send, .headers false, .opened, rfl, by decide⟩)
+    | closed | refused => rfl
+    | _ => exact False.elim (h ⟨.send, .reset .cancel, .closed, rfl, by decide⟩)
+  · intro h ⟨d, m, next, step, different⟩
+    have hc : Transition s d m = Transition .closed d m := by
+      cases s <;> simp_all [RfcState, Transition]
+    exact different ((closed_absorbing d m next (hc ▸ step)).trans h.symm)
+
+/- RFC 9113 section 5.1. END_STREAM in either order reaches closed. -/
+theorem two_ends_close :
+    Finish (Finish .opened .send true) .receive true = .closed ∧
+    Finish (Finish .opened .receive true) .send true = .closed := by decide
+
+/- RFC 9113 sections 5.1 and 6.4. Reset on idle is a connection error on
+   receipt and forbidden on send; a valid received reset emits no reset reply. -/
+theorem idle_reset_forbidden (e : ErrorCode) :
+    Transition .idle .receive (.reset e) = .connectionError .protocolError ∧
+    Transition .idle .send (.reset e) = .blocked := by exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 5.1. A half-closed local endpoint cannot send content. -/
+theorem half_closed_send_forbidden (b p : Nat) (last : Bool) :
+    Transition .halfClosedLocal .send (.data b p last) = .blocked := by rfl
+
+/- RFC 9113 section 5.1. Content arriving after peer END_STREAM is a stream error. -/
+theorem half_closed_receive_error (b p : Nat) (last : Bool) :
+    Transition .halfClosedRemote .receive (.data b p last) = .streamError .streamClosed := by rfl
+
+/- RFC 9113 section 6.6. An invalid push parent is a connection error. -/
+theorem invalid_push_parent (id : Nat) :
+    Transition .halfClosedRemote .receive (.pushPromise id) = .connectionError .protocolError := by rfl
+
+/- RFC 9113 section 5.1.2. Reservation does not consume active concurrency. -/
+theorem reservations_not_active : Active .reservedLocal = false ∧
+    Active .reservedRemote = false := by decide
+
+/- RFC 9113 section 5.1.2. Exhausting a limit blocks a new active stream. -/
+theorem limit_blocks (count limit : Nat) (h : limit ≤ count) :
+    Room count (some limit) = false := by simp [Room]; omega
+
+/- RFC 9113 section 5.1.1. Fresh IDs cannot be zero, reused or wrap. -/
+theorem fresh_bounds (c : Connection) (d : Direction) (id : Nat)
+    (h : Fresh c d id = true) : ValidId id ∧
+      (if d = .send then c.localHigh else c.remoteHigh) < id := by
+  cases d <;> simp_all [Fresh, ValidId, Bool.and_eq_true]
+
+/- RFC 9113 section 5.1.1. Neither opening nor reservation can decrease
+   either initiator's largest used identifier, including after reset. -/
+theorem establish_high_monotone (c : Connection) (id : Nat) (s : Stream) :
+    c.localHigh ≤ (Establish c id s).localHigh ∧
+    c.remoteHigh ≤ (Establish c id s).remoteHigh := by
+  unfold Establish
+  split <;> simp [Put, Nat.le_max_left]
+
+/- RFC 9113 section 5.1.1. Advancing one name does not overwrite another. -/
+theorem put_other (c : Connection) (id other : Nat) (s : Stream) (h : other ≠ id) :
+    (Put c id s).streams other = c.streams other := by simp [Put, h]
+
+/- RFC 9113 section 5.1.1. A skipped name is closed rather than reusable. -/
+theorem skipped_closed (c : Connection) (id : Nat) (idle : (c.streams id).state = .idle)
+    (below : id ≤ if Local c id then c.localHigh else c.remoteHigh) :
+    (Lookup c id).state = .closed := by simp [Lookup, idle, below]
+
+/- RFC 9113 section 6.9.1. Valid increments preserve the maximum window. -/
+theorem window_increase_bound (h : WindowIncrease before after more) :
+    before < after ∧ after ≤ (MaxWindow : Int) := by
+  rcases h with ⟨positive, _, equation, bound⟩
+  constructor
+  · omega
+  · exact bound
+
+/- RFC 9113 sections 6.9 and 6.9.1. Accepted increments satisfy the
+   arithmetic window specification, including the nonzero requirement. -/
+theorem window_check_sound (before : Int) (more : Nat) (h : WindowError before more = none) :
+    WindowIncrease before (before + more) more := by
+  simp only [WindowError] at h
+  split at h
+  · contradiction
+  · rename_i legal
+    split at h
+    · contradiction
+    · rename_i bound
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at legal
+      exact ⟨by omega, by omega, rfl, by omega⟩
+
+/- RFC 9113 section 6.9.1. Accepted DATA fits both windows, except the
+   explicitly permitted empty END_STREAM, which consumes no credit. -/
+theorem data_respects_windows (h : DataAllowed sw cw bytes padding last = true) :
+    (bytes + padding = 0 ∧ last = true) ∨
+    (0 ≤ sw ∧ 0 ≤ cw ∧ (bytes + padding : Nat) ≤ sw ∧ (bytes + padding : Nat) ≤ cw) := by
+  simpa [DataAllowed, Bool.or_eq_true, Bool.and_eq_true, and_assoc] using h
+
+/- RFC 9113 section 6.9.1. Sending positive content cannot make a window negative. -/
+theorem debit_nonnegative (before after : Int) (bytes padding : Nat)
+    (fits : (bytes + padding : Nat) ≤ before)
+    (h : ReceiveDebit before after bytes padding) : 0 ≤ after := by
+  simp only [ReceiveDebit] at h
+  omega
+
+/- RFC 9113 section 6.9.2. SETTINGS never changes connection-level credit. -/
+theorem settings_connection_unchanged (c : Connection) (n : Nat) :
+    (SettingsWindow c n).sendWindow = c.sendWindow ∧
+    (SettingsWindow c n).recvWindow = c.recvWindow := by exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 6.9.2. Valid SETTINGS applies the exact delta to every
+   maintained stream, without saturation or replacement by the new initial value. -/
+theorem settings_delta (c : Connection) (n id : Nat) (allowed : SettingsAllowed c n)
+    (live : (c.streams id).state ≠ .idle) :
+    InitialWindowChange (c.streams id).sendWindow
+      ((SettingsWindow c n).streams id).sendWindow c.initialSend n := by
+  simp [SettingsWindow, live, InitialWindowChange, allowed.1, allowed.2 id live]
+
+/- RFC 9113 section 6.9.2. Decreasing initial size can produce a negative
+   window; tracking that value is required, not an arithmetic error. -/
+theorem settings_can_be_negative (before old new : Nat) (h : before + new < old) :
+    (before : Int) + new - old < 0 := by omega
+
+/- RFC 9113 sections 6.9.1 and 6.9.2. Negative stream credit forbids
+   every positive-size DATA payload, including one carrying only padding. -/
+theorem negative_window_blocks (sw cw : Int) (bytes padding : Nat) (last : Bool)
+    (negative : sw < 0) (positive : 0 < bytes + padding) :
+    DataAllowed sw cw bytes padding last = false := by
+  simp [DataAllowed, show ¬ 0 ≤ sw by omega]
+  intro hb hp
+  omega
+
+/- RFC 9113 section 6.9.1. Empty DATA with END_STREAM needs no flow credit. -/
+theorem empty_end_allowed (sw cw : Int) : DataAllowed sw cw 0 0 true = true := by
+  simp [DataAllowed]
+
+/- RFC 9113 sections 5.2 and 6.9.1. A granted reservation cannot overcommit
+   any of the three resource constraints it reserves. -/
+theorem grant_safe (h : Grant queued outstanding more capacity window connection) :
+    more ≤ capacity ∧ (more : Int) ≤ window ∧ (more : Int) ≤ connection := by
+  rcases h with ⟨buffer, stream, conn⟩
+  constructor
+  · omega
+  · constructor
+    · omega
+    · exact conn
+
+/- RFC 9113 section 8.1. DATA cannot precede the initial header block. -/
+theorem data_requires_headers (b p : Nat) (last : Bool) :
+    SequenceAllowed .initial (.data b p last) = false := by rfl
+
+/- RFC 9113 section 8.1. A nonterminating second header block is malformed. -/
+theorem trailers_require_end : SequenceAllowed .body (.headers false) = false := by rfl
+
+/- RFC 9113 sections 5.4.1 and 6.8. Failure is terminal for stream work. -/
+theorem failed_connection_stops (c : Connection) (i : Input) (h : c.failure.isSome = true) :
+    Advance c i = ({}, c) := by simp [Advance, h]
+
+/- RFC 9113 sections 5.4.1 and 6.8. GOAWAY on error carries the last peer
+   stream and is followed by the transport-close obligation. -/
+theorem error_goaway_closes (c : Connection) (e : ErrorCode) :
+    (Fail c e).1.wire = [.goaway c.remoteHigh e, .closeTransport] ∧
+    (Fail c e).2.failure = some e := by exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 5.4.2. Reset preserves every other stream's stored state. -/
+theorem reset_other (c : Connection) (id other : Nat) (e : ErrorCode) (send : Bool)
+    (h : other ≠ id) : (Reset c id e send).2.streams other = c.streams other := by
+  simp only [Reset, Establish]
+  split <;> simp [Put, h]
+
+/- RFC 9113 sections 5.1 and 6.9. Closed-stream DATA is discarded, but
+   continues to consume connection credit, including its padding. -/
+theorem closed_data_accounted (c : Connection) (id bytes padding : Nat) (last : Bool)
+    (nonzero : id ≠ 0) (closed : RfcState (Lookup c id).state = .closed) :
+    (AcceptFrame c .receive id (.data bytes padding last)).1.events = [] ∧
+    (AcceptFrame c .receive id (.data bytes padding last)).2.recvWindow =
+      c.recvWindow - (bytes + padding : Nat) := by
+  simp [AcceptFrame, nonzero, closed, DebitConnection]
+
+/- RFC 9113 section 5.4.2. No reset input, even an invalid one, elicits
+   another reset. A connection error can elicit GOAWAY instead. -/
+theorem reset_never_replied (c : Connection) (id stream : Nat) (e reply : ErrorCode) :
+    Wire.frame stream (.reset reply) ∉ (HandleFrame c .receive id (.reset e)).1.wire := by
+  unfold HandleFrame
+  split
+  · simp [AcceptFrame]
+    split
+    · simp
+    · split
+      · simp
+      · split <;> simp
+  · simp
+  · simp [Fail]
+  · simp [Fail]
+
+/- RFC 9113 section 8.1. A client with a complete response retains its
+   content and read permission when NO_ERROR cancels the unfinished request. -/
+theorem completed_response_retained (c : Connection) (id : Nat)
+    (nonzero : id ≠ 0) (client : c.role = .client)
+    (half : (Lookup c id).state = .halfClosedRemote)
+    (ended : (Lookup c id).recvPhase = .ended) :
+    ((AcceptFrame c .receive id (.reset .noError)).2.streams id).received =
+      (Lookup c id).received ∧
+    ((AcceptFrame c .receive id (.reset .noError)).2.streams id).failed =
+      (Lookup c id).failed := by
+  simp [AcceptFrame, nonzero, client, half, ended, RfcState, Put]
+
+/- RFC 9113 sections 5.1 through 5.4. Runs include idle turns, so progress
+   is not obtained by excluding stalled executions from the transition system. -/
+structure Run where
+  state : Nat → Connection
+  input : Nat → Input
+  output : Nat → Output
+  valid : ∀ n, Step (state n) (input n) (output n) (state (n + 1))
+
+/- RFC 9113 sections 5.2.2 and 8.1. Enabledness means that a real Step
+   with this action exists, not that the scheduler has already chosen it. -/
+def Enabled (action : Connection → Input → Output → Connection → Prop) (c : Connection) : Prop :=
+  ∃ i o c', Step c i o c' ∧ action c i o c'
+
+/- RFC 9113 section 5.2.2. Weak fairness is an environmental assumption:
+   an action continuously enabled from a point is eventually scheduled.
+   The RFC requires timely processing to avoid deadlock, not a time bound. -/
+def WeakFair (r : Run) (action : Connection → Input → Output → Connection → Prop) : Prop :=
+  ∀ n, (∀ m, n ≤ m → Enabled action (r.state m)) →
+    ∃ m, n ≤ m ∧ action (r.state m) (r.input m) (r.output m) (r.state (m + 1))
+
+/- RFC 9113 sections 5.2.2 and 8.1. An outstanding content position or
+   unanswered request is an obligation; reset/connection failure resolves it
+   with an error, rather than pretending delivery or response occurred. -/
+def PendingByte (id position : Nat) (c : Connection) : Prop :=
+  c.failure = none ∧ (Lookup c id).failed = false ∧
+    (Lookup c id).delivered ≤ position
+
+/- RFC 9113 sections 5.4 and 8.1. The request obligation concerns the first
+   response indication; completion of an unbounded response body needs further
+   application assumptions and is not implied by receiving response headers. -/
+def PendingRequest (id : Nat) (c : Connection) : Prop :=
+  c.failure = none ∧ (Lookup c id).failed = false ∧
+    (Lookup c id).requested = true ∧ (Lookup c id).responded = false
+
+/- RFC 9113 sections 5.2.2, 5.4 and 8.1. Resolution is an action of Step,
+   not a separate hand-written protocol machine. -/
+def Resolves (pending : Connection → Prop) : Connection → Input → Output → Connection → Prop :=
+  fun before _ _ after => pending before ∧ ¬ pending after
+
+/- RFC 9113 sections 5.2.2 and 8.1. Readiness is stronger than scheduling
+   fairness: the application permits reading, or the peer/application can
+   respond, or an error/cancellation can be processed. It must be assumed
+   separately; a silent peer and a stalled application are RFC-possible. -/
+def Ready (r : Run) (pending : Connection → Prop) (start : Nat) : Prop :=
+  ∀ n, start ≤ n → pending (r.state n) → Enabled (Resolves pending) (r.state n)
+
+/- RFC 9113 sections 5.2.2, 5.4 and 8.1. Weak fairness plus continuous
+   readiness suffices for eventual resolution, without any bounded delay. -/
+theorem fair_resolution (r : Run) (pending : Connection → Prop) (start : Nat)
+    (ready : Ready r pending start) (fair : WeakFair r (Resolves pending)) :
+    ∃ n, start ≤ n ∧ ¬ pending (r.state n) := by
+  classical
+  apply Classical.byContradiction
+  intro h
+  have forever : ∀ n, start ≤ n → pending (r.state n) := by
+    intro n hn
+    exact Classical.byContradiction (fun absent => h ⟨n, hn, absent⟩)
+  obtain ⟨n, hn, _, resolved⟩ := fair start (fun n hn => ready n hn (forever n hn))
+  exact resolved (forever (n + 1) (by omega))
+
+/- RFC 9113 sections 5.2.2, 5.4 and 6.9. This is content delivery or error,
+   not per-byte acknowledgment. Fairness schedules a resolving delivery/error
+   action; readiness requires read permission or an enabled error at every
+   still-pending suffix. No claim follows from WINDOW_UPDATE alone. -/
+theorem byte_eventually_resolved (r : Run) (id position start : Nat)
+    (ready : Ready r (PendingByte id position) start)
+    (fair : WeakFair r (Resolves (PendingByte id position))) :
+    ∃ n, start ≤ n ∧ ((r.state n).failure.isSome = true ∨
+      (Lookup (r.state n) id).failed = true ∨ position < (Lookup (r.state n) id).delivered) := by
+  obtain ⟨n, hn, resolved⟩ := fair_resolution r _ start ready fair
+  refine ⟨n, hn, ?_⟩
+  cases hf : (r.state n).failure with
+  | some e => exact Or.inl rfl
+  | none =>
+    right
+    cases hs : (Lookup (r.state n) id).failed with
+    | true => exact Or.inl rfl
+    | false =>
+      right
+      have h : ¬ (Lookup (r.state n) id).delivered ≤ position := by
+        intro hle
+        exact resolved ⟨hf, hs, hle⟩
+      omega
+
+/- RFC 9113 sections 5.4 and 8.1. A response or error eventually resolves
+   a request provided the peer/application continually permits a resolving
+   response/error and those actions are weakly fair. RFC 9113 supplies no
+   unconditional response guarantee for an uncooperative peer/application.
+   The requested marker must persist, expressing that stream IDs are not reused. -/
+theorem request_eventually_resolved (r : Run) (id start : Nat)
+    (ready : Ready r (PendingRequest id) start)
+    (fair : WeakFair r (Resolves (PendingRequest id)))
+    (requested : ∀ n, start ≤ n → (Lookup (r.state n) id).requested = true) :
+    ∃ n, start ≤ n ∧ ((r.state n).failure.isSome = true ∨
+      (Lookup (r.state n) id).failed = true ∨ (Lookup (r.state n) id).responded = true) := by
+  obtain ⟨n, hn, resolved⟩ := fair_resolution r _ start ready fair
+  refine ⟨n, hn, ?_⟩
+  cases hf : (r.state n).failure with
+  | some e => exact Or.inl rfl
+  | none =>
+    right
+    cases hs : (Lookup (r.state n) id).failed with
+    | true => exact Or.inl rfl
+    | false =>
+      right
+      cases hr : (Lookup (r.state n) id).responded with
+      | true => rfl
+      | false => exact False.elim (resolved ⟨hf, hs, requested n hn, hr⟩)
+
+/- RFC 9113 sections 5.1 and 8.1. Updating delivery credit cannot change
+   the delivered content position, even for an implicitly closed stream. -/
+theorem lookup_put_delivered (c : Connection) (id : Nat) (s : Stream) :
+    (Lookup (Put c id s) id).delivered = s.delivered := by
+  have same : (Put c id s).streams id = s := by simp [Put]
+  simp only [Lookup, same]
+  split <;> split <;> rfl
+
+/- RFC 9113 sections 5.2.2 and 8.1. A concrete fair action is draining the
+   currently buffered content. It refers to the real input, not its outcome. -/
+def Drain (id : Nat) : Connection → Input → Output → Connection → Prop :=
+  fun c i _ _ => i = .deliver id ((Lookup c id).received - (Lookup c id).delivered)
+
+/- RFC 9113 sections 5.2.2 and 8.1. A permitted drain delivers all current
+   content without delivering padding or depending on further wire credit. -/
+theorem drain_delivers (c : Connection) (id : Nat) (live : c.failure = none)
+    (unfailed : (Lookup c id).failed = false)
+    (waiting : (Lookup c id).delivered < (Lookup c id).received) :
+    (Lookup (Advance c (.deliver id ((Lookup c id).received -
+      (Lookup c id).delivered))).2 id).delivered = (Lookup c id).received := by
+  have positive : 0 < (Lookup c id).received - (Lookup c id).delivered := by omega
+  have sum : (Lookup c id).delivered +
+      ((Lookup c id).received - (Lookup c id).delivered) = (Lookup c id).received := by omega
+  simp [Advance, live, unfailed, positive, sum, lookup_put_delivered]
+
+/- RFC 9113 sections 5.2.2 and 8.1. For an already received position,
+   readiness here only asks that buffered content is retained until delivery
+   or failure. Fairness is on the concrete drain input. This gives a delivery
+   theorem without assuming fairness of an action defined by its success. -/
+theorem fair_drain_delivers (r : Run) (id position start : Nat)
+    (retained : ∀ n, start ≤ n → PendingByte id position (r.state n) →
+      position < (Lookup (r.state n) id).received)
+    (fair : WeakFair r (Drain id)) :
+    ∃ n, start ≤ n ∧ ¬ PendingByte id position (r.state n) := by
+  classical
+  apply Classical.byContradiction
+  intro absent
+  have pending : ∀ n, start ≤ n → PendingByte id position (r.state n) := by
+    intro n hn
+    exact Classical.byContradiction (fun h => absent ⟨n, hn, h⟩)
+  have enabled : ∀ n, start ≤ n → Enabled (Drain id) (r.state n) := by
+    intro n hn
+    let c := r.state n
+    let i := Input.deliver id ((Lookup c id).received - (Lookup c id).delivered)
+    exact ⟨i, (Advance c i).1, (Advance c i).2, rfl, rfl⟩
+  obtain ⟨n, hn, chosen⟩ := fair start enabled
+  have before := pending n hn
+  have prior := before.2.2
+  have received := retained n hn before
+  have delivered := drain_delivers (r.state n) id before.1 before.2.1 (by omega)
+  have step := r.valid n
+  rw [show r.input n = .deliver id ((Lookup (r.state n) id).received -
+    (Lookup (r.state n) id).delivered) from chosen] at step
+  have next := congrArg Prod.snd step
+  rw [next] at delivered
+  dsimp only at delivered
+  have after := pending (n + 1) (by omega)
+  have bound := after.2.2
+  omega
+
+/- RFC 9113 sections 5.2.2 and 8.1. The fairness assumptions are necessary:
+   the relation admits an idle run from any state, including pending work. -/
+noncomputable def IdleRun (c : Connection) : Run where
+  state := fun _ => c
+  input := fun _ => .pause
+  output := fun _ => {}
+  valid := by
+    intro n
+    simp [Step, Advance]
+
+/- RFC 9113 sections 5.2.2 and 8.1. Idle scheduling never resolves pending work. -/
+theorem idle_has_no_progress (c : Connection) (pending : Connection → Prop) (h : pending c) :
+    ∀ n, pending ((IdleRun c).state n) := by intro n; exact h
 
 end Http2Spec
