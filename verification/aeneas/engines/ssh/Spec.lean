@@ -9,7 +9,8 @@ namespace SshSpec
    sections 4, 5, 6 define the obligations below. Cryptographic primitives,
    byte decoding, and application policy are parameters, not proved facts.
    RFC 4252 sections 5 and 8 supply the password service boundary only.
-   RFC 4254 section 7 (TCP/IP forwarding) is specified below.
+   RFC 4254 sections 6.3 (X11 forwarding) and 7 (TCP/IP forwarding) are
+   specified below.
 
    Left out on purpose: SSH versions before 2.0; SHA-1 key exchange and
    MACs, the MODP Diffie-Hellman groups, CBC ciphers and arcfour, which
@@ -17,10 +18,10 @@ namespace SshSpec
    which the transport leaves out by choice. Terminal execution and
    terminal-mode interpretation are application policy.
 
-   Left out because the engine does not implement them yet: X11 forwarding
-   (RFC 4254 section 6.3), sending exit notifications (section 6.10), the
-   xon-xoff request (section 6.8), and window-change and signal as
-   notifications without a decision (sections 6.7 and 6.9). -/
+   Left out because the engine does not implement them yet: exit
+   notifications (RFC 4254 section 6.10), the xon-xoff request (section
+   6.8), and window-change and signal as notifications without a decision
+   (sections 6.7 and 6.9). -/
 
 /- RFC 4253 sections 6.4 and 7.1; RFC 4254 section 5.2. -/
 def modulus : Nat := 2 ^ 32
@@ -172,13 +173,14 @@ inductive Global where
   | other
   deriving DecidableEq
 
-/- RFC 4254 sections 5.1, 6.1 and 7.2: channel types with their open data.
+/- RFC 4254 sections 5.1, 6.1, 6.3.2 and 7.2: channel types with their open data.
    Originator addresses and ports are the peer's report, not checked. -/
 inductive OpenKind where
   | session
   | direct (host : List UInt8) (port : Nat) (originator : List UInt8) (originatorPort : Nat)
   | forwarded (address : List UInt8) (port : Nat) (originator : List UInt8)
       (originatorPort : Nat)
+  | x11 (originator : List UInt8) (originatorPort : Nat)
   | other
   deriving DecidableEq
 
@@ -201,12 +203,13 @@ inductive Output where
   | requestReply (peer : Nat) (accepted : Bool)
   deriving DecidableEq
 
-/- RFC 4254 sections 5.4, 6.2, 6.4, 6.5, 6.7 and 6.9. Request
+/- RFC 4254 sections 5.4, 6.2, 6.3.1, 6.4, 6.5, 6.7 and 6.9. Request
    payloads are delivered unchanged to application policy; that policy owns
    terminal allocation, environment filtering and execution authorization.
    Exit notifications are server-to-client messages, not accepted requests. -/
 inductive Request where
   | pty (terminal : String) (columns rows pixelWidth pixelHeight : Nat) (modes : List UInt8)
+  | x11 (single : Bool) (protocol cookie : List UInt8) (screen : Nat)
   | env (name value : List UInt8)
   | shell
   | exec (command : List UInt8)
@@ -363,8 +366,21 @@ theorem receiveKeys_preserves_outgoing (t : Transport) :
       phase := resumeAfterKeys { t with receivedNewKeys := true } } : Transport).outgoing =
         t.outgoing := by rfl
 
+/- RFC 4254 section 6.3.1: X11 forwarding a session allows, for one
+   connection or for many. -/
+inductive X11Grant where
+  | off | single | many
+  deriving DecidableEq
+
+/- RFC 4254 section 6.3.1: an accepted x11-req grants forwarding; any other
+   answer leaves the grant as it was. -/
+def grantAfter : Request → Bool → X11Grant → X11Grant
+  | .x11 single _ _ _, true, _ => if single then .single else .many
+  | _, _, g => g
+
 /- RFC 4254 sections 5.1 and 5.3: a number remains allocated until BOTH
-   CLOSE messages have been exchanged. EOF is independent in each direction. -/
+   CLOSE messages have been exchanged. EOF is independent in each direction.
+   X11 is the session's forwarding grant (section 6.3.1). -/
 structure Channel where
   localId : Nat
   peer : Nat
@@ -385,6 +401,7 @@ structure Channel where
   receivedClose : Bool := false
   reset : Bool := false
   started : Bool := false
+  x11 : X11Grant := .off
   emitted : Nat := 0
   received : Nat := 0
   delivered : Nat := 0
@@ -845,10 +862,12 @@ def openRefusal : OpenKind → Nat
   | .other => 3
   | _ => 1
 
-/- RFC 4254 section 7.2: forwarded-tcpip is opened only for a listener
-   the peer bound. -/
+/- RFC 4254 sections 6.3.2 and 7.2: forwarded-tcpip is opened only for a
+   listener the peer bound, and x11 only while an open session has an
+   X11 grant. -/
 def State.mayOpen (s : State) : OpenKind → Bool
   | .forwarded a p _ _ => decide ((a, p) ∈ s.listeners)
+  | .x11 _ _ => s.channels.any (fun c => c.x11 != .off && !c.sentClose)
   | _ => false
 
 /- RFC 4254 section 7.1: the engine keeps bind addresses up to 255 bytes;
@@ -1013,9 +1032,18 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         pending := s.pending.filter (fun old => old.id ≠ q.id) }
         (if accepted then [] else [emit s.transport (.openFailure p.peer 1)]) []
   | localOpen (s token kind) (hp : s.transport.phase = .connection)
-      (hm : s.mayOpen kind = true) (hc : s.used < s.capacity) (hn : s.nextChannel < modulus) :
+      (hm : s.mayOpen kind = true) (hk : ∀ o op, kind ≠ .x11 o op)
+      (hc : s.used < s.capacity) (hn : s.nextChannel < modulus) :
       Step s (.localOpen token kind) { s with
         asking := s.asking ++ [{ localId := s.nextChannel, token, kind }],
+        nextChannel := s.nextChannel + 1 } [] []
+  | localX11 (s token originator port g) (hp : s.transport.phase = .connection)
+      (hg : g ∈ s.channels) (hx : g.x11 ≠ .off) (hclose : g.sentClose = false)
+      (hc : s.used < s.capacity) (hn : s.nextChannel < modulus) :
+      Step s (.localOpen token (.x11 originator port)) { s with
+        channels := replaceChannel s.channels
+          { g with x11 := if g.x11 = .single then .off else g.x11 },
+        asking := s.asking ++ [{ localId := s.nextChannel, token, kind := .x11 originator port }],
         nextChannel := s.nextChannel + 1 } [] []
   | localRefused (s token kind) (hp : s.transport.phase ≠ .closed) :
       Step s (.localOpen token kind) s []
@@ -1101,7 +1129,9 @@ inductive Step : State → Input → State → List Emission → List Delivery �
       (hr : q.reported = true) (ha : q.answer = some proposed) :
       Step s (.answer q.id) { s with
         transport := account s.transport s.transport false (if q.wantReply then [.requestReply c.peer (acceptRequest request c.started proposed)] else []),
-        channels := replaceChannel s.channels { c with started := c.started || (acceptRequest request c.started proposed && request.starts) },
+        channels := replaceChannel s.channels { c with
+          started := c.started || (acceptRequest request c.started proposed && request.starts),
+          x11 := grantAfter request (acceptRequest request c.started proposed) c.x11 },
         pending := s.pending.filter (fun old => old.id ≠ q.id) }
         (if q.wantReply then [emit s.transport (.requestReply c.peer (acceptRequest request c.started proposed))] else []) []
   | globalRequest (s request reply bytes) (hp : s.transport.phase = .connection)
@@ -1471,12 +1501,23 @@ theorem open_progress (states events) (run : ChannelRun states events)
 theorem local_open_needs_permission (s t : State) (token : Nat) (kind : OpenKind) (o a)
     (h : Step s (.localOpen token kind) t o a) (hn : t.asking ≠ s.asking) :
     s.mayOpen kind = true := by
-  cases h <;> simp_all
+  cases h
+  case localX11 =>
+    simp only [State.mayOpen, List.any_eq_true]
+    exact ⟨_, ‹_ ∈ s.channels›, by simp_all⟩
+  all_goals simp_all
 
-/- RFC 4254 section 7.2. -/
-theorem mayOpen_forwarded (s : State) (kind : OpenKind) (h : s.mayOpen kind = true) :
-    ∃ a p o op, kind = .forwarded a p o op ∧ (a, p) ∈ s.listeners := by
-  cases kind <;> simp_all [State.mayOpen]
+/- RFC 4254 section 7.2: the permission for forwarded-tcpip is a bound
+   listener. -/
+theorem mayOpen_forwarded (s : State) (a : List UInt8) (p : Nat) (o : List UInt8) (op : Nat) :
+    s.mayOpen (.forwarded a p o op) = true ↔ (a, p) ∈ s.listeners := by
+  simp [State.mayOpen]
+
+/- RFC 4254 section 6.3.2: the permission for x11 is an open session with
+   an X11 grant. -/
+theorem mayOpen_x11 (s : State) (o : List UInt8) (op : Nat) :
+    s.mayOpen (.x11 o op) = true ↔ ∃ c ∈ s.channels, c.x11 ≠ .off ∧ c.sentClose = false := by
+  simp [State.mayOpen]
 
 /- RFC 4254 section 7.1: a successful reply carries a port only for a
    request for port 0, and then the nonzero port the application bound. -/
@@ -1554,5 +1595,29 @@ theorem lapsed_refused (now : Nat) (q : Pending) (hr : q.refusable = true)
     (hl : q.lapsed now = true) :
     (refuseLapsed now q).answer = some false ∧ (refuseLapsed now q).reported = true := by
   simp [refuseLapsed, hr, hl]
+
+
+/- RFC 4254 section 6.3.2: an x11 channel is opened only while an open
+   session holds an X11 grant; a single-connection grant is then spent. -/
+theorem x11_open_spends_grant (s t : State) (token : Nat) (originator : List UInt8) (port : Nat)
+    (o a) (h : Step s (.localOpen token (.x11 originator port)) t o a)
+    (hn : t.asking ≠ s.asking) :
+    ∃ g ∈ s.channels, g.x11 ≠ .off ∧ g.sentClose = false ∧
+      t.channels = replaceChannel s.channels
+        { g with x11 := if g.x11 = .single then .off else g.x11 } := by
+  cases h
+  case localX11 => exact ⟨_, ‹_ ∈ s.channels›, ‹_›, ‹_›, rfl⟩
+  all_goals simp_all
+
+/- RFC 4254 section 6.3.1: a refused x11-req grants nothing. -/
+theorem refused_request_grants_nothing (r : Request) (g : X11Grant) :
+    grantAfter r false g = g := by
+  cases r <;> rfl
+
+/- RFC 4254 section 6.3.1: only an accepted x11-req changes a grant. -/
+theorem only_x11_grants (r : Request) (accepted : Bool) (g : X11Grant)
+    (h : grantAfter r accepted g ≠ g) :
+    accepted = true ∧ ∃ single protocol cookie screen, r = .x11 single protocol cookie screen := by
+  cases r <;> cases accepted <;> simp_all [grantAfter]
 
 end SshSpec

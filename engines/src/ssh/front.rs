@@ -516,6 +516,10 @@ where
                     originator: second,
                     originator_port,
                 }),
+                Opening::X11 { originator_port } => channel::OpenKind::X11(channel::X11 {
+                    originator: second,
+                    originator_port,
+                }),
             };
             self.encode::<channel::Message>(
                 &channel::Message::ChannelOpen(channel::ChannelOpen {

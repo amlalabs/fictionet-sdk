@@ -124,6 +124,7 @@ pub enum Event {
 /// GlobalResult's port is the port bound, sent back only when the request
 /// asked for port 0. Forward opens a forwarded-tcpip channel for a
 /// listener the peer had bound; Confirmed or Refused answers its token.
+/// X11 opens an x11 channel while a session has X11 forwarding accepted.
 pub enum Command<B> {
     Authenticate {
         pending: u64,
@@ -142,6 +143,11 @@ pub enum Command<B> {
         token: u64,
         address: Piece<B>,
         port: u32,
+        originator: Piece<B>,
+        originator_port: u32,
+    },
+    X11 {
+        token: u64,
         originator: Piece<B>,
         originator_port: u32,
     },
@@ -171,6 +177,16 @@ enum Protection<A> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opening {
     Forwarded { port: u32, originator_port: u32 },
+    X11 { originator_port: u32 },
+}
+
+/// X11 forwarding a session allowed, RFC 4254 section 6.3.1: for one
+/// connection or for many.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum X11Grant {
+    Off,
+    Single,
+    Many,
 }
 
 /// A channel this side opens: its CHANNEL_OPEN is queued (the address and
@@ -232,6 +248,7 @@ struct Channel {
     peer_closed: bool,
     closed: bool,
     started: bool,
+    x11: X11Grant,
 }
 impl Channel {
     const EMPTY: Self = Self {
@@ -260,6 +277,7 @@ impl Channel {
         peer_closed: false,
         closed: false,
         started: false,
+        x11: X11Grant::Off,
     };
 }
 
@@ -304,6 +322,8 @@ enum ChannelSignal {
     },
     Close(bool),
     Started,
+    Grant(X11Grant),
+    X11Used,
     Confirmed,
     SentData(usize),
     SentEof,
@@ -484,6 +504,12 @@ impl Row<ChannelSignal> for Channel {
                 }
             }
             ChannelSignal::Started => self.started = true,
+            ChannelSignal::Grant(grant) => self.x11 = grant,
+            ChannelSignal::X11Used => {
+                if self.x11 == X11Grant::Single {
+                    self.x11 = X11Grant::Off;
+                }
+            }
             ChannelSignal::Confirmed => self.confirm = false,
             ChannelSignal::SentData(count) => {
                 let Some(remaining) = self.outgoing.checked_sub(count) else {
@@ -1129,6 +1155,23 @@ where
         used
     }
 
+    /// A session whose x11-req was accepted and that is still open.
+    fn x11(&self) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if found.is_none()
+                && slot.open
+                && !slot.deciding
+                && slot.local == Local::None
+                && !slot.sent_close
+                && slot.x11 != X11Grant::Off
+            {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
     fn vacant(&self) -> Option<usize> {
         let mut vacant = None;
         for (i, slot) in self.channels.iter().enumerate() {
@@ -1161,21 +1204,21 @@ where
         opening: Opening,
         address: &[u8],
         originator: &[u8],
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         if !allowed || self.state != State::Connection {
             self.refused = Some((token, PROHIBITED));
-            return Ok(());
+            return Ok(false);
         }
         let length = address.len().checked_add(originator.len());
         let (Some(index), Ok(id), Some(length)) =
             (self.vacant(), u32::try_from(self.next_channel), length)
         else {
             self.refused = Some((token, RESOURCE));
-            return Ok(());
+            return Ok(false);
         };
         if length > BUFFER {
             self.refused = Some((token, RESOURCE));
-            return Ok(());
+            return Ok(false);
         }
         let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
         let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
@@ -1195,7 +1238,7 @@ where
             },
         )?;
         self.next_channel = after;
-        Ok(())
+        Ok(true)
     }
 
     /// Applies an answered tcpip-forward or cancel-tcpip-forward to the
@@ -1602,6 +1645,23 @@ where
                     originator.as_ref(),
                 )?;
             }
+            Command::X11 {
+                token,
+                originator,
+                originator_port,
+            } => {
+                let granted = self.x11();
+                let opened = self.ask(
+                    token,
+                    granted.is_some(),
+                    Opening::X11 { originator_port },
+                    &[],
+                    originator.as_ref(),
+                )?;
+                if opened && let Some(index) = granted {
+                    self.channel_signal(index, ChannelSignal::X11Used)?;
+                }
+            }
             Command::Read { channel: id, more } => {
                 if let Some(index) = self.channel(id) {
                     self.channel_signal(index, ChannelSignal::Read(more))?;
@@ -1731,9 +1791,9 @@ where
             }
             Question::Request {
                 channel: id,
+                request,
                 reply,
                 starts,
-                ..
             } => {
                 if let Some(index) = self.channel(id) {
                     let channel = *self.channels.get(index).ok_or(Error::Channel)?;
@@ -1751,6 +1811,17 @@ where
                     }
                     if accepted && starts && !channel.sent_close {
                         self.channel_signal(index, ChannelSignal::Started)?;
+                    }
+                    if accepted
+                        && !channel.sent_close
+                        && let channel::SessionRequest::X11(x11) = request
+                    {
+                        let grant = if x11.single.value != 0 {
+                            X11Grant::Single
+                        } else {
+                            X11Grant::Many
+                        };
+                        self.channel_signal(index, ChannelSignal::Grant(grant))?;
                     }
                 }
             }

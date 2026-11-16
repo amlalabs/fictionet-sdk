@@ -1438,3 +1438,160 @@ fn a_peer_refusal_names_the_token_and_frees_the_channel() -> Result<(), Error> {
     }
     Ok(())
 }
+
+fn x11_request<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    id: u32,
+    single: bool,
+    accepted: bool,
+) -> Result<channel::Message, Error> {
+    let mut source = [0; 64];
+    let protocol = string(&mut source, 0, b"MIT-MAGIC-COOKIE-1")?;
+    let cookie = string(&mut source, protocol, b"0123456789abcdef")?;
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::ChannelRequest(channel::ChannelRequest {
+            recipient: id,
+            request: channel::Request {
+                head: channel::RequestHead {
+                    want_reply: wire::Boolean { value: 1 },
+                },
+                request: channel::SessionRequest::X11(channel::X11Request {
+                    single: wire::Boolean {
+                        value: u8::from(single),
+                    },
+                    protocol: Span {
+                        start: 4,
+                        end: protocol,
+                    },
+                    cookie: Span {
+                        start: protocol.saturating_add(4),
+                        end: cookie,
+                    },
+                    screen: 3,
+                }),
+            },
+        }),
+        &source,
+    )?;
+    let Event::Request {
+        pending,
+        channel,
+        request: channel::SessionRequest::X11(x11),
+    } = event(server)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(channel == id && (x11.single.value != 0) == single && x11.screen == 3);
+    assert!(server.bytes(x11.protocol)? == b"MIT-MAGIC-COOKIE-1");
+    assert!(server.bytes(x11.cookie)? == b"0123456789abcdef");
+    command(server, Command::RequestResult { pending, accepted })?;
+    Ok(message(server, peer)?.2)
+}
+
+fn x11(token: u64) -> Result<Command<Vec<u8>>, Error> {
+    Ok(Command::X11 {
+        token,
+        originator: piece(b"192.0.2.9")?,
+        originator_port: 6010,
+    })
+}
+
+#[test]
+fn x11_channels_need_an_accepted_request_and_a_single_grant_allows_one() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 1, 64)?;
+    command(&mut server, x11(1)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused {
+            token: 1,
+            reason: PROHIBITED
+        }
+    ));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    assert!(matches!(
+        x11_request(&mut server, &mut peer, id, true, true)?,
+        channel::Message::ChannelSuccess(_)
+    ));
+    command(&mut server, x11(2)?)?;
+    let (bytes, payload, opened) = message(&mut server, &mut peer)?;
+    let channel::Message::ChannelOpen(channel::ChannelOpen {
+        request: channel::OpenKind::X11(open),
+        ..
+    }) = opened
+    else {
+        return Err(Error::State);
+    };
+    assert!(field(&bytes, payload, open.originator)? == b"192.0.2.9");
+    assert!(open.originator_port == 6010);
+    command(&mut server, x11(3)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused {
+            token: 3,
+            reason: PROHIBITED
+        }
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_many_connection_grant_stays_and_a_refused_request_grants_nothing() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (id, _) = open(&mut server, &mut peer, 1, 64)?;
+    assert!(matches!(
+        x11_request(&mut server, &mut peer, id, false, false)?,
+        channel::Message::ChannelFailure(_)
+    ));
+    command(&mut server, x11(1)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused { token: 1, .. }
+    ));
+    assert!(matches!(
+        x11_request(&mut server, &mut peer, id, false, true)?,
+        channel::Message::ChannelSuccess(_)
+    ));
+    for token in 2..4u64 {
+        command(&mut server, x11(token)?)?;
+        let channel::Message::ChannelOpen(open) = message(&mut server, &mut peer)?.2 else {
+            return Err(Error::State);
+        };
+        peer.send::<channel::Message, _, 2>(
+            &mut server,
+            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                recipient: open.head.sender,
+                reason: 2,
+                description: Span::EMPTY,
+                language: Span::EMPTY,
+            }),
+            &[],
+        )?;
+        assert!(matches!(event(&mut server)?, Event::Refused { token: t, .. } if t == token));
+    }
+    // X11 channels are opened by the side that asked for forwarding.
+    let mut source = [0; 16];
+    let end = string(&mut source, 0, b"192.0.2.9")?;
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ChannelOpen(channel::ChannelOpen {
+            head: channel::OpenHead {
+                sender: 9,
+                window: 64,
+                max_packet: 512,
+            },
+            request: channel::OpenKind::X11(channel::X11 {
+                originator: Span { start: 4, end },
+                originator_port: 6000,
+            }),
+        }),
+        &source,
+    )?;
+    let channel::Message::ChannelOpenFailure(refused) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(refused.recipient == 9 && refused.reason == PROHIBITED);
+    Ok(())
+}
