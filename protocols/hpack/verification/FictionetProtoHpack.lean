@@ -28,7 +28,7 @@ noncomputable section
 namespace fictionet_proto_hpack
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -39,7 +39,7 @@ axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -50,14 +50,14 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 587:4-611:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -67,7 +67,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -76,7 +76,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -85,7 +85,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -95,7 +95,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -105,7 +105,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -117,7 +117,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -127,7 +127,7 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs', lines 709:4-712:28
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
     Visibility: public -/
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
@@ -135,7 +135,7 @@ axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::slice::{[T]}::split_first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 200:4-200:57
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_first"]
@@ -143,7 +143,7 @@ axiom core.slice.Slice.split_first
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_last]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 242:4-242:56
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_last"]
@@ -151,7 +151,7 @@ axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -160,12 +160,12 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_proto_hpack::hpack::ENTRY_OVERHEAD]
-    Source: 'protocols/hpack/src/hpack.rs', lines 15:0-15:37
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[global_simps, irreducible] def hpack.ENTRY_OVERHEAD : Std.Usize := 32#usize
 
 /-- [fictionet_proto_hpack::hpack::STATIC_BYTES]
-    Source: 'protocols/hpack/src/hpack.rs', lines 17:0-17:721 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[global_simps, irreducible]
 def hpack.STATIC_BYTES : Array Std.U8 684#usize :=
   Array.make 684#usize [
@@ -247,7 +247,7 @@ def hpack.STATIC_BYTES : Array Std.U8 684#usize :=
     ]
 
 /-- [fictionet_proto_hpack::hpack::STATIC_ROWS]
-    Source: 'protocols/hpack/src/hpack.rs', lines 19:0-81:2 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[global_simps, irreducible]
 def hpack.STATIC_ROWS
   : Array (Std.U16 × Std.U16 × Std.U16 × Std.U16) 61#usize :=
@@ -285,7 +285,7 @@ def hpack.STATIC_ROWS
     ]
 
 /-- [fictionet_proto_hpack::hpack::static_entry]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 85:0-96:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.static_entry
   (index : Std.U64) : Result (Option ((Slice Std.U8) × (Slice Std.U8))) := do
   let o ← lift (U64.checked_sub index 1#u64)
@@ -359,7 +359,7 @@ def hpack.static_entry
       ((Slice Std.U8) × (Slice Std.U8)) residual
 
 /-- [fictionet_proto_hpack::hpack::Error]
-    Source: 'protocols/hpack/src/hpack.rs', lines 99:0-107:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Error where
@@ -372,28 +372,28 @@ inductive hpack.Error where
 | Text : hpack.Error
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Error}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:9-98:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreCloneClone.clone
   (self : hpack.Error) : Result hpack.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:9-98:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreCloneClone : core.clone.Clone hpack.Error := {
   clone := hpack.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:16-98:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreMarkerCopy : core.marker.Copy hpack.Error := {
   cloneInst := hpack.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Error}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:22-98:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreFmtDebug.fmt
   (self : hpack.Error) (f : core.fmt.Formatter) :
@@ -410,21 +410,21 @@ def hpack.Error.Insts.CoreFmtDebug.fmt
   | hpack.Error.Text => core.fmt.Formatter.write_str f (toStr "Text")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:22-98:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreFmtDebug : core.fmt.Debug hpack.Error := {
   fmt := hpack.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:29-98:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Error := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Error}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:29-98:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreCmpPartialEqError.eq
   (self : hpack.Error) (other : hpack.Error) : Result Bool := do
@@ -433,7 +433,7 @@ def hpack.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:29-98:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   hpack.Error hpack.Error := {
@@ -443,7 +443,7 @@ impl_def hpack.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 98:40-98:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Error.Insts.CoreCmpEq : core.cmp.Eq hpack.Error := {
   partialEqInst := hpack.Error.Insts.CoreCmpPartialEqError
@@ -452,7 +452,7 @@ impl_def hpack.Error.Insts.CoreCmpEq : core.cmp.Eq hpack.Error := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_hpack::hpack::Error}::from]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 109:4-114:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreConvertFromError.from
   (error : fictionet_proto_prefix_int.prefix_int.Error) :
@@ -465,7 +465,7 @@ def hpack.Error.Insts.CoreConvertFromError.from
   | fictionet_proto_prefix_int.prefix_int.Error.Flags => ok hpack.Error.Integer
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::convert::From<fictionet_proto_prefix_int::prefix_int::Error> for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 108:0-115:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreConvertFromError : core.convert.From hpack.Error
   fictionet_proto_prefix_int.prefix_int.Error := {
@@ -473,7 +473,7 @@ def hpack.Error.Insts.CoreConvertFromError : core.convert.From hpack.Error
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Display for fictionet_proto_hpack::hpack::Error}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 117:4-127:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Error.Insts.CoreFmtDisplay.fmt
   (self : hpack.Error) (f : core.fmt.Formatter) :
@@ -497,14 +497,14 @@ def hpack.Error.Insts.CoreFmtDisplay.fmt
     core.fmt.Formatter.write_str f (toStr "HPACK string is unavailable")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Display for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 116:0-128:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreFmtDisplay : core.fmt.Display hpack.Error := {
   fmt := hpack.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::error::Error for fictionet_proto_hpack::hpack::Error}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 129:0-129:36 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Error.Insts.CoreErrorError : core.error.Error hpack.Error := {
   fmtDebugInst := hpack.Error.Insts.CoreFmtDebug
@@ -512,35 +512,35 @@ def hpack.Error.Insts.CoreErrorError : core.error.Error hpack.Error := {
 }
 
 /-- [fictionet_proto_hpack::hpack::Literal]
-    Source: 'protocols/hpack/src/hpack.rs', lines 132:0-135:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 structure hpack.Literal where
   value : fictionet_codec.parse.Span
   huffman : Bool
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Literal}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:9-131:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.Insts.CoreCloneClone.clone
   (self : hpack.Literal) : Result hpack.Literal := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:9-131:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.Insts.CoreCloneClone : core.clone.Clone hpack.Literal := {
   clone := hpack.Literal.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:16-131:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.Insts.CoreMarkerCopy : core.marker.Copy hpack.Literal := {
   cloneInst := hpack.Literal.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Literal}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:22-131:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.Insts.CoreFmtDebug.fmt
   (self : hpack.Literal) (f : core.fmt.Formatter) :
@@ -552,21 +552,21 @@ def hpack.Literal.Insts.CoreFmtDebug.fmt
     "value") dyn (toStr "huffman") dyn1
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:22-131:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.Insts.CoreFmtDebug : core.fmt.Debug hpack.Literal := {
   fmt := hpack.Literal.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:29-131:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Literal := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:29-131:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
   (self : hpack.Literal) (other : hpack.Literal) : Result Bool := do
@@ -577,7 +577,7 @@ def hpack.Literal.Insts.CoreCmpPartialEqLiteral.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Literal> for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:29-131:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Literal.Insts.CoreCmpPartialEqLiteral : core.cmp.PartialEq
   hpack.Literal hpack.Literal := {
@@ -587,14 +587,14 @@ impl_def hpack.Literal.Insts.CoreCmpPartialEqLiteral : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Literal}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:40-131:42
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.Insts.CoreCmpEq.assert_fields_are_eq
   (self : hpack.Literal) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Literal}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 131:40-131:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.Insts.CoreCmpEq : core.cmp.Eq hpack.Literal := {
   partialEqInst := hpack.Literal.Insts.CoreCmpPartialEqLiteral
@@ -602,12 +602,12 @@ def hpack.Literal.Insts.CoreCmpEq : core.cmp.Eq hpack.Literal := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 141:56-141:74 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Literal.emitter.closure := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 141:56-141:74 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def
   hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : hpack.Literal.emitter.closure)
@@ -617,7 +617,7 @@ def
   ok hpack.Error.TooLong
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 141:56-141:74 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -628,7 +628,7 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 139:4-146:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Literal.emitter
   (self : hpack.Literal) (input : Slice Std.U8) :
@@ -683,7 +683,7 @@ def hpack.Literal.emitter
       residual
 
 /-- [fictionet_proto_hpack::hpack::TextState]
-    Source: 'protocols/hpack/src/hpack.rs', lines 150:0-155:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[discriminant isize]
 inductive hpack.TextState where
 | Start : hpack.TextState
@@ -692,14 +692,14 @@ inductive hpack.TextState where
 | Given : hpack.TextState
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::TextState}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:9-149:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.TextState.Insts.CoreCloneClone.clone
   (self : hpack.TextState) : Result hpack.TextState := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:9-149:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.TextState.Insts.CoreCloneClone : core.clone.Clone hpack.TextState
   := {
@@ -707,7 +707,7 @@ def hpack.TextState.Insts.CoreCloneClone : core.clone.Clone hpack.TextState
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:16-149:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.TextState.Insts.CoreMarkerCopy : core.marker.Copy hpack.TextState
   := {
@@ -715,7 +715,7 @@ def hpack.TextState.Insts.CoreMarkerCopy : core.marker.Copy hpack.TextState
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::TextState}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:22-149:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.TextState.Insts.CoreFmtDebug.fmt
   (self : hpack.TextState) (f : core.fmt.Formatter) :
@@ -728,21 +728,21 @@ def hpack.TextState.Insts.CoreFmtDebug.fmt
   | hpack.TextState.Given => core.fmt.Formatter.write_str f (toStr "Given")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:22-149:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.TextState.Insts.CoreFmtDebug : core.fmt.Debug hpack.TextState := {
   fmt := hpack.TextState.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:29-149:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.TextState.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.TextState := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::TextState> for fictionet_proto_hpack::hpack::TextState}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:29-149:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
   (self : hpack.TextState) (other : hpack.TextState) : Result Bool := do
@@ -751,7 +751,7 @@ def hpack.TextState.Insts.CoreCmpPartialEqTextState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::TextState> for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:29-149:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.TextState.Insts.CoreCmpPartialEqTextState : core.cmp.PartialEq
   hpack.TextState hpack.TextState := {
@@ -761,7 +761,7 @@ impl_def hpack.TextState.Insts.CoreCmpPartialEqTextState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::TextState}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 149:40-149:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.TextState.Insts.CoreCmpEq : core.cmp.Eq hpack.TextState := {
   partialEqInst := hpack.TextState.Insts.CoreCmpPartialEqTextState
@@ -770,7 +770,7 @@ impl_def hpack.TextState.Insts.CoreCmpEq : core.cmp.Eq hpack.TextState := {
 }
 
 /-- [fictionet_proto_hpack::hpack::LiteralParser]
-    Source: 'protocols/hpack/src/hpack.rs', lines 158:0-167:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 structure hpack.LiteralParser where
   length : fictionet_proto_prefix_int.prefix_int.Integer
@@ -784,14 +784,14 @@ structure hpack.LiteralParser where
     hpack.Error)
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::LiteralParser}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 157:9-157:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.CoreCloneClone.clone
   (self : hpack.LiteralParser) : Result hpack.LiteralParser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 157:9-157:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.CoreCloneClone : core.clone.Clone
   hpack.LiteralParser := {
@@ -799,7 +799,7 @@ def hpack.LiteralParser.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 157:16-157:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.LiteralParser := {
@@ -807,7 +807,7 @@ def hpack.LiteralParser.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::LiteralParser}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 157:22-157:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.CoreFmtDebug.fmt
   (self : hpack.LiteralParser) (f : core.fmt.Formatter) :
@@ -843,7 +843,7 @@ def hpack.LiteralParser.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 157:22-157:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.CoreFmtDebug : core.fmt.Debug hpack.LiteralParser
   := {
@@ -851,7 +851,7 @@ def hpack.LiteralParser.Insts.CoreFmtDebug : core.fmt.Debug hpack.LiteralParser
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::new]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 169:4-180:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.new : Result hpack.LiteralParser := do
   let i ← fictionet_proto_prefix_int.prefix_int.Integer.new 7#u8
@@ -869,12 +869,12 @@ def hpack.LiteralParser.new : Result hpack.LiteralParser := do
     }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#3}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 225:42-225:60 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure_3 := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#3}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 225:42-225:60 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.advance_byte.closure_3.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : hpack.LiteralParser.advance_byte.closure_3)
@@ -884,7 +884,7 @@ def
   ok hpack.Error.Huffman
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#3}}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 225:42-225:60 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.LiteralParser.advance_byte.closure_3.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -895,12 +895,12 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:77-210:95 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure_2 := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:77-210:95 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : hpack.LiteralParser.advance_byte.closure_2)
@@ -910,7 +910,7 @@ def
   ok hpack.Error.Huffman
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:77-210:95 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -921,12 +921,12 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:61-210:67 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:61-210:67 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
   (c : hpack.LiteralParser.advance_byte.closure_1) (tupled_args : Std.U8) :
@@ -935,7 +935,7 @@ def
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 210:61-210:67 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
@@ -946,12 +946,12 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 196:68-196:86 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure := Unit
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 196:68-196:86 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def
   hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : hpack.LiteralParser.advance_byte.closure)
@@ -961,7 +961,7 @@ def
   ok hpack.Error.TooLong
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 196:68-196:86 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -972,7 +972,7 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte]: loop 0:
-    Source: 'protocols/hpack/src/hpack.rs', lines 208:20-213:21 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[rust_loop]
 def hpack.LiteralParser.advance_byte_loop
   (d : fictionet_proto_huffman.huffman.Decode)
@@ -1005,7 +1005,7 @@ def hpack.LiteralParser.advance_byte_loop
 partial_fixpoint
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 181:4-237:5 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.LiteralParser.advance_byte
   (self : hpack.LiteralParser) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.LiteralParser)
@@ -1646,14 +1646,14 @@ def hpack.LiteralParser.advance_byte
           { self with state := hpack.TextState.Given, coded := b1, position })
 
 /-- [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::LiteralParser}::default]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 240:4-242:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.CoreDefaultDefault.default
   : Result hpack.LiteralParser := do
   hpack.LiteralParser.new
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 239:0-243:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.CoreDefaultDefault : core.default.Default
   hpack.LiteralParser := {
@@ -1661,7 +1661,7 @@ def hpack.LiteralParser.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}::full]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 245:4-247:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.full
   (self : hpack.LiteralParser) : Result Bool := do
@@ -1673,7 +1673,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}::byte]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 249:4-261:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
   (self : hpack.LiteralParser) (byte : Std.U8) :
@@ -1701,7 +1701,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
     else ok self2
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}::run]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 263:4-285:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.run
   (self : hpack.LiteralParser) (bytes : Slice Std.U8) :
@@ -1754,7 +1754,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.run
         | core.result.Result.Err _ => ok (0#usize, self)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 244:0-286:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise hpack.LiteralParser := {
@@ -1764,7 +1764,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_core::SM<u8> for fictionet_proto_hpack::hpack::LiteralParser}::step]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 288:4-290:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1776,7 +1776,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_core::SM<u8> for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 287:0-291:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   hpack.LiteralParser Std.U8 := {
@@ -1786,7 +1786,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Literal>, fictionet_proto_hpack::hpack::Error>> for fictionet_proto_hpack::hpack::LiteralParser}::next]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 293:4-295:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
   (self : hpack.LiteralParser) :
@@ -1797,7 +1797,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Literal>, fictionet_proto_hpack::hpack::Error>> for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 292:0-296:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
   fictionet_core.Source hpack.LiteralParser (core.result.Result
@@ -1811,7 +1811,7 @@ def hpack.LiteralParser.Insts.Fictionet_coreSourceResultFedLiteralError :
 }
 
 /-- [fictionet_proto_hpack::hpack::literal_value]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 642:0-654:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.literal_value
   (span : fictionet_codec.parse.Span) (input : Slice Std.U8) (huffman : Bool) :
   Result fictionet_codec.view.Value
@@ -1829,7 +1829,7 @@ def hpack.literal_value
     | some bytes => ok (fictionet_codec.view.Value.Text bytes)
 
 /-- [fictionet_proto_hpack::hpack::show_literal]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 631:0-641:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.show_literal
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (literal : hpack.Literal)
@@ -1850,7 +1850,7 @@ def hpack.show_literal
   fictionet_codecviewViewInst.close view3
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::show]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 309:4-311:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -1862,14 +1862,14 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.show
     view
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::reset]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 306:4-308:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.reset
   (self : hpack.LiteralParser) : Result hpack.LiteralParser := do
   hpack.LiteralParser.new
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}::end]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 300:4-305:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
   (self : hpack.LiteralParser) :
@@ -1882,7 +1882,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError.end
   | hpack.TextState.Given => ok (core.result.Result.Ok (), self)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Literal, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::LiteralParser}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 297:0-312:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError :
   fictionet_codec.parse.Parse hpack.LiteralParser hpack.Literal hpack.Error
@@ -1901,7 +1901,7 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseParseLiteralError :
 }
 
 /-- [fictionet_proto_hpack::hpack::Indexing]
-    Source: 'protocols/hpack/src/hpack.rs', lines 315:0-319:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Indexing where
@@ -1910,28 +1910,28 @@ inductive hpack.Indexing where
 | Never : hpack.Indexing
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Indexing}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:9-314:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Indexing.Insts.CoreCloneClone.clone
   (self : hpack.Indexing) : Result hpack.Indexing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:9-314:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Indexing.Insts.CoreCloneClone : core.clone.Clone hpack.Indexing := {
   clone := hpack.Indexing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:16-314:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Indexing.Insts.CoreMarkerCopy : core.marker.Copy hpack.Indexing := {
   cloneInst := hpack.Indexing.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Indexing}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:22-314:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Indexing.Insts.CoreFmtDebug.fmt
   (self : hpack.Indexing) (f : core.fmt.Formatter) :
@@ -1944,21 +1944,21 @@ def hpack.Indexing.Insts.CoreFmtDebug.fmt
   | hpack.Indexing.Never => core.fmt.Formatter.write_str f (toStr "Never")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:22-314:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Indexing.Insts.CoreFmtDebug : core.fmt.Debug hpack.Indexing := {
   fmt := hpack.Indexing.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:29-314:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Indexing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Indexing := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Indexing> for fictionet_proto_hpack::hpack::Indexing}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:29-314:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   (self : hpack.Indexing) (other : hpack.Indexing) : Result Bool := do
@@ -1967,7 +1967,7 @@ def hpack.Indexing.Insts.CoreCmpPartialEqIndexing.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Indexing> for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:29-314:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
   hpack.Indexing hpack.Indexing := {
@@ -1977,7 +1977,7 @@ impl_def hpack.Indexing.Insts.CoreCmpPartialEqIndexing : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Indexing}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 314:40-314:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Indexing.Insts.CoreCmpEq : core.cmp.Eq hpack.Indexing := {
   partialEqInst := hpack.Indexing.Insts.CoreCmpPartialEqIndexing
@@ -1986,7 +1986,7 @@ impl_def hpack.Indexing.Insts.CoreCmpEq : core.cmp.Eq hpack.Indexing := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Indexing}::prefix]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 321:4-327:5 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.Indexing.prefix
   (self : hpack.Indexing) : Result (Std.U8 × Std.U8) := do
   match self with
@@ -1995,7 +1995,7 @@ def hpack.Indexing.prefix
   | hpack.Indexing.Never => ok (4#u8, 16#u8)
 
 /-- [fictionet_proto_hpack::hpack::Name]
-    Source: 'protocols/hpack/src/hpack.rs', lines 330:0-333:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Name where
@@ -2003,28 +2003,28 @@ inductive hpack.Name where
 | Literal : hpack.Literal → hpack.Name
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Name}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:9-329:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Name.Insts.CoreCloneClone.clone
   (self : hpack.Name) : Result hpack.Name := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:9-329:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Name.Insts.CoreCloneClone : core.clone.Clone hpack.Name := {
   clone := hpack.Name.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:16-329:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Name.Insts.CoreMarkerCopy : core.marker.Copy hpack.Name := {
   cloneInst := hpack.Name.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Name}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:22-329:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Name.Insts.CoreFmtDebug.fmt
   (self : hpack.Name) (f : core.fmt.Formatter) :
@@ -2040,21 +2040,21 @@ def hpack.Name.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Literal") __self_01
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:22-329:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Name.Insts.CoreFmtDebug : core.fmt.Debug hpack.Name := {
   fmt := hpack.Name.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:29-329:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Name.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Name := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Name> for fictionet_proto_hpack::hpack::Name}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:29-329:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Name.Insts.CoreCmpPartialEqName.eq
   (self : hpack.Name) (other : hpack.Name) : Result Bool := do
@@ -2076,7 +2076,7 @@ def hpack.Name.Insts.CoreCmpPartialEqName.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Name> for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:29-329:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq hpack.Name
   hpack.Name := {
@@ -2086,14 +2086,14 @@ impl_def hpack.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq hpack.Name
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Name}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:40-329:42
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Name.Insts.CoreCmpEq.assert_fields_are_eq
   (self : hpack.Name) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Name}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 329:40-329:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Name.Insts.CoreCmpEq : core.cmp.Eq hpack.Name := {
   partialEqInst := hpack.Name.Insts.CoreCmpPartialEqName
@@ -2101,7 +2101,7 @@ def hpack.Name.Insts.CoreCmpEq : core.cmp.Eq hpack.Name := {
 }
 
 /-- [fictionet_proto_hpack::hpack::Representation]
-    Source: 'protocols/hpack/src/hpack.rs', lines 335:0-344:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Representation where
@@ -2115,14 +2115,14 @@ inductive hpack.Representation where
 | End : hpack.Representation
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representation}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:9-334:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreCloneClone.clone
   (self : hpack.Representation) : Result hpack.Representation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:9-334:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representation.Insts.CoreCloneClone : core.clone.Clone
   hpack.Representation := {
@@ -2130,7 +2130,7 @@ def hpack.Representation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:16-334:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representation.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representation := {
@@ -2138,7 +2138,7 @@ def hpack.Representation.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representation}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:22-334:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreFmtDebug.fmt
   (self : hpack.Representation) (f : core.fmt.Formatter) :
@@ -2163,7 +2163,7 @@ def hpack.Representation.Insts.CoreFmtDebug.fmt
   | hpack.Representation.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:22-334:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representation.Insts.CoreFmtDebug : core.fmt.Debug
   hpack.Representation := {
@@ -2171,14 +2171,14 @@ def hpack.Representation.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:29-334:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representation.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Representation := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Representation> for fictionet_proto_hpack::hpack::Representation}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:29-334:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   (self : hpack.Representation) (other : hpack.Representation) :
@@ -2223,7 +2223,7 @@ def hpack.Representation.Insts.CoreCmpPartialEqRepresentation.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Representation> for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:29-334:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Representation.Insts.CoreCmpPartialEqRepresentation :
   core.cmp.PartialEq hpack.Representation hpack.Representation := {
@@ -2233,14 +2233,14 @@ impl_def hpack.Representation.Insts.CoreCmpPartialEqRepresentation :
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Representation}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:40-334:42
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.Insts.CoreCmpEq.assert_fields_are_eq
   (self : hpack.Representation) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Representation}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 334:40-334:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representation.Insts.CoreCmpEq : core.cmp.Eq hpack.Representation
   := {
@@ -2250,7 +2250,7 @@ def hpack.Representation.Insts.CoreCmpEq : core.cmp.Eq hpack.Representation
 }
 
 /-- [fictionet_proto_hpack::hpack::Put]
-    Source: 'protocols/hpack/src/hpack.rs', lines 346:0-355:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive hpack.Put where
@@ -2267,7 +2267,7 @@ inductive hpack.Put where
 | End : hpack.Put
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::emit::Emit for fictionet_proto_hpack::hpack::Put<'_0>}::emit]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 357:4-377:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Put.Insts.Fictionet_codecEmitEmit.emit
   (self : hpack.Put) (out : Slice Std.U8) :
@@ -2328,7 +2328,7 @@ def hpack.Put.Insts.Fictionet_codecEmitEmit.emit
   | hpack.Put.End => ok ((0#usize, true), hpack.Put.End, out)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::emit::Emit for fictionet_proto_hpack::hpack::Put<'_0>}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 356:0-378:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   hpack.Put := {
@@ -2336,7 +2336,7 @@ def hpack.Put.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representation}::emitter]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 380:4-404:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representation.emitter
   (self : hpack.Representation) (input : Slice Std.U8) :
@@ -2418,7 +2418,7 @@ def hpack.Representation.emitter
   | hpack.Representation.End => ok (core.result.Result.Ok hpack.Put.End)
 
 /-- [fictionet_proto_hpack::hpack::State]
-    Source: 'protocols/hpack/src/hpack.rs', lines 408:0-414:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[discriminant isize]
 inductive hpack.State where
 | Start : hpack.State
@@ -2428,28 +2428,28 @@ inductive hpack.State where
 | Given : hpack.State
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::State}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:9-407:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.State.Insts.CoreCloneClone.clone
   (self : hpack.State) : Result hpack.State := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:9-407:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.State.Insts.CoreCloneClone : core.clone.Clone hpack.State := {
   clone := hpack.State.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:16-407:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.State.Insts.CoreMarkerCopy : core.marker.Copy hpack.State := {
   cloneInst := hpack.State.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::State}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:22-407:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.State.Insts.CoreFmtDebug.fmt
   (self : hpack.State) (f : core.fmt.Formatter) :
@@ -2463,21 +2463,21 @@ def hpack.State.Insts.CoreFmtDebug.fmt
   | hpack.State.Given => core.fmt.Formatter.write_str f (toStr "Given")
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:22-407:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.State.Insts.CoreFmtDebug : core.fmt.Debug hpack.State := {
   fmt := hpack.State.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:29-407:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.State := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::State> for fictionet_proto_hpack::hpack::State}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:29-407:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.State.Insts.CoreCmpPartialEqState.eq
   (self : hpack.State) (other : hpack.State) : Result Bool := do
@@ -2486,7 +2486,7 @@ def hpack.State.Insts.CoreCmpPartialEqState.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::State> for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:29-407:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   hpack.State hpack.State := {
@@ -2496,7 +2496,7 @@ impl_def hpack.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::State}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 407:40-407:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.State.Insts.CoreCmpEq : core.cmp.Eq hpack.State := {
   partialEqInst := hpack.State.Insts.CoreCmpPartialEqState
@@ -2505,7 +2505,7 @@ impl_def hpack.State.Insts.CoreCmpEq : core.cmp.Eq hpack.State := {
 }
 
 /-- [fictionet_proto_hpack::hpack::Kind]
-    Source: 'protocols/hpack/src/hpack.rs', lines 416:0-420:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[discriminant isize]
 inductive hpack.Kind where
 | Indexed : hpack.Kind
@@ -2513,28 +2513,28 @@ inductive hpack.Kind where
 | Literal : hpack.Indexing → hpack.Kind
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Kind}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:9-415:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreCloneClone.clone
   (self : hpack.Kind) : Result hpack.Kind := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:9-415:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Kind.Insts.CoreCloneClone : core.clone.Clone hpack.Kind := {
   clone := hpack.Kind.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:16-415:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy hpack.Kind := {
   cloneInst := hpack.Kind.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Kind}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:22-415:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreFmtDebug.fmt
   (self : hpack.Kind) (f : core.fmt.Formatter) :
@@ -2550,21 +2550,21 @@ def hpack.Kind.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Literal") __self_01
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:22-415:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Kind.Insts.CoreFmtDebug : core.fmt.Debug hpack.Kind := {
   fmt := hpack.Kind.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::StructuralPartialEq for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:29-415:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Kind.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq hpack.Kind := {
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Kind> for fictionet_proto_hpack::hpack::Kind}::eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:29-415:38
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   (self : hpack.Kind) (other : hpack.Kind) : Result Bool := do
@@ -2584,7 +2584,7 @@ def hpack.Kind.Insts.CoreCmpPartialEqKind.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::PartialEq<fictionet_proto_hpack::hpack::Kind> for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:29-415:38 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
   hpack.Kind := {
@@ -2594,14 +2594,14 @@ impl_def hpack.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq hpack.Kind
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Kind}::assert_fields_are_eq]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:40-415:42
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Kind.Insts.CoreCmpEq.assert_fields_are_eq
   (self : hpack.Kind) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::cmp::Eq for fictionet_proto_hpack::hpack::Kind}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 415:40-415:42 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Kind.Insts.CoreCmpEq : core.cmp.Eq hpack.Kind := {
   partialEqInst := hpack.Kind.Insts.CoreCmpPartialEqKind
@@ -2609,7 +2609,7 @@ def hpack.Kind.Insts.CoreCmpEq : core.cmp.Eq hpack.Kind := {
 }
 
 /-- [fictionet_proto_hpack::hpack::Representations]
-    Source: 'protocols/hpack/src/hpack.rs', lines 423:0-433:1
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 structure hpack.Representations where
   strings : hpack.LiteralParser
@@ -2624,14 +2624,14 @@ structure hpack.Representations where
     hpack.Representation) hpack.Error)
 
 /-- [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representations}::clone]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 422:9-422:14
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.CoreCloneClone.clone
   (self : hpack.Representations) : Result hpack.Representations := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::clone::Clone for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 422:9-422:14 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.CoreCloneClone : core.clone.Clone
   hpack.Representations := {
@@ -2639,7 +2639,7 @@ def hpack.Representations.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::marker::Copy for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 422:16-422:20 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.CoreMarkerCopy : core.marker.Copy
   hpack.Representations := {
@@ -2647,7 +2647,7 @@ def hpack.Representations.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representations}::fmt]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 422:22-422:27
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.CoreFmtDebug.fmt
   (self : hpack.Representations) (f : core.fmt.Formatter) :
@@ -2685,7 +2685,7 @@ def hpack.Representations.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::fmt::Debug for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 422:22-422:27 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.CoreFmtDebug : core.fmt.Debug
   hpack.Representations := {
@@ -2693,7 +2693,7 @@ def hpack.Representations.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::new]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 435:4-447:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.new : Result hpack.Representations := do
   let lp ← hpack.LiteralParser.new
@@ -2712,7 +2712,7 @@ def hpack.Representations.new : Result hpack.Representations := do
     }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::emit]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 448:4-451:5 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.Representations.emit
   (self : hpack.Representations) (value : hpack.Representation) :
   Result hpack.Representations
@@ -2727,7 +2727,7 @@ def hpack.Representations.emit
     }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Representations}::advance_byte]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 452:4-527:5 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.Representations.advance_byte
   (self : hpack.Representations) (byte : Std.U8) :
   Result ((core.result.Result Unit hpack.Error) × hpack.Representations)
@@ -3205,14 +3205,14 @@ def hpack.Representations.advance_byte
         else ok (core.result.Result.Ok (), { self with state := s, position })
 
 /-- [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::Representations}::default]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 530:4-532:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.CoreDefaultDefault.default
   : Result hpack.Representations := do
   hpack.Representations.new
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl core::default::Default for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 529:0-533:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.CoreDefaultDefault : core.default.Default
   hpack.Representations := {
@@ -3220,7 +3220,7 @@ def hpack.Representations.Insts.CoreDefaultDefault : core.default.Default
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}::full]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 554:4-556:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_codecParseBytewise.full
   (self : hpack.Representations) : Result Bool := do
@@ -3235,7 +3235,7 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.full
     else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}::byte]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 558:4-567:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_codecParseBytewise.byte
   (self : hpack.Representations) (byte : Std.U8) :
@@ -3258,7 +3258,7 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}::run]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 535:4-552:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
   (self : hpack.Representations) (bytes : Slice Std.U8) :
@@ -3305,7 +3305,7 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
     else ok (0#usize, { self with state := s })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 534:0-568:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise hpack.Representations := {
@@ -3315,7 +3315,7 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_core::SM<u8> for fictionet_proto_hpack::hpack::Representations}::step]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 570:4-572:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def hpack.Representations.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3327,7 +3327,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_core::SM<u8> for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 569:0-573:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   hpack.Representations Std.U8 := {
@@ -3337,7 +3337,7 @@ def hpack.Representations.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Representation>, fictionet_proto_hpack::hpack::Error>> for fictionet_proto_hpack::hpack::Representations}::next]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 575:4-577:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError.next
@@ -3349,7 +3349,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_hpack::hpack::Representation>, fictionet_proto_hpack::hpack::Error>> for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 574:0-578:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
   hpack.Representations.Insts.Fictionet_coreSourceResultFedRepresentationError
@@ -3364,7 +3364,7 @@ def
 }
 
 /-- [fictionet_proto_hpack::hpack::show_index]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 656:0-668:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 def hpack.show_index
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (index : Std.U64) (both : Bool) (place : fictionet_codec.view.Place)
@@ -3390,7 +3390,7 @@ def hpack.show_index
     else ok view2
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}::show]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 596:4-628:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.show
@@ -3462,7 +3462,7 @@ def
   | hpack.Representation.End => ok view
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}::reset]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 593:4-595:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.reset
@@ -3470,7 +3470,7 @@ def
   hpack.Representations.new
 
 /-- [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}::end]:
-    Source: 'protocols/hpack/src/hpack.rs', lines 582:4-592:5
+    Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
 def
   hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
@@ -3505,7 +3505,7 @@ def
           })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs', lines 579:0-629:1 -/
+    Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError :
   fictionet_codec.parse.Parse hpack.Representations hpack.Representation

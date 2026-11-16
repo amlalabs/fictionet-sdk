@@ -14,4 +14,3 @@ package protoHttp2 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoHttp2
-@[default_target] lean_lib HttpProofs

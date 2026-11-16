@@ -26,7 +26,7 @@ noncomputable section
 namespace fictionet_proto_link
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
-    Source: '/rustc/library/core/src/array/equality.rs', lines 5:0-7:28
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::cmp::PartialEq<[@T; @N], [@U; @N]>] -/
 @[reducible, rust_trait_impl "core::cmp::PartialEq<[@T; @N], [@U; @N]>"]
 def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
@@ -37,7 +37,7 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 }
 
 /-- [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for &'_0 [T]}::eq]:
-    Source: '/rustc/library/core/src/array/equality.rs', lines 86:4-86:40
+    Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::array::equality::{core::cmp::PartialEq<&'0 [@T], [@U; @N]>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -48,14 +48,14 @@ axiom Shared0Slice.Insts.CoreCmpPartialEqArray.eq
   Slice T → Array U N → Result Bool
 
 /-- [core::array::iter::IntoIter]
-    Source: '/rustc/library/core/src/array/iter.rs', lines 20:0-20:38
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::IntoIter]
     Visibility: public -/
 @[rust_type "core::array::iter::IntoIter"]
 axiom core.array.iter.IntoIter (T : Type _) (N : Std.Usize) : Type
 
 /-- [core::array::iter::{impl core::iter::traits::collect::IntoIterator<T, core::array::iter::IntoIter<T, N>> for [T; N]}::into_iter]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 59:4-59:40
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::collect::IntoIterator<[@T; @N], @T, core::array::iter::IntoIter<@T, @N>>}::into_iter]
     Visibility: public -/
 @[rust_fun
@@ -65,7 +65,7 @@ axiom Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
   Array T N → Result (core.array.iter.IntoIter T N)
 
 /-- [core::array::iter::{impl core::iter::traits::iterator::Iterator<T> for core::array::iter::IntoIter<T, N>}::next]:
-    Source: '/rustc/library/core/src/array/iter.rs', lines 245:4-245:44
+    Source: '/rustc/library/core/src/array/iter.rs'
     Name pattern: [core::array::iter::{core::iter::traits::iterator::Iterator<core::array::iter::IntoIter<@T, @N>, @T>}::next]
     Visibility: public -/
 @[rust_fun
@@ -76,14 +76,14 @@ axiom core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
     (core.array.iter.IntoIter T N))
 
 /-- [core::cmp::impls::{impl core::cmp::PartialEq<bool> for bool}::ne]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 2188:16-2188:50; this code is generated from a macro invocation at: '/rustc/library/core/src/cmp.rs', lines 2193:4-2195:5
+    Source: '/rustc/library/core/src/cmp.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne]
     Visibility: public -/
 @[rust_fun "core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne"]
 axiom Bool.Insts.CoreCmpPartialEqBool.ne : Bool → Bool → Result Bool
 
 /-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 719:4-719:26
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
@@ -92,7 +92,7 @@ axiom Shared0T.Insts.CoreConvertAsRef.as_ref
   T → Result U
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 714:0-716:24
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
 def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
@@ -101,7 +101,7 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
 }
 
 /-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 821:4-821:44
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
@@ -110,7 +110,7 @@ axiom core.convert.TryFromTUNever.Blanket.try_from
   U → Result (core.result.Result T Never)
 
 /-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 814:0-816:23
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
 @[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
 def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
@@ -119,7 +119,7 @@ def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
 }
 
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 834:4-834:28
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
     Visibility: public -/
 @[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
@@ -127,7 +127,7 @@ axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
   {T : Type _} : Slice T → Result (Slice T)
 
 /-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs', lines 832:0-832:32
+    Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
 @[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
 def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
@@ -136,7 +136,7 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -147,7 +147,7 @@ axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
@@ -157,7 +157,7 @@ def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
 }
 
 /-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -167,7 +167,7 @@ axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
 
 /-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs', lines 376:8-376:47; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 479:0-479:49
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
 @[reducible, rust_trait_impl
   "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
@@ -177,7 +177,7 @@ def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
 }
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -188,7 +188,7 @@ axiom U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 383:12-383:64; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 561:4-561:55
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -199,21 +199,21 @@ axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs', lines 811:0-811:39
+    Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
 /-- [core::net::ip_addr::Ipv6Addr]
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 168:0-168:19
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::Ipv6Addr]
     Visibility: public -/
 @[rust_type "core::net::ip_addr::Ipv6Addr"]
 axiom core.net.ip_addr.Ipv6Addr : Type
 
 /-- [core::net::ip_addr::{impl core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr> for core::net::ip_addr::Ipv6Addr}::eq]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 166:22-166:31
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr, core::net::ip_addr::Ipv6Addr>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -222,7 +222,7 @@ axiom core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
   : core.net.ip_addr.Ipv6Addr → core.net.ip_addr.Ipv6Addr → Result Bool
 
 /-- Trait implementation: [core::net::ip_addr::{impl core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr> for core::net::ip_addr::Ipv6Addr}]
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 166:22-166:31
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr, core::net::ip_addr::Ipv6Addr>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::net::ip_addr::Ipv6Addr, core::net::ip_addr::Ipv6Addr>"]
@@ -234,7 +234,7 @@ impl_def core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr :
 }
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::new]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 1377:4-1377:96
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::new]
     Visibility: public -/
 @[rust_fun "core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::new"]
@@ -244,14 +244,14 @@ axiom core.net.ip_addr.Ipv6Addr.new
     Std.U16 → Std.U16 → Result core.net.ip_addr.Ipv6Addr
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::UNSPECIFIED]
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 1509:4-1509:31
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::UNSPECIFIED]
     Visibility: public -/
 @[rust_const "core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::UNSPECIFIED"]
 axiom core.net.ip_addr.Ipv6Addr.UNSPECIFIED : Result core.net.ip_addr.Ipv6Addr
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_unspecified]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 1588:4-1588:46
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_unspecified]
     Visibility: public -/
 @[rust_fun
@@ -260,7 +260,7 @@ axiom core.net.ip_addr.Ipv6Addr.is_unspecified
   : core.net.ip_addr.Ipv6Addr → Result Bool
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_unicast_link_local]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 1814:4-1814:53
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_unicast_link_local]
     Visibility: public -/
 @[rust_fun
@@ -269,7 +269,7 @@ axiom core.net.ip_addr.Ipv6Addr.is_unicast_link_local
   : core.net.ip_addr.Ipv6Addr → Result Bool
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_multicast]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 1972:4-1972:44
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_multicast]
     Visibility: public -/
 @[rust_fun "core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::is_multicast"]
@@ -277,7 +277,7 @@ axiom core.net.ip_addr.Ipv6Addr.is_multicast
   : core.net.ip_addr.Ipv6Addr → Result Bool
 
 /-- [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::octets]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2112:4-2112:42
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::octets]
     Visibility: public -/
 @[rust_fun "core::net::ip_addr::{core::net::ip_addr::Ipv6Addr}::octets"]
@@ -285,7 +285,7 @@ axiom core.net.ip_addr.Ipv6Addr.octets
   : core.net.ip_addr.Ipv6Addr → Result (Array Std.U8 16#usize)
 
 /-- [core::net::ip_addr::{impl core::fmt::Debug for core::net::ip_addr::Ipv6Addr}::fmt]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2242:4-2242:62
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::fmt::Debug<core::net::ip_addr::Ipv6Addr>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -296,7 +296,7 @@ axiom core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug.fmt
     ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::net::ip_addr::{impl core::fmt::Debug for core::net::ip_addr::Ipv6Addr}]
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2241:0-2241:28
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::fmt::Debug<core::net::ip_addr::Ipv6Addr>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::net::ip_addr::Ipv6Addr>"]
 def core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug : core.fmt.Debug
@@ -305,7 +305,7 @@ def core.net.ip_addr.Ipv6Addr.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [core::net::ip_addr::{impl core::convert::From<core::net::ip_addr::Ipv6Addr> for u128}::from]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2314:4-2314:33
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::convert::From<u128, core::net::ip_addr::Ipv6Addr>}::from]
     Visibility: public -/
 @[rust_fun
@@ -314,7 +314,7 @@ axiom U128.Insts.CoreConvertFromIpv6Addr.from
   : core.net.ip_addr.Ipv6Addr → Result Std.U128
 
 /-- [core::net::ip_addr::{impl core::convert::From<u128> for core::net::ip_addr::Ipv6Addr}::from]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2323:4-2323:33
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::convert::From<core::net::ip_addr::Ipv6Addr, u128>}::from]
     Visibility: public -/
 @[rust_fun
@@ -323,7 +323,7 @@ axiom core.net.ip_addr.Ipv6Addr.Insts.CoreConvertFromU128.from
   : Std.U128 → Result core.net.ip_addr.Ipv6Addr
 
 /-- [core::net::ip_addr::{impl core::convert::From<[u8; 16usize]> for core::net::ip_addr::Ipv6Addr}::from]:
-    Source: '/rustc/library/core/src/net/ip_addr.rs', lines 2351:4-2351:41
+    Source: '/rustc/library/core/src/net/ip_addr.rs'
     Name pattern: [core::net::ip_addr::{core::convert::From<core::net::ip_addr::Ipv6Addr, [u8; 16]>}::from]
     Visibility: public -/
 @[rust_fun
@@ -332,14 +332,14 @@ axiom core.net.ip_addr.Ipv6Addr.Insts.CoreConvertFromArrayU816.from
   : Array Std.U8 16#usize → Result core.net.ip_addr.Ipv6Addr
 
 /-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1292:4-1316:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u32}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u32}::saturating_mul"]
 axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 
 /-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2243:8-2243:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shr]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shr"]
@@ -347,7 +347,7 @@ axiom core.num.U64.checked_shr
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2058:8-2058:64; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1324:4-1348:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::checked_shl]
     Visibility: public -/
 @[rust_fun "core::num::{u64}::checked_shl"]
@@ -355,7 +355,7 @@ axiom core.num.U64.checked_shl
   : Std.U64 → Std.U32 → Result (Option Std.U64)
 
 /-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
-    Source: '/rustc/library/core/src/internal_macros.rs', lines 27:12-27:67; this code is generated from a macro invocation at: '/rustc/library/core/src/ops/bit.rs', lines 187:0-187:73
+    Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
     Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
     Visibility: public -/
 @[rust_fun "core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand"]
@@ -363,7 +363,7 @@ axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
   : Std.U8 → Std.U8 → Result Std.U8
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -375,7 +375,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs', lines 1576:4-1579:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::filter]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::filter"]
@@ -385,7 +385,7 @@ axiom core.option.Option.filter
   Option T → P → Result (Option T)
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -394,7 +394,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs', lines 2278:4-2278:27
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -404,7 +404,7 @@ axiom core.option.Option.Insts.CoreCloneClone.clone
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs', lines 2875:4-2875:64
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
     Visibility: public -/
 @[rust_fun
@@ -414,7 +414,7 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
   Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
 
 /-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs', lines 2889:4-2889:49
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
     Visibility: public -/
 @[rust_fun
@@ -424,7 +424,7 @@ axiom
   (T : Type _) : Option Never → Result (Option T)
 
 /-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs', lines 1896:4-1896:27
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
     Visibility: public -/
 @[rust_fun
@@ -435,7 +435,7 @@ axiom core.result.Result.Insts.CoreCloneClone.clone
   core.result.Result T E → Result (core.result.Result T E)
 
 /-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 1890:0-1893:13
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl
   "core::clone::Clone<core::result::Result<@T, @E>>"]
@@ -447,14 +447,14 @@ def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
 }
 
 /-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first"]
 axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 
 /-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 329:4-329:70
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first_chunk]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first_chunk"]
@@ -462,7 +462,7 @@ axiom core.slice.Slice.first_chunk
   {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -471,7 +471,7 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
 @[rust_fun
   "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
@@ -483,7 +483,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
   fictionet_codec.parse.Fed.Last.constructor args
 
 /-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs', lines 12:4-12:8
+    Source: 'codec/src/parse.rs'
     Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
 @[reducible, rust_trait_impl
   "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
@@ -494,22 +494,22 @@ def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
 }
 
 /-- [fictionet_proto_link::arp::HARDWARE_ETHERNET]
-    Source: 'protocols/link/src/arp.rs', lines 9:0-9:37
+    Source: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def arp.HARDWARE_ETHERNET : Std.U16 := 1#u16
 
 /-- [fictionet_proto_link::arp::PROTOCOL_IPV4]
-    Source: 'protocols/link/src/arp.rs', lines 11:0-11:38
+    Source: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def arp.PROTOCOL_IPV4 : Std.U16 := 2048#u16
 
 /-- [fictionet_proto_link::arp::LEN]
-    Source: 'protocols/link/src/arp.rs', lines 14:0-14:26
+    Source: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def arp.LEN : Std.Usize := 28#usize
 
 /-- [fictionet_proto_link::arp::Packet]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 structure arp.Packet where
   hardware : Std.U16
@@ -523,7 +523,7 @@ structure arp.Packet where
   target_ip : Array Std.U8 4#usize
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[discriminant isize]
 inductive arp.Packet.CODEC.At where
 | hardware : arp.Packet.CODEC.At
@@ -537,7 +537,7 @@ inductive arp.Packet.CODEC.At where
 | target_ip : arp.Packet.CODEC.At
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 structure arp.Packet.CODEC.Seen where
   hardware : Std.U16
@@ -551,7 +551,7 @@ structure arp.Packet.CODEC.Seen where
   target_ip : Array Std.U8 4#usize
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[reducible]
 def arp.Packet.CODEC.Parts :=
@@ -566,28 +566,28 @@ def arp.Packet.CODEC.Parts :=
   ((fictionet_codec.parse.ReadArray 4#usize) × Unit)))))))))
 
 /-- [fictionet_proto_link::arp::{impl core::clone::Clone for fictionet_proto_link::arp::Packet}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.CoreCloneClone.clone
   (self : arp.Packet) : Result arp.Packet := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::clone::Clone for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.CoreCloneClone : core.clone.Clone arp.Packet := {
   clone := arp.Packet.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::marker::Copy for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.CoreMarkerCopy : core.marker.Copy arp.Packet := {
   cloneInst := arp.Packet.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::arp::{impl core::fmt::Debug for fictionet_proto_link::arp::Packet}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.CoreFmtDebug.fmt
   (self : arp.Packet) (f : core.fmt.Formatter) :
@@ -624,21 +624,21 @@ def arp.Packet.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Packet") s values
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::fmt::Debug for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.CoreFmtDebug : core.fmt.Debug arp.Packet := {
   fmt := arp.Packet.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq arp.Packet := {
 }
 
 /-- [fictionet_proto_link::arp::{impl core::cmp::PartialEq<fictionet_proto_link::arp::Packet> for fictionet_proto_link::arp::Packet}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.CoreCmpPartialEqPacket.eq
   (self : arp.Packet) (other : arp.Packet) : Result Bool := do
@@ -679,7 +679,7 @@ def arp.Packet.Insts.CoreCmpPartialEqPacket.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::cmp::PartialEq<fictionet_proto_link::arp::Packet> for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 impl_def arp.Packet.Insts.CoreCmpPartialEqPacket : core.cmp.PartialEq
   arp.Packet arp.Packet := {
@@ -689,14 +689,14 @@ impl_def arp.Packet.Insts.CoreCmpPartialEqPacket : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_link::arp::{impl core::cmp::Eq for fictionet_proto_link::arp::Packet}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.CoreCmpEq.assert_fields_are_eq
   (self : arp.Packet) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::arp::{impl core::cmp::Eq for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.CoreCmpEq : core.cmp.Eq arp.Packet := {
   partialEqInst := arp.Packet.Insts.CoreCmpPartialEqPacket
@@ -704,14 +704,14 @@ def arp.Packet.Insts.CoreCmpEq : core.cmp.Eq arp.Packet := {
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl core::clone::Clone for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : arp.Packet.CODEC.Seen) : Result arp.Packet.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl core::clone::Clone for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   arp.Packet.CODEC.Seen := {
@@ -719,7 +719,7 @@ def arp.Packet.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl core::marker::Copy for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   arp.Packet.CODEC.Seen := {
@@ -727,7 +727,7 @@ def arp.Packet.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : arp.Packet.CODEC.Parts) : Result arp.Packet.CODEC.Parts := do
@@ -798,7 +798,7 @@ def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : arp.Packet.CODEC.Parts) («at» : Std.Usize) (bytes : Slice Std.U8)
@@ -872,7 +872,7 @@ def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : arp.Packet.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -945,7 +945,7 @@ def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : arp.Packet.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -1014,7 +1014,7 @@ def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     self «at»
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts arp.Packet.CODEC.Parts := {
@@ -1025,7 +1025,7 @@ def arp.Packet.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -1059,7 +1059,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -1093,7 +1093,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i23 ||| i25)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -1113,7 +1113,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : arp.Packet.CODEC.Seen) : Result arp.Packet := do
@@ -1131,7 +1131,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
     }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
   (this : fictionet_codec.layout.Record arp.Packet fictionet_codec.error.Flaw
@@ -1574,7 +1574,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
                   else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result arp.Packet.CODEC.Parts := do
@@ -1592,7 +1592,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (u, (u, (u1, (u1, (u, (ra, (ra1, (ra, (ra1, ())))))))))
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts> for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields arp.Packet fictionet_codec.error.Flaw
@@ -1612,7 +1612,7 @@ def arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1626,7 +1626,7 @@ def
       ])
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1635,7 +1635,7 @@ def
   toStr "Packet"
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1670,7 +1670,7 @@ def
   ok (i23 ||| i25)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BePairArrayU86PairArrayU84PairArrayU86PairArrayU84TupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16PairArrayU86PairArrayU84PairArrayU86PairArrayU84Tuple.values
@@ -1684,7 +1684,7 @@ def
     (value.target_mac, (value.target_ip, ())))))))))
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BePairArrayU86PairArrayU84PairArrayU86PairArrayU84TupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16PairArrayU86PairArrayU84PairArrayU86PairArrayU84Tuple.from_values
@@ -1710,7 +1710,7 @@ def
     }
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ()))))))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ([u8; 6usize], ([u8; 4usize], ([u8; 6usize], ([u8; 4usize], ())))))))))> for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def
   arp.Packet.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BePairArrayU86PairArrayU84PairArrayU86PairArrayU84TupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16PairArrayU86PairArrayU84PairArrayU86PairArrayU84Tuple
@@ -1760,7 +1760,7 @@ def
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -1795,7 +1795,7 @@ def
   }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.show
@@ -1809,7 +1809,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.shifted
@@ -1821,7 +1821,7 @@ def
     value «by»
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.size
@@ -1831,7 +1831,7 @@ def
     value
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.emitter
@@ -1924,7 +1924,7 @@ def
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw.parser
@@ -1936,7 +1936,7 @@ def
     arp.Packet.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Packet, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutArray<4usize>>>>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Packet}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[reducible]
 def
   arp.Packet.Insts.Fictionet_codecLayoutLayoutAPacketFlawRecordPacketFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1SeqPutUintBe2SeqPutArray6SeqPutArray4SeqPutArray6PutArray4Flaw
@@ -2006,11 +2006,11 @@ def
 }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Packet}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/link/src/arp.rs', lines 16:0-30:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs' -/
 @[global_simps, irreducible] def arp.Packet.CODEC : Unit := ()
 
 /-- [fictionet_proto_link::ethernet::Header]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Header where
   destination : Array Std.U8 6#usize
@@ -2018,7 +2018,7 @@ structure ethernet.Header where
   length_type : Std.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[discriminant isize]
 inductive ethernet.Header.CODEC.At where
 | destination : ethernet.Header.CODEC.At
@@ -2026,7 +2026,7 @@ inductive ethernet.Header.CODEC.At where
 | length_type : ethernet.Header.CODEC.At
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.Header.CODEC.Seen where
   destination : Array Std.U8 6#usize
@@ -2034,7 +2034,7 @@ structure ethernet.Header.CODEC.Seen where
   length_type : Std.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[reducible]
 def ethernet.Header.CODEC.Parts :=
@@ -2043,14 +2043,14 @@ def ethernet.Header.CODEC.Parts :=
   fictionet_codec.parse.Be Std.U16 2#usize) × Unit)))
 
 /-- [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Header}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreCloneClone.clone
   (self : ethernet.Header) : Result ethernet.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.CoreCloneClone : core.clone.Clone ethernet.Header
   := {
@@ -2058,7 +2058,7 @@ def ethernet.Header.Insts.CoreCloneClone : core.clone.Clone ethernet.Header
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::Copy for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.CoreMarkerCopy : core.marker.Copy ethernet.Header
   := {
@@ -2066,7 +2066,7 @@ def ethernet.Header.Insts.CoreMarkerCopy : core.marker.Copy ethernet.Header
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::Header}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreFmtDebug.fmt
   (self : ethernet.Header) (f : core.fmt.Formatter) :
@@ -2083,21 +2083,21 @@ def ethernet.Header.Insts.CoreFmtDebug.fmt
     "destination") dyn (toStr "source") dyn1 (toStr "length_type") dyn2
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.CoreFmtDebug : core.fmt.Debug ethernet.Header := {
   fmt := ethernet.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ethernet.Header := {
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::Header> for fictionet_proto_link::ethernet::Header}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : ethernet.Header) (other : ethernet.Header) : Result Bool := do
@@ -2115,7 +2115,7 @@ def ethernet.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::Header> for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 impl_def ethernet.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
   ethernet.Header ethernet.Header := {
@@ -2125,14 +2125,14 @@ impl_def ethernet.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::Header}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ethernet.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.CoreCmpEq : core.cmp.Eq ethernet.Header := {
   partialEqInst := ethernet.Header.Insts.CoreCmpPartialEqHeader
@@ -2140,14 +2140,14 @@ def ethernet.Header.Insts.CoreCmpEq : core.cmp.Eq ethernet.Header := {
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : ethernet.Header.CODEC.Seen) : Result ethernet.Header.CODEC.Seen := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl core::clone::Clone for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   ethernet.Header.CODEC.Seen := {
@@ -2155,7 +2155,7 @@ def ethernet.Header.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl core::marker::Copy for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   ethernet.Header.CODEC.Seen := {
@@ -2163,7 +2163,7 @@ def ethernet.Header.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : ethernet.Header.CODEC.Parts) :
@@ -2191,7 +2191,7 @@ def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : ethernet.Header.CODEC.Parts) («at» : Std.Usize)
@@ -2221,7 +2221,7 @@ def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : ethernet.Header.CODEC.Parts) («at» : Std.Usize) (byte : Std.U8) :
@@ -2249,7 +2249,7 @@ def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : ethernet.Header.CODEC.Parts) («at» : Std.Usize) : Result Bool := do
@@ -2273,7 +2273,7 @@ def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)) self «at»
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts ethernet.Header.CODEC.Parts := {
@@ -2286,7 +2286,7 @@ def ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
@@ -2304,7 +2304,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
   }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
@@ -2320,7 +2320,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED
   ok (i5 ||| i7)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -2332,7 +2332,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : ethernet.Header.CODEC.Seen) : Result ethernet.Header := do
@@ -2344,7 +2344,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
     }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
   (this : fictionet_codec.layout.Record ethernet.Header
@@ -2483,7 +2483,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
       else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result ethernet.Header.CODEC.Parts := do
@@ -2496,7 +2496,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (ra, (ra, (u, ())))
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts> for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields ethernet.Header fictionet_codec.error.Flaw
@@ -2517,7 +2517,7 @@ def ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2529,7 +2529,7 @@ def
       ])
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2538,7 +2538,7 @@ def
   toStr "Header"
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2555,7 +2555,7 @@ def
   ok (i5 ||| i7)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.values
@@ -2566,7 +2566,7 @@ def
   ok (value.destination, (value.source, (value.length_type, ())))
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.from_values
@@ -2578,7 +2578,7 @@ def
   ok { destination, source, length_type }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, ())))> for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple
@@ -2609,7 +2609,7 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -2628,7 +2628,7 @@ def
   }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.show
@@ -2642,7 +2642,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.shifted
@@ -2654,7 +2654,7 @@ def
     value «by»
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.size
@@ -2664,7 +2664,7 @@ def
     value
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.emitter
@@ -2716,7 +2716,7 @@ def
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.parser
@@ -2729,7 +2729,7 @@ def
     ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::Header, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::Header}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw
@@ -2774,11 +2774,11 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::Header}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 10:0-18:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible] def ethernet.Header.CODEC : Unit := ()
 
 /-- [fictionet_proto_link::ethernet::TagControl]
-    Source: 'codec/src/layout.rs', lines 1960:8-1962:9; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.TagControl where
   priority : Std.U16
@@ -2786,7 +2786,7 @@ structure ethernet.TagControl where
   vlan : Std.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser]
-    Source: 'codec/src/layout.rs', lines 1981:12-1985:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.TagControl.CODEC.Parser where
   number : fictionet_codec.parse.Uint fictionet_codec.parse.Be Std.U16 2#usize
@@ -2795,14 +2795,14 @@ structure ethernet.TagControl.CODEC.Parser where
   given : Bool
 
 /-- [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::TagControl}::clone]:
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.Insts.CoreCloneClone.clone
   (self : ethernet.TagControl) : Result ethernet.TagControl := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:17-1959:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.Insts.CoreCloneClone : core.clone.Clone
   ethernet.TagControl := {
@@ -2810,7 +2810,7 @@ def ethernet.TagControl.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::Copy for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:24-1959:28; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.Insts.CoreMarkerCopy : core.marker.Copy
   ethernet.TagControl := {
@@ -2818,7 +2818,7 @@ def ethernet.TagControl.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TagControl}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.Insts.CoreFmtDebug.fmt
   (self : ethernet.TagControl) (f : core.fmt.Formatter) :
@@ -2831,7 +2831,7 @@ def ethernet.TagControl.Insts.CoreFmtDebug.fmt
     "priority") dyn (toStr "drop_eligible") dyn1 (toStr "vlan") dyn2
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:30-1959:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.Insts.CoreFmtDebug : core.fmt.Debug ethernet.TagControl
   := {
@@ -2839,14 +2839,14 @@ def ethernet.TagControl.Insts.CoreFmtDebug : core.fmt.Debug ethernet.TagControl
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ethernet.TagControl := {
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::TagControl> for fictionet_proto_link::ethernet::TagControl}::eq]:
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.Insts.CoreCmpPartialEqTagControl.eq
   (self : ethernet.TagControl) (other : ethernet.TagControl) :
@@ -2860,7 +2860,7 @@ def ethernet.TagControl.Insts.CoreCmpPartialEqTagControl.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::TagControl> for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:37-1959:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 impl_def ethernet.TagControl.Insts.CoreCmpPartialEqTagControl :
   core.cmp.PartialEq ethernet.TagControl ethernet.TagControl := {
@@ -2870,14 +2870,14 @@ impl_def ethernet.TagControl.Insts.CoreCmpPartialEqTagControl :
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::TagControl}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ethernet.TagControl) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 1959:48-1959:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.Insts.CoreCmpEq : core.cmp.Eq ethernet.TagControl := {
   partialEqInst := ethernet.TagControl.Insts.CoreCmpPartialEqTagControl
@@ -2886,19 +2886,19 @@ def ethernet.TagControl.Insts.CoreCmpEq : core.cmp.Eq ethernet.TagControl := {
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::full]:
-    Source: 'codec/src/layout.rs', lines 2014:16-2014:53; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
   (self : ethernet.TagControl.CODEC.Parser) : Result Bool := do
   ok self.given
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::BITS]
-    Source: 'codec/src/layout.rs', lines 1971:12-1971:43; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible]
 def ethernet.TagControl.CODEC.BITS : Std.U32 := core.num.U16.BITS
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::split]:
-    Source: 'codec/src/layout.rs', lines 1988:16-1997:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 def ethernet.TagControl.CODEC.Parser.split
   (number : Std.U16) :
   Result (core.result.Result ethernet.TagControl fictionet_codec.error.Flaw)
@@ -2925,7 +2925,7 @@ def ethernet.TagControl.CODEC.Parser.split
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::advance_byte]:
-    Source: 'codec/src/layout.rs', lines 1998:16-2011:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 def ethernet.TagControl.CODEC.Parser.advance_byte
   (self : ethernet.TagControl.CODEC.Parser) (byte : Std.U8) :
   Result ethernet.TagControl.CODEC.Parser
@@ -2987,7 +2987,7 @@ def ethernet.TagControl.CODEC.Parser.advance_byte
         }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::byte]:
-    Source: 'codec/src/layout.rs', lines 2016:16-2019:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   (self : ethernet.TagControl.CODEC.Parser) (byte : Std.U8) :
@@ -3001,7 +3001,7 @@ def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise.byte
   else ethernet.TagControl.CODEC.Parser.advance_byte self byte
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2013:12-2020:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ethernet.TagControl.CODEC.Parser := {
@@ -3013,7 +3013,7 @@ def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::step]:
-    Source: 'codec/src/layout.rs', lines 2023:16-2027:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -3027,7 +3027,7 @@ def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_core::SM<u8> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2022:12-2028:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8 :
   fictionet_core.SM ethernet.TagControl.CODEC.Parser Std.U8 := {
@@ -3037,7 +3037,7 @@ def ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSMU8 :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ethernet::TagControl>, fictionet_codec::error::Flaw>> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::next]:
-    Source: 'codec/src/layout.rs', lines 2030:16-2030:92; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSourceResultFedTagControlFlaw.next
@@ -3050,7 +3050,7 @@ def
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ethernet::TagControl>, fictionet_codec::error::Flaw>> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2029:12-2031:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_coreSourceResultFedTagControlFlaw
@@ -3066,7 +3066,7 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::show_fields]:
-    Source: 'codec/src/layout.rs', lines 2098:12-2121:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 def ethernet.TagControl.CODEC.show_fields
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : ethernet.TagControl) («name» : fictionet_codec.view.Name)
@@ -3097,7 +3097,7 @@ def ethernet.TagControl.CODEC.show_fields
   fictionet_codecviewViewInst.close output4
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::show]:
-    Source: 'codec/src/layout.rs', lines 2042:16-2044:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseParseTagControlFlaw.show
@@ -3111,7 +3111,7 @@ def
     (fictionet_codec.view.Name.Is (toStr "TagControl")) place.fed s output
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::reset]:
-    Source: 'codec/src/layout.rs', lines 2041:16-2041:97; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseParseTagControlFlaw.reset
@@ -3127,7 +3127,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}::end]:
-    Source: 'codec/src/layout.rs', lines 2035:16-2040:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseParseTagControlFlaw.end
@@ -3152,7 +3152,7 @@ def
     ok (core.result.Result.Err f1, { self with number := u })
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser}]
-    Source: 'codec/src/layout.rs', lines 2032:12-2045:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.TagControl.CODEC.Parser.Insts.Fictionet_codecParseParseTagControlFlaw
@@ -3173,7 +3173,7 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 2052:16-2052:62; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3182,7 +3182,7 @@ def
   { priority := 0#u16, drop_eligible := 0#u16, vlan := 0#u16 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::show]:
-    Source: 'codec/src/layout.rs', lines 2089:16-2091:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.show
@@ -3195,7 +3195,7 @@ def
     «name» «at» bytes output
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::shifted]:
-    Source: 'codec/src/layout.rs', lines 2082:16-2084:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.shifted
@@ -3205,14 +3205,14 @@ def
   ok (core.result.Result.Ok value)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::wire_size]:
-    Source: 'codec/src/layout.rs', lines 2094:12-2096:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 def ethernet.TagControl.CODEC.wire_size
   (_value : ethernet.TagControl) : Result Std.Usize := do
   let i ← ethernet.TagControl.CODEC.BITS / 8#u32
   ok (UScalar.cast .Usize i)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::size]:
-    Source: 'codec/src/layout.rs', lines 2080:16-2080:68; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.size
@@ -3220,7 +3220,7 @@ def
   ethernet.TagControl.CODEC.wire_size value
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::emitter]:
-    Source: 'codec/src/layout.rs', lines 2059:16-2078:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.emitter
@@ -3285,7 +3285,7 @@ def
         else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}::parser]:
-    Source: 'codec/src/layout.rs', lines 2054:16-2056:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw.parser
@@ -3296,7 +3296,7 @@ def
   ok { number := u, out := none, given := false }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TagControl, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::Parser, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TagControl}]
-    Source: 'codec/src/layout.rs', lines 2047:12-2092:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.TagControl.Insts.Fictionet_codecLayoutLayoutATagControlFlawParserPutUintBe2Flaw
@@ -3332,11 +3332,11 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1965:21-2124:10; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible] def ethernet.TagControl.CODEC : Unit := ()
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TagControl}::CODEC::_]
-    Source: 'codec/src/layout.rs', lines 1972:12-1979:14; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 20:0-28:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible]
 def ethernet.TagControl.CODEC._ : Result Unit := do
   massert (3#i32 >= 1#i32)
@@ -3348,7 +3348,7 @@ def ethernet.TagControl.CODEC._ : Result Unit := do
   massert (sum2 = ethernet.TagControl.CODEC.BITS)
 
 /-- [fictionet_proto_link::ethernet::TaggedHeader]
-    Source: 'codec/src/layout.rs', lines 1733:8-1735:9; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.TaggedHeader where
   destination : Array Std.U8 6#usize
@@ -3358,7 +3358,7 @@ structure ethernet.TaggedHeader where
   length_type : Std.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::At]
-    Source: 'codec/src/layout.rs', lines 1744:12-1744:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[discriminant isize]
 inductive ethernet.TaggedHeader.CODEC.At where
 | destination : ethernet.TaggedHeader.CODEC.At
@@ -3368,7 +3368,7 @@ inductive ethernet.TaggedHeader.CODEC.At where
 | length_type : ethernet.TaggedHeader.CODEC.At
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen]
-    Source: 'codec/src/layout.rs', lines 1750:12-1750:78; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 structure ethernet.TaggedHeader.CODEC.Seen where
   destination : Array Std.U8 6#usize
@@ -3378,7 +3378,7 @@ structure ethernet.TaggedHeader.CODEC.Seen where
   length_type : Std.U16
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts]
-    Source: 'codec/src/layout.rs', lines 1753:12-1753:71; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[reducible]
 def ethernet.TaggedHeader.CODEC.Parts :=
@@ -3389,14 +3389,14 @@ def ethernet.TaggedHeader.CODEC.Parts :=
   fictionet_codec.parse.Be Std.U16 2#usize) × Unit)))))
 
 /-- [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::TaggedHeader}::clone]:
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.CoreCloneClone.clone
   (self : ethernet.TaggedHeader) : Result ethernet.TaggedHeader := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::clone::Clone for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:17-1732:22; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.CoreCloneClone : core.clone.Clone
   ethernet.TaggedHeader := {
@@ -3404,7 +3404,7 @@ def ethernet.TaggedHeader.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::Copy for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:24-1732:28; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.CoreMarkerCopy : core.marker.Copy
   ethernet.TaggedHeader := {
@@ -3412,7 +3412,7 @@ def ethernet.TaggedHeader.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TaggedHeader}::fmt]:
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.CoreFmtDebug.fmt
   (self : ethernet.TaggedHeader) (f : core.fmt.Formatter) :
@@ -3432,7 +3432,7 @@ def ethernet.TaggedHeader.Insts.CoreFmtDebug.fmt
     "control") dyn3 (toStr "length_type") dyn4
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::fmt::Debug for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:30-1732:35; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.CoreFmtDebug : core.fmt.Debug
   ethernet.TaggedHeader := {
@@ -3440,14 +3440,14 @@ def ethernet.TaggedHeader.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ethernet.TaggedHeader := {
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::TaggedHeader> for fictionet_proto_link::ethernet::TaggedHeader}::eq]:
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.CoreCmpPartialEqTaggedHeader.eq
   (self : ethernet.TaggedHeader) (other : ethernet.TaggedHeader) :
@@ -3476,7 +3476,7 @@ def ethernet.TaggedHeader.Insts.CoreCmpPartialEqTaggedHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::PartialEq<fictionet_proto_link::ethernet::TaggedHeader> for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:37-1732:46; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 impl_def ethernet.TaggedHeader.Insts.CoreCmpPartialEqTaggedHeader :
   core.cmp.PartialEq ethernet.TaggedHeader ethernet.TaggedHeader := {
@@ -3486,14 +3486,14 @@ impl_def ethernet.TaggedHeader.Insts.CoreCmpPartialEqTaggedHeader :
 }
 
 /-- [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::TaggedHeader}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ethernet.TaggedHeader) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{impl core::cmp::Eq for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1732:48-1732:50; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.CoreCmpEq : core.cmp.Eq ethernet.TaggedHeader
   := {
@@ -3503,7 +3503,7 @@ def ethernet.TaggedHeader.Insts.CoreCmpEq : core.cmp.Eq ethernet.TaggedHeader
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl core::clone::Clone for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen}::clone]:
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreCloneClone.clone
   (self : ethernet.TaggedHeader.CODEC.Seen) :
@@ -3512,7 +3512,7 @@ def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl core::clone::Clone for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:21-1749:26; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
   ethernet.TaggedHeader.CODEC.Seen := {
@@ -3520,7 +3520,7 @@ def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl core::marker::Copy for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen}]
-    Source: 'codec/src/layout.rs', lines 1749:28-1749:32; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
   ethernet.TaggedHeader.CODEC.Seen := {
@@ -3528,7 +3528,7 @@ def ethernet.TaggedHeader.CODEC.Seen.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts}::reset]:
-    Source: 'codec/src/layout.rs', lines 1768:16-1770:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   (self : ethernet.TaggedHeader.CODEC.Parts) :
@@ -3568,7 +3568,7 @@ def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
   ok p
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts}::run_at]:
-    Source: 'codec/src/layout.rs', lines 1764:16-1766:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   (self : ethernet.TaggedHeader.CODEC.Parts) («at» : Std.Usize)
@@ -3610,7 +3610,7 @@ def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
   ok (i, p)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts}::byte_at]:
-    Source: 'codec/src/layout.rs', lines 1760:16-1762:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   (self : ethernet.TaggedHeader.CODEC.Parts) («at» : Std.Usize)
@@ -3652,7 +3652,7 @@ def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
   ok p
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts}::full_at]:
-    Source: 'codec/src/layout.rs', lines 1756:16-1758:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   (self : ethernet.TaggedHeader.CODEC.Parts) («at» : Std.Usize) :
@@ -3690,7 +3690,7 @@ def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts)))) self «at»
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts}]
-    Source: 'codec/src/layout.rs', lines 1755:12-1771:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
   fictionet_codec.layout.Parts ethernet.TaggedHeader.CODEC.Parts := {
@@ -3705,7 +3705,7 @@ def ethernet.TaggedHeader.CODEC.Parts.Insts.Fictionet_codecLayoutParts :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::NOTHING]
-    Source: 'codec/src/layout.rs', lines 1780:16-1780:94; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3729,7 +3729,7 @@ def
   }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::COVERED]
-    Source: 'codec/src/layout.rs', lines 1778:16-1779:82; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -3752,7 +3752,7 @@ def
   ok (i11 ||| i13)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::DONE]
-    Source: 'codec/src/layout.rs', lines 1777:16-1777:69; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
@@ -3766,7 +3766,7 @@ def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   ok (Slice.len s)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::value]:
-    Source: 'codec/src/layout.rs', lines 1807:16-1809:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
   (seen : ethernet.TaggedHeader.CODEC.Seen) :
@@ -3782,7 +3782,7 @@ def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
     }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::settle_field]:
-    Source: 'codec/src/layout.rs', lines 1787:16-1805:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
@@ -4003,7 +4003,7 @@ def
           else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}::parts]:
-    Source: 'codec/src/layout.rs', lines 1782:16-1784:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   : Result ethernet.TaggedHeader.CODEC.Parts := do
@@ -4018,7 +4018,7 @@ def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   ok (ra, (ra, (u, (p, (u, ())))))
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts> for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1773:12-1810:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
   fictionet_codec.layout.Fields ethernet.TaggedHeader
@@ -4044,7 +4044,7 @@ def ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}::NAMES]
-    Source: 'codec/src/layout.rs', lines 1817:16-1817:82; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4057,7 +4057,7 @@ def
       ])
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}::NAME]
-    Source: 'codec/src/layout.rs', lines 1816:16-1816:61; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4066,7 +4066,7 @@ def
   toStr "TaggedHeader"
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}::OPENS]
-    Source: 'codec/src/layout.rs', lines 1814:16-1815:81; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4089,7 +4089,7 @@ def
   ok (i11 ||| i13)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}::values]:
-    Source: 'codec/src/layout.rs', lines 1825:16-1827:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BePairTagControlPairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16PairTagControlPairU16Tuple.values
@@ -4101,7 +4101,7 @@ def
     (value.length_type, ())))))
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}::from_values]:
-    Source: 'codec/src/layout.rs', lines 1820:16-1823:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BePairTagControlPairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16PairTagControlPairU16Tuple.from_values
@@ -4114,7 +4114,7 @@ def
   ok { destination, source, tag_protocol, control, length_type }
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Writes<([u8; 6usize], ([u8; 6usize], (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_proto_link::ethernet::TagControl, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts, ([u8; 6usize], ([u8; 6usize], (u16, (fictionet_proto_link::ethernet::TagControl, (u16, ())))))> for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1812:12-1828:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BePairTagControlPairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16PairTagControlPairU16Tuple
@@ -4153,7 +4153,7 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::EMPTY]
-    Source: 'codec/src/layout.rs', lines 1835:16-1835:94; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def
@@ -4177,7 +4177,7 @@ def
   }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::show]:
-    Source: 'codec/src/layout.rs', lines 1860:16-1862:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.show
@@ -4191,7 +4191,7 @@ def
     fictionet_codecviewViewInst value «name» «at» bytes output
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::shifted]:
-    Source: 'codec/src/layout.rs', lines 1856:16-1858:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.shifted
@@ -4203,7 +4203,7 @@ def
     value «by»
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::size]:
-    Source: 'codec/src/layout.rs', lines 1852:16-1854:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
@@ -4213,7 +4213,7 @@ def
     value
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::emitter]:
-    Source: 'codec/src/layout.rs', lines 1843:16-1850:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.emitter
@@ -4291,7 +4291,7 @@ def
   else ok (core.result.Result.Err fictionet_codec.error.Flaw.Tag)
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}::parser]:
-    Source: 'codec/src/layout.rs', lines 1837:16-1839:17; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.parser
@@ -4304,7 +4304,7 @@ def
     ethernet.TaggedHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
 
 /-- Trait implementation: [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ethernet::TaggedHeader, fictionet_codec::error::Flaw, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Seen, fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<6usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ethernet::TaggedHeader}]
-    Source: 'codec/src/layout.rs', lines 1830:12-1863:13; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[reducible]
 def
   ethernet.TaggedHeader.Insts.Fictionet_codecLayoutLayoutATaggedHeaderFlawRecordTaggedHeaderFlawSeenPartsSeqPutArray6SeqPutArray6SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw
@@ -4359,16 +4359,16 @@ def
 }
 
 /-- [fictionet_proto_link::ethernet::{fictionet_proto_link::ethernet::TaggedHeader}::CODEC]
-    Source: 'codec/src/layout.rs', lines 1738:21-1864:10; this code is generated from a macro invocation at: 'protocols/link/src/ethernet.rs', lines 30:0-40:1 -/
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ethernet.rs' -/
 @[global_simps, irreducible] def ethernet.TaggedHeader.CODEC : Unit := ()
 
 /-- [fictionet_proto_link::ndp::HOP_LIMIT]
-    Source: 'protocols/link/src/ndp.rs', lines 24:0-24:30
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.HOP_LIMIT : Std.U8 := 255#u8
 
 /-- [fictionet_proto_link::ndp::ALL_NODES]
-    Source: 'protocols/link/src/ndp.rs', lines 26:0-26:75
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.ALL_NODES : Result core.net.ip_addr.Ipv6Addr :=
@@ -4376,7 +4376,7 @@ def ndp.ALL_NODES : Result core.net.ip_addr.Ipv6Addr :=
     1#u16
 
 /-- [fictionet_proto_link::ndp::ALL_ROUTERS]
-    Source: 'protocols/link/src/ndp.rs', lines 28:0-28:77
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.ALL_ROUTERS : Result core.net.ip_addr.Ipv6Addr :=
@@ -4384,66 +4384,66 @@ def ndp.ALL_ROUTERS : Result core.net.ip_addr.Ipv6Addr :=
     2#u16
 
 /-- [fictionet_proto_link::ndp::MAX_MESSAGE]
-    Source: 'protocols/link/src/ndp.rs', lines 30:0-30:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.MAX_MESSAGE : Std.Usize := 65535#usize
 
 /-- [fictionet_proto_link::ndp::kind::ROUTER_SOLICITATION]
-    Source: 'protocols/link/src/ndp.rs', lines 34:4-34:44
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.ROUTER_SOLICITATION : Std.U8 := 133#u8
 
 /-- [fictionet_proto_link::ndp::kind::ROUTER_ADVERTISEMENT]
-    Source: 'protocols/link/src/ndp.rs', lines 35:4-35:45
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.ROUTER_ADVERTISEMENT : Std.U8 := 134#u8
 
 /-- [fictionet_proto_link::ndp::kind::NEIGHBOR_SOLICITATION]
-    Source: 'protocols/link/src/ndp.rs', lines 36:4-36:46
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.NEIGHBOR_SOLICITATION : Std.U8 := 135#u8
 
 /-- [fictionet_proto_link::ndp::kind::NEIGHBOR_ADVERTISEMENT]
-    Source: 'protocols/link/src/ndp.rs', lines 37:4-37:47
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def ndp.kind.NEIGHBOR_ADVERTISEMENT : Std.U8 := 136#u8
 
 /-- [fictionet_proto_link::ndp::kind::REDIRECT]
-    Source: 'protocols/link/src/ndp.rs', lines 38:4-38:33
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.kind.REDIRECT : Std.U8 := 137#u8
 
 /-- [fictionet_proto_link::ndp::option::SOURCE_LINK_LAYER]
-    Source: 'protocols/link/src/ndp.rs', lines 43:4-43:40
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.SOURCE_LINK_LAYER : Std.U8 := 1#u8
 
 /-- [fictionet_proto_link::ndp::option::TARGET_LINK_LAYER]
-    Source: 'protocols/link/src/ndp.rs', lines 44:4-44:40
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.TARGET_LINK_LAYER : Std.U8 := 2#u8
 
 /-- [fictionet_proto_link::ndp::option::PREFIX_INFORMATION]
-    Source: 'protocols/link/src/ndp.rs', lines 45:4-45:41
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.PREFIX_INFORMATION : Std.U8 := 3#u8
 
 /-- [fictionet_proto_link::ndp::option::REDIRECTED_HEADER]
-    Source: 'protocols/link/src/ndp.rs', lines 46:4-46:40
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.REDIRECTED_HEADER : Std.U8 := 4#u8
 
 /-- [fictionet_proto_link::ndp::option::MTU]
-    Source: 'protocols/link/src/ndp.rs', lines 47:4-47:26
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[global_simps, irreducible] def ndp.option.MTU : Std.U8 := 5#u8
 
 /-- [fictionet_proto_link::ndp::Envelope]
-    Source: 'protocols/link/src/ndp.rs', lines 52:0-56:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.Envelope where
   source : core.net.ip_addr.Ipv6Addr
@@ -4451,28 +4451,28 @@ structure ndp.Envelope where
   hop_limit : Std.U8
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 51:9-51:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Envelope.Insts.CoreCloneClone.clone
   (self : ndp.Envelope) : Result ndp.Envelope := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:9-51:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Envelope.Insts.CoreCloneClone : core.clone.Clone ndp.Envelope := {
   clone := ndp.Envelope.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:16-51:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Envelope.Insts.CoreMarkerCopy : core.marker.Copy ndp.Envelope := {
   cloneInst := ndp.Envelope.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Envelope}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 51:22-51:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Envelope.Insts.CoreFmtDebug.fmt
   (self : ndp.Envelope) (f : core.fmt.Formatter) :
@@ -4486,21 +4486,21 @@ def ndp.Envelope.Insts.CoreFmtDebug.fmt
     "source") dyn (toStr "destination") dyn1 (toStr "hop_limit") dyn2
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:22-51:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Envelope.Insts.CoreFmtDebug : core.fmt.Debug ndp.Envelope := {
   fmt := ndp.Envelope.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:29-51:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Envelope.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Envelope := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Envelope> for fictionet_proto_link::ndp::Envelope}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 51:29-51:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
   (self : ndp.Envelope) (other : ndp.Envelope) : Result Bool := do
@@ -4517,7 +4517,7 @@ def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Envelope> for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:29-51:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
   ndp.Envelope ndp.Envelope := {
@@ -4527,14 +4527,14 @@ impl_def ndp.Envelope.Insts.CoreCmpPartialEqEnvelope : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Envelope}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 51:40-51:42
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Envelope.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.Envelope) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Envelope}]
-    Source: 'protocols/link/src/ndp.rs', lines 51:40-51:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Envelope.Insts.CoreCmpEq : core.cmp.Eq ndp.Envelope := {
   partialEqInst := ndp.Envelope.Insts.CoreCmpPartialEqEnvelope
@@ -4542,7 +4542,7 @@ def ndp.Envelope.Insts.CoreCmpEq : core.cmp.Eq ndp.Envelope := {
 }
 
 /-- [fictionet_proto_link::ndp::Header]
-    Source: 'protocols/link/src/ndp.rs', lines 60:0-83:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.Header where
@@ -4568,28 +4568,28 @@ inductive ndp.Header where
   ndp.Header
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 59:9-59:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCloneClone.clone
   (self : ndp.Header) : Result ndp.Header := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:9-59:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Header.Insts.CoreCloneClone : core.clone.Clone ndp.Header := {
   clone := ndp.Header.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:16-59:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Header.Insts.CoreMarkerCopy : core.marker.Copy ndp.Header := {
   cloneInst := ndp.Header.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Header}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 59:22-59:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreFmtDebug.fmt
   (self : ndp.Header) (f : core.fmt.Formatter) :
@@ -4645,21 +4645,21 @@ def ndp.Header.Insts.CoreFmtDebug.fmt
       "target") __self_01 (toStr "destination") __self_11
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:22-59:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Header.Insts.CoreFmtDebug : core.fmt.Debug ndp.Header := {
   fmt := ndp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:29-59:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Header.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Header := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 59:29-59:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : ndp.Header) (other : ndp.Header) : Result Bool := do
@@ -4748,7 +4748,7 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:29-59:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
   ndp.Header ndp.Header := {
@@ -4758,14 +4758,14 @@ impl_def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Header}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 59:40-59:42
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Header.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.Header) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Header}]
-    Source: 'protocols/link/src/ndp.rs', lines 59:40-59:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Header.Insts.CoreCmpEq : core.cmp.Eq ndp.Header := {
   partialEqInst := ndp.Header.Insts.CoreCmpPartialEqHeader
@@ -4773,7 +4773,7 @@ def ndp.Header.Insts.CoreCmpEq : core.cmp.Eq ndp.Header := {
 }
 
 /-- [fictionet_proto_link::ndp::PrefixInformation]
-    Source: 'protocols/link/src/ndp.rs', lines 88:0-95:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.PrefixInformation where
   prefix_len : Std.U8
@@ -4784,14 +4784,14 @@ structure ndp.PrefixInformation where
   «prefix» : core.net.ip_addr.Ipv6Addr
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 87:9-87:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreCloneClone.clone
   (self : ndp.PrefixInformation) : Result ndp.PrefixInformation := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:9-87:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PrefixInformation.Insts.CoreCloneClone : core.clone.Clone
   ndp.PrefixInformation := {
@@ -4799,7 +4799,7 @@ def ndp.PrefixInformation.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:16-87:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PrefixInformation.Insts.CoreMarkerCopy : core.marker.Copy
   ndp.PrefixInformation := {
@@ -4807,7 +4807,7 @@ def ndp.PrefixInformation.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::PrefixInformation}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 87:22-87:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreFmtDebug.fmt
   (self : ndp.PrefixInformation) (f : core.fmt.Formatter) :
@@ -4833,7 +4833,7 @@ def ndp.PrefixInformation.Insts.CoreFmtDebug.fmt
     values
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:22-87:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PrefixInformation.Insts.CoreFmtDebug : core.fmt.Debug
   ndp.PrefixInformation := {
@@ -4841,14 +4841,14 @@ def ndp.PrefixInformation.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:29-87:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PrefixInformation.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.PrefixInformation := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 87:29-87:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
   (self : ndp.PrefixInformation) (other : ndp.PrefixInformation) :
@@ -4873,7 +4873,7 @@ def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:29-87:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
   core.cmp.PartialEq ndp.PrefixInformation ndp.PrefixInformation := {
@@ -4883,14 +4883,14 @@ impl_def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 87:40-87:42
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.PrefixInformation) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}]
-    Source: 'protocols/link/src/ndp.rs', lines 87:40-87:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PrefixInformation.Insts.CoreCmpEq : core.cmp.Eq ndp.PrefixInformation
   := {
@@ -4901,7 +4901,7 @@ def ndp.PrefixInformation.Insts.CoreCmpEq : core.cmp.Eq ndp.PrefixInformation
 }
 
 /-- [fictionet_proto_link::ndp::NdOption]
-    Source: 'protocols/link/src/ndp.rs', lines 99:0-106:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.NdOption where
@@ -4913,28 +4913,28 @@ inductive ndp.NdOption where
 | Unknown : Std.U8 → fictionet_codec.parse.Span → ndp.NdOption
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::NdOption}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 98:9-98:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.NdOption.Insts.CoreCloneClone.clone
   (self : ndp.NdOption) : Result ndp.NdOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:9-98:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.NdOption.Insts.CoreCloneClone : core.clone.Clone ndp.NdOption := {
   clone := ndp.NdOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:16-98:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.NdOption.Insts.CoreMarkerCopy : core.marker.Copy ndp.NdOption := {
   cloneInst := ndp.NdOption.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::NdOption}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 98:22-98:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.NdOption.Insts.CoreFmtDebug.fmt
   (self : ndp.NdOption) (f : core.fmt.Formatter) :
@@ -4977,21 +4977,21 @@ def ndp.NdOption.Insts.CoreFmtDebug.fmt
       "kind") __self_01 (toStr "data") __self_11
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:22-98:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.NdOption.Insts.CoreFmtDebug : core.fmt.Debug ndp.NdOption := {
   fmt := ndp.NdOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:29-98:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.NdOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.NdOption := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 98:29-98:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
   (self : ndp.NdOption) (other : ndp.NdOption) : Result Bool := do
@@ -5066,7 +5066,7 @@ def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:29-98:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
   ndp.NdOption ndp.NdOption := {
@@ -5076,14 +5076,14 @@ impl_def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::NdOption}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 98:40-98:42
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.NdOption.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.NdOption) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::NdOption}]
-    Source: 'protocols/link/src/ndp.rs', lines 98:40-98:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.NdOption.Insts.CoreCmpEq : core.cmp.Eq ndp.NdOption := {
   partialEqInst := ndp.NdOption.Insts.CoreCmpPartialEqNdOption
@@ -5091,7 +5091,7 @@ def ndp.NdOption.Insts.CoreCmpEq : core.cmp.Eq ndp.NdOption := {
 }
 
 /-- [fictionet_proto_link::ndp::Event]
-    Source: 'protocols/link/src/ndp.rs', lines 110:0-114:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.Event where
@@ -5100,28 +5100,28 @@ inductive ndp.Event where
 | End : ndp.Event
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Event}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 109:9-109:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Event.Insts.CoreCloneClone.clone
   (self : ndp.Event) : Result ndp.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:9-109:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Event.Insts.CoreCloneClone : core.clone.Clone ndp.Event := {
   clone := ndp.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:16-109:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Event.Insts.CoreMarkerCopy : core.marker.Copy ndp.Event := {
   cloneInst := ndp.Event.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Event}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 109:22-109:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Event.Insts.CoreFmtDebug.fmt
   (self : ndp.Event) (f : core.fmt.Formatter) :
@@ -5139,21 +5139,21 @@ def ndp.Event.Insts.CoreFmtDebug.fmt
   | ndp.Event.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:22-109:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Event.Insts.CoreFmtDebug : core.fmt.Debug ndp.Event := {
   fmt := ndp.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:29-109:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Event := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 109:29-109:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : ndp.Event) (other : ndp.Event) : Result Bool := do
@@ -5178,7 +5178,7 @@ def ndp.Event.Insts.CoreCmpPartialEqEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:29-109:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
   ndp.Event := {
@@ -5188,14 +5188,14 @@ impl_def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}::assert_fields_are_eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 109:40-109:42
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ndp.Event) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}]
-    Source: 'protocols/link/src/ndp.rs', lines 109:40-109:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Event.Insts.CoreCmpEq : core.cmp.Eq ndp.Event := {
   partialEqInst := ndp.Event.Insts.CoreCmpPartialEqEvent
@@ -5203,7 +5203,7 @@ def ndp.Event.Insts.CoreCmpEq : core.cmp.Eq ndp.Event := {
 }
 
 /-- [fictionet_proto_link::ndp::Error]
-    Source: 'protocols/link/src/ndp.rs', lines 118:0-133:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.Error where
@@ -5223,28 +5223,28 @@ inductive ndp.Error where
 | Span : ndp.Error
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Error}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 117:9-117:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Error.Insts.CoreCloneClone.clone
   (self : ndp.Error) : Result ndp.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:9-117:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreCloneClone : core.clone.Clone ndp.Error := {
   clone := ndp.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:16-117:20 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreMarkerCopy : core.marker.Copy ndp.Error := {
   cloneInst := ndp.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Error}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 117:22-117:27
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Error.Insts.CoreFmtDebug.fmt
   (self : ndp.Error) (f : core.fmt.Formatter) :
@@ -5271,21 +5271,21 @@ def ndp.Error.Insts.CoreFmtDebug.fmt
   | ndp.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Debug for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:22-117:27 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreFmtDebug : core.fmt.Debug ndp.Error := {
   fmt := ndp.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:29-117:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq ndp.Error := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}::eq]:
-    Source: 'protocols/link/src/ndp.rs', lines 117:29-117:38
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Error.Insts.CoreCmpPartialEqError.eq
   (self : ndp.Error) (other : ndp.Error) : Result Bool := do
@@ -5294,7 +5294,7 @@ def ndp.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:29-117:38 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
   ndp.Error := {
@@ -5304,7 +5304,7 @@ impl_def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 117:40-117:42 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 impl_def ndp.Error.Insts.CoreCmpEq : core.cmp.Eq ndp.Error := {
   partialEqInst := ndp.Error.Insts.CoreCmpPartialEqError
@@ -5313,7 +5313,7 @@ impl_def ndp.Error.Insts.CoreCmpEq : core.cmp.Eq ndp.Error := {
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::fmt::Display for fictionet_proto_link::ndp::Error}::fmt]:
-    Source: 'protocols/link/src/ndp.rs', lines 136:4-138:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Error.Insts.CoreFmtDisplay.fmt
   (self : ndp.Error) (f : core.fmt.Formatter) :
@@ -5332,14 +5332,14 @@ def ndp.Error.Insts.CoreFmtDisplay.fmt
   core.fmt.Formatter.write_fmt f a1
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::fmt::Display for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 135:0-139:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreFmtDisplay : core.fmt.Display ndp.Error := {
   fmt := ndp.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::error::Error for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs', lines 141:0-141:36 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Error.Insts.CoreErrorError : core.error.Error ndp.Error := {
   fmtDebugInst := ndp.Error.Insts.CoreFmtDebug
@@ -5347,7 +5347,7 @@ def ndp.Error.Insts.CoreErrorError : core.error.Error ndp.Error := {
 }
 
 /-- [fictionet_proto_link::ndp::checksum]:
-    Source: 'protocols/link/src/ndp.rs', lines 143:0-149:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.checksum
   (envelope : ndp.Envelope) : Result fictionet_codec.checksum.Internet := do
   let sum ← fictionet_codec.checksum.Internet.new
@@ -5377,12 +5377,12 @@ def ndp.checksum
   ok sum3
 
 /-- [fictionet_proto_link::ndp::checksum_value::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 155:45-155:62 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.checksum_value.closure := Unit
 
 /-- [fictionet_proto_link::ndp::checksum_value::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::checksum_value::{closure}}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 155:45-155:62 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def
   ndp.checksum_value.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ndp.checksum_value.closure)
@@ -5392,7 +5392,7 @@ def
   ok ndp.Error.Length
 
 /-- Trait implementation: [fictionet_proto_link::ndp::checksum_value::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::checksum_value::{closure}}]
-    Source: 'protocols/link/src/ndp.rs', lines 155:45-155:62 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def
   ndp.checksum_value.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -5403,7 +5403,7 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::checksum_value]:
-    Source: 'protocols/link/src/ndp.rs', lines 151:0-161:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.checksum_value
   (sum : fictionet_codec.checksum.Internet) (length : Std.Usize) :
   Result (core.result.Result Std.U16 ndp.Error)
@@ -5445,7 +5445,7 @@ def ndp.checksum_value
       Std.U16 (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::Message]
-    Source: 'protocols/link/src/ndp.rs', lines 164:0-179:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.Message where
   envelope : ndp.Envelope
@@ -5465,7 +5465,7 @@ structure ndp.Message where
   ended : Bool
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}::clone]:
-    Source: 'protocols/link/src/ndp.rs', lines 163:9-163:14
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.CoreCloneClone.clone
   (self : ndp.Message) : Result ndp.Message := do
@@ -5508,14 +5508,14 @@ def ndp.Message.Insts.CoreCloneClone.clone
     }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 163:9-163:14 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.Insts.CoreCloneClone : core.clone.Clone ndp.Message := {
   clone := ndp.Message.Insts.CoreCloneClone.clone
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::new]:
-    Source: 'protocols/link/src/ndp.rs', lines 181:4-201:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.new
   (envelope : ndp.Envelope) :
@@ -5544,7 +5544,7 @@ def ndp.Message.new
       })
 
 /-- [fictionet_proto_link::ndp::validate_header]:
-    Source: 'protocols/link/src/ndp.rs', lines 676:0-724:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.validate_header
   (header : ndp.Header) (envelope : ndp.Envelope) :
   Result (core.result.Result Unit ndp.Error)
@@ -5616,7 +5616,7 @@ def ndp.validate_header
     else ok (core.result.Result.Err ndp.Error.Source)
 
 /-- [fictionet_proto_link::ndp::push_address]:
-    Source: 'protocols/link/src/ndp.rs', lines 440:0-442:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.push_address
   (address : core.net.ip_addr.Ipv6Addr) (byte : Std.U8) :
   Result core.net.ip_addr.Ipv6Addr
@@ -5628,7 +5628,7 @@ def ndp.push_address
   core.net.ip_addr.Ipv6Addr.Insts.CoreConvertFromU128.from i3
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::header_byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 202:4-306:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.header_byte
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6232,7 +6232,7 @@ def ndp.Message.header_byte
         ok (r1, { self with header := h })
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_body]:
-    Source: 'protocols/link/src/ndp.rs', lines 395:4-425:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_body
   (self : ndp.Message) («at» : Std.Usize) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6441,7 +6441,7 @@ def ndp.Message.option_body
   | ndp.NdOption.Unknown _ _ => ok (core.result.Result.Ok (), self)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::check_option_length]:
-    Source: 'protocols/link/src/ndp.rs', lines 380:4-393:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.check_option_length
   (self : ndp.Message) (byte : Std.U8) :
   Result (core.result.Result Unit ndp.Error)
@@ -6462,7 +6462,7 @@ def ndp.Message.check_option_length
     else ok (core.result.Result.Ok ())
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_length]:
-    Source: 'protocols/link/src/ndp.rs', lines 354:4-377:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_length
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6549,7 +6549,7 @@ def ndp.Message.option_length
     ok (r1, self)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_kind]:
-    Source: 'protocols/link/src/ndp.rs', lines 321:4-352:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_kind
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6638,7 +6638,7 @@ def ndp.Message.option_kind
     ok (r1, self)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 307:4-319:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_byte
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6751,12 +6751,12 @@ def ndp.Message.option_byte
       ok (r1, self1)
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.advance_byte.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def
   ndp.Message.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
   (c : ndp.Message.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -6765,7 +6765,7 @@ def
   ok (tupled_args <= ndp.MAX_MESSAGE)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte::{closure}}]
-    Source: 'protocols/link/src/ndp.rs', lines 430:20-430:49 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def
   ndp.Message.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
@@ -6776,7 +6776,7 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 426:4-438:5 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.advance_byte
   (self : ndp.Message) (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × ndp.Message)
@@ -6807,7 +6807,7 @@ def ndp.Message.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}::full]:
-    Source: 'protocols/link/src/ndp.rs', lines 444:4-446:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseBytewise.full
   (self : ndp.Message) : Result Bool := do
@@ -6816,7 +6816,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}::byte]:
-    Source: 'protocols/link/src/ndp.rs', lines 448:4-456:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
   (self : ndp.Message) (byte : Std.U8) : Result ndp.Message := do
@@ -6833,7 +6833,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 443:0-457:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise ndp.Message := {
@@ -6843,7 +6843,7 @@ def ndp.Message.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_core::SM<u8> for fictionet_proto_link::ndp::Message}::step]:
-    Source: 'protocols/link/src/ndp.rs', lines 459:4-461:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -6854,7 +6854,7 @@ def ndp.Message.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::SM<u8> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 458:0-462:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_coreSMU8 : fictionet_core.SM ndp.Message Std.U8
   := {
@@ -6864,7 +6864,7 @@ def ndp.Message.Insts.Fictionet_coreSMU8 : fictionet_core.SM ndp.Message Std.U8
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}::next]:
-    Source: 'protocols/link/src/ndp.rs', lines 464:4-474:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
   (self : ndp.Message) :
@@ -6882,7 +6882,7 @@ def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
   | some _ => ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 463:0-475:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError :
   fictionet_core.Source ndp.Message (core.result.Result
@@ -6895,7 +6895,7 @@ def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError :
 }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::show]:
-    Source: 'protocols/link/src/ndp.rs', lines 508:4-674:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -7064,7 +7064,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
       "end")) place.at (fictionet_codec.view.Value.Word (toStr "end"))
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::reset]:
-    Source: 'protocols/link/src/ndp.rs', lines 493:4-507:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
   (self : ndp.Message) : Result ndp.Message := do
@@ -7089,7 +7089,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
     }
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::end]:
-    Source: 'protocols/link/src/ndp.rs', lines 479:4-492:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
   (self : ndp.Message) :
@@ -7120,7 +7120,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.end
     else ok (core.result.Result.Err ndp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}]
-    Source: 'protocols/link/src/ndp.rs', lines 476:0-675:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.Message.Insts.Fictionet_codecParseParseEventError :
   fictionet_codec.parse.Parse ndp.Message ndp.Event ndp.Error := {
@@ -7136,7 +7136,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError :
 }
 
 /-- [fictionet_proto_link::ndp::PutOption]
-    Source: 'protocols/link/src/ndp.rs', lines 727:0-738:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive ndp.PutOption where
@@ -7152,12 +7152,12 @@ inductive ndp.PutOption where
   ndp.PutOption
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}]
-    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutOption.new.closure_1 := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def
   ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ndp.PutOption.new.closure_1)
@@ -7167,7 +7167,7 @@ def
   ok ndp.Error.OptionLength
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure#1}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 798:59-798:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def
   ndp.PutOption.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -7178,12 +7178,12 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutOption.new.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def
   ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : ndp.PutOption.new.closure)
@@ -7193,7 +7193,7 @@ def
   ok ndp.Error.OptionLength
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 783:59-783:82 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def
   ndp.PutOption.new.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -7204,7 +7204,7 @@ def
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutOption<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs', lines 741:4-805:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutOption.new
   (option : ndp.NdOption) (bytes : Slice Std.U8) :
@@ -7380,7 +7380,7 @@ def ndp.PutOption.new
           ndp.PutOption (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}::emit]:
-    Source: 'protocols/link/src/ndp.rs', lines 809:4-827:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
   (self : ndp.PutOption) (out : Slice Std.U8) :
@@ -7421,7 +7421,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit.emit
     else ok ((used, false), ndp.PutOption.Unknown head1 pb, out1)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutOption<'_0>}]
-    Source: 'protocols/link/src/ndp.rs', lines 808:0-828:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutOption.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ndp.PutOption := {
@@ -7429,7 +7429,7 @@ def ndp.PutOption.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_link::ndp::check_reserved]:
-    Source: 'protocols/link/src/ndp.rs', lines 830:0-852:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def ndp.check_reserved
   (option : ndp.NdOption) (options : Slice Std.U8) («at» : Std.Usize)
   (size : Std.Usize) (header_length : Std.Usize) :
@@ -7536,7 +7536,7 @@ def ndp.check_reserved
       Unit (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::PutMessage]
-    Source: 'protocols/link/src/ndp.rs', lines 857:0-862:1
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 structure ndp.PutMessage where
   header : Array Std.U8 40#usize
@@ -7545,12 +7545,12 @@ structure ndp.PutMessage where
   options : fictionet_codec.emit.PutBytes
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}]
-    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutMessage.new.closure := Unit
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}::call_once]:
-    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 def
   ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool.call_once
   (c : ndp.PutMessage.new.closure) (tupled_args : Std.Usize) :
@@ -7559,7 +7559,7 @@ def
   ok (tupled_args <= ndp.MAX_MESSAGE)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 usize,), bool> for fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new::{closure}<'a, '_1>}]
-    Source: 'protocols/link/src/ndp.rs', lines 919:20-919:41 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
   : core.ops.function.FnOnce ndp.PutMessage.new.closure Std.Usize Bool := {
@@ -7568,7 +7568,7 @@ def ndp.PutMessage.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1UsizeBool
 }
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 1:
-    Source: 'protocols/link/src/ndp.rs', lines 932:12-947:13
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[rust_loop]
 def ndp.PutMessage.new_loop0_loop0
@@ -7624,7 +7624,7 @@ def ndp.PutMessage.new_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]: loop 0:
-    Source: 'protocols/link/src/ndp.rs', lines 930:8-948:9
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 @[rust_loop]
 def ndp.PutMessage.new_loop0
@@ -7647,7 +7647,7 @@ def ndp.PutMessage.new_loop0
 partial_fixpoint
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::PutMessage<'a>}::new]:
-    Source: 'protocols/link/src/ndp.rs', lines 865:4-957:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutMessage.new
   (envelope : ndp.Envelope) (header : ndp.Header) (options : Slice Std.U8) :
@@ -7857,7 +7857,7 @@ def ndp.PutMessage.new
       ndp.PutMessage (core.convert.FromSame ndp.Error) residual
 
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutMessage<'_0>}::emit]:
-    Source: 'protocols/link/src/ndp.rs', lines 961:4-973:5
+    Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.PutMessage.Insts.Fictionet_codecEmitEmit.emit
   (self : ndp.PutMessage) (out : Slice Std.U8) :
@@ -7897,7 +7897,7 @@ def ndp.PutMessage.Insts.Fictionet_codecEmitEmit.emit
     ok ((i2, done1), { self with «at» := «end», options := pb }, out2)
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_codec::emit::Emit for fictionet_proto_link::ndp::PutMessage<'_0>}]
-    Source: 'protocols/link/src/ndp.rs', lines 960:0-974:1 -/
+    Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
 def ndp.PutMessage.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   ndp.PutMessage := {

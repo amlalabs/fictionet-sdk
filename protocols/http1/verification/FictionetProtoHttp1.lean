@@ -26,14 +26,14 @@ noncomputable section
 namespace fictionet_proto_http1
 
 /-- [core::cmp::impls::{impl core::cmp::PartialEq<bool> for bool}::ne]:
-    Source: '/rustc/library/core/src/cmp.rs', lines 2188:16-2188:50; this code is generated from a macro invocation at: '/rustc/library/core/src/cmp.rs', lines 2193:4-2195:5
+    Source: '/rustc/library/core/src/cmp.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/cmp.rs'
     Name pattern: [core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne]
     Visibility: public -/
 @[rust_fun "core::cmp::impls::{core::cmp::PartialEq<bool, bool>}::ne"]
 axiom Bool.Insts.CoreCmpPartialEqBool.ne : Bool → Bool → Result Bool
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 562:4-562:48
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -44,7 +44,7 @@ axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs', lines 341:12-341:68; this code is generated from a macro invocation at: '/rustc/library/core/src/convert/num.rs', lines 571:4-571:52
+    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
     Visibility: public -/
 @[rust_fun
@@ -55,7 +55,7 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
     core.num.error.TryFromIntError)
 
 /-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3127:4-3127:50
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
     Visibility: public -/
 @[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
@@ -65,7 +65,7 @@ axiom Slice.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs', lines 3126:0-3126:28
+    Source: '/rustc/library/core/src/fmt/mod.rs'
     Name pattern: [core::fmt::Debug<[@T]>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
 def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
@@ -74,49 +74,49 @@ def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
 }
 
 /-- [core::num::{u8}::eq_ignore_ascii_case]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 737:4-737:64
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::eq_ignore_ascii_case]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::eq_ignore_ascii_case"]
 axiom core.num.U8.eq_ignore_ascii_case : Std.U8 → Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 930:4-930:53
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
 axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_digit]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 964:4-964:46
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_digit]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_hexdigit]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 1032:4-1032:49
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_hexdigit]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_hexdigit"]
 axiom core.num.U8.is_ascii_hexdigit : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_graphic]:
-    Source: '/rustc/library/core/src/num/mod.rs', lines 1109:4-1109:48
+    Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::is_ascii_graphic]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::is_ascii_graphic"]
 axiom core.num.U8.is_ascii_graphic : Std.U8 → Result Bool
 
 /-- [core::num::{u16}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs', lines 2614:8-2614:60; this code is generated from a macro invocation at: '/rustc/library/core/src/num/mod.rs', lines 1236:4-1260:5
+    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u16}::saturating_mul]
     Visibility: public -/
 @[rust_fun "core::num::{u16}::saturating_mul"]
 axiom core.num.U16.saturating_mul : Std.U16 → Std.U16 → Result Std.U16
 
 /-- [core::ops::range::{core::ops::range::RangeInclusive<Idx>}::contains]:
-    Source: '/rustc/library/core/src/ops/range.rs', lines 539:4-542:44
+    Source: '/rustc/library/core/src/ops/range.rs'
     Name pattern: [core::ops::range::{core::ops::range::RangeInclusive<@Idx>}::contains]
     Visibility: public -/
 @[rust_fun
@@ -128,7 +128,7 @@ axiom core.ops.range.RangeInclusive.contains
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
     Visibility: public -/
 @[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
@@ -138,7 +138,7 @@ axiom core.option.Option.Insts.CoreFmtDebug.fmt
     core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 592:15-592:20
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
 def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
@@ -147,7 +147,7 @@ def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
 }
 
 /-- [core::option::{core::option::Option<T>}::map_or]:
-    Source: '/rustc/library/core/src/option.rs', lines 1224:4-1227:28
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::map_or]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<@T>}::map_or"]
@@ -157,7 +157,7 @@ axiom core.option.Option.map_or
   Option T → U → F → Result U
 
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs', lines 2135:4-2137:16
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
     Visibility: public -/
 @[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
@@ -166,7 +166,7 @@ axiom core.option.OptionShared0T.copied
   Option T → Result (Option T)
 
 /-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs', lines 2441:4-2441:38
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
     Visibility: public -/
 @[rust_fun
@@ -176,7 +176,7 @@ axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
   Option T → Option T → Result Bool
 
 /-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs', lines 2439:0-2439:56
+    Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
 @[reducible, rust_trait_impl
   "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
@@ -189,7 +189,7 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
 }
 
 /-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
     Visibility: public -/
 @[rust_fun
@@ -201,7 +201,7 @@ axiom core.result.Result.Insts.CoreFmtDebug.fmt
     Unit core.fmt.Error) × core.fmt.Formatter)
 
 /-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs', lines 553:15-553:20
+    Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
 @[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
 def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
@@ -211,21 +211,21 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 }
 
 /-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 157:4-157:43
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::first]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::first"]
 axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 
 /-- [core::slice::{[T]}::last]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 283:4-283:42
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::last]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::last"]
 axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
 
 /-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs', lines 2164:4-2164:76
+    Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_at_checked]
     Visibility: public -/
 @[rust_fun "core::slice::{[@T]}::split_at_checked"]
@@ -234,21 +234,21 @@ axiom core.slice.Slice.split_at_checked
   Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_proto_http1::http1::emit::HEAD_END]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 13:0-13:36
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http1.emit.HEAD_END : Slice Std.U8 :=
   Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ])
 
 /-- [fictionet_proto_http1::http1::emit::LAST_CHUNK]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 17:0-17:39
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[global_simps, irreducible]
 def http1.emit.LAST_CHUNK : Slice Std.U8 :=
   Array.to_slice (Array.make 3#usize [ 48#u8, 13#u8, 10#u8 ])
 
 /-- [fictionet_proto_http1::http1::emit::PutRequestLine]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 22:0-22:100
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[reducible]
 def http1.emit.PutRequestLine :=
@@ -258,7 +258,7 @@ def http1.emit.PutRequestLine :=
   (fictionet_codec.emit.PutArray 11#usize)
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}::clone]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 21:9-21:14
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutRequestLine.Insts.CoreCloneClone.clone
   (self : http1.emit.PutRequestLine) : Result http1.emit.PutRequestLine := do
@@ -273,7 +273,7 @@ def http1.emit.PutRequestLine.Insts.CoreCloneClone.clone
   ok s
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 21:9-21:14 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutRequestLine.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutRequestLine := {
@@ -281,7 +281,7 @@ def http1.emit.PutRequestLine.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 21:16-21:21
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutRequestLine.Insts.CoreFmtDebug.fmt
   (self : http1.emit.PutRequestLine) (f : core.fmt.Formatter) :
@@ -299,7 +299,7 @@ def http1.emit.PutRequestLine.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutRequestLine") dyn
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 21:16-21:21 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutRequestLine.Insts.CoreFmtDebug : core.fmt.Debug
   http1.emit.PutRequestLine := {
@@ -307,7 +307,7 @@ def http1.emit.PutRequestLine.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [fictionet_proto_http1::http1::Version]
-    Source: 'protocols/http1/src/http1.rs', lines 66:0-69:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.Version where
@@ -315,7 +315,7 @@ inductive http1.Version where
 | Http11 : http1.Version
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Version}::as_bytes]:
-    Source: 'protocols/http1/src/http1.rs', lines 71:4-77:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Version.as_bytes
   (self : http1.Version) : Result (Array Std.U8 8#usize) := do
@@ -332,7 +332,7 @@ def http1.Version.as_bytes
         ])
 
 /-- [fictionet_proto_http1::http1::Error]
-    Source: 'protocols/http1/src/http1.rs', lines 15:0-35:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.Error where
@@ -357,7 +357,7 @@ inductive http1.Error where
 | Trailer : http1.Error
 
 /-- [fictionet_proto_http1::http1::Address]
-    Source: 'protocols/http1/src/http1.rs', lines 185:0-194:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 structure http1.Address where
   result : core.result.Result Unit http1.Error
   groups : Std.U8
@@ -369,7 +369,7 @@ structure http1.Address where
   plain : Bool
 
 /-- [fictionet_proto_http1::http1::Authority]
-    Source: 'protocols/http1/src/http1.rs', lines 283:0-292:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 structure http1.Authority where
   result : core.result.Result Unit http1.Error
   count : Std.Usize
@@ -381,13 +381,13 @@ structure http1.Authority where
   address : http1.Address
 
 /-- [fictionet_proto_http1::http1::Matches]
-    Source: 'protocols/http1/src/http1.rs', lines 143:0-146:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 structure http1.Matches where
   bits : Std.U16
   len : Std.Usize
 
 /-- [fictionet_proto_http1::http1::Target]
-    Source: 'protocols/http1/src/http1.rs', lines 366:0-374:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 structure http1.Target where
   result : core.result.Result Unit http1.Error
   state : Std.U8
@@ -398,7 +398,7 @@ structure http1.Target where
   options : Bool
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Authority}::end]:
-    Source: 'protocols/http1/src/http1.rs', lines 358:4-362:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Authority.end
   (self : http1.Authority) (require_port : Bool) : Result Bool := do
   if self.count != 0#usize
@@ -422,7 +422,7 @@ def http1.Authority.end
   else ok false
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::end]:
-    Source: 'protocols/http1/src/http1.rs', lines 447:4-454:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Target.end (self : http1.Target) : Result Bool := do
   if self.count != 0#usize
   then
@@ -443,7 +443,7 @@ def http1.Target.end (self : http1.Target) : Result Bool := do
   else ok false
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::new]:
-    Source: 'protocols/http1/src/http1.rs', lines 244:4-255:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.new : Result http1.Address := do
   ok
     {
@@ -458,7 +458,7 @@ def http1.Address.new : Result http1.Address := do
     }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Authority}::new]:
-    Source: 'protocols/http1/src/http1.rs', lines 345:4-356:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Authority.new : Result http1.Authority := do
   let a ← http1.Address.new
   ok
@@ -474,12 +474,12 @@ def http1.Authority.new : Result http1.Authority := do
     }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Matches}::new]:
-    Source: 'protocols/http1/src/http1.rs', lines 148:4-153:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Matches.new : Result http1.Matches := do
   ok { bits := core.num.U16.MAX, len := 0#usize }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::new]:
-    Source: 'protocols/http1/src/http1.rs', lines 435:4-445:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Target.new
   (connect : Bool) (options : Bool) : Result http1.Target := do
   let a ← http1.Authority.new
@@ -496,12 +496,12 @@ def http1.Target.new
     }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure#1}]
-    Source: 'protocols/http1/src/http1.rs', lines 423:50-423:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Target.advance_byte.closure_1 := Unit
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_http1::http1::Error,), fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure#1}}::call_once]:
-    Source: 'protocols/http1/src/http1.rs', lines 423:50-423:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def
   http1.Target.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : http1.Target.advance_byte.closure_1) (tupled_args : http1.Error) :
@@ -510,7 +510,7 @@ def
   ok http1.Error.StartLine
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_http1::http1::Error,), fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure#1}}]
-    Source: 'protocols/http1/src/http1.rs', lines 423:50-423:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def
   http1.Target.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -521,12 +521,12 @@ def
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure}]
-    Source: 'protocols/http1/src/http1.rs', lines 389:42-389:62 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Target.advance_byte.closure := Unit
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_http1::http1::Error,), fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/http1/src/http1.rs', lines 389:42-389:62 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def
   http1.Target.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
   (c : http1.Target.advance_byte.closure) (tupled_args : http1.Error) :
@@ -535,7 +535,7 @@ def
   ok http1.Error.StartLine
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_http1::http1::Error,), fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte::{closure}}]
-    Source: 'protocols/http1/src/http1.rs', lines 389:42-389:62 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def
   http1.Target.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError
@@ -546,7 +546,7 @@ def
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::octet]:
-    Source: 'protocols/http1/src/http1.rs', lines 256:4-258:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.octet (self : http1.Address) : Result Bool := do
   let b ←
     if 1#u8 <= self.digits
@@ -561,7 +561,7 @@ def http1.Address.octet (self : http1.Address) : Result Bool := do
   else ok false
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::end]:
-    Source: 'protocols/http1/src/http1.rs', lines 265:4-279:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.end (self : http1.Address) : Result Bool := do
   if self.dots != 0#u8
   then
@@ -592,12 +592,12 @@ def http1.Address.end (self : http1.Address) : Result Bool := do
       else ok false
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::clear]:
-    Source: 'protocols/http1/src/http1.rs', lines 259:4-263:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.clear (self : http1.Address) : Result http1.Address := do
   ok { self with digits := 0#u8, decimal := 0#u16, plain := false }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::advance_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 203:4-242:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.advance_byte
   (self : http1.Address) (byte : Std.U8) :
   Result ((core.result.Result Unit http1.Error) × http1.Address)
@@ -1110,7 +1110,7 @@ def http1.Address.advance_byte
     else ok (core.result.Result.Err http1.Error.Host, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Address}::take]:
-    Source: 'protocols/http1/src/http1.rs', lines 197:4-201:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Address.take
   (self : http1.Address) (byte : Std.U8) : Result http1.Address := do
   let b ← core.result.Result.is_ok self.result
@@ -1121,7 +1121,7 @@ def http1.Address.take
   else ok self
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Authority}::advance_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 301:4-343:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Authority.advance_byte
   (self : http1.Authority) (byte : Std.U8) :
   Result ((core.result.Result Unit http1.Error) × http1.Authority)
@@ -1644,7 +1644,7 @@ def http1.Authority.advance_byte
               else ok (core.result.Result.Err http1.Error.Host, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Authority}::take]:
-    Source: 'protocols/http1/src/http1.rs', lines 295:4-299:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Authority.take
   (self : http1.Authority) (byte : Std.U8) : Result http1.Authority := do
   let b ← core.result.Result.is_ok self.result
@@ -1655,7 +1655,7 @@ def http1.Authority.take
   else ok self
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Matches}::is]:
-    Source: 'protocols/http1/src/http1.rs', lines 179:4-181:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Matches.is
   (self : http1.Matches) (i : Std.U32) (word : Slice Std.U8) :
   Result Bool
@@ -1672,14 +1672,14 @@ def http1.Matches.is
   else ok false
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Matches}::took]:
-    Source: 'protocols/http1/src/http1.rs', lines 175:4-177:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Matches.took
   (self : http1.Matches) (n : Std.Usize) : Result http1.Matches := do
   let i ← lift (core.num.Usize.saturating_add self.len n)
   ok { self with len := i }
 
 /-- [fictionet_proto_http1::http1::same_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 121:0-132:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.same_byte
   (want : Option Std.U8) (byte : Option Std.U8) (insensitive : Bool) :
   Result Bool
@@ -1695,7 +1695,7 @@ def http1.same_byte
       else ok (byte1 = want1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Matches}::word]: loop 0:
-    Source: 'protocols/http1/src/http1.rs', lines 160:12-167:13 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[rust_loop]
 def http1.Matches.word_loop
   (i : Std.Usize) (word : Slice Std.U8) (bytes : Slice Std.U8)
@@ -1722,7 +1722,7 @@ def http1.Matches.word_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Matches}::word]:
-    Source: 'protocols/http1/src/http1.rs', lines 156:4-172:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Matches.word
   (self : http1.Matches) (i : Std.U32) (word : Slice Std.U8)
   (bytes : Slice Std.U8) (insensitive : Bool) :
@@ -1751,7 +1751,7 @@ def http1.Matches.word
   else ok self
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::advance_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 383:4-433:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Target.advance_byte
   (self : http1.Target) (byte : Std.U8) :
   Result ((core.result.Result Unit http1.Error) × http1.Target)
@@ -1955,7 +1955,7 @@ def http1.Target.advance_byte
   else ok (core.result.Result.Err http1.Error.StartLine, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Target}::take]:
-    Source: 'protocols/http1/src/http1.rs', lines 377:4-381:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Target.take
   (self : http1.Target) (byte : Std.U8) : Result http1.Target := do
   let b ← core.result.Result.is_ok self.result
@@ -1966,7 +1966,7 @@ def http1.Target.take
   else ok self
 
 /-- [fictionet_proto_http1::http1::syntax::same]: loop 0:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 19:4-26:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[rust_loop]
 def http1.syntax.same_loop
   (bytes : Slice Std.U8) (word : Slice Std.U8) («at» : Std.Usize) :
@@ -1991,7 +1991,7 @@ def http1.syntax.same_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::syntax::same]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 14:0-26:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.same
   (bytes : Slice Std.U8) (word : Slice Std.U8) : Result Bool := do
   let i := Slice.len bytes
@@ -2001,7 +2001,7 @@ def http1.syntax.same
   else http1.syntax.same_loop bytes word 0#usize
 
 /-- [fictionet_proto_http1::http1::syntax::valid_target]: loop 0:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 31:4-40:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[rust_loop]
 def http1.syntax.valid_target_loop
   (bytes : Slice Std.U8) (target : http1.Target) («at» : Std.Usize) :
@@ -2027,7 +2027,7 @@ def http1.syntax.valid_target_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::syntax::valid_target]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 28:0-40:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.valid_target
   (method : Slice Std.U8) (bytes : Slice Std.U8) : Result Bool := do
   let s ←
@@ -2042,7 +2042,7 @@ def http1.syntax.valid_target
   http1.syntax.valid_target_loop bytes target 0#usize
 
 /-- [fictionet_proto_http1::http1::syntax::token]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 6:0-8:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.token (bytes : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty bytes
   if b
@@ -2055,7 +2055,7 @@ def http1.syntax.token (bytes : Slice Std.U8) : Result Bool := do
     ok (i = i1)
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutRequestLine<'a>}::new]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 27:4-40:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutRequestLine.new
   (method : Slice Std.U8) (target : Slice Std.U8) (version : http1.Version) :
@@ -2093,7 +2093,7 @@ def http1.emit.PutRequestLine.new
   else ok (core.result.Result.Err http1.Error.StartLine)
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutRequestLine<'_0>}::emit]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 45:4-47:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutRequestLine.Insts.Fictionet_codecEmitEmit.emit
   (self : http1.emit.PutRequestLine) (out : Slice Std.U8) :
@@ -2111,7 +2111,7 @@ def http1.emit.PutRequestLine.Insts.Fictionet_codecEmitEmit.emit
   ok (p, s, out1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutRequestLine<'_0>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 43:0-48:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutRequestLine.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit http1.emit.PutRequestLine := {
@@ -2119,7 +2119,7 @@ def http1.emit.PutRequestLine.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_http1::http1::emit::PutStatusLine]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 53:0-53:80
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[reducible]
 def http1.emit.PutStatusLine :=
@@ -2128,7 +2128,7 @@ def http1.emit.PutStatusLine :=
   (fictionet_codec.emit.PutArray 2#usize))
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}::clone]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 52:9-52:14
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutStatusLine.Insts.CoreCloneClone.clone
   (self : http1.emit.PutStatusLine) : Result http1.emit.PutStatusLine := do
@@ -2141,7 +2141,7 @@ def http1.emit.PutStatusLine.Insts.CoreCloneClone.clone
   ok s
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 52:9-52:14 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutStatusLine.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutStatusLine := {
@@ -2149,7 +2149,7 @@ def http1.emit.PutStatusLine.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 52:16-52:21
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutStatusLine.Insts.CoreFmtDebug.fmt
   (self : http1.emit.PutStatusLine) (f : core.fmt.Formatter) :
@@ -2165,7 +2165,7 @@ def http1.emit.PutStatusLine.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutStatusLine") dyn
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 52:16-52:21 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutStatusLine.Insts.CoreFmtDebug : core.fmt.Debug
   http1.emit.PutStatusLine := {
@@ -2173,24 +2173,24 @@ def http1.emit.PutStatusLine.Insts.CoreFmtDebug : core.fmt.Debug
 }
 
 /-- [fictionet_proto_http1::http1::syntax::field_byte]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 10:0-12:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.field_byte (byte : Std.U8) : Result Bool := do
   ok ((byte = 9#u8) || ((byte >= 32#u8) && (byte != 127#u8)))
 
 /-- [fictionet_proto_http1::http1::syntax::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::syntax::FieldByte}::has]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 46:4-48:5
+    Source: 'protocols/http1/src/http1/syntax.rs'
     Visibility: public -/
 def http1.syntax.FieldByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   http1.syntax.field_byte byte
 
 /-- [fictionet_proto_http1::http1::syntax::FieldByte]
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 43:0-43:28 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[reducible]
 def http1.syntax.FieldByte := Unit
 
 /-- Trait implementation: [fictionet_proto_http1::http1::syntax::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::syntax::FieldByte}]
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 44:0-49:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[reducible]
 def http1.syntax.FieldByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.syntax.FieldByte := {
@@ -2198,13 +2198,13 @@ def http1.syntax.FieldByte.Insts.Fictionet_codecAsciiClass :
 }
 
 /-- [fictionet_proto_http1::http1::syntax::field_bytes]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 52:0-54:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.field_bytes (bytes : Slice Std.U8) : Result Std.Usize := do
   fictionet_codec.ascii.leading
     http1.syntax.FieldByte.Insts.Fictionet_codecAsciiClass bytes
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutStatusLine<'a>}::new]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 59:4-71:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutStatusLine.new
   (version : http1.Version) (status : Std.U16) (reason : Slice Std.U8) :
@@ -2254,7 +2254,7 @@ def http1.emit.PutStatusLine.new
   else ok (core.result.Result.Err http1.Error.StartLine)
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutStatusLine<'_0>}::emit]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 76:4-78:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutStatusLine.Insts.Fictionet_codecEmitEmit.emit
   (self : http1.emit.PutStatusLine) (out : Slice Std.U8) :
@@ -2270,7 +2270,7 @@ def http1.emit.PutStatusLine.Insts.Fictionet_codecEmitEmit.emit
   ok (p, s, out1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutStatusLine<'_0>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 74:0-79:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutStatusLine.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit http1.emit.PutStatusLine := {
@@ -2278,7 +2278,7 @@ def http1.emit.PutStatusLine.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_http1::http1::emit::PutField]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 84:0-84:93
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[reducible]
 def http1.emit.PutField :=
@@ -2288,7 +2288,7 @@ def http1.emit.PutField :=
   (fictionet_codec.emit.PutArray 2#usize)))
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutField<'a>}::clone]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 83:9-83:14
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutField.Insts.CoreCloneClone.clone
   (self : http1.emit.PutField) : Result http1.emit.PutField := do
@@ -2303,7 +2303,7 @@ def http1.emit.PutField.Insts.CoreCloneClone.clone
   ok s
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutField<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 83:9-83:14 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutField.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutField := {
@@ -2311,7 +2311,7 @@ def http1.emit.PutField.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutField<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 83:16-83:21
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutField.Insts.CoreFmtDebug.fmt
   (self : http1.emit.PutField) (f : core.fmt.Formatter) :
@@ -2329,7 +2329,7 @@ def http1.emit.PutField.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutField") dyn
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutField<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 83:16-83:21 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutField.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutField
   := {
@@ -2337,12 +2337,12 @@ def http1.emit.PutField.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutField
 }
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutField<'a>}::new::{closure}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 92:20-92:74 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutField.new.closure := Unit
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutField<'a>}::new::{impl core::ops::function::Fn<(core::option::Option<&'_2 u8>,), bool> for fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutField<'a>}::new::{closure}<'a, '_1>}::call]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 92:20-92:74 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 def
   http1.emit.PutField.new.closure.Insts.CoreOpsFunctionFnTupleOptionShared1U8Bool.call
   (c : http1.emit.PutField.new.closure) (tupled_args : Option Std.U8) :
@@ -2357,7 +2357,7 @@ def
     | _ => ok false
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutField<'a>}::new]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 91:4-107:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutField.new
   («name» : Slice Std.U8) (value : Slice Std.U8) :
@@ -2400,7 +2400,7 @@ def http1.emit.PutField.new
   else ok (core.result.Result.Err http1.Error.Field)
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutField<'_0>}::emit]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 112:4-114:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutField.Insts.Fictionet_codecEmitEmit.emit
   (self : http1.emit.PutField) (out : Slice Std.U8) :
@@ -2418,7 +2418,7 @@ def http1.emit.PutField.Insts.Fictionet_codecEmitEmit.emit
   ok (p, s, out1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutField<'_0>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 110:0-115:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutField.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit http1.emit.PutField := {
@@ -2426,20 +2426,20 @@ def http1.emit.PutField.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_http1::http1::emit::Size]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 119:0-122:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 structure http1.emit.Size where
   digits : Array Std.U8 16#usize
   «at» : Std.Usize
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::Size}::clone]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 118:9-118:14
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.Size.Insts.CoreCloneClone.clone
   (self : http1.emit.Size) : Result http1.emit.Size := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::Size}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 118:9-118:14 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.Size.Insts.CoreCloneClone : core.clone.Clone http1.emit.Size
   := {
@@ -2447,7 +2447,7 @@ def http1.emit.Size.Insts.CoreCloneClone : core.clone.Clone http1.emit.Size
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::marker::Copy for fictionet_proto_http1::http1::emit::Size}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 118:16-118:20 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.Size.Insts.CoreMarkerCopy : core.marker.Copy http1.emit.Size
   := {
@@ -2455,7 +2455,7 @@ def http1.emit.Size.Insts.CoreMarkerCopy : core.marker.Copy http1.emit.Size
 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::Size}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 118:22-118:27
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.Size.Insts.CoreFmtDebug.fmt
   (self : http1.emit.Size) (f : core.fmt.Formatter) :
@@ -2468,14 +2468,14 @@ def http1.emit.Size.Insts.CoreFmtDebug.fmt
     "digits") dyn (toStr "at") dyn1
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::Size}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 118:22-118:27 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.Size.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.Size := {
   fmt := http1.emit.Size.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::Size}::new]: loop 0:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 129:8-136:9 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[rust_loop]
 def http1.emit.Size.new_loop
   (size : Std.U64) (digits : Array Std.U8 16#usize) («at» : Std.Usize)
@@ -2509,7 +2509,7 @@ def http1.emit.Size.new_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::Size}::new]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 125:4-138:5 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 def http1.emit.Size.new (size : Std.U64) : Result http1.emit.Size := do
   let digits := Array.repeat 16#usize 48#u8
   let s ← lift (Array.to_slice digits)
@@ -2518,7 +2518,7 @@ def http1.emit.Size.new (size : Std.U64) : Result http1.emit.Size := do
   ok { digits := digits1, «at» := at1 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::Size}::emit]: loop 0:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 145:8-153:9
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 @[rust_loop]
 def http1.emit.Size.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -2561,7 +2561,7 @@ def http1.emit.Size.Insts.Fictionet_codecEmitEmit.emit_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::Size}::emit]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 143:4-155:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.Size.Insts.Fictionet_codecEmitEmit.emit
   (self : http1.emit.Size) (out : Slice Std.U8) :
@@ -2574,7 +2574,7 @@ def http1.emit.Size.Insts.Fictionet_codecEmitEmit.emit
   ok ((written, self1.at >= i), self1, out1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::Size}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 141:0-156:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.Size.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http1.emit.Size := {
@@ -2582,7 +2582,7 @@ def http1.emit.Size.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_http1::http1::emit::PutChunk]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 161:0-165:1
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 structure http1.emit.PutChunk where
   size : http1.emit.Size
@@ -2592,7 +2592,7 @@ structure http1.emit.PutChunk where
     (fictionet_codec.emit.PutArray 2#usize))
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutChunk<'a>}::clone]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 160:9-160:14
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutChunk.Insts.CoreCloneClone.clone
   (self : http1.emit.PutChunk) : Result http1.emit.PutChunk := do
@@ -2607,7 +2607,7 @@ def http1.emit.PutChunk.Insts.CoreCloneClone.clone
   ok { size := s, sized := b, rest := s1 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::clone::Clone for fictionet_proto_http1::http1::emit::PutChunk<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 160:9-160:14 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutChunk.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutChunk := {
@@ -2615,7 +2615,7 @@ def http1.emit.PutChunk.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutChunk<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 160:16-160:21
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutChunk.Insts.CoreFmtDebug.fmt
   (self : http1.emit.PutChunk) (f : core.fmt.Formatter) :
@@ -2634,7 +2634,7 @@ def http1.emit.PutChunk.Insts.CoreFmtDebug.fmt
     "size") dyn (toStr "sized") dyn1 (toStr "rest") dyn2
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutChunk<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 160:16-160:21 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutChunk.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutChunk
   := {
@@ -2642,7 +2642,7 @@ def http1.emit.PutChunk.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutChunk
 }
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutChunk<'a>}::new]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 171:4-183:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutChunk.new
   (data : Slice Std.U8) :
@@ -2666,7 +2666,7 @@ def http1.emit.PutChunk.new
     ok (core.result.Result.Err http1.Error.ChunkSize)
 
 /-- [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutChunk<'_0>}::emit]:
-    Source: 'protocols/http1/src/http1/emit.rs', lines 188:4-200:5
+    Source: 'protocols/http1/src/http1/emit.rs'
     Visibility: public -/
 def http1.emit.PutChunk.Insts.Fictionet_codecEmitEmit.emit
   (self : http1.emit.PutChunk) (out : Slice Std.U8) :
@@ -2704,7 +2704,7 @@ def http1.emit.PutChunk.Insts.Fictionet_codecEmitEmit.emit
     else ok ((count, false), { self with size := s }, out1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl fictionet_codec::emit::Emit for fictionet_proto_http1::http1::emit::PutChunk<'_0>}]
-    Source: 'protocols/http1/src/http1/emit.rs', lines 186:0-201:1 -/
+    Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
 def http1.emit.PutChunk.Insts.Fictionet_codecEmitEmit :
   fictionet_codec.emit.Emit http1.emit.PutChunk := {
@@ -2712,24 +2712,24 @@ def http1.emit.PutChunk.Insts.Fictionet_codecEmitEmit :
 }
 
 /-- [fictionet_proto_http1::http1::syntax::target_byte]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 57:0-59:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.target_byte (byte : Std.U8) : Result Bool := do
   ok (((byte > 32#u8) && (byte < 127#u8)) && (byte != 35#u8))
 
 /-- [fictionet_proto_http1::http1::syntax::TargetByte]
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 62:0-62:29 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[reducible]
 def http1.syntax.TargetByte := Unit
 
 /-- [fictionet_proto_http1::http1::syntax::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::syntax::TargetByte}::has]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 65:4-67:5
+    Source: 'protocols/http1/src/http1/syntax.rs'
     Visibility: public -/
 def http1.syntax.TargetByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
   http1.syntax.target_byte byte
 
 /-- Trait implementation: [fictionet_proto_http1::http1::syntax::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::syntax::TargetByte}]
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 63:0-68:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[reducible]
 def http1.syntax.TargetByte.Insts.Fictionet_codecAsciiClass :
   fictionet_codec.ascii.Class http1.syntax.TargetByte := {
@@ -2737,13 +2737,13 @@ def http1.syntax.TargetByte.Insts.Fictionet_codecAsciiClass :
 }
 
 /-- [fictionet_proto_http1::http1::syntax::target_bytes]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 71:0-73:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.target_bytes (bytes : Slice Std.U8) : Result Std.Usize := do
   fictionet_codec.ascii.leading
     http1.syntax.TargetByte.Insts.Fictionet_codecAsciiClass bytes
 
 /-- [fictionet_proto_http1::http1::syntax::is_space]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 76:0-81:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.is_space (byte : Option Std.U8) : Result Bool := do
   match byte with
   | none => ok false
@@ -2754,7 +2754,7 @@ def http1.syntax.is_space (byte : Option Std.U8) : Result Bool := do
     | _ => ok false
 
 /-- [fictionet_proto_http1::http1::syntax::spaces]: loop 0:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 87:4-92:5 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[rust_loop]
 def http1.syntax.spaces_loop
   (bytes : Slice Std.U8) (n : Std.Usize) (going : Bool) :
@@ -2775,13 +2775,13 @@ def http1.syntax.spaces_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::syntax::spaces]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 84:0-94:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[reducible]
 def http1.syntax.spaces (bytes : Slice Std.U8) : Result Std.Usize := do
   http1.syntax.spaces_loop bytes 0#usize true
 
 /-- [fictionet_proto_http1::http1::syntax::trimmed]: loop 0:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 100:4-108:5 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 @[rust_loop]
 def http1.syntax.trimmed_loop
   (bytes : Slice Std.U8) (n : Std.Usize) (going : Bool) :
@@ -2808,34 +2808,34 @@ def http1.syntax.trimmed_loop
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::syntax::trimmed]:
-    Source: 'protocols/http1/src/http1/syntax.rs', lines 97:0-110:1 -/
+    Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.trimmed (bytes : Slice Std.U8) : Result Std.Usize := do
   let n := Slice.len bytes
   http1.syntax.trimmed_loop bytes n true
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Error}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 14:9-14:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Error.Insts.CoreCloneClone.clone
   (self : http1.Error) : Result http1.Error := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:9-14:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreCloneClone : core.clone.Clone http1.Error := {
   clone := http1.Error.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:16-14:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreMarkerCopy : core.marker.Copy http1.Error := {
   cloneInst := http1.Error.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Error}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 14:22-14:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Error.Insts.CoreFmtDebug.fmt
   (self : http1.Error) (f : core.fmt.Formatter) :
@@ -2875,21 +2875,21 @@ def http1.Error.Insts.CoreFmtDebug.fmt
   | http1.Error.Trailer => core.fmt.Formatter.write_str f (toStr "Trailer")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:22-14:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreFmtDebug : core.fmt.Debug http1.Error := {
   fmt := http1.Error.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:29-14:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Error := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Error}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 14:29-14:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Error.Insts.CoreCmpPartialEqError.eq
   (self : http1.Error) (other : http1.Error) : Result Bool := do
@@ -2898,7 +2898,7 @@ def http1.Error.Insts.CoreCmpPartialEqError.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:29-14:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
   http1.Error http1.Error := {
@@ -2908,7 +2908,7 @@ impl_def http1.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 14:40-14:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Error.Insts.CoreCmpEq : core.cmp.Eq http1.Error := {
   partialEqInst := http1.Error.Insts.CoreCmpPartialEqError
@@ -2917,7 +2917,7 @@ impl_def http1.Error.Insts.CoreCmpEq : core.cmp.Eq http1.Error := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Display for fictionet_proto_http1::http1::Error}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 37:4-61:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Error.Insts.CoreFmtDisplay.fmt
   (self : http1.Error) (f : core.fmt.Formatter) :
@@ -2968,14 +2968,14 @@ def http1.Error.Insts.CoreFmtDisplay.fmt
     core.fmt.Formatter.write_str f (toStr "invalid HTTP trailer")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Display for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 36:0-62:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreFmtDisplay : core.fmt.Display http1.Error := {
   fmt := http1.Error.Insts.CoreFmtDisplay.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::error::Error for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs', lines 63:0-63:36 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Error.Insts.CoreErrorError : core.error.Error http1.Error := {
   fmtDebugInst := http1.Error.Insts.CoreFmtDebug
@@ -2983,28 +2983,28 @@ def http1.Error.Insts.CoreErrorError : core.error.Error http1.Error := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Version}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 65:9-65:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Version.Insts.CoreCloneClone.clone
   (self : http1.Version) : Result http1.Version := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:9-65:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Version.Insts.CoreCloneClone : core.clone.Clone http1.Version := {
   clone := http1.Version.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:16-65:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Version.Insts.CoreMarkerCopy : core.marker.Copy http1.Version := {
   cloneInst := http1.Version.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Version}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 65:22-65:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Version.Insts.CoreFmtDebug.fmt
   (self : http1.Version) (f : core.fmt.Formatter) :
@@ -3015,21 +3015,21 @@ def http1.Version.Insts.CoreFmtDebug.fmt
   | http1.Version.Http11 => core.fmt.Formatter.write_str f (toStr "Http11")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:22-65:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Version.Insts.CoreFmtDebug : core.fmt.Debug http1.Version := {
   fmt := http1.Version.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:29-65:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Version.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Version := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Version> for fictionet_proto_http1::http1::Version}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 65:29-65:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Version.Insts.CoreCmpPartialEqVersion.eq
   (self : http1.Version) (other : http1.Version) : Result Bool := do
@@ -3038,7 +3038,7 @@ def http1.Version.Insts.CoreCmpPartialEqVersion.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Version> for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:29-65:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
   http1.Version http1.Version := {
@@ -3048,7 +3048,7 @@ impl_def http1.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs', lines 65:40-65:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Version.Insts.CoreCmpEq : core.cmp.Eq http1.Version := {
   partialEqInst := http1.Version.Insts.CoreCmpPartialEqVersion
@@ -3057,7 +3057,7 @@ impl_def http1.Version.Insts.CoreCmpEq : core.cmp.Eq http1.Version := {
 }
 
 /-- [fictionet_proto_http1::http1::Method]
-    Source: 'protocols/http1/src/http1.rs', lines 80:0-84:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.Method where
@@ -3066,28 +3066,28 @@ inductive http1.Method where
 | Other : http1.Method
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Method}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 79:9-79:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Method.Insts.CoreCloneClone.clone
   (self : http1.Method) : Result http1.Method := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:9-79:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Method.Insts.CoreCloneClone : core.clone.Clone http1.Method := {
   clone := http1.Method.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:16-79:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Method.Insts.CoreMarkerCopy : core.marker.Copy http1.Method := {
   cloneInst := http1.Method.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Method}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 79:22-79:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Method.Insts.CoreFmtDebug.fmt
   (self : http1.Method) (f : core.fmt.Formatter) :
@@ -3099,21 +3099,21 @@ def http1.Method.Insts.CoreFmtDebug.fmt
   | http1.Method.Other => core.fmt.Formatter.write_str f (toStr "Other")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:22-79:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Method.Insts.CoreFmtDebug : core.fmt.Debug http1.Method := {
   fmt := http1.Method.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:29-79:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Method.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Method := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Method> for fictionet_proto_http1::http1::Method}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 79:29-79:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Method.Insts.CoreCmpPartialEqMethod.eq
   (self : http1.Method) (other : http1.Method) : Result Bool := do
@@ -3122,7 +3122,7 @@ def http1.Method.Insts.CoreCmpPartialEqMethod.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Method> for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:29-79:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Method.Insts.CoreCmpPartialEqMethod : core.cmp.PartialEq
   http1.Method http1.Method := {
@@ -3132,7 +3132,7 @@ impl_def http1.Method.Insts.CoreCmpPartialEqMethod : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs', lines 79:40-79:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Method.Insts.CoreCmpEq : core.cmp.Eq http1.Method := {
   partialEqInst := http1.Method.Insts.CoreCmpPartialEqMethod
@@ -3141,7 +3141,7 @@ impl_def http1.Method.Insts.CoreCmpEq : core.cmp.Eq http1.Method := {
 }
 
 /-- [fictionet_proto_http1::http1::Framing]
-    Source: 'protocols/http1/src/http1.rs', lines 86:0-91:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.Framing where
@@ -3151,28 +3151,28 @@ inductive http1.Framing where
 | Close : http1.Framing
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Framing}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 85:9-85:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Framing.Insts.CoreCloneClone.clone
   (self : http1.Framing) : Result http1.Framing := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:9-85:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Framing.Insts.CoreCloneClone : core.clone.Clone http1.Framing := {
   clone := http1.Framing.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:16-85:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Framing.Insts.CoreMarkerCopy : core.marker.Copy http1.Framing := {
   cloneInst := http1.Framing.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Framing}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 85:22-85:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Framing.Insts.CoreFmtDebug.fmt
   (self : http1.Framing) (f : core.fmt.Formatter) :
@@ -3187,21 +3187,21 @@ def http1.Framing.Insts.CoreFmtDebug.fmt
   | http1.Framing.Close => core.fmt.Formatter.write_str f (toStr "Close")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:22-85:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Framing.Insts.CoreFmtDebug : core.fmt.Debug http1.Framing := {
   fmt := http1.Framing.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:29-85:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Framing.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Framing := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Framing> for fictionet_proto_http1::http1::Framing}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 85:29-85:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Framing.Insts.CoreCmpPartialEqFraming.eq
   (self : http1.Framing) (other : http1.Framing) : Result Bool := do
@@ -3223,7 +3223,7 @@ def http1.Framing.Insts.CoreCmpPartialEqFraming.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Framing> for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:29-85:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Framing.Insts.CoreCmpPartialEqFraming : core.cmp.PartialEq
   http1.Framing http1.Framing := {
@@ -3233,14 +3233,14 @@ impl_def http1.Framing.Insts.CoreCmpPartialEqFraming : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Framing}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 85:40-85:42
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Framing.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.Framing) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs', lines 85:40-85:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Framing.Insts.CoreCmpEq : core.cmp.Eq http1.Framing := {
   partialEqInst := http1.Framing.Insts.CoreCmpPartialEqFraming
@@ -3248,12 +3248,12 @@ def http1.Framing.Insts.CoreCmpEq : core.cmp.Eq http1.Framing := {
 }
 
 /-- [fictionet_proto_http1::http1::Framing::Length]:
-    Source: 'protocols/http1/src/http1.rs', lines 88:4-88:15 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Framing.Length.constructor (i : Std.U64) : Result http1.Framing := do
   ok (http1.Framing.Length i)
 
 /-- [fictionet_proto_http1::http1::Framing::{impl core::ops::function::FnOnce<(u64,), fictionet_proto_http1::http1::Framing> for fictionet_proto_http1::http1::Framing::Length}::call_once]:
-    Source: 'protocols/http1/src/http1.rs', lines 88:4-88:15 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing.call_once
   (state : Std.U64 → Result http1.Framing) (args : Std.U64) :
   Result http1.Framing
@@ -3261,7 +3261,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing.call_once
   http1.Framing.Length.constructor args
 
 /-- Trait implementation: [fictionet_proto_http1::http1::Framing::{impl core::ops::function::FnOnce<(u64,), fictionet_proto_http1::http1::Framing> for fictionet_proto_http1::http1::Framing::Length}]
-    Source: 'protocols/http1/src/http1.rs', lines 88:4-88:15 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing : core.ops.function.FnOnce
   (Std.U64 → Result http1.Framing) Std.U64 http1.Framing := {
@@ -3269,7 +3269,7 @@ def P.Insts.CoreOpsFunctionFnOnceTupleU64Framing : core.ops.function.FnOnce
 }
 
 /-- [fictionet_proto_http1::http1::Event]
-    Source: 'protocols/http1/src/http1.rs', lines 93:0-118:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive http1.Event where
@@ -3296,28 +3296,28 @@ inductive http1.Event where
 | End : http1.Event
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Event}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 92:9-92:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Event.Insts.CoreCloneClone.clone
   (self : http1.Event) : Result http1.Event := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:9-92:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Event.Insts.CoreCloneClone : core.clone.Clone http1.Event := {
   clone := http1.Event.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:16-92:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Event.Insts.CoreMarkerCopy : core.marker.Copy http1.Event := {
   cloneInst := http1.Event.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Event}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 92:22-92:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Event.Insts.CoreFmtDebug.fmt
   (self : http1.Event) (f : core.fmt.Formatter) :
@@ -3373,21 +3373,21 @@ def http1.Event.Insts.CoreFmtDebug.fmt
   | http1.Event.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:22-92:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Event.Insts.CoreFmtDebug : core.fmt.Debug http1.Event := {
   fmt := http1.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:29-92:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Event.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Event := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Event> for fictionet_proto_http1::http1::Event}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 92:29-92:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Event.Insts.CoreCmpPartialEqEvent.eq
   (self : http1.Event) (other : http1.Event) : Result Bool := do
@@ -3499,7 +3499,7 @@ def http1.Event.Insts.CoreCmpPartialEqEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Event> for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:29-92:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq
   http1.Event http1.Event := {
@@ -3509,14 +3509,14 @@ impl_def http1.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Event}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 92:40-92:42
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Event.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.Event) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs', lines 92:40-92:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Event.Insts.CoreCmpEq : core.cmp.Eq http1.Event := {
   partialEqInst := http1.Event.Insts.CoreCmpPartialEqEvent
@@ -3524,7 +3524,7 @@ def http1.Event.Insts.CoreCmpEq : core.cmp.Eq http1.Event := {
 }
 
 /-- [fictionet_proto_http1::http1::first]:
-    Source: 'protocols/http1/src/http1.rs', lines 135:0-140:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.first
   (bytes : Slice Std.U8) (n : Std.Usize) : Result (Slice Std.U8) := do
   let o ←
@@ -3535,28 +3535,28 @@ def http1.first
   | some bytes1 => ok bytes1
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Matches}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 142:9-142:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Matches.Insts.CoreCloneClone.clone
   (self : http1.Matches) : Result http1.Matches := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Matches}]
-    Source: 'protocols/http1/src/http1.rs', lines 142:9-142:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Matches.Insts.CoreCloneClone : core.clone.Clone http1.Matches := {
   clone := http1.Matches.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Matches}]
-    Source: 'protocols/http1/src/http1.rs', lines 142:16-142:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Matches.Insts.CoreMarkerCopy : core.marker.Copy http1.Matches := {
   cloneInst := http1.Matches.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Matches}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 142:22-142:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Matches.Insts.CoreFmtDebug.fmt
   (self : http1.Matches) (f : core.fmt.Formatter) :
@@ -3568,35 +3568,35 @@ def http1.Matches.Insts.CoreFmtDebug.fmt
     "bits") dyn (toStr "len") dyn1
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Matches}]
-    Source: 'protocols/http1/src/http1.rs', lines 142:22-142:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Matches.Insts.CoreFmtDebug : core.fmt.Debug http1.Matches := {
   fmt := http1.Matches.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Address}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 184:9-184:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Address.Insts.CoreCloneClone.clone
   (self : http1.Address) : Result http1.Address := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Address}]
-    Source: 'protocols/http1/src/http1.rs', lines 184:9-184:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Address.Insts.CoreCloneClone : core.clone.Clone http1.Address := {
   clone := http1.Address.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Address}]
-    Source: 'protocols/http1/src/http1.rs', lines 184:16-184:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Address.Insts.CoreMarkerCopy : core.marker.Copy http1.Address := {
   cloneInst := http1.Address.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Address}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 184:22-184:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Address.Insts.CoreFmtDebug.fmt
   (self : http1.Address) (f : core.fmt.Formatter) :
@@ -3624,21 +3624,21 @@ def http1.Address.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Address") s values
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Address}]
-    Source: 'protocols/http1/src/http1.rs', lines 184:22-184:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Address.Insts.CoreFmtDebug : core.fmt.Debug http1.Address := {
   fmt := http1.Address.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Authority}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 282:9-282:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Authority.Insts.CoreCloneClone.clone
   (self : http1.Authority) : Result http1.Authority := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Authority}]
-    Source: 'protocols/http1/src/http1.rs', lines 282:9-282:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Authority.Insts.CoreCloneClone : core.clone.Clone http1.Authority
   := {
@@ -3646,7 +3646,7 @@ def http1.Authority.Insts.CoreCloneClone : core.clone.Clone http1.Authority
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Authority}]
-    Source: 'protocols/http1/src/http1.rs', lines 282:16-282:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Authority.Insts.CoreMarkerCopy : core.marker.Copy http1.Authority
   := {
@@ -3654,7 +3654,7 @@ def http1.Authority.Insts.CoreMarkerCopy : core.marker.Copy http1.Authority
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Authority}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 282:22-282:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Authority.Insts.CoreFmtDebug.fmt
   (self : http1.Authority) (f : core.fmt.Formatter) :
@@ -3684,35 +3684,35 @@ def http1.Authority.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Authority") s values
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Authority}]
-    Source: 'protocols/http1/src/http1.rs', lines 282:22-282:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Authority.Insts.CoreFmtDebug : core.fmt.Debug http1.Authority := {
   fmt := http1.Authority.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Target}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 365:9-365:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Target.Insts.CoreCloneClone.clone
   (self : http1.Target) : Result http1.Target := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Target}]
-    Source: 'protocols/http1/src/http1.rs', lines 365:9-365:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Target.Insts.CoreCloneClone : core.clone.Clone http1.Target := {
   clone := http1.Target.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Target}]
-    Source: 'protocols/http1/src/http1.rs', lines 365:16-365:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Target.Insts.CoreMarkerCopy : core.marker.Copy http1.Target := {
   cloneInst := http1.Target.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Target}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 365:22-365:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Target.Insts.CoreFmtDebug.fmt
   (self : http1.Target) (f : core.fmt.Formatter) :
@@ -3739,42 +3739,42 @@ def http1.Target.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Target") s values
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Target}]
-    Source: 'protocols/http1/src/http1.rs', lines 365:22-365:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Target.Insts.CoreFmtDebug : core.fmt.Debug http1.Target := {
   fmt := http1.Target.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::Side]
-    Source: 'protocols/http1/src/http1.rs', lines 458:0-461:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[discriminant isize]
 inductive http1.Side where
 | Request : http1.Side
 | Response : http1.Method → http1.Side
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Side}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 457:9-457:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Side.Insts.CoreCloneClone.clone
   (self : http1.Side) : Result http1.Side := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:9-457:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Side.Insts.CoreCloneClone : core.clone.Clone http1.Side := {
   clone := http1.Side.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:16-457:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Side.Insts.CoreMarkerCopy : core.marker.Copy http1.Side := {
   cloneInst := http1.Side.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Side}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 457:22-457:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Side.Insts.CoreFmtDebug.fmt
   (self : http1.Side) (f : core.fmt.Formatter) :
@@ -3788,21 +3788,21 @@ def http1.Side.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Response") __self_01
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:22-457:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Side.Insts.CoreFmtDebug : core.fmt.Debug http1.Side := {
   fmt := http1.Side.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:29-457:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Side.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Side := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Side> for fictionet_proto_http1::http1::Side}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 457:29-457:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Side.Insts.CoreCmpPartialEqSide.eq
   (self : http1.Side) (other : http1.Side) : Result Bool := do
@@ -3820,7 +3820,7 @@ def http1.Side.Insts.CoreCmpPartialEqSide.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Side> for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:29-457:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq http1.Side
   http1.Side := {
@@ -3830,14 +3830,14 @@ impl_def http1.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq http1.Side
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Side}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 457:40-457:42
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Side.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.Side) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs', lines 457:40-457:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Side.Insts.CoreCmpEq : core.cmp.Eq http1.Side := {
   partialEqInst := http1.Side.Insts.CoreCmpPartialEqSide
@@ -3845,7 +3845,7 @@ def http1.Side.Insts.CoreCmpEq : core.cmp.Eq http1.Side := {
 }
 
 /-- [fictionet_proto_http1::http1::State]
-    Source: 'protocols/http1/src/http1.rs', lines 463:0-475:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[discriminant isize]
 inductive http1.State where
 | Start : http1.State
@@ -3861,28 +3861,28 @@ inductive http1.State where
 | Done : http1.State
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::State}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 462:9-462:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.State.Insts.CoreCloneClone.clone
   (self : http1.State) : Result http1.State := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:9-462:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.State.Insts.CoreCloneClone : core.clone.Clone http1.State := {
   clone := http1.State.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:16-462:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.State.Insts.CoreMarkerCopy : core.marker.Copy http1.State := {
   cloneInst := http1.State.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::State}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 462:22-462:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.State.Insts.CoreFmtDebug.fmt
   (self : http1.State) (f : core.fmt.Formatter) :
@@ -3907,21 +3907,21 @@ def http1.State.Insts.CoreFmtDebug.fmt
   | http1.State.Done => core.fmt.Formatter.write_str f (toStr "Done")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:22-462:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.State.Insts.CoreFmtDebug : core.fmt.Debug http1.State := {
   fmt := http1.State.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:29-462:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.State.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.State := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::State> for fictionet_proto_http1::http1::State}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 462:29-462:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.State.Insts.CoreCmpPartialEqState.eq
   (self : http1.State) (other : http1.State) : Result Bool := do
@@ -3970,7 +3970,7 @@ def http1.State.Insts.CoreCmpPartialEqState.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::State> for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:29-462:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
   http1.State http1.State := {
@@ -3980,14 +3980,14 @@ impl_def http1.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::State}::assert_fields_are_eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 462:40-462:42
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.State.Insts.CoreCmpEq.assert_fields_are_eq
   (self : http1.State) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs', lines 462:40-462:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.State.Insts.CoreCmpEq : core.cmp.Eq http1.State := {
   partialEqInst := http1.State.Insts.CoreCmpPartialEqState
@@ -3995,7 +3995,7 @@ def http1.State.Insts.CoreCmpEq : core.cmp.Eq http1.State := {
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::State}::in_body]:
-    Source: 'protocols/http1/src/http1.rs', lines 477:4-479:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.State.in_body (self : http1.State) : Result Bool := do
   match self with
   | http1.State.Start => ok false
@@ -4011,7 +4011,7 @@ def http1.State.in_body (self : http1.State) : Result Bool := do
   | http1.State.Done => ok false
 
 /-- [fictionet_proto_http1::http1::Line]
-    Source: 'protocols/http1/src/http1.rs', lines 482:0-492:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[discriminant isize]
 inductive http1.Line where
 | Method : http1.Line
@@ -4025,28 +4025,28 @@ inductive http1.Line where
 | Extension : http1.Line
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Line}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 481:9-481:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Line.Insts.CoreCloneClone.clone
   (self : http1.Line) : Result http1.Line := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:9-481:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Line.Insts.CoreCloneClone : core.clone.Clone http1.Line := {
   clone := http1.Line.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:16-481:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Line.Insts.CoreMarkerCopy : core.marker.Copy http1.Line := {
   cloneInst := http1.Line.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Line}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 481:22-481:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Line.Insts.CoreFmtDebug.fmt
   (self : http1.Line) (f : core.fmt.Formatter) :
@@ -4064,21 +4064,21 @@ def http1.Line.Insts.CoreFmtDebug.fmt
   | http1.Line.Extension => core.fmt.Formatter.write_str f (toStr "Extension")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:22-481:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Line.Insts.CoreFmtDebug : core.fmt.Debug http1.Line := {
   fmt := http1.Line.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:29-481:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Line.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Line := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Line> for fictionet_proto_http1::http1::Line}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 481:29-481:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Line.Insts.CoreCmpPartialEqLine.eq
   (self : http1.Line) (other : http1.Line) : Result Bool := do
@@ -4087,7 +4087,7 @@ def http1.Line.Insts.CoreCmpPartialEqLine.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Line> for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:29-481:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Line.Insts.CoreCmpPartialEqLine : core.cmp.PartialEq http1.Line
   http1.Line := {
@@ -4097,7 +4097,7 @@ impl_def http1.Line.Insts.CoreCmpPartialEqLine : core.cmp.PartialEq http1.Line
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs', lines 481:40-481:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Line.Insts.CoreCmpEq : core.cmp.Eq http1.Line := {
   partialEqInst := http1.Line.Insts.CoreCmpPartialEqLine
@@ -4106,7 +4106,7 @@ impl_def http1.Line.Insts.CoreCmpEq : core.cmp.Eq http1.Line := {
 }
 
 /-- [fictionet_proto_http1::http1::Field]
-    Source: 'protocols/http1/src/http1.rs', lines 494:0-500:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[discriminant isize]
 inductive http1.Field where
 | Other : http1.Field
@@ -4116,28 +4116,28 @@ inductive http1.Field where
 | Host : http1.Field
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Field}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 493:9-493:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Field.Insts.CoreCloneClone.clone
   (self : http1.Field) : Result http1.Field := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:9-493:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Field.Insts.CoreCloneClone : core.clone.Clone http1.Field := {
   clone := http1.Field.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:16-493:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Field.Insts.CoreMarkerCopy : core.marker.Copy http1.Field := {
   cloneInst := http1.Field.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Field}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 493:22-493:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Field.Insts.CoreFmtDebug.fmt
   (self : http1.Field) (f : core.fmt.Formatter) :
@@ -4152,21 +4152,21 @@ def http1.Field.Insts.CoreFmtDebug.fmt
   | http1.Field.Host => core.fmt.Formatter.write_str f (toStr "Host")
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:22-493:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Field.Insts.CoreFmtDebug : core.fmt.Debug http1.Field := {
   fmt := http1.Field.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:29-493:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Field.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq http1.Field := {
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Field> for fictionet_proto_http1::http1::Field}::eq]:
-    Source: 'protocols/http1/src/http1.rs', lines 493:29-493:38
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Field.Insts.CoreCmpPartialEqField.eq
   (self : http1.Field) (other : http1.Field) : Result Bool := do
@@ -4175,7 +4175,7 @@ def http1.Field.Insts.CoreCmpPartialEqField.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::Field> for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:29-493:38 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
   http1.Field http1.Field := {
@@ -4185,7 +4185,7 @@ impl_def http1.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::cmp::Eq for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs', lines 493:40-493:42 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 impl_def http1.Field.Insts.CoreCmpEq : core.cmp.Eq http1.Field := {
   partialEqInst := http1.Field.Insts.CoreCmpPartialEqField
@@ -4194,7 +4194,7 @@ impl_def http1.Field.Insts.CoreCmpEq : core.cmp.Eq http1.Field := {
 }
 
 /-- [fictionet_proto_http1::http1::Message]
-    Source: 'protocols/http1/src/http1.rs', lines 504:0-536:1
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 structure http1.Message (CAP : Std.Usize) where
   side : http1.Side
@@ -4231,7 +4231,7 @@ structure http1.Message (CAP : Std.Usize) where
     http1.Error)
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Message<CAP>}::clone]:
-    Source: 'protocols/http1/src/http1.rs', lines 503:9-503:14
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.CoreCloneClone.clone
   {CAP : Std.Usize} (self : http1.Message CAP) :
@@ -4240,7 +4240,7 @@ def http1.Message.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 503:9-503:14 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.CoreCloneClone (CAP : Std.Usize) : core.clone.Clone
   (http1.Message CAP) := {
@@ -4248,7 +4248,7 @@ def http1.Message.Insts.CoreCloneClone (CAP : Std.Usize) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::Copy for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 503:16-503:20 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.CoreMarkerCopy (CAP : Std.Usize) : core.marker.Copy
   (http1.Message CAP) := {
@@ -4256,7 +4256,7 @@ def http1.Message.Insts.CoreMarkerCopy (CAP : Std.Usize) : core.marker.Copy
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Message<CAP>}::fmt]:
-    Source: 'protocols/http1/src/http1.rs', lines 503:22-503:27
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.CoreFmtDebug.fmt
   {CAP : Std.Usize} (self : http1.Message CAP) (f : core.fmt.Formatter) :
@@ -4325,7 +4325,7 @@ def http1.Message.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Message") s values
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 503:22-503:27 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.CoreFmtDebug (CAP : Std.Usize) : core.fmt.Debug
   (http1.Message CAP) := {
@@ -4333,7 +4333,7 @@ def http1.Message.Insts.CoreFmtDebug (CAP : Std.Usize) : core.fmt.Debug
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::new]:
-    Source: 'protocols/http1/src/http1.rs', lines 544:4-582:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.new
   (CAP : Std.Usize) (side : http1.Side) : Result (http1.Message CAP) := do
   let b ←
@@ -4382,20 +4382,20 @@ def http1.Message.new
     }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::request]:
-    Source: 'protocols/http1/src/http1.rs', lines 538:4-540:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.request (CAP : Std.Usize) : Result (http1.Message CAP) := do
   http1.Message.new CAP http1.Side.Request
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::response]:
-    Source: 'protocols/http1/src/http1.rs', lines 541:4-543:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.response
   (CAP : Std.Usize) (method : http1.Method) : Result (http1.Message CAP) := do
   http1.Message.new CAP (http1.Side.Response method)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::answers]:
-    Source: 'protocols/http1/src/http1.rs', lines 583:4-590:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.answers
   {CAP : Std.Usize} (self : http1.Message CAP) (method : http1.Method) :
@@ -4418,7 +4418,7 @@ def http1.Message.answers
   else ok { self with side := s }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::give]:
-    Source: 'protocols/http1/src/http1.rs', lines 591:4-593:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.give
   {CAP : Std.Usize} (self : http1.Message CAP) (event : http1.Event) :
   Result (http1.Message CAP)
@@ -4432,7 +4432,7 @@ def http1.Message.give
     }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::start_line]:
-    Source: 'protocols/http1/src/http1.rs', lines 594:4-616:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.start_line
   {CAP : Std.Usize} (self : http1.Message CAP) :
   Result (http1.Message CAP)
@@ -4674,7 +4674,7 @@ def http1.Message.start_line
       }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::version_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 617:4-633:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.version_byte
   {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -4717,12 +4717,12 @@ def http1.Message.version_byte
     else ok (core.result.Result.Err http1.Error.Version, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end::{closure}]
-    Source: 'protocols/http1/src/http1.rs', lines 640:43-640:71 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.member_end.closure (CAP : Std.Usize) := Std.U64
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end::{impl core::ops::function::FnOnce<(u64,), bool> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end::{closure}<'_0, CAP>}::call_once]:
-    Source: 'protocols/http1/src/http1.rs', lines 640:43-640:71 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def
   http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool.call_once
   {CAP : Std.Usize} (c : http1.Message.member_end.closure CAP)
@@ -4732,7 +4732,7 @@ def
   ok (tupled_args != c)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end::{impl core::ops::function::FnOnce<(u64,), bool> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end::{closure}<'_0, CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 640:43-640:71 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool
   (CAP : Std.Usize) : core.ops.function.FnOnce
@@ -4742,7 +4742,7 @@ def http1.Message.member_end.closure.Insts.CoreOpsFunctionFnOnceTupleU64Bool
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::member_end]:
-    Source: 'protocols/http1/src/http1.rs', lines 634:4-665:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.member_end
   {CAP : Std.Usize} (self : http1.Message CAP) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -4907,7 +4907,7 @@ def http1.Message.member_end
       })
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::value_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 666:4-736:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.value_byte
   {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8)
   («at» : Std.Usize) :
@@ -5188,7 +5188,7 @@ def http1.Message.value_byte
   else ok (core.result.Result.Err http1.Error.Field, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::field_name_end]:
-    Source: 'protocols/http1/src/http1.rs', lines 737:4-779:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.field_name_end
   {CAP : Std.Usize} (self : http1.Message CAP) («at» : Std.Usize) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -5369,7 +5369,7 @@ def http1.Message.field_name_end
             })
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::method_bytes]:
-    Source: 'protocols/http1/src/http1.rs', lines 780:4-784:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.method_bytes
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (http1.Message CAP)
@@ -5387,7 +5387,7 @@ def http1.Message.method_bytes
   ok { self with matched := m2 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::name_bytes]:
-    Source: 'protocols/http1/src/http1.rs', lines 785:4-791:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.name_bytes
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (http1.Message CAP)
@@ -5422,7 +5422,7 @@ def http1.Message.name_bytes
   ok { self with matched := m4 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::value_bytes]:
-    Source: 'protocols/http1/src/http1.rs', lines 793:4-805:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.value_bytes
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8)
   («at» : Std.Usize) :
@@ -5454,7 +5454,7 @@ def http1.Message.value_bytes
         ok { self with second := { start := i1, «end» := i1 } }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain_method]:
-    Source: 'protocols/http1/src/http1.rs', lines 806:4-810:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain_method
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (Std.Usize × (http1.Message CAP))
@@ -5467,7 +5467,7 @@ def http1.Message.plain_method
   ok (n, self1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain_name]:
-    Source: 'protocols/http1/src/http1.rs', lines 811:4-815:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain_name
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (Std.Usize × (http1.Message CAP))
@@ -5480,7 +5480,7 @@ def http1.Message.plain_name
   ok (n, self1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain_target]:
-    Source: 'protocols/http1/src/http1.rs', lines 816:4-824:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain_target
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (Std.Usize × (http1.Message CAP))
@@ -5496,7 +5496,7 @@ def http1.Message.plain_target
     else ok (0#usize, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain_reason]:
-    Source: 'protocols/http1/src/http1.rs', lines 825:4-831:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain_reason
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8)
   («at» : Std.Usize) :
@@ -5510,7 +5510,7 @@ def http1.Message.plain_reason
   else ok (n, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain_value]:
-    Source: 'protocols/http1/src/http1.rs', lines 832:4-840:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain_value
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8)
   («at» : Std.Usize) :
@@ -5527,7 +5527,7 @@ def http1.Message.plain_value
   else ok (0#usize, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::plain]:
-    Source: 'protocols/http1/src/http1.rs', lines 843:4-871:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.plain
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
   Result (Std.Usize × (http1.Message CAP))
@@ -5599,7 +5599,7 @@ def http1.Message.plain
     else ok (0#usize, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::line_byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 872:4-985:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.line_byte
   {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8)
   («at» : Std.Usize) :
@@ -5847,7 +5847,7 @@ def http1.Message.line_byte
     else ok (core.result.Result.Err http1.Error.ChunkExtension, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::head]:
-    Source: 'protocols/http1/src/http1.rs', lines 986:4-1032:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.head
   {CAP : Std.Usize} (self : http1.Message CAP) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -6336,7 +6336,7 @@ def http1.Message.head
       ok (core.result.Result.Ok (), self1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::line_end]:
-    Source: 'protocols/http1/src/http1.rs', lines 1033:4-1102:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.line_end
   {CAP : Std.Usize} (self : http1.Message CAP) («end» : Std.Usize) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -6658,7 +6658,7 @@ def http1.Message.line_end
     ok (core.result.Result.Ok (), self1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::one]:
-    Source: 'protocols/http1/src/http1.rs', lines 1103:4-1137:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.one
   {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
   Result ((core.result.Result Unit http1.Error) × (http1.Message CAP))
@@ -7030,12 +7030,12 @@ def http1.Message.one
                 ok (r1, self1)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body::{closure}]
-    Source: 'protocols/http1/src/http1.rs', lines 1163:53-1163:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.body.closure (CAP : Std.Usize) := Unit
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body::{closure}<CAP>}::call_once]:
-    Source: 'protocols/http1/src/http1.rs', lines 1163:53-1163:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def
   http1.Message.body.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize.call_once
   {CAP : Std.Usize} (c : http1.Message.body.closure CAP)
@@ -7045,7 +7045,7 @@ def
   ok tupled_args.start
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Span,), usize> for fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body::{closure}<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 1163:53-1163:70 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.body.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize (CAP :
   Std.Usize) : core.ops.function.FnOnce (http1.Message.body.closure CAP)
@@ -7055,7 +7055,7 @@ def http1.Message.body.closure.Insts.CoreOpsFunctionFnOnceTupleSpanUsize (CAP :
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::body]:
-    Source: 'protocols/http1/src/http1.rs', lines 1139:4-1173:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.body
   {CAP : Std.Usize} (self : http1.Message CAP) (avail : Std.Usize) :
   Result ((Std.Usize × (core.result.Result Unit http1.Error)) ×
@@ -7142,7 +7142,7 @@ def http1.Message.body
       { self with state := s1, position := i1, body_span := o })
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::fail]:
-    Source: 'protocols/http1/src/http1.rs', lines 1174:4-1179:5 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.Message.fail
   {CAP : Std.Usize} (self : http1.Message CAP)
   (result : core.result.Result Unit http1.Error) :
@@ -7160,7 +7160,7 @@ def http1.Message.fail
       }
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::Message<CAP>}::full]:
-    Source: 'protocols/http1/src/http1.rs', lines 1205:4-1212:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseBytewise.full
   {CAP : Std.Usize} (self : http1.Message CAP) : Result Bool := do
@@ -7201,7 +7201,7 @@ def http1.Message.Insts.Fictionet_codecParseBytewise.full
       else ok false
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::Message<CAP>}::run]:
-    Source: 'protocols/http1/src/http1.rs', lines 1224:4-1235:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseBytewise.run
   {CAP : Std.Usize} (self : http1.Message CAP) (bytes : Slice Std.U8) :
@@ -7221,7 +7221,7 @@ def http1.Message.Insts.Fictionet_codecParseBytewise.run
     else http1.Message.plain self bytes
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::Message<CAP>}::byte]:
-    Source: 'protocols/http1/src/http1.rs', lines 1213:4-1223:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseBytewise.byte
   {CAP : Std.Usize} (self : http1.Message CAP) (byte : Std.U8) :
@@ -7245,7 +7245,7 @@ def http1.Message.Insts.Fictionet_codecParseBytewise.byte
     http1.Message.fail self1 result
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Bytewise for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 1204:0-1236:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.Fictionet_codecParseBytewise (CAP : Std.Usize) :
   fictionet_codec.parse.Bytewise (http1.Message CAP) := {
@@ -7255,7 +7255,7 @@ def http1.Message.Insts.Fictionet_codecParseBytewise (CAP : Std.Usize) :
 }
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_core::SM<u8> for fictionet_proto_http1::http1::Message<CAP>}::step]:
-    Source: 'protocols/http1/src/http1.rs', lines 1182:4-1184:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_coreSMU8.step
   {I : Type _} {CAP : Std.Usize} (fictionet_coreSourceIU8Inst :
@@ -7267,7 +7267,7 @@ def http1.Message.Insts.Fictionet_coreSMU8.step
     CAP) fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl fictionet_core::SM<u8> for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 1181:0-1185:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.Fictionet_coreSMU8 (CAP : Std.Usize) :
   fictionet_core.SM (http1.Message CAP) Std.U8 := {
@@ -7277,7 +7277,7 @@ def http1.Message.Insts.Fictionet_coreSMU8 (CAP : Std.Usize) :
 }
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http1::http1::Event>, fictionet_proto_http1::http1::Error>> for fictionet_proto_http1::http1::Message<CAP>}::next]:
-    Source: 'protocols/http1/src/http1.rs', lines 1187:4-1202:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_coreSourceResultFedEventError.next
   {CAP : Std.Usize} (self : http1.Message CAP) :
@@ -7305,7 +7305,7 @@ def http1.Message.Insts.Fictionet_coreSourceResultFedEventError.next
       (http1.Event.Body span))), { self with body_span := o1 })
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_http1::http1::Event>, fictionet_proto_http1::http1::Error>> for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 1186:0-1203:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.Fictionet_coreSourceResultFedEventError (CAP :
   Std.Usize) : fictionet_core.Source (http1.Message CAP) (core.result.Result
@@ -7318,7 +7318,7 @@ def http1.Message.Insts.Fictionet_coreSourceResultFedEventError (CAP :
 }
 
 /-- [fictionet_proto_http1::http1::show_text]:
-    Source: 'protocols/http1/src/http1.rs', lines 1353:0-1363:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 def http1.show_text
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   («name» : Str) (span : fictionet_codec.parse.Span)
@@ -7336,7 +7336,7 @@ def http1.show_text
       «name») span1 (fictionet_codec.view.Value.Text bytes)
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::Event, fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Message<CAP>}::show]:
-    Source: 'protocols/http1/src/http1.rs', lines 1255:4-1350:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseParseEventError.show
   {V : Type _} {CAP : Std.Usize} (fictionet_codecviewViewInst :
@@ -7450,7 +7450,7 @@ def http1.Message.Insts.Fictionet_codecParseParseEventError.show
   | http1.Event.End => ok view
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::Event, fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Message<CAP>}::reset]:
-    Source: 'protocols/http1/src/http1.rs', lines 1252:4-1254:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseParseEventError.reset
   {CAP : Std.Usize} (self : http1.Message CAP) :
@@ -7459,7 +7459,7 @@ def http1.Message.Insts.Fictionet_codecParseParseEventError.reset
   http1.Message.new CAP self.side
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::Event, fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Message<CAP>}::end]:
-    Source: 'protocols/http1/src/http1.rs', lines 1240:4-1251:5
+    Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
 def http1.Message.Insts.Fictionet_codecParseParseEventError.end
   {CAP : Std.Usize} (self : http1.Message CAP) :
@@ -7516,7 +7516,7 @@ def http1.Message.Insts.Fictionet_codecParseParseEventError.end
   | http1.State.Done => ok (core.result.Result.Ok (), self)
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::Event, fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs', lines 1237:0-1351:1 -/
+    Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
 def http1.Message.Insts.Fictionet_codecParseParseEventError (CAP : Std.Usize) :
   fictionet_codec.parse.Parse (http1.Message CAP) http1.Event http1.Error := {
