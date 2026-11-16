@@ -58,6 +58,15 @@ impl<B: AsRef<[u8]>> AsRef<[u8]> for Piece<B> {
     }
 }
 
+impl<B: AsRef<[u8]> + AsMut<[u8]>> AsMut<[u8]> for Piece<B> {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match self.bytes.as_mut().get_mut(self.start..self.end) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
 impl<B: AsRef<[u8]>> Source<u8> for Piece<B> {
     fn next(&mut self) -> Option<u8> {
         if self.is_empty() {
@@ -98,6 +107,31 @@ pub fn take<B: AsRef<[u8]> + Clone>(held: &mut Option<Piece<B>>, n: usize) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mutation_is_confined_to_the_unread_range() {
+        let original = [7u8; 32];
+        for start in 0..=original.len() {
+            for length in 0..=original.len().saturating_sub(start) {
+                let mut piece = Piece::new(original);
+                for _ in 0..start {
+                    let _ = piece.next();
+                }
+                piece.truncate(length);
+                let replacement = 19;
+                piece.as_mut().fill(replacement);
+                let end = start.saturating_add(length);
+                assert!(piece.buffer().iter().zip(original).enumerate().all(
+                    |(at, (byte, old))| *byte
+                        == if at >= start && at < end {
+                            replacement
+                        } else {
+                            old
+                        }
+                ));
+            }
+        }
+    }
 
     struct Plain<'a>(&'a [u8]);
     impl AsRef<[u8]> for Plain<'_> {
