@@ -20,6 +20,9 @@ of any implementation, so it can judge one.
 * RFC 9293 §3.1 / §3.4 / §3.8.5: what the sequence number, acknowledgment
   number, window and urgent pointer of a decoded segment mean (MUST-1,
   MUST-62), and when a sender must set URG.
+* RFC 9293 §3.8.4: a keep-alive uses the preceding sequence position and
+  carries no data or one compatibility octet. That octet is not new stream
+  data; the engine enforces idle time and absence of outstanding data.
 * RFC 9293 §3.10.7.4 (Table 6): the segment acceptability test, which
   RFC 7323 §2.4 rule 1 and PAWS rule R2 are stated over, and the RCV.WND = 0
   allowance for control fields.
@@ -80,37 +83,44 @@ One log is one connection; segments that match no connection, or reach a
 listening socket without opening one, are judged by `ClosedOk` and
 `ListenOk`.
 
-## Left out, with the reason
+## Engine obligations and lower-layer services
 
-* When and how much this side chooses to send, beyond the rules above:
+* Required endpoint behavior is stated in
+  `engines/tcp/verification/Spec.lean`, rather than waived by this codec:
   retransmission timing (RFC 9293 §3.8.1, RFC 6298), the R1 and R2
   retransmission thresholds (§3.8.3), keep-alives (§3.8.4), Nagle and the
   sender's SWS avoidance (§3.7.4, §3.8.6.2.1), the receiver's SWS avoidance
   rule for how RCV.WND grows against its buffer (§3.8.6.2.2), zero-window
   probe timing (§3.8.6.1), congestion control (RFC 5681), and the user
-  interface (§3.9). These sections are outside the scope this spec was given
-  (RFC 9293 §3.1-§3.2 and RFC 7323, plus the reply rules those depend on,
-  listed in Scope); they belong to the TCP engine's own spec. Here RCV.WND
+  interface (§3.9). The engine definitions `sampleRtt`, `takeSample`,
+  `takeTimestampSample`, `retransmitHead`, `poll`, `finalize` and
+  `TimerAdvance` state RFC 6298 §§2–5 and RFC 9293 §§3.8.1–3.8.3;
+  `keepAliveEligible` and `sendKeepAlive` state §3.8.4;
+  `persisting` and `zeroWindowProbe` state §3.8.6.1;
+  `mayDispatch`, `dispatch`, `receiveWindow` and `deliver` state
+  §§3.7.4 and 3.8.6.2. Here RCV.WND
   and the congestion window reductions are inputs; in particular RFC 3168
   §6.1.2 on how the congestion window reacts to ECE is congestion control,
   and the reductions appear in the log as `Event.cwndReduced`, which the CWR
   rule is stated over. A deletion for a timeout is allowed except in
   TIME-WAIT.
-* RTO estimator weighting (RFC 7323 §4.2 and Appendix G) is a SHOULD-level
-  choice. RTT samples used to update the averaged RTT are observed on each
+* The engine's `sampleRtt` uses RFC 6298 §2's recommended weights; the
+  mandatory estimator, Karn sampling and timer backoff are engine duties,
+  including RFC 6298 §3's sampling frequency. RTT samples used to update the averaged RTT are observed on each
   arrival and constrained by the RTTM rule (`RttmOk`), independently of RTO.
   An <RST> cannot update TS.Recent or provide an RTT sample (§5.2).
 * MUST-9 (F() of the ISN "MUST NOT be computable from the outside"): a
   secrecy property of the function, not of any log; `isnOffset` is any
   function of the connection's addresses and ports.
-* The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are outside
-  the selected header and extension standards. The IP boundary must provide
-  segments for the connection's security context; this is not a claim
-  about which options any particular implementation sends.
-* MAY-2 condition (2) and the timestamp-based TIME-WAIT SYN handling of
-  RFC 6191: they relate two connection logs, the old incarnation and the new
-  one, and every rule here is over one connection's log. Condition (1) is
-  stated as `ReopenIsnOk`.
+* The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
+  on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
+  endpoint has no security compartments; the engine's IP interface states
+  that service choice.
+* RFC 9293 §3.6's optional TIME-WAIT reuse and RFC 6191 §2 relate two
+  incarnations. The engine's `canReopen` checks the timestamp/sequence
+  cases, and `enqueue` retains the previous TIME-WAIT state until the new
+  handshake succeeds, restoring it if the SYN proves an old duplicate.
+  This codec's `ReopenIsnOk` states the outgoing ISN condition as well.
 * The state-specific details that do not change what goes on the wire: the
   signals to the user, the URG bookkeeping RCV.UP, and the processing order
   of queued segments beyond MUST-58 and MUST-59 (one ACK may answer them
@@ -145,6 +155,18 @@ listening socket without opening one, are judged by `ClosedOk` and
   establish that the IP layer implements discovery and faithfully supplies
   these observations, including every validated reduction; an arbitrary
   MMS_S value or omission of such observations does not establish that claim.
+  The engine requests discovery in `startSyn` and `receiveIcmp`, forwards
+  cumulative delivery feedback in `receiveAck`, obeys updates in
+  `updatePath`, bounds retransmissions in `retransmitHead`, and marks
+  explicit nonfragmenting discovery probes in `stepCore` and `enqueue`.
+  `PathMtuIntegrated` and `HostPathMtuIntegrated` require agreement with the
+  complete independent discovery feed, including every reduction. Larger
+  test packets consume a specific `pathProbeRequested` authorization;
+  neither sending a probe nor logging its request confirms a larger PMTU.
+  The engine's service bounds include the fixed IP header; this codec's
+  transport limits exclude it, so integration subtracts that header once.
+  RFC 9293 §3.7.2 assigns discovery jointly to TCP, IP and ICMP; the IP
+  service is required, rather than an endpoint exclusion.
 * RFC 7323 Appendix A (option layout) is a recommendation, not a rule, so
   option order and NOP placement are free here.
 -/
@@ -1107,6 +1129,9 @@ structure Tx where
   /-- RFC 7323 §5.7: the actual IP transmission forbids fragmentation. For
   IPv4, DF is set; for IPv6, no source fragmentation is performed. -/
   dontFragment : Bool := true
+  /-- RFC 9293 §3.7.2: an actual discovery probe authorized by the IP
+  service immediately before this send, not an arbitrary size exemption. -/
+  pathProbeLimit : Option Nat := none
   loc : SendLocal
 
 /-- A segment that arrived at time `t` and that the receiver accepted as a
@@ -1154,6 +1179,10 @@ inductive Event where
   after a successful probe or route revalidation (RFC 7323 §5.7, RFC 4821).
   This is an input from the IP layer, not a TCP assertion of probe success. -/
   | pathMtuConfirmed (t transportLimit : Nat)
+  /-- RFC 9293 §3.7.2 and RFC 4821: the path service requests one larger
+  nonfragmenting test packet at this stream position and transport size.
+  Sending it does not confirm the larger PMTU; delivery feedback must do so. -/
+  | pathProbeRequested (t : Nat) (seq : UInt32) (transportLimit : Nat)
   /-- This side deleted the connection at time `t` (it enters CLOSED). -/
   | closed (t : Nat) (cause : CloseCause)
 
@@ -1162,6 +1191,7 @@ def Event.time : Event → Nat
   | .received x => x.t
   | .cwndReduced t => t
   | .pathMtuReduced t _ | .pathMtuConfirmed t _ => t
+  | .pathProbeRequested t _ _ => t
   | .closed t _ => t
 
 def Event.tx? : Event → Option Tx
@@ -1419,8 +1449,16 @@ contract must validate and report reductions and successful probe results;
 this predicate checks TCP use of those inputs, not IP discovery itself. -/
 def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop :=
   a.pawsEnabled = true → tsOkNow a (p ++ [.sent x]) = true →
-    x.dontFragment = true ∧ x.loc.mmsS ≤ pathLimit cfg p ∧
-    x.bytes.length + x.loc.ipOptionSize ≤ pathLimit cfg p
+    x.dontFragment = true ∧
+    match x.pathProbeLimit with
+    | none => x.loc.mmsS ≤ pathLimit cfg p ∧
+        x.bytes.length + x.loc.ipOptionSize ≤ pathLimit cfg p
+    | some limit =>
+        p.getLast?.any (fun e => match e with
+          | .pathProbeRequested _ seq n => seq == x.seg.header.seq && n == limit
+          | _ => false) = true ∧
+        limit ≤ cfg.initialPathLimit ∧ x.loc.mmsS ≤ limit ∧
+        x.bytes.length + x.loc.ipOptionSize ≤ limit
 
 /-- MUST-8: "a 32-bit counter" that "monotonically increases until it
 wraps": the counter, before it is taken modulo 2^32, increases over every
@@ -1475,6 +1513,14 @@ deriving DecidableEq, Repr
 
 def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, maxWnd := 0 }
 
+/-- RFC 9293 §3.8.4: a keep-alive probes the preceding sequence position
+    with zero or one garbage octet. It cannot extend or rewrite the stream.
+    Idle scheduling and queued application data are engine obligations. -/
+def keepAliveForm (st : SndState) (s : Segment) : Bool :=
+  st.synAcked && st.una == st.nxt && s.header.flags.ack &&
+    !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
+    s.header.seq == st.nxt - 1 && decide (s.data.length ≤ 1)
+
 /-- One log entry's effect on the send variables.
 
 * A sent segment other than an <RST>: the first SYN fixes ISS, with
@@ -1490,7 +1536,7 @@ def SndState.init : SndState := { iss := none, nxt := 0, una := 0, wnd := none, 
 def sndStep (a : Agreed) (st : SndState) (pe : List Event × Event) : SndState :=
   match pe.2 with
   | .sent t =>
-    if t.seg.header.flags.rst then st
+    if t.seg.header.flags.rst || keepAliveForm st t.seg then st
     else
       let e := t.seg.header.seq + UInt32.ofNat t.seg.segLen
       match st.iss with
@@ -1735,7 +1781,7 @@ def sentOctets (a : Agreed) (tr : List Event) : List SentOctet :=
   (withPrefix tr).foldl (fun held pe =>
     match pe.2 with
     | .sent t =>
-      if t.seg.header.flags.rst then held else
+      if t.seg.header.flags.rst || keepAliveForm (sndState a pe.1) t.seg then held else
       let inside := match peerAckWindow a pe.1 with
         | none => false
         | some (ak, w) => (List.range t.seg.data.length).all
@@ -1773,7 +1819,7 @@ def OrigInWindow (a : Agreed) (tr : List Event) (y : UInt32) : Prop :=
 /-- An initial transmission in the current sequence cycle
 (RFC 7323 §2.4 rule 3; RFC 3168 §6.1.2). -/
 def newData (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
-  !s.header.flags.rst &&
+  !s.header.flags.rst && !keepAliveForm (sndState a tr) s &&
   (List.range s.data.length).any fun i => !sentBefore a tr (s.firstDataSeq + UInt32.ofNat i)
 
 /-- A window probe (RFC 9293 §3.8.6.1, RFC 3168 §6.1.6): data sent while the
@@ -2109,7 +2155,7 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
     | [] => []
     | r :: rest => if r.isAck then rest.filter (fun q => !q.isAck) else rest
   | .closed _ _ => []
-  | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ => o
+  | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ => o
 
 /-- The replies owed after the log, oldest first. -/
 def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
@@ -2152,7 +2198,7 @@ def ended (tr : List Event) : Bool :=
     | .closed _ _ => true
     | .received r => r.d.action == .reset || r.d.action == .toListen || r.d.action == .reopen
     | .sent _ => awaitingRstClose pe.1
-    | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ => false
+    | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ => false
 
 /-- This side may reset the connection itself, with
 `<SEQ=SND.NXT><CTL=RST>`: in SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1,
@@ -2237,6 +2283,7 @@ def peerInitialSynHas (tr : List Event) (p : Segment → Bool) : Bool :=
 Before a window has been set there is none, and data may go only in a SYN
 segment. Reset diagnostic text is outside stream flow control (§3.5.3). -/
 def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
+  if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
   ∀ i < s.data.length,
     let y := s.firstDataSeq + UInt32.ofNat i
@@ -2257,6 +2304,7 @@ Reset diagnostic text is not stream data (§3.5.3).
 The outstanding queue is retired by cumulative ACKs, so a wrapped sequence
 number can subsequently carry new data. -/
 def SendSequenceOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
+  if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
   (s.header.flags.syn = true → s.header.flags.fin = false) ∧
   (∀ i < s.data.length,
@@ -2383,7 +2431,7 @@ def SendRules (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : Prop 
   DataWindowOk a p s ∧
   (s.isEcnSetupSynAck = true → (rxs p).any (·.seg.isEcnSetupSyn) = true) ∧
   (x.ect = true →
-      f.syn = false ∧ s.data ≠ [] ∧
+      keepAliveForm st s = false ∧ f.syn = false ∧ s.data ≠ [] ∧
       (∀ i < s.data.length, sentBefore a p (s.firstDataSeq + UInt32.ofNat i) = false) ∧
       probe = false ∧ ecnMayMark p = true) ∧
   (f.cwr = true → probe = false) ∧
@@ -2439,6 +2487,9 @@ def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event ×
   | .cwndReduced _ => True
   | .pathMtuReduced _ n | .pathMtuConfirmed _ n =>
       fixedHeaderLen ≤ n ∧ n ≤ maxSegmentLen net
+  | .pathProbeRequested _ seq n =>
+      seq = (sndState a pe.1).nxt ∧ pathLimit cfg pe.1 < n ∧
+      n ≤ cfg.initialPathLimit ∧ n ≤ maxSegmentLen net
   | .closed t c => CloseOk a pe.1 t c
 
 /-- Data octets sent by time `t`. -/
@@ -2640,6 +2691,20 @@ private def exPartialAck : List Event :=
 #guard (sentOctets exAgreed (exPartialAck ++
   [.received (exRx (exSegment 2001 1005 16) 2001)])).isEmpty
 
+/-- RFC 9293 §3.8.4: compatibility garbage does not become stream data. -/
+example :
+    let probe := exTx (exSegment 1000 2001 16 [99])
+    keepAliveForm (sndState exAgreed exOpen) probe.seg = true ∧
+      (sndState exAgreed (exOpen ++ [.sent probe])).nxt = 1001 ∧
+      (sentOctets exAgreed (exOpen ++ [.sent probe])).isEmpty = true := by
+  decide +kernel
+
+/-- RFC 9293 §3.8.4: two octets and outstanding data are not keep-alives. -/
+example :
+    keepAliveForm (sndState exAgreed exOpen) (exSegment 1000 2001 16 [1, 2]) = false ∧
+      keepAliveForm (sndState exAgreed exFlight) (exSegment 1004 2001 16 [99]) = false := by
+  decide +kernel
+
 -- Crossed SYNs can negotiate timestamps through their SYNACK exchange.
 private def exCrossAgreed : Agreed := { exAgreed with sendMss := 536, tsOk := true }
 private def exCrossOpen : List Event :=
@@ -2699,6 +2764,22 @@ private def exWireSend : Tx :=
 private def exWireAgreed : Agreed :=
   { sendMss := 536, rcvShift := 0, sndShift := 0, tsOk := false }
 
+/-- RFC 7323 §5.7 and RFC 9293 §3.7.2: a larger probe consumes a specific
+    service request; a normal packet stays under the reduced path bound. -/
+example :
+    let negotiated := exCrossOpen ++ [.received exCrossResponse]
+    let reduced := negotiated ++ [.pathMtuReduced 1 1000]
+    let authorized := reduced ++ [.pathProbeRequested 1 1001 1500]
+    let probe := { exWireSend with
+      seg := exSegment 1001 2001 16, bytes := List.replicate 1200 0,
+      pathProbeLimit := some 1500 }
+    PathMtuSendOk exWireConfig exCrossAgreed authorized probe ∧
+      ¬PathMtuSendOk exWireConfig exCrossAgreed reduced probe ∧
+      ¬PathMtuSendOk exWireConfig exCrossAgreed authorized { probe with pathProbeLimit := none } ∧
+      pathLimit exWireConfig authorized = 1000 := by
+  simp only [PathMtuSendOk]
+  decide +kernel
+
 example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
   have hprop : TsClockProportional exWireConfig.clock 0 := by
     refine ⟨by decide, 1, 1, by decide, by decide, by decide, by decide, ?_⟩
@@ -2731,7 +2812,7 @@ example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩
-    have h : res (decode exNet exWireSend.bytes) = Sum.inr exWireSend.seg := by native_decide
+    have h : res (decode exNet exWireSend.bytes) = Sum.inr exWireSend.seg := by decide +kernel
     cases hd : decode exNet exWireSend.bytes with
     | error e => simp [hd, res] at h
     | ok seg =>
@@ -2740,7 +2821,7 @@ example : ValidTrace exNet 0 exWireConfig exWireAgreed [.sent exWireSend] := by
   have hsend : SendOk exNet exWireConfig exWireAgreed [] exWireSend := by
     unfold SendOk
     refine ⟨hencode, ?_⟩
-    simp [SendRules, SendSequenceOk, DataWindowOk,
+    simp [SendRules, SendSequenceOk, DataWindowOk, keepAliveForm,
       PathMtuSendOk, SegmentSizeOk, effSndMss, sendMssNow,
       owedReplies, withPrefix, withPrefixAux, sndState, SndState.init,
       sentOctets, ourFinSeq, phase, established, peerSyn, txs, rxs,
