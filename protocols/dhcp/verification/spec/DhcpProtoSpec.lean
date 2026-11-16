@@ -152,6 +152,8 @@ comes from. Where an update changes RFC 2131, the update wins.
   event-driven implementation contract; `ClientRunsOk` is the separate
   finite-trace safety contract. Unanswered initialization unicasts must
   fall back to broadcast after some finite number of retries (§4.4.4).
+* INTERFACE, at the end (`Interface`): the codec as the engine uses it,
+  and `CodecObligations`, what a codec implementation proves.
 
 ## Readings where the RFC text is loose or self-contradictory
 
@@ -1764,5 +1766,132 @@ example : ¬ ClientSessionMust [retentionDiscover, filteredInform] := by
   exact (by decide : (some ([1] : Bytes)) ≠ some [1, 51]) retained
 
 end Examples
+
+/-! ## INTERFACE
+
+The codec as the DHCP engine (`engines/dhcp/verification`) uses it. Every
+obligation is stated with the predicates above; no rule is restated here.
+
+* Below: UDP over IPv4 (RFC 2131 §4.1; RFC 768; RFC 791 §3.1). It hands up
+  the payload of each datagram that arrives on the receiver's DHCP port
+  (`clientPort` at a client, `serverPort` at a server), and it sends each
+  `Outgoing` payload as its `Dest` says: IP source and destination, UDP
+  destination port, link broadcast or a link destination, and an IP header
+  of `ipHeaderLength` octets.
+* Above: the engine. It reads decoded `Message`s and hands the codec the
+  messages it sends.
+* Decoder: reads one UDP payload as a whole into a `Message`, or rejects
+  it with a `DecodeError`. Rust: `Message::parser()` stepped over the
+  payload.
+* Encoder: writes a `Message` as a UDP payload. A client send is written
+  within a size limit; a server reply within the limit of the request it
+  answers, trying that request's option order. Each call returns the
+  payload or refuses (`none`). Rust: `Message::emitter` over the fixed
+  header and the option area.
+* Configuration: none beyond the arguments of each call. The codec keeps
+  no state between datagrams.
+
+`CodecObligations`, at the end, is what a codec implementation proves.
+-/
+
+namespace Interface
+
+/-- A decoder: one UDP payload, read as a whole (the type
+`DecoderCorrect` takes). -/
+abbrev Decoder := Bytes → Except DecodeError Message
+
+/-- An encoder. Each call returns the UDP payload, or `none` when it
+writes nothing. -/
+structure Encoder where
+  /-- A message in at most `limit` octets. `peerSplits`: the peer is known
+  to handle split options (RFC 3396 §4). -/
+  encode : (limit : Nat) → (peerSplits : Bool) → Message → Option Bytes
+  /-- A server reply of kind `s` (which names the request it answers). -/
+  reply : (s : ServerSend) → (peerSplits : Bool) → Message → Option Bytes
+
+/-- The largest DHCP message for a reply to `s`: the request's 'maximum
+DHCP message size' (RFC 2132 §9.10), else the 576 octets of RFC 2131 §2,
+less the IP and UDP headers. This is the limit of `ServerBytesMust`. -/
+def replyLimit (s : ServerSend) : Nat :=
+  ((s.req.u16Opt 57).map UInt16.toNat).getD 576 - ipUdpHeaders
+
+/-- A datagram the codec hands the UDP/IPv4 layer: the payload and its
+addressing. -/
+structure Outgoing where
+  payload : Bytes
+  dest : Dest
+
+/-- A payload the RFCs give a reading is a UDP payload over IPv4: at most
+65507 octets (`Reject.tooLong`). -/
+theorem decode_length {b : Bytes} {rd : Reading} (h : decode b = .ok rd) :
+    b.length ≤ 65507 := by
+  apply Classical.byContradiction
+  intro hc
+  have hl : 65507 < b.length := by omega
+  unfold decode at h
+  by_cases hs : b.length < optionsOffset + 4
+  · simp [hs] at h
+    cases h
+  · simp [hs, hl] at h
+    cases h
+
+/-- A conforming payload fits an IPv4 datagram with a 20-octet header
+(RFC 2131 §4.1, RFC 791 §3.1, RFC 768). -/
+theorem datagramSize_of_conforms {b : Bytes} {m : Message} (d : Dest)
+    (hd : d.ipHeaderLength = 20) (h : Conforms b m) : DatagramSizeOk b d := by
+  obtain ⟨rd, hdec, _, _⟩ := h
+  have := decode_length hdec
+  unfold DatagramSizeOk
+  omega
+
+/-- What a codec implementation proves.
+
+The `encode` and `reply` fields pair a sound direction (what is written
+conforms and meets the byte MUSTs) with a complete one (a message that
+has such an encoding gets one), so refusing everything does not meet
+them. The recommendations of `EncodingShould` are stated as "if any
+encoding that meets the MUSTs also meets them, so does the one written":
+its split clause is per option, so two long options may each fit unsplit
+while no encoding fits both unsplit; and for a reply, `ServerOrderMust`
+or the subnet mask rule of `ServerBytesMust` may leave no encoding
+without a split. -/
+structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
+  /-- Part 1: accept with the RFC reading, reject naming a rule broken. -/
+  decoder : DecoderCorrect dec
+  /-- A payload written for `m` conforms, means `m` and fits the limit. -/
+  encodeSound : ∀ limit peer m b, enc.encode limit peer m = some b →
+    Conforms b m ∧ b.length ≤ limit
+  /-- A message with a conforming encoding within the limit gets one. -/
+  encodeComplete : ∀ limit peer m, (∃ b, Conforms b m ∧ b.length ≤ limit) →
+    (enc.encode limit peer m).isSome
+  /-- RFC 2132 §2, §3.2 and RFC 3396 §4 (SHOULD), when they can be met. -/
+  encodeRecommended : ∀ limit peer m b, enc.encode limit peer m = some b →
+    (∃ b', Conforms b' m ∧ b'.length ≤ limit ∧ EncodingShould peer limit b') →
+    EncodingShould peer limit b
+  /-- A reply conforms, fits the client's limit with the subnet mask before
+  the router, and tries the requested order. -/
+  replySound : ∀ s peer m b, enc.reply s peer m = some b →
+    Conforms b m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
+  /-- A reply with a conforming encoding that meets the byte MUSTs gets
+  one. -/
+  replyComplete : ∀ s peer m, (∃ b, Conforms b m ∧ ServerBytesMust s b) →
+    (enc.reply s peer m).isSome
+  /-- RFC 2132 §2, §3.2 and RFC 3396 §4 on a reply, when an encoding that
+  meets every reply MUST also meets them. -/
+  replyRecommended : ∀ s peer m b, enc.reply s peer m = some b →
+    (∃ b', Conforms b' m ∧ ServerBytesMust s b' ∧ ServerOrderMust s m b' ∧
+      EncodingShould peer (replyLimit s) b') →
+    EncodingShould peer (replyLimit s) b
+
+/-- With the largest limit, the encoder meets the Part 1 contract
+`EncoderCorrect`. -/
+theorem CodecObligations.encoderCorrect {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) (peer : Bool) :
+    EncoderCorrect (enc.encode 65507 peer) := by
+  refine ⟨fun m b he => (h.encodeSound _ _ _ _ he).1, fun m ⟨b, hb⟩ => ?_⟩
+  obtain ⟨rd, hdec, _, _⟩ := hb
+  exact h.encodeComplete _ _ _ ⟨b, ⟨rd, hdec, by assumption, by assumption⟩, decode_length hdec⟩
+
+end Interface
 
 end Dhcp
