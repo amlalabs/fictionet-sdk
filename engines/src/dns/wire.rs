@@ -129,23 +129,28 @@ pub(crate) fn parse<B: AsRef<[u8]>>(mut piece: Piece<B>) -> Result<Message, Fail
     let name = Name::read(question.name, piece.buffer().as_ref()).or(Err(Failure::Message))?;
     let kind = question.kind;
     let mut address = None;
-    while !complete {
-        let event = read_event(&mut parser, &mut piece)?;
-        complete = event.is_last();
-        if let WireEvent::Record(Section::Answer, record) = event.found() {
-            let bytes = piece.buffer().as_ref();
-            if let Ok(owner) = Name::read(record.name, bytes)
-                && owner == name
-                && record.kind == kind
-                && record.class == 1
-                && let Some(data) = record.data.of(bytes)
-                && let Some(found) = answer(kind, data)
-            {
-                address = Some(found);
+    let mut valid = true;
+    while !complete && valid {
+        match read_event(&mut parser, &mut piece) {
+            Ok(event) => {
+                complete = event.is_last();
+                if let WireEvent::Record(Section::Answer, record) = event.found() {
+                    let bytes = piece.buffer().as_ref();
+                    if let Ok(owner) = Name::read(record.name, bytes)
+                        && owner == name
+                        && record.kind == kind
+                        && record.class == 1
+                        && let Some(data) = record.data.of(bytes)
+                        && let Some(found) = answer(kind, data)
+                    {
+                        address = Some(found);
+                    }
+                }
             }
+            Err(_) => valid = false,
         }
     }
-    if !piece.is_empty() || parser.end().is_err() {
+    if !valid || !piece.is_empty() || parser.end().is_err() {
         return Err(Failure::Message);
     }
     Ok(Message {
