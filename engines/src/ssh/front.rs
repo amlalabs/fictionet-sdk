@@ -23,19 +23,15 @@ pub(super) fn first_algorithm(list: &[u8], name: &[u8]) -> bool {
         && (list.len() == name.len() || list.get(name.len()) == Some(&b','))
 }
 
-pub(super) fn read<L: Layout<'static, Error = wire::Error>>(
-    bytes: &[u8],
-) -> Result<L::Value, Error> {
+pub(super) fn read<L: Layout<'static, Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error>
+where
+    L::Parser: Parse<Error = wire::Error>,
+{
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
-    parser
-        .end()
-        .map_err(|failure| Into::<wire::Error>::into(failure))?;
-    let found = parser
-        .next()
-        .ok_or(Error::Limit)?
-        .map_err(|failure| Into::<wire::Error>::into(failure))?;
+    parser.end()?;
+    let found = parser.next().ok_or(Error::Limit)??;
     if !piece.is_empty() {
         Err(Error::State)
     } else {
@@ -62,7 +58,7 @@ pub(super) fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Erro
 }
 
 pub(super) fn string(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Error> {
-    let length = u32::try_from(bytes.len()).map_err(limit)?;
+    let length = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
     let at = put(out, at, &length.to_be_bytes())?;
     put(out, at, bytes)
 }
@@ -104,9 +100,12 @@ where
         put(
             &mut self.tx,
             0,
-            &u32::try_from(length).map_err(limit)?.to_be_bytes(),
+            &u32::try_from(length)
+                .map_err(|_| Error::Limit)?
+                .to_be_bytes(),
         )?;
-        *self.tx.get_mut(4).ok_or(Error::Limit)? = u8::try_from(padding).map_err(limit)?;
+        *self.tx.get_mut(4).ok_or(Error::Limit)? =
+            u8::try_from(padding).map_err(|_| Error::Limit)?;
         match &mut self.outgoing {
             Protection::Clear => self.written = end,
             Protection::Encrypted { cipher, iv } => {
@@ -115,7 +114,7 @@ where
                     .get(..4)
                     .ok_or(Error::Limit)?
                     .try_into()
-                    .map_err(limit)?;
+                    .map_err(|_| Error::Limit)?;
                 let mut tag = [0; 16];
                 cipher.seal(
                     iv,
@@ -309,7 +308,7 @@ where
                     .get(..4)
                     .ok_or(Error::Limit)?
                     .try_into()
-                    .map_err(limit)?,
+                    .map_err(|_| Error::Limit)?,
             );
             let encrypted = matches!(self.incoming, Protection::Encrypted { .. });
             let aligned = if encrypted {
@@ -321,7 +320,7 @@ where
                 return Err(Error::Limit);
             }
             self.needed = usize::try_from(length)
-                .map_err(limit)?
+                .map_err(|_| Error::Limit)?
                 .checked_add(if encrypted { 20 } else { 4 })
                 .ok_or(Error::Limit)?;
         } else if self.used == self.needed {
@@ -344,13 +343,13 @@ where
                         .get(end..self.used)
                         .ok_or(Error::Limit)?
                         .try_into()
-                        .map_err(limit)?;
+                        .map_err(|_| Error::Limit)?;
                     let aad: [u8; 4] = self
                         .rx
                         .get(..4)
                         .ok_or(Error::Limit)?
                         .try_into()
-                        .map_err(limit)?;
+                        .map_err(|_| Error::Limit)?;
                     cipher.open(iv, &aad, self.rx.get_mut(4..end).ok_or(Error::Limit)?, &tag)?;
                     next_iv(iv)?;
                     let padding = usize::from(*self.rx.get(4).ok_or(Error::Limit)?);
@@ -470,7 +469,7 @@ where
             let password = read::<auth::Password>(self.payload_bytes(request.data)?)?;
             if password.change.value == 0 && password.extra.is_empty() {
                 let password = auth::Password::shifted(password, request.data.start)
-                    .map_err(wire::Error::from)?;
+                    .map_err(|failure| wire::Error::from(failure))?;
                 return self.password(request.user, Some(password.password));
             }
         }
@@ -510,7 +509,7 @@ where
         } else if slot.outgoing != 0 {
             let count = slot
                 .outgoing
-                .min(usize::try_from(slot.packet).map_err(limit)?)
+                .min(usize::try_from(slot.packet).map_err(|_| Error::Limit)?)
                 .min(BUFFER);
             let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
             self.encode::<channel::Message>(

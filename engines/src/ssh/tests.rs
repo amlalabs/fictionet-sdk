@@ -181,10 +181,10 @@ impl Peer {
                 .get(..4)
                 .ok_or(Error::Limit)?
                 .try_into()
-                .map_err(limit)?,
+                .map_err(|_| Error::Limit)?,
         );
         let end = usize::try_from(length)
-            .map_err(limit)?
+            .map_err(|_| Error::Limit)?
             .checked_add(20)
             .ok_or(Error::Limit)?;
         for at in 4..end {
@@ -740,7 +740,7 @@ fn open<R: Random>(
         let Event::Writable { channel: id, more } = event(server)? else {
             return Err(Error::State);
         };
-        assert!(id == channel && more <= usize::try_from(window).map_err(limit)?);
+        assert!(id == channel && more <= usize::try_from(window).map_err(|_| Error::Limit)?);
         more
     };
     Ok((channel, more))
@@ -1078,7 +1078,7 @@ fn read_credit_preserves_extended_kinds_and_partial_consumption() -> Result<(), 
         return Err(Error::State);
     };
     assert!(
-        usize::try_from(adjust.bytes).map_err(limit)?
+        usize::try_from(adjust.bytes).map_err(|_| Error::Limit)?
             == input.len().checked_add(extra.len()).ok_or(Error::Limit)?
     );
     Ok(())

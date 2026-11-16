@@ -518,12 +518,9 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     disconnected: bool,
     algorithms_type: PhantomData<(K, S)>,
 }
-fn limit<T>(_: T) -> Error {
-    Error::Limit
-}
 
 fn hash_string<H: Hash>(hash: &mut H, bytes: &[u8]) -> Result<(), Error> {
-    let length = u32::try_from(bytes.len()).map_err(limit)?;
+    let length = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
     hash.update(&length.to_be_bytes());
     hash.update(bytes);
     Ok(())
@@ -547,7 +544,11 @@ fn hash_secret<H: Hash>(hash: &mut H, secret: &[u8; 32]) -> Result<(), Error> {
         .len()
         .checked_add(usize::from(positive))
         .ok_or(Error::Limit)?;
-    hash.update(&u32::try_from(length).map_err(limit)?.to_be_bytes());
+    hash.update(
+        &u32::try_from(length)
+            .map_err(|_| Error::Limit)?
+            .to_be_bytes(),
+    );
     if positive {
         hash.update(&[0]);
     }
@@ -570,7 +571,12 @@ fn derive<H: Hash<Out = [u8; 32]>>(
 }
 
 fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
-    let counter = u64::from_be_bytes(iv.get(4..).ok_or(Error::Limit)?.try_into().map_err(limit)?);
+    let counter = u64::from_be_bytes(
+        iv.get(4..)
+            .ok_or(Error::Limit)?
+            .try_into()
+            .map_err(|_| Error::Limit)?,
+    );
     let counter = counter.checked_add(1).ok_or(Error::Limit)?;
     iv.get_mut(4..)
         .ok_or(Error::Limit)?
@@ -646,7 +652,7 @@ where
             now: Time(0),
             wire_cursor: 0,
             event_cursor: 0,
-            window: window.min(u32::try_from(RECEIVE).map_err(limit)?),
+            window: window.min(u32::try_from(RECEIVE).map_err(|_| Error::Limit)?),
             packet,
             sequence: 0,
             error: None,
@@ -756,7 +762,7 @@ where
 
     fn exchange_message(&mut self, init: exchange::Init) -> Result<(), Error> {
         let client = self.payload_bytes(init.public)?;
-        let client: [u8; 32] = client.try_into().map_err(limit)?;
+        let client: [u8; 32] = client.try_into().map_err(|_| Error::Limit)?;
         let (public, shared) = K::answer(&mut self.random, &client)?;
         hash_string(&mut self.transcript, &client)?;
         hash_string(&mut self.transcript, &public)?;
@@ -1051,7 +1057,7 @@ where
             return Err(Error::Channel);
         }
         let bytes = self.payload_bytes(data)?;
-        let count = u32::try_from(bytes.len()).map_err(limit)?;
+        let count = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
         let receive = decrease(slot.receive, count, self.packet).ok_or(Error::Window)?;
         let end = slot.incoming.checked_add(bytes.len()).ok_or(Error::Limit)?;
         self.received
@@ -1322,16 +1328,16 @@ where
         if !slot.sent_eof && !slot.sent_close {
             let more = grant(
                 slot.send,
-                u32::try_from(slot.outgoing).map_err(limit)?,
+                u32::try_from(slot.outgoing).map_err(|_| Error::Limit)?,
                 slot.credit,
-                u32::try_from(BUFFER).map_err(limit)?,
+                u32::try_from(BUFFER).map_err(|_| Error::Limit)?,
             )
             .ok_or(Error::Window)?;
             if more != 0 {
                 self.channel_signal(index, ChannelSignal::Writable(more))?;
                 return Ok(Some(Event::Writable {
                     channel: slot.id,
-                    more: usize::try_from(more).map_err(limit)?,
+                    more: usize::try_from(more).map_err(|_| Error::Limit)?,
                 }));
             }
         }
