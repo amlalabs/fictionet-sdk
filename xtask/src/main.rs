@@ -154,10 +154,10 @@ fn execute(command: &mut Command, log: &Path) -> io::Result<()> {
 /// their own runs, and this crate's Lean imports their modules instead of
 /// holding a second copy.
 struct Translation {
-    /// The name on the command line and the folder under
-    /// `verification/aeneas`: `core`, `codec`, `proto-tcp`.
+    /// The name on the command line: `core`, `codec`, `proto-tcp`.
     name: String,
-    /// The crate's folder under the workspace root.
+    /// The crate's folder under the workspace root. Its translation is
+    /// checked in at `<folder>/verification/<Module>.lean`.
     folder: PathBuf,
     /// The names of the translated crates it uses, directly or through
     /// another crate.
@@ -367,7 +367,7 @@ fn translate_crate(
     }
     execute(&mut generate, &target.join(format!("{name}-aeneas.log")))
         .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
-    let checked_in = root.join("verification/aeneas").join(name).join(&module);
+    let checked_in = root.join(folder).join("verification").join(&module);
     let generated = fs::read(output.join(module))?;
     if check {
         if generated != fs::read(&checked_in)? {
