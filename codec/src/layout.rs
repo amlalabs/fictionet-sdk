@@ -1,6 +1,6 @@
 //! Fixed layouts with byte transitions, numeric fields and message spans.
 
-use crate::view::{Name, Place, Value, View, laid_out};
+use crate::view::{Name, Place, Value, View};
 
 use core::convert::Infallible;
 use core::fmt;
@@ -10,11 +10,11 @@ pub use fictionet_core::{Piece, SM, Source, Time};
 
 use crate::emit::{Emit, PutArray, PutBytes, PutUint};
 use crate::error::Flaw;
-use crate::parse::{Array, Endian, Fed, Parse, Seq, Span, Uint, UintError, rest};
+use crate::parse::{Endian, Fed, Parse, ReadArray, Seq, Span, Uint, UintError, rest};
 
 impl From<UintError> for Flaw {
-    fn from(error: UintError) -> Flaw {
-        match error {
+    fn from(found: UintError) -> Flaw {
+        match found {
             UintError::Large => Flaw::Long,
             UintError::Cut => Flaw::Cut,
         }
@@ -29,7 +29,7 @@ impl From<Infallible> for Flaw {
 
 /// A wire type: something a `layout!` field can carry. `layout!` implements
 /// it for every struct and enum it writes, so a layout nests in another.
-pub trait Layout {
+pub trait Layout<'a> {
     /// What a struct holds for a field of this type.
     type Value: Copy;
     /// Each way bytes can fail to be a value, or a value to be written.
@@ -38,7 +38,7 @@ pub trait Layout {
     type Parser: Parse<Out = Self::Value, Error: Into<Self::Error>>;
     /// The state machine that writes one value. It borrows the bytes that
     /// payload spans are counted in.
-    type Emitter<'a>: Emit;
+    type Emitter: Emit;
     /// A value to hold a field's place until it is read.
     const EMPTY: Self::Value;
 
@@ -48,7 +48,7 @@ pub trait Layout {
     /// An emitter with all of `value` left to write. The value's spans are
     /// counted in `bytes`. A value its parser would refuse is refused
     /// here, so the emitter cannot fail.
-    fn emitter<'a>(value: &Self::Value, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Self::Error>;
+    fn emitter(value: &Self::Value, bytes: &'a [u8]) -> Result<Self::Emitter, Self::Error>;
 
     /// The count of bytes `value` is written in.
     fn size(value: &Self::Value) -> usize;
@@ -56,11 +56,11 @@ pub trait Layout {
     /// The value with its spans counted from a point `by` bytes earlier.
     fn shifted(value: Self::Value, by: usize) -> Result<Self::Value, Flaw>;
 
-    /// Shows `value` to a view, as the field `name`. The value's first
+    /// Shows `value` to a output, as the field `name`. The value's first
     /// byte is at position `at`, and each field is placed by the sizes of
     /// the fields before it, so a value can be shown where it was read or
     /// where it will be written. The value's spans are counted in `bytes`.
-    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], view: &mut V);
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V);
 }
 
 /// The span of `size` bytes from position `at`.
@@ -72,7 +72,7 @@ pub const fn span_at(at: usize, size: usize) -> Span {
     }
 }
 
-/// The bytes at `span` of `bytes`, as a view shows them.
+/// The bytes at `span` of `bytes`, as a output shows them.
 fn payload(span: Span, bytes: &[u8]) -> Value<'_> {
     match span.of(bytes) {
         Some(payload) => Value::Bytes(payload),
@@ -80,18 +80,18 @@ fn payload(span: Span, bytes: &[u8]) -> Value<'_> {
     }
 }
 
-impl Layout for u8 {
+impl<'a> Layout<'a> for u8 {
     type Value = u8;
     type Error = Flaw;
     type Parser = Uint<1, crate::parse::Be, u8>;
-    type Emitter<'a> = PutUint<1, crate::parse::Be>;
+    type Emitter = PutUint<1, crate::parse::Be>;
     const EMPTY: u8 = 0;
 
     fn parser() -> Self::Parser {
         Uint::new()
     }
 
-    fn emitter<'a>(value: &u8, _: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+    fn emitter(value: &u8, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         Ok(PutUint::new(u64::from(*value)))
     }
 
@@ -103,8 +103,8 @@ impl Layout for u8 {
         Ok(value)
     }
 
-    fn show<V: View>(value: &u8, name: Name, at: usize, _: &[u8], view: &mut V) {
-        view.field(name, span_at(at, 1), Value::Number(u128::from(*value)));
+    fn show<V: View>(value: &u8, name: Name, at: usize, _: &[u8], output: &mut V) {
+        output.field(name, span_at(at, 1), Value::Number(u128::from(*value)));
     }
 }
 
@@ -115,18 +115,18 @@ pub struct Int<T, E>(PhantomData<(T, E)>);
 
 macro_rules! ints {
     ($($ty:ty = $width:literal),*) => {$(
-        impl<E: Endian> Layout for Int<$ty, E> {
+        impl<'a, E: Endian> Layout<'a> for Int<$ty, E> {
             type Value = $ty;
             type Error = Flaw;
             type Parser = Uint<$width, E, $ty>;
-            type Emitter<'a> = PutUint<$width, E>;
+            type Emitter = PutUint<$width, E>;
             const EMPTY: $ty = 0;
 
             fn parser() -> Self::Parser {
                 Uint::new()
             }
 
-            fn emitter<'a>(value: &$ty, _: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+            fn emitter(value: &$ty, _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
                 Ok(PutUint::new(u64::from(*value)))
             }
 
@@ -138,26 +138,26 @@ macro_rules! ints {
                 Ok(value)
             }
 
-            fn show<V: View>(value: &$ty, name: Name, at: usize, _: &[u8], view: &mut V) {
-                view.field(name, span_at(at, $width), Value::Number(u128::from(*value)));
+            fn show<V: View>(value: &$ty, name: Name, at: usize, _: &[u8], output: &mut V) {
+                output.field(name, span_at(at, $width), Value::Number(u128::from(*value)));
             }
         }
     )*};
 }
 ints!(u16 = 2, u32 = 4, u64 = 8);
 
-impl<const N: usize> Layout for [u8; N] {
+impl<'a, const N: usize> Layout<'a> for [u8; N] {
     type Value = [u8; N];
     type Error = Flaw;
-    type Parser = Array<N>;
-    type Emitter<'a> = PutArray<N>;
+    type Parser = ReadArray<N>;
+    type Emitter = PutArray<N>;
     const EMPTY: [u8; N] = [0; N];
 
     fn parser() -> Self::Parser {
-        Array::new()
+        ReadArray::new()
     }
 
-    fn emitter<'a>(value: &[u8; N], _: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+    fn emitter(value: &[u8; N], _: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         Ok(PutArray::new(*value))
     }
 
@@ -169,8 +169,8 @@ impl<const N: usize> Layout for [u8; N] {
         Ok(value)
     }
 
-    fn show<V: View>(value: &[u8; N], name: Name, at: usize, _: &[u8], view: &mut V) {
-        view.field(name, span_at(at, N), Value::Bytes(value));
+    fn show<V: View>(value: &[u8; N], name: Name, at: usize, _: &[u8], output: &mut V) {
+        output.field(name, span_at(at, N), Value::Bytes(value));
     }
 }
 
@@ -185,7 +185,7 @@ pub struct Prefixed<P>(PhantomData<P>);
 
 /// The parser for [`Prefixed`]: it reads the length, then counts the bytes
 /// past without keeping them, and gives their span.
-pub struct Counted<P: Layout> {
+pub struct Counted<'a, P: Layout<'a>> {
     length: P::Parser,
     head: usize,
     count: usize,
@@ -194,7 +194,7 @@ pub struct Counted<P: Layout> {
     out: Option<Result<Fed<Span>, Flaw>>,
 }
 
-impl<P: Layout<Error = Flaw>> SM<u8> for Counted<P>
+impl<'a, P: Layout<'a, Error = Flaw>> SM<u8> for Counted<'a, P>
 where
     P::Value: Into<u64> + TryFrom<u64>,
 {
@@ -220,41 +220,46 @@ where
                         }
                     }
                 }
-                Some(Err(error)) => {
-                    self.out = Some(Err(error.into()));
+                Some(Err(failure)) => {
+                    self.out = Some(Err(failure.into()));
                     self.given = true;
                     return Some(now);
                 }
                 _ => return if did { Some(now) } else { None },
             }
         }
-        while let Some(left) = self.left {
-            if left == 0 {
-                self.out = Some(match self.head.checked_add(self.count) {
-                    Some(end) => Ok(Fed::Last(Span {
-                        start: self.head,
-                        end,
-                    })),
-                    None => Err(Flaw::Long),
-                });
-                self.given = true;
-                return Some(now);
+        let mut exhausted = false;
+        while !self.given && !exhausted {
+            if let Some(left) = self.left {
+                if left == 0 {
+                    self.out = Some(match self.head.checked_add(self.count) {
+                        Some(end) => Ok(Fed::Last(Span {
+                            start: self.head,
+                            end,
+                        })),
+                        None => Err(Flaw::Long),
+                    });
+                    self.given = true;
+                    did = true;
+                } else if inputs.next().is_none() {
+                    exhausted = true;
+                } else {
+                    self.left = Some(left.saturating_sub(1));
+                    did = true;
+                }
+            } else {
+                exhausted = true;
             }
-            if inputs.next().is_none() {
-                break;
-            }
-            self.left = Some(left.saturating_sub(1));
-            did = true;
         }
         if did { Some(now) } else { None }
     }
 }
-impl<P: Layout> Source<Result<Fed<Span>, Flaw>> for Counted<P> {
+impl<'a, P: Layout<'a>> Source<Result<Fed<Span>, Flaw>> for Counted<'a, P> {
     fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
         self.out.take()
     }
 }
-impl<P: Layout<Error = Flaw>> Parse for Counted<P>
+impl<'a, P: Layout<'a, Error = Flaw>> Parse for Counted<'a, P>
 where
     P::Value: Into<u64> + TryFrom<u64>,
 {
@@ -266,7 +271,7 @@ where
         } else if self.left.is_some() {
             Err(Flaw::Cut)
         } else {
-            self.length.end().map_err(Into::into)
+            self.length.end().map_err(|failure| failure.into())
         }
     }
     fn reset(&mut self) {
@@ -277,19 +282,25 @@ where
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<Prefixed<P>, V>(found, Name::Is("bytes"), place, view);
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
+        Prefixed::<P>::show_fields(
+            found,
+            Name::Is("bytes"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
-impl<P: Layout<Error = Flaw>> Layout for Prefixed<P>
+impl<'a, P: Layout<'a, Error = Flaw>> Layout<'a> for Prefixed<P>
 where
     P::Value: Into<u64> + TryFrom<u64>,
 {
     type Value = Span;
     type Error = Flaw;
-    type Parser = Counted<P>;
-    type Emitter<'a> = Seq<P::Emitter<'a>, PutBytes<'a>>;
+    type Parser = Counted<'a, P>;
+    type Emitter = Seq<P::Emitter, PutBytes<'a>>;
     const EMPTY: Span = Span::EMPTY;
 
     fn parser() -> Self::Parser {
@@ -303,7 +314,7 @@ where
         }
     }
 
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Flaw> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Flaw> {
         let payload = value.of(bytes).ok_or(Flaw::Span)?;
         let length = u64::try_from(payload.len()).map_err(|_| Flaw::Size)?;
         let length = P::Value::try_from(length).map_err(|_| Flaw::Size)?;
@@ -322,23 +333,34 @@ where
     }
 
     /// A group of two fields: the length, then the bytes.
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        Prefixed::<P>::show_fields(value, name, at, bytes, output);
+    }
+}
+
+impl<'a, P: Layout<'a, Error = Flaw>> Prefixed<P>
+where
+    P::Value: Into<u64> + TryFrom<u64>,
+{
+    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], output: &mut V) {
         let head = P::size(&P::EMPTY);
-        view.open(name, span_at(at, Self::size(value)));
-        view.field(
+        output.open(
+            name,
+            span_at(at, P::size(&P::EMPTY).saturating_add(value.len())),
+        );
+        output.field(
             Name::Is("length"),
             span_at(at, head),
             Value::Number(value.len() as u128),
         );
-        view.field(
+        output.field(
             Name::Is("bytes"),
             span_at(at.saturating_add(head), value.len()),
             payload(*value, bytes),
         );
-        view.close();
+        output.close();
     }
 }
-
 /// The wire type of every byte to the end. `layout!` writes it for `bytes`.
 #[derive(Clone, Copy, Debug)]
 pub struct ToEnd;
@@ -394,16 +416,22 @@ impl Parse for Tail {
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        laid_out::<ToEnd, V>(found, Name::Is("bytes"), place, view);
+    fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
+        ToEnd::show_fields(
+            found,
+            Name::Is("bytes"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
-impl Layout for ToEnd {
+impl<'a> Layout<'a> for ToEnd {
     type Value = Span;
     type Error = Flaw;
     type Parser = Tail;
-    type Emitter<'a> = PutBytes<'a>;
+    type Emitter = PutBytes<'a>;
     const EMPTY: Span = Span::EMPTY;
 
     fn parser() -> Tail {
@@ -414,7 +442,7 @@ impl Layout for ToEnd {
         }
     }
 
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<PutBytes<'a>, Flaw> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<PutBytes<'a>, Flaw> {
         Ok(PutBytes::new(value.of(bytes).ok_or(Flaw::Span)?))
     }
 
@@ -426,11 +454,16 @@ impl Layout for ToEnd {
         shifted_span(value, by)
     }
 
-    fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.field(name, span_at(at, value.len()), payload(*value, bytes));
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        ToEnd::show_fields(value, name, at, bytes, output);
     }
 }
 
+impl ToEnd {
+    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        output.field(name, span_at(at, value.len()), payload(*value, bytes));
+    }
+}
 /// The wire type of one `T` after another. `layout!` writes it for
 /// `list(T)` and `list(T; count)`.
 #[derive(Clone, Copy, Debug)]
@@ -462,7 +495,7 @@ impl<T> List<T> {
     }
 }
 
-impl<T: Layout> List<T> {
+impl<T: Layout<'static>> List<T> {
     /// The values, read from `bytes`, which the list's span is counted in.
     pub fn items<'a>(&self, bytes: &'a [u8]) -> Items<'a, T> {
         Items {
@@ -495,23 +528,30 @@ impl<T> Eq for List<T> {}
 
 impl<T> fmt::Debug for List<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("List")
-            .field("span", &self.span)
-            .field("count", &self.count)
-            .finish()
+        #[derive(Debug)]
+        #[expect(dead_code, reason = "Fields are read by the derived formatter.")]
+        struct List {
+            span: Span,
+            count: usize,
+        }
+        List {
+            span: self.span,
+            count: self.count,
+        }
+        .fmt(f)
     }
 }
 
 /// The values of a [`List`], read one at a time from its bytes. It stops
 /// early if the bytes are not the ones the list was read from.
-pub struct Items<'a, T: Layout> {
+pub struct Items<'a, T: Layout<'static>> {
     parser: T::Parser,
     rest: &'a [u8],
     at: usize,
     left: usize,
 }
 
-impl<T: Layout> Iterator for Items<'_, T> {
+impl<T: Layout<'static>> Iterator for Items<'_, T> {
     type Item = T::Value;
     fn next(&mut self) -> Option<T::Value> {
         self.left = self.left.checked_sub(1)?;
@@ -537,7 +577,7 @@ impl<T: Layout> Iterator for Items<'_, T> {
 }
 
 /// Counts list items and their positions without retaining their bytes.
-pub struct Listed<T: Layout> {
+pub struct Listed<T: Layout<'static>> {
     part: T::Parser,
     count: Option<usize>,
     done: usize,
@@ -546,7 +586,7 @@ pub struct Listed<T: Layout> {
     given: bool,
     out: Option<Result<Fed<List<T>>, T::Error>>,
 }
-impl<T: Layout> Listed<T> {
+impl<T: Layout<'static>> Listed<T> {
     pub fn set_count(&mut self, count: usize) {
         self.count = Some(count);
     }
@@ -561,74 +601,87 @@ impl<T: Layout> Listed<T> {
         ))));
     }
     fn settle(&mut self) -> Result<(), T::Error> {
-        loop {
+        let mut settling = true;
+        let mut result = Ok(());
+        while settling && result.is_ok() {
             if self.count.is_some_and(|count| self.done >= count) {
                 self.finish();
-                return Ok(());
-            }
-            let mut empty = Piece::new([]);
-            self.part.step(Time(0), &mut empty);
-            match self.part.next() {
-                Some(Ok(Fed::Last(_))) => {
-                    if self.inside == 0 {
-                        return Err(Flaw::Empty.into());
+                settling = false;
+            } else {
+                let mut empty = Piece::new([]);
+                self.part.step(Time(0), &mut empty);
+                match self.part.next() {
+                    Some(Ok(Fed::Last(_))) => {
+                        if self.inside == 0 {
+                            result = Err(Flaw::Empty.into());
+                        } else {
+                            match self.done.checked_add(1) {
+                                Some(done) => {
+                                    self.done = done;
+                                    self.inside = 0;
+                                    self.part.reset();
+                                }
+                                None => result = Err(Flaw::Long.into()),
+                            }
+                        }
                     }
-                    self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
-                    self.inside = 0;
-                    self.part.reset();
+                    Some(Err(failure)) => result = Err(failure.into()),
+                    _ => settling = false,
                 }
-                Some(Err(error)) => return Err(error.into()),
-                _ => return Ok(()),
             }
         }
+        result
     }
 }
-impl<T: Layout> SM<u8> for Listed<T> {
+impl<T: Layout<'static>> SM<u8> for Listed<T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.given {
             return None;
         }
         let mut did = false;
-        loop {
-            if let Err(error) = self.settle() {
-                self.out = Some(Err(error));
+        let mut exhausted = false;
+        while !self.given && !exhausted {
+            if let Err(failure) = self.settle() {
+                self.out = Some(Err(failure));
                 self.given = true;
-                return Some(now);
             }
             if self.given {
-                return Some(now);
-            }
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            did = true;
-            let mut one = Piece::new([byte]);
-            self.part.step(now, &mut one);
-            if !one.is_empty() {
-                self.out = Some(Err(Flaw::Empty.into()));
-                self.given = true;
-                return Some(now);
-            }
-            match (self.used.checked_add(1), self.inside.checked_add(1)) {
-                (Some(used), Some(inside)) => {
-                    self.used = used;
-                    self.inside = inside;
-                }
-                _ => {
-                    self.out = Some(Err(Flaw::Long.into()));
-                    self.given = true;
-                    return Some(now);
+                did = true;
+            } else {
+                match inputs.next() {
+                    Some(byte) => {
+                        did = true;
+                        let mut one = Piece::new([byte]);
+                        self.part.step(now, &mut one);
+                        if !one.is_empty() {
+                            self.out = Some(Err(Flaw::Empty.into()));
+                            self.given = true;
+                        } else {
+                            match (self.used.checked_add(1), self.inside.checked_add(1)) {
+                                (Some(used), Some(inside)) => {
+                                    self.used = used;
+                                    self.inside = inside;
+                                }
+                                _ => {
+                                    self.out = Some(Err(Flaw::Long.into()));
+                                    self.given = true;
+                                }
+                            }
+                        }
+                    }
+                    None => exhausted = true,
                 }
             }
         }
+        if did { Some(now) } else { None }
     }
 }
-impl<T: Layout> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
+impl<T: Layout<'static>> Source<Result<Fed<List<T>>, T::Error>> for Listed<T> {
     fn next(&mut self) -> Option<Result<Fed<List<T>>, T::Error>> {
         self.out.take()
     }
 }
-impl<T: Layout> Parse for Listed<T> {
+impl<T: Layout<'static>> Parse for Listed<T> {
     type Out = List<T>;
     type Error = T::Error;
     fn end(&mut self) -> Result<(), T::Error> {
@@ -640,13 +693,13 @@ impl<T: Layout> Parse for Listed<T> {
             return Ok(());
         }
         if self.inside != 0 {
-            self.part.end().map_err(Into::into)?;
+            self.part.end().map_err(|failure| failure.into())?;
             match self.part.next() {
                 Some(Ok(Fed::Last(_))) => {
                     self.done = self.done.checked_add(1).ok_or(Flaw::Long)?;
                     self.inside = 0;
                 }
-                Some(Err(error)) => return Err(error.into()),
+                Some(Err(failure)) => return Err(failure.into()),
                 _ => return Err(Flaw::Cut.into()),
             }
         }
@@ -673,21 +726,27 @@ impl<T: Layout> Parse for Listed<T> {
         self.given = false;
         self.out = None;
     }
-    fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, view: &mut V) {
-        laid_out::<ListOf<T>, V>(found, Name::Is("list"), place, view);
+    fn show<V: View>(&self, found: &Self::Out, place: Place<'_>, output: &mut V) {
+        ListOf::<T>::show_fields(
+            found,
+            Name::Is("list"),
+            place.fed,
+            rest(place.input, place.fed),
+            output,
+        );
     }
 }
 
-impl<T: Layout> Layout for ListOf<T> {
+impl<'a, T: Layout<'static>> Layout<'a> for ListOf<T> {
     type Value = List<T>;
     type Error = T::Error;
     type Parser = Listed<T>;
-    type Emitter<'a> = PutBytes<'a>;
+    type Emitter = PutBytes<'a>;
     const EMPTY: List<T> = List::EMPTY;
 
     fn parser() -> Listed<T> {
         Listed {
-            part: T::parser(),
+            part: <T as Layout<'static>>::parser(),
             count: None,
             done: 0,
             used: 0,
@@ -699,7 +758,7 @@ impl<T: Layout> Layout for ListOf<T> {
 
     /// The bytes at the list's span are written as they are, after a check
     /// that they hold the list's count of values and nothing else.
-    fn emitter<'a>(value: &List<T>, bytes: &'a [u8]) -> Result<PutBytes<'a>, T::Error> {
+    fn emitter(value: &List<T>, bytes: &'a [u8]) -> Result<PutBytes<'a>, T::Error> {
         let items = value.span.of(bytes).ok_or(Flaw::Span)?;
         let mut parser = Self::parser();
         let mut piece = Piece::new(items);
@@ -709,7 +768,7 @@ impl<T: Layout> Layout for ListOf<T> {
             Some(Ok(Fed::Last(list))) if piece.is_empty() && list.count == value.count => {
                 Ok(PutBytes::new(items))
             }
-            Some(Err(error)) => Err(error),
+            Some(Err(failure)) => Err(failure),
             _ => Err(Flaw::Size.into()),
         }
     }
@@ -723,17 +782,22 @@ impl<T: Layout> Layout for ListOf<T> {
     }
 
     /// A group with each value inside it, named by its place.
-    fn show<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, value.span.len()));
-        let mut at = at;
-        for (nth, item) in value.items(bytes).enumerate() {
-            T::show(&item, Name::Nth(nth), at, bytes, view);
-            at = at.saturating_add(T::size(&item));
-        }
-        view.close();
+    fn show<V: View>(value: &Self::Value, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        ListOf::<T>::show_fields(value, name, at, bytes, output);
     }
 }
 
+impl<T: Layout<'static>> ListOf<T> {
+    fn show_fields<V: View>(value: &List<T>, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+        output.open(name, span_at(at, value.span.len()));
+        let mut at = at;
+        for (nth, item) in value.items(bytes).enumerate() {
+            T::show(&item, Name::Nth(nth), at, bytes, output);
+            at = at.saturating_add(T::size(&item));
+        }
+        output.close();
+    }
+}
 /// The bits of `number` that are `width` wide and have `below` bits under
 /// them. `layout!` uses it.
 #[doc(hidden)]
@@ -785,7 +849,7 @@ macro_rules! wire {
 /// comma.
 #[macro_export]
 macro_rules! layout {
-    // The forms, and the error each has: `Flaw`, or the type after `else`.
+    // The forms, and the failure each has: `Flaw`, or the type after `else`.
     ($(#[$meta:meta])* $vis:vis struct $name:ident { $($body:tt)* }) => {
         $crate::layout!(@fields [[$(#[$meta])*] $vis $name [$crate::error::Flaw]] [] [] top
             $($body)*);
@@ -924,11 +988,11 @@ macro_rules! layout {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         $vis struct $name {
-            $( $(#[$km])* pub $keep: <$kwire as $crate::layout::Layout>::Value, )+
+            $( $(#[$km])* pub $keep: <$kwire as $crate::layout::Layout<'static>>::Value, )+
         }
 
         #[allow(non_upper_case_globals, non_local_definitions)]
-        const $name: () = {
+        impl $name { const CODEC: () = {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
@@ -944,11 +1008,11 @@ macro_rules! layout {
 
             // Every field read so far, the lengths among them.
             #[derive(Clone, Copy)]
-            struct Seen { $($field: <$wire as Layout>::Value,)+ }
+            struct Seen { $($field: <$wire as Layout<'static>>::Value,)+ }
 
-            const NOTHING: Seen = Seen { $($field: <$wire as Layout>::EMPTY,)+ };
+            const NOTHING: Seen = Seen { $($field: <$wire as Layout<'static>>::EMPTY,)+ };
 
-            struct Parts { $($field: <$wire as Layout>::Parser,)+ }
+            struct Parts { $($field: <$wire as Layout<'static>>::Parser,)+ }
 
             /// Reads one field after another. `at` is the field being
             /// read, `used` the bytes of the message read so far, `base`
@@ -980,14 +1044,14 @@ macro_rules! layout {
                             self.parts.$field.step($crate::layout::Time(0), &mut empty);
                             let boundary = $crate::layout!(@boundary $role self);
                             if ending || boundary {
-                                self.parts.$field.end().map_err(|error| {
-                                    <$error>::from(Into::<<$wire as Layout>::Error>::into(error))
+                                self.parts.$field.end().map_err(|failure| {
+                                    <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))
                                 })?;
                             }
                             let found = match self.parts.$field.next() {
                                 Some(Ok(Fed::Last(found))) => found,
-                                Some(Err(error)) => return Err(<$error>::from(
-                                    Into::<<$wire as Layout>::Error>::into(error))),
+                                Some(Err(failure)) => return Err(<$error>::from(
+                                    Into::<<$wire as Layout<'static>>::Error>::into(failure))),
                                 _ if ending || boundary => {
                                     if self.used == 0 && self.at == 0 && !boundary { return Ok(()); }
                                     return Err(<$error>::from(if boundary { Flaw::Short } else { Flaw::Cut }));
@@ -1023,9 +1087,9 @@ macro_rules! layout {
                     &mut self, now: $crate::layout::Time, inputs: &mut I,
                 ) -> Option<$crate::layout::Time> {
                     if self.at >= DONE { return None; }
-                    if let Err(error) = self.settle(false) {
+                    if let Err(failure) = self.settle(false) {
                         self.at = DONE;
-                        self.out = Some(Err(error));
+                        self.out = Some(Err(failure));
                         return Some(now);
                     }
                     if self.at >= DONE { return Some(now); }
@@ -1033,9 +1097,9 @@ macro_rules! layout {
                     while self.at < DONE {
                         let Some(byte) = inputs.next() else { break; };
                         did = true;
-                        if let Err(error) = self.byte(byte) {
+                        if let Err(failure) = self.byte(byte) {
                             self.at = DONE;
-                            self.out = Some(Err(error));
+                            self.out = Some(Err(failure));
                         }
                     }
                     if did { Some(now) } else { None }
@@ -1053,13 +1117,13 @@ macro_rules! layout {
                     self.seen = NOTHING; self.out = None;
                     $( self.parts.$field.reset(); )+
                 }
-                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, view: &mut V) {
-                    $crate::view::laid_out::<$name, V>(found, $crate::view::Name::Is(stringify!($name)), place, view);
+                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, output: &mut V) {
+                    show_fields(found, $crate::view::Name::Is(stringify!($name)), place.fed, $crate::parse::rest(place.input, place.fed), output);
                 }
             }
 
             struct Writers<'a> {
-                $($field: <$wire as Layout>::Emitter<'a>,)+
+                $($field: <$wire as Layout<'a>>::Emitter,)+
             }
 
             /// Writes one field after another. `at` is the field being
@@ -1088,12 +1152,12 @@ macro_rules! layout {
                 }
             }
 
-            impl Layout for $name {
+            impl<'a> Layout<'a> for $name {
                 type Value = $name;
                 type Error = $error;
                 type Parser = Parser;
-                type Emitter<'a> = Emitter<'a>;
-                const EMPTY: $name = $name { $($keep: <$kwire as Layout>::EMPTY,)+ };
+                type Emitter = Emitter<'a>;
+                const EMPTY: $name = $name { $($keep: <$kwire as Layout<'static>>::EMPTY,)+ };
 
                 fn parser() -> Parser {
                     Parser {
@@ -1103,12 +1167,12 @@ macro_rules! layout {
                         left: 0,
                         seen: NOTHING,
                         out: None,
-                        parts: Parts { $($field: <$wire as Layout>::parser(),)+ },
+                        parts: Parts { $($field: <$wire as Layout<'static>>::parser(),)+ },
                     }
                 }
 
                 #[allow(unused_variables, unused_mut, unused_assignments)]
-                fn emitter<'a>(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
+                fn emitter(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
                     let mut seen = NOTHING;
                     $( seen.$keep = value.$keep; )+
                     // Each length is the size of the fields it covers.
@@ -1124,56 +1188,62 @@ macro_rules! layout {
                     Ok(Emitter {
                         at: 0,
                         parts: Writers {
-                            $($field: <$wire as Layout>::emitter(&seen.$field, bytes)
-                                .map_err(<$error>::from)?,)+
+                            $($field: <$wire as Layout<'a>>::emitter(&seen.$field, bytes)
+                                .map_err(|failure| <$error>::from(failure))?,)+
                         },
                     })
                 }
 
-                fn size(value: &$name) -> usize {
-                    0usize
-                        $(.saturating_add($crate::layout!(@size $role value $field [$wire])))+
-                }
+                fn size(value: &$name) -> usize { wire_size(value) }
 
                 fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
-                    Ok($name { $($keep: <$kwire as Layout>::shifted(value.$keep, by)?,)+ })
+                    Ok($name { $($keep: <$kwire as Layout<'static>>::shifted(value.$keep, by)?,)+ })
                 }
 
                 /// A group with each field inside it, the lengths among
                 /// them, in the order they are on the wire.
                 #[allow(unused_variables, unused_mut, unused_assignments)]
-                fn show<V: $crate::view::View>(
+                fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
+                    show_fields(value, name, at, bytes, output);
+                }
+            }
+
+            fn wire_size(value: &$name) -> usize {
+                    0usize
+                        $(.saturating_add($crate::layout!(@size $role value $field [$wire])))+
+                }
+
+            fn show_fields<V: $crate::view::View>(
                     value: &$name,
                     name: $crate::view::Name,
                     at: usize,
                     bytes: &[u8],
-                    view: &mut V,
+                    output: &mut V,
                 ) {
-                    view.open(name, $crate::layout::span_at(at, <$name as Layout>::size(value)));
+                    output.open(name, $crate::layout::span_at(at, wire_size(value)));
                     // Each length is the size of the fields it covers.
                     let mut covered = [0usize; DONE];
                     let mut open = 0usize;
                     $( $crate::layout!(@measure $role covered open value $field [$wire]); )+
                     let mut at = at;
-                    $( $crate::layout!(@show $role covered value $field [$wire] at bytes view); )+
-                    view.close();
+                    $( $crate::layout!(@show $role covered value $field [$wire] at bytes output); )+
+                    output.close();
                 }
-            }
 
 
-        };
+        }; }
     };
 
     // A length shows the size of what it covers. Any other field shows
     // its value. Each moves the place on by its own size.
     (@show opens $covered:ident $value:ident $field:ident [$wire:ty]
-        $at:ident $bytes:ident $view:ident) => {
-        let width = <$wire as Layout>::size(&<$wire as Layout>::EMPTY);
+        $at:ident $bytes:ident $output:ident) => {
+        let width = <$wire as Layout<'static>>::size(&<$wire as Layout<'static>>::EMPTY);
         let length = match $covered.get(At::$field as usize) {
             Some(&sum) => sum,
             None => 0,
         };
-        $view.field(
+        $output.field(
             $crate::view::Name::Is(stringify!($field)),
             $crate::layout::span_at($at, width),
             $crate::view::Value::Number(length as u128),
@@ -1181,15 +1251,15 @@ macro_rules! layout {
         $at = $at.saturating_add(width);
     };
     (@show $other:ident $covered:ident $value:ident $field:ident [$wire:ty]
-        $at:ident $bytes:ident $view:ident) => {
-        <$wire as Layout>::show(
+        $at:ident $bytes:ident $output:ident) => {
+        <$wire as Layout<'static>>::show(
             &$value.$field,
             $crate::view::Name::Is(stringify!($field)),
             $at,
             $bytes,
-            $view,
+            $output,
         );
-        $at = $at.saturating_add(<$wire as Layout>::size(&$value.$field));
+        $at = $at.saturating_add(<$wire as Layout<'static>>::size(&$value.$field));
     };
 
     // A counted list is told its count, from the field that holds it.
@@ -1213,7 +1283,7 @@ macro_rules! layout {
     // A field has arrived: place its spans in the message, check its rule,
     // and move to the next field.
     (@settle $this:ident $names:tt $field:ident [$wire:ty] $role:tt $rule:tt $found:ident) => {
-        $this.seen.$field = <$wire as Layout>::shifted($found, $this.base)?;
+        $this.seen.$field = <$wire as Layout<'static>>::shifted($found, $this.base)?;
         {
             let seen = $this.seen;
             $crate::layout!(@bind seen $names);
@@ -1262,7 +1332,7 @@ macro_rules! layout {
     };
     (@measure $inside:ident $covered:ident $open:ident $seen:ident $field:ident [$wire:ty]) => {
         if let Some(sum) = $covered.get_mut($open) {
-            *sum = sum.saturating_add(<$wire as Layout>::size(&$seen.$field));
+            *sum = sum.saturating_add(<$wire as Layout<'static>>::size(&$seen.$field));
         }
     };
 
@@ -1282,10 +1352,10 @@ macro_rules! layout {
     };
 
     (@size opens $value:ident $field:ident [$wire:ty]) => {
-        <$wire as Layout>::size(&<$wire as Layout>::EMPTY)
+        <$wire as Layout<'static>>::size(&<$wire as Layout<'static>>::EMPTY)
     };
     (@size $other:ident $value:ident $field:ident [$wire:ty]) => {
-        <$wire as Layout>::size(&$value.$field)
+        <$wire as Layout<'static>>::size(&$value.$field)
     };
 
     // The bits of one number, most significant first.
@@ -1298,27 +1368,24 @@ macro_rules! layout {
         }
 
         #[allow(non_upper_case_globals, non_local_definitions)]
-        const $name: () = {
+        impl $name { const CODEC: () = {
             use $crate::error::Flaw;
             use $crate::layout::Layout;
             use $crate::parse::{Fed, Parse};
             use $crate::layout::{SM, Source};
 
-            const WIDTHS: &[u32] = &[$($width),+];
             const BITS: u32 = <$int>::BITS;
             const _: () = {
                 let mut sum = 0u32;
-                let mut place = 0usize;
-                while place < WIDTHS.len() {
-                    assert!(WIDTHS[place] >= 1, "a field has at least one bit");
-                    sum += WIDTHS[place];
-                    place += 1;
-                }
+                $(
+                    assert!($width >= 1, "a field has at least one bit");
+                    sum = sum.saturating_add($width);
+                )+
                 assert!(sum == BITS, "the fields take every bit of the number");
             };
 
             pub struct Parser {
-                number: <$wire as Layout>::Parser,
+                number: <$wire as Layout<'static>>::Parser,
                 out: Option<Result<Fed<$name>, $error>>,
                 given: bool,
             }
@@ -1342,7 +1409,7 @@ macro_rules! layout {
                         self.out = Some(match out {
                             Ok(Fed::Last(number)) => Self::split(number).map(Fed::Last),
                             Ok(Fed::More(_)) => Err(Flaw::Size.into()),
-                            Err(error) => Err(<$error>::from(Into::<Flaw>::into(error))),
+                            Err(failure) => Err(<$error>::from(Into::<Flaw>::into(failure))),
                         });
                     }
                 }
@@ -1365,29 +1432,29 @@ macro_rules! layout {
             impl Parse for Parser {
                 type Out = $name;
                 type Error = $error;
-                fn end(&mut self) -> Result<(), $error> { self.number.end().map_err(|error| <$error>::from(Into::<Flaw>::into(error))) }
+                fn end(&mut self) -> Result<(), $error> { self.number.end().map_err(|failure| <$error>::from(Into::<Flaw>::into(failure))) }
                 fn reset(&mut self) { self.number.reset(); self.out = None; self.given = false; }
-                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, view: &mut V) {
-                    $crate::view::laid_out::<$name, V>(found, $crate::view::Name::Is(stringify!($name)), place, view);
+                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, output: &mut V) {
+                    show_fields(found, $crate::view::Name::Is(stringify!($name)), place.fed, $crate::parse::rest(place.input, place.fed), output);
                 }
             }
 
-            impl Layout for $name {
+            impl<'a> Layout<'a> for $name {
                 type Value = $name;
                 type Error = $error;
                 type Parser = Parser;
-                type Emitter<'a> = <$wire as Layout>::Emitter<'a>;
+                type Emitter = <$wire as Layout<'a>>::Emitter;
                 const EMPTY: $name = $name { $($field: 0,)+ };
 
                 fn parser() -> Parser {
-                    Parser { number: <$wire as Layout>::parser(), out: None, given: false }
+                    Parser { number: <$wire as Layout<'static>>::parser(), out: None, given: false }
                 }
 
                 #[allow(unused_variables, unused_assignments)]
-                fn emitter<'a>(
+                fn emitter(
                     value: &$name,
                     bytes: &'a [u8],
-                ) -> Result<Self::Emitter<'a>, $error> {
+                ) -> Result<Self::Emitter, $error> {
                     let mut number = 0u64;
                     let mut below = BITS;
                     $(
@@ -1399,12 +1466,10 @@ macro_rules! layout {
                         number |= $crate::layout::bits_at(u64::from($field), below);
                     )+
                     $( $crate::layout!(@check [$($rule)*] $field); )+
-                    <$wire as Layout>::emitter(&(number as $int), bytes).map_err(<$error>::from)
+                    <$wire as Layout<'a>>::emitter(&(number as $int), bytes).map_err(|failure| <$error>::from(failure))
                 }
 
-                fn size(_: &$name) -> usize {
-                    (BITS / 8) as usize
-                }
+                fn size(value: &$name) -> usize { wire_size(value) }
 
                 fn shifted(value: $name, _: usize) -> Result<$name, Flaw> {
                     Ok(value)
@@ -1413,19 +1478,28 @@ macro_rules! layout {
                 /// A group over the number's bytes, with each field
                 /// inside it as bits of the number.
                 #[allow(unused_assignments)]
-                fn show<V: $crate::view::View>(
+                fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
+                    show_fields(value, name, at, bytes, output);
+                }
+            }
+
+            fn wire_size(_: &$name) -> usize {
+                    (BITS / 8) as usize
+                }
+
+            fn show_fields<V: $crate::view::View>(
                     value: &$name,
                     name: $crate::view::Name,
                     at: usize,
                     _: &[u8],
-                    view: &mut V,
+                    output: &mut V,
                 ) {
                     let span = $crate::layout::span_at(at, (BITS / 8) as usize);
-                    view.open(name, span);
+                    output.open(name, span);
                     let mut below = BITS;
                     $(
                         below = below.saturating_sub($width);
-                        view.field(
+                        output.field(
                             $crate::view::Name::Is(stringify!($field)),
                             span,
                             $crate::view::Value::Bits {
@@ -1435,12 +1509,11 @@ macro_rules! layout {
                             },
                         );
                     )+
-                    view.close();
+                    output.close();
                 }
-            }
 
 
-        };
+        }; }
     };
 
     // A tagged choice: the tag, then the layout the tag names.
@@ -1460,33 +1533,33 @@ macro_rules! layout {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         $vis enum $name {
-            $( $(#[$m])* $choice(<$wire as $crate::layout::Layout>::Value), )+
+            $( $(#[$m])* $choice(<$wire as $crate::layout::Layout<'static>>::Value), )+
             $(
                 /// A tag with the flag bit set: the tag without the bit,
                 /// then what follows it.
                 $flagged(
-                    <$tag as $crate::layout::Layout>::Value,
-                    <$fwire as $crate::layout::Layout>::Value,
+                    <$tag as $crate::layout::Layout<'static>>::Value,
+                    <$fwire as $crate::layout::Layout<'static>>::Value,
                 ),
             )?
             $(
                 /// Any other tag, then what follows it.
                 $other(
-                    <$tag as $crate::layout::Layout>::Value,
-                    <$owire as $crate::layout::Layout>::Value,
+                    <$tag as $crate::layout::Layout<'static>>::Value,
+                    <$owire as $crate::layout::Layout<'static>>::Value,
                 ),
             )?
         }
 
         #[allow(non_upper_case_globals, non_local_definitions)]
-        const $name: () = {
+        impl $name { const CODEC: () = {
             use $crate::emit::Emit;
             use $crate::error::Flaw;
             use $crate::layout::Layout;
             use $crate::parse::{Fed, Parse};
             use $crate::layout::{SM, Source};
 
-            type Tag = <$tag as Layout>::Value;
+            type Tag = <$tag as Layout<'static>>::Value;
 
             // The tag, then the place of each choice, in order.
             enum At { Tag, $($choice,)+ $($flagged,)? $($other,)? }
@@ -1496,16 +1569,16 @@ macro_rules! layout {
 
             #[allow(non_snake_case)]
             struct Parts {
-                $($choice: <$wire as Layout>::Parser,)+
-                $($flagged: <$fwire as Layout>::Parser,)?
-                $($other: <$owire as Layout>::Parser,)?
+                $($choice: <$wire as Layout<'static>>::Parser,)+
+                $($flagged: <$fwire as Layout<'static>>::Parser,)?
+                $($other: <$owire as Layout<'static>>::Parser,)?
             }
 
             pub struct Parser {
                 at: usize,
                 base: usize,
                 tag: Tag,
-                head: <$tag as Layout>::Parser,
+                head: <$tag as Layout<'static>>::Parser,
                 parts: Parts,
                 out: Option<Result<Fed<$name>, $error>>,
             }
@@ -1532,11 +1605,11 @@ macro_rules! layout {
                     if self.at == DONE { return Ok(()); }
                     if self.at == At::Tag as usize {
                         if ending {
-                            self.head.end().map_err(|error| <$error>::from(Into::<<$tag as Layout>::Error>::into(error)))?;
+                            self.head.end().map_err(|failure| <$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure)))?;
                         }
                         match self.head.next() {
                             Some(Ok(Fed::Last(tag))) => self.at = self.place(tag)?,
-                            Some(Err(error)) => return Err(<$error>::from(Into::<<$tag as Layout>::Error>::into(error))),
+                            Some(Err(failure)) => return Err(<$error>::from(Into::<<$tag as Layout<'static>>::Error>::into(failure))),
                             _ => return Ok(()),
                         }
                     }
@@ -1546,15 +1619,15 @@ macro_rules! layout {
                             let mut empty = $crate::layout::Piece::new([]);
                             self.parts.$choice.step($crate::layout::Time(0), &mut empty);
                             if ending {
-                                self.parts.$choice.end().map_err(|error| <$error>::from(Into::<<$wire as Layout>::Error>::into(error)))?;
+                                self.parts.$choice.end().map_err(|failure| <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure)))?;
                             }
                             match self.parts.$choice.next() {
                                 Some(Ok(Fed::Last(found))) => {
-                                    let found = <$wire as Layout>::shifted(found, self.base)?;
+                                    let found = <$wire as Layout<'static>>::shifted(found, self.base)?;
                                     self.out = Some(Ok(Fed::Last($name::$choice(found))));
                                     self.at = DONE;
                                 }
-                                Some(Err(error)) => return Err(<$error>::from(Into::<<$wire as Layout>::Error>::into(error))),
+                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))),
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
@@ -1567,15 +1640,15 @@ macro_rules! layout {
                             let mut empty = $crate::layout::Piece::new([]);
                             self.parts.$flagged.step($crate::layout::Time(0), &mut empty);
                             if ending {
-                                self.parts.$flagged.end().map_err(|error| <$error>::from(Into::<<$fwire as Layout>::Error>::into(error)))?;
+                                self.parts.$flagged.end().map_err(|failure| <$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure)))?;
                             }
                             match self.parts.$flagged.next() {
                                 Some(Ok(Fed::Last(found))) => {
-                                    let found = <$fwire as Layout>::shifted(found, self.base)?;
+                                    let found = <$fwire as Layout<'static>>::shifted(found, self.base)?;
                                     self.out = Some(Ok(Fed::Last($name::$flagged(self.tag, found))));
                                     self.at = DONE;
                                 }
-                                Some(Err(error)) => return Err(<$error>::from(Into::<<$fwire as Layout>::Error>::into(error))),
+                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure))),
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
@@ -1588,15 +1661,15 @@ macro_rules! layout {
                             let mut empty = $crate::layout::Piece::new([]);
                             self.parts.$other.step($crate::layout::Time(0), &mut empty);
                             if ending {
-                                self.parts.$other.end().map_err(|error| <$error>::from(Into::<<$owire as Layout>::Error>::into(error)))?;
+                                self.parts.$other.end().map_err(|failure| <$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure)))?;
                             }
                             match self.parts.$other.next() {
                                 Some(Ok(Fed::Last(found))) => {
-                                    let found = <$owire as Layout>::shifted(found, self.base)?;
+                                    let found = <$owire as Layout<'static>>::shifted(found, self.base)?;
                                     self.out = Some(Ok(Fed::Last($name::$other(self.tag, found))));
                                     self.at = DONE;
                                 }
-                                Some(Err(error)) => return Err(<$error>::from(Into::<<$owire as Layout>::Error>::into(error))),
+                                Some(Err(failure)) => return Err(<$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure))),
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
@@ -1631,9 +1704,9 @@ macro_rules! layout {
                     while self.at != DONE {
                         let Some(byte) = inputs.next() else { break; };
                         did = true;
-                        if let Err(error) = self.byte(byte) {
+                        if let Err(failure) = self.byte(byte) {
                             self.at = DONE;
-                            self.out = Some(Err(error));
+                            self.out = Some(Err(failure));
                         }
                     }
                     if did { Some(now) } else { None }
@@ -1653,20 +1726,20 @@ macro_rules! layout {
                     $( self.parts.$flagged.reset(); )?
                     $( self.parts.$other.reset(); )?
                 }
-                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, view: &mut V) {
-                    $crate::view::laid_out::<$name, V>(found, $crate::view::Name::Is(stringify!($name)), place, view);
+                fn show<V: $crate::view::View>(&self, found: &$name, place: $crate::view::Place<'_>, output: &mut V) {
+                    show_fields(found, $crate::view::Name::Is(stringify!($name)), place.fed, $crate::parse::rest(place.input, place.fed), output);
                 }
             }
 
             enum Writer<'a> {
-                $($choice(<$wire as Layout>::Emitter<'a>),)+
-                $($flagged(<$fwire as Layout>::Emitter<'a>),)?
-                $($other(<$owire as Layout>::Emitter<'a>),)?
+                $($choice(<$wire as Layout<'a>>::Emitter),)+
+                $($flagged(<$fwire as Layout<'a>>::Emitter),)?
+                $($other(<$owire as Layout<'a>>::Emitter),)?
             }
 
             /// Writes the tag, then the choice.
             pub struct Emitter<'a> {
-                tag: <$tag as Layout>::Emitter<'a>,
+                tag: <$tag as Layout<'a>>::Emitter,
                 tag_done: bool,
                 choice: Writer<'a>,
             }
@@ -1693,24 +1766,24 @@ macro_rules! layout {
                 }
             }
 
-            impl Layout for $name {
+            impl<'a> Layout<'a> for $name {
                 type Value = $name;
                 type Error = $error;
                 type Parser = Parser;
-                type Emitter<'a> = Emitter<'a>;
+                type Emitter = Emitter<'a>;
                 const EMPTY: $name = $crate::layout!(@empty $name $($choice [$wire])+);
 
                 fn parser() -> Parser {
                     Parser {
                         at: At::Tag as usize,
                         base: 0,
-                        tag: <$tag as Layout>::EMPTY,
+                        tag: <$tag as Layout<'static>>::EMPTY,
                         out: None,
-                        head: <$tag as Layout>::parser(),
+                        head: <$tag as Layout<'static>>::parser(),
                         parts: Parts {
-                            $($choice: <$wire as Layout>::parser(),)+
-                            $($flagged: <$fwire as Layout>::parser(),)?
-                            $($other: <$owire as Layout>::parser(),)?
+                            $($choice: <$wire as Layout<'static>>::parser(),)+
+                            $($flagged: <$fwire as Layout<'static>>::parser(),)?
+                            $($other: <$owire as Layout<'static>>::parser(),)?
                         },
                     }
                 }
@@ -1718,7 +1791,7 @@ macro_rules! layout {
                 /// A tag is refused where its parser would read it as
                 /// another choice: a flagged or other tag that names a
                 /// choice, or that has the flag bit set.
-                fn emitter<'a>(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
+                fn emitter(value: &$name, bytes: &'a [u8]) -> Result<Emitter<'a>, $error> {
                     // The flag bit, if tags have one, and whether a tag
                     // names a choice.
                     let flag: Tag = 0 $( | $bit )?;
@@ -1726,8 +1799,8 @@ macro_rules! layout {
                     let (tag, choice): (Tag, _) = match value {
                         $( $name::$choice(value) => (
                             $value,
-                            Writer::$choice(<$wire as Layout>::emitter(value, bytes)
-                                .map_err(<$error>::from)?),
+                            Writer::$choice(<$wire as Layout<'a>>::emitter(value, bytes)
+                                .map_err(|failure| <$error>::from(failure))?),
                         ), )+
                         $( $name::$flagged(tag, value) => {
                             if tag & $bit != 0 {
@@ -1735,8 +1808,8 @@ macro_rules! layout {
                             }
                             (
                                 tag | $bit,
-                                Writer::$flagged(<$fwire as Layout>::emitter(value, bytes)
-                                    .map_err(<$error>::from)?),
+                                Writer::$flagged(<$fwire as Layout<'a>>::emitter(value, bytes)
+                                    .map_err(|failure| <$error>::from(failure))?),
                             )
                         } )?
                         $( $name::$other(tag, value) => {
@@ -1745,86 +1818,92 @@ macro_rules! layout {
                             }
                             (
                                 *tag,
-                                Writer::$other(<$owire as Layout>::emitter(value, bytes)
-                                    .map_err(<$error>::from)?),
+                                Writer::$other(<$owire as Layout<'a>>::emitter(value, bytes)
+                                    .map_err(|failure| <$error>::from(failure))?),
                             )
                         } )?
                     };
                     Ok(Emitter {
-                        tag: <$tag as Layout>::emitter(&tag, bytes).map_err(<$error>::from)?,
+                        tag: <$tag as Layout<'a>>::emitter(&tag, bytes).map_err(|failure| <$error>::from(failure))?,
                         tag_done: false,
                         choice,
                     })
                 }
 
-                fn size(value: &$name) -> usize {
-                    <$tag as Layout>::size(&<$tag as Layout>::EMPTY).saturating_add(match value {
-                        $( $name::$choice(value) => <$wire as Layout>::size(value), )+
-                        $( $name::$flagged(_, value) => <$fwire as Layout>::size(value), )?
-                        $( $name::$other(_, value) => <$owire as Layout>::size(value), )?
-                    })
-                }
+                fn size(value: &$name) -> usize { wire_size(value) }
 
                 fn shifted(value: $name, by: usize) -> Result<$name, Flaw> {
                     Ok(match value {
                         $( $name::$choice(value) => {
-                            $name::$choice(<$wire as Layout>::shifted(value, by)?)
+                            $name::$choice(<$wire as Layout<'static>>::shifted(value, by)?)
                         } )+
                         $( $name::$flagged(tag, value) => {
-                            $name::$flagged(tag, <$fwire as Layout>::shifted(value, by)?)
+                            $name::$flagged(tag, <$fwire as Layout<'static>>::shifted(value, by)?)
                         } )?
                         $( $name::$other(tag, value) => {
-                            $name::$other(tag, <$owire as Layout>::shifted(value, by)?)
+                            $name::$other(tag, <$owire as Layout<'static>>::shifted(value, by)?)
                         } )?
                     })
                 }
 
                 /// A group of two: the tag as it is on the wire, then the
                 /// choice, under the choice's name.
-                fn show<V: $crate::view::View>(
+                fn show<V: $crate::view::View>(value: &$name, name: $crate::view::Name, at: usize, bytes: &[u8], output: &mut V) {
+                    show_fields(value, name, at, bytes, output);
+                }
+            }
+
+            fn wire_size(value: &$name) -> usize {
+                    <$tag as Layout<'static>>::size(&<$tag as Layout<'static>>::EMPTY).saturating_add(match value {
+                        $( $name::$choice(value) => <$wire as Layout<'static>>::size(value), )+
+                        $( $name::$flagged(_, value) => <$fwire as Layout<'static>>::size(value), )?
+                        $( $name::$other(_, value) => <$owire as Layout<'static>>::size(value), )?
+                    })
+                }
+
+            fn show_fields<V: $crate::view::View>(
                     value: &$name,
                     name: $crate::view::Name,
                     at: usize,
                     bytes: &[u8],
-                    view: &mut V,
+                    output: &mut V,
                 ) {
                     use $crate::view::{Name, Value};
                     let head = $crate::layout::span_at(
                         at,
-                        <$tag as Layout>::size(&<$tag as Layout>::EMPTY),
+                        <$tag as Layout<'static>>::size(&<$tag as Layout<'static>>::EMPTY),
                     );
-                    view.open(name, $crate::layout::span_at(at, <$name as Layout>::size(value)));
+                    output.open(name, $crate::layout::span_at(at, wire_size(value)));
                     match value {
                         $( $name::$choice(value) => {
                             let tag: Tag = $value;
-                            view.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
-                            <$wire as Layout>::show(
-                                value, Name::Is(stringify!($choice)), head.end, bytes, view,
+                            output.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
+                            <$wire as Layout<'static>>::show(
+                                value, Name::Is(stringify!($choice)), head.end, bytes, output,
                             );
                         } )+
                         $( $name::$flagged(tag, value) => {
                             let tag: Tag = *tag | $bit;
-                            view.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
-                            <$fwire as Layout>::show(
-                                value, Name::Is(stringify!($flagged)), head.end, bytes, view,
+                            output.field(Name::Is("tag"), head, Value::Number(u128::from(tag)));
+                            <$fwire as Layout<'static>>::show(
+                                value, Name::Is(stringify!($flagged)), head.end, bytes, output,
                             );
                         } )?
                         $( $name::$other(tag, value) => {
-                            view.field(Name::Is("tag"), head, Value::Number(u128::from(*tag)));
-                            <$owire as Layout>::show(
-                                value, Name::Is(stringify!($other)), head.end, bytes, view,
+                            output.field(Name::Is("tag"), head, Value::Number(u128::from(*tag)));
+                            <$owire as Layout<'static>>::show(
+                                value, Name::Is(stringify!($other)), head.end, bytes, output,
                             );
                         } )?
                     }
-                    view.close();
+                    output.close();
                 }
-            }
 
 
-        };
+        }; }
     };
 
     (@empty $name:ident $first:ident [$wire:ty] $($rest:tt)*) => {
-        $name::$first(<$wire as $crate::layout::Layout>::EMPTY)
+        $name::$first(<$wire as $crate::layout::Layout<'static>>::EMPTY)
     };
 }

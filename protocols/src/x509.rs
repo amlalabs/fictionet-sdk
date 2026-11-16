@@ -1005,50 +1005,58 @@ pub struct PutPem<'a> {
     empty: bool,
 }
 
+impl PutPem<'_> {
+    fn part(&self) -> Option<u8> {
+        match self.state {
+            0 => PEM_BEGIN.get(self.offset).copied(),
+            1 | 5 => self.label.get(self.offset).copied(),
+            2 | 6 => b"-----\n".get(self.offset).copied(),
+            4 => PEM_END.get(self.offset).copied(),
+            _ => None,
+        }
+    }
+}
 impl Emit for PutPem<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
-        while let Some(slot) = out.get_mut(used) {
-            let part = match self.state {
-                0 => PEM_BEGIN,
-                1 | 5 => self.label,
-                2 => b"-----\n",
-                4 => PEM_END,
-                6 => b"-----\n",
-                7 => return (used, true),
-                _ => &[],
-            };
-            if self.state == 3 {
-                if self.column == 64 {
+        let mut stopped = false;
+        while used < out.len() && self.state != 7 && !stopped {
+            if let Some(slot) = out.get_mut(used) {
+                if self.state == 3 {
+                    if self.column == 64 {
+                        *slot = b'\n';
+                        self.column = 0;
+                        used = used.saturating_add(1);
+                    } else {
+                        let (n, done) = self.data.emit(core::slice::from_mut(slot));
+                        if n != 0 {
+                            self.column = self.column.saturating_add(1);
+                            used = used.saturating_add(1);
+                        }
+                        if done {
+                            self.state = if self.empty { 4 } else { 8 };
+                        }
+                        stopped = n == 0 && !done;
+                    }
+                } else if self.state == 8 {
                     *slot = b'\n';
                     self.column = 0;
+                    self.state = 4;
+                    used = used.saturating_add(1);
                 } else {
-                    let (n, done) = self.data.emit(core::slice::from_mut(slot));
-                    if n != 0 {
-                        self.column = self.column.saturating_add(1);
-                        used = used.saturating_add(1);
+                    match self.part() {
+                        Some(byte) => {
+                            *slot = byte;
+                            self.offset = self.offset.saturating_add(1);
+                            used = used.saturating_add(1);
+                        }
+                        None => {
+                            self.state = self.state.saturating_add(1);
+                            self.offset = 0;
+                        }
                     }
-                    if done {
-                        self.state = if self.empty { 4 } else { 8 };
-                    }
-                    if n != 0 || done {
-                        continue;
-                    }
-                    return (used, false);
                 }
-            } else if self.state == 8 {
-                *slot = b'\n';
-                self.column = 0;
-                self.state = 4;
-            } else if let Some(byte) = part.get(self.offset) {
-                *slot = *byte;
-                self.offset = self.offset.saturating_add(1);
-            } else {
-                self.state = self.state.saturating_add(1);
-                self.offset = 0;
-                continue;
             }
-            used = used.saturating_add(1);
         }
         if self.state == 6 && self.offset == b"-----\n".len() {
             self.state = 7;
@@ -1126,11 +1134,17 @@ impl Get {
         if self.compare_ids {
             let at = self.id_count.checked_sub(1).ok_or(Error::Shape)?;
             let left = *self.ids.get(at).ok_or(Error::Shape)?;
+            let mut result = Ok(());
             for right in self.ids.iter().take(at) {
-                if equal(held, left, *right)? {
-                    return Err(Error::DuplicateExtension);
+                if result.is_ok() {
+                    result = match equal(held, left, *right) {
+                        Ok(true) => Err(Error::DuplicateExtension),
+                        Ok(false) => Ok(()),
+                        Err(error) => Err(error),
+                    };
                 }
             }
+            result?;
         }
         Ok(())
     }
@@ -1286,11 +1300,13 @@ impl Get {
         Ok(frame.kind)
     }
     fn is_oid(&self, bytes: &[u8]) -> bool {
-        self.length == bytes.len()
-            && self.number
-                == bytes.iter().try_fold(0u128, |n, b| {
-                    n.checked_mul(256)?.checked_add(u128::from(*b))
-                })
+        let mut number = Some(0u128);
+        for &byte in bytes {
+            number = number
+                .and_then(|n| n.checked_mul(256))
+                .and_then(|n| n.checked_add(u128::from(byte)));
+        }
+        self.length == bytes.len() && self.number == number
     }
     fn primitive_check(&mut self, frame: Frame) -> Result<(), Error> {
         use Kind::*;
@@ -1306,17 +1322,22 @@ impl Get {
                 {
                     return Err(Error::Version);
                 }
+                let mut result = Ok(());
                 for ancestor in self.frames.iter_mut().take(self.depth.saturating_sub(1)) {
-                    if ancestor.kind == TbsCertificate {
-                        ancestor.flags = (ancestor.flags & !3) | self.first;
-                    }
-                    if ancestor.kind == TbsCertList {
-                        if self.first != 1 {
-                            return Err(Error::Version);
+                    if result.is_ok() {
+                        if ancestor.kind == TbsCertificate {
+                            ancestor.flags = (ancestor.flags & !3) | self.first;
                         }
-                        ancestor.flags |= 1;
+                        if ancestor.kind == TbsCertList {
+                            if self.first != 1 {
+                                result = Err(Error::Version);
+                            } else {
+                                ancestor.flags |= 1;
+                            }
+                        }
                     }
                 }
+                result?;
             }
             Oid if matches!(p, Some(AlgorithmIdentifier | Extension)) => {
                 let flags = if self.is_oid(oid::ED25519)
@@ -1531,14 +1552,22 @@ fn equal(held: &impl Fn(usize) -> Option<u8>, left: Span, right: Span) -> Result
     if left.len() != right.len() {
         return Ok(false);
     }
-    for offset in 0..left.len() {
-        let a = held(left.start.checked_add(offset).ok_or(Error::Limit)?).ok_or(Error::Shape)?;
-        let b = held(right.start.checked_add(offset).ok_or(Error::Limit)?).ok_or(Error::Shape)?;
-        if a != b {
-            return Ok(false);
-        }
+    let mut offset = 0usize;
+    let mut result = Ok(true);
+    while offset < left.len() && result == Ok(true) {
+        result = match (
+            left.start.checked_add(offset),
+            right.start.checked_add(offset),
+        ) {
+            (Some(a), Some(b)) => match (held(a), held(b)) {
+                (Some(a), Some(b)) => Ok(a == b),
+                _ => Err(Error::Shape),
+            },
+            _ => Err(Error::Limit),
+        };
+        offset = offset.saturating_add(1);
     }
-    Ok(true)
+    result
 }
 impl SM<u8> for Get {
     fn step<I: Source<u8>>(&mut self, now: Now, inputs: &mut I) -> Option<Now> {
@@ -1546,29 +1575,36 @@ impl SM<u8> for Get {
             return None;
         }
         let mut did = false;
-        loop {
+        let mut exhausted = false;
+        while !exhausted && self.out.is_none() {
             let (event, byte) = match self.der.pending() {
                 Err(e) => (Err(e), None),
                 Ok(Some(e)) => (Ok(Some(e)), None),
-                Ok(None) => {
-                    let Some(b) = inputs.next() else {
-                        return if did { Some(now) } else { None };
-                    };
-                    did = true;
-                    (self.der.byte(b), Some(b))
-                }
+                Ok(None) => match inputs.next() {
+                    Some(b) => {
+                        did = true;
+                        (self.der.byte(b), Some(b))
+                    }
+                    None => {
+                        exhausted = true;
+                        (Ok(None), None)
+                    }
+                },
             };
             let out = match event {
-                Ok(None) => continue,
-                Ok(Some(e)) => self.event(e, byte),
-                Err(e) => Err(e.into()),
+                Ok(None) => None,
+                Ok(Some(e)) => Some(self.event(e, byte)),
+                Err(e) => Some(Err(e.into())),
             };
-            if out.is_err() {
-                self.done = true;
+            if let Some(out) = out {
+                if out.is_err() {
+                    self.done = true;
+                }
+                self.out = Some(out);
+                did = true;
             }
-            self.out = Some(out);
-            return Some(now);
         }
+        if did { Some(now) } else { None }
     }
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
@@ -1624,13 +1660,16 @@ impl Parse for Get {
                                 | Tag::NUMERIC_STRING
                         )
                     });
-                let value = if text {
-                    at.of(place.input)
-                        .map_or(ViewValue::Missing, ViewValue::Text)
+                if text {
+                    match at.of(place.input) {
+                        Some(bytes) => {
+                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
+                        }
+                        None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
+                    }
                 } else {
-                    place.bytes(at)
-                };
-                view.field(ViewName::Is("contents"), at, value);
+                    view.field(ViewName::Is("contents"), at, place.bytes(at));
+                }
             }
             Event::Close { .. } => view.close(),
         }
@@ -1647,11 +1686,11 @@ pub struct Put<'a> {
 }
 impl<'a> Put<'a> {
     fn new(kind: Kind, tag: Tag, parts: [&'a [u8]; 10], count: usize) -> Result<Self, Error> {
-        let length = parts
-            .get(..count)
-            .ok_or(Error::Shape)?
-            .iter()
-            .try_fold(0usize, |n, p| n.checked_add(p.len()).ok_or(Error::Limit))?;
+        let mut length = Some(0usize);
+        for part in parts.get(..count).ok_or(Error::Shape)? {
+            length = length.and_then(|n| n.checked_add(part.len()));
+        }
+        let length = length.ok_or(Error::Limit)?;
         let header = Header {
             tag,
             length: Length::Definite(length),
@@ -1666,33 +1705,45 @@ impl<'a> Put<'a> {
         let head = encoded.get(..used).ok_or(Error::Shape)?;
         let fields = parts.get(..count).ok_or(Error::Shape)?;
         let held = |mut at: usize| {
-            for part in core::iter::once(head).chain(fields.iter().copied()) {
-                if let Some(byte) = part.get(at) {
-                    return Some(*byte);
+            let mut found = None;
+            let mut valid = true;
+            for part in core::iter::once(head).chain(fields.iter().map(|part| *part)) {
+                if found.is_none() && valid {
+                    found = part.get(at).copied();
+                    if found.is_none() {
+                        match at.checked_sub(part.len()) {
+                            Some(next) => at = next,
+                            None => valid = false,
+                        }
+                    }
                 }
-                at = at.checked_sub(part.len())?;
             }
-            None
+            found
         };
         let mut parser = Get::new(kind);
-        for part in core::iter::once(head).chain(fields.iter().copied()) {
-            let mut piece = Piece::new(part);
-            loop {
-                if parser.done {
-                    if !piece.is_empty() {
-                        return Err(Error::Shape);
+        let mut result = Ok(());
+        for part in core::iter::once(head).chain(fields.iter().map(|part| *part)) {
+            if result.is_ok() {
+                let mut piece = Piece::new(part);
+                let mut stopped = false;
+                while !stopped && result.is_ok() {
+                    if parser.done {
+                        if !piece.is_empty() {
+                            result = Err(Error::Shape);
+                        }
+                        stopped = true;
+                    } else if parser.step(Now(0), &mut piece).is_none() {
+                        stopped = true;
+                    } else if let Some(out) = parser.next() {
+                        result = match out {
+                            Ok(_) => parser.check_with(&held),
+                            Err(error) => Err(error),
+                        };
                     }
-                    break;
-                }
-                if parser.step(Now(0), &mut piece).is_none() {
-                    break;
-                }
-                if let Some(out) = parser.next() {
-                    out?;
-                    parser.check_with(&held)?;
                 }
             }
         }
+        result?;
         parser.end()?;
         if !parser.done {
             return Err(Error::Shape);
@@ -1712,26 +1763,29 @@ impl Emit for Put<'_> {
         if !done {
             return (used, false);
         }
-        while self.at < self.count {
-            let Some(part) = self.parts.get(self.at) else {
-                return (used, false);
-            };
-            let (n, done) = PutBytes::new(rest(part, self.offset)).emit(room(out, used));
-            self.offset = self.offset.saturating_add(n);
-            used = used.saturating_add(n);
-            if !done {
-                return (used, false);
+        let mut stopped = false;
+        while self.at < self.count && !stopped {
+            match self.parts.get(self.at) {
+                Some(part) => {
+                    let (n, done) = PutBytes::new(rest(part, self.offset)).emit(room(out, used));
+                    self.offset = self.offset.saturating_add(n);
+                    used = used.saturating_add(n);
+                    if done {
+                        self.at = self.at.saturating_add(1);
+                        self.offset = 0;
+                    } else {
+                        stopped = true;
+                    }
+                }
+                None => stopped = true,
             }
-            self.at = self.at.saturating_add(1);
-            self.offset = 0;
         }
-        (used, true)
+        (used, self.at >= self.count)
     }
 }
 
 const PEM_BEGIN: &[u8] = b"-----BEGIN ";
 const PEM_END: &[u8] = b"-----END ";
-const PEM_DASHES: &[u8] = b"-----";
 const MAX_PEM_CHARS: usize = MAX_PEM_DATA.div_ceil(3) * 4;
 pub const MAX_PEM_FRAME: usize = 2 * MAX_PEM_CHARS + 2 * MAX_PEM_LINE;
 fn valid_label(label: &[u8]) -> bool {
@@ -2065,7 +2119,7 @@ impl Parse for PemBlocks {
                     ViewName::Is("PEM label"),
                     at,
                     at.of(place.input)
-                        .map_or(ViewValue::Missing, ViewValue::Text),
+                        .map_or(ViewValue::Missing, |bytes| ViewValue::Text(bytes)),
                 );
             }
             PemEvent::Data { bytes, len } => view.field(
@@ -2073,7 +2127,7 @@ impl Parse for PemBlocks {
                 place.at,
                 bytes
                     .get(..*len)
-                    .map_or(ViewValue::Missing, ViewValue::Bytes),
+                    .map_or(ViewValue::Missing, |bytes| ViewValue::Bytes(bytes)),
             ),
         }
     }

@@ -169,21 +169,27 @@ impl<const N: usize, E: Endian, T: TryFrom<u64>> SM<u8> for Uint<N, E, T> {
             return Some(now);
         }
         let mut did = false;
-        while self.have < N {
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            self.so_far = E::push(self.so_far, self.have as u32, byte);
-            self.have = self.have.saturating_add(1);
+        let mut exhausted = false;
+        while self.have < N && !exhausted {
+            match inputs.next() {
+                Some(byte) => {
+                    self.so_far = E::push(self.so_far, self.have as u32, byte);
+                    self.have = self.have.saturating_add(1);
+                    did = true;
+                }
+                None => exhausted = true,
+            }
+        }
+        if self.have >= N {
+            self.out = Some(
+                T::try_from(self.so_far)
+                    .map(Fed::Last)
+                    .map_err(|_| UintError::Large),
+            );
+            self.given = true;
             did = true;
         }
-        self.out = Some(
-            T::try_from(self.so_far)
-                .map(Fed::Last)
-                .map_err(|_| UintError::Large),
-        );
-        self.given = true;
-        Some(now)
+        if did { Some(now) } else { None }
     }
 }
 impl<const N: usize, E, T> Source<Result<Fed<T>, UintError>> for Uint<N, E, T> {
@@ -219,13 +225,13 @@ where
 
 /// A short fixed field represented by its numeric octets.
 #[derive(Clone, Copy, Debug)]
-pub struct Array<const N: usize> {
+pub struct ReadArray<const N: usize> {
     held: [u8; N],
     have: usize,
     given: bool,
     out: Option<Result<Fed<[u8; N]>, Cut>>,
 }
-impl<const N: usize> Array<N> {
+impl<const N: usize> ReadArray<N> {
     pub const fn new() -> Self {
         Self {
             held: [0; N],
@@ -235,41 +241,50 @@ impl<const N: usize> Array<N> {
         }
     }
 }
-impl<const N: usize> Default for Array<N> {
+impl<const N: usize> Default for ReadArray<N> {
     fn default() -> Self {
         Self::new()
     }
 }
-impl<const N: usize> SM<u8> for Array<N> {
+impl<const N: usize> SM<u8> for ReadArray<N> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         if self.given {
             return None;
         }
         let mut did = false;
-        while self.have < N {
-            let Some(byte) = inputs.next() else {
-                return if did { Some(now) } else { None };
-            };
-            let Some(slot) = self.held.get_mut(self.have) else {
-                self.out = Some(Err(Cut));
-                self.given = true;
-                return Some(now);
-            };
-            *slot = byte;
-            self.have = self.have.saturating_add(1);
+        let mut exhausted = false;
+        while self.have < N && !exhausted && !self.given {
+            match inputs.next() {
+                Some(byte) => {
+                    did = true;
+                    match self.held.get_mut(self.have) {
+                        Some(slot) => {
+                            *slot = byte;
+                            self.have = self.have.saturating_add(1);
+                        }
+                        None => {
+                            self.out = Some(Err(Cut));
+                            self.given = true;
+                        }
+                    }
+                }
+                None => exhausted = true,
+            }
+        }
+        if self.have >= N && !self.given {
+            self.out = Some(Ok(Fed::Last(self.held)));
+            self.given = true;
             did = true;
         }
-        self.out = Some(Ok(Fed::Last(self.held)));
-        self.given = true;
-        Some(now)
+        if did { Some(now) } else { None }
     }
 }
-impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for Array<N> {
+impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for ReadArray<N> {
     fn next(&mut self) -> Option<Result<Fed<[u8; N]>, Cut>> {
         self.out.take()
     }
 }
-impl<const N: usize> Parse for Array<N> {
+impl<const N: usize> Parse for ReadArray<N> {
     type Out = [u8; N];
     type Error = Cut;
     fn end(&mut self) -> Result<(), Cut> {
@@ -363,11 +378,10 @@ impl<const DELIM: u8> Parse for Until<DELIM> {
     }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, output: &mut V) {
         let span = place.span(*found);
-        let value = match span.of(place.input) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
-        };
-        output.field(Name::Is("line"), span, value);
+        match span.of(place.input) {
+            Some(bytes) => output.field(Name::Is("line"), span, Value::Text(bytes)),
+            None => output.field(Name::Is("line"), span, Value::Missing),
+        }
     }
 }
 
@@ -580,7 +594,7 @@ impl<P: Parse> Parse for Repeat<P> {
             self.end_ready = true;
             return Ok(());
         }
-        self.part.end().map_err(RepeatError::Item)?;
+        self.part.end().map_err(|error| RepeatError::Item(error))?;
         if self.done == 0 {
             Ok(())
         } else {

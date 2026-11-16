@@ -138,7 +138,7 @@ enum Held<B> {
 }
 
 struct Receiver<B> {
-    parser: <Frame as Layout>::Parser,
+    parser: <Frame as Layout<'static>>::Parser,
     held: Held<B>,
     bytes: [u8; wire::MAX_FRAME],
     used: usize,

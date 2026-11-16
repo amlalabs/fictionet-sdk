@@ -1717,20 +1717,22 @@ fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, vi
     } else {
         None
     };
-    let value = if literal.huffman {
+    let displayed = match span {
+        Some(span) => span,
+        None => place.at,
+    };
+    if literal.huffman {
         match decoded.as_deref() {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
+            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
+            None => view.field(Name::Is(name), displayed, Value::Missing),
         }
     } else {
         match span.and_then(|span| span.of(place.input)) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
+            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
+            None => view.field(Name::Is(name), displayed, Value::Missing),
         }
-    };
-    let span = span.unwrap_or(place.at);
-    view.field(Name::Is(name), span, value);
-    view.field(Name::Is("Huffman"), span, Value::Flag(literal.huffman));
+    }
+    view.field(Name::Is("Huffman"), displayed, Value::Flag(literal.huffman));
 }
 fn copy_text(bytes: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
     if u64::try_from(bytes.len()).map_err(|_| Error::EntryTooLarge)? > capacity {
@@ -1750,16 +1752,28 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     let mut decoder = Decode::new();
     let mut input = fictionet_core::Piece::new(bytes);
     let mut out = Vec::new();
-    while decoder.step(Time(0), &mut input).is_some() {
-        if let Some(symbol) = decoder.next() {
-            let byte = symbol?;
-            let length = out.len().checked_add(1).ok_or(Error::EntryTooLarge)?;
-            if u64::try_from(length).map_err(|_| Error::EntryTooLarge)? > capacity {
-                return Err(Error::EntryTooLarge);
+    let mut failure = None;
+    while failure.is_none() && decoder.step(Time(0), &mut input).is_some() {
+        match decoder.next() {
+            Some(Ok(byte)) => {
+                let length = out
+                    .len()
+                    .checked_add(1)
+                    .and_then(|length| u64::try_from(length).ok());
+                match length {
+                    Some(length) if length <= capacity => match out.try_reserve(1) {
+                        Ok(()) => out.push(byte),
+                        Err(_) => failure = Some(Error::Memory),
+                    },
+                    _ => failure = Some(Error::EntryTooLarge),
+                }
             }
-            out.try_reserve(1).map_err(|_| Error::Memory)?;
-            out.push(byte);
+            Some(Err(error)) => failure = Some(error.into()),
+            None => {}
         }
+    }
+    if let Some(error) = failure {
+        return Err(error);
     }
     decoder.end()?;
     Ok(out)

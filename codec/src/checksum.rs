@@ -23,34 +23,43 @@ impl Internet {
 
     /// Covers `data`, which follows the bytes already fed.
     #[inline]
-    pub fn feed(&mut self, mut data: &[u8]) {
+    pub fn feed(&mut self, data: &[u8]) {
+        let mut at = 0usize;
         if let Some(high) = self.odd {
-            let Some((&low, rest)) = data.split_first() else {
+            let Some(&low) = data.first() else {
                 return;
             };
-            self.sum = fold_to_33(self.sum) + u64::from(u16::from_be_bytes([high, low]));
+            self.sum =
+                fold_to_33(self.sum).saturating_add(u64::from(u16::from_be_bytes([high, low])));
             self.odd = None;
-            data = rest;
+            at = 1;
         }
-        for block in data.chunks(BLOCK) {
-            // A word of 32 bits adds the same as its two halves, since 2^16
-            // is 1 modulo 2^16 - 1.
-            let mut sum = fold_to_33(self.sum);
-            let (words, tail) = block.as_chunks::<4>();
-            for word in words {
-                sum += u64::from(u32::from_be_bytes(*word));
+        let mut sum = fold_to_33(self.sum);
+        let mut block = 0usize;
+        while data.len().saturating_sub(at) >= 4 {
+            let word = u32::from_be_bytes([
+                byte_at(data, at),
+                byte_at(data, at.saturating_add(1)),
+                byte_at(data, at.saturating_add(2)),
+                byte_at(data, at.saturating_add(3)),
+            ]);
+            sum = sum.saturating_add(u64::from(word));
+            at = at.saturating_add(4);
+            block = block.saturating_add(4);
+            if block >= BLOCK {
+                sum = fold_to_33(sum);
+                block = 0;
             }
-            match *tail {
-                [a, b, c] => {
-                    sum += u64::from(u16::from_be_bytes([a, b]));
-                    self.odd = Some(c);
-                }
-                [a, b] => sum += u64::from(u16::from_be_bytes([a, b])),
-                [a] => self.odd = Some(a),
-                _ => {}
-            }
-            self.sum = sum;
         }
+        if data.len().saturating_sub(at) >= 2 {
+            sum = sum.saturating_add(u64::from(u16::from_be_bytes([
+                byte_at(data, at),
+                byte_at(data, at.saturating_add(1)),
+            ])));
+            at = at.saturating_add(2);
+        }
+        self.odd = data.get(at).copied();
+        self.sum = sum;
     }
 
     /// The checksum of the bytes fed so far. An odd last byte counts as the
@@ -60,10 +69,10 @@ impl Internet {
     pub fn value(&self) -> u16 {
         let mut sum = fold_to_33(self.sum);
         if let Some(high) = self.odd {
-            sum += u64::from(high) << 8;
+            sum = sum.saturating_add(u64::from(high) << 8);
         }
         while sum >> 16 != 0 {
-            sum = (sum & 0xffff) + (sum >> 16);
+            sum = (sum & 0xffff).saturating_add(sum >> 16);
         }
         !(sum as u16)
     }
@@ -87,7 +96,7 @@ pub fn internet(data: &[u8]) -> u16 {
 /// since 2^32 is 1 there.
 #[inline]
 fn fold_to_33(sum: u64) -> u64 {
-    (sum & 0xffff_ffff) + (sum >> 32)
+    (sum & 0xffff_ffff).saturating_add(sum >> 32)
 }
 
 /// A 32-bit cyclic redundancy check with the reflected polynomial `POLY`,
@@ -202,4 +211,11 @@ pub fn crc32c(data: &[u8]) -> u32 {
     let mut state = Crc32c::new();
     state.feed(data);
     state.value()
+}
+
+fn byte_at(bytes: &[u8], at: usize) -> u8 {
+    match bytes.get(at) {
+        Some(&byte) => byte,
+        None => 0,
+    }
 }

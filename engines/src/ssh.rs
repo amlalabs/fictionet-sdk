@@ -263,7 +263,7 @@ fn limit<T>(_: T) -> Error {
     Error::Limit
 }
 
-fn read<L: Layout<Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
+fn read<'wire, L: Layout<'wire, Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
@@ -282,10 +282,10 @@ fn read<L: Layout<Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error>
     }
 }
 
-fn emit<L: Layout<Error = wire::Error>>(
+fn emit<'wire, L: Layout<'wire, Error = wire::Error>>(
     out: &mut [u8],
     value: &L::Value,
-    bytes: &[u8],
+    bytes: &'wire [u8],
 ) -> Result<usize, Error> {
     let mut emitter = L::emitter(value, bytes)?;
     let (used, done) = emitter.emit(out);
@@ -497,10 +497,10 @@ where
         self.question_used = 0;
     }
 
-    fn encode<L: Layout<Error = wire::Error>>(
+    fn encode<'wire, L: Layout<'wire, Error = wire::Error>>(
         &mut self,
         value: &L::Value,
-        bytes: &[u8],
+        bytes: &'wire [u8],
     ) -> Result<(), Error> {
         let size = emit::<L>(self.tx.get_mut(5..).ok_or(Error::Limit)?, value, bytes)?;
         if size == 0 || size > wire::MAX_PAYLOAD {

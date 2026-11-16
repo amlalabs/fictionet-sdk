@@ -45,18 +45,42 @@ layout! { pub struct ExitSignal else Error {
     signal: SignalName, core_dumped: Boolean, message: Utf8, language: Language,
 } }
 
-const SIGNALS: &[&[u8]] = &[
-    b"ABRT", b"ALRM", b"FPE", b"HUP", b"ILL", b"INT", b"KILL", b"PIPE", b"QUIT", b"SEGV", b"TERM",
-    b"USR1", b"USR2",
-];
+fn signal_byte(index: u32, offset: usize) -> Option<u8> {
+    match index {
+        0 => b"ABRT".get(offset).copied(),
+        1 => b"ALRM".get(offset).copied(),
+        2 => b"FPE".get(offset).copied(),
+        3 => b"HUP".get(offset).copied(),
+        4 => b"ILL".get(offset).copied(),
+        5 => b"INT".get(offset).copied(),
+        6 => b"KILL".get(offset).copied(),
+        7 => b"PIPE".get(offset).copied(),
+        8 => b"QUIT".get(offset).copied(),
+        9 => b"SEGV".get(offset).copied(),
+        10 => b"TERM".get(offset).copied(),
+        11 => b"USR1".get(offset).copied(),
+        12 => b"USR2".get(offset).copied(),
+        _ => None,
+    }
+}
 
 fn signal_name(bytes: &[u8]) -> bool {
-    SIGNALS.contains(&bytes) || bytes.contains(&b'@')
+    let mut found = bytes.contains(&b'@');
+    if bytes.len() >= 3 && bytes.len() <= 4 {
+        for index in 0..13 {
+            let mut same = signal_byte(index, bytes.len()).is_none();
+            for (offset, &byte) in bytes.iter().enumerate() {
+                same &= signal_byte(index, offset) == Some(byte);
+            }
+            found |= same;
+        }
+    }
+    found
 }
 
 pub struct SignalName;
 pub struct ReadSignalName {
-    name: <ServiceName as Layout>::Parser,
+    name: <ServiceName as Layout<'static>>::Parser,
     used: usize,
     candidates: u64,
     extension: bool,
@@ -73,9 +97,9 @@ impl SM<u8> for ReadSignalName {
             did = true;
             if let Some(offset) = self.used.checked_sub(4) {
                 self.extension |= byte == b'@';
-                for (index, name) in SIGNALS.iter().enumerate() {
-                    if name.get(offset).copied() != Some(byte) {
-                        self.candidates &= !1u64.checked_shl(index as u32).map_or(0, |bit| bit);
+                for index in 0..13 {
+                    if signal_byte(index, offset) != Some(byte) {
+                        self.candidates &= !1u64.checked_shl(index).map_or(0, |bit| bit);
                     }
                 }
             }
@@ -85,11 +109,12 @@ impl SM<u8> for ReadSignalName {
                 self.done = true;
                 self.out = Some(found.and_then(|found| {
                     let span = found.found();
-                    let standard = SIGNALS.iter().enumerate().any(|(index, name)| {
-                        name.len() == span.len()
-                            && self.candidates & 1u64.checked_shl(index as u32).map_or(0, |bit| bit)
-                                != 0
-                    });
+                    let mut standard = false;
+                    for index in 0..13 {
+                        standard |= signal_byte(index, span.len()).is_none()
+                            && signal_byte(index, span.len().saturating_sub(1)).is_some()
+                            && self.candidates & 1u64.checked_shl(index).map_or(0, |bit| bit) != 0;
+                    }
                     if self.extension || standard {
                         Ok(Fed::Last(span))
                     } else {
@@ -120,11 +145,11 @@ impl Parse for ReadSignalName {
     }
 }
 
-impl Layout for SignalName {
+impl<'a> Layout<'a> for SignalName {
     type Value = Span;
     type Error = Error;
     type Parser = ReadSignalName;
-    type Emitter<'a> = <ServiceName as Layout>::Emitter<'a>;
+    type Emitter = <ServiceName as Layout<'a>>::Emitter;
     const EMPTY: Span = Span::EMPTY;
     fn parser() -> ReadSignalName {
         ReadSignalName {
@@ -136,7 +161,7 @@ impl Layout for SignalName {
             out: None,
         }
     }
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         if !signal_name(value.of(bytes).ok_or(Flaw::Span)?) {
             return Err(Error::Name);
         }
@@ -162,7 +187,7 @@ layout! { pub struct TerminalMode else Error {
 pub struct Modes;
 
 pub struct ReadModes {
-    octets: <Octets as Layout>::Parser,
+    octets: <Octets as Layout<'static>>::Parser,
     used: usize,
     argument: u8,
     stopped: bool,
@@ -227,15 +252,21 @@ impl Parse for ReadModes {
         *self = Modes::parser();
     }
     fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        fictionet_codec::view::laid_out::<Modes, V>(found, Name::Is("modes"), place, view);
+        Modes::show_fields(
+            found,
+            Name::Is("modes"),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
     }
 }
 
-impl Layout for Modes {
+impl<'a> Layout<'a> for Modes {
     type Value = Span;
     type Error = Error;
     type Parser = ReadModes;
-    type Emitter<'a> = <Octets as Layout>::Emitter<'a>;
+    type Emitter = <Octets as Layout<'a>>::Emitter;
     const EMPTY: Span = Span::EMPTY;
 
     fn parser() -> ReadModes {
@@ -249,7 +280,7 @@ impl Layout for Modes {
         }
     }
 
-    fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter<'a>, Error> {
+    fn emitter(value: &Span, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
         let data = value.of(bytes).ok_or(Flaw::Span)?;
         let mut state = Self::parser();
         for &byte in data {
@@ -262,13 +293,21 @@ impl Layout for Modes {
     }
 
     fn size(value: &Span) -> usize {
-        Octets::size(value)
+        Self::wire_size(value)
     }
     fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
         Octets::shifted(value, by)
     }
     fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        view.open(name, span_at(at, Self::size(value)));
+        Self::show_fields(value, name, at, bytes, view);
+    }
+}
+impl Modes {
+    fn wire_size(value: &Span) -> usize {
+        Octets::size(value)
+    }
+    fn show_fields<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        view.open(name, span_at(at, Self::wire_size(value)));
         view.field(
             Name::Is("length"),
             span_at(at, 4),
@@ -333,27 +372,28 @@ macro_rules! named {
     ($message:ident, $choice:ident, $prefix:ident; $( $variant:ident($body:ty) = $name:literal ),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum $choice {
-            $( $variant(<$body as Layout>::Value), )+
+            $( $variant(<$body as Layout<'static>>::Value), )+
             Other { name: Span, data: Span },
         }
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct $message { pub head: $prefix, pub request: $choice }
 
-        const _: () = {
+        #[allow(non_local_definitions)]
+        impl $message { #[allow(dead_code)] const CODEC: () = {
             enum ReadBody {
-                $( $variant(<$body as Layout>::Parser), )+
-                Other(<ToEnd as Layout>::Parser),
+                $( $variant(<$body as Layout<'static>>::Parser), )+
+                Other(<ToEnd as Layout<'static>>::Parser),
             }
             enum PutBody<'a> {
-                $( $variant(<$body as Layout>::Emitter<'a>), )+
+                $( $variant(<$body as Layout<'a>>::Emitter), )+
                 Other(PutBytes<'a>),
             }
             pub struct Reader {
-                name: <ServiceName as Layout>::Parser,
+                name: <ServiceName as Layout<'static>>::Parser,
                 candidates: u64,
                 name_used: usize,
                 named: bool,
-                head: <$prefix as Layout>::Parser,
+                head: <$prefix as Layout<'static>>::Parser,
                 value: Option<$prefix>,
                 body: Option<ReadBody>,
                 base: usize,
@@ -367,7 +407,7 @@ macro_rules! named {
                     $(
                         if self.candidates & bit != 0
                             && ($name as &[u8]).len() == self.name_used.saturating_sub(4) {
-                            return ReadBody::$variant(<$body as Layout>::parser());
+                            return ReadBody::$variant(<$body as Layout<'static>>::parser());
                         }
                         bit = bit.saturating_mul(2);
                     )+
@@ -389,10 +429,10 @@ macro_rules! named {
                     }
                     if self.value.is_none() {
                         self.head.step(Time(0), &mut Piece::new([]));
-                        if ending { self.head.end().map_err(Error::from)?; }
+                        if ending { self.head.end().map_err(|error| Error::from(error))?; }
                         match self.head.next() {
                             Some(Ok(Fed::Last(value))) => {
-                                self.value = Some(<$prefix as Layout>::shifted(value, self.name_used)?);
+                                self.value = Some(<$prefix as Layout<'static>>::shifted(value, self.name_used)?);
                                 self.base = self.used;
                                 self.body = Some(self.choose());
                             }
@@ -404,13 +444,13 @@ macro_rules! named {
                         $( ReadBody::$variant(reader) => {
                             reader.step(Time(0), &mut Piece::new([]));
                             if ending {
-                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout>::Error>::into(error)))?;
+                                reader.end().map_err(|error| Error::from(Into::<<$body as Layout<'static>>::Error>::into(error)))?;
                             }
                             match reader.next() {
                                 Some(Ok(Fed::Last(value))) =>
-                                    Some($choice::$variant(<$body as Layout>::shifted(value, self.base)?)),
+                                    Some($choice::$variant(<$body as Layout<'static>>::shifted(value, self.base)?)),
                                 Some(Err(error)) =>
-                                    return Err(Error::from(Into::<<$body as Layout>::Error>::into(error))),
+                                    return Err(Error::from(Into::<<$body as Layout<'static>>::Error>::into(error))),
                                 _ => None,
                             }
                         }, )+
@@ -485,13 +525,13 @@ macro_rules! named {
                 }
                 fn reset(&mut self) { *self = $message::parser(); }
                 fn show<V: View>(&self, found: &$message, place: Place<'_>, view: &mut V) {
-                    fictionet_codec::view::laid_out::<$message, V>(found, Name::Is(stringify!($message)), place, view);
+                    $message::show_fields(found, Name::Is(stringify!($message)), place.fed, fictionet_codec::parse::rest(place.input, place.fed), view);
                 }
             }
 
             pub struct Writer<'a> {
-                name: <ServiceName as Layout>::Emitter<'a>,
-                head: <$prefix as Layout>::Emitter<'a>,
+                name: <ServiceName as Layout<'a>>::Emitter,
+                head: <$prefix as Layout<'a>>::Emitter,
                 body: PutBody<'a>,
             }
             impl Emit for Writer<'_> {
@@ -508,25 +548,25 @@ macro_rules! named {
                     (used.saturating_add(body), done)
                 }
             }
-            impl Layout for $message {
+            impl<'a> Layout<'a> for $message {
                 type Value = Self;
                 type Error = Error;
                 type Parser = Reader;
-                type Emitter<'a> = Writer<'a>;
-                const EMPTY: Self = Self { head: <$prefix as Layout>::EMPTY,
+                type Emitter = Writer<'a>;
+                const EMPTY: Self = Self { head: <$prefix as Layout<'static>>::EMPTY,
                     request: $choice::Other { name: Span::EMPTY, data: Span::EMPTY } };
                 fn parser() -> Reader {
                     Reader { name: ServiceName::parser(), candidates: u64::MAX,
-                        name_used: 0, named: false, head: <$prefix as Layout>::parser(),
+                        name_used: 0, named: false, head: <$prefix as Layout<'static>>::parser(),
                         value: None, body: None, base: 0, used: 0, done: false, out: None }
                 }
-                fn emitter<'a>(value: &Self, bytes: &'a [u8]) -> Result<Writer<'a>, Error> {
+                fn emitter(value: &Self, bytes: &'a [u8]) -> Result<Writer<'a>, Error> {
                     if Self::size(value) >= MAX_PAYLOAD { return Err(Error::Length); }
                     let (name, body) = match &value.request {
                         $( $choice::$variant(body) => {
                             let tag: &[u8] = $name;
                             (ServiceName::emitter(&Span { start: 0, end: tag.len() }, tag)?,
-                             PutBody::$variant(<$body as Layout>::emitter(body, bytes).map_err(Error::from)?))
+                             PutBody::$variant(<$body as Layout<'a>>::emitter(body, bytes).map_err(|error| Error::from(error))?))
                         }, )+
                         $choice::Other { name, data } => {
                             let tag = name.of(bytes).ok_or(Flaw::Span)?;
@@ -534,27 +574,31 @@ macro_rules! named {
                             (ServiceName::emitter(name, bytes)?, PutBody::Other(PutBytes::new(data.of(bytes).ok_or(Flaw::Span)?)))
                         }
                     };
-                    Ok(Writer { name, head: <$prefix as Layout>::emitter(&value.head, bytes).map_err(Error::from)?, body })
+                    Ok(Writer { name, head: <$prefix as Layout<'a>>::emitter(&value.head, bytes).map_err(|error| Error::from(error))?, body })
                 }
-                fn size(value: &Self) -> usize {
-                    let (name, body) = match &value.request {
-                        $( $choice::$variant(body) => (($name as &[u8]).len(), <$body as Layout>::size(body)), )+
-                        $choice::Other { name, data } => (name.len(), data.len()),
-                    };
-                    name.saturating_add(4).saturating_add(<$prefix as Layout>::size(&value.head)).saturating_add(body)
-                }
+                fn size(value: &Self) -> usize { Self::wire_size(value) }
                 fn shifted(mut value: Self, by: usize) -> Result<Self, Flaw> {
-                    value.head = <$prefix as Layout>::shifted(value.head, by)?;
+                    value.head = <$prefix as Layout<'static>>::shifted(value.head, by)?;
                     value.request = match value.request {
-                        $( $choice::$variant(body) => $choice::$variant(<$body as Layout>::shifted(body, by)?), )+
+                        $( $choice::$variant(body) => $choice::$variant(<$body as Layout<'static>>::shifted(body, by)?), )+
                         $choice::Other { name, data } => $choice::Other {
                             name: name.shifted(by).ok_or(Flaw::Long)?, data: data.shifted(by).ok_or(Flaw::Long)?,
                         },
                     };
                     Ok(value)
                 }
-                fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-                    view.open(name, span_at(at, Self::size(value)));
+                fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) { Self::show_fields(value, name, at, bytes, view); }
+            }
+impl $message {
+fn wire_size(value: &Self) -> usize {
+                    let (name, body) = match &value.request {
+                        $( $choice::$variant(body) => (($name as &[u8]).len(), <$body as Layout<'static>>::size(body)), )+
+                        $choice::Other { name, data } => (name.len(), data.len()),
+                    };
+                    name.saturating_add(4).saturating_add(<$prefix as Layout<'static>>::size(&value.head)).saturating_add(body)
+                }
+fn show_fields<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+                    view.open(name, span_at(at, Self::wire_size(value)));
                     let tag: &[u8] = match &value.request {
                         $( $choice::$variant(_) => $name, )+
                         $choice::Other { name, .. } => match name.of(bytes) { Some(tag) => tag, None => &[] },
@@ -562,16 +606,17 @@ macro_rules! named {
                     view.field(Name::Is("name length"), span_at(at, 4), Value::Number(tag.len() as u128));
                     view.field(Name::Is("name"), span_at(at.saturating_add(4), tag.len()), Value::Bytes(tag));
                     let head_at = at.saturating_add(4).saturating_add(tag.len());
-                    <$prefix as Layout>::show(&value.head, Name::Is("head"), head_at, bytes, view);
-                    let body_at = head_at.saturating_add(<$prefix as Layout>::size(&value.head));
+                    <$prefix as Layout<'static>>::show(&value.head, Name::Is("head"), head_at, bytes, view);
+                    let body_at = head_at.saturating_add(<$prefix as Layout<'static>>::size(&value.head));
                     match &value.request {
-                        $( $choice::$variant(body) => <$body as Layout>::show(body, Name::Is(stringify!($variant)), body_at, bytes, view), )+
+                        $( $choice::$variant(body) => <$body as Layout<'static>>::show(body, Name::Is(stringify!($variant)), body_at, bytes, view), )+
                         $choice::Other { data, .. } => ToEnd::show(data, Name::Is("data"), body_at, bytes, view),
                     }
                     view.close();
                 }
-            }
-        };
+}
+
+        }; }
     };
 }
 
@@ -639,6 +684,11 @@ layout! { pub enum Message: u8 else Error {
 
 #[cfg(test)]
 mod tests {
+    const SIGNALS: [&[u8]; 13] = [
+        b"ABRT", b"ALRM", b"FPE", b"HUP", b"ILL", b"INT", b"KILL", b"PIPE", b"QUIT", b"SEGV",
+        b"TERM", b"USR1", b"USR2",
+    ];
+
     use super::*;
     use crate::drive;
     use crate::ssh::tests::{property, read, string};
