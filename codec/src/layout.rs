@@ -1142,8 +1142,11 @@ macro_rules! layout {
 
             impl $crate::parse::Bytewise for Parser {
                 fn full(&self) -> bool {
-                    self.at >= DONE || self.out.is_some()
-                        $( || (self.at == At::$field as usize && self.parts.$field.full()) )+
+                    if self.at >= DONE || self.out.is_some() { return true; }
+                    match self.at {
+                        $( at if at == At::$field as usize => self.parts.$field.full(), )+
+                        _ => false,
+                    }
                 }
 
                 fn byte(&mut self, byte: u8) {
@@ -1715,8 +1718,9 @@ macro_rules! layout {
                         }
                     }
 
+                    match self.at {
                     $(
-                        if self.at == At::$choice as usize {
+                        at if at == At::$choice as usize => {
                             if ending {
                                 self.parts.$choice.end().map_err(|failure| <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure)))?;
                             }
@@ -1730,12 +1734,12 @@ macro_rules! layout {
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
-                            return Ok(());
-                        }
+                            Ok(())
+                        },
                     )+
 
                     $(
-                        if self.at == At::$flagged as usize {
+                        at if at == At::$flagged as usize => {
                             if ending {
                                 self.parts.$flagged.end().map_err(|failure| <$error>::from(Into::<<$fwire as Layout<'static>>::Error>::into(failure)))?;
                             }
@@ -1749,12 +1753,12 @@ macro_rules! layout {
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
-                            return Ok(());
-                        }
+                            Ok(())
+                        },
                     )?
 
                     $(
-                        if self.at == At::$other as usize {
+                        at if at == At::$other as usize => {
                             if ending {
                                 self.parts.$other.end().map_err(|failure| <$error>::from(Into::<<$owire as Layout<'static>>::Error>::into(failure)))?;
                             }
@@ -1768,11 +1772,12 @@ macro_rules! layout {
                                 _ if ending => return Err(Flaw::Cut.into()),
                                 _ => {}
                             }
-                            return Ok(());
-                        }
+                            Ok(())
+                        },
                     )?
 
-                    Ok(())
+                    _ => Ok(()),
+                    }
                 }
                 fn advance_byte(&mut self, byte: u8) -> Result<(), $error> {
                     if self.at == At::Tag as usize {
@@ -1780,11 +1785,12 @@ macro_rules! layout {
                         self.base = self.base.checked_add(1).ok_or(Flaw::Long)?;
                     } else {
 
-                    $( if self.at == At::$choice as usize { self.parts.$choice.byte(byte); } )+
-
-                    $( if self.at == At::$flagged as usize { self.parts.$flagged.byte(byte); } )?
-
-                    $( if self.at == At::$other as usize { self.parts.$other.byte(byte); } )?
+                    match self.at {
+                        $( at if at == At::$choice as usize => self.parts.$choice.byte(byte), )+
+                        $( at if at == At::$flagged as usize => self.parts.$flagged.byte(byte), )?
+                        $( at if at == At::$other as usize => self.parts.$other.byte(byte), )?
+                        _ => {}
+                    }
 
                     }
                     self.settle(false)
@@ -1792,11 +1798,14 @@ macro_rules! layout {
             }
             impl $crate::parse::Bytewise for Parser {
                 fn full(&self) -> bool {
-                    self.at == DONE || self.out.is_some()
-                        || (self.at == At::Tag as usize && self.head.full())
-                        $( || (self.at == At::$choice as usize && self.parts.$choice.full()) )+
-                        $( || (self.at == At::$flagged as usize && self.parts.$flagged.full()) )?
-                        $( || (self.at == At::$other as usize && self.parts.$other.full()) )?
+                    if self.at == DONE || self.out.is_some() { return true; }
+                    match self.at {
+                        at if at == At::Tag as usize => self.head.full(),
+                        $( at if at == At::$choice as usize => self.parts.$choice.full(), )+
+                        $( at if at == At::$flagged as usize => self.parts.$flagged.full(), )?
+                        $( at if at == At::$other as usize => self.parts.$other.full(), )?
+                        _ => false,
+                    }
                 }
 
                 fn byte(&mut self, byte: u8) {
@@ -1809,10 +1818,12 @@ macro_rules! layout {
 
                 fn run(&mut self, bytes: &[u8]) -> usize {
                     if self.full() { return 0; }
-                    let mut count = 0;
-                    $( if self.at == At::$choice as usize { count = self.parts.$choice.run(bytes); } )+
-                    $( if self.at == At::$flagged as usize { count = self.parts.$flagged.run(bytes); } )?
-                    $( if self.at == At::$other as usize { count = self.parts.$other.run(bytes); } )?
+                    let count = match self.at {
+                        $( at if at == At::$choice as usize => self.parts.$choice.run(bytes), )+
+                        $( at if at == At::$flagged as usize => self.parts.$flagged.run(bytes), )?
+                        $( at if at == At::$other as usize => self.parts.$other.run(bytes), )?
+                        _ => 0,
+                    };
                     if count != 0 {
                         if let Err(error) = self.settle(false) {
                             self.at = DONE;
