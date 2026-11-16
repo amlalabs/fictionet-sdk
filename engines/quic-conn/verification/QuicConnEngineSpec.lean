@@ -24,7 +24,7 @@ assumed, not proved.
 | 9000 7, 7.4 | Explicit application negotiation; reject invalid peer parameters | `Step.noProtocol`, `ParameterValues`, `Step.badParameters` |
 | 9000 7.2 | First destination ID at least eight bytes; preserve until first Initial or Retry; reject changed peer source IDs afterward | `InitialChoice`, `ChosenId`, `recordReceive`, `Routable`, `Step.retry` |
 | 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
-| 9000 7.4 | Never send a parameter more than once in one transport parameters extension | protocol `TransportParametersEnc`, `TransportParametersSendOk` |
+| 9000 7.4 | Never send a parameter more than once in one transport parameters extension; duplicates received SHOULD be TRANSPORT_PARAMETER_ERROR | `ParameterValues` (`identifiers.Nodup`), a premise of `Step.configure`; `Step.badParameters` |
 | 9000 7.4.2 | Ignore unsupported transport parameters | `Parameters.identifiers`, `ParameterValues` (no condition on unknown identifiers) |
 | 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `FrameFail.crypto` |
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
@@ -45,7 +45,7 @@ assumed, not proved.
 | 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send` |
 | 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
 | 9000 9.6.3 | Successful preferred-path validation supersedes original-address validation | `validatePath` |
-| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | endpoint `QuicEndpointSpec.Crypto.flowLabel`, `QuicEndpointSpec.Crypto.flowLabelsUnlinkable`, `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
+| 9000 9.7 | Flow label generation minimizes linkability with previously used labels | Assumed external contract on the endpoint source `QuicEndpointSpec.Crypto.flowLabel`, not stated in Lean; stated: any label applied is that source's label for the path and Destination Connection ID, by endpoint `QuicEndpointSpec.UdpSendOk` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
 | 9000 10.1 | Idle timeout at least three current PTOs | `EffectiveIdle`, `IdleDue`, `Step.idle` |
 | 9000 10.2.1 | Closing output remains amplification limited even after key discard and on new addresses | `Step.send`, `Step.replayClose`, `SendPermit` |
 | 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
@@ -105,7 +105,7 @@ assumed, not proved.
 | 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`, `TlsContract.sends`; protocol `FrameViolation.notPermitted` |
 | 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id) | `TlsSendOk`, `TlsContract.sends` |
 | 9002 5.1 | RTT sample only for newly ACKed eliciting packets, using largest ACKed send time | `RttSample`, `RecoveryContract.estimator` |
-| 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` |
+| 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` (DISAGREEMENT with the section 5.3 MAY to ignore a sample; see `RttUpdate`) |
 | 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `RecoveryContract.initialEstimate`, `RecoveryContract.estimator` |
 | 9002 6.1 | Loss needs a later ACK in same number space; use packet or time threshold | `LossAllowed`, `RecoveryContract.loss` |
 | 9002 6.1.2 | Time loss threshold no smaller than local granularity | `LossDelay` |
@@ -113,7 +113,7 @@ assumed, not proved.
 | 9002 6.2.1 | PTO at least granularity; exponential backoff doubles periods; application ACK Delay only after confirmation | `PtoPeriod` |
 | 9002 6.2.1 | Arm eligible PTO, omit application delay before confirmation; exponential backoff persists until ACK | `PtoPeriod`, `RecoveryContract.pto`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
 | 9002 6.2.1 | Never arm application PTO before confirmation; ACK-only traffic does not start PTO | `ElicitingInFlight`, `RecoveryContract` |
-| 9002 6.2.2 | Reset PTO and loss timers when Initial or Handshake keys are discarded | `discard` (clears the timer), `RecoveryContract.discardReset`, `ResetDeadline` |
+| 9002 6.2.2; 6.3 | Reset PTO and loss timers when Initial or Handshake keys are discarded; after a Retry reset loss recovery state, including timers | `discard` (clears the timer), `RecoveryContract.discardReset`, `ResetDeadline` (after a key discard any PTO backoff; after `Step.retry` none) |
 | 9002 6.2.2.1 | Server PTO unarmed when amplification prevents sending; client anti-deadlock probe until validated | `RecoveryContract.ptoAmplification`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
 | 9002 6.2.4 | Expired PTO sends an eliciting probe in the indicated space, or the explicitly allowed loss alternative; PTO alone never closes | `ProbeDuty`, `PromptDuty`, `RecoveryContract.loss`, `RecoveryContract` |
 | 9002 6.4 | Key discard removes recovery and flight state | `discard`, `OutstandingBytes`, `SpaceFlight` |
@@ -178,10 +178,10 @@ any other value is reported through close as PROTOCOL_VIOLATION. Other peer viol
 are delivered as fatal alerts, including unexpected_message for KeyUpdate.
 Streams owns RFC 9000 sections 2 to 4 and the associated frame semantics;
 it must accept or reject a frame before its enclosing packet is acknowledged.
-UDP/IP never fragments outgoing datagrams and sets IPv4 DF where available
+UDP/IP never fragments outgoing datagrams and sets DF on every IPv4 path
 (endpoint `QuicEndpointSpec.UdpSendOk`, a premise of every endpoint operation that hands UDP a datagram).
-If available, IP applies the endpoint's unlinkable IPv6 flow label as required by
-RFC 9000 section 9.7 (endpoint `QuicEndpointSpec.Crypto.flowLabel`).
+If available, IP applies the endpoint's IPv6 flow label; its unlinkability (RFC 9000
+section 9.7) is an assumed contract on endpoint `QuicEndpointSpec.Crypto.flowLabel`.
 The endpoint supplies unlinkable connection IDs, unpredictable challenge data,
 unique protected address-bound NEW_TOKEN values with expiry and replay limits,
 and validates Retry and connection attribution. These are source obligations,
@@ -4382,9 +4382,16 @@ to max_ack_delay after confirmation, and is never subtracted below min_rtt.
 The order follows the section 5.3 text: smoothed_rtt first, then rttvar from
 the new smoothed_rtt. Before confirmation a sample MAY be ignored when the
 adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
-rttvar unchanged, but min_rtt still takes the sample, since section 5.2 says
+rttvar unchanged, but min_rtt still takes the sample.
+DISAGREEMENT between two RFC 9002 sentences, not resolved by the RFC: section
+5.3 says an endpoint "MAY ignore RTT samples if adjusting the RTT sample for
+acknowledgment delay causes the sample to be less than the min_rtt", which
+reads as ignoring the whole sample, min_rtt included; section 5.2 says
 "min_rtt MUST be set to the lesser of min_rtt and latest_rtt (Section 5.1) on
-all other samples" and the section 5.3 permission covers only the estimator. -/
+all other samples", with no exception for ignored ones. `skip` takes the
+reading that meets the MUST, which removes the alternative of leaving min_rtt
+unchanged on an ignored sample. Until the owner decides, that alternative is
+an open question, not a settled rule. -/
 inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt → Prop where
   | first (fresh : rtt.sampled = false) :
       RttUpdate rtt space sample delay maxAckDelay confirmed ⟨true, sample, sample, sample, sample / 2⟩
@@ -4504,25 +4511,32 @@ deadline computed afresh, as section 6.2.2 requires after a key discard, from
 the spaces whose keys remain. It is one of:
 * the time threshold loss time of an unacknowledged packet in flight that has
   an acknowledged later packet in its space (section 6.1.2);
-* the PTO of the last ack-eliciting packet in flight in a space, without
-  backoff (section 6.2.1: "When an ack-eliciting packet is transmitted, the
-  sender schedules a timer for the PTO period"; the reset clears the backoff),
-  never for Application data before confirmation;
+* the PTO of the last ack-eliciting packet in flight in a space (section
+  6.2.1: "When an ack-eliciting packet is transmitted, the sender schedules a
+  timer for the PTO period"), never for Application data before confirmation;
 * at a client with no ack-eliciting packet in flight, which must still arm the
-  timer (section 6.2.2.1), one PTO without backoff from now. -/
-def ResetDeadline (s : Machine) (rtt : Rtt) (deadline : Nat) : Prop :=
+  timer (section 6.2.2.1), one PTO from now.
+The PTO backoff is `count`. Section 6.2.2 requires only that the timers be
+reset; it does not say the backoff is cleared (only Appendix A.9's
+non-normative `pto_count = 0` does), so after a key discard any backoff is
+allowed. `fresh` holds after a Retry, where section 6.3 says clients "reset
+congestion control and loss recovery state, including resetting any pending
+timers"; the backoff is part of that state, so it must be zero. -/
+def ResetDeadline (fresh : Prop) (s : Machine) (rtt : Rtt) (deadline : Nat) : Prop :=
   (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
     record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
     (∃ later, number < later ∧ s.peerAcked space later = true) ∧
     deadline = record.time + LossDelay rtt) ∨
-  (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
+  ∃ count, (fresh → count = 0) ∧
+  ((∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
     record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
     (space = .application → s.phase = .confirmed) ∧
     (∀ other later, s.sent space other = some later → later.acknowledged = false →
       later.lost = false → later.frames.any Eliciting = true → later.time ≤ record.time) ∧
     deadline = record.time + PtoPeriod rtt space (decide (s.phase = .confirmed))
-      ((s.parameters.map (·.maxAckDelay)).getD 25) 0) ∨
-  (s.role = .client ∧ ¬ ElicitingInFlight s ∧ deadline = s.now + PtoPeriod rtt .handshake false 0 0)
+      ((s.parameters.map (·.maxAckDelay)).getD 25) count) ∨
+  (s.role = .client ∧ ¬ ElicitingInFlight s ∧
+    deadline = s.now + PtoPeriod rtt .handshake false 0 count))
 
 /-- RFC 9002 section 7.7: the bytes of packets counted in flight that one
 step's output transmits. -/
@@ -4662,15 +4676,18 @@ structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
   for a now-discarded packet number space". `discard` clears the timer, so a
   deadline armed for the discarded space never fires (`fires`, `probe` and
   `loss` need a set deadline). Before the clock advances, recovery's next
-  report sets the timer afresh (`ResetDeadline`): no backoff, and only for
-  spaces whose keys remain. -/
+  report sets the timer afresh (`ResetDeadline`), only for spaces whose keys
+  remain. `Step.retry` also discards the Initial space; there RFC 9002
+  section 6.3 resets all loss recovery state, so the backoff restarts at zero. -/
   discardReset : ∀ n space, Effect.recoveryDiscard space ∈ run.output n →
     Live (run.state (n + 1)).phase →
     ∃ m, n < m ∧ (run.state m).now = (run.state (n + 1)).now ∧
       (∀ k, n < k → k < m → ∀ d w f p e, run.event k ≠ .recovery d w f p e) ∧
       ((∃ deadline window flight pto entering,
           run.event m = .recovery deadline window flight pto entering ∧
-          ∀ d, deadline = some d → ResetDeadline (run.state m) (estimates m) d) ∨
+          ∀ d, deadline = some d →
+            ResetDeadline (∃ peer token, run.event n = .retry peer token)
+              (run.state m) (estimates m) d) ∨
         ¬ Live (run.state m).phase)
   /- RFC 9002 section 7.7: "Senders MUST either use pacing or limit such
   bursts. Senders SHOULD limit bursts to the initial congestion window",
