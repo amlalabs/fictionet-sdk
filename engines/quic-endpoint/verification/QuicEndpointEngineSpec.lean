@@ -33,7 +33,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 8.1.1 | Tokens integrity protected; Retry tokens authenticate original destination ID | `Crypto.tokenClaims`, `retryState`, `tokenValid` |
 | 9000 8.1.1 | Distinguish Retry tokens from NEW_TOKEN tokens | `TokenKind`, `Crypto.tokenKind`, `Crypto.tokenKindCorrect` |
 | 9000 8.1.2 | Invalid Retry token refuses with INVALID_TOKEN; one Retry response per datagram | `Operation.invalidRetry`, `Operation.retry`, `Operation.retryPull`, `RefusalResponse` |
-| 9000 8.1.3 | Client stores tokens as opaque values, uses at most once and never reuses Retry tokens in new connections | `CachedToken`, `Operation.open`, `Operation.retryClient`, `Operation.receiveToken`, `Operation.discardUsedToken` |
+| 9000 8.1.3; 9001 9.2 | Client stores tokens as opaque values, uses at most once and never reuses Retry tokens in new connections | `CachedToken`, `Operation.open`, `Operation.retryClient`, `Operation.receiveToken`, `Operation.discardUsedToken` |
 | 9000 8.1.3 | Token applies to target server and appears in every Initial until Retry replaces it | `Operation.open`, `SendAllowed`, `Operation.retryClient` |
 | 9000 8.1.3 | NEW_TOKEN values unlinked to issuance connection and unique except retransmissions | `Crypto.tokensUnlinkable`, `Crypto.tokenUnique`, `Operation.issueToken` |
 | 9000 8.1.3 | NEW_TOKEN is nonempty and server-only; distinct token issuance and address validation | `Operation.issueToken`, `Operation.receiveToken`, `tokenValidates` |
@@ -42,6 +42,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
 | 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
 | 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
+| 9000 9.7 | Flow labels minimize linkability with previously used labels | `Crypto.flowLabel`, `Crypto.flowLabelsUnlinkable`, `UdpSendOk` |
 | 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
 | 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
 | 9000 10.2.3 | Early application close converts to transport close with empty reason | `ContainsCloseReason` |
@@ -52,7 +53,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState` |
 | 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
 | 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
-| 9000 14 | UDP handoff avoids fragmentation and sets IPv4 DF when possible | `ConnectionPort` |
+| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `NetworkHandoff` |
 | 9000 14.1 | Client Initial and ack-eliciting server Initial datagrams at least twelve hundred bytes; discard undersized server Initial | `AckInitial`, `SendAllowed`, `InitialRequest`, `acceptable` |
 | 9000 17.2.1 | VN zero version, both IDs echoed, unused bits ignored, at most one response | `Packet.versionNegotiation`, `NegotiationResponse`, `NegotiationValid`, `Operation.negotiate` |
 | 9000 17.2.2 | Server Initial token empty; use actual saved client token | `SendAllowed` |
@@ -69,7 +70,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9369 4 | Version-two endpoints send, process and validate version information | `SentVersionInfo`, `VersionInfoValid`, `LocalView` |
 | 9369 4.1 | Retry and token-bearing Initial keep original version; negotiated server CRYPTO waits for parameters | `RetryValid`, `Operation.retryClient`, `SendAllowed`, `Operation.compatibleVersion` |
 | 9369 4.1 | Retain original Initial keys until negotiated Handshake success; Handshake and one-RTT use negotiated version, zero-RTT stays original | `VersionAccept`, `Operation.processed`, `SendAllowed`, `ConnectionPort` |
-| 9369 5 | No token or ticket crosses versions; server validates token's originating version | `Operation.open`, `tokenValid`, `Operation.issueToken`, `ConnectionPort` |
+| 9369 5 | No token or ticket crosses versions; server validates the originating version of tokens and tickets | `Operation.open`, `tokenValid`, `Operation.issueToken`; connection `QuicSpec.TlsSendOk` for tickets |
 
 RFC 9000 sections 5 to 10, 12.2, 14.1, 17.2 and 18.2; RFC 9001
 sections 4 and 5.8; RFC 9368 sections 2 to 4 and 8; RFC 9369 sections 3 to 5.
@@ -339,6 +340,15 @@ structure Crypto where
   prefixSize : ∀ nonce n, (resetPrefix nonce n).length = n
   equalCorrect : ∀ a b, equalToken a b = true ↔ a = b
   equalLeakFree : LeakFree equalToken
+  /- RFC 9000 9.7: the IPv6 flow label for a path and Destination Connection
+  ID. "The flow label generation MUST be designed to minimize the chances of
+  linkability with a previously used flow label"; deriving it from the
+  addresses and the Destination Connection ID keeps its changes synchronized
+  with the other observable identifiers. -/
+  flowLabel : Path → Bytes → Nat
+  flowLabelSize : ∀ path dcid, flowLabel path dcid < 2 ^ 20
+  UnlinkableLabels : (Path → Bytes → Nat) → Prop
+  flowLabelsUnlinkable : UnlinkableLabels flowLabel
 
 /- RFC 9368 2.1 and 4: one consistent client selection policy, indexed by
 the Original Version across attempts. If that original version is supported
@@ -883,8 +893,8 @@ Handshake processing, accepts original-version 0-RTT with its original keys,
 and sends all CRYPTO in the negotiated version (RFC 9369 4.1).
 TLS session tickets are scoped to their originating QUIC version and discarded
 when an incompatible version restart changes it (RFC 9369 5).
-The UDP handoff MUST avoid IP fragmentation, setting IPv4 DF when possible
-(RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
+The UDP handoff of each network output is `NetworkHandoff`: no IP fragmentation, IPv4 DF
+where possible and the flow label of RFC 9000 9.7 (RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
 structure ConnectionPort where
   decode : Path → Bytes → Header × List Packet
   payload : Packet → Option (List Frame)
@@ -1138,6 +1148,38 @@ inductive Output where
   | notification (notice : Notice)
   | statelessReset (path : Path) (resetPrefix token : Bytes)
   deriving DecidableEq
+
+/- RFC 9000 14 and 9.7: what the endpoint hands UDP/IP for one datagram.
+`fragmentable` allows the IP layer to fragment it; `dontFragment` sets the
+IPv4 DF bit; `flowLabel` is the IPv6 flow label, if one is applied. -/
+structure UdpSend where
+  path : Path
+  bytes : Bytes
+  fragmentable : Bool
+  dontFragment : Bool
+  flowLabel : Option Nat
+  deriving DecidableEq
+
+/- RFC 9000 14: "UDP datagrams MUST NOT be fragmented at the IP layer. In
+IPv4, the DF bit MUST be set if possible". `dfPossible` is true when the path
+is IPv4 and the socket can set DF. RFC 9000 9.7: an IPv6 flow label, which the
+endpoint SHOULD apply when the local API allows, comes from the endpoint's
+`Crypto.flowLabel` for the path and the datagram's Destination Connection ID. -/
+def UdpSendOk (crypto : Crypto) (dfPossible : Bool) (path : Path) (bytes dcid : Bytes)
+    (u : UdpSend) : Prop :=
+  u.path = path ∧ u.bytes = bytes ∧ u.fragmentable = false ∧
+  (dfPossible = true → u.dontFragment = true) ∧
+  ∀ label, u.flowLabel = some label → label = crypto.flowLabel path dcid
+
+/- RFC 9000 14 and 9.7: each UDP-bound output reaches UDP as one `UdpSend`.
+A network datagram keys its flow label by its Destination Connection ID. A
+stateless reset's bytes are formatted by the protocol codec; it carries no
+connection ID of this endpoint's choosing, so its label is keyed by the empty
+ID. Other outputs send nothing. -/
+def NetworkHandoff (crypto : Crypto) (dfPossible : Path → Bool) : Output → UdpSend → Prop
+  | .network d, u => UdpSendOk crypto (dfPossible d.path) d.path d.bytes d.header.dcid u
+  | .statelessReset path _ _, u => ∃ bytes, UdpSendOk crypto (dfPossible path) path bytes [] u
+  | _, _ => False
 
 /- RFC 9000 10.2.1: only the connection's closing packet can be repeated.
 It is rate limited by at least one current PTO and still obeys amplification. -/
