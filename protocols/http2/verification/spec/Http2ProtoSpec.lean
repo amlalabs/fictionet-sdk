@@ -123,7 +123,7 @@ Three MUSTs constrain parts outside the framing layer. The engine spec
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
-| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Http2Spec.Interface.Layers.PromptRead`, `Http2Spec.Interface.Layers.PromptReads` |
+| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Http2Spec.Interface.Layers.PromptRead`, `Http2Spec.Interface.Layers.PromptReads`, `Http2Spec.Interface.Layers.promptReads_write_shrinks` |
 | §5.5 | Negotiate an extension that changes existing elements or state before use; a negotiating setting's initial value leaves it disabled. | `Http2Spec.Interface.Layers.ExtensionUsable`, `Http2Spec.Interface.Layers.ExtensionDefined` |
 | §6.8 | Safeguard persistently stored GOAWAY debug data from unauthorized access. | `Http2Spec.Interface.Layers.DebugDataProtected` |
 

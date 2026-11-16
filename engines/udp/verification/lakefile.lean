@@ -30,3 +30,7 @@ package udpProofs where
 @[default_target] lean_lib IcmpSteps
 
 @[default_target] lean_lib ChecksumSpec
+
+@[default_target] lean_lib Send
+
+@[default_target] lean_lib Receive
