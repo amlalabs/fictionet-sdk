@@ -233,9 +233,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         Ok((space, at, end))
     }
 
-    pub(super) fn receive_datagram(&mut self, bytes: &mut [u8]) -> Result<(), Error> {
+    /// True when the datagram holds frames for the streams neighbor.
+    pub(super) fn receive_datagram(&mut self, bytes: &mut [u8]) -> Result<bool, Error> {
         if !state::sending(self.state) {
-            return Ok(());
+            return Ok(false);
         }
         if bytes.len() > wire::MAX_DATAGRAM {
             return Err(Error::Encoding);
@@ -244,6 +245,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         let mut count = 0usize;
         let mut result = Ok(());
         let mut attributed = false;
+        let mut streams = false;
         let datagram_length = bytes.len();
         while at < bytes.len()
             && result.is_ok()
@@ -254,6 +256,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 bytes.get_mut(at..).ok_or(Error::Encoding)?,
                 datagram_length,
                 &mut attributed,
+                &mut streams,
             ) {
                 Ok(used) => at = at.saturating_add(used),
                 Err(error) => result = Err(error),
@@ -265,7 +268,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 .received_bytes
                 .saturating_add(u64::try_from(bytes.len()).or(Err(Error::Capacity))?);
         }
-        result
+        result.map(|()| streams)
     }
 
     fn receive_packet(
@@ -273,6 +276,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         bytes: &mut [u8],
         datagram_length: usize,
         attributed: &mut bool,
+        streams: &mut bool,
     ) -> Result<usize, Error> {
         let (space, pn, end) = self.invariant(bytes)?;
         if space == Space::Initial && self.settings.role == Role::Server && datagram_length < 1200 {
@@ -323,7 +327,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
             return Ok(end);
         }
         let tag = end.checked_sub(16).ok_or(Error::Encoding)?;
-        let eliciting = self.frames(space, packet.get(body..tag).ok_or(Error::Encoding)?)?;
+        let eliciting = self.frames(
+            space,
+            packet.get(body..tag).ok_or(Error::Encoding)?,
+            streams,
+        )?;
         let capacity = self.settings.sent_capacity.max(1024);
         let slot = self.space_mut(space)?;
         slot.largest = Some(match slot.largest {
@@ -859,7 +867,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
-    pub(super) fn frames(&mut self, space: Space, bytes: &[u8]) -> Result<bool, Error> {
+    pub(super) fn frames(
+        &mut self,
+        space: Space,
+        bytes: &[u8],
+        streams: &mut bool,
+    ) -> Result<bool, Error> {
         let mut at = 0;
         let mut eliciting = false;
         let mut result = Ok(());
@@ -875,7 +888,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                             | wire::Frame::ConnectionClose(_)
                             | wire::Frame::ApplicationClose(_)
                     );
-                    result = self.frame(space, frame, remaining);
+                    result = self.frame(space, frame, remaining, streams);
                     at = at.checked_add(used).ok_or(Error::Encoding)?;
                 }
                 _ => result = Err(Error::Encoding),

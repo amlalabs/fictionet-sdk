@@ -798,19 +798,17 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
     }
 
     fn command(&mut self, command: Command) {
-        if let Command::Open {
-            peer,
-            version,
-            initial_id,
-        } = command
-        {
-            if self.open(peer, version, initial_id).is_err() {
-                self.discard();
-            }
-            return;
-        }
         let (conn, signal) = match command {
-            Command::Open { .. } => return,
+            Command::Open {
+                peer,
+                version,
+                initial_id,
+            } => {
+                if self.open(peer, version, initial_id).is_err() {
+                    self.discard();
+                }
+                return;
+            }
             Command::Accept { conn } => (conn, Signal::Accept),
             Command::Reject { conn } => (conn, Signal::Reject),
         };
@@ -837,16 +835,15 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         let Some(at) = self.find(conn) else {
             return Ok(());
         };
-        if let ConnectionInput::Undecryptable { datagram, .. } = input {
-            if let Some(matched) = self.reset_match(&datagram) {
-                self.drain(matched);
-            }
-            return Ok(());
-        }
         let Some(slot) = self.slots.get_mut(at) else {
             return Err(Error::Encoding);
         };
         match input {
+            ConnectionInput::Undecryptable { datagram, .. } => {
+                if let Some(matched) = self.reset_match(&datagram) {
+                    self.drain(matched);
+                }
+            }
             ConnectionInput::Authenticated { .. } => {
                 slot.authenticated = true;
             }
@@ -873,7 +870,6 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
                     self.timers.cancel(&at);
                 }
             }
-            ConnectionInput::Undecryptable { .. } => {}
         }
         Ok(())
     }
