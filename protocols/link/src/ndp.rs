@@ -306,107 +306,120 @@ impl Message {
     }
     fn option_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.option_have {
-            0 => {
-                self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
-                self.option = match byte {
-                    option::SOURCE_LINK_LAYER => {
-                        if self.envelope.source.is_unspecified()
-                            && matches!(
-                                self.header,
-                                Header::RouterSolicitation | Header::NeighborSolicitation { .. }
-                            )
-                        {
-                            return Err(Error::SourceLinkLayer);
-                        }
-                        NdOption::SourceLinkLayer([0; 6])
-                    }
-                    option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
-                    option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
-                        prefix_len: 0,
-                        on_link: false,
-                        autonomous: false,
-                        valid_lifetime: 0,
-                        preferred_lifetime: 0,
-                        prefix: Ipv6Addr::UNSPECIFIED,
-                    }),
-                    option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
-                    option::MTU => NdOption::Mtu(0),
-                    kind => NdOption::Unknown {
-                        kind,
-                        data: Span::EMPTY,
-                    },
-                };
-            }
-            1 => {
-                match self.option {
-                    NdOption::SourceLinkLayer(_)
-                    | NdOption::TargetLinkLayer(_)
-                    | NdOption::Mtu(_)
-                        if byte != 1 =>
-                    {
-                        return Err(Error::OptionLength);
-                    }
-                    NdOption::PrefixInformation(_) if byte != 4 => return Err(Error::OptionLength),
-                    NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } if byte == 0 => {
-                        return Err(Error::OptionLength);
-                    }
-                    _ => {}
-                }
-                self.option_size = usize::from(byte).checked_mul(8).ok_or(Error::Length)?;
-                let end = self
-                    .option_start
-                    .checked_add(self.option_size)
-                    .ok_or(Error::Length)?;
-                match &mut self.option {
-                    NdOption::RedirectedHeader(span) => {
-                        *span = Span {
-                            start: self.option_start.checked_add(8).ok_or(Error::Length)?,
-                            end,
-                        }
-                    }
-                    NdOption::Unknown { data, .. } => {
-                        *data = Span {
-                            start: self.option_start.checked_add(2).ok_or(Error::Length)?,
-                            end,
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            at => match &mut self.option {
-                NdOption::SourceLinkLayer(address) | NdOption::TargetLinkLayer(address) => {
-                    let index = at.checked_sub(2).ok_or(Error::Length)?;
-                    let Some(slot) = address.get_mut(index) else {
-                        return Err(Error::Length);
-                    };
-                    *slot = byte;
-                }
-                NdOption::PrefixInformation(prefix) => match at {
-                    2 => prefix.prefix_len = byte,
-                    3 => {
-                        prefix.on_link = byte & 0x80 != 0;
-                        prefix.autonomous = byte & 0x40 != 0;
-                    }
-                    4..=7 => prefix.valid_lifetime = (prefix.valid_lifetime << 8) | u32::from(byte),
-                    8..=11 => {
-                        prefix.preferred_lifetime =
-                            (prefix.preferred_lifetime << 8) | u32::from(byte)
-                    }
-                    16..=31 => push_address(&mut prefix.prefix, byte),
-                    _ => {}
-                },
-                NdOption::Mtu(mtu) => {
-                    if at >= 4 {
-                        *mtu = (*mtu << 8) | u32::from(byte);
-                    }
-                }
-                NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } => {}
-            },
+            0 => self.option_kind(byte)?,
+            1 => self.option_length(byte)?,
+            at => self.option_body(at, byte)?,
         }
         self.option_have = self.option_have.checked_add(1).ok_or(Error::Length)?;
-        if self.option_have >= 2 && self.option_have == self.option_size {
+        if (self.option_have >= 2) & (self.option_have == self.option_size) {
             self.option_have = 0;
             self.out = Some(Ok(Fed::More(Event::Option(self.option))));
+        }
+        Ok(())
+    }
+    /// The option's first byte: its type.
+    fn option_kind(&mut self, byte: u8) -> Result<(), Error> {
+        self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
+        self.option = match byte {
+            option::SOURCE_LINK_LAYER => {
+                if self.envelope.source.is_unspecified()
+                    & matches!(
+                        self.header,
+                        Header::RouterSolicitation | Header::NeighborSolicitation { .. }
+                    )
+                {
+                    return Err(Error::SourceLinkLayer);
+                }
+                NdOption::SourceLinkLayer([0; 6])
+            }
+            option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
+            option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
+                prefix_len: 0,
+                on_link: false,
+                autonomous: false,
+                valid_lifetime: 0,
+                preferred_lifetime: 0,
+                prefix: Ipv6Addr::UNSPECIFIED,
+            }),
+            option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
+            option::MTU => NdOption::Mtu(0),
+            kind => NdOption::Unknown {
+                kind,
+                data: Span::EMPTY,
+            },
+        };
+        Ok(())
+    }
+    /// The option's second byte: its length in units of 8 octets.
+    fn option_length(&mut self, byte: u8) -> Result<(), Error> {
+        self.check_option_length(byte)?;
+        self.option_size = usize::from(byte).checked_mul(8).ok_or(Error::Length)?;
+        let end = self
+            .option_start
+            .checked_add(self.option_size)
+            .ok_or(Error::Length)?;
+        match &mut self.option {
+            NdOption::RedirectedHeader(span) => {
+                *span = Span {
+                    start: self.option_start.checked_add(8).ok_or(Error::Length)?,
+                    end,
+                }
+            }
+            NdOption::Unknown { data, .. } => {
+                *data = Span {
+                    start: self.option_start.checked_add(2).ok_or(Error::Length)?,
+                    end,
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    /// Link-layer address and MTU options are one unit long, prefix
+    /// information four; the others may have any length but zero.
+    fn check_option_length(&self, byte: u8) -> Result<(), Error> {
+        let required: u8 = match self.option {
+            NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) | NdOption::Mtu(_) => 1,
+            NdOption::PrefixInformation(_) => 4,
+            NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } => 0,
+        };
+        if byte == 0 {
+            return Err(Error::OptionLength);
+        }
+        if (required != 0) & (byte != required) {
+            return Err(Error::OptionLength);
+        }
+        Ok(())
+    }
+    /// The option's later bytes.
+    fn option_body(&mut self, at: usize, byte: u8) -> Result<(), Error> {
+        match &mut self.option {
+            NdOption::SourceLinkLayer(address) | NdOption::TargetLinkLayer(address) => {
+                let index = at.checked_sub(2).ok_or(Error::Length)?;
+                let Some(slot) = address.get_mut(index) else {
+                    return Err(Error::Length);
+                };
+                *slot = byte;
+            }
+            NdOption::PrefixInformation(prefix) => match at {
+                2 => prefix.prefix_len = byte,
+                3 => {
+                    prefix.on_link = byte & 0x80 != 0;
+                    prefix.autonomous = byte & 0x40 != 0;
+                }
+                4..=7 => prefix.valid_lifetime = (prefix.valid_lifetime << 8) | u32::from(byte),
+                8..=11 => {
+                    prefix.preferred_lifetime = (prefix.preferred_lifetime << 8) | u32::from(byte)
+                }
+                16..=31 => push_address(&mut prefix.prefix, byte),
+                _ => {}
+            },
+            NdOption::Mtu(mtu) => {
+                if at >= 4 {
+                    *mtu = (*mtu << 8) | u32::from(byte);
+                }
+            }
+            NdOption::RedirectedHeader(_) | NdOption::Unknown { .. } => {}
         }
         Ok(())
     }
