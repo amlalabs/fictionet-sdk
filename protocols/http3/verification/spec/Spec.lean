@@ -92,24 +92,19 @@ Left out, with the reason:
   requires.
 * QUIC itself (RFC 9000): stream IDs are used only for their initiator and direction
   bits (RFC 9000 §2.1), and the one transport-parameter rule of §6.2 is stated.
-* When an endpoint acts ("at the beginning of the connection" in §6.2.1, "as soon as
-  the transport is ready" and "in a reasonable amount of time" in §7.2.4.2 and §4.6),
-  the rule that "clients MUST NOT make stream closure dependent on receiving a
-  response" (§4.1), and SHOULD-level advice: they constrain the timing of an action,
-  not which bytes are valid, which actions are required or which errors apply. The
-  actions themselves are stated (the control stream and SETTINGS are required by
-  `ConnectionSendOk`), and so is the rule that "Endpoints MUST NOT require any data to
-  be received from the peer prior to sending the SETTINGS frame" (§7.2.4.2,
-  `SettingsWithoutPeerData`), which is about what SETTINGS depends on, not when it is
-  sent. SHOULD rules that name an error code appear as permitted
-  (`may`) outcomes.
+* SHOULD-level scheduling advice, including "in a reasonable amount of time" in
+  §4.6, does not impose an unconditional deadline. Mandatory startup timing is
+  covered by `SettingsWithoutPeerData`: every execution sends SETTINGS at its first
+  transport send opportunity, including executions without received peer data.
+  The request closure dependency rule is stated by `RequestClosureIndependent`.
+  SHOULD rules that name an error code appear as permitted (`may`) outcomes.
 * Resource limits and H3_EXCESSIVE_LOAD (§10.5): Section 10 gives no wire rule, and
   the error code is listed in `H3Error`.
 -/
 
 namespace Http3Spec
 
-/-- Bytes on the wire. -/
+/-- Bytes on the wire (§6.2, §7.1). -/
 abbrev Bytes := List UInt8
 
 /-! ## 1. Variable-length integers (RFC 9000 §16; used by RFC 9114 §6.2, §7.1, §7.2) -/
@@ -223,13 +218,12 @@ A.3). "These reserved settings MUST NOT be sent, and their receipt MUST be treat
 as a connection error of type H3_SETTINGS_ERROR" (§7.2.4.1). -/
 def isReservedH2Setting (id : Nat) : Bool := id == 0x02 || id == 0x03 || id == 0x04 || id == 0x05
 
-/-- Identifier 0x00 is listed "Reserved" in §11.2.2 Table 3, but HTTP/2 never defined
-it (RFC 7540 §6.5.2 starts at 0x1), so the MUST rule of §7.2.4.1 does not name it.
-A receiver may treat it as reserved (H3_SETTINGS_ERROR) or ignore it as an
-identifier it does not understand; both are allowed. -/
+/-- Identifier 0x00 is listed "Reserved" in §11.2.2 Table 3, but is not a setting
+defined by HTTP/2. The rejection rule of §7.2.4.1 therefore does not apply.
+Like other unknown identifiers, it MUST be ignored (§7.2.4). -/
 def isTableReservedSetting (id : Nat) : Bool := id == 0x00
 
-/-- Which endpoint the receiver or sender is. -/
+/-- Which endpoint the receiver or sender is (§6.1, §6.2.2). -/
 inductive Role where
   | client
   | server
@@ -295,7 +289,7 @@ def H3Error.code : H3Error → Nat
   | .connectError => 0x010f
   | .versionFallback => 0x0110
 
-/-- All error codes, in code order. -/
+/-- All error codes, in code order (§8.1). -/
 def H3Error.all : List H3Error :=
   [.noError, .generalProtocolError, .internalError, .streamCreationError,
    .closedCriticalStream, .frameUnexpected, .frameError, .excessiveLoad, .idError,
@@ -336,12 +330,12 @@ inductive CodeSite where
   | stopSending (k : AbortStream)
   deriving DecidableEq, Repr
 
-/-- Whether a site is an abort of a request stream, in either direction. -/
+/-- Whether a site is an abort of a request stream, in either direction (§8, §6.1). -/
 def CodeSite.onRequest : CodeSite → Bool
   | .resetStream .request | .stopSending .request => true
   | _ => false
 
-/-- Whether a site is an abort of a request or push stream, in either direction. -/
+/-- Whether a site is an abort of a request or push stream (§8, §6.1, §6.2.2). -/
 def CodeSite.onMessage : CodeSite → Bool
   | .resetStream .request | .stopSending .request
   | .resetStream .push | .stopSending .push => true
@@ -399,18 +393,19 @@ def unexpectedCode (role : Role) (site : CodeSite) (askedRejected : Bool) : H3Er
 * H3_VERSION_FALLBACK received by a client (§8.1). -/
 def expectedCode (role : Role) (site : CodeSite) (askedRejected : Bool) : H3Error → Bool
   | .noError => true
-  | .requestCancelled => site.onMessage
+  | .requestCancelled => site.onMessage || site == .connClose
   | .requestRejected =>
-    (role == .client && site.onRequest) ||
+    (role == .client && (site.onRequest || site == .connClose)) ||
     (role == .server && site.onRequest && askedRejected)
   | .requestIncomplete => role == .client && (site.onRequest || site == .connClose)
   | .messageError => site.onMessage || site == .connClose
   | .connectError => role == .client && (site.onRequest || site == .connClose)
   | .streamCreationError => site == .connClose || site == .stopSending .other
-  | .generalProtocolError | .internalError | .closedCriticalStream | .frameUnexpected
-  | .frameError | .excessiveLoad | .idError | .settingsError | .missingSettings =>
+  | .generalProtocolError | .internalError | .excessiveLoad => true
+  | .closedCriticalStream | .frameUnexpected
+  | .frameError | .idError | .settingsError | .missingSettings =>
     site == .connClose
-  | .versionFallback => role == .client
+  | .versionFallback => role == .client && (site.onRequest || site == .connClose)
 
 /-- The meanings a receiver may give a received error code (§8): "use of an error code in
 an unexpected context or receipt of an unknown error code MUST be treated as
@@ -419,8 +414,10 @@ equivalent to H3_NO_ERROR".
 * An unknown code (the reserved codes 0x1f * N + 0x21 included): H3_NO_ERROR only.
 * A known code in a context the RFC rules out (`unexpectedCode`): H3_NO_ERROR only.
 * A known code in a context where the RFC uses it (`expectedCode`): that code only.
-* Any other known code: the RFC does not define which contexts are expected beyond
-  the cases above, so the receiver may take the code as sent or as H3_NO_ERROR.
+* Any other known code: H3_NO_ERROR, since its context does not match the condition
+  it describes (§8, §8.1). General protocol, internal and load errors can arise on
+  streams as well as connections; request-specific codes cannot describe an
+  unrelated unidirectional stream.
 
 "However, closing a stream can have other effects regardless of the error code"
 (§8): the meaning of the code does not undo the reset or the close. -/
@@ -431,7 +428,7 @@ def codeMeanings (role : Role) (site : CodeSite) (askedRejected : Bool) (n : Nat
   | some e =>
     if unexpectedCode role site askedRejected e then [.noError]
     else if expectedCode role site askedRejected e then [e]
-    else [e, .noError]
+    else [.noError]
 
 /-- The rules on which code an endpoint may send at a site (§4.1.1). `processed` says
 the server passed some data of the request "to some higher layer of software that
@@ -445,7 +442,7 @@ server closed a direction of this request stream with H3_REQUEST_REJECTED.
 def CanSendCode (role : Role) (site : CodeSite) (processed peerAskedRejected : Bool)
     (e : H3Error) : Prop :=
   e = .requestRejected →
-    (role = .server → site.onRequest = true → processed = false) ∧
+    (role = .server → processed = false) ∧
     (role = .client → site.onRequest = true ∧ peerAskedRejected = true)
 
 /-- The codes an endpoint may put on the wire when it means H3_NO_ERROR: 0x0100 itself
@@ -519,7 +516,7 @@ def splitFrame (bs : Bytes) : Option (RawFrame × Bytes) :=
 
 /-- Splitting a stream's frame bytes into frames: all complete frames in order, and the
 bytes left over that do not make up a complete frame. Each frame takes at least two
-bytes, so `fuel = bs.length` is enough. -/
+bytes, so `fuel = bs.length` is enough (§7.1). -/
 def splitFramesAux : Nat → Bytes → List RawFrame × Bytes
   | 0, bs => ([], bs)
   | fuel + 1, bs =>
@@ -561,10 +558,10 @@ def settingsParamsAux : Nat → Bytes → List Setting × Bool
         let (rest, ok) := settingsParamsAux fuel r'
         (⟨id, v⟩ :: rest, ok)
 
-/-- See `settingsParamsAux`. -/
+/-- See `settingsParamsAux` (§7.1, §7.2.4). -/
 def settingsParams (p : Bytes) : List Setting × Bool := settingsParamsAux p.length p
 
-/-- Whether a list has a repeated element. -/
+/-- Whether a list has a repeated element, for duplicate identifiers (§7.2.4). -/
 def hasDup : List Nat → Bool
   | [] => false
   | x :: xs => xs.contains x || hasDup xs
@@ -581,12 +578,12 @@ def Err.isConn : Err → Bool
   | .conn _ => true
   | .stream _ => false
 
-/-- An error when a condition holds. -/
+/-- An error when a protocol condition holds (§8). -/
 def errIf (b : Bool) (e : Err) : List Err := if b then [e] else []
 
 /-- The result of checking one frame's payload by its type alone: its decoded meaning
 when its layout is valid, the errors required (`must`) and the errors permitted
-(`may`). -/
+(`may`) (§7.1, §7.2, §8). -/
 structure PayloadCheck where
   frame : Option Frame
   must : List Err := []
@@ -603,7 +600,7 @@ structure PayloadCheck where
   inside the push ID is H3_FRAME_ERROR (§7.1, §7.2.5).
 * SETTINGS: a sequence of complete parameters, else H3_FRAME_ERROR (§7.1, §7.2.4). A
   reserved HTTP/2 identifier requires H3_SETTINGS_ERROR (§7.2.4.1). Identifier 0x00
-  permits it (see `isTableReservedSetting`). A repeated identifier permits it: "A
+  is ignored (see `isTableReservedSetting`). A repeated identifier permits it: "A
   receiver MAY treat the presence of duplicate setting identifiers as a connection
   error of type H3_SETTINGS_ERROR" (§7.2.4). Identifiers it does not understand are
   kept in the decoded list and have no effect (§7.2.4, "MUST ignore"; see
@@ -628,7 +625,6 @@ def checkPayload (r : RawFrame) : PayloadCheck :=
     let reservedErr : List Err :=
       if ps.any (fun s => isReservedH2Setting s.id) then [.conn .settingsError] else []
     let mayErr : List Err :=
-      (if ps.any (fun s => isTableReservedSetting s.id) then [.conn .settingsError] else []) ++
       (if hasDup (ps.map (·.id)) then [.conn .settingsError] else [])
     if ok then { frame := some (.settings ps), must := reservedErr, may := mayErr }
     else { frame := none, must := .conn .frameError :: reservedErr, may := mayErr }
@@ -670,7 +666,10 @@ does not understand" (§7.2.4), which includes the reserved identifiers 0x1f * N
 def SettingsValues.ofParams (ps : List Setting) : SettingsValues :=
   { maxFieldSectionSize := lookupSetting ps SettingId.maxFieldSectionSize }
 
-/-- A decompressed field list: (name, value) pairs in order, as QPACK yields them. -/
+/-- A decompressed field list: (name, value) pairs in order, as QPACK yields them
+(§7.2.2, §7.2.5). This must be the actual decompression of the accompanying encoded
+field section; a caller cannot substitute unrelated fields. QPACK conformance is
+the RFC 9204 boundary, not a second choice of HTTP/3 meaning. -/
 abbrev FieldList := List (Bytes × Bytes)
 
 /-- "The size of a field list is calculated based on the uncompressed size of fields,
@@ -730,7 +729,7 @@ MUST be treated as a stream error of type H3_MESSAGE_ERROR." Every condition bel
 visible in the field list or the frames received, so a receiver always detects it,
 and the error is required; where the RFC leaves a choice the error is permitted. -/
 
-/-- The bytes of an ASCII string (every literal below is ASCII). -/
+/-- The bytes of an ASCII string for field syntax (§4.2, §4.3; literals are ASCII). -/
 def lit (s : String) : Bytes := s.toList.map (fun c => c.toNat.toUInt8)
 
 /-- DIGIT (RFC 5234 Appendix B.1). -/
@@ -745,7 +744,7 @@ def isUpper (b : UInt8) : Bool := 0x41 ≤ b && b ≤ 0x5a
 /-- HEXDIG (RFC 5234 Appendix B.1; case-insensitive as RFC 3986 §2.1 says). -/
 def isHexDig (b : UInt8) : Bool := isDigit b || (0x41 ≤ b && b ≤ 0x46) || (0x61 ≤ b && b ≤ 0x66)
 
-/-- ASCII lowercase of one byte. -/
+/-- ASCII lowercase of one byte (§4.2; RFC 9110 §5.6.2). -/
 def toLowerAscii (b : UInt8) : UInt8 := if isUpper b then b + 0x20 else b
 
 /-- ASCII lowercase of a byte string, for the case-insensitive comparisons of schemes
@@ -753,7 +752,7 @@ def toLowerAscii (b : UInt8) : UInt8 := if isUpper b then b + 0x20 else b
 case-insensitively here). -/
 def lower (bs : Bytes) : Bytes := bs.map toLowerAscii
 
-/-- The value of a string of decimal digits. -/
+/-- The value of decimal digits in Content-Length or status (RFC 9110 §8.6, §15). -/
 def decimalValue (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 10 + (b.toNat - 0x30)) 0
 
 /-- tchar (RFC 9110 §5.6.2): "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." /
@@ -833,7 +832,7 @@ def teBad (inRequestHeader : Bool) (f : Bytes × Bytes) : Bool :=
   f.1 == lit "te" && (!inRequestHeader || lower (fieldValue f) != lit "trailers")
 
 /-- The evaluated values (`fieldValue`) of every field line with this (lowercase) name,
-in order. -/
+in order (§4.2, §4.3; RFC 9110 §5.5). -/
 def valuesOf (fs : FieldList) (name : String) : List Bytes :=
   fs.filterMap (fun f => if f.1 == lit name then some (fieldValue f) else none)
 
@@ -862,7 +861,8 @@ def pctOk (allowed : UInt8 → Bool) : Bytes → Bool
       | _ => false
     else allowed c && pctOk allowed rest
 
-/-- The pieces of a byte string between occurrences of `sep` ("" gives [""]). -/
+/-- Split URI and field components at `sep` ("" gives [""])
+(RFC 3986 §3.2 to §3.4; RFC 9110 §8.6). -/
 def splitOnByte (sep : UInt8) (bs : Bytes) : List Bytes :=
   bs.foldr (fun b acc =>
     if b == sep then [] :: acc
@@ -870,7 +870,7 @@ def splitOnByte (sep : UInt8) (bs : Bytes) : List Bytes :=
       | [] => [[b]]
       | x :: xs => (b :: x) :: xs) [[]]
 
-/-- The bytes before the first `sep` and, if `sep` occurs, the bytes after it. -/
+/-- Split a URI component at its first delimiter (RFC 3986 §3.2 to §3.4). -/
 def splitFirst (sep : UInt8) : Bytes → Bytes × Option Bytes
   | [] => ([], none)
   | b :: rest =>
@@ -912,7 +912,7 @@ def ipv6Pieces (side : Bytes) (endsAddress : Bool) : Option Nat :=
       else if gs.all isH16 then some gs.length
       else none
 
-/-- The bytes before and after the first "::", if any. -/
+/-- The bytes before and after the first "::", if any (RFC 3986 §3.2.2). -/
 def splitDoubleColon : Bytes → Option (Bytes × Bytes)
   | [] => none
   | a :: rest =>
@@ -960,7 +960,7 @@ def isHost (h : Bytes) : Bool :=
 
 /-- Splitting host [ ":" port ]: an IP-literal ends at "]"; a reg-name or IPv4address
 cannot contain ":", so the first ":" starts the port. `none` if an IP-literal is not
-closed or is followed by something other than ":". -/
+closed or is followed by something other than ":" (RFC 3986 §3.2). -/
 def parseHostPort (hp : Bytes) : Option (Bytes × Option Bytes) :=
   match hp with
   | [] => some ([], none)
@@ -1043,14 +1043,15 @@ def parseStatus (v : Bytes) : Option Nat :=
 (Switching Protocols) informational status code" (§4.5). -/
 def validStatus (n : Nat) : Bool := 100 ≤ n && n ≤ 599 && n != 101
 
-/-- The status of a response header section with exactly one valid-syntax :status. -/
+/-- The status of a response header section with exactly one valid-syntax :status
+(§4.3.2; RFC 9110 §15). -/
 def statusOf (fs : FieldList) : Option Nat :=
   match valuesOf fs ":status" with
   | [v] => parseStatus v
   | _ => none
 
 /-- Whether a field section is malformed: `must` when a MUST rule makes it malformed,
-`may` when the RFC leaves the receiver a choice. -/
+`may` when the RFC leaves the receiver a choice (§4.1.2). -/
 structure Malformed where
   must : Bool := false
   may : Bool := false
@@ -1164,7 +1165,7 @@ inductive ContentLength where
   | invalid
   deriving DecidableEq, Repr
 
-/-- See `ContentLength`. -/
+/-- Parse Content-Length as described by `ContentLength` (RFC 9110 §8.6). -/
 def contentLengthOf (fs : FieldList) : ContentLength :=
   let elems := (valuesOf fs "content-length").flatMap (fun v => (splitOnByte 0x2c v).map trimOws)
   match elems with
@@ -1175,7 +1176,7 @@ def contentLengthOf (fs : FieldList) : ContentLength :=
       (if es.isEmpty then .value (decimalValue e) else .repeated (decimalValue e))
     else .invalid
 
-/-- What a request or push stream carries, as the kind of HTTP message on it. -/
+/-- What a request or push stream carries (§4.1, §6.1, §6.2.2). -/
 inductive MsgKind where
   /-- A request, on a request stream (§4.1). -/
   | request
@@ -1237,7 +1238,7 @@ inductive MsgPhase where
   | trailers
   deriving DecidableEq, Repr
 
-/-- The state of the HTTP message on one direction of a request or push stream. -/
+/-- The state of an HTTP message on one direction of a request or push stream (§4.1). -/
 structure MsgState where
   phase : MsgPhase := .header false
   /-- The method of the request this message is or answers: read from the request's
@@ -1255,6 +1256,12 @@ structure MsgState where
   /-- Whether the CONNECT method has completed on this stream, so the stream is a
   tunnel (§4.4): the request was CONNECT and a 2xx final response was sent. -/
   tunnel : Bool := false
+  /-- The final response fields, retained when a push arrives before its promise
+  so method-dependent checks can be completed later (§4.6, §4.1.2). -/
+  finalFields : Option FieldList := none
+  /-- The server requested closure with H3_REQUEST_REJECTED, allowing a client to
+  echo that code (§4.1.1). -/
+  peerAskedRejected : Bool := false
   deriving DecidableEq, Repr
 
 /-- The stream error for a malformed message (§4.1.2). -/
@@ -1296,7 +1303,8 @@ def headerSection (k : MsgKind) (m : MsgState) (fs : FieldList) :
       let tunnel := k == .response && m.method == some (lit "CONNECT") &&
         (match st with | some s => 200 ≤ s && s < 300 | none => false)
       (errIf (c.must || cl.must) msgErr, errIf (c.may || cl.may) msgErr,
-       { m with phase := .body, contentLength := len, clStrict := strict, tunnel := tunnel })
+       { m with phase := .body, contentLength := len, clStrict := strict, tunnel := tunnel,
+                finalFields := some fs })
 
 /-- One frame of type `type` (payload length `len`, decompressed fields `fields` for
 HEADERS) in an HTTP message (§4.1, §4.1.2, §4.4). Returns the required errors, the
@@ -1395,6 +1403,34 @@ def pushUnusable (promised : List (Nat × FieldList)) (pushId : Nat) : Bool :=
   | some (_, fs) => !pushedRequestUsable fs
   | none => false
 
+/-- A pushed response retained across stream reordering (§4.6). A completed response
+still needs method-dependent validation if its PUSH_PROMISE arrives later (§4.1.2).
+The message state and clean end are recorded from received events, not supplied
+as a separate assertion by the receiver. -/
+structure PushReception where
+  id : Nat
+  message : MsgState
+  ended : Bool := false
+  deriving Repr
+
+/-- Recheck a pushed response once its promised method is known (§4.6, §4.1.2).
+The saved final fields determine whether Content-Length applies. A completed body
+or trailers require the exact length; an unfinished body may report excess early. -/
+def deferredPushCheck (promised : List (Nat × FieldList)) (p : PushReception) :
+    List Err × List Err :=
+  match promisedMethod promised p.id, p.message.finalFields with
+  | some method, some fields =>
+    let (bad, len, strict) := contentLengthRule
+      (definedWithContent .push (some method) (statusOf fields)) (contentLengthOf fields)
+    let m := { p.message with method := some method, contentLength := len, clStrict := strict }
+    let (must, may) :=
+      if p.ended || m.phase == .trailers then endOfMessage m
+      else ([], match len with
+                | some n => errIf (decide (n < m.dataLen)) msgErr
+                | none => [])
+    (errIf bad.must msgErr ++ must, errIf bad.may msgErr ++ may)
+  | _, _ => ([], [])
+
 /-! ## 7. Receiving: connection and stream state -/
 
 /-- Stream ID types by the two low bits (RFC 9000 §2.1 Table 1): 0x0 client-initiated
@@ -1402,12 +1438,14 @@ bidirectional, 0x1 server-initiated bidirectional, 0x2 client-initiated
 unidirectional, 0x3 server-initiated unidirectional. -/
 def isClientBidi (sid : Nat) : Bool := sid % 4 == 0
 
-/-- See `isClientBidi`. -/
+/-- Server bidirectional stream classification (RFC 9000 §2.1; §6.1). -/
 def isServerBidi (sid : Nat) : Bool := sid % 4 == 1
 
-/-- Connection state the receiving rules depend on. -/
+/-- Connection state the receiving rules depend on (§6, §7, §8). -/
 structure ConnState where
   role : Role
+  /-- Requests whose data has reached an application layer (§4.1.1). -/
+  processedRequests : List Nat := []
   /-- Whether the peer has opened its control stream (§6.2.1). -/
   peerControlOpened : Bool := false
   /-- The peer's SETTINGS parameters, once received (§7.2.4). -/
@@ -1423,6 +1461,9 @@ structure ConnState where
   promised : List (Nat × FieldList) := []
   /-- Client: push IDs already seen in a push stream header (§6.2.2). -/
   pushStreamIds : List Nat := []
+  /-- Received push message progress, including clean completion before the promise
+  arrives (§4.6, §4.1.2). -/
+  receivedPushes : List PushReception := []
   /-- The identifier in the last GOAWAY received (§5.2). Since a GOAWAY may never carry
   a larger identifier than an earlier one, this is the smallest received. -/
   lastGoaway : Option Nat := none
@@ -1462,7 +1503,7 @@ identifier (§5.2). -/
 def goawayFate (c : ConnState) (id : Nat) : GoawayFate :=
   if goawayCovers c.lastGoaway id then .rejected else .mightBeProcessed
 
-/-- What a receiver is reading on one stream. -/
+/-- What a receiver is reading on one stream (§6). -/
 inductive StreamState where
   /-- A stream the receiver has not seen yet. -/
   | fresh
@@ -1492,7 +1533,7 @@ inductive StreamState where
   | own (k : AbortStream)
   deriving DecidableEq, Repr
 
-/-- The state of a request stream a client has just opened: it reads a response. -/
+/-- The state of a request stream a client has just opened: it reads a response (§6.1). -/
 def StreamState.newRequest : StreamState := .response {}
 
 /-- What a receiver sees on a stream.
@@ -1501,6 +1542,8 @@ The events of a stream come from its bytes: a peer-initiated unidirectional stre
 starts with its type (`decodeVarint`, §6.2), a push stream then has its push ID
 (`decodeVarint`, §6.2.2), and the rest is frames (`splitFrames`, §7.1). -/
 inductive Event where
+  /-- The local server passed request data to an application layer (§4.1.1). -/
+  | processedRequest (streamId : Nat)
   /-- The peer opened a bidirectional stream with this stream ID (§6.1). -/
   | newBidi (streamId : Nat)
   /-- The peer opened a unidirectional stream (§6.2). -/
@@ -1541,7 +1584,7 @@ inductive Event where
   | sent (f : Frame) (fields : FieldList)
   deriving Repr
 
-/-- What a receiver does with one event. -/
+/-- What a receiver does with one event (§6, §7, §8). -/
 inductive Outcome where
   /-- Process the event and continue (for an unknown stream type: discard its data). -/
   | ok
@@ -1549,6 +1592,12 @@ inductive Outcome where
   | connError (e : H3Error)
   /-- Reset or abort this stream with this error (§8). -/
   | streamError (e : H3Error)
+  /-- A deferred error on the indicated push, whose promise can arrive on a different
+  request stream (§4.6, §4.1.2, §8). -/
+  | pushError (pushId : Nat) (e : H3Error)
+  /-- Reset both the current stream and affected pushes without promoting their
+  errors to a connection error (§8, §4.1.2). -/
+  | streamErrors (current : Option H3Error) (pushes : List (Nat × H3Error))
   /-- Stop reading an unknown unidirectional stream with this wire code (§6.2). -/
   | abortReading (code : Nat)
   /-- Do not process the request or push this stream carries: pass none of its data to
@@ -1565,13 +1614,22 @@ is permitted, whether the request or push on the stream must not be processed
 (`mustReject`) or may be cancelled (`cancelOk`), the decoded frame (when the event is a
 frame with a valid layout), the meanings the receiver may give an error code the event
 carries (`codeMeanings`; empty when the event carries none), and the state after a
-successful step. -/
+successful step (§6, §7, §8). -/
 structure Verdict where
   must : List Err := []
   may : List Err := []
+  /-- Deferred message errors belong to the push, not the request stream carrying
+  its later promise (§4.6, §4.1.2). -/
+  pushMust : List (Nat × H3Error) := []
+  pushMay : List (Nat × H3Error) := []
   abortOk : Bool := false
   mustReject : Bool := false
   cancelOk : Bool := false
+  /-- Context for an outgoing cancellation code (§4.1.1, §8). -/
+  rejectRole : Role := .client
+  rejectProcessed : Bool := false
+  rejectAsked : Bool := false
+  rejectSite : CodeSite := .resetStream .request
   frame : Option Frame := none
   peerCodes : List H3Error := []
   next : ConnState × StreamState
@@ -1583,6 +1641,8 @@ structure Verdict where
 * A connection error with any listed code, required or permitted. A listed stream
   error may also be raised as a connection error: "An endpoint MAY choose to treat a
   stream error as a connection error" (§8).
+  H3_GENERAL_PROTOCOL_ERROR may replace a more specific error when the endpoint
+  declines to use that code (§8.1); this does not change the required error scope.
 * A stream error only with a listed stream-error code, and only when no connection
   error is required. §8 lets an endpoint raise a stream error as a connection error,
   never the reverse, so a required connection error (for example "A client MUST treat
@@ -1594,11 +1654,40 @@ structure Verdict where
   be cancelled by either endpoint" (§4.1.1), and a client may cancel a push (§4.6,
   §7.2.3). -/
 def Allowed (v : Verdict) : Outcome → Prop
-  | .ok => v.must = [] ∧ v.mustReject = false
-  | .connError e => Err.conn e ∈ v.must ++ v.may ∨ Err.stream e ∈ v.must ++ v.may
-  | .streamError e => Err.stream e ∈ v.must ++ v.may ∧ v.must.any Err.isConn = false
-  | .abortReading _ => v.abortOk = true
-  | .reject _ => v.must = [] ∧ (v.mustReject = true ∨ v.cancelOk = true)
+  | .ok => v.must = [] ∧ v.pushMust = [] ∧ v.mustReject = false
+  | .connError e =>
+    Err.conn e ∈ v.must ++ v.may ∨ Err.stream e ∈ v.must ++ v.may ∨
+    (∃ pid, (pid, e) ∈ v.pushMust ++ v.pushMay) ∨
+    (e = .generalProtocolError ∧
+      (v.must ++ v.may ≠ [] ∨ v.pushMust ++ v.pushMay ≠ []))
+  | .streamError e =>
+    (Err.stream e ∈ v.must ++ v.may ∨
+      (e = .generalProtocolError ∧ ∃ specific, Err.stream specific ∈ v.must ++ v.may)) ∧
+    v.must.any Err.isConn = false ∧ v.pushMust = []
+  | .pushError pid e =>
+    ((pid, e) ∈ v.pushMust ++ v.pushMay ∨
+      (e = .generalProtocolError ∧ ∃ specific, (pid, specific) ∈ v.pushMust ++ v.pushMay)) ∧
+    v.must = [] ∧ ∀ other specific, (other, specific) ∈ v.pushMust → other = pid
+  | .streamErrors current pushes =>
+    v.must.any Err.isConn = false ∧
+    (current ≠ none ∨ pushes ≠ []) ∧
+    (v.must ≠ [] → current ≠ none) ∧
+    (∀ e, current = some e →
+      Err.stream e ∈ v.must ++ v.may ∨
+      (e = .generalProtocolError ∧ ∃ specific, Err.stream specific ∈ v.must ++ v.may)) ∧
+    (∀ pid e, (pid, e) ∈ pushes →
+      (pid, e) ∈ v.pushMust ++ v.pushMay ∨
+      (e = .generalProtocolError ∧ ∃ specific, (pid, specific) ∈ v.pushMust ++ v.pushMay)) ∧
+    (∀ pid e, (pid, e) ∈ v.pushMust → ∃ chosen, (pid, chosen) ∈ pushes)
+  | .abortReading code =>
+    v.abortOk = true ∧ code ≤ varintMax ∧ v.must = [] ∧ v.pushMust = [] ∧
+    ∀ e, knownErrorCode code = some e →
+      CanSendCode v.rejectRole (.stopSending .other) false false e
+  | .reject code =>
+    v.must = [] ∧ v.pushMust = [] ∧ (v.mustReject = true ∨ v.cancelOk = true) ∧
+    (∀ n, code = some n → n ≤ varintMax ∧
+      ∀ e, knownErrorCode n = some e →
+        CanSendCode v.rejectRole v.rejectSite v.rejectProcessed v.rejectAsked e)
 
 /-- A push ID is beyond the current maximum: no MAX_PUSH_ID yet, or larger than it
 (§4.6, §7.2.3, §7.2.5, §7.2.7). -/
@@ -1700,10 +1789,27 @@ def messageFrame (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
        | some _ => c
        | none => { c with promised := c.promised ++ [(v, fields)] })
     | _, _ => ([], [], c)
+  let deferred : List (Nat × List Err × List Err) :=
+    match k, pc.frame with
+    | .response, some (.pushPromise pid _) =>
+      (c.receivedPushes.filter (fun p => p.id == pid)).map (fun p =>
+        let (must, may) := deferredPushCheck c'.promised p
+        (pid, must, may))
+    | _, _ => []
   { must := pc.must ++ controlOnly ++ promiseErr ++ seqMust ++ pushMust
     may := pc.may ++ seqMay ++ pushMay
+    pushMust := deferred.flatMap (fun (pid, must, _) =>
+      must.filterMap (fun e => match e with | .stream code => some (pid, code) | _ => none))
+    pushMay := deferred.flatMap (fun (pid, _, may) =>
+      may.filterMap (fun e => match e with | .stream code => some (pid, code) | _ => none))
     mustReject := rej
     cancelOk := true
+    rejectRole := c.role
+    rejectProcessed := match mk m with
+      | .request sid _ _ => c.processedRequests.contains sid
+      | _ => false
+    rejectAsked := m.peerAskedRejected
+    rejectSite := .resetStream (if k == .push then .push else .request)
     frame := pc.frame
     next := (c', mk m') }
 
@@ -1731,6 +1837,12 @@ def messageFinish (c : ConnState) (k : MsgKind) (m : MsgState) (rej : Bool)
     may := errIf (incomplete && k == .request) (.stream .requestIncomplete) ++ clMay
     mustReject := rej
     cancelOk := true
+    rejectRole := c.role
+    rejectProcessed := match mk m with
+      | .request sid _ _ => c.processedRequests.contains sid
+      | _ => false
+    rejectAsked := m.peerAskedRejected
+    rejectSite := .resetStream (if k == .push then .push else .request)
     next := (c, mk m) }
 
 /-- The kind of stream a stream state belongs to, for reading error codes (§8.1). -/
@@ -1883,6 +1995,14 @@ def streamStep (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
     { next := (c, .response (match m.method with
                              | none => { m with method := (valuesOf fs ":method").head? }
                              | some _ => m)) }
+  | .response m, .reset code =>
+    { peerCodes := codeMeanings c.role (.resetStream .request) false code
+      next := (c, .response { m with
+        peerAskedRejected := m.peerAskedRejected || code == H3Error.requestRejected.code }) }
+  | .response m, .stopSending code =>
+    { peerCodes := codeMeanings c.role (.stopSending .request) false code
+      next := (c, .response { m with
+        peerAskedRejected := m.peerAskedRejected || code == H3Error.requestRejected.code }) }
   | s, .reset code =>
     { peerCodes := codeMeanings c.role (.resetStream s.kind) s.askedRejected code, next := (c, s) }
   | s, .stopSending code =>
@@ -1894,9 +2014,56 @@ close, a frame this endpoint sent) first, then `streamStep`. A connection close'
 has the meanings `codeMeanings` gives for a CONNECTION_CLOSE (§8). -/
 def step (c : ConnState) (s : StreamState) (ev : Event) : Verdict :=
   match ev with
+  | .reset code =>
+    match s with
+    | .push pid _ =>
+      { peerCodes := codeMeanings c.role (.resetStream .push) false code
+        next := ({ c with receivedPushes := c.receivedPushes.filter (fun p => p.id != pid) },
+                 .discarded) }
+    | _ => streamStep c s ev
+  | .localAbort _ =>
+    match s with
+    | .push pid _ =>
+      { next := ({ c with receivedPushes := c.receivedPushes.filter (fun p => p.id != pid) },
+                 .discarded) }
+    | _ => streamStep c s ev
+  | .processedRequest sid =>
+    { next := ({ c with processedRequests := sid :: c.processedRequests }, s) }
   | .connClose code => { peerCodes := codeMeanings c.role .connClose false code, next := (c, s) }
   | .sent f fields => { next := (recordSent c f fields, s) }
-  | _ => streamStep c s ev
+  | _ =>
+    let s := match s with
+      | .push pid m =>
+        let method := promisedMethod c.promised pid
+        match method, m.finalFields with
+        | some _, some fields =>
+          let (_, len, strict) := contentLengthRule
+            (definedWithContent .push method (statusOf fields)) (contentLengthOf fields)
+          .push pid { m with method := method, contentLength := len, clStrict := strict }
+        | some _, none => .push pid { m with method := method }
+        | _, _ => s
+      | _ => s
+    let v := { streamStep c s ev with
+      rejectRole := c.role
+      rejectProcessed := match s with
+        | .request sid _ _ => c.processedRequests.contains sid
+        | _ => false
+      rejectAsked := match s with
+        | .response m => m.peerAskedRejected
+        | _ => s.askedRejected
+      rejectSite := .resetStream s.kind }
+    match v.next.2 with
+    | .push pid m =>
+      let ended := (match ev with | .finish _ => true | _ => false) ||
+        (c.receivedPushes.any (fun old => old.id == pid && old.ended))
+      let p : PushReception := ⟨pid, m, ended⟩
+      let (must, may) := deferredPushCheck v.next.1.promised p
+      { v with
+        must := v.must ++ must
+        may := v.may ++ may
+        next := ({ v.next.1 with receivedPushes :=
+                    p :: v.next.1.receivedPushes.filter (fun old => old.id != pid) }, v.next.2) }
+    | _ => v
 
 /-! ## 8. Sending: encodings -/
 
@@ -1919,7 +2086,8 @@ def PayloadEncoding : Frame → Bytes → Prop
   | .pushPromise v fs, p => ∃ a, VarintEncoding v a ∧ p = a ++ fs
   | .goaway v, p => VarintEncoding v p
   | .maxPushId v, p => VarintEncoding v p
-  | .unknown _ d, p => p = d
+  | .unknown t d, p =>
+    isDefinedFrameType t = false ∧ isReservedH2FrameType t = false ∧ p = d
 
 /-- `EncodesFrame f bs`: `bs` is an encoding of frame `f` (§7.1, Figure 3): Type (i),
 Length (i), Frame Payload, where the Length field is exactly the payload length
@@ -1940,6 +2108,10 @@ inductive UniHeader where
   /-- A reserved stream type 0x1f * N + 0x21, which "can be sent when application-layer
   padding is desired" (§6.2.3). -/
   | reserved (type : Nat)
+  /-- An unsupported extension type that does not change existing protocol semantics
+  may be sent without negotiation (§6.2). Permission is checked by
+  `CanOpenUnknownStream`; the bytes here encode only its type. -/
+  | unknown (type : Nat)
   deriving DecidableEq, Repr
 
 /-- `EncodesUniHeader h bs`: `bs` is an encoding of the stream header `h` (§6.2,
@@ -1950,6 +2122,9 @@ def EncodesUniHeader : UniHeader → Bytes → Prop
   | .qpack true, bs => VarintEncoding StreamType.qpackEncoder bs
   | .qpack false, bs => VarintEncoding StreamType.qpackDecoder bs
   | .reserved t, bs => isGrease t = true ∧ VarintEncoding t bs
+  | .unknown t, bs =>
+    t ≠ StreamType.control ∧ t ≠ StreamType.push ∧
+    t ≠ StreamType.qpackEncoder ∧ t ≠ StreamType.qpackDecoder ∧ VarintEncoding t bs
 
 /-! ## 9. Sending: rules -/
 
@@ -1957,20 +2132,25 @@ def EncodesUniHeader : UniHeader → Bytes → Prop
 
 * SETTINGS: "The same setting identifier MUST NOT occur more than once" (§7.2.4); the
   reserved HTTP/2 identifiers "MUST NOT be sent" (§7.2.4.1).
+* Every frame has an actual wire encoding, including all integer and payload-length
+  bounds (§7.1, RFC 9000 §16).
 * A frame of an undefined type: never a reserved HTTP/2 type, which "MUST NOT be sent"
   (§7.2.8). Other undefined types are reserved types (§7.2.8) or extension types
   (§9). -/
-def SendableFrame : Frame → Prop
-  | .settings ps => hasDup (ps.map (·.id)) = false ∧ ∀ s ∈ ps, isReservedH2Setting s.id = false
+def SendableFrame (f : Frame) : Prop :=
+  (∃ bytes, EncodesFrame f bytes) ∧
+  match f with
+  | .settings ps => hasDup (ps.map (·.id)) = false ∧
+    ∀ s ∈ ps, isReservedH2Setting s.id = false
   | .unknown t _ => isReservedH2FrameType t = false ∧ isDefinedFrameType t = false
   | _ => True
 
-/-- The DATA length of a frame (0 for other frames). -/
+/-- The DATA length of a frame (0 for other frames) (§7.2.1, §4.1.2). -/
 def Frame.dataLen : Frame → Nat
   | .data d => d.length
   | _ => 0
 
-/-- State the sending rules depend on. -/
+/-- State the sending rules depend on (§6, §7). -/
 structure SendState where
   role : Role
   /-- Whether this endpoint has opened its control stream (§6.2.1). -/
@@ -2016,6 +2196,9 @@ structure SendState where
   settings it stored with the resumption information, or `none` when it stored none
   (§7.2.4.2: clients "MAY opt not to store settings in certain cases"). -/
   zeroRttStored : Option (Option (List Setting)) := none
+  /-- Client: TLS accepted the attempted early data (§7.2.4.2). Attempting early
+  data alone does not impose the accepted-0-RTT compatibility check. -/
+  peerAcceptedZeroRtt : Bool := false
 
 /-- The sender's "current understanding of the peer's settings" (§7.2.4.2). Once the
 peer's SETTINGS frame has arrived, its values: "When the SETTINGS frame arrives, any
@@ -2035,18 +2218,11 @@ def SendState.peerSettings (s : SendState) : SettingsValues :=
     | .client, some (some ps) => SettingsValues.ofParams ps
     | _, _ => {}
 
-/-- Whether a field section is valid under the peer's settings `peer` (§7.2.4.2,
-§4.2.2): its field list size (`fieldListSize`) is within the peer's
-SETTINGS_MAX_FIELD_SECTION_SIZE, if it set one. §7.2.4.2 makes compliance a MUST: "An
-HTTP implementation MUST NOT send frames or requests that would be invalid based on
-its current understanding of the peer's settings", "A client MUST comply with stored
-settings ... when attempting 0-RTT", "Once a server has provided new settings, clients
-MUST comply with those values"; the 0-RTT compatibility rules ("Remembered settings
-are compatible if a client complying with those settings would not violate the
-server's current settings") read a header above the limit as a violation. §4.2.2
-states the same limit as advice ("SHOULD NOT send an HTTP message header that exceeds
-the indicated size"); the MUST of §7.2.4.2 is the stronger rule over it, and a sender
-that meets the MUST also meets the advice. -/
+/-- Whether a field section follows the peer's advertised size advice (§4.2.2).
+SETTINGS_MAX_FIELD_SECTION_SIZE is explicitly a SHOULD NOT, not a wire validity
+condition. The general compliance rule of §7.2.4.2 does not change the setting's
+defined semantics. This predicate records the advice separately from mandatory
+frame validity; the peer can refuse an oversized message (§4.2.2). -/
 def withinPeerFieldLimit (peer : SettingsValues) (fields : FieldList) : Bool :=
   match peer.maxFieldSectionSize with
   | some n => decide (fieldListSize fields ≤ n)
@@ -2055,25 +2231,60 @@ def withinPeerFieldLimit (peer : SettingsValues) (fields : FieldList) : Bool :=
 /-- "Each side MUST initiate a single control stream" (§6.2.1): never a second one. -/
 def CanOpenControlStream (s : SendState) : Prop := s.controlOpened = false
 
+/-- Unknown unidirectional types may be sent before support is known, except types
+whose definition changes existing protocol state or semantics (§6.2). The two
+Boolean facts describe the extension definition and the negotiated peer support;
+they are not choices made for each transmitted stream. Reserved types have no
+semantics (§6.2.3). QPACK is required by HTTP/3 and is handled separately. -/
+def CanOpenUnknownStream (t : Nat) (changesExisting peerSupports : Bool) : Prop :=
+  t ≤ varintMax ∧ t ≠ StreamType.control ∧ t ≠ StreamType.push ∧
+  t ≠ StreamType.qpackEncoder ∧ t ≠ StreamType.qpackDecoder ∧
+  (isGrease t = true → changesExisting = false) ∧
+  (changesExisting = true → peerSupports = true)
+
 /-- The obligation half of §6.2.1 and §7.2.4: "Each side MUST initiate a single control
 stream at the beginning of the connection and send its SETTINGS frame as the first
 frame on this stream"; "A SETTINGS frame MUST be sent as the first frame of each
-control stream ... by each peer". Every connection an endpoint takes part in, judged
-on its sending state when the connection ends (or at any point after it has opened
-streams), has the control stream open with SETTINGS as its first frame. When the
-endpoint does this is the timing left out in the header. -/
+control stream ... by each peer". This is the required state after transport first
+permits sending; `SettingsWithoutPeerData` binds it to every actual send opportunity.
+A connection that closes before the transport is ready has no such opportunity. -/
 def ConnectionSendOk (s : SendState) : Prop :=
   s.controlOpened = true ∧ ∃ ps rest, s.controlSent = Frame.settings ps :: rest
 
-/-- "Endpoints MUST NOT require any data to be received from the peer prior to sending
-the SETTINGS frame" (§7.2.4.2). `run received s` describes the endpoint: it can reach
-sending state `s` on a connection where the peer stream data it has received is
-exactly `received` (stream ID and bytes, in arrival order). The rule says that what the
-endpoint's SETTINGS depends on excludes peer data: on a connection where nothing has
-arrived from the peer, the endpoint can still open its control stream with SETTINGS
-as the first frame (`ConnectionSendOk`). -/
-def SettingsWithoutPeerData (run : List (Nat × Bytes) → SendState → Prop) : Prop :=
-  ∃ s, run [] s ∧ ConnectionSendOk s
+/-- State after one transport send opportunity at startup (§6.2.1, §7.2.4.2).
+An opportunity is the transport being able to send application data, not a later
+application-selected wakeup. Incoming peer events do not postpone this opportunity.
+`state` is the actual sending state after servicing it. -/
+structure StartupObservation where
+  transportReady : Bool
+  connectionOpen : Bool
+  state : SendState
+
+/-- SETTINGS is sent at the beginning of the connection, as soon as transport can
+send, with no received-peer-data prerequisite (§6.2.1, §7.2.4.2). `runs` is the
+endpoint's complete execution relation, indexed by incoming peer data. Every
+execution, including every nondeterministic branch, must have opened the control
+stream and sent SETTINGS at each ready observation. A no-peer-data execution must
+exist and must reach a send opportunity; an empty relation or a single successful
+branch cannot satisfy this contract for an endpoint that also waits for peer data.
+No wall-clock duration is invented: readiness is the RFC's scheduling boundary. -/
+def SettingsWithoutPeerData
+    (runs : List (Nat × Bytes) → (Nat → StartupObservation) → Prop) : Prop :=
+  (∃ trace, runs [] trace ∧ ∃ n,
+    (trace n).transportReady = true ∧ (trace n).connectionOpen = true) ∧
+  ∀ received trace, runs received trace → ∀ n,
+    (trace n).transportReady = true → (trace n).connectionOpen = true →
+    ConnectionSendOk (trace n).state
+
+/-- A completed non-CONNECT request must close for sending without waiting for a
+response (§4.1). The execution relation covers every response-arrival schedule,
+including none. `closedAt` is the state after the request's completion opportunity,
+so this is a dependency constraint rather than an arbitrary elapsed-time bound. -/
+def RequestClosureIndependent (method : Bytes)
+    (runs : List FieldList → Bool → Prop) : Prop :=
+  method ≠ lit "CONNECT" →
+    (∃ closedAt, runs [] closedAt) ∧
+    ∀ responses closedAt, runs responses closedAt → closedAt = true
 
 /-- "The sender MUST NOT close the control stream" (§6.2.1). -/
 def CanCloseControlStream (_ : SendState) : Prop := False
@@ -2104,7 +2315,7 @@ def CanAbortReadingPeerControlStream (_ : SendState) : Prop := False
   may be set), and "The server MUST include all settings that differ from their
   default values". -/
 def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
-  SendableFrame f ∧
+  s.controlOpened = true ∧ SendableFrame f ∧
   (s.controlSent = [] → f.type = FrameType.settings) ∧
   (s.controlSent ≠ [] → f.type ≠ FrameType.settings) ∧
   f.type ≠ FrameType.data ∧ f.type ≠ FrameType.headers ∧ f.type ≠ FrameType.pushPromise ∧
@@ -2116,15 +2327,16 @@ def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
      (s.role = .client → ∀ p ∈ s.acceptedPushes, p < v)
    | .cancelPush v =>
      beyondMaxPushId s.maxPushId v = false ∧
-     (s.role = .client → ∃ fs, (v, fs) ∈ s.receivedPromises)
+     (s.role = .client → ∃ fs, (v, fs) ∈ s.receivedPromises) ∧
+     (s.role = .server → ∃ fs, (v, fs) ∈ s.promised)
    | .settings ps =>
-     s.role = .server →
+     SettingsValues.ofParams ps = s.settings ∧ (s.role = .server →
        ∀ rem, s.zeroRttAccepted = some rem →
          (match rem with
           | some r => zeroRttSettingsViolation r ps = false
           | none => lookupSetting ps SettingId.maxFieldSectionSize = none) ∧
          (∀ v, s.settings.maxFieldSectionSize = some v →
-           lookupSetting ps SettingId.maxFieldSectionSize = some v)
+           lookupSetting ps SettingId.maxFieldSectionSize = some v))
    | _ => True)
 
 /-- Processing a request (§4.1.1 "processed", §5.2): a server that sent a GOAWAY rejects
@@ -2174,7 +2386,8 @@ not create one"; a server that sent CANCEL_PUSH "will not be fulfilling a promis
 was previously sent" (§7.2.3). -/
 def CanOpenPushStream (s : SendState) (v : Nat) : Prop :=
   s.role = .server ∧ beyondMaxPushId s.maxPushId v = false ∧ v ∉ s.pushStreamIds ∧
-  v ∉ s.peerCancelledPushes ∧ Frame.cancelPush v ∉ s.controlSent
+  v ∉ s.peerCancelledPushes ∧ Frame.cancelPush v ∉ s.controlSent ∧
+  ∃ fields, (v, fields) ∈ s.promised
 
 /-- A request a server may push (§4.6): "A server MAY push requests that have the
 following properties: cacheable; safe; does not include request content or a trailer
@@ -2223,11 +2436,12 @@ response.
   allowed to be sent" (§7.2.8), so they stay allowed.
 * PUSH_PROMISE goes only on a request stream from a server (§4.1, §7.2.5) and is
   checked by `CanSendPushPromise`.
-* The field section of a HEADERS or PUSH_PROMISE frame is within the peer's
-  SETTINGS_MAX_FIELD_SECTION_SIZE as the sender currently understands it
-  (`SendState.peerSettings`, `withinPeerFieldLimit`, §7.2.4.2). -/
+* The sender role agrees with the message direction (§6.1, §6.2.2).
+  `withinPeerFieldLimit` separately records the SHOULD advice of §4.2.2; it is not
+  a mandatory validity condition on these frames. -/
 def CanSendMessageFrame (s : SendState) (k : MsgKind) (m : MsgState) (f : Frame)
     (fields : FieldList) : Prop :=
+  (match k with | .request => s.role = .client | .response | .push => s.role = .server) ∧
   SendableFrame f ∧
   f.type ≠ FrameType.cancelPush ∧ f.type ≠ FrameType.settings ∧
   f.type ≠ FrameType.goaway ∧ f.type ≠ FrameType.maxPushId ∧
@@ -2236,27 +2450,148 @@ def CanSendMessageFrame (s : SendState) (k : MsgKind) (m : MsgState) (f : Frame)
   (m.tunnel = true → f.type = FrameType.data ∨ isGrease f.type = true) ∧
   (match f with
    | .pushPromise v _ =>
-     k = .response ∧ CanSendPushPromise s v fields ∧
-     withinPeerFieldLimit s.peerSettings fields = true
-   | .headers _ => withinPeerFieldLimit s.peerSettings fields = true
+     k = .response ∧ CanSendPushPromise s v fields
    | _ => True)
+
+/-- Connection actions that can occur between two message frames (§6, §7).
+They provide the provenance of sender snapshots. Received control frames and
+promises are peer inputs; all local actions must satisfy the sending rules. -/
+inductive SendAction where
+  | openControl
+  | control (frame : Frame)
+  | promise (id : Nat) (fields : FieldList)
+  | openPush (id : Nat)
+  | receiveControl (raw : RawFrame)
+  /-- A successfully retained promise (§7.2.5). Malformed promises whose streams
+  were reset are not retained in this connection-state history (§4.1.2). -/
+  | receivePromise (id : Nat) (fields : FieldList)
+  | processRequest (id : Nat)
+  | acceptPush (id : Nat)
+
+/-- The receive view of a sender's connection history (§7.2.3 to §7.2.7).
+Local control frames and promises are already recorded; peer state is never reset
+between message frames. -/
+def SendState.receiveView (s : SendState) : ConnState :=
+  { role := s.role, maxPushId := s.maxPushId, promised :=
+      if s.role == .server then s.promised else s.receivedPromises,
+    lastGoaway := s.peerGoaway, peerSettings := s.peerSettingsReceived,
+    zeroRttAccepted := if s.role == .client && s.peerAcceptedZeroRtt
+      then s.zeroRttStored.map (fun ps => ps.getD []) else none }
+
+/-- The connection state after a sent frame (§5.2, §7.2.3 to §7.2.7).
+This transition records every promise and control frame so later permissions cannot
+be checked against a fabricated empty history. -/
+def SendState.afterFrame (s : SendState) (f : Frame) (fields : FieldList) : SendState :=
+  match f with
+  | .pushPromise pid _ =>
+    if s.promised.any (fun p => p.1 == pid) then s
+    else { s with promised := s.promised ++ [(pid, fields)] }
+  | .settings _ | .cancelPush _ | .goaway _ | .maxPushId _ =>
+    { s with controlSent := s.controlSent ++ [f], maxPushId :=
+        match f with | .maxPushId pid => some pid | _ => s.maxPushId }
+  | _ => s
+
+/-- One checked connection transition (§6, §7). Incoming frames must permit success
+under the same receive rules as `step`. Outgoing actions use their mandatory
+permissions, and each resulting state is fixed by the actual action. -/
+def SendTransition (s : SendState) (a : SendAction) (next : SendState) : Prop :=
+  match a with
+  | .openControl => CanOpenControlStream s ∧ next = { s with controlOpened := true }
+  | .control f =>
+    s.controlOpened = true ∧ CanSendControlFrame s f ∧
+    next = (match f with
+      | .unknown _ _ => { s with controlSent := s.controlSent ++ [f] }
+      | _ => s.afterFrame f [])
+  | .promise pid fields =>
+    CanSendPushPromise s pid fields ∧ next = s.afterFrame (.pushPromise pid []) fields
+  | .openPush pid =>
+    CanOpenPushStream s pid ∧ next = { s with pushStreamIds := s.pushStreamIds ++ [pid] }
+  | .receiveControl raw =>
+    let v := controlFrame s.receiveView s.peerSettingsReceived.isSome raw
+    Allowed v .ok ∧ next = { s with
+      maxPushId := v.next.1.maxPushId
+      peerGoaway := v.next.1.lastGoaway
+      peerSettingsReceived := v.next.1.peerSettings
+      peerCancelledPushes := match v.frame with
+        | some (.cancelPush pid) => s.peerCancelledPushes ++ [pid]
+        | _ => s.peerCancelledPushes }
+  | .receivePromise pid fields =>
+    s.role = .client ∧ beyondMaxPushId s.maxPushId pid = false ∧
+    (requestHeaderCheck fields).must = false ∧
+    next = { s with receivedPromises :=
+      if s.receivedPromises.any (fun p => p.1 == pid) then s.receivedPromises
+      else s.receivedPromises ++ [(pid, fields)] }
+  | .processRequest sid =>
+    CanProcessRequest s sid ∧ next = { s with processedRequests := s.processedRequests ++ [sid] }
+  | .acceptPush pid =>
+    CanAcceptPush s pid ∧ next = { s with acceptedPushes := s.acceptedPushes ++ [pid] }
+
+/-- A sequence of actual connection actions (§6, §7). All intermediate states are
+determined by `SendTransition`, rather than independently asserted snapshots. -/
+inductive SendTransitions : SendState → List SendAction → SendState → Prop where
+  | nil (s) : SendTransitions s [] s
+  | cons {s mid last a rest} :
+      SendTransition s a mid → SendTransitions mid rest last →
+      SendTransitions s (a :: rest) last
+
+/-- A fresh connection has no prior streams, frames, promises or application
+processing (§6.2.1, §7.2.4.2, §7.2.7). Local settings, authority and TLS resumption
+facts are configuration, not invented protocol history. -/
+def InitialSendState (s : SendState) : Prop :=
+  s.controlOpened = false ∧ s.controlSent = [] ∧ s.maxPushId = none ∧
+  s.promised = [] ∧ s.pushStreamIds = [] ∧ s.peerCancelledPushes = [] ∧
+  s.receivedPromises = [] ∧ s.peerGoaway = none ∧ s.processedRequests = [] ∧
+  s.acceptedPushes = [] ∧ s.peerSettingsReceived = none ∧
+  (s.peerAcceptedZeroRtt = true → s.role = .client ∧ s.zeroRttStored.isSome = true) ∧
+  (∀ remembered, s.zeroRttAccepted = some remembered → CanAcceptZeroRtt s remembered)
 
 /-- One frame a sender sent on a request or push stream: the sender state when it was
 sent, whether the CONNECT method had completed by then from the sender's view (for a
 client, it had received the 2xx response; a server's own 2xx is seen by `msgFrame`),
-the frame, and the decompressed fields of a HEADERS or PUSH_PROMISE. -/
+the frame, and the decompressed fields of a HEADERS or PUSH_PROMISE (§4.1, §4.4, §7.2). -/
 structure SentFrame where
   state : SendState
   connectDone : Bool
   frame : Frame
   fields : FieldList
+  /-- Actual connection actions since the preceding message frame (§6, §7). -/
+  before : List SendAction := []
+  /-- A response header received on this request stream since the preceding send.
+  Only a successful response to CONNECT can witness `connectDone` (§4.4). -/
+  peerHeaders : List FieldList := []
 
-/-- A message state with CONNECT completion from outside added. -/
+/-- Sender snapshots arise from a single connection history (§6, §7), and sending
+a PUSH_PROMISE changes that history before the next frame can be checked. -/
+def MessageConnectionHistory (s : SendState) : List SentFrame → Prop
+  | [] => True
+  | sf :: rest =>
+    SendTransitions s sf.before sf.state ∧
+    MessageConnectionHistory (sf.state.afterFrame sf.frame sf.fields) rest
+
+/-- Whether the first final response is successful (§4.1, §4.4). Interim responses
+may precede it; a later 2xx cannot turn a failed final response into CONNECT success.
+Once completed, later frames cannot undo the tunnel transition. -/
+def receivedConnectComplete : List FieldList → Bool
+  | [] => false
+  | fields :: rest =>
+    if (responseHeaderCheck fields).must then false
+    else match statusOf fields with
+      | some status => if status < 200 then receivedConnectComplete rest else status < 300
+      | none => false
+
+/-- CONNECT completion is evidenced by the first final response received on the
+same request stream (§4.4). A server's own response is handled by `msgFrame`.
+The response history starts at the beginning of the request stream (§4.1). -/
+def ConnectWitness (method : Option Bytes) (frames : List SentFrame) : Prop :=
+  method = some (lit "CONNECT") ∧
+  receivedConnectComplete (frames.flatMap (·.peerHeaders)) = true
+
+/-- A message state with witnessed peer CONNECT completion added (§4.4). -/
 def MsgState.withConnect (m : MsgState) (done : Bool) : MsgState :=
   { m with tunnel := m.tunnel || done }
 
 /-- The message state on a request or push stream after the sender sent `frames`, by
-`msgFrame`. -/
+`msgFrame` (§4.1, §4.4). -/
 def sentMsg (k : MsgKind) : MsgState → List SentFrame → MsgState
   | m, [] => m
   | m, sf :: rest =>
@@ -2274,9 +2609,15 @@ inductive SendEnd where
 client's request, `.response` for the server's response) or a push stream
 (`k = .push`). `init` is the message state before the first frame: for `.response`
 its `method` is the method of the request answered, for `.push` that of the promised
-request. `frames` are the frames sent on it in order; `close` is how it ended, or
+request. Every other initial message field has its fresh value. The method may be
+unknown for an error response to a malformed request (§4.1.2).
+`frames` are the frames sent on it in order; `close` is how it ended, or
 `none` when the connection closed first (open streams "are implicitly closed when the
 connection is closed", §5.3).
+`streamId` identifies the actual request for processing checks; `closingActions`
+records connection actions between the last frame and closure. `peerCloseCodes`
+contains actual RESET_STREAM and STOP_SENDING codes received on this stream before
+the local close, not codes the sender may choose as witnesses (§4.1.1, §8).
 
 * Each frame obeys `CanSendMessageFrame` in the message state the frames before it
   reached, under the sender state at the moment it was sent.
@@ -2291,11 +2632,30 @@ connection is closed", §5.3).
   one, which the receiver treats as incomplete or malformed (`messageFinish`). A FIN
   in the content ends the message, so the DATA lengths equal the Content-Length
   (§4.1.2), unless CONNECT completed (§4.4).
-* A reset may come at any point (§4.1.1); its code obeys `CanSendCode` (left to the
-  caller, who knows whether the request was processed).
+* A reset may come at any point (§4.1.1); its code obeys `CanSendCode` using recorded
+  application processing and actual peer closure codes.
 * Nothing is sent after the end: `frames` is all there is. -/
 def MessageSendHistoryOk (k : MsgKind) (init : MsgState) (frames : List SentFrame)
-    (close : Option SendEnd) (connClosed : Bool) : Prop :=
+    (close : Option SendEnd) (connClosed : Bool) (streamId : Nat := 0)
+    (closingActions : List SendAction := []) (peerCloseCodes : List Nat := []) : Prop :=
+  init = { method := init.method } ∧
+  (k = .request → init.method = none) ∧
+  (k = .push → ∃ method, init.method = some method ∧ isToken method = true) ∧
+  (∃ initial final, InitialSendState initial ∧
+    (match k with | .request => initial.role = .client | _ => initial.role = .server) ∧
+    MessageConnectionHistory initial frames ∧
+    SendTransitions
+      (match frames.getLast? with
+       | some sf => sf.state.afterFrame sf.frame sf.fields
+       | none => initial) closingActions final ∧
+    (∀ code, close = some (.reset code) → code ≤ varintMax ∧
+      ∀ e, knownErrorCode code = some e →
+        CanSendCode final.role (.resetStream (if k == .push then .push else .request))
+          (final.processedRequests.contains streamId)
+          (peerCloseCodes.contains H3Error.requestRejected.code) e)) ∧
+  (∀ pre sf post, frames = pre ++ sf :: post →
+    (sf.connectDone = true ↔
+      k = .request ∧ ConnectWitness (sentMsg k init pre).method (pre ++ [sf]))) ∧
   (∀ pre sf post, frames = pre ++ sf :: post →
     CanSendMessageFrame sf.state k ((sentMsg k init pre).withConnect sf.connectDone)
       sf.frame sf.fields) ∧
@@ -2451,9 +2811,8 @@ example :
       (.push 1 {}) (.frame ⟨0x01, []⟩ [(lit ":status", lit "200")])).mustReject = false := by
   decide +kernel
 
-/-- A client attempting 0-RTT with a stored SETTINGS_MAX_FIELD_SECTION_SIZE of 40 may not
-send a header whose field list size is 76 (§7.2.4.2, §4.2.2); new settings from the
-server replace the stored ones. -/
+/-- A header of size 76 exceeds the remembered advisory limit of 40; the new server
+limit of 100 replaces that advice (§7.2.4.2, §4.2.2). -/
 example :
     withinPeerFieldLimit
       ({ role := .client, zeroRttStored := some (some [⟨0x06, 40⟩]) } : SendState).peerSettings
@@ -2462,5 +2821,112 @@ example :
       ({ role := .client, zeroRttStored := some (some [⟨0x06, 40⟩]),
          peerSettingsReceived := some [⟨0x06, 100⟩] } : SendState).peerSettings
       [(lit ":method", lit "GET"), (lit "a", lit "b")] = true := by decide +kernel
+
+/-- A single unknown setting zero is ignored; duplicate zero identifiers retain
+the separately permitted duplicate error (§7.2.4, §7.2.4.1). -/
+example : (checkPayload ⟨0x04, [0x00, 0x01]⟩).must = [] ∧
+    (checkPayload ⟨0x04, [0x00, 0x01]⟩).may = [] ∧
+    (checkPayload ⟨0x04, [0x00, 0x01, 0x00, 0x02]⟩).may = [.conn .settingsError] := by
+  decide +kernel
+
+/-- A general error can replace a critical-stream error, but cannot reduce its
+connection scope (§8, §8.1). -/
+example :
+    let v := step { role := .client } (.control true) (.finish [])
+    Allowed v (.connError .generalProtocolError) ∧
+      ¬ Allowed v (.streamError .generalProtocolError) := by
+  simp (config := { decide := true }) [Allowed, step, streamStep]
+
+/-- Request error codes on unrelated streams have no request meaning (§8), while
+generic internal errors can refer to a stream (§8.1). -/
+example : codeMeanings .client (.resetStream .other) false 0x010d = [.noError] ∧
+    codeMeanings .client (.resetStream .push) false 0x010b = [.noError] ∧
+    codeMeanings .client (.resetStream .other) false 0x0102 = [.internalError] := by
+  decide +kernel
+
+/-- Connection promotion does not permit claiming a processed request was rejected
+without processing (§4.1.1, §8). -/
+example : ¬ CanSendCode .server .connClose true false .requestRejected := by
+  unfold CanSendCode
+  decide
+
+/-- An unknown-frame constructor cannot encode the SETTINGS type (§7.1, §7.2.4). -/
+example : ¬ PayloadEncoding (.unknown 0x04 []) [] := by
+  unfold PayloadEncoding
+  decide
+
+/-- Safe unknown stream types need not be grease types (§6.2). -/
+example : EncodesUniHeader (.unknown 0x10) [0x10] ∧
+    CanOpenUnknownStream 0x10 false false := by
+  constructor
+  · refine ⟨by decide, by decide, by decide, by decide, ?_⟩
+    exact ⟨0, by decide, by decide, by decide, by decide⟩
+  · unfold CanOpenUnknownStream
+    decide
+
+/-- The first final response settles CONNECT success; a later status cannot replace
+it, and interim responses may precede success (§4.1, §4.4). -/
+example : receivedConnectComplete
+    [[(lit ":status", lit "404")], [(lit ":status", lit "200")]] = false ∧
+    receivedConnectComplete
+    [[(lit ":status", lit "103")], [(lit ":status", lit "200")]] = true := by
+  decide +kernel
+
+/-- A whole sending history cannot begin in the body phase and send an empty FIN
+without ever sending request headers (§4.1, §6.1). -/
+example : ¬ MessageSendHistoryOk .request { phase := .body } [] (some .fin) false := by
+  simp [MessageSendHistoryOk]
+
+/-- A client cannot send a pushed response, even if the message framing itself is
+valid (§6.2.2). -/
+example : ¬ CanSendMessageFrame { role := .client } .push {} (.headers [])
+    [(lit ":status", lit "200")] := by
+  simp [CanSendMessageFrame]
+
+/-- A GET promise arriving after a pushed response has cleanly ended completes the
+mandatory Content-Length check on that push (§4.6, §4.1.2). -/
+example :
+    let h := step { role := .client, maxPushId := some 0 } (.push 0 {})
+      (.frame ⟨0x01, []⟩ [(lit ":status", lit "200"), (lit "content-length", lit "1")])
+    let e := step h.next.1 h.next.2 (.finish [])
+    let p := step e.next.1 (.response {}) (.frame ⟨0x05, [0]⟩
+      [(lit ":method", lit "GET"), (lit ":scheme", lit "https"),
+       (lit ":authority", lit "example.com"), (lit ":path", lit "/")])
+    p.pushMust = [(0, .messageError)] := by
+  decide +kernel
+
+/-- A late HEAD promise does not impose a content-length equality on its response
+(§4.6, §4.1.2; RFC 9110 §6.4.1). -/
+example :
+    let h := step { role := .client, maxPushId := some 0 } (.push 0 {})
+      (.frame ⟨0x01, []⟩ [(lit ":status", lit "200"), (lit "content-length", lit "1")])
+    let e := step h.next.1 h.next.2 (.finish [])
+    let p := step e.next.1 (.response {}) (.frame ⟨0x05, [0]⟩
+      [(lit ":method", lit "HEAD"), (lit ":scheme", lit "https"),
+       (lit ":authority", lit "example.com"), (lit ":path", lit "/")])
+    p.pushMust = [] ∧ p.pushMay = [] := by
+  decide +kernel
+
+/-- Invalid Content-Length syntax is retained for a late promise; resetting the
+push discards pending acceptance rather than demanding a later clean-end check
+(§4.6, §4.1.2, §7.1). -/
+example :
+    let h := step { role := .client, maxPushId := some 0 } (.push 0 {})
+      (.frame ⟨0x01, []⟩ [(lit ":status", lit "200"), (lit "content-length", lit "bad")])
+    let fields := [(lit ":method", lit "GET"), (lit ":scheme", lit "https"),
+                   (lit ":authority", lit "example.com"), (lit ":path", lit "/")]
+    let p := step h.next.1 (.response {}) (.frame ⟨0x05, [0]⟩ fields)
+    let r := step h.next.1 h.next.2 (.reset 0x010c)
+    let afterReset := step r.next.1 (.response {}) (.frame ⟨0x05, [0]⟩ fields)
+    p.pushMust = [(0, .messageError)] ∧ afterReset.pushMust = [] := by
+  decide +kernel
+
+/-- Simultaneous malformed-message errors can reset the request and affected push
+without closing the connection (§8). -/
+example : Allowed
+    { must := [msgErr], pushMust := [(0, .messageError)],
+      next := ({ role := .client }, .response {}) }
+    (.streamErrors (some .messageError) [(0, .messageError)]) := by
+  simp [Allowed, msgErr, Err.isConn]
 
 end Http3Spec
