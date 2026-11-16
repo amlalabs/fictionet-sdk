@@ -1,0 +1,673 @@
+import WirePrelude
+
+/-!
+# Shared binary addresses and route selection
+
+| Source | In-scope requirement | Definition |
+|---|---|---|
+| RFC 791 3.1, Appendix B; RFC 4291 2 | Address widths and network bit order | `Address`, `decodeAddress`, imported `Wire.beNat` |
+| RFC 4632 3.1, 5; RFC 4291 2.3 | Explicit prefix length, leading significant bits | `Prefix`, `makePrefix`, `contains`, `network` |
+| RFC 4632 5.1 | Longest matching route wins, including default and host routes | `LongestMatch` |
+| RFC 4632 5.1 | Locally generated aggregate has a discard next hop | `AggregateSafe`, `Action.discard` |
+| RFC 1122 3.2.1.3 | This-network sources only during initialization; no broadcast or multicast source; own source otherwise | `MaySend4` |
+| RFC 1122 3.2.1.3 | Loopback never appears outside host; invalid sources and foreign destinations are discarded | `MaySend4`, `Receive4` |
+| RFC 1122 3.2.1.3, 3.3.6 | Recognize limited and connected directed broadcasts and joined multicast; link broadcast carries IP broadcast/multicast | `Destined4`, `MaySend4` |
+| RFC 3927 2.6.2, 2.7 | Link-local source or destination never uses a router; never forwarded | `MustSendDirect4`, `MayForward4` |
+| RFC 4291 2.5.2 | Never assign unspecified; never use as destination or routing-header address; never forward unspecified source | `Assignable6`, `MaySend6`, `RoutingAddress6`, `MayForward6` |
+| RFC 4291 2.5.3 | Loopback not assigned to physical interface, never sent outside node or forwarded; external loopback destination dropped | `Assignable6`, `MaySend6`, `MayForward6`, `Destined6` |
+| RFC 4291 2.5.6 | Assigned link-local format; never forward link-local source or destination to another link | `Assignable6`, `MayForward6` |
+| RFC 4291 2.5.7 | New implementations treat deprecated site-local prefix as ordinary unicast | `classify` |
+| RFC 4291 2.6 | Anycast comes from unicast space and is explicitly configured | `Interface6.anycast`, `Interface6Valid` |
+| RFC 4291 2.6.1, 2.8 | Routers recognize subnet-router anycast for their configured subnets | `Required6` |
+| RFC 4291 2.7 | Never use multicast source or routing-header address | `MaySend6`, `RoutingAddress6` |
+| RFC 4291 2.7 | Reserved high flag initialized zero; scope zero not originated and silently dropped; scope fifteen treated as global | `MulticastAssignment6`, `MaySend6`, `Destined6`, `effectiveScope6` |
+| RFC 4291 2.7 | Multicast forwarding never leaves destination scope | `MayForward6` |
+| RFC 4291 2.7.1 | Reserved zero group never assigned; predefined group scopes respected | `MulticastAssignment6` |
+| RFC 4291 2.7.1, 2.8 | Compute and join solicited-node group for every unicast/anycast address on its interface | `solicitedNode6`, `Interface6Valid`, `Required6` |
+| RFC 4291 2.8 | Recognize link-local, configured unicast/anycast, loopback, all-nodes, joined groups; routers also all-routers | `Node6Valid`, `Required6`, `Destined6` |
+| Fictionet table policy | Fixed capacity; full insertion fails unchanged; removal preserves other rows and order | `InsertResult`, `eraseRow`, `ImplementationObligations` |
+
+Scope: binary address values, prefix algebra, address-only host duties, and
+selection from an installed forwarding table. Text syntax, interface identifier
+generation, address allocation, DAD, ND state/lifetimes, DHCP options, route
+advertisements, anycast topology advertisement, routing-header processing, TTL,
+checksums and protocol delivery remain with their protocol/engine specs. This
+does not reintroduce classful assumptions into CIDR or equate a prefix with an
+on-link determination. Directed broadcasts are supplied by the connected-network
+configuration: legacy noncontiguous subnet masks are not CIDR prefixes.
+
+RFC choices: equal-length best routes are all permitted; first/last/metric/ECMP
+selection is an implementation choice. The table stores an opaque next-hop
+value or discard, and permits duplicate prefixes. Unspecified IPv6 sources
+remain possible for protocols that permit them; this package never assigns them.
+The RFC 4291 2.7 recommendation against sending to scope fifteen is a SHOULD,
+not a rejection requirement. Receive6 preserves the existing IP spec's choice
+to discard a source violating a sender rule. No route means no selected route;
+ICMP generation belongs to the IP engine.
+
+## INTERFACE
+
+Import `AddressesRoutes`. `Address` is bounded and family tagged; `Prefix`
+admits every length from zero through the family width. Host bits in a prefix
+are ignored. `makePrefix` rejects excess lengths, never clamps them.
+`decodeAddress` requires the exact octet count and never pads or truncates.
+`contains` never matches across families, including IPv4-mapped IPv6 values.
+`LongestMatch` specifies both a present result and the absence of any match.
+`Action.discard` remains a successful lookup, distinct from no route.
+Binary input is `Wire.Bytes` from the shared prelude, whose `Wire.beNat`
+is the only byte-order definition used here. This package imports no translation.
+
+Host predicates are address decisions on otherwise decoded packets, not entire
+packet validity. `Receive4` and `Receive6` say whether an address decision may
+deliver, rather than require delivery despite unrelated packet errors. Node6
+interface indices and scoped region numbers are deployment data. Region zero
+has no special meaning. Each scope's regions are equivalence classes of links;
+the network owner supplies their actual administrative boundaries. Interface
+and link-local scopes have explicit constraints independent of those numbers.
+
+`Operations` describes the implementation boundary. Its `rows` is an observation,
+not a second implementation. `Reachable` includes every sequence of insertions
+and removals, with arbitrary route values and indices. The final structure
+requires exact address/prefix/classification behavior, all address duty decisions,
+and total, bounded table behavior. `Except.error ()` represents any translated
+failure, including panic; the obligations require `Except.ok` on every input.
+A code proof must instantiate these fields
+over translated functions; spec examples below are not code refinement proofs.
+-/
+
+namespace AddressesRoutes
+
+/-- RFC 791 3.1 and RFC 4291 2: exactly 32 or 128 bits. -/
+inductive Address where
+  | v4 (bits : BitVec 32)
+  | v6 (bits : BitVec 128)
+  deriving DecidableEq, Repr
+
+/-- RFC 791 3.1 and RFC 4291 2: family width. -/
+def Address.width : Address → Nat
+  | .v4 _ => 32
+  | .v6 _ => 128
+
+/-- RFC 791 Appendix B and RFC 4291 2.2: high-order bit first. -/
+def Address.value : Address → Nat
+  | .v4 a => a.toNat
+  | .v6 a => a.toNat
+
+/-- RFC 791 3.1 and RFC 4291 2: exact binary widths, no implicit conversion. -/
+def decodeAddress (ipv6 : Bool) (bytes : Wire.Bytes) : Option Address :=
+  if ipv6 then
+    if bytes.length = 16 then some (.v6 (BitVec.ofNat 128 (Wire.beNat bytes))) else none
+  else
+    if bytes.length = 4 then some (.v4 (BitVec.ofNat 32 (Wire.beNat bytes))) else none
+
+/-- RFC 4632 3.1 and RFC 4291 2.3: prefix length includes both endpoints. -/
+structure Prefix where
+  address : Address
+  length : Fin (address.width + 1)
+  deriving DecidableEq, Repr
+
+/-- RFC 4632 3.1 and RFC 4291 2.3: lengths beyond the family width are invalid. -/
+def makePrefix (address : Address) (length : Nat) : Option Prefix :=
+  if h : length < address.width + 1 then some ⟨address, ⟨length, h⟩⟩ else none
+
+/-- RFC 4632 3.1 and RFC 4291 2.3: trailing bits do not participate. -/
+def contains (p : Prefix) (address : Address) : Bool :=
+  p.address.width == address.width &&
+    p.address.value / 2 ^ (address.width - p.length.val) ==
+      address.value / 2 ^ (address.width - p.length.val)
+
+/-- RFC 4632 3.1 and RFC 4291 2.3: representative with all host bits cleared. -/
+def network (p : Prefix) : Address :=
+  let shift := p.address.width - p.length.val
+  let value := p.address.value / 2 ^ shift * 2 ^ shift
+  match p.address with
+  | .v4 _ => .v4 (BitVec.ofNat 32 value)
+  | .v6 _ => .v6 (BitVec.ofNat 128 value)
+
+/-- RFC 1122 3.2.1.3 and RFC 4291 2.4: requested special ranges. -/
+inductive AddressClass where
+  | unspecified | loopback | multicast | linkLocal | limitedBroadcast | ordinary
+  deriving DecidableEq, Repr
+
+/-- RFC 1122 3.2.1.3; RFC 3927 2.7; RFC 4291 2.4, 2.5.2, 2.5.3, 2.5.6, 2.7.
+FE80::/10 is the classification range, not the stricter assignment format. -/
+def classify : Address → AddressClass
+  | .v4 a =>
+      let n := a.toNat
+      if n = 0 then .unspecified
+      else if n / 2 ^ 24 = 127 then .loopback
+      else if n / 2 ^ 28 = 14 then .multicast
+      else if n / 2 ^ 16 = 0xa9fe then .linkLocal
+      else if n = 0xffffffff then .limitedBroadcast
+      else .ordinary
+  | .v6 a =>
+      let n := a.toNat
+      if n = 0 then .unspecified
+      else if n = 1 then .loopback
+      else if n / 2 ^ 120 = 255 then .multicast
+      else if n / 2 ^ 118 = 0x3fa then .linkLocal
+      else .ordinary
+
+/-- RFC 1122 3.2.1.3 (a), (b): all of 0/8, beyond the single unspecified value. -/
+def thisNetwork4 (a : BitVec 32) : Bool := a.toNat / 2 ^ 24 == 0
+
+/-- RFC 1122 3.2.1.3: connected broadcasts and membership are interface data. -/
+structure Host4 where
+  own : List (BitVec 32)
+  directedBroadcast : List (BitVec 32)
+  groups : List (BitVec 32)
+
+/-- RFC 1122 3.2.1.3 (c)-(f): limited and connected directed broadcasts. -/
+def broadcast4 (host : Host4) (a : BitVec 32) : Bool :=
+  classify (.v4 a) == .limitedBroadcast || host.directedBroadcast.contains a
+
+/-- RFC 1122 3.2.1.3: sender address restrictions only, not TTL or wire validity. -/
+abbrev MaySend4 (host : Host4) (initializing outside linkBroadcast : Bool)
+    (source destination : BitVec 32) : Prop :=
+  ((host.own.contains source = true ∧ thisNetwork4 source = false) ∨
+    (initializing = true ∧ thisNetwork4 source = true)) ∧
+  broadcast4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
+  thisNetwork4 destination = false ∧
+  (outside = true → classify (.v4 source) ≠ .loopback ∧
+    classify (.v4 destination) ≠ .loopback) ∧
+  (linkBroadcast = true → broadcast4 host destination = true ∨
+    classify (.v4 destination) = .multicast)
+
+/-- RFC 1122 3.2.1.3: recognize local, broadcast, and joined multicast destinations. -/
+abbrev Destined4 (host : Host4) (external : Bool) (destination : BitVec 32) : Prop :=
+  (external = true → classify (.v4 destination) ≠ .loopback) ∧
+  (host.own.contains destination = true ∨ broadcast4 host destination = true ∨
+    (classify (.v4 destination) = .multicast ∧ host.groups.contains destination = true))
+
+/-- RFC 1122 3.2.1.3: silently discard invalid source or nonlocal destination. -/
+def Receive4 (host : Host4) (external : Bool) (source destination : BitVec 32)
+    (deliver : Bool) : Prop :=
+  deliver = decide (Destined4 host external destination ∧
+    broadcast4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
+    (external = true → classify (.v4 source) ≠ .loopback))
+
+/-- RFC 3927 2.6.2: either link-local endpoint forces direct link resolution.
+The destination 169.254.255.255 uses link broadcast, not unicast ARP. -/
+def MustSendDirect4 (source destination : BitVec 32) : Bool :=
+  classify (.v4 source) == .linkLocal || classify (.v4 destination) == .linkLocal
+
+/-- RFC 3927 2.7 and RFC 1122 3.2.1.3: no forwarding of link-local,
+loopback or limited broadcast. Multicast forwarding policy is separate. -/
+abbrev MayForward4 (source destination : BitVec 32) : Prop :=
+  MustSendDirect4 source destination = false ∧
+  classify (.v4 source) ≠ .loopback ∧ classify (.v4 destination) ≠ .loopback ∧
+  classify (.v4 source) ≠ .limitedBroadcast ∧ classify (.v4 destination) ≠ .limitedBroadcast
+
+/-- RFC 4291 2.7: four-bit multicast scope field. -/
+def scope6 (a : BitVec 128) : Nat := a.toNat / 2 ^ 112 % 16
+
+/-- RFC 4291 2.7: reserved scope fifteen is treated as global, not rejected. -/
+def effectiveScope6 (a : BitVec 128) : Nat := if scope6 a = 15 then 14 else scope6 a
+
+/-- RFC 4291 2.7.1: interface-local and link-local all-nodes addresses. -/
+def allNodes6 (a : BitVec 128) : Bool :=
+  a.toNat == 0xff010000000000000000000000000001 ||
+  a.toNat == 0xff020000000000000000000000000001
+
+/-- RFC 4291 2.7.1: interface-local, link-local and site-local all-routers addresses. -/
+def allRouters6 (a : BitVec 128) : Bool :=
+  a.toNat == 0xff010000000000000000000000000002 ||
+  a.toNat == 0xff020000000000000000000000000002 ||
+  a.toNat == 0xff050000000000000000000000000002
+
+/-- RFC 4291 2.7.1: FF02::1:FF00:0/104 plus the target's last 24 bits. -/
+def solicitedNode6 (a : BitVec 128) : BitVec 128 :=
+  BitVec.ofNat 128 (0xff0200000000000000000001ff000000 + a.toNat % 2 ^ 24)
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.5.6: unicast/anycast assignment, not multicast.
+An address in FE80::/10 is assignable only with its intervening 54 bits zero. -/
+abbrev Assignable6 (physical : Bool) (a : BitVec 128) : Prop :=
+  a.toNat ≠ 0 ∧ classify (.v6 a) ≠ .multicast ∧
+  (physical = true → a.toNat ≠ 1) ∧
+  (classify (.v6 a) = .linkLocal → a.toNat / 2 ^ 64 = 0xfe80000000000000)
+
+/-- RFC 4291 2.7, 2.7.1: reserved flag/group values and predefined group scopes.
+The R and P flag meanings are delegated to RFC 3956 and RFC 3306. -/
+abbrev MulticastAssignment6 (a : BitVec 128) : Prop :=
+  classify (.v6 a) = .multicast ∧ a.toNat / 2 ^ 119 % 2 = 0 ∧
+  a.toNat % 2 ^ 112 ≠ 0 ∧
+  (a.toNat / 2 ^ 116 % 2 = 0 →
+    (a.toNat % 2 ^ 112 = 1 → allNodes6 a = true) ∧
+    (a.toNat % 2 ^ 112 = 2 → allRouters6 a = true))
+
+/-- RFC 4291 2.5.2 and 2.7: neither unspecified nor multicast in Routing headers. -/
+abbrev RoutingAddress6 (a : BitVec 128) : Prop :=
+  a.toNat ≠ 0 ∧ classify (.v6 a) ≠ .multicast
+
+/-- RFC 4291 2.6, 2.7.1 and 2.8: ownership and groups on one interface.
+Anycast is explicit configuration, never guessed from an address's bits. -/
+structure Interface6 where
+  physical : Bool
+  loopback : Bool := false
+  unicast : List (BitVec 128)
+  anycast : List (BitVec 128)
+  groups : List (BitVec 128)
+  routerSubnets : List Prefix
+  deriving DecidableEq
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.5.6, 2.6 and 2.7.1: valid assignments,
+explicit anycast and mandatory solicited-node membership. -/
+abbrev Interface6Valid (iface : Interface6) : Prop :=
+  (∀ a ∈ iface.unicast ++ iface.anycast, Assignable6 iface.physical a) ∧
+  (∀ a ∈ iface.unicast ++ iface.anycast, solicitedNode6 a ∈ iface.groups) ∧
+  (∀ a ∈ iface.groups, MulticastAssignment6 a) ∧
+  (∀ p ∈ iface.routerSubnets, ∃ a ∈ iface.anycast, network p = .v6 a)
+
+set_option synthInstance.maxSize 512 in
+instance (iface : Interface6) : Decidable (Interface6Valid iface) := by
+  unfold Interface6Valid
+  infer_instance
+
+/-- RFC 4291 2.8: a host or router with per-interface ownership. -/
+structure Node6 where
+  router : Bool
+  interfaces : List Interface6
+
+/-- RFC 4291 2.8: every interface except loopback has its required link-local
+address, including virtual links. Loopback is not physical (2.5.3).
+Router subnet configuration is absent on hosts. -/
+abbrev Node6Valid (node : Node6) : Prop :=
+  (∀ iface ∈ node.interfaces, Interface6Valid iface ∧
+    (iface.loopback = false → ∃ a ∈ iface.unicast, classify (.v6 a) = .linkLocal) ∧
+    (iface.loopback = true → iface.physical = false) ∧
+    (node.router = false → iface.routerSubnets = []))
+
+set_option synthInstance.maxSize 512 in
+instance (node : Node6) : Decidable (Node6Valid node) := by
+  unfold Node6Valid
+  infer_instance
+
+/-- RFC 4291 2.6.1, 2.7.1 and 2.8: destinations recognized on an interface.
+Subnet-router anycast uses the subnet prefix with every following bit zero. -/
+abbrev Required6 (node : Node6) (iface : Interface6) (a : BitVec 128) : Prop :=
+  a ∈ iface.unicast ∨ a ∈ iface.anycast ∨ a.toNat = 1 ∨
+  (∃ owned ∈ node.interfaces, a ∈ owned.unicast ++ owned.anycast) ∨
+  allNodes6 a = true ∨ a ∈ iface.groups ∨
+  (∃ u ∈ iface.unicast ++ iface.anycast, a = solicitedNode6 u) ∨
+  (node.router = true ∧ (allRouters6 a = true ∨
+    ∃ p ∈ iface.routerSubnets, network p = .v6 a))
+
+/-- RFC 4291 2.5.2, 2.5.3 and 2.7: mandatory destination exclusions. -/
+abbrev Destined6 (node : Node6) (iface : Interface6) (external : Bool)
+    (destination : BitVec 128) : Prop :=
+  destination.toNat ≠ 0 ∧ (external = true → destination.toNat ≠ 1) ∧
+  (classify (.v6 destination) = .multicast → scope6 destination ≠ 0) ∧
+  Required6 node iface destination
+
+/-- RFC 4291 2.5.3 and 2.7: sender violations a receiver may discard.
+An unspecified source remains allowed for address initialization protocols. -/
+abbrev BadSource6 (external : Bool) (source : BitVec 128) : Prop :=
+  classify (.v6 source) = .multicast ∨ (external = true ∧ source.toNat = 1)
+
+/-- RFC 4291 2.5.3 and 2.7: forbidden destinations are dropped; a source
+violating a sender rule may be dropped or passed to the upper protocol. -/
+def Receive6 (node : Node6) (iface : Interface6) (external : Bool)
+    (source destination : BitVec 128) (deliver : Bool) : Prop :=
+  if deliver then Destined6 node iface external destination
+  else ¬ Destined6 node iface external destination ∨ BadSource6 external source
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.7: address-only origination rules.
+Unspecified-source permission must additionally come from the upper protocol. -/
+abbrev MaySend6 (node : Node6) (outside : Bool) (source destination : BitVec 128) : Prop :=
+  ((∃ iface ∈ node.interfaces, source ∈ iface.unicast ++ iface.anycast) ∨
+    source.toNat = 0 ∨ (outside = false ∧ source.toNat = 1)) ∧
+  classify (.v6 source) ≠ .multicast ∧ destination.toNat ≠ 0 ∧
+  (outside = true → source.toNat ≠ 1 ∧ destination.toNat ≠ 1) ∧
+  (classify (.v6 destination) = .multicast → scope6 destination ≠ 0 ∧
+    destination.toNat / 2 ^ 119 % 2 = 0 ∧ (scope6 destination = 1 → outside = false))
+
+/-- RFC 4291 2.7: configured multicast boundaries for each scope and link.
+This is topology data, not a proof that forwarding is allowed. -/
+abbrev ScopeRegions := Nat → Nat → Nat
+
+/-- RFC 4291 2.5.2, 2.5.3, 2.5.6 and 2.7: address-only forwarding rules.
+Interface-local multicast never crosses a node; link-local never crosses a link. -/
+abbrev MayForward6 (regions : ScopeRegions) (ingress egress : Nat)
+    (source destination : BitVec 128) : Prop :=
+  source.toNat ≠ 0 ∧ source.toNat ≠ 1 ∧ destination.toNat ≠ 0 ∧ destination.toNat ≠ 1 ∧
+  classify (.v6 source) ≠ .multicast ∧
+  ((classify (.v6 source) = .linkLocal ∨ classify (.v6 destination) = .linkLocal) →
+    ingress = egress) ∧
+  (classify (.v6 destination) = .multicast →
+    scope6 destination ≠ 0 ∧ scope6 destination ≠ 1 ∧
+    (scope6 destination = 2 → ingress = egress) ∧
+    regions (effectiveScope6 destination) ingress = regions (effectiveScope6 destination) egress)
+
+/-- RFC 4632 5.1: a route can forward or intentionally discard. -/
+inductive Action (NextHop : Type) where
+  | forward (nextHop : NextHop)
+  | discard
+  deriving DecidableEq, Repr
+
+/-- RFC 4632 5: prefix and length are stored explicitly, alongside the action. -/
+structure Route (NextHop : Type) where
+  destinationPrefix : Prefix
+  action : Action NextHop
+  deriving DecidableEq, Repr
+
+/-- RFC 4632 5.1: exact presence, membership, containment and maximality.
+All equally specific matches are allowed; absence means no route matches. -/
+abbrev LongestMatch {α : Type} (rows : List (Route α)) (destination : Address) :
+    Option (Route α) → Prop
+  | none => ∀ r ∈ rows, contains r.destinationPrefix destination = false
+  | some r => r ∈ rows ∧ contains r.destinationPrefix destination = true ∧
+      ∀ other ∈ rows, contains other.destinationPrefix destination = true →
+        other.destinationPrefix.length.val ≤ r.destinationPrefix.length.val
+
+/-- RFC 4632 5.1: a router generating an aggregate installs a discard route
+at that prefix. More-specific routes may still forward reachable destinations. -/
+def AggregateSafe {α : Type} (aggregate : Prefix) (rows : List (Route α)) : Prop :=
+  (∃ r ∈ rows, network r.destinationPrefix = network aggregate ∧
+    r.destinationPrefix.length.val = aggregate.length.val ∧ r.action = .discard) ∧
+  ∀ r ∈ rows, network r.destinationPrefix = network aggregate →
+    r.destinationPrefix.length.val = aggregate.length.val → r.action = .discard
+
+/-- Fictionet fixed table policy, not a new RFC restriction: insertion appends
+one row if capacity permits; a full table refuses without changing any row. -/
+abbrev InsertResult {α : Type} (capacity : Nat) (before : List (Route α))
+    (row : Route α) (success : Bool) (after : List (Route α)) : Prop :=
+  if before.length < capacity then success = true ∧ after = before ++ [row]
+  else success = false ∧ after = before
+
+/-- Fictionet fixed table policy: out-of-range removal leaves all rows alone. -/
+def eraseRow {α : Type} (rows : List (Route α)) (index : Nat) : List (Route α) :=
+  rows.take index ++ rows.drop (index + 1)
+
+/-- Fictionet implementation interface: rows is only the abstract observation.
+Any translated failure maps to error; successful returns map to ok. -/
+structure RouteOperations (State NextHop : Type) where
+  create : Except Unit State
+  rows : State → List (Route NextHop)
+  lookup : State → Address → Except Unit (Option (Route NextHop))
+  insert : State → Route NextHop → Except Unit (Bool × State)
+  erase : State → Nat → Except Unit State
+
+/-- Fictionet table reachability includes full-table failure and every index. -/
+inductive Reachable {S α : Type} (ops : RouteOperations S α) : S → Prop where
+  | create (s) : ops.create = .ok s → Reachable ops s
+  | insert (s row success next) : Reachable ops s →
+      ops.insert s row = .ok (success, next) → Reachable ops next
+  | erase (s index next) : Reachable ops s → ops.erase s index = .ok next → Reachable ops next
+
+/-- RFC 4632 5.1 and Fictionet fixed capacity policy: the route table's complete
+target, independent of host configuration and packet processing. -/
+structure RouteObligations {S α : Type} (capacity : Nat) (ops : RouteOperations S α) : Prop where
+  initialized : ∃ s, ops.create = .ok s ∧ ops.rows s = []
+  bounded : ∀ s, Reachable ops s → (ops.rows s).length ≤ capacity
+  lookup : ∀ s, Reachable ops s → ∀ destination,
+    ∃ result, ops.lookup s destination = .ok result ∧ LongestMatch (ops.rows s) destination result
+  insert : ∀ s, Reachable ops s → ∀ row,
+    ∃ success next, ops.insert s row = .ok (success, next) ∧
+      InsertResult capacity (ops.rows s) row success (ops.rows next)
+  erase : ∀ s, Reachable ops s → ∀ index,
+    ∃ next, ops.erase s index = .ok next ∧ ops.rows next = eraseRow (ops.rows s) index
+
+/-- RFC address helper interface, extending the independently usable route API. -/
+structure Operations (State NextHop : Type) extends RouteOperations State NextHop where
+  decode : Bool → Wire.Bytes → Except Unit (Option Address)
+  make : Address → Nat → Except Unit (Option Prefix)
+  containment : Prefix → Address → Except Unit Bool
+  addressClass : Address → Except Unit AddressClass
+  send4 : Host4 → Bool → Bool → Bool → BitVec 32 → BitVec 32 → Except Unit Bool
+  receive4 : Host4 → Bool → BitVec 32 → BitVec 32 → Except Unit Bool
+  direct4 : BitVec 32 → BitVec 32 → Except Unit Bool
+  forward4 : BitVec 32 → BitVec 32 → Except Unit Bool
+  assign6 : Bool → BitVec 128 → Except Unit Bool
+  routing6 : BitVec 128 → Except Unit Bool
+  multicastAssignment6 : BitVec 128 → Except Unit Bool
+  solicited6 : BitVec 128 → Except Unit (BitVec 128)
+  send6 : Node6 → Bool → BitVec 128 → BitVec 128 → Except Unit Bool
+  valid6 : Node6 → Except Unit Bool
+  required6 : Node6 → Interface6 → BitVec 128 → Except Unit Bool
+  receive6 : Node6 → Interface6 → Bool → BitVec 128 → BitVec 128 → Except Unit Bool
+  forward6 : ScopeRegions → Nat → Nat → BitVec 128 → BitVec 128 → Except Unit Bool
+
+/-! ## RFC examples and boundary rejections
+
+RFC 4291 2.3: 2001:0DB8:0:CD30::/60 denotes the same prefix regardless of the
+last four bits of CD30 and the following 64 bits. RFC 4632 3.1 explicitly lists
+0.0.0.0/0 (default), /31 and /32 (host route); no legacy class restriction.
+-/
+
+example : decodeAddress false ([192, 0, 2, 1].map Wire.byte) = some (.v4 0xc0000201#32) := by decide
+example : decodeAddress false ([192, 0, 2].map Wire.byte) = none := by decide
+example : decodeAddress false ([192, 0, 2, 1, 0].map Wire.byte) = none := by decide
+example : decodeAddress true [Wire.byte 0] = none := by decide
+example : makePrefix (.v4 0#32) 33 = none := by decide
+example : makePrefix (.v6 0#128) 129 = none := by decide
+example : contains ⟨.v4 0#32, ⟨0, by decide⟩⟩ (.v4 0xffffffff#32) = true := by decide
+example : contains ⟨.v4 0#32, ⟨0, by decide⟩⟩ (.v6 0#128) = false := by decide
+example : contains ⟨.v4 0xc0000200#32, ⟨31, by decide⟩⟩ (.v4 0xc0000201#32) = true := by decide
+example : contains ⟨.v4 0xc0000200#32, ⟨32, by decide⟩⟩ (.v4 0xc0000201#32) = false := by decide
+example : contains ⟨.v6 0x20010db80000cd300000000000000000#128, ⟨60, by decide⟩⟩
+    (.v6 0x20010db80000cd3fffffffffffffffff#128) = true := by decide
+example : contains ⟨.v6 0x20010db80000cd300000000000000000#128, ⟨60, by decide⟩⟩
+    (.v6 0x20010db80000cd400000000000000000#128) = false := by decide
+
+/-- RFC 4291 2.7.1's explicit solicited-node example. -/
+theorem solicited_example : solicitedNode6 0x403700000000000000010800200e8c6c#128 =
+    0xff0200000000000000000001ff0e8c6c#128 := by decide
+
+example : classify (.v4 0#32) = .unspecified := by decide
+example : classify (.v4 0x7fffffff#32) = .loopback := by decide
+example : classify (.v4 0xe0000000#32) = .multicast := by decide
+example : classify (.v4 0xefffffff#32) = .multicast := by decide
+example : classify (.v4 0xf0000000#32) = .ordinary := by decide
+example : classify (.v4 0xa9fe0000#32) = .linkLocal := by decide
+example : classify (.v4 0xa9feffff#32) = .linkLocal := by decide
+example : classify (.v4 0xffffffff#32) = .limitedBroadcast := by decide
+example : classify (.v6 0#128) = .unspecified := by decide
+example : classify (.v6 1#128) = .loopback := by decide
+example : classify (.v6 0xfebfffffffffffffffffffffffffffff#128) = .linkLocal := by decide
+example : classify (.v6 0xfec00000000000000000000000000001#128) = .ordinary := by decide
+example : ¬ Assignable6 true 1#128 := by decide
+example : Assignable6 false 1#128 := by decide
+example : ¬ Assignable6 false 0#128 := by decide
+example : Assignable6 true 0xfe800000000000000000000000000001#128 := by decide
+example : ¬ Assignable6 true 0xfe800000000000010000000000000001#128 := by decide
+example : ¬ RoutingAddress6 0#128 := by decide
+example : ¬ RoutingAddress6 0xff020000000000000000000000000001#128 := by decide
+example : ¬ MulticastAssignment6 0xff020000000000000000000000000000#128 := by decide
+example : ¬ MulticastAssignment6 0xff820000000000000000000000000001#128 := by decide
+example : effectiveScope6 0xff0f0000000000000000000000000101#128 = 14 := by decide
+
+namespace Examples
+
+/-- RFC 4632 5.2: the parent's 192.168.0.0/16 leads upward. -/
+def parent : Route Nat := ⟨⟨.v4 0xc0a80000#32, ⟨16, by decide⟩⟩, .forward 1⟩
+
+/-- RFC 4632 5.2: the child's aggregate 192.168.64.0/19 prevents a loop. -/
+def aggregate : Route Nat := ⟨⟨.v4 0xc0a84000#32, ⟨19, by decide⟩⟩, .discard⟩
+
+/-- RFC 4632 5.2: when 192.168.65.0/24 is reachable, its route is more specific. -/
+def specific : Route Nat := ⟨⟨.v4 0xc0a84100#32, ⟨24, by decide⟩⟩, .forward 2⟩
+
+/-- RFC 4632 5.2's loss-of-connectivity example must discard 192.168.65.1. -/
+theorem aggregate_hole : LongestMatch [parent, aggregate] (.v4 0xc0a84101#32)
+    (some aggregate) := by decide
+
+theorem aggregate_no_fallback : ¬ LongestMatch [parent, aggregate] (.v4 0xc0a84101#32)
+    (some parent) := by decide
+
+theorem safe_aggregate : AggregateSafe aggregate.destinationPrefix [parent, aggregate] := by
+  unfold AggregateSafe
+  decide
+
+theorem more_specific : LongestMatch [parent, aggregate, specific] (.v4 0xc0a84101#32)
+    (some specific) := by decide
+
+theorem no_match : LongestMatch [parent, aggregate] (.v4 0x0a000001#32) none := by decide
+
+/-- RFC 4291 2.3: a full-length IPv6 prefix matches only the identical address. -/
+theorem ipv6_host_prefix : contains
+    ⟨.v6 0x20010db8000000000000000000000001#128, ⟨128, by decide⟩⟩
+    (.v6 0x20010db8000000000000000000000002#128) = false := by decide
+
+theorem cannot_hide_match : ¬ LongestMatch [parent, aggregate] (.v4 0xc0a84101#32) none := by decide
+
+/-- RFC 4632 5.1 prescribes specificity, leaving the equal-length choice open. -/
+def alternate : Route Nat := { specific with action := .forward 3 }
+
+theorem tie_first : LongestMatch [specific, alternate] (.v4 0xc0a84101#32)
+    (some specific) := by decide
+
+theorem tie_second : LongestMatch [specific, alternate] (.v4 0xc0a84101#32)
+    (some alternate) := by decide
+
+/-- RFC 4291 2.8: a configured host interface and its mandatory group. -/
+def iface : Interface6 := {
+  physical := true
+  unicast := [0xfe800000000000000000000000000001#128]
+  anycast := []
+  groups := [0xff0200000000000000000001ff000001#128]
+  routerSubnets := [] }
+
+def node : Node6 := ⟨false, [iface]⟩
+
+/-- A nonempty valid configuration witnesses that the host duties are consistent. -/
+theorem valid_host : Node6Valid node := by
+  simp only [Node6Valid, node, List.mem_cons, List.not_mem_nil, or_false]
+  intro current hc
+  subst current
+  constructor
+  · refine ⟨?_, ?_, ?_, ?_⟩
+    · intro a ha
+      have h : a = 0xfe800000000000000000000000000001#128 := by simpa [iface] using ha
+      subst a
+      decide
+    · intro a ha
+      have h : a = 0xfe800000000000000000000000000001#128 := by simpa [iface] using ha
+      subst a
+      decide
+    · intro a ha
+      have h : a = 0xff0200000000000000000001ff000001#128 := by simpa [iface] using ha
+      subst a
+      decide
+    · intro p hp
+      exact False.elim (List.not_mem_nil hp)
+  constructor
+  · intro _
+    exact ⟨0xfe800000000000000000000000000001#128, by decide, by decide⟩
+  · constructor
+    · decide
+    · intro _
+      rfl
+
+theorem accepts_all_nodes : Destined6 node iface true
+    0xff020000000000000000000000000001#128 := by decide
+
+theorem virtual_link_requires_link_local : ¬ Node6Valid
+    ⟨false, [{ iface with physical := false, unicast := [], groups := [] }]⟩ := by
+  intro h
+  have current := h _ List.mem_cons_self
+  rcases current.2.1 rfl with ⟨a, ha, _⟩
+  exact List.not_mem_nil ha
+
+theorem router_anycast_is_configured : ¬ Interface6Valid
+    { iface with routerSubnets := [⟨.v6 0xfe800000000000000000000000000000#128,
+        ⟨64, by decide⟩⟩] } := by
+  intro h
+  rcases h.2.2.2 _ List.mem_cons_self with ⟨a, ha, _⟩
+  exact List.not_mem_nil ha
+
+theorem rejects_external_loopback : ¬ Destined6 node iface true 1#128 := by decide
+
+theorem rejects_scope_zero : ¬ MaySend6 node true 0xfe800000000000000000000000000001#128
+    0xff000000000000000000000000000101#128 := by decide
+
+/-- RFC 4291 2.7 says SHOULD NOT originate scope fifteen, rather than MUST NOT. -/
+theorem permits_scope_fifteen : MaySend6 node true 0xfe800000000000000000000000000001#128
+    0xff0f0000000000000000000000000101#128 := by decide
+
+theorem no_cross_link : ¬ MayForward6 (fun _ _ => 0) 1 2
+    0xfe800000000000000000000000000001#128 0x20010db8000000000000000000000001#128 := by decide
+
+theorem no_unspecified_forward : ¬ MayForward6 (fun _ _ => 0) 1 1 0#128
+    0x20010db8000000000000000000000001#128 := by decide
+
+theorem no_multicast_scope_escape : ¬ MayForward6 (fun _ link => link) 1 2
+    0x20010db8000000000000000000000001#128 0xff050000000000000000000000000101#128 := by decide
+
+theorem no_ipv4_link_local_forward : ¬ MayForward4 0xa9fe0101#32 0xc0000201#32 := by decide
+
+/-- Full and zero-capacity insertion refuse without evicting any route. -/
+theorem full_table : InsertResult 1 [specific] alternate false [specific] := by decide
+theorem zero_capacity : InsertResult 0 [] specific false [] := by decide
+theorem insertion : InsertResult 1 [] specific true [specific] := by decide
+theorem erase_outside : eraseRow [specific] 100 = [specific] := by decide
+
+end Examples
+
+#print axioms solicited_example
+#print axioms Examples.aggregate_hole
+#print axioms Examples.aggregate_no_fallback
+#print axioms Examples.safe_aggregate
+#print axioms Examples.more_specific
+#print axioms Examples.no_match
+#print axioms Examples.ipv6_host_prefix
+#print axioms Examples.cannot_hide_match
+#print axioms Examples.tie_first
+#print axioms Examples.tie_second
+#print axioms Examples.valid_host
+#print axioms Examples.accepts_all_nodes
+#print axioms Examples.virtual_link_requires_link_local
+#print axioms Examples.router_anycast_is_configured
+#print axioms Examples.rejects_external_loopback
+#print axioms Examples.rejects_scope_zero
+#print axioms Examples.permits_scope_fifteen
+#print axioms Examples.no_cross_link
+#print axioms Examples.no_unspecified_forward
+#print axioms Examples.no_multicast_scope_escape
+#print axioms Examples.no_ipv4_link_local_forward
+#print axioms Examples.full_table
+#print axioms Examples.zero_capacity
+#print axioms Examples.insertion
+#print axioms Examples.erase_outside
+
+/-! ## Implementation obligations
+
+The final structure is the implementation target, not an implementation proof.
+No caller-supplied conformance premise may replace any field. Each operation
+must return ok; error cannot be hidden in an observation or unreachable invariant.
+-/
+
+/-- RFC requirements and explicit table policy, quantified over all input values.
+Capacity applies to all reachable states, including capacity zero. -/
+structure ImplementationObligations {S α : Type} (capacity : Nat) (ops : Operations S α)
+    : Prop extends RouteObligations capacity ops.toRouteOperations where
+  decode : ∀ ipv6 bytes, ops.decode ipv6 bytes = .ok (decodeAddress ipv6 bytes)
+  prefixConstruction : ∀ address length, ops.make address length = .ok (makePrefix address length)
+  containment : ∀ p address, ops.containment p address = .ok (contains p address)
+  classification : ∀ address, ops.addressClass address = .ok (classify address)
+  send4 : ∀ host initializing outside linkBroadcast source destination,
+    ops.send4 host initializing outside linkBroadcast source destination =
+      .ok (decide (MaySend4 host initializing outside linkBroadcast source destination))
+  receive4 : ∀ host external source destination,
+    ∃ deliver, ops.receive4 host external source destination = .ok deliver ∧
+      Receive4 host external source destination deliver
+  direct4 : ∀ source destination, ops.direct4 source destination = .ok (MustSendDirect4 source destination)
+  forward4 : ∀ source destination,
+    ops.forward4 source destination = .ok (decide (MayForward4 source destination))
+  assign6 : ∀ physical address, ops.assign6 physical address = .ok (decide (Assignable6 physical address))
+  routing6 : ∀ address, ops.routing6 address = .ok (decide (RoutingAddress6 address))
+  multicast_assignment6 : ∀ address,
+    ops.multicastAssignment6 address = .ok (decide (MulticastAssignment6 address))
+  solicited6 : ∀ address, ops.solicited6 address = .ok (solicitedNode6 address)
+  send6 : ∀ node outside source destination,
+    ops.send6 node outside source destination = .ok (decide (MaySend6 node outside source destination))
+  valid6 : ∀ node, ops.valid6 node = .ok (decide (Node6Valid node))
+  required6 : ∀ node iface address,
+    ops.required6 node iface address = .ok (decide (Required6 node iface address))
+  receive6 : ∀ node iface external source destination,
+    ∃ deliver, ops.receive6 node iface external source destination = .ok deliver ∧
+      Receive6 node iface external source destination deliver
+  forward6 : ∀ regions ingress egress source destination,
+    ops.forward6 regions ingress egress source destination =
+      .ok (decide (MayForward6 regions ingress egress source destination))
+
+end AddressesRoutes

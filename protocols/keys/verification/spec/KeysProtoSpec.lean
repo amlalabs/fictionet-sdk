@@ -3,6 +3,42 @@ import Charsets.Repertoire
 /-
 # Private key formats: the specification
 
+## MUST table
+
+Names below are in `Keys`. SHALL rules in the ASN.1 modules are included.
+Generator validity uses `Format.Generated`; optional mathematical checks
+remain optional for receivers. This table does not turn a SHOULD into a
+MUST or extend the declared algorithm profile.
+
+| RFC section | Mandatory rule | Definition |
+| --- | --- | --- |
+| 5208 section 5; 5958 section 2, Appendix A | PrivateKeyInfo / OneAsymmetricKey fields, implicit attributes and public key, and version/public-key correlation. | `OakTlv`, `OakMust`, `oneAsymmetricKey` |
+| 5958 section 2 | A package is a nonempty sequence of conforming keys. | `PackageTlv`, `asymmetricKeyPackage` |
+| 5958 section 2 | Receivers support BER, including DER, for keys and packages. | `OakReceiver`, `PackageReceiver`, `BerTlv`, `BerSeq` |
+| 5208 section 5 | RSA privateKey contains a BER RSAPrivateKey. | `OakMust`, `LayerMust`, `RsaPrivateKeyTlv` |
+| 5208 section 6; 5958 section 3 | EncryptedPrivateKeyInfo contains the encryption identifier and encrypted plaintext key encoding. | `EpkiTlv`, `EncryptedHolds`, `EncryptedGenerated` |
+| 5958 section 3 | Support BER for the decrypted PrivateKeyInfo. | `EncryptedHolds`, `OakReceiver` |
+| 5958 section 7.1 | An application/pkcs8 object is DER encoded. | `Pkcs8MediaType` |
+| 5915 section 3 | ECPrivateKey version is one, privateKey has the order-derived length, and parameters are namedCurve. | `EcPrivateKeyTlv`, `EcKeyMust`, `Curve.privateKeyLength` |
+| 5915 section 3 | Generators always include parameters, including when the outer algorithm already gives the curve. | `EcKeyMust`, `EcKeyMay`, `generatorMayTrigger`, `Format.Generated` |
+| 5915 section 3; 5480 section 2.2 | EC publicKey is an encoded matching public point; invalid first octets are rejected, and hybrid form is not used. | `EcPublicMust`, `EcPublicMay`, `EcPointPrefixOk`, `EcPointLengthOk`, `Format.Generated` |
+| 5480 sections 2.1.1, 2.1.2 | EC algorithm parameters are present and identify a named curve; implicitCurve and specifiedCurve are prohibited. | `AlgMust`, `NamedCurveParams` |
+| 5480 section 2.2 | Uncompressed points are supported; compressed points may be refused. | `EcPointPrefixOk`, `EcPublicMay`, `Format.Decoder` |
+| 8017 section 3, Appendix A.1 | Generated RSA keys obey the modulus, exponent, prime, private exponent and CRT relations. | `RsaPublicMath`, `RsaPrivateKey.MathValid`, `RsaKeyMay`, `Format.Generated` |
+| 8017 Appendix A.1, Appendix C | rsaEncryption parameters are present NULL. | `AlgMust` |
+| 8017 Appendix A.1.1 | RSAPublicKey contains the modulus and public exponent. | `RsaPublicKeyTlv`, `RsaPubOfBits` |
+| 8017 Appendix A.1.2 | Two-prime version is zero without otherPrimeInfos; multi-prime version is one with a nonempty otherPrimeInfos. | `RsaKeyMust`, `OtherPrimeTlv`, `RsaPrivateKeyTlv` |
+| 8017 Appendix A.2.3, Appendix C | Private-key RSASSA-PSS parameters are present and follow the explicit-tagged ASN.1 syntax and defaults. | `AlgMust`, `PssParamsTlv`, `DefaultComp` |
+| 8017 Appendix A.2.1, Appendix B.1 | MGF1 parameters identify the hash; listed hash identifiers accept both absent and NULL parameters. | `PssMust`, `Mgf1HashOf`, `HashParamsOk`, `HashSame` |
+| 8017 Appendix A.2.3 | Salt length is nonnegative; trailerField is one; default components are omitted in DER. | `PssMust`, `DefaultComp`, `PssParamsTlv` |
+| 4055 sections 1.2, 3.1 | A PSS-restricted key is used only for PSS. | `KeyMaterial.Permits` |
+| 4055 section 3.3 | With key parameters present, signature parameters match except that signature salt length may be greater. | `PssParamsAllow`, `KeyMaterial.Permits` |
+| 8410 section 3 | X25519, X448, Ed25519 and Ed448 algorithm parameters are absent. | `AlgMust`, `CurveAlg` |
+| 8410 section 7 | CurvePrivateKey is an inner OCTET STRING with the algorithm's private-key length; optional publicKey has the public-key length. | `OakMust`, `CurveKeyMust`, `CurvePublicMust` |
+| 7748 sections 5, 6; 8032 sections 5.1.5, 5.2.5, via 8410 section 7 | Generated curve key pairs match their specified scalar pruning, base point and public-key encoding. | `keyPairMatches`, `x25519Public`, `x448Public`, `ed25519Public`, `ed448Public`, `OakGeneratorRules`, `Format.Generated` |
+| 5958 Appendix A; X.690 clauses 8, 10, 11 | ASN.1 tags, lengths, primitive contents, constructed strings, SET ordering and DEFAULT omission obey the selected BER/DER rules. | `Encodes`, `Tlv.wf`, `Tlv.intrinsic`, `UniversalNode`, `OctetStr`, `BitStr`, `SetOfOrder`, `DefaultComp` |
+| X.690 clauses 8.23, 11.4, via 5958 Appendix A | Registered character strings obey repertoire, designation and invocation rules; supplied register extends the held sound entries. | `CharacterContent`, `RegisterString`, `OakReceiver`, `PackageReceiver`, `Charsets.Iso2022.Register.Sound` |
+
 Written from the RFC text alone. It imports no translation and says nothing
 about any implementation; it is the yardstick an implementation is judged by.
 
@@ -175,8 +211,7 @@ parameter `reg` of every definition that reads an open value. A receiver's
 register agrees with the entries held (`Charsets.Iso2022.Register.Extends`)
 and is sound (`Charsets.Iso2022.Register.Sound`); see `OakReceiver`.
 -/
-import Mathlib.Data.Nat.Prime.Defs
-import Mathlib.Data.Int.ModEq
+import KeysProtoSpec.Arithmetic
 
 namespace Keys
 
@@ -2247,6 +2282,135 @@ example :
     ¬ CharacterContent .der Charsets.Iso2022.held 7 [0x1B, 0x28, 0x42, 0x41] ∧
     CharacterContent .der Charsets.Iso2022.held 7 [0x41] := by
   simp only [CharacterContent]
+  decide +kernel
+
+/-! ### RFC 8410 section 10.3 private-key examples
+
+Compare the complete DER encodings, including the nested private OCTET
+STRING, implicit tags, attribute SET and the public BIT STRING's unused
+bit octet. The seed and public key are the octets printed in the RFC.
+-/
+
+private def exampleEd25519Seed : Bytes :=
+  [0xD4, 0xEE, 0x72, 0xDB, 0xF9, 0x13, 0x58, 0x4A,
+   0xD5, 0xB6, 0xD8, 0xF1, 0xF7, 0x69, 0xF8, 0xAD,
+   0x3A, 0xFE, 0x7C, 0x28, 0xCB, 0xF1, 0xD4, 0xFB,
+   0xE0, 0x97, 0xA8, 0x8F, 0x44, 0x75, 0x58, 0x42]
+
+private def exampleEd25519Public : Bytes :=
+  [0x19, 0xBF, 0x44, 0x09, 0x69, 0x84, 0xCD, 0xFE,
+   0x85, 0x41, 0xBA, 0xC1, 0x67, 0xDC, 0x3B, 0x96,
+   0xC8, 0x50, 0x86, 0xAA, 0x30, 0xB6, 0xB6, 0xCB,
+   0x0C, 0x5C, 0x38, 0xAD, 0x70, 0x31, 0x66, 0xE1]
+
+private def exampleEd25519Algorithm : Tlv :=
+  .cons .universal 16 [.prim .universal 6 oidEd25519.content]
+
+/-- RFC 8410 section 10.3: PrivateKeyInfo with no public key. -/
+example :
+    (Tlv.cons .universal 16 [
+      .prim .universal 2 [0], exampleEd25519Algorithm,
+      .prim .universal 4 ([4, 32] ++ exampleEd25519Seed)]).der =
+    some ([0x30, 0x2E, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03,
+      0x2B, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20] ++ exampleEd25519Seed) := by
+  decide +kernel
+
+/-- RFC 8410 section 10.3: version two with the Curdle Chairs attribute
+and public key, exactly as encoded in the second published example. -/
+example :
+    (Tlv.cons .universal 16 [
+      .prim .universal 2 [1], exampleEd25519Algorithm,
+      .prim .universal 4 ([4, 32] ++ exampleEd25519Seed),
+      .cons .contextSpecific 0 [
+        .cons .universal 16 [
+          .prim .universal 6 (Oid.content ⟨[1, 2, 840, 113549, 1, 9, 9, 20]⟩),
+          .cons .universal 17 [.prim .universal 12 "Curdle Chairs".toUTF8.toList]]],
+      .prim .contextSpecific 1 (0 :: exampleEd25519Public)]).der =
+    some ([0x30, 0x72, 0x02, 0x01, 0x01, 0x30, 0x05, 0x06, 0x03,
+      0x2B, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20] ++ exampleEd25519Seed ++
+      [0xA0, 0x1F, 0x30, 0x1D, 0x06, 0x0A, 0x2A, 0x86, 0x48, 0x86,
+       0xF7, 0x0D, 0x01, 0x09, 0x09, 0x14, 0x31, 0x0F, 0x0C, 0x0D] ++
+      "Curdle Chairs".toUTF8.toList ++ [0x81, 0x21, 0x00] ++ exampleEd25519Public) := by
+  decide +kernel
+
+/-- RFC 8410 section 3: the examples' parameters are absent, never NULL. -/
+example :
+    ¬ AlgMust .der ⟨oidEd25519, none⟩ .algorithmParameters ∧
+    AlgMust .der ⟨oidEd25519, some nullTlv⟩ .algorithmParameters := by
+  have classified : classify oidEd25519 = .curve .ed25519 := by decide +kernel
+  simp only [AlgMust, classified]
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 8000000 in
+/-- RFC 7748 section 6.1: Alice's public key is derived from her
+published private scalar, including scalar pruning and little-endian output. -/
+example : x25519Public
+    [0x77, 0x07, 0x6D, 0x0A, 0x73, 0x18, 0xA5, 0x7D,
+     0x3C, 0x16, 0xC1, 0x72, 0x51, 0xB2, 0x66, 0x45,
+     0xDF, 0x4C, 0x2F, 0x87, 0xEB, 0xC0, 0x99, 0x2A,
+     0xB1, 0x77, 0xFB, 0xA5, 0x1D, 0xB9, 0x2C, 0x2A] =
+    [0x85, 0x20, 0xF0, 0x09, 0x89, 0x30, 0xA7, 0x54,
+     0x74, 0x8B, 0x7D, 0xDC, 0xB4, 0x3E, 0xF7, 0x5A,
+     0x0D, 0xBF, 0x3A, 0x0D, 0x26, 0x38, 0x1A, 0xF4,
+     0xEB, 0xA4, 0xA9, 0x8E, 0xAA, 0x9B, 0x4E, 0x6A] := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 8000000 in
+/-- RFC 8032 section 7.1: the first Ed25519 seed/public-key example
+checks SHA-512 seed expansion, pruning, scalar multiplication and encoding. -/
+example : ed25519Public
+    [0x9D, 0x61, 0xB1, 0x9D, 0xEF, 0xFD, 0x5A, 0x60,
+     0xBA, 0x84, 0x4A, 0xF4, 0x92, 0xEC, 0x2C, 0xC4,
+     0x44, 0x49, 0xC5, 0x69, 0x7B, 0x32, 0x69, 0x19,
+     0x70, 0x3B, 0xAC, 0x03, 0x1C, 0xAE, 0x7F, 0x60] =
+    [0xD7, 0x5A, 0x98, 0x01, 0x82, 0xB1, 0x0A, 0xB7,
+     0xD5, 0x4B, 0xFE, 0xD3, 0xC9, 0x64, 0x07, 0x3A,
+     0x0E, 0xE1, 0x72, 0xF3, 0xDA, 0xA6, 0x23, 0x25,
+     0xAF, 0x02, 0x1A, 0x68, 0xF7, 0x07, 0x51, 0x1A] := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 8000000 in
+/-- RFC 7748 section 6.2: Alice's X448 public key, including the full
+fifty-six-octet scalar and output encoding. -/
+example : x448Public
+    [0x9A, 0x8F, 0x49, 0x25, 0xD1, 0x51, 0x9F, 0x57,
+     0x75, 0xCF, 0x46, 0xB0, 0x4B, 0x58, 0x00, 0xD4,
+     0xEE, 0x9E, 0xE8, 0xBA, 0xE8, 0xBC, 0x55, 0x65,
+     0xD4, 0x98, 0xC2, 0x8D, 0xD9, 0xC9, 0xBA, 0xF5,
+     0x74, 0xA9, 0x41, 0x97, 0x44, 0x89, 0x73, 0x91,
+     0x00, 0x63, 0x82, 0xA6, 0xF1, 0x27, 0xAB, 0x1D,
+     0x9A, 0xC2, 0xD8, 0xC0, 0xA5, 0x98, 0x72, 0x6B] =
+    [0x9B, 0x08, 0xF7, 0xCC, 0x31, 0xB7, 0xE3, 0xE6,
+     0x7D, 0x22, 0xD5, 0xAE, 0xA1, 0x21, 0x07, 0x4A,
+     0x27, 0x3B, 0xD2, 0xB8, 0x3D, 0xE0, 0x9C, 0x63,
+     0xFA, 0xA7, 0x3D, 0x2C, 0x22, 0xC5, 0xD9, 0xBB,
+     0xC8, 0x36, 0x64, 0x72, 0x41, 0xD9, 0x53, 0xD4,
+     0x0C, 0x5B, 0x12, 0xDA, 0x88, 0x12, 0x0D, 0x53,
+     0x17, 0x7F, 0x80, 0xE5, 0x32, 0xC4, 0x1F, 0xA0] := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 12000000 in
+/-- RFC 8032 section 7.4: the first Ed448 seed/public-key example checks
+SHAKE256 expansion, pruning, scalar multiplication and all fifty-seven output octets. -/
+example : ed448Public
+    [0x6C, 0x82, 0xA5, 0x62, 0xCB, 0x80, 0x8D, 0x10,
+     0xD6, 0x32, 0xBE, 0x89, 0xC8, 0x51, 0x3E, 0xBF,
+     0x6C, 0x92, 0x9F, 0x34, 0xDD, 0xFA, 0x8C, 0x9F,
+     0x63, 0xC9, 0x96, 0x0E, 0xF6, 0xE3, 0x48, 0xA3,
+     0x52, 0x8C, 0x8A, 0x3F, 0xCC, 0x2F, 0x04, 0x4E,
+     0x39, 0xA3, 0xFC, 0x5B, 0x94, 0x49, 0x2F, 0x8F,
+     0x03, 0x2E, 0x75, 0x49, 0xA2, 0x00, 0x98, 0xF9, 0x5B] =
+    [0x5F, 0xD7, 0x44, 0x9B, 0x59, 0xB4, 0x61, 0xFD,
+     0x2C, 0xE7, 0x87, 0xEC, 0x61, 0x6A, 0xD4, 0x6A,
+     0x1D, 0xA1, 0x34, 0x24, 0x85, 0xA7, 0x0E, 0x1F,
+     0x8A, 0x0E, 0xA7, 0x5D, 0x80, 0xE9, 0x67, 0x78,
+     0xED, 0xF1, 0x24, 0x76, 0x9B, 0x46, 0xC7, 0x06,
+     0x1B, 0xD6, 0x78, 0x3D, 0xF1, 0xE5, 0x0F, 0x6C,
+     0xD1, 0xFA, 0x1A, 0xBE, 0xAF, 0xE8, 0x25, 0x61, 0x80] := by
   decide +kernel
 
 end Keys

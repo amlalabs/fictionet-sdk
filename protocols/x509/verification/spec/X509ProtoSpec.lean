@@ -5,6 +5,94 @@ import Charsets.Repertoire
 /-
 X.509 certificate specification, written from RFC 5280 sections 4.1 and 4.2.
 
+## MUST table
+
+Names are in `X509Spec` unless qualified. `Parsed.Violates` states the
+certificate-local issuer rules, `Parsed.ViolatesIssuance` the rules needing
+issuer facts, and `Parsed.Must` the mandatory receiver rejections. Their
+respective constructors identify individual rules. `Conforming` and
+`EncoderSpec` require every issuer rule; `ParserSpec` preserves the RFC's
+distinction between issuer duties and mandatory receiver rejections.
+Section 6 path validation, CRL syntax in section 5, and pre-storage IDN/IRI
+conversion are outside the scope stated below; the section 4 extension
+meanings and their comparison dependencies remain in scope.
+
+| RFC 5280 section | Mandatory rule | Definition |
+| --- | --- | --- |
+| 4.1, Appendix A | A certificate is the complete DER Certificate sequence, with the declared explicit tags, optional fields and defaults. | `Certificate.Syntax`, `Certificate.der`, `Denotes`, `Der.WF` |
+| 4.1.1.2, 4.1.2.3 | Inner and outer signature algorithm identifiers agree. | `Parsed.Violates`, `CertRule.signatureAlgorithmMismatch` |
+| 4.1.2.1 | Extensions require v3; unique identifiers require v2 or v3; receivers recognize v3. | `Parsed.Violates`, `CertRule.extensionsNotV3`, `CertRule.uniqueIdentifierOutsideV2V3`, `Parsed.Uses`, `ParserSpec` |
+| 4.1.2.2 | Serial number is positive, at most twenty octets for an issuer, and supported through twenty octets by a user. | `Parsed.Violates`, `CertRule.serialNotPositive`, `CertRule.serialTooLong`, `intContent`, `ParserSpec` |
+| 4.1.2.2 | A CA never reuses a serial number for distinct certificates. | `Parsed.ViolatesIssuance`, `IssuanceRule.serialNumberReused` |
+| 4.1.2.4 | Issuer is a nonempty distinguished name with the declared attribute syntaxes. | `Parsed.Violates`, `CertRule.issuerEmpty`, `AttributeValueOk`, `DName.Syntax` |
+| 4.1.2.4, 4.1.2.6 | DirectoryStrings use PrintableString or UTF8String except for the stated legacy exceptions. | `Parsed.ViolatesIssuance`, `IssuanceRule.directoryStringEncoding`, `IssuanceContext.LegacyAttribute`, `IssuanceContext.SubjectLegacyAttribute` |
+| 4.1.2.4, 4.1.2.6 | Receive the mandatory country, organization, organizational unit, DN qualifier, state, common name, serial number and domainComponent attributes. | `AttributeValueOk`, `directoryStringBound`, `ParserSpec` |
+| 4.1.2.4, 4.1.2.6, 7.1 | Process subject and issuer DNs for name chaining with the required matching rules. | `DnMatch`, `RdnMatch`, `AtvMatch`, `NameMatching.valueMatch`, `Parsed.SelfIssued` |
+| 4.1.2.5 | Issuers use UTCTime through 2049, GeneralizedTime thereafter; users process either form. | `Parsed.ViolatesCaOnly`, `CaOnlyRule.validityNotUtcBefore2050`, `Time.Syntax`, `ParserSpec` |
+| 4.1.2.5 | No valid path remains once early certificate status maintenance has ended. | `Parsed.ViolatesIssuance`, `IssuanceRule.statusMaintenanceEndedWithValidPath` |
+| 4.1.2.5.1 | UTCTime uses UTC Z and seconds; years 50..99 mean 1950..1999 and 00..49 mean 2000..2049. | `UtcOk`, `utcContent`, `DateTime`, `Time.Syntax` |
+| 4.1.2.5.2 | GeneralizedTime uses UTC Z and seconds, without fractions. | `GenOk`, `genContent`, `Parsed.Violates`, `CertRule.fractionalSeconds` |
+| 4.1.2.6 | CA and CRL-signing subjects are nonempty; an empty subject requires critical SAN. | `Parsed.Violates`, `CertRule.caSubjectEmpty`, `CertRule.crlIssuerSubjectEmpty`, `CertRule.emptySubjectWithoutCriticalSan` |
+| 4.1.2.6 | A subject DN identifies one subject per issuer, and a CA's subject encoding is reused identically in its issued certificates and CRLs. | `Parsed.ViolatesIssuance`, `IssuanceRule.subjectNameReused`, `IssuanceRule.subjectIssuerNameMismatch` |
+| 4.1.2.6 | New certificates with email addresses use rfc822Name SAN. | `Parsed.ViolatesIssuance`, `IssuanceRule.emailAddressNotInAltName` |
+| 4.1.2.8 | Conforming issuers do not generate unique identifiers. | `Parsed.Violates`, `CertRule.uniqueIdentifierPresent` |
+| 4.2 | Reject unrecognized critical extensions and critical information that cannot be processed. | `Parsed.Must`, `MandatoryReject`, `ParserSpec` |
+| 4.2 | Process recognized noncritical extensions; extnValue contains one DER value of its assigned type. | `ContentsMatch`, `ExtDecodes`, `Parsed.Valid`, `Parsed.ViolatesIssuance`, `IssuanceRule.extensionValueNotDer` |
+| 4.2 | Do not repeat an extension OID. | `Parsed.Violates`, `CertRule.duplicateExtension` |
+| 4.2 | CAs support identifiers, basic constraints, key usage and policies, and SAN when issuing empty subjects. | `Parsed.ViolatesIssuance`, `IssuanceRule.caExtensionSupport` |
+| 4.2 | Applications recognize key usage, policies, SAN, basic constraints, name constraints, policy constraints, EKU and inhibitAnyPolicy. | `mustRecognizeOids`, `Recognition.required` |
+| 4.2.1.1 | Include authority keyIdentifier except for self-signed certificates; mark AKI noncritical. | `Parsed.ViolatesIssuance`, `IssuanceRule.authorityKeyIdentifierMissing`, `Parsed.Violates`, `CertRule.authorityKeyIdentifierCritical` |
+| 4.2.1.1, Appendix A.2 | authorityCertIssuer and authorityCertSerialNumber occur together. | `Parsed.Violates`, `CertRule.authorityCertIssuerSerialUnpaired` |
+| 4.2.1.2 | Include SKI in CA certificates; use its value as AKI in certificates signed with that key; mark SKI noncritical. | `Parsed.Violates`, `CertRule.caWithoutSubjectKeyIdentifier`, `CertRule.subjectKeyIdentifierCritical`, `Parsed.ViolatesIssuance`, `IssuanceRule.subjectKeyIdentifierMismatch` |
+| 4.2.1.3 | Include key usage for certificate/CRL signers, with keyCertSign/cRLSign; do not verify those signatures without the corresponding bit. | `Parsed.ViolatesIssuance`, `IssuanceRule.signerWithoutKeyUsage`, `IssuanceRule.signerKeyUsageBit`, `MayVerifyCertSignatures`, `MayVerifyCrlSignatures`, `KeyUsageAllows` |
+| 4.2.1.3 | keyCertSign implies cA; at least one key usage bit is set. | `Parsed.Violates`, `CertRule.keyCertSignWithoutCA`, `CertRule.keyUsageEmpty` |
+| 4.2.1.4 | Do not repeat a policy OID. | `Parsed.Violates`, `CertRule.duplicatePolicy` |
+| 4.2.1.4 | Interpret critical policy qualifiers or reject; anyPolicy has only the defined qualifier types. | `Parsed.Must`, `MandatoryReject.uninterpretableCriticalPolicyQualifier`, `Parsed.Violates`, `CertRule.anyPolicyOtherQualifier` |
+| 4.2.1.4 | Do not issue explicitText as VisibleString or BMPString. | `Parsed.Violates`, `CertRule.explicitTextEncoding` |
+| 4.2.1.5 | Do not map policies to or from anyPolicy. | `Parsed.Violates`, `CertRule.policyMappingAnyPolicy` |
+| 4.2.1.6 | The CA verifies every SAN identity; mailbox identities use rfc822Name and are not disguised as DNS names. | `Parsed.ViolatesIssuance`, `IssuanceRule.subjectAlternativeNameUnverified`, `IssuanceRule.mailboxIdentityWrongForm`, `IssuanceRule.dnsNameRepresentsMailbox` |
+| 4.2.1.6 | Sole SAN identity requires empty subject and critical SAN; SAN is nonempty with no empty GeneralName. | `Parsed.Violates`, `CertRule.emptySubjectWithoutCriticalSan`, `CertRule.altNameEmpty`, `GeneralNamesSyntax` |
+| 4.2.1.6 | rfc822Name obeys Mailbox syntax; IP addresses are four or sixteen network-order octets. | `Mailbox`, `Parsed.Violates`, `CertRule.altNameRfc822Syntax`, `CertRule.altNameIPAddressLength`, `GeneralName.der` |
+| 4.2.1.6 | dNSName obeys the preferred name syntax, is not a single space, and uses the DNS field for DNS identities. | `DnsPreferred`, `Parsed.Violates`, `CertRule.altNameDnsSyntax`, `Parsed.ViolatesIssuance` |
+| 4.2.1.6 | URI SAN is absolute, with scheme, scheme-specific part and FQDN authority host where present. | `Uri5280`, `Parsed.Violates`, `CertRule.altNameUriSyntax` |
+| 4.2.1.6 | directoryName follows issuer syntax and DN uniqueness. | `DName.Syntax`, `AttributeValueOk`, `Parsed.ViolatesIssuance`, `IssuanceRule.subjectNameReused` |
+| 4.2.1.7 | Issuer alternative names use the SAN encodings. | `GeneralName.Syntax`, `GeneralName.der`, `Parsed.AltName`, `Parsed.Violates` |
+| 4.2.1.8 | Subject directory attributes are noncritical. | `Parsed.Violates`, `CertRule.subjectDirectoryAttributesCritical` |
+| 4.2.1.9 | cA is asserted for certificate signing; signers have critical basic constraints. | `MayVerifyCertSignatures`, `Parsed.ViolatesIssuance`, `IssuanceRule.certSignerWithoutBasicConstraints` |
+| 4.2.1.9 | pathLenConstraint is nonnegative and present only with cA and keyCertSign. | `ExtValue`, `Parsed.Violates`, `CertRule.pathLenWithoutCertSign`, `PathLenAllows` |
+| 4.2.1.10 | Name constraints occur only in CA certificates, are critical and nonempty. | `Parsed.Violates`, `CertRule.nameConstraintsNotCA`, `CertRule.nameConstraintsNotCritical`, `CertRule.nameConstraintsEmpty` |
+| 4.2.1.10 | Minimum is zero and maximum absent in issued constraints. | `Parsed.Violates`, `CertRule.subtreeMinimumNonZero`, `CertRule.subtreeMaximumPresent` |
+| 4.2.1.10 | Process directoryName constraints; process other critical constrained forms/bounds or reject a subsequent certificate carrying that form. | `Recognition.directoryNameConstraints`, `SubtreesMustReject`, `NameConstraintsMustReject` |
+| 4.2.1.10 | Apply permitted/excluded subtrees to all names, with the self-issued nonfinal exception. | `Parsed.ConstrainedName`, `Within`, `NameConstraintsMustReject` |
+| 4.2.1.10 | URI constraint is an FQDN; a URI without a comparable FQDN host fails a URI constraint. | `CertRule.subtreeUriForm`, `Parsed.Violates`, `UriFqdnHost`, `SubtreesMustReject` |
+| 4.2.1.10 | Apply email constraints to subject emailAddress when no SAN; apply directoryName to subject and directoryName SAN, and X.400 constraints to X.400 names. | `Parsed.ConstrainedName`, `Parsed.SubjectEmail`, `Within`, `SubtreesMustReject` |
+| 4.2.1.10 | Compare DN attributes by section 7.1; encode DN constraints identically to constrained subjects. | `DnWithin`, `NameMatching.valueMatch`, `Parsed.ViolatesIssuance`, `IssuanceRule.directoryNameConstraintEncoding` |
+| 4.2.1.10 | IP constraints use address plus mask, eight or thirty-two octets. | `Parsed.Violates`, `CertRule.subtreeIPAddressForm`, `PrefixMask`, `IpWithin` |
+| 4.2.1.11 | Support requireExplicitPolicy; inhibitPolicyMapping support implies policyMappings support; unsupported critical inhibitPolicyMapping is rejected. | `Recognition.required`, `Recognition.inhibitNeedsMappings`, `Parsed.Must`, `MandatoryReject.unsupportedInhibitPolicyMapping`, `ExplicitPolicyRequired`, `PolicyMappingAllowed` |
+| 4.2.1.11 | Policy constraints are nonempty and critical. | `Parsed.Violates`, `CertRule.policyConstraintsEmpty`, `CertRule.policyConstraintsNotCritical` |
+| 4.2.1.12 | Key-purpose identifiers are allocated by IANA or X.660 authority. | `Parsed.ViolatesIssuance`, `IssuanceRule.keyPurposeUnallocated` |
+| 4.2.1.12 | Use a certificate only for allowed EKU purposes; process KU and EKU independently and reject every use when none is consistent with both. | `ConsistentWithBoth`, `MustNotBeUsed`, `PurposeMustBeRefused`, `KeyUseAllowed` |
+| 4.2.1.13 | A distribution point has a name or cRLIssuer; omit cRLIssuer for the certificate issuer, otherwise include its exact DN and any required distributionPoint. | `Parsed.Violates`, `CertRule.distributionPointOnlyReasons`, `CertRule.crlIssuerNotDirectoryName`, `Parsed.ViolatesIssuance`, `IssuanceRule.crlIssuerField`, `IssuanceRule.crlIssuerWithoutDistributionPoint`, `IssuanceRule.distributionCrlMismatch` |
+| 4.2.1.13 | Full-name alternatives obtain the same CRL; HTTP/FTP returns one DER CRL; LDAP specifies the CRL entry and one appropriate attribute. | `Parsed.ViolatesIssuance`, `IssuanceRule.distributionCrlResource`, `IssuanceRule.ldapCrlTarget`, `Parsed.Violates`, `CertRule.crlLdapUrl` |
+| 4.2.1.13 | Do not use a relative name with multiple CRL issuers. | `Parsed.Violates`, `CertRule.relativeNameWithSeveralCrlIssuers` |
+| 4.2.1.13 | Absent reasons means all reasons; at least one referenced CRL covers all reasons. | `Parsed.DistributionPointMeans`, `Parsed.ViolatesIssuance`, `IssuanceRule.distributionCrlForAllReasons`, `IssuanceRule.distributionCrlMismatch` |
+| 4.2.1.14 | InhibitAnyPolicy is critical and specifies its skip count. | `Parsed.Violates`, `CertRule.inhibitAnyPolicyNotCritical`, `InhibitAnyPolicyAllows` |
+| 4.2.1.15 | Freshest CRL is noncritical and has the distribution-point syntax and semantics. | `Parsed.Violates`, `CertRule.freshestCrlCritical`, `Parsed.DistPoints`, `Parsed.DistributionPointMeans` |
+| 4.2.2.1, 4.2.2.2 | AIA and SIA are noncritical. | `Parsed.Violates`, `CertRule.authorityInfoAccessCritical`, `CertRule.subjectInfoAccessCritical` |
+| 4.2.2.1, 4.2.2.2 | LDAP CA retrieval names the certificate entry and appropriate attributes. | `LdapUrl`, `Parsed.Violates`, `CertRule.accessLdapUrl`, `Parsed.ViolatesIssuance`, `IssuanceRule.ldapCertTarget` |
+| 4.2.2.1, 4.2.2.2 | HTTP/FTP certificate retrieval uses a URI returning DER certificates or a certs-only CMS message; clients accept individual DER certificates. | `Parsed.ViolatesIssuance`, `IssuanceRule.accessLocationForm`, `IssuanceRule.accessCertificateResource`, `CertificateRetrievalSpec` |
+| 4.2.2.2 | HTTP/FTP timestamp locations are URIs; email timestamp locations are rfc822Name. | `Parsed.ViolatesIssuance`, `IssuanceRule.accessLocationForm` |
+| 7.1, via 4.2.1.10 | Support PrintableString and UTF8String, six-step LDAP string preparation, caseIgnoreMatch, insignificant spaces and DN/RDN comparison. | `NameMatching.transcode`, `NameMatching.stringMatch`, `NameMatching.valueMatch`, `DnMatch`, `RdnMatch`, `Charsets.prepare` |
+| 7.2, 7.3, 7.5, via 4.2.1.10 | DNS/domainComponent and mailbox domains compare case-insensitively; DNS constraints compare labels. | `CiEq`, `DnsWithin`, `NameMatching.valueMatch`, `Rfc822Within` |
+| Appendix A.1 | ORAddress upper bounds are mandatory. | `ORAddressSyntax`, `BuiltInStandardAttributesOk`, `ExtensionAttributesOk` |
+| Appendix B | PrintableString excludes @ and underscore; named bits omit trailing zero bits; support OIDs through twenty arcs and values through 2^28-1. | `strChars`, `Charsets.IsPrintable`, `NoTrailingZero`, `OidValid`, `oidContent` |
+| RFC 1034 section 3.5; RFC 1123 section 2.1 | DNS names obey the label grammar, including digit-leading host labels. | `DnsLabel`, `DnsSubdomain` |
+| RFC 2821 section 4.1.2 | Mailboxes obey local-part and domain syntax. | `Mailbox`, `LocalPart`, `MailDomain` |
+| RFC 3986 sections 2, 3 | URIs obey absolute URI, authority, path, query, fragment and escaping syntax. | `Uri3986`, `Uri5280`, `Authority`, `HierPart` |
+| RFC 4516 section 2 | LDAP URLs obey field and percent-escaping syntax. | `LdapUrl`, `LdapField`, `LdapAfterAttributes`, `LdapExtensions` |
+| RFC 4514 section 3; RFC 4515 section 3 | LDAP distinguished names and filters obey their string grammars and escaping rules. | `DistinguishedNameString`, `FilterSyntax`, `LdapFilter` |
+| RFC 4511 section 4.5.1.8; RFC 4512 sections 1.4, 2.5 | LDAP attribute selectors and descriptions obey their productions. | `LdapAttributesField`, `AttributeDescription`, `LdapOid`, `NumericOid` |
+
 This file states, independently of any implementation:
 
 * which byte strings are certificates: exactly the DER encodings (X.690,
@@ -3540,6 +3628,74 @@ name, an extnValue that is not DER, and the rest of `CertRule`,
 `CaOnlyRule` and `IssuanceRule`). -/
 def EncoderSpec (encode : IssuanceContext → Parsed → Option Bytes) : Prop :=
   ∀ ctx p, (encode ctx p = some p.encode ↔ Conforming ctx p) ∧ (∀ b, encode ctx p = some b → b = p.encode)
+
+/-! ## RFC examples
+
+Certificate components from RFC 5280 Appendix C are compared with their
+published DER lengths and bytes. These check the spec's name, time and
+extension encodings; they do not assert cryptographic validity of the
+historical sample signatures.
+-/
+
+private def exampleCaName : DName :=
+  [[⟨oidDomainComponent, Str.der ⟨.ia5, "com".toUTF8.toList⟩⟩],
+   [⟨oidDomainComponent, Str.der ⟨.ia5, "example".toUTF8.toList⟩⟩],
+   [⟨oidAtCommonName, Str.der ⟨.printable, "Example CA".toUTF8.toList⟩⟩]]
+
+/-- RFC 5280 Appendix C.1 and C.2: the complete sixty-seven-octet CA DN. -/
+example : exampleCaName.der.encode =
+    [0x30, 0x43,
+     0x31, 0x13, 0x30, 0x11, 0x06, 0x0A, 0x09, 0x92, 0x26, 0x89, 0x93,
+     0xF2, 0x2C, 0x64, 0x01, 0x19, 0x16, 0x03, 0x63, 0x6F, 0x6D,
+     0x31, 0x17, 0x30, 0x15, 0x06, 0x0A, 0x09, 0x92, 0x26, 0x89, 0x93,
+     0xF2, 0x2C, 0x64, 0x01, 0x19, 0x16, 0x07, 0x65, 0x78, 0x61, 0x6D,
+     0x70, 0x6C, 0x65,
+     0x31, 0x13, 0x30, 0x11, 0x06, 0x03, 0x55, 0x04, 0x03, 0x13, 0x0A,
+     0x45, 0x78, 0x61, 0x6D, 0x70, 0x6C, 0x65, 0x20, 0x43, 0x41] := by
+  decide +kernel
+
+/-- RFC 5280 Appendix C.1: serial seventeen, RSA exponent 65537, and
+validity from April 30, 2004 to April 30, 2005 at 14:25:34 UTC. -/
+example : (intDer 17).encode = [0x02, 0x01, 0x11] ∧
+    (intDer 65537).encode = [0x02, 0x03, 0x01, 0x00, 0x01] ∧
+    (Validity.der ⟨.utc ⟨2004, 4, 30, 14, 25, 34, []⟩,
+      .utc ⟨2005, 4, 30, 14, 25, 34, []⟩⟩).encode =
+      [0x30, 0x1E, 0x17, 0x0D] ++ "040430142534Z".toUTF8.toList ++
+      [0x17, 0x0D] ++ "050430142534Z".toUTF8.toList := by
+  decide +kernel
+
+/-- RFC 5280 Appendix C.1: critical keyCertSign/cRLSign and CA constraints. -/
+example :
+    (Extension.der ⟨oidKeyUsage, true,
+      (ExtValue.keyUsage [false, false, false, false, false, true, true]).der.encode⟩).encode =
+      [0x30, 0x0E, 0x06, 0x03, 0x55, 0x1D, 0x0F, 0x01, 0x01, 0xFF,
+       0x04, 0x04, 0x03, 0x02, 0x01, 0x06] ∧
+    (Extension.der ⟨oidBasicConstraints, true,
+      (ExtValue.basicConstraints true none).der.encode⟩).encode =
+      [0x30, 0x0F, 0x06, 0x03, 0x55, 0x1D, 0x13, 0x01, 0x01, 0xFF,
+       0x04, 0x05, 0x30, 0x03, 0x01, 0x01, 0xFF] := by
+  decide +kernel
+
+/-- RFC 5280 Appendix C.2: the mailbox SAN in the RSA end-entity example. -/
+example : (ExtValue.subjectAltName [.rfc822Name "end.entity@example.com".toUTF8.toList]).der.encode =
+    [0x30, 0x18, 0x81, 0x16] ++ "end.entity@example.com".toUTF8.toList := by
+  decide +kernel
+
+/-- RFC 5280 Appendix C.3: subject and issuer URI SANs in the DSA example. -/
+example :
+    (ExtValue.subjectAltName [.uniformResourceIdentifier
+      "http://www.example.com/users/DSAendentity.html".toUTF8.toList]).der.encode =
+      [0x30, 0x30, 0x86, 0x2E] ++ "http://www.example.com/users/DSAendentity.html".toUTF8.toList ∧
+    (ExtValue.issuerAltName [.uniformResourceIdentifier
+      "http://www.example.com".toUTF8.toList]).der.encode =
+      [0x30, 0x18, 0x86, 0x16] ++ "http://www.example.com".toUTF8.toList := by
+  decide +kernel
+
+/-- RFC 5280 section 4.2.1.10: 192.0.2.0/24 as address and mask octets. -/
+example :
+    (GeneralName.iPAddress [192, 0, 2, 0, 255, 255, 255, 0]).der.encode =
+      [0x87, 0x08, 192, 0, 2, 0, 255, 255, 255, 0] := by
+  decide +kernel
 
 end
 
