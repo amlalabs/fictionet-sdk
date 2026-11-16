@@ -172,6 +172,9 @@ inductive RData where
   | txt (strings : List Bytes)
   /-- RFC 3596 2.2, class IN: a 128-bit address, high-order octet first. -/
   | aaaa (address : Fin (2 ^ 128))
+  /-- Parsed extension fields, with expanded names and exact binary fields
+  (RFC 3597 sections 3 and 4); corresponds to Dns.RData.fields. -/
+  | fields (fixed : Bytes) (names : List Name) (suffix : Bytes)
   /-- Any TYPE/CLASS whose format this scope does not define (RFC 1035
   3.2.1: the format varies by TYPE and CLASS). Kept as raw octets. -/
   | unknown (data : Bytes)
@@ -271,6 +274,7 @@ section 5.3.1; RFC 4034 section 3). No validation is inferred. -/
 def covered (r : RR) : Option Nat :=
   if r.type.val = 24 || r.type.val = 46 then
     match r.rdata with
+    | .fields (a :: b :: _) _ _ => some (a.toNat * 256 + b.toNat)
     | .unknown (a :: b :: _) => some (a.toNat * 256 + b.toNat)
     | _ => none
   else none
@@ -493,7 +497,7 @@ def localAddresses (zs : List Zone) (n : Name) (cls : Fin (2^16)) : List RR :=
 RFC 3596 section 3). Its NS, MX, SRV, MD, MF and MB processing adds the
 relevant A/AAAA sets and suppresses repeated sets; PTR/A/AAAA trigger none.
 This is a pool for the encoder, not an instruction to send every address.
-SRV target decoding remains in the protocol's srvTarget, not in this engine. -/
+SRV targets are parsed by the protocol before this boundary. -/
 def availableAddresses (zs : List Zone) : List RR :=
   distinct (zs.flatMap fun z => z.records.flatMap fun r => localAddresses zs r.name r.rclass)
 

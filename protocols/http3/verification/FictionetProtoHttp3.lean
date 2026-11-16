@@ -125,14 +125,6 @@ axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
-
 /-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
@@ -292,15 +284,6 @@ axiom core.result.Result.ok
 @[rust_fun "core::slice::{[@T]}::split_last"]
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
-
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::{impl core::ops::function::FnOnce<(fictionet_codec::parse::Fed<T>,), T> for fictionet_codec::parse::{fictionet_codec::parse::Fed<T>}::found<T>}::call_once]:
     Source: 'codec/src/parse.rs'

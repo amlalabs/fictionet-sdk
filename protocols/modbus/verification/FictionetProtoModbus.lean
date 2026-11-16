@@ -43,24 +43,6 @@ def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
   as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
 }
 
-/-- [core::convert::{impl core::convert::TryFrom<U, !> for T}::try_from]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::TryFrom<@T, @U, !>}::try_from"]
-axiom core.convert.TryFromTUNever.Blanket.try_from
-  {T : Type _} {U : Type _} (IntoInst : core.convert.Into U T) :
-  U → Result (core.result.Result T Never)
-
-/-- Trait implementation: [core::convert::{impl core::convert::TryFrom<U, !> for T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::TryFrom<@T, @U, !>] -/
-@[reducible, rust_trait_impl "core::convert::TryFrom<@T, @U, !>"]
-def core.convert.TryFromTUNever.Blanket {T : Type _} {U : Type _} (IntoInst :
-  core.convert.Into U T) : core.convert.TryFrom T U Never := {
-  try_from := core.convert.TryFromTUNever.Blanket.try_from IntoInst
-}
-
 /-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
     Source: '/rustc/library/core/src/convert/mod.rs'
     Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
@@ -77,91 +59,6 @@ def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
   T) (Slice T) := {
   as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
 }
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U8 core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u8}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u8, u64, core::num::error::TryFromIntError>"]
-def U8.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom Std.U8
-  Std.U64 core.num.error.TryFromIntError := {
-  try_from := U8.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::{core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- Trait implementation: [core::convert::num::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for u16}]
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>] -/
-@[reducible, rust_trait_impl
-  "core::convert::TryFrom<u16, u64, core::num::error::TryFromIntError>"]
-def U16.Insts.CoreConvertTryFromU64TryFromIntError : core.convert.TryFrom
-  Std.U16 Std.U64 core.num.error.TryFromIntError := {
-  try_from := U16.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-}
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u16}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u16, usize, core::num::error::TryFromIntError>}::try_from"]
-axiom U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  :
-  Std.Usize → Result (core.result.Result Std.U16
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u8}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u8, usize, core::num::error::TryFromIntError>}::try_from"]
-axiom U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  :
-  Std.Usize → Result (core.result.Result Std.U8
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from"]
-axiom U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
-  :
-  Std.Usize → Result (core.result.Result Std.U64
-    core.num.error.TryFromIntError)
-
-/-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<u64, core::num::error::TryFromIntError> for usize}::try_from]:
-    Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
-    Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from]
-    Visibility: public -/
-@[rust_fun
-  "core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<usize, u64, core::num::error::TryFromIntError>}::try_from"]
-axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
-  :
-  Std.U64 → Result (core.result.Result Std.Usize
-    core.num.error.TryFromIntError)
 
 /-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
     Source: '/rustc/library/core/src/fmt/mod.rs'
@@ -208,21 +105,6 @@ def U8.Insts.CoreFmtDisplay : core.fmt.Display Std.U8 := {
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
 
-/-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u32}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::saturating_mul"]
-axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u64}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shr"]
-axiom core.num.U64.checked_shr
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
-
 /-- [core::ops::bit::{impl core::ops::bit::BitAnd<u8, u8> for &'_0 u8}::bitand]:
     Source: '/rustc/library/core/src/internal_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/ops/bit.rs'
     Name pattern: [core::ops::bit::{core::ops::bit::BitAnd<&'0 u8, u8, u8>}::bitand]
@@ -238,29 +120,6 @@ axiom Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand
 @[rust_fun "core::ops::bit::{core::ops::bit::BitOr<&'0 u8, u8, u8>}::bitor"]
 axiom Shared0U8.Insts.CoreOpsBitBitOrU8U8.bitor
   : Std.U8 → Std.U8 → Result Std.U8
-
-/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
-axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
-  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
-  Option T → Option T → Result Bool
-
-/-- Trait implementation: [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>"]
-impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
-  (cmpPartialEqInst : core.cmp.PartialEq T T) : core.cmp.PartialEq (Option T)
-  (Option T) := {
-  eq := core.option.Option.Insts.CoreCmpPartialEqOption.eq cmpPartialEqInst
-  ne := core.cmp.PartialEq.ne.trait_default
-    (core.option.Option.Insts.CoreCmpPartialEqOption cmpPartialEqInst)
-}
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
     Source: '/rustc/library/core/src/option.rs'
@@ -289,38 +148,6 @@ axiom
 @[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
 axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
-
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
-/-- [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}::call_once]:
-    Source: 'codec/src/parse.rs'
-    Name pattern: [fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once] -/
-@[rust_fun
-  "fictionet_codec::parse::Fed::{core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>}::call_once"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-  {T : Type _} (state : T → Result (fictionet_codec.parse.Fed T)) (args : T)
-  :
-  Result (fictionet_codec.parse.Fed T)
-  := do
-  fictionet_codec.parse.Fed.Last.constructor args
-
-/-- Trait implementation: [fictionet_codec::parse::Fed::{impl core::ops::function::FnOnce<(T,), fictionet_codec::parse::Fed<T>> for fictionet_codec::parse::Fed::Last<T>}]
-    Source: 'codec/src/parse.rs'
-    Name pattern: [core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::ops::function::FnOnce<@, (@T), fictionet_codec::parse::Fed<@T>>"]
-def P.Insts.CoreOpsFunctionFnOnceTupleTFed (T : Type _) :
-  core.ops.function.FnOnce (T → Result (fictionet_codec.parse.Fed T)) T
-  (fictionet_codec.parse.Fed T) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleTFed.call_once
-}
 
 /-- [fictionet_proto_modbus::modbus::PORT]
     Source: 'protocols/modbus/src/modbus.rs'
@@ -544,11 +371,9 @@ def modbus.Error.Insts.CoreCmpPartialEqError.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Error}]
     Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
-  modbus.Error modbus.Error := {
+def modbus.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq modbus.Error
+  modbus.Error := {
   eq := modbus.Error.Insts.CoreCmpPartialEqError.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Error.Insts.CoreCmpPartialEqError
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Error}::assert_fields_are_eq]:
@@ -737,11 +562,9 @@ def modbus.Exception.Insts.CoreCmpPartialEqException.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Exception> for fictionet_proto_modbus::modbus::Exception}]
     Source: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Exception.Insts.CoreCmpPartialEqException : core.cmp.PartialEq
+def modbus.Exception.Insts.CoreCmpPartialEqException : core.cmp.PartialEq
   modbus.Exception modbus.Exception := {
   eq := modbus.Exception.Insts.CoreCmpPartialEqException.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Exception.Insts.CoreCmpPartialEqException
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Exception}::assert_fields_are_eq]:
@@ -949,11 +772,9 @@ def modbus.Frame.Insts.CoreCmpPartialEqFrame.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Frame> for fictionet_proto_modbus::modbus::Frame}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq
-  modbus.Frame modbus.Frame := {
+def modbus.Frame.Insts.CoreCmpPartialEqFrame : core.cmp.PartialEq modbus.Frame
+  modbus.Frame := {
   eq := modbus.Frame.Insts.CoreCmpPartialEqFrame.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Frame.Insts.CoreCmpPartialEqFrame
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Frame}::assert_fields_are_eq]:
@@ -1003,39 +824,31 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -1054,39 +867,31 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -1105,39 +910,31 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -1153,39 +950,31 @@ def modbus.Frame.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -1385,23 +1174,11 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
               else ok (u3, false)
             if b
             then
-              let r1 ←
-                core.convert.TryFromTUNever.Blanket.try_from
-                  (core.convert.IntoFrom core.convert.FromUsizeU16) found
-              match r1 with
-              | core.result.Result.Ok left =>
-                let i3 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-                ok (core.result.Result.Ok true,
-                  {
-                    this
-                      with
-                      «at» := i3,
-                      base := this.used,
-                      left,
-                      seen := { this.seen with length := found },
-                      parts := (u, (u1, (u4, p)))
-                  })
-              | core.result.Result.Err _ =>
+              let i3 ←
+                fictionet_codec.U16.Insts.Fictionet_codecParseNumber.wide found
+              let o1 ← fictionet_codec.parse.count_of i3
+              match o1 with
+              | none =>
                 let e ←
                   core.convert.IntoFrom.into
                     modbus.Error.Insts.CoreConvertFromFlaw
@@ -1410,6 +1187,18 @@ def modbus.Frame.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
                   {
                     this
                       with
+                      seen := { this.seen with length := found },
+                      parts := (u, (u1, (u4, p)))
+                  })
+              | some left =>
+                let i4 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+                ok (core.result.Result.Ok true,
+                  {
+                    this
+                      with
+                      «at» := i4,
+                      base := this.used,
+                      left,
                       seen := { this.seen with length := found },
                       parts := (u, (u1, (u4, p)))
                   })
@@ -1742,9 +1531,17 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))) values i
       i1
-  let r ← U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (transaction, (protocol, (_, (unit, (pdu, _))))) := values
     let b ← match protocol with
               | 0#uscalar => ok true
@@ -1780,11 +1577,6 @@ def
           (transaction, (protocol, (length, (unit, (pdu, ()))))) bytes
       else ok (core.result.Result.Err modbus.Error.Length)
     else ok (core.result.Result.Err modbus.Error.Protocol)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Frame, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Frame}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Frame}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -1947,11 +1739,9 @@ def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadBits> for fictionet_proto_modbus::modbus::ReadBits}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits : core.cmp.PartialEq
+def modbus.ReadBits.Insts.CoreCmpPartialEqReadBits : core.cmp.PartialEq
   modbus.ReadBits modbus.ReadBits := {
   eq := modbus.ReadBits.Insts.CoreCmpPartialEqReadBits.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.ReadBits.Insts.CoreCmpPartialEqReadBits
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadBits}::assert_fields_are_eq]:
@@ -2003,21 +1793,17 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -2033,21 +1819,17 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -2063,21 +1845,17 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -2089,21 +1867,17 @@ def modbus.ReadBits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadBits}::CODEC::Parts}]
@@ -2619,11 +2393,9 @@ def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadRegisters> for fictionet_proto_modbus::modbus::ReadRegisters}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters :
+def modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters :
   core.cmp.PartialEq modbus.ReadRegisters modbus.ReadRegisters := {
   eq := modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.ReadRegisters.Insts.CoreCmpPartialEqReadRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadRegisters}::assert_fields_are_eq]:
@@ -2679,21 +2451,17 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -2709,21 +2477,17 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -2740,21 +2504,17 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -2768,21 +2528,17 @@ def modbus.ReadRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRegisters}::CODEC::Parts}]
@@ -3304,11 +3060,9 @@ def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoil> for fictionet_proto_modbus::modbus::WriteCoil}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil : core.cmp.PartialEq
+def modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil : core.cmp.PartialEq
   modbus.WriteCoil modbus.WriteCoil := {
   eq := modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WriteCoil.Insts.CoreCmpPartialEqWriteCoil
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoil}::assert_fields_are_eq]:
@@ -3362,21 +3116,17 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -3392,21 +3142,17 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -3422,21 +3168,17 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -3450,21 +3192,17 @@ def modbus.WriteCoil.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoil}::CODEC::Parts}]
@@ -3962,11 +3700,9 @@ def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegister> for fictionet_proto_modbus::modbus::WriteRegister}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister :
+def modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister :
   core.cmp.PartialEq modbus.WriteRegister modbus.WriteRegister := {
   eq := modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WriteRegister.Insts.CoreCmpPartialEqWriteRegister
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegister}::assert_fields_are_eq]:
@@ -4022,21 +3758,17 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -4052,21 +3784,17 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -4083,21 +3811,17 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -4111,21 +3835,17 @@ def modbus.WriteRegister.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegister}::CODEC::Parts}]
@@ -4622,11 +4342,9 @@ def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteCoils> for fictionet_proto_modbus::modbus::WriteCoils}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils :
-  core.cmp.PartialEq modbus.WriteCoils modbus.WriteCoils := {
+def modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils : core.cmp.PartialEq
+  modbus.WriteCoils modbus.WriteCoils := {
   eq := modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WriteCoils.Insts.CoreCmpPartialEqWriteCoils
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteCoils}::assert_fields_are_eq]:
@@ -4681,30 +4399,24 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -4723,30 +4435,24 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -4765,30 +4471,24 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -4806,30 +4506,24 @@ def modbus.WriteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -5031,23 +4725,11 @@ def
             let i4 ← core.num.U16.div_ceil this.seen.quantity 8#u16
             if i3 = i4
             then
-              let r1 ←
-                core.convert.TryFromTUNever.Blanket.try_from
-                  (core.convert.IntoFrom core.convert.FromUsizeU8) found
-              match r1 with
-              | core.result.Result.Ok left =>
-                let i5 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-                ok (core.result.Result.Ok true,
-                  {
-                    this
-                      with
-                      «at» := i5,
-                      base := this.used,
-                      left,
-                      seen := { this.seen with count := found },
-                      parts := (u, (u1, (u3, p)))
-                  })
-              | core.result.Result.Err _ =>
+              let i5 ←
+                fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide found
+              let o1 ← fictionet_codec.parse.count_of i5
+              match o1 with
+              | none =>
                 let e ←
                   core.convert.IntoFrom.into
                     modbus.Error.Insts.CoreConvertFromFlaw
@@ -5056,6 +4738,18 @@ def
                   {
                     this
                       with
+                      seen := { this.seen with count := found },
+                      parts := (u, (u1, (u3, p)))
+                  })
+              | some left =>
+                let i6 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+                ok (core.result.Result.Ok true,
+                  {
+                    this
+                      with
+                      «at» := i6,
+                      base := this.used,
+                      left,
                       seen := { this.seen with count := found },
                       parts := (u, (u1, (u3, p)))
                   })
@@ -5343,9 +5037,17 @@ def
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) values i
       i1
-  let r ← U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (address, (quantity, (_, (values1, _)))) := values
     let b ←
       if 1#u16 <= quantity
@@ -5358,9 +5060,9 @@ def
       let b1 ← modbus.in_range address quantity
       if b1
       then
-        let i3 ← lift (UScalar.cast .U16 length)
-        let i4 ← core.num.U16.div_ceil quantity 8#u16
-        if i3 = i4
+        let i4 ← lift (UScalar.cast .U16 length)
+        let i5 ← core.num.U16.div_ceil quantity 8#u16
+        if i4 = i5
         then
           fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
             modbus.Error.Insts.CoreConvertFromFlaw
@@ -5380,11 +5082,6 @@ def
         else ok (core.result.Result.Err modbus.Error.Count)
       else ok (core.result.Result.Err modbus.Error.Address)
     else ok (core.result.Result.Err modbus.Error.Quantity)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteCoils, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteCoils}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteCoils}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -5567,11 +5264,9 @@ def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WriteRegisters> for fictionet_proto_modbus::modbus::WriteRegisters}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters :
+def modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters :
   core.cmp.PartialEq modbus.WriteRegisters modbus.WriteRegisters := {
   eq := modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WriteRegisters.Insts.CoreCmpPartialEqWriteRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WriteRegisters}::assert_fields_are_eq]:
@@ -5627,30 +5322,24 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -5673,30 +5362,24 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -5720,30 +5403,24 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -5765,30 +5442,24 @@ def modbus.WriteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -6005,23 +5676,11 @@ def
             let i5 ← 2#u32 * i4
             if i3 = i5
             then
-              let r1 ←
-                core.convert.TryFromTUNever.Blanket.try_from
-                  (core.convert.IntoFrom core.convert.FromUsizeU8) found
-              match r1 with
-              | core.result.Result.Ok left =>
-                let i6 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-                ok (core.result.Result.Ok true,
-                  {
-                    this
-                      with
-                      «at» := i6,
-                      base := this.used,
-                      left,
-                      seen := { this.seen with count := found },
-                      parts := (u, (u1, (u3, p)))
-                  })
-              | core.result.Result.Err _ =>
+              let i6 ←
+                fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide found
+              let o1 ← fictionet_codec.parse.count_of i6
+              match o1 with
+              | none =>
                 let e ←
                   core.convert.IntoFrom.into
                     modbus.Error.Insts.CoreConvertFromFlaw
@@ -6030,6 +5689,18 @@ def
                   {
                     this
                       with
+                      seen := { this.seen with count := found },
+                      parts := (u, (u1, (u3, p)))
+                  })
+              | some left =>
+                let i7 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+                ok (core.result.Result.Ok true,
+                  {
+                    this
+                      with
+                      «at» := i7,
+                      base := this.used,
+                      left,
                       seen := { this.seen with count := found },
                       parts := (u, (u1, (u3, p)))
                   })
@@ -6049,17 +5720,24 @@ def
         if this.at = i3
         then
           let (u, (u1, (u2, (l, _)))) := this.parts
-          let r ←
-            core.convert.TryFromTUNever.Blanket.try_from (core.convert.IntoFrom
-              core.convert.FromUsizeU16) this.seen.quantity
-          match r with
-          | core.result.Result.Ok count =>
+          let i4 ←
+            fictionet_codec.U16.Insts.Fictionet_codecParseNumber.wide
+              this.seen.quantity
+          let o ← fictionet_codec.parse.count_of i4
+          match o with
+          | none =>
+            let e ←
+              core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+                fictionet_codec.error.Flaw.Long
+            ok (core.result.Result.Err e,
+              { this with parts := (u, (u1, (u2, (l, ())))) })
+          | some count =>
             let l1 ←
               fictionet_codec.layout.Listed.set_count
                 (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
                 fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian) l
                 count
-            let (r1, l2) ←
+            let (r, l2) ←
               fictionet_codec.layout.field
                 (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
                 (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -6068,9 +5746,9 @@ def
                 modbus.Error.Insts.CoreConvertFromFlaw l1 ending (this.left =
                 0#usize) ((this.used = 0#usize) && (this.at = 0#usize))
                 this.base
-            match r1 with
-            | core.result.Result.Ok o =>
-              match o with
+            match r with
+            | core.result.Result.Ok o1 =>
+              match o1 with
               | none =>
                 ok (core.result.Result.Ok false,
                   { this with parts := (u, (u1, (u2, (l2, ())))) })
@@ -6089,13 +5767,13 @@ def
                         parts := (u, (u1, (u2, (l2, ()))))
                     })
                 else
-                  let i4 ←
+                  let i5 ←
                     lift (core.num.Usize.saturating_add this.at 1#usize)
                   ok (core.result.Result.Ok true,
                     {
                       this
                         with
-                        «at» := i4,
+                        «at» := i5,
                         base := this.used,
                         seen := { this.seen with values := found },
                         parts := (u, (u1, (u2, (l2, ()))))
@@ -6103,12 +5781,6 @@ def
             | core.result.Result.Err error =>
               ok (core.result.Result.Err error,
                 { this with parts := (u, (u1, (u2, (l2, ())))) })
-          | core.result.Result.Err _ =>
-            let e ←
-              core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-                fictionet_codec.error.Flaw.Long
-            ok (core.result.Result.Err e,
-              { this with parts := (u, (u1, (u2, (l, ())))) })
         else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts> for fictionet_proto_modbus::modbus::WriteRegisters}::parts]:
@@ -6350,40 +6022,42 @@ def
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) values i
       i1
-  let r ← U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (address, (quantity, (_, (values1, _)))) := values
-    let r1 ←
-      core.convert.TryFromTUNever.Blanket.try_from (core.convert.IntoFrom
-        core.convert.FromUsizeU16) quantity
-    let o ← core.result.Result.ok r1
-    let b ←
-      core.cmp.PartialEq.ne.trait_default
-        (core.option.Option.Insts.CoreCmpPartialEqOption
-        core.cmp.PartialEqUsize) o (some values1.count)
-    if b
+    let i4 ←
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber.wide quantity
+    let o1 ← fictionet_codec.parse.count_of i4
+    let agreed ←
+      match o1 with
+      | none => ok false
+      | some count => ok (count = values1.count)
+    if agreed
     then
-      let e ←
-        core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-          fictionet_codec.error.Flaw.Size
-      ok (core.result.Result.Err e)
-    else
-      let b1 ←
+      let b ←
         if 1#u16 <= quantity
         then if quantity <= 123#u16
              then ok true
              else ok false
         else ok false
-      if b1
+      if b
       then
-        let b2 ← modbus.in_range address quantity
-        if b2
+        let b1 ← modbus.in_range address quantity
+        if b1
         then
-          let i3 ← lift (UScalar.cast .U32 length)
-          let i4 ← lift (UScalar.cast .U32 quantity)
-          let i5 ← 2#u32 * i4
-          if i3 = i5
+          let i5 ← lift (UScalar.cast .U32 length)
+          let i6 ← lift (UScalar.cast .U32 quantity)
+          let i7 ← 2#u32 * i6
+          if i5 = i7
           then
             fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
               modbus.Error.Insts.CoreConvertFromFlaw
@@ -6405,11 +6079,11 @@ def
           else ok (core.result.Result.Err modbus.Error.Count)
         else ok (core.result.Result.Err modbus.Error.Address)
       else ok (core.result.Result.Err modbus.Error.Quantity)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
+    else
+      let e ←
+        core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+          fictionet_codec.error.Flaw.Size
+      ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::WriteRegisters, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WriteRegisters}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::WriteRegisters}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -6571,11 +6245,9 @@ def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::ReadDeviceId> for fictionet_proto_modbus::modbus::ReadDeviceId}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId :
-  core.cmp.PartialEq modbus.ReadDeviceId modbus.ReadDeviceId := {
+def modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId : core.cmp.PartialEq
+  modbus.ReadDeviceId modbus.ReadDeviceId := {
   eq := modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.ReadDeviceId.Insts.CoreCmpPartialEqReadDeviceId
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::ReadDeviceId}::assert_fields_are_eq]:
@@ -6630,21 +6302,17 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -6660,21 +6328,17 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -6691,21 +6355,17 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -6719,21 +6379,17 @@ def modbus.ReadDeviceId.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadDeviceId}::CODEC::Parts}]
@@ -7276,11 +6932,9 @@ def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Encapsulated> for fictionet_proto_modbus::modbus::Encapsulated}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated :
-  core.cmp.PartialEq modbus.Encapsulated modbus.Encapsulated := {
+def modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated : core.cmp.PartialEq
+  modbus.Encapsulated modbus.Encapsulated := {
   eq := modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Encapsulated.Insts.CoreCmpPartialEqEncapsulated
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Encapsulated}::assert_fields_are_eq]:
@@ -7346,12 +7000,9 @@ def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt :
-  core.cmp.PartialEq modbus.Encapsulated.CODEC.At modbus.Encapsulated.CODEC.At
-  := {
+def modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
+  modbus.Encapsulated.CODEC.At modbus.Encapsulated.CODEC.At := {
   eq := modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::At}]
@@ -7380,7 +7031,7 @@ def modbus.Encapsulated.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | modbus.Encapsulated.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | modbus.Encapsulated.CODEC.At.DeviceIdentification =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           modbus.ReadDeviceId.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -7411,10 +7062,17 @@ def modbus.Encapsulated.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Encapsulated.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Encapsulated.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Encapsulated.CODEC.At.Tag => ok true
+        | modbus.Encapsulated.CODEC.At.DeviceIdentification => ok false
+        | modbus.Encapsulated.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -7422,12 +7080,14 @@ def modbus.Encapsulated.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          modbus.Encapsulated.CODEC.Parser.place { self with head := u } tag
+          modbus.Encapsulated.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -7441,11 +7101,11 @@ def modbus.Encapsulated.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
@@ -7607,31 +7267,38 @@ def modbus.Encapsulated.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Encapsulated.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Encapsulated.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Encapsulated.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Encapsulated.CODEC.At.Tag => ok true
+        | modbus.Encapsulated.CODEC.At.DeviceIdentification => ok false
+        | modbus.Encapsulated.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       modbus.Encapsulated.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit modbus.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -7651,9 +7318,9 @@ def modbus.Encapsulated.CODEC.Parser.advance_byte
               fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Other byte
             ok { self.parts with Other := t }
-        ok (self.at, p1)
+        ok (o, p1)
     modbus.Encapsulated.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Encapsulated}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -7808,9 +7475,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       modbus.ReadDeviceId.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleErrorSeenPartsPairU8PairU8Tuple
@@ -8490,11 +8155,9 @@ def modbus.Request.Insts.CoreCmpPartialEqRequest.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Request> for fictionet_proto_modbus::modbus::Request}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Request.Insts.CoreCmpPartialEqRequest : core.cmp.PartialEq
+def modbus.Request.Insts.CoreCmpPartialEqRequest : core.cmp.PartialEq
   modbus.Request modbus.Request := {
   eq := modbus.Request.Insts.CoreCmpPartialEqRequest.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Request.Insts.CoreCmpPartialEqRequest
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Request}::assert_fields_are_eq]:
@@ -8556,11 +8219,9 @@ def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
+def modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
   modbus.Request.CODEC.At modbus.Request.CODEC.At := {
   eq := modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::At}]
@@ -8589,7 +8250,7 @@ def modbus.Request.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | modbus.Request.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | modbus.Request.CODEC.At.ReadCoils =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           modbus.ReadBits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -8674,10 +8335,25 @@ def modbus.Request.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Request.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Request.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Request.CODEC.At.Tag => ok true
+        | modbus.Request.CODEC.At.ReadCoils => ok false
+        | modbus.Request.CODEC.At.ReadDiscreteInputs => ok false
+        | modbus.Request.CODEC.At.ReadHoldingRegisters => ok false
+        | modbus.Request.CODEC.At.ReadInputRegisters => ok false
+        | modbus.Request.CODEC.At.WriteSingleCoil => ok false
+        | modbus.Request.CODEC.At.WriteSingleRegister => ok false
+        | modbus.Request.CODEC.At.WriteMultipleCoils => ok false
+        | modbus.Request.CODEC.At.WriteMultipleRegisters => ok false
+        | modbus.Request.CODEC.At.Encapsulated => ok false
+        | modbus.Request.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -8685,12 +8361,14 @@ def modbus.Request.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          modbus.Request.CODEC.Parser.place { self with head := u } tag
+          modbus.Request.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -8704,11 +8382,11 @@ def modbus.Request.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
@@ -9136,31 +8814,46 @@ def modbus.Request.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Request.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Request.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Request.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Request.CODEC.At.Tag => ok true
+        | modbus.Request.CODEC.At.ReadCoils => ok false
+        | modbus.Request.CODEC.At.ReadDiscreteInputs => ok false
+        | modbus.Request.CODEC.At.ReadHoldingRegisters => ok false
+        | modbus.Request.CODEC.At.ReadInputRegisters => ok false
+        | modbus.Request.CODEC.At.WriteSingleCoil => ok false
+        | modbus.Request.CODEC.At.WriteSingleRegister => ok false
+        | modbus.Request.CODEC.At.WriteMultipleCoils => ok false
+        | modbus.Request.CODEC.At.WriteMultipleRegisters => ok false
+        | modbus.Request.CODEC.At.Encapsulated => ok false
+        | modbus.Request.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      modbus.Request.CODEC.Parser.settle { self with base := val, head := u }
-        false
+      modbus.Request.CODEC.Parser.settle
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit modbus.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -9235,8 +8928,8 @@ def modbus.Request.CODEC.Parser.advance_byte
               fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Other byte
             ok { self.parts with Other := t }
-        ok (self.at, p1)
-    modbus.Request.CODEC.Parser.settle { self with «at» := o, parts := p }
+        ok (o, p1)
+    modbus.Request.CODEC.Parser.settle { self with «at» := o1, parts := p }
       false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Request}::CODEC::Parser}::byte]:
@@ -9442,9 +9135,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       modbus.ReadBits.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16Tuple
@@ -10156,11 +9847,9 @@ def modbus.Bits.Insts.CoreCmpPartialEqBits.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Bits> for fictionet_proto_modbus::modbus::Bits}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Bits.Insts.CoreCmpPartialEqBits : core.cmp.PartialEq
-  modbus.Bits modbus.Bits := {
+def modbus.Bits.Insts.CoreCmpPartialEqBits : core.cmp.PartialEq modbus.Bits
+  modbus.Bits := {
   eq := modbus.Bits.Insts.CoreCmpPartialEqBits.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Bits.Insts.CoreCmpPartialEqBits
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Bits}::assert_fields_are_eq]:
@@ -10210,12 +9899,10 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -10234,12 +9921,10 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -10258,12 +9943,10 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
       fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -10278,12 +9961,10 @@ def modbus.Bits.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise
@@ -10381,23 +10062,11 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
           else ok (u1, false)
         if b
         then
-          let r1 ←
-            core.convert.TryFromTUNever.Blanket.try_from (core.convert.IntoFrom
-              core.convert.FromUsizeU8) found
-          match r1 with
-          | core.result.Result.Ok left =>
-            let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-            ok (core.result.Result.Ok true,
-              {
-                this
-                  with
-                  «at» := i1,
-                  base := this.used,
-                  left,
-                  seen := { this.seen with count := found },
-                  parts := (u2, p)
-              })
-          | core.result.Result.Err _ =>
+          let i1 ←
+            fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide found
+          let o1 ← fictionet_codec.parse.count_of i1
+          match o1 with
+          | none =>
             let e ←
               core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
                 fictionet_codec.error.Flaw.Long
@@ -10406,6 +10075,18 @@ def modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
                 this
                   with
                   seen := { this.seen with count := found }, parts := (u2, p)
+              })
+          | some left =>
+            let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+            ok (core.result.Result.Ok true,
+              {
+                this
+                  with
+                  «at» := i2,
+                  base := this.used,
+                  left,
+                  seen := { this.seen with count := found },
+                  parts := (u2, p)
               })
         else
           ok (core.result.Result.Err modbus.Error.Count,
@@ -10643,9 +10324,17 @@ def
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
       fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) values i i1
-  let r ← U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (_, (status, _)) := values
     let b ←
       if 1#u8 <= length
@@ -10663,11 +10352,6 @@ def
         fictionet_codec.layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw)
         (length, (status, ())) bytes
     else ok (core.result.Result.Err modbus.Error.Count)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Bits, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Bits}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Bits}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -10821,11 +10505,9 @@ def modbus.Registers.Insts.CoreCmpPartialEqRegisters.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Registers> for fictionet_proto_modbus::modbus::Registers}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Registers.Insts.CoreCmpPartialEqRegisters : core.cmp.PartialEq
+def modbus.Registers.Insts.CoreCmpPartialEqRegisters : core.cmp.PartialEq
   modbus.Registers modbus.Registers := {
   eq := modbus.Registers.Insts.CoreCmpPartialEqRegisters.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Registers.Insts.CoreCmpPartialEqRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Registers}::assert_fields_are_eq]:
@@ -10879,12 +10561,10 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -10907,12 +10587,10 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -10935,12 +10613,10 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -10961,12 +10637,10 @@ def modbus.Registers.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
     (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
@@ -11079,23 +10753,11 @@ def
           let b1 ← core.num.U8.is_multiple_of found 2#u8
           if b1
           then
-            let r1 ←
-              core.convert.TryFromTUNever.Blanket.try_from
-                (core.convert.IntoFrom core.convert.FromUsizeU8) found
-            match r1 with
-            | core.result.Result.Ok left =>
-              let i1 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-              ok (core.result.Result.Ok true,
-                {
-                  this
-                    with
-                    «at» := i1,
-                    base := this.used,
-                    left,
-                    seen := { this.seen with count := found },
-                    parts := (u2, p)
-                })
-            | core.result.Result.Err _ =>
+            let i1 ←
+              fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide found
+            let o1 ← fictionet_codec.parse.count_of i1
+            match o1 with
+            | none =>
               let e ←
                 core.convert.IntoFrom.into
                   modbus.Error.Insts.CoreConvertFromFlaw
@@ -11105,6 +10767,18 @@ def
                   this
                     with
                     seen := { this.seen with count := found }, parts := (u2, p)
+                })
+            | some left =>
+              let i2 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+              ok (core.result.Result.Ok true,
+                {
+                  this
+                    with
+                    «at» := i2,
+                    base := this.used,
+                    left,
+                    seen := { this.seen with count := found },
+                    parts := (u2, p)
                 })
           else
             ok (core.result.Result.Err modbus.Error.Count,
@@ -11365,9 +11039,17 @@ def
       (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian))
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple) values i i1
-  let r ← U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i2
-  match r with
-  | core.result.Result.Ok length =>
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let o ←
+    fictionet_codec.parse.narrow
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber i3
+  match o with
+  | none =>
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
+  | some length =>
     let (_, (values1, _)) := values
     let b ←
       if 2#u8 <= length
@@ -11391,11 +11073,6 @@ def
           (values1, ())) bytes
       else ok (core.result.Result.Err modbus.Error.Count)
     else ok (core.result.Result.Err modbus.Error.Count)
-  | core.result.Result.Err _ =>
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Registers, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Registers}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::Registers}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -11546,11 +11223,9 @@ def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteCoils> for fictionet_proto_modbus::modbus::WroteCoils}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils :
-  core.cmp.PartialEq modbus.WroteCoils modbus.WroteCoils := {
+def modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils : core.cmp.PartialEq
+  modbus.WroteCoils modbus.WroteCoils := {
   eq := modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WroteCoils.Insts.CoreCmpPartialEqWroteCoils
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteCoils}::assert_fields_are_eq]:
@@ -11605,21 +11280,17 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -11635,21 +11306,17 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -11665,21 +11332,17 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -11693,21 +11356,17 @@ def modbus.WroteCoils.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteCoils}::CODEC::Parts}]
@@ -12227,11 +11886,9 @@ def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::WroteRegisters> for fictionet_proto_modbus::modbus::WroteRegisters}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters :
+def modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters :
   core.cmp.PartialEq modbus.WroteRegisters modbus.WroteRegisters := {
   eq := modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.WroteRegisters.Insts.CoreCmpPartialEqWroteRegisters
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::WroteRegisters}::assert_fields_are_eq]:
@@ -12287,21 +11944,17 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -12317,21 +11970,17 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -12348,21 +11997,17 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U16)))
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U16.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -12376,21 +12021,17 @@ def modbus.WroteRegisters.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     2#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU16
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U16)))
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U16.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U16.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::WroteRegisters}::CODEC::Parts}]
@@ -12919,11 +12560,9 @@ def modbus.Object.Insts.CoreCmpPartialEqObject.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Object> for fictionet_proto_modbus::modbus::Object}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Object.Insts.CoreCmpPartialEqObject : core.cmp.PartialEq
+def modbus.Object.Insts.CoreCmpPartialEqObject : core.cmp.PartialEq
   modbus.Object modbus.Object := {
   eq := modbus.Object.Insts.CoreCmpPartialEqObject.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Object.Insts.CoreCmpPartialEqObject
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Object}::assert_fields_are_eq]:
@@ -12973,35 +12612,31 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self
   ok p
 
@@ -13017,35 +12652,31 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» bytes
       used limit
   ok (i, p)
@@ -13061,35 +12692,31 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8))) (core.convert.IntoFrom
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      (core.convert.IntoFrom
       fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-      (core.convert.IntoFrom core.convert.FromU64U8))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at» byte
   ok p
 
@@ -13101,35 +12728,29 @@ def modbus.Object.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8))) (core.convert.IntoFrom
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber) (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-    (core.convert.IntoFrom core.convert.FromU64U8))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.layout.Counted.Insts.Fictionet_codecParseBytewise
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8))) (core.convert.IntoFrom
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber) (core.convert.IntoFrom
     fictionet_codec.error.Flaw.Insts.CoreConvertFromUintError)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError) core.marker.CopyU8
-    (core.convert.IntoFrom core.convert.FromU64U8))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutParts) self «at»
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Parts for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts}]
@@ -13155,9 +12776,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
     value :=
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-        (core.convert.IntoFrom
-        core.convert.FromU64U8)
-        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}::COVERED]
@@ -13239,11 +12858,10 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field
         fictionet_codec.layout.field
           (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
           fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-          (core.convert.IntoFrom core.convert.FromU64U8)
-          U8.Insts.CoreConvertTryFromU64TryFromIntError) (core.convert.FromSame
-          fictionet_codec.error.Flaw) (core.convert.FromSame
-          fictionet_codec.error.Flaw) c ending false ((this.used = 0#usize) &&
-          (this.at = 0#usize)) this.base
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
+          (core.convert.FromSame fictionet_codec.error.Flaw)
+          (core.convert.FromSame fictionet_codec.error.Flaw) c ending false
+          ((this.used = 0#usize) && (this.at = 0#usize)) this.base
       match r with
       | core.result.Result.Ok o =>
         match o with
@@ -13275,8 +12893,7 @@ def modbus.Object.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts
   let c ←
     fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser
       fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-      (core.convert.IntoFrom core.convert.FromU64U8)
-      U8.Insts.CoreConvertTryFromU64TryFromIntError
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber
   ok (u, (c, ()))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts> for fictionet_proto_modbus::modbus::Object}]
@@ -13374,8 +12991,7 @@ def
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-    (core.convert.IntoFrom core.convert.FromU64U8)
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)
   from_values :=
     modbus.Object.Insts.Fictionet_codecLayoutWritesPairU8PairPrefixedU8TupleFlawSeenPartsPairU8PairSpanTuple.from_values
@@ -13396,9 +13012,7 @@ def
     value :=
       (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.EMPTY
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-        (core.convert.IntoFrom
-        core.convert.FromU64U8)
-        U8.Insts.CoreConvertTryFromU64TryFromIntError)
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
   }
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::show]:
@@ -13459,8 +13073,8 @@ def
     (core.convert.FromSame fictionet_codec.error.Flaw)
     (fictionet_codec.layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
     fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-    (core.convert.IntoFrom core.convert.FromU64U8)
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)) (id, (value1, ())) bytes
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)) (id, (value1, ()))
+    bytes
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::Object, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Object}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::Object}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -13668,13 +13282,11 @@ def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdentification> for fictionet_proto_modbus::modbus::DeviceIdentification}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification
-  : core.cmp.PartialEq modbus.DeviceIdentification modbus.DeviceIdentification
+def modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification :
+  core.cmp.PartialEq modbus.DeviceIdentification modbus.DeviceIdentification
   := {
   eq :=
     modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.DeviceIdentification.Insts.CoreCmpPartialEqDeviceIdentification
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::DeviceIdentification}::assert_fields_are_eq]:
@@ -13732,48 +13344,38 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.reset
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw)
@@ -13795,48 +13397,38 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.run_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw)
@@ -13859,48 +13451,38 @@ def
     fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.byte_at
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
       1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)))
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError)
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
       (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
       (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
       modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw)
@@ -13921,48 +13503,38 @@ def
   fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts.full_at
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError
     1#usize fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-    (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-    core.convert.FromU128U8)))
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise 1#usize
     fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-    U8.Insts.CoreConvertTryFromU64TryFromIntError)
+    fictionet_codec.U8.Insts.Fictionet_codecParseNumber)
     (fictionet_codec.Pair.Insts.Fictionet_codecLayoutParts
     (fictionet_codec.layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error
     modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw)
@@ -14329,26 +13901,33 @@ def
             if this.at = i5
             then
               let (u, (u1, (u2, (u3, (u4, (l, _)))))) := this.parts
-              let r ←
-                core.convert.TryFromTUNever.Blanket.try_from
-                  (core.convert.IntoFrom core.convert.FromUsizeU8)
+              let i6 ←
+                fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide
                   this.seen.count
-              match r with
-              | core.result.Result.Ok count =>
+              let o ← fictionet_codec.parse.count_of i6
+              match o with
+              | none =>
+                let e ←
+                  core.convert.IntoFrom.into
+                    modbus.Error.Insts.CoreConvertFromFlaw
+                    fictionet_codec.error.Flaw.Long
+                ok (core.result.Result.Err e,
+                  { this with parts := (u, (u1, (u2, (u3, (u4, (l, ())))))) })
+              | some count =>
                 let l1 ←
                   fictionet_codec.layout.Listed.set_count
                     modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw
                     l count
-                let (r1, l2) ←
+                let (r, l2) ←
                   fictionet_codec.layout.field
                     (fictionet_codec.layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error
                     modbus.Object.Insts.Fictionet_codecLayoutLayoutAObjectFlawRecordObjectFlawSeenPartsSeqPutUintBe1SeqPutUintBe1PutBytesFlaw)
                     modbus.Error.Insts.CoreConvertFromFlaw
                     modbus.Error.Insts.CoreConvertFromFlaw l1 ending false
                     ((this.used = 0#usize) && (this.at = 0#usize)) this.base
-                match r1 with
-                | core.result.Result.Ok o =>
-                  match o with
+                match r with
+                | core.result.Result.Ok o1 =>
+                  match o1 with
                   | none =>
                     ok (core.result.Result.Ok false,
                       {
@@ -14357,13 +13936,13 @@ def
                           parts := (u, (u1, (u2, (u3, (u4, (l2, ()))))))
                       })
                   | some found =>
-                    let i6 ←
+                    let i7 ←
                       lift (core.num.Usize.saturating_add this.at 1#usize)
                     ok (core.result.Result.Ok true,
                       {
                         this
                           with
-                          «at» := i6,
+                          «at» := i7,
                           base := this.used,
                           seen := { this.seen with objects := found },
                           parts := (u, (u1, (u2, (u3, (u4, (l2, ()))))))
@@ -14372,13 +13951,6 @@ def
                   ok (core.result.Result.Err error,
                     { this with parts := (u, (u1, (u2, (u3, (u4, (l2, ()))))))
                     })
-              | core.result.Result.Err _ =>
-                let e ←
-                  core.convert.IntoFrom.into
-                    modbus.Error.Insts.CoreConvertFromFlaw
-                    fictionet_codec.error.Flaw.Long
-                ok (core.result.Result.Err e,
-                  { this with parts := (u, (u1, (u2, (u3, (u4, (l, ())))))) })
             else ok (core.result.Result.Ok false, this)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts> for fictionet_proto_modbus::modbus::DeviceIdentification}::parts]:
@@ -14616,30 +14188,23 @@ def
     _)))))) ←
     modbus.DeviceIdentification.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairU8PairU8PairU8PairListOfObjectTupleErrorSeenPartsPairU8PairU8PairU8PairU8PairU8PairListObjectTuple.values
       value
-  let r ←
-    core.convert.TryFromTUNever.Blanket.try_from (core.convert.IntoFrom
-      core.convert.FromUsizeU8) count
-  let o ← core.result.Result.ok r
-  let b ←
-    core.cmp.PartialEq.ne.trait_default
-      (core.option.Option.Insts.CoreCmpPartialEqOption core.cmp.PartialEqUsize)
-      o (some objects.count)
-  if b
+  let i ← fictionet_codec.U8.Insts.Fictionet_codecParseNumber.wide count
+  let o ← fictionet_codec.parse.count_of i
+  let agreed ←
+    match o with
+    | none => ok false
+    | some count1 => ok (count1 = objects.count)
+  if agreed
   then
-    let e ←
-      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
-        fictionet_codec.error.Flaw.Size
-    ok (core.result.Result.Err e)
-  else
-    let b1 ←
+    let b ←
       if 1#u8 <= code
       then if code <= 4#u8
            then ok true
            else ok false
       else ok false
-    if b1
+    if b
     then
-      let b2 ←
+      let b1 ←
         if 1#u8 <= conformity
         then
           if conformity <= 3#u8
@@ -14656,14 +14221,14 @@ def
                then ok true
                else ok false
           else ok false
-      if b2
+      if b1
       then
-        let b3 ←
+        let b2 ←
           match more_follows with
           | 0#uscalar => ok true
           | 255#uscalar => ok true
           | _ => ok false
-        if b3
+        if b2
         then
           if more_follows = 255#u8
           then
@@ -14716,6 +14281,11 @@ def
         else ok (core.result.Result.Err modbus.Error.Value)
       else ok (core.result.Result.Err modbus.Error.Value)
     else ok (core.result.Result.Err modbus.Error.Value)
+  else
+    let e ←
+      core.convert.IntoFrom.into modbus.Error.Insts.CoreConvertFromFlaw
+        fictionet_codec.error.Flaw.Size
+    ok (core.result.Result.Err e)
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::DeviceIdentification, fictionet_proto_modbus::modbus::Error, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::DeviceIdentification}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutBytes<'a>>>>>>, fictionet_proto_modbus::modbus::Error> for fictionet_proto_modbus::modbus::DeviceIdentification}::parser]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -14948,11 +14518,9 @@ def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::EncapsulatedReply> for fictionet_proto_modbus::modbus::EncapsulatedReply}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply :
+def modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply :
   core.cmp.PartialEq modbus.EncapsulatedReply modbus.EncapsulatedReply := {
   eq := modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.EncapsulatedReply.Insts.CoreCmpPartialEqEncapsulatedReply
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::EncapsulatedReply}::assert_fields_are_eq]:
@@ -15020,12 +14588,10 @@ def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt :
+def modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt :
   core.cmp.PartialEq modbus.EncapsulatedReply.CODEC.At
   modbus.EncapsulatedReply.CODEC.At := {
   eq := modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::At}]
@@ -15055,7 +14621,7 @@ def
       | modbus.EncapsulatedReply.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | modbus.EncapsulatedReply.CODEC.At.DeviceIdentification =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           modbus.DeviceIdentification.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -15087,10 +14653,17 @@ def modbus.EncapsulatedReply.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.EncapsulatedReply.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.EncapsulatedReply.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.EncapsulatedReply.CODEC.At.Tag => ok true
+        | modbus.EncapsulatedReply.CODEC.At.DeviceIdentification => ok false
+        | modbus.EncapsulatedReply.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -15098,13 +14671,14 @@ def modbus.EncapsulatedReply.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          modbus.EncapsulatedReply.CODEC.Parser.place { self with head := u }
-            tag
+          modbus.EncapsulatedReply.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -15118,11 +14692,11 @@ def modbus.EncapsulatedReply.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
@@ -15287,31 +14861,38 @@ def modbus.EncapsulatedReply.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.EncapsulatedReply.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.EncapsulatedReply.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.EncapsulatedReply.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.EncapsulatedReply.CODEC.At.Tag => ok true
+        | modbus.EncapsulatedReply.CODEC.At.DeviceIdentification => ok false
+        | modbus.EncapsulatedReply.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
       modbus.EncapsulatedReply.CODEC.Parser.settle
-        { self with base := val, head := u } false
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit modbus.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -15331,9 +14912,9 @@ def modbus.EncapsulatedReply.CODEC.Parser.advance_byte
               fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Other byte
             ok { self.parts with Other := t }
-        ok (self.at, p1)
+        ok (o, p1)
     modbus.EncapsulatedReply.CODEC.Parser.settle
-      { self with «at» := o, parts := p } false
+      { self with «at» := o1, parts := p } false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::EncapsulatedReply}::CODEC::Parser}::byte]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -15496,9 +15077,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       modbus.DeviceIdentification.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairU8PairU8PairU8PairListOfObjectTupleErrorSeenPartsPairU8PairU8PairU8PairU8PairU8PairListObjectTuple
@@ -16225,11 +15804,9 @@ def modbus.Response.Insts.CoreCmpPartialEqResponse.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::Response> for fictionet_proto_modbus::modbus::Response}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Response.Insts.CoreCmpPartialEqResponse : core.cmp.PartialEq
+def modbus.Response.Insts.CoreCmpPartialEqResponse : core.cmp.PartialEq
   modbus.Response modbus.Response := {
   eq := modbus.Response.Insts.CoreCmpPartialEqResponse.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Response.Insts.CoreCmpPartialEqResponse
 }
 
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Response}::assert_fields_are_eq]:
@@ -16291,11 +15868,9 @@ def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt.eq
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At> for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
-impl_def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
+def modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq
   modbus.Response.CODEC.At modbus.Response.CODEC.At := {
   eq := modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt
 }
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::At}]
@@ -16324,7 +15899,7 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | modbus.Response.CODEC.At.Tag =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.head
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
       | modbus.Response.CODEC.At.ReadCoils =>
         fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise.full
           modbus.Bits.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
@@ -16363,7 +15938,8 @@ def modbus.Response.CODEC.Parser.Insts.Fictionet_codecParseBytewise.full
       | modbus.Response.CODEC.At.Exception =>
         fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.full
           fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-          U8.Insts.CoreConvertTryFromU64TryFromIntError self.parts.Exception
+          fictionet_codec.U8.Insts.Fictionet_codecParseNumber
+          self.parts.Exception
       | modbus.Response.CODEC.At.Other =>
         fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.full
           self.parts.Other
@@ -16422,10 +15998,26 @@ def modbus.Response.CODEC.Parser.settle_tag
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Response.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Response.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Response.CODEC.At.Tag => ok true
+        | modbus.Response.CODEC.At.ReadCoils => ok false
+        | modbus.Response.CODEC.At.ReadDiscreteInputs => ok false
+        | modbus.Response.CODEC.At.ReadHoldingRegisters => ok false
+        | modbus.Response.CODEC.At.ReadInputRegisters => ok false
+        | modbus.Response.CODEC.At.WriteSingleCoil => ok false
+        | modbus.Response.CODEC.At.WriteSingleRegister => ok false
+        | modbus.Response.CODEC.At.WriteMultipleCoils => ok false
+        | modbus.Response.CODEC.At.WriteMultipleRegisters => ok false
+        | modbus.Response.CODEC.At.Encapsulated => ok false
+        | modbus.Response.CODEC.At.Exception => ok false
+        | modbus.Response.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let (r, u) ←
@@ -16433,12 +16025,14 @@ def modbus.Response.CODEC.Parser.settle_tag
         fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
         self.head ending false true
     match r with
-    | core.result.Result.Ok o =>
-      match o with
-      | none => ok (core.result.Result.Ok (), { self with head := u })
+    | core.result.Result.Ok o1 =>
+      match o1 with
+      | none =>
+        ok (core.result.Result.Ok (), { self with «at» := o, head := u })
       | some tag =>
         let (r1, self1) ←
-          modbus.Response.CODEC.Parser.place { self with head := u } tag
+          modbus.Response.CODEC.Parser.place
+            { self with «at» := o, head := u } tag
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -16452,11 +16046,11 @@ def modbus.Response.CODEC.Parser.settle_tag
       match s with
       | fictionet_codec.layout.Stop.Part failure =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from failure
-        ok (core.result.Result.Err e, { self with head := u })
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
       | fictionet_codec.layout.Stop.Flaw flaw =>
         let e ← modbus.Error.Insts.CoreConvertFromFlaw.from flaw
-        ok (core.result.Result.Err e, { self with head := u })
-  else ok (core.result.Result.Ok (), self)
+        ok (core.result.Result.Err e, { self with «at» := o, head := u })
+  else ok (core.result.Result.Ok (), { self with «at» := o })
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::give]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
@@ -16912,31 +16506,47 @@ def modbus.Response.CODEC.Parser.advance_byte
   Result ((core.result.Result Unit modbus.Error) ×
     modbus.Response.CODEC.Parser)
   := do
-  let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      modbus.Response.CODEC.At.Insts.CoreCmpPartialEqAt self.at (some
-      modbus.Response.CODEC.At.Tag)
+  let (o, b) ←
+    match self.at with
+    | none => ok (none, false)
+    | some a =>
+      do
+      let b1 ←
+        match a with
+        | modbus.Response.CODEC.At.Tag => ok true
+        | modbus.Response.CODEC.At.ReadCoils => ok false
+        | modbus.Response.CODEC.At.ReadDiscreteInputs => ok false
+        | modbus.Response.CODEC.At.ReadHoldingRegisters => ok false
+        | modbus.Response.CODEC.At.ReadInputRegisters => ok false
+        | modbus.Response.CODEC.At.WriteSingleCoil => ok false
+        | modbus.Response.CODEC.At.WriteSingleRegister => ok false
+        | modbus.Response.CODEC.At.WriteMultipleCoils => ok false
+        | modbus.Response.CODEC.At.WriteMultipleRegisters => ok false
+        | modbus.Response.CODEC.At.Encapsulated => ok false
+        | modbus.Response.CODEC.At.Exception => ok false
+        | modbus.Response.CODEC.At.Other => ok false
+      ok (self.at, b1)
   if b
   then
     let u ←
       fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-        U8.Insts.CoreConvertTryFromU64TryFromIntError self.head byte
-    let o ← lift (Usize.checked_add self.base 1#usize)
-    let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+        fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head byte
+    let o1 ← lift (Usize.checked_add self.base 1#usize)
+    let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      modbus.Response.CODEC.Parser.settle { self with base := val, head := u }
-        false
+      modbus.Response.CODEC.Parser.settle
+        { self with «at» := o, base := val, head := u } false
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit modbus.Error.Insts.CoreConvertFromFlaw residual
-      ok (r1, { self with head := u })
+      ok (r1, { self with «at» := o, head := u })
   else
-    let (o, p) ←
-      match self.at with
+    let (o1, p) ←
+      match o with
       | none => ok (none, self.parts)
       | some a =>
         do
@@ -17010,7 +16620,7 @@ def modbus.Response.CODEC.Parser.advance_byte
             let u ←
               fictionet_codec.parse.Uint.Insts.Fictionet_codecParseBytewise.byte
                 fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                U8.Insts.CoreConvertTryFromU64TryFromIntError
+                fictionet_codec.U8.Insts.Fictionet_codecParseNumber
                 self.parts.Exception byte
             ok { self.parts with Exception := u }
           | modbus.Response.CODEC.At.Other =>
@@ -17019,8 +16629,8 @@ def modbus.Response.CODEC.Parser.advance_byte
               fictionet_codec.layout.Tail.Insts.Fictionet_codecParseBytewise.byte
                 self.parts.Other byte
             ok { self.parts with Other := t }
-        ok (self.at, p1)
-    modbus.Response.CODEC.Parser.settle { self with «at» := o, parts := p }
+        ok (o, p1)
+    modbus.Response.CODEC.Parser.settle { self with «at» := o1, parts := p }
       false
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::{impl fictionet_codec::parse::Bytewise for fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::Response}::CODEC::Parser}::byte]:
@@ -17235,9 +16845,7 @@ def
   let u ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.head
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.head
   let r ←
     fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse.reset
       modbus.Bits.Insts.Fictionet_codecLayoutWritesPairU8PairToEndTupleErrorSeenPartsPairU8PairSpanTuple
@@ -17276,9 +16884,7 @@ def
   let u1 ←
     fictionet_codec.parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
       fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-      U8.Insts.CoreConvertTryFromU64TryFromIntError core.marker.CopyU8
-      (core.convert.TryFromTUNever.Blanket (core.convert.IntoFrom
-      core.convert.FromU128U8)) self.parts.Exception
+      fictionet_codec.U8.Insts.Fictionet_codecParseNumber self.parts.Exception
   let t ←
     fictionet_codec.layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.reset
       self.parts.Other
