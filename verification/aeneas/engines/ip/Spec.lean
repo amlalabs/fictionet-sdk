@@ -29,7 +29,7 @@ Outside this spec, with the reason:
   greater than zero as an intermediate node, ICMP Redirect sending. A host
   does not forward (RFC 1122 3.1).
 * Local fragmentation on send. It is optional (RFC 1122 3.3.3 "MAY"; RFC 8200
-  4.5 "may divide the packet"). A send larger than the link MTU is refused.
+  4.5 "may divide the packet"). A send larger than EMTU_S is refused.
 * Acting on IPv4 options beyond what a host's IP layer must do. This engine
   checks the option list's structure (RFC 1122 3.2.2.5), refuses an incomplete
   source route it does not forward (RFC 1122 3.3.5), and refuses to send more
@@ -44,9 +44,16 @@ Outside this spec, with the reason:
   jumbograms (RFC 2675). AH and ESP are Next Header values the engine does not
   recognise, so RFC 8200 4 applies to them.
 * What ICMP messages mean: the Echo server, Redirect and Address Mask
-  handling, Path MTU Discovery, building ICMP messages from reports, and rate
-  limiting. These belong to the ICMP layer, which receives `Output.icmp` and
-  `Output.error`.
+  handling, building ICMP messages from reports, and rate limiting. These
+  belong to the ICMP layer, which receives `Output.icmp` and `Output.error`.
+* The Path MTU Discovery procedure (RFC 1191, RFC 8201): reading
+  Fragmentation Needed and Packet Too Big messages, refusing to raise an
+  estimate because of one, and probing for increases. It runs in the ICMP
+  layer. Its estimate for a path enters this engine with
+  `Message.pathMtu`, and from then on it bounds what the host sends on that
+  path and the MMS_S it reports (RFC 1122 3.3.3; RFC 8200 5).
+* Learning which IPv6 prefixes are on-link (RFC 4861 6.3.4). Neighbor
+  Discovery decides it; the result is the configuration's `onLink6`.
 * Multicast membership (IGMP, MLD), ARP resolution and replies (RFC 826), the
   neighbor cache (RFC 4861 7.3) and autoconfiguration (RFC 4862). ARP and
   Neighbor Discovery messages are checked here and handed up. MLD messages
@@ -115,6 +122,13 @@ structure Config where
   upperHeader : Nat → Nat
   /-- IPv6 option types recognised besides Pad1 and PadN (RFC 8200 4.2). -/
   knownOption6 : Nat → Bool
+  /-- RFC 1122 3.3.1.1: the address mask of each of the host's IPv4
+  addresses, as a prefix length. A destination whose masked bits equal the
+  masked source bits is on that connected network. -/
+  prefix4 : List UInt8 → Nat
+  /-- IPv6 destinations Neighbor Discovery has found on-link (RFC 4861 5.2,
+  6.3.4). Link-local destinations are on-link without it (`onLinkTo6`). -/
+  onLink6 : List UInt8 → Bool
   /-- Link MTUs. -/
   mtu4 : Nat
   mtu6 : Nat
@@ -137,6 +151,8 @@ structure Config.Valid (cfg : Config) : Prop where
   mtu4 : 68 ≤ cfg.mtu4
   /-- RFC 8200 5: every link has an MTU of at least 1280. -/
   mtu6 : 1280 ≤ cfg.mtu6
+  /-- An IPv4 address mask has at most 32 bits. -/
+  prefix4 : ∀ a, cfg.prefix4 a ≤ 32
   /-- RFC 1122 3.3.2: "EMTU_R MUST be greater than or equal to 576" and
   "SHOULD be greater than or equal to the MTU of the connected network". -/
   emtu4 : 576 ≤ cfg.emtu4 ∧ cfg.mtu4 ≤ cfg.emtu4
@@ -785,9 +801,20 @@ inductive Output where
   | error (r : Report)
   | refused (request : Send)
   | refusedSetting (value : Nat)
-  /-- RFC 1122 3.3.2 and 3.3.3: MMS_R = EMTU_R - 20 and MMS_S = EMTU_S - 20 for
-  IPv4, and the IPv6 equivalents with a 40-octet header. -/
-  | sizes (receive4 send4 receive6 send6 : Nat)
+  /-- RFC 1122 3.4: GET_MAXSIZES(local, remote, TOS) -> MMS_R, MMS_S. -/
+  | sizes (receive send : Nat)
+
+/-- A Path MTU estimate for one path. RFC 1191 6.2: "A path is identified by a
+source address, a destination address and an IP type-of-service." RFC 8201
+5.2 lets an implementation "use the destination address as the local
+representation of a path"; keeping the source as well is finer and also
+allowed. This host does not route by type of service, so a path here is a
+family, a source and a destination. -/
+structure PathMtu where
+  ipv6 : Bool
+  source : List UInt8
+  destination : List UInt8
+  mtu : Nat
 
 structure Machine where
   now : Nat
@@ -801,6 +828,9 @@ structure Machine where
   /-- IPv4 identities sent with Don't Fragment clear, with the time each may
   not be repeated (RFC 6864 4.3: one MDL). -/
   recent : List (Key × Nat)
+  /-- The Path MTU estimates the ICMP layer has given, at most one per path
+  (`setPathMtu` replaces the earlier one). -/
+  pathMtu : List PathMtu
 
 def Machine.lookup (s : Machine) (k : Key) : Option Reassembly :=
   (s.slots.find? (fun e => e.1 == k)).map (·.2)
@@ -826,7 +856,8 @@ def Available (cfg : Config) (s : Machine) (k : Key) : Prop :=
 
 def Initial (cfg : Config) (s : Machine) : Prop :=
   s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧ s.discards = [] ∧
-  s.ttl = cfg.defaultTtl ∧ s.hopLimit = cfg.defaultHopLimit ∧ s.recent = []
+  s.ttl = cfg.defaultTtl ∧ s.hopLimit = cfg.defaultHopLimit ∧ s.recent = [] ∧
+  s.pathMtu = []
 
 /-! ## Receiving IPv4 -/
 
@@ -1242,6 +1273,81 @@ except as a source address as part of an initialization procedure by which the
 host learns its own IP address". -/
 def thisNetwork4 (a : List UInt8) : Bool := octet a 0 == 0
 
+/-- RFC 1122 3.3.1.1 (b): "If the IP destination address bits extracted by the
+address mask match the IP source address bits extracted by the same mask, then
+the destination is on the corresponding connected network". The mask is the
+one of the source, which must be one of the host's addresses. A broadcast
+destination is on a connected network too: the limited broadcast "will not be
+forwarded by any gateway" (RFC 1122 3.2.1.3 (c)), and `broadcast4` holds the
+broadcasts of the connected networks. -/
+def connected4 (cfg : Config) (source destination : List UInt8) : Bool :=
+  let shift := 2 ^ (32 - cfg.prefix4 source)
+  (cfg.local4 source && field32 destination 0 / shift == field32 source 0 / shift) ||
+    broadcastTo4 cfg destination
+
+/-- An IPv6 destination on the link: one Neighbor Discovery found on-link, a
+link-local unicast address ("the link-local prefix" is on-link, RFC 4861 5.2;
+fe80::/10, RFC 4291 2.4), or a multicast address of interface-local or
+link-local scope (RFC 4291 2.7: scope 1 and 2). -/
+def onLinkTo6 (cfg : Config) (a : List UInt8) : Bool :=
+  cfg.onLink6 a || (octet a 0 == 254 && octet a 1 / 64 == 2) ||
+    (multicast6 a && octet a 1 % 16 ≤ 2)
+
+def PathMtu.on (e : PathMtu) (ipv6 : Bool) (source destination : List UInt8) : Bool :=
+  e.ipv6 == ipv6 && e.source == source && e.destination == destination
+
+/-- The Path MTU estimate held for a path, if any. -/
+def Machine.knownMtu (s : Machine) (ipv6 : Bool) (source destination : List UInt8) :
+    Option Nat :=
+  (s.pathMtu.find? (·.on ipv6 source destination)).map (·.mtu)
+
+/-- EMTU_S for IPv4 (RFC 1122 3.3.3). With a Path MTU estimate, that estimate:
+it is "actual knowledge of the minimum MTU along the path". Without one: "the
+IP layer SHOULD use EMTU_S <= 576 whenever the destination address is not on a
+connected network, and otherwise use the connected network's MTU". -/
+def emtuS4 (cfg : Config) (s : Machine) (source destination : List UInt8) : Nat :=
+  match s.knownMtu false source destination with
+  | some v => v
+  | none => if connected4 cfg source destination then cfg.mtu4 else min 576 cfg.mtu4
+
+/-- The largest IPv6 packet the host may send to a destination (RFC 8200 5).
+"It is strongly recommended that IPv6 nodes implement Path MTU Discovery
+[RFC8201] ... However, a minimal IPv6 implementation ... may simply restrict
+itself to sending packets no larger than 1280 octets". So with a Path MTU
+estimate the bound is the estimate (RFC 8201 5.4: "it should not send segments
+that would result in packets larger than the PMTU"); with none it is 1280,
+except on the link, where the path is the first hop and "the PMTU value for a
+path is assumed to be the (known) MTU of the first-hop link" (RFC 8201 5.2). -/
+def emtuS6 (cfg : Config) (s : Machine) (source destination : List UInt8) : Nat :=
+  match s.knownMtu true source destination with
+  | some v => v
+  | none => if onLinkTo6 cfg destination then cfg.mtu6 else 1280
+
+/-- RFC 1191 3: "a host MUST never reduce its estimate of the Path MTU below 68
+octets", and no path MTU exceeds the first-hop MTU. RFC 8201 4: "A node must not
+reduce its estimate of the Path MTU below the IPv6 minimum link MTU" (1280,
+RFC 8200 5), and a Packet Too Big below it is discarded. -/
+def PathMtuValid (cfg : Config) (ipv6 : Bool) (mtu : Nat) : Prop :=
+  if ipv6 then 1280 ≤ mtu ∧ mtu ≤ cfg.mtu6 else 68 ≤ mtu ∧ mtu ≤ cfg.mtu4
+
+/-- Record an estimate, replacing the path's earlier one. -/
+def Machine.setPathMtu (s : Machine) (ipv6 : Bool) (source destination : List UInt8)
+    (mtu : Nat) : Machine :=
+  { s with pathMtu := s.pathMtu.filter (fun e => !e.on ipv6 source destination)
+      ++ [⟨ipv6, source, destination, mtu⟩] }
+
+/-- RFC 1122 3.3.3 and 3.4: MMS_R = EMTU_R - <IP header size> and
+MMS_S = EMTU_S - <IP header size>, for the {source, destination, TOS} triplet
+of GET_MAXSIZES(local, remote, TOS). The header size here is the one without
+options (20 for IPv4, 40 for IPv6); a transport that sends IPv4 options
+subtracts their length as well. Total Length and Payload Length are 16 bits
+(RFC 791 3.1; RFC 8200 3). This host does not route by type of service
+(`PathMtu`), so TOS does not change the result. -/
+def maxSizes (cfg : Config) (s : Machine) (source destination : List UInt8) (ipv6 : Bool) :
+    Output :=
+  if ipv6 then .sizes (cfg.emtu6 - 40) (min (emtuS6 cfg s source destination - 40) 65535)
+  else .sizes (cfg.emtu4 - 20) (min (emtuS4 cfg s source destination) 65535 - 20)
+
 /-- RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
 MUST be one of its own IP addresses (but not a broadcast or multicast
 address)". While it learns its address (DHCP, for one) the source may be
@@ -1252,8 +1358,8 @@ source or destination. RFC 1122 3.2.1.7: no TTL of zero. RFC 791 3.1: options
 fill at most 40 octets (IHL is 4 bits), and each is well formed. RFC 1122
 3.2.1.8(c): "An IP header containing more than one Source Route option MUST
 NOT be sent". RFC 1122 3.3.3: without local fragmentation a datagram is at
-most the link MTU. -/
-def Sendable4 (cfg : Config) (req : Send) : Prop :=
+most EMTU_S for its destination (`emtuS4`). -/
+def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
   (cfg.local4 req.source || thisNetwork4 req.source) = true ∧
   validSource4 cfg req.source = true ∧
@@ -1261,20 +1367,22 @@ def Sendable4 (cfg : Config) (req : Send) : Prop :=
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
   ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
-  20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ min cfg.mtu4 65535
+  20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤
+    min (emtuS4 cfg s req.source req.destination) 65535
 
-/-- RFC 8200 3 and 5: a packet no larger than the link MTU. The source is the
+/-- RFC 8200 3 and 5: a packet no larger than the path allows (`emtuS6`). The source is the
 node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
 (RFC 4291 2.5.2). The loopback address "must never be sent outside a single
 node" (RFC 4291 2.5.3), as source or destination. -/
-def Sendable6 (cfg : Config) (req : Send) : Prop :=
+def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || unspecified6 req.source) = true ∧ multicast6 req.source = false ∧
   loopback6 req.source = false ∧ loopback6 req.destination = false ∧
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
-  req.options = [] ∧ req.payload.length ≤ 65535 ∧ 40 + req.payload.length ≤ cfg.mtu6
+  req.options = [] ∧ req.payload.length ≤ 65535 ∧
+  40 + req.payload.length ≤ emtuS6 cfg s req.source req.destination
 
 /-- The IPv4 datagram on the wire (RFC 791 3.1). Version 4; IHL counts the
 options padded with zeros to a 32-bit boundary; TOS, TTL (the request's, else the
@@ -1334,7 +1442,11 @@ inductive Message where
   | send (request : Send)
   | setTtl (value : Nat)
   | setHopLimit (value : Nat)
-  | maxSizes
+  /-- RFC 1122 3.4: GET_MAXSIZES(local, remote, TOS), for either family. -/
+  | maxSizes (source destination : List UInt8) (tos : Nat) (ipv6 : Bool)
+  /-- A Path MTU estimate for a path, from the ICMP layer's Path MTU Discovery
+  (RFC 1191; RFC 8201). -/
+  | pathMtu (ipv6 : Bool) (source destination : List UInt8) (mtu : Nat)
   | takeReceived
   | takeTransmitted
 
@@ -1355,13 +1467,13 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   /-- Time never runs backwards. -/
   | tick (s now) (later : s.now ≤ now) :
       Transition cfg s (.tick now) (s.tick cfg now)
-  | send4 (s req bytes) (ok : Sendable4 cfg req) (emits : Emits4 s req bytes)
+  | send4 (s req bytes) (ok : Sendable4 cfg s req) (emits : Emits4 s req bytes)
       (fresh : FreshId s req bytes) :
       Transition cfg s (.send req)
         { s with transmitted := s.transmitted ++ [bytes], recent := remember cfg s req bytes }
-  | send6 (s req bytes) (ok : Sendable6 cfg req) (emits : Emits6 s req bytes) :
+  | send6 (s req bytes) (ok : Sendable6 cfg s req) (emits : Emits6 s req bytes) :
       Transition cfg s (.send req) { s with transmitted := s.transmitted ++ [bytes] }
-  | refuse (s req) (bad : ¬ Sendable4 cfg req ∧ ¬ Sendable6 cfg req) :
+  | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
   | setTtl (s v) (ok : 0 < v ∧ v ≤ 255) :
@@ -1372,10 +1484,18 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.setHopLimit v) { s with hopLimit := v }
   | setHopLimitRefused (s v) (bad : 255 < v) :
       Transition cfg s (.setHopLimit v) (s.emit (.refusedSetting v))
-  /-- RFC 1122 3.3.2 and 3.3.3: the transport learns MMS_R and MMS_S. -/
-  | maxSizes (s) :
-      Transition cfg s .maxSizes
-        (s.emit (.sizes (cfg.emtu4 - 20) (cfg.mtu4 - 20) (cfg.emtu6 - 40) (cfg.mtu6 - 40)))
+  /-- RFC 1122 3.3.3: "A host MUST implement a mechanism to allow the transport
+  layer to learn MMS_S ... for a given {source, destination, TOS} triplet". -/
+  | maxSizes (s l r t v) :
+      Transition cfg s (.maxSizes l r t v) (s.emit (maxSizes cfg s l r v))
+  /-- The estimate replaces the path's earlier one. It may rise as well as
+  fall: after about ten minutes "the PMTU estimate should be set to the
+  first-hop data-link MTU" (RFC 1191 6.3), and RFC 8201 4 probes for
+  increases. That a Packet Too Big never raises it is the ICMP layer's rule. -/
+  | pathMtu (s v src d m) (ok : PathMtuValid cfg v m) :
+      Transition cfg s (.pathMtu v src d m) (s.setPathMtu v src d m)
+  | pathMtuRefused (s v src d m) (bad : ¬ PathMtuValid cfg v m) :
+      Transition cfg s (.pathMtu v src d m) (s.emit (.refusedSetting m))
   | receive (s o rest) (head : s.received = o :: rest) :
       Transition cfg s .takeReceived { s with received := rest }
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
