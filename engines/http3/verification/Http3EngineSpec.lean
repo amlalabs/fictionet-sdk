@@ -1,6 +1,7 @@
 import Std
 import Http3ProtoSpec
 import QpackProtoSpec
+import Http3EngineSpec.QpackStreams
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
@@ -214,14 +215,14 @@ structure Fault where
 
 /- RFC 9114 section 4.2. -/
 structure FieldLine where
-  name : Bytes
+  «name» : Bytes
   value : Bytes
   neverIndex : Bool := false
   deriving DecidableEq, Repr
 
 /- RFC 9114 sections 4.2.2 and 10.5.1: decompressed size includes overhead. -/
 def fieldSize (fs : List FieldLine) : Nat :=
-  (fs.map fun f => f.name.length + f.value.length + 32).sum
+  (fs.map fun f => f.«name».length + f.value.length + 32).sum
 
 /- RFC 9114 section 4.1.2, referencing HTTP token syntax. -/
 def TokenChar (b : UInt8) (lowercase : Bool) : Prop :=
@@ -256,7 +257,7 @@ def trim (bs : Bytes) : Bytes :=
   ((bs.dropWhile whitespace).reverse.dropWhile whitespace).reverse
 
 /- RFC 9114 section 4.3: pseudo-headers are distinguished by a leading colon. -/
-def pseudo (f : FieldLine) : Bool := f.name.head? == some 58
+def pseudo (f : FieldLine) : Bool := f.«name».head? == some 58
 
 /- RFC 9110 section 5.5 applied to every field line of a decoded section. -/
 def normalize (fs : List FieldLine) : List FieldLine :=
@@ -270,8 +271,8 @@ def decimal (bs : Bytes) : Option Nat :=
       else none) 0
 
 /- RFC 9114 sections 4.3.1, 4.3.2: at most one value for each pseudo-header. -/
-def values (fs : List FieldLine) (name : String) : List Bytes :=
-  (fs.filter fun f => f.name == ascii name).map FieldLine.value
+def values (fs : List FieldLine) («name» : String) : List Bytes :=
+  (fs.filter fun f => f.«name» == ascii «name»).map FieldLine.value
 
 /-- RFC 9114 section 4.3: repair never hides a pseudo-header after a regular field. -/
 def PseudoOrder (fs : List FieldLine) : Prop :=
@@ -290,12 +291,12 @@ def commaParts : Bytes → List Bytes
 
 /-- RFC 9110 section 8.6: replacing a repeated value retains the first
 field's position and every occurrence's never-index protection. -/
-def replaceRepeated (fs : List FieldLine) (name value : Bytes) : List FieldLine :=
-  let preserveNever := fs.any fun f => f.name == name && f.neverIndex
+def replaceRepeated (fs : List FieldLine) («name» value : Bytes) : List FieldLine :=
+  let preserveNever := fs.any fun f => f.«name» == «name» && f.neverIndex
   let rec replace : List FieldLine → List FieldLine
     | [] => []
-    | f :: rest => if f.name = name then
-        { f with value := value, neverIndex := preserveNever } :: rest.filter (fun g => g.name != name)
+    | f :: rest => if f.«name» = «name» then
+        { f with value := value, neverIndex := preserveNever } :: rest.filter (fun g => g.«name» != «name»)
       else f :: replace rest
   replace fs
 
@@ -335,19 +336,19 @@ def repairFields (fs : List FieldLine) : List FieldLine := by
 def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
   (∀ f ∈ fs, Value f.value ∧
     (if pseudo f then
-      trailers = false ∧ Token (f.name.drop 1) true ∧
-      f.name ∈ (if response then [ascii ":status"] else
+      trailers = false ∧ Token (f.«name».drop 1) true ∧
+      f.«name» ∈ (if response then [ascii ":status"] else
         [ascii ":method", ascii ":scheme", ascii ":path", ascii ":authority"]) ∧
-      (fs.filter fun g => g.name == f.name).length = 1
-    else Token f.name true ∧
-      f.name ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
+      (fs.filter fun g => g.«name» == f.«name»).length = 1
+    else Token f.«name» true ∧
+      f.«name» ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
         ascii "transfer-encoding", ascii "upgrade"] ∧
-      (f.name = ascii "te" → response = false ∧ trailers = false ∧
+      (f.«name» = ascii "te" → response = false ∧ trailers = false ∧
         (f.value.map UInt8.toNat).map (fun n => if 65 ≤ n ∧ n ≤ 90 then n + 32 else n)
           = (ascii "trailers").map UInt8.toNat))) ∧
   (∀ pre f post, fs = pre ++ f :: post → pseudo f = true →
     ∀ earlier ∈ pre, pseudo earlier = true) ∧
-  (trailers = false → (∀ f ∈ fs, f.name = ascii "content-length" →
+  (trailers = false → (∀ f ∈ fs, f.«name» = ascii "content-length" →
     ∃ n, decimal f.value = some n) ∧ (values fs "content-length").length ≤ 1)
 
 /- RFC 3986 section 3 and Appendix A: the URI syntax the request
@@ -543,10 +544,10 @@ def contentLength (fs : List FieldLine) : Option Nat :=
 /-- RFC 9114 section 4.2.1: generic HTTP applications receive joined cookies;
 never-index protection survives joining. -/
 def applicationFields (fs : List FieldLine) : List FieldLine :=
-  let cookies := fs.filter fun f => f.name == ascii "cookie"
+  let cookies := fs.filter fun f => f.«name» == ascii "cookie"
   if cookies.length ≤ 1 then fs else
-    fs.filter (fun f => f.name != ascii "cookie") ++
-      [{ name := ascii "cookie", value := (ascii "; ").intercalate (cookies.map FieldLine.value), neverIndex := cookies.any FieldLine.neverIndex }]
+    fs.filter (fun f => f.«name» != ascii "cookie") ++
+      [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map FieldLine.value), neverIndex := cookies.any FieldLine.neverIndex }]
 
 /-- RFC 9204 section 3.2: dynamic entries have absolute insertion identities. -/
 structure Entry where
@@ -555,7 +556,7 @@ structure Entry where
   deriving DecidableEq, Repr
 
 /-- RFC 9204 section 3.2.1: table accounting includes 32 bytes per entry. -/
-def Entry.size (e : Entry) : Nat := e.field.name.length + e.field.value.length + 32
+def Entry.size (e : Entry) : Nat := e.field.«name».length + e.field.value.length + 32
 
 /-- RFC 9204 sections 3.2 and 3.2.2: entries are oldest first, capacity initially zero. -/
 structure Table where
@@ -590,8 +591,8 @@ inductive InsRef where
 /-- RFC 9204 section 4.3: corresponds to Qpack.EncoderInstr. -/
 inductive EncoderInstr where
   | setCapacity (capacity : Nat)
-  | insertNameRef (name : InsRef) (value : Bytes)
-  | insertLiteral (name value : Bytes)
+  | insertNameRef («name» : InsRef) (value : Bytes)
+  | insertLiteral («name» value : Bytes)
   | duplicate (relative : Nat)
   deriving DecidableEq, Repr
 
@@ -613,7 +614,7 @@ inductive FieldRef where
 inductive Rep where
   | indexed (reference : FieldRef)
   | literalRef (neverIndex : Bool) (reference : FieldRef) (value : Bytes)
-  | literal (neverIndex : Bool) (name value : Bytes)
+  | literal (neverIndex : Bool) («name» value : Bytes)
   deriving DecidableEq, Repr
 
 /-- RFC 9204 section 4.5.1: decoded prefix and ordered representations.
@@ -648,111 +649,9 @@ structure QpackState where
   abandoned : List Nat := []
   deriving DecidableEq, Repr
 
-/-- RFC 9204 Appendix A: a static entry has no never-index annotation. -/
-private def sf (n v : String) : FieldLine := ⟨ascii n, ascii v, false⟩
-
-/-- RFC 9204 Appendix A: exact fixed dictionary shared with the codec. -/
-def normativeStaticTable : List FieldLine := [
-  sf ":authority" "",
-  sf ":path" "/",
-  sf "age" "0",
-  sf "content-disposition" "",
-  sf "content-length" "0",
-  sf "cookie" "",
-  sf "date" "",
-  sf "etag" "",
-  sf "if-modified-since" "",
-  sf "if-none-match" "",
-  sf "last-modified" "",
-  sf "link" "",
-  sf "location" "",
-  sf "referer" "",
-  sf "set-cookie" "",
-  sf ":method" "CONNECT",
-  sf ":method" "DELETE",
-  sf ":method" "GET",
-  sf ":method" "HEAD",
-  sf ":method" "OPTIONS",
-  sf ":method" "POST",
-  sf ":method" "PUT",
-  sf ":scheme" "http",
-  sf ":scheme" "https",
-  sf ":status" "103",
-  sf ":status" "200",
-  sf ":status" "304",
-  sf ":status" "404",
-  sf ":status" "503",
-  sf "accept" "*/*",
-  sf "accept" "application/dns-message",
-  sf "accept-encoding" "gzip, deflate, br",
-  sf "accept-ranges" "bytes",
-  sf "access-control-allow-headers" "cache-control",
-  sf "access-control-allow-headers" "content-type",
-  sf "access-control-allow-origin" "*",
-  sf "cache-control" "max-age=0",
-  sf "cache-control" "max-age=2592000",
-  sf "cache-control" "max-age=604800",
-  sf "cache-control" "no-cache",
-  sf "cache-control" "no-store",
-  sf "cache-control" "public, max-age=31536000",
-  sf "content-encoding" "br",
-  sf "content-encoding" "gzip",
-  sf "content-type" "application/dns-message",
-  sf "content-type" "application/javascript",
-  sf "content-type" "application/json",
-  sf "content-type" "application/x-www-form-urlencoded",
-  sf "content-type" "image/gif",
-  sf "content-type" "image/jpeg",
-  sf "content-type" "image/png",
-  sf "content-type" "text/css",
-  sf "content-type" "text/html; charset=utf-8",
-  sf "content-type" "text/plain",
-  sf "content-type" "text/plain;charset=utf-8",
-  sf "range" "bytes=0-",
-  sf "strict-transport-security" "max-age=31536000",
-  sf "strict-transport-security" "max-age=31536000; includesubdomains",
-  sf "strict-transport-security" "max-age=31536000; includesubdomains; preload",
-  sf "vary" "accept-encoding",
-  sf "vary" "origin",
-  sf "x-content-type-options" "nosniff",
-  sf "x-xss-protection" "1; mode=block",
-  sf ":status" "100",
-  sf ":status" "204",
-  sf ":status" "206",
-  sf ":status" "302",
-  sf ":status" "400",
-  sf ":status" "403",
-  sf ":status" "421",
-  sf ":status" "425",
-  sf ":status" "500",
-  sf "accept-language" "",
-  sf "access-control-allow-credentials" "FALSE",
-  sf "access-control-allow-credentials" "TRUE",
-  sf "access-control-allow-headers" "*",
-  sf "access-control-allow-methods" "get",
-  sf "access-control-allow-methods" "get, post, options",
-  sf "access-control-allow-methods" "options",
-  sf "access-control-expose-headers" "content-length",
-  sf "access-control-request-headers" "content-type",
-  sf "access-control-request-method" "get",
-  sf "access-control-request-method" "post",
-  sf "alt-svc" "clear",
-  sf "authorization" "",
-  sf "content-security-policy" "script-src 'none'; object-src 'none'; base-uri 'none'",
-  sf "early-data" "1",
-  sf "expect-ct" "",
-  sf "forwarded" "",
-  sf "if-range" "",
-  sf "origin" "",
-  sf "purpose" "prefetch",
-  sf "server" "",
-  sf "timing-allow-origin" "*",
-  sf "upgrade-insecure-requests" "1",
-  sf "user-agent" "",
-  sf "x-forwarded-for" "",
-  sf "x-frame-options" "deny",
-  sf "x-frame-options" "sameorigin"
-]
+/-- RFC 9204 Appendix A: the codec's fixed dictionary, without an N annotation. -/
+def normativeStaticTable : List FieldLine :=
+  Qpack.staticTable.map fun e => ⟨e.«name», e.value, false⟩
 
 /-- RFC 9204 section 3.1: the codec dictionary is fixed, not configurable. -/
 def StaticTable (table : List FieldLine) : Prop := table = normativeStaticTable
@@ -783,8 +682,8 @@ def resolveLine (staticTable : List FieldLine) (t : Table) (s : Section) :
   | .indexed r => resolveReference staticTable t s r
   | .literalRef never r value =>
     (resolveReference staticTable t s r).map fun p =>
-      ({ name := p.1.name, value, neverIndex := never }, p.2)
-  | .literal never name value => some (⟨name, value, never⟩, none)
+      ({ «name» := p.1.«name», value, neverIndex := never }, p.2)
+  | .literal never «name» value => some (⟨«name», value, never⟩, none)
 
 /-- RFC 9204 sections 2.2 and 4.5: a section decodes all representations in order. -/
 def decodeSection (staticTable : List FieldLine) (t : Table) (s : Section) :
@@ -793,8 +692,7 @@ def decodeSection (staticTable : List FieldLine) (t : Table) (s : Section) :
   pure (decoded.map Prod.fst, decoded.filterMap Prod.snd)
 
 /-- RFC 9204 section 2.1.2: exact Required Insert Count for an encoder. -/
-def requiredCount (references : List Nat) : Nat :=
-  references.foldl (fun n a => max n (a + 1)) 0
+abbrev requiredCount := Qpack.requiredInsertCount
 
 /-- RFC 9204 section 2.1.1: an entry may be evicted only after insertion
 acknowledgement and the release of every outstanding section reference. -/
@@ -823,14 +721,14 @@ def applyEncoder (staticTable : List FieldLine) (maximum : Nat) (t : Table)
   | .setCapacity n => if n ≤ maximum then some (t.resize n) else none
   | .insertNameRef r value =>
     let f ← nameReference staticTable t r
-    let e : FieldLine := ⟨f.name, value, false⟩
-    if e.name.length + e.value.length + 32 ≤ t.capacity then some (t.insert e) else none
-  | .insertLiteral name value =>
-    let e : FieldLine := ⟨name, value, false⟩
-    if name.length + value.length + 32 ≤ t.capacity then some (t.insert e) else none
+    let e : FieldLine := ⟨f.«name», value, false⟩
+    if e.«name».length + e.value.length + 32 ≤ t.capacity then some (t.insert e) else none
+  | .insertLiteral «name» value =>
+    let e : FieldLine := ⟨«name», value, false⟩
+    if «name».length + value.length + 32 ≤ t.capacity then some (t.insert e) else none
   | .duplicate r =>
     let e ← nameReference staticTable t (.dynamic r)
-    if e.name.length + e.value.length + 32 ≤ t.capacity then some (t.insert e) else none
+    if e.«name».length + e.value.length + 32 ≤ t.capacity then some (t.insert e) else none
 
 /-- RFC 9204 sections 2.1.4 and 4.4: feedback updates only the corresponding
 outstanding section or insertion acknowledgement. A cancellation is not an ACK. -/
@@ -1177,23 +1075,10 @@ def faultResult (c : Config) (s : Connection) (id : Nat) (f : Fault) (escalate :
 
 /-- RFC 9204 section 4.5.1.1: reconstruct the prefix against the insertion
 count at arrival, not a later count after blocking. -/
-def reconstructRequired (maximum inserts encoded : Nat) : Option Nat :=
-  let entries := maximum / 32
-  let range := 2 * entries
-  if encoded = 0 then some 0
-  else if range < encoded then none
-  else
-    let maxValue := inserts + entries
-    let wrapped := maxValue / range * range
-    let value := wrapped + encoded - 1
-    let candidate := if maxValue < value then
-      (if value ≤ range then none else some (value - range)) else some value
-    candidate.bind fun n => if n = 0 then none else some n
+abbrev reconstructRequired := Qpack.decodeRequiredInsertCount
 
 /-- RFC 9204 section 4.5.1.2: sign and delta cannot produce a negative Base. -/
-def prefixBase (required : Nat) (sign : Bool) (delta : Nat) : Option Nat :=
-  if sign then if delta < required then some (required - delta - 1) else none
-  else some (required + delta)
+abbrev prefixBase := Qpack.decodeBase
 
 /-- RFC 9204 section 4.5.1: state-dependent prefix admission at codec arrival. -/
 def PrefixValid (maximum inserts : Nat) (sec : Section) : Prop :=
@@ -1270,7 +1155,7 @@ def PushReady (s : Connection) (r : Stream) : Prop :=
 
 /-- RFC 9204 section 4.5: a literal section needs no dynamic table state. -/
 def literalSection (fields : List FieldLine) : Section :=
-  { required := 0, base := 0, encodedRequired := 0, sign := false, delta := 0, lines := fields.map fun f => .literal f.neverIndex f.name f.value }
+  { required := 0, base := 0, encodedRequired := 0, sign := false, delta := 0, lines := fields.map fun f => .literal f.neverIndex f.«name» f.value }
 
 /-- RFC 9114 section 4.3.2: an HTTP status control section. -/
 def statusFields (status : Nat) : List FieldLine :=
@@ -1353,7 +1238,7 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
   let fs := if repair then repairFields (normalize raw) else normalize raw
   let previous := (s.pushes push).getD { firstSeen := s.now }
   exact if ∃ old, previous.fields = some old ∧
-    old.map (fun f => (f.name, f.value)) ≠ raw.map (fun f => (f.name, f.value)) then connectionError s .general
+    old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
   else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
@@ -1786,7 +1671,7 @@ def EncodesFields (c : Config) (s : Connection) (id : Nat) (fields : List FieldL
     (sec : Section) : Prop :=
   SendPrefixValid s.peerSettings.table sec ∧
   ∃ actual refs, decodeSection c.staticTable s.qpack.encoding sec = some (actual, refs) ∧
-    (actual.map fun f => (f.name, f.value)) = (fields.map fun f => (f.name, f.value)) ∧
+    (actual.map fun f => (f.«name», f.value)) = (fields.map fun f => (f.«name», f.value)) ∧
     actual.length = fields.length ∧
     (∀ pair ∈ actual.zip fields, pair.2.neverIndex = true → pair.1.neverIndex = true) ∧
     sec.required = requiredCount refs ∧
@@ -1934,7 +1819,7 @@ def CanPromise (c : Config) (s : Connection) (parent push : Nat)
   VarInt push ∧ (∃ n, s.peerMaximumPush = some n ∧ push ≤ n) ∧
   PushRequest c fields ∧
   (∀ p, s.pushes push = some p → p.cancelled = false ∧ ∀ old, p.fields = some old →
-    old.map (fun f => (f.name, f.value)) = fields.map (fun f => (f.name, f.value))) ∧
+    old.map (fun f => (f.«name», f.value)) = fields.map (fun f => (f.«name», f.value))) ∧
   EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
   (s.pushes push = none → push = s.pushCount)
 
@@ -2042,9 +1927,9 @@ def CanEncodeInstruction (c : Config) (s : Connection) (i : EncoderInstr)
   EvictionAllowed s.qpack next ∧
   (∀ f, source = some f → f.neverIndex = false ∧
     match i with
-    | .insertLiteral name value => name = f.name ∧ value = f.value
+    | .insertLiteral «name» value => «name» = f.«name» ∧ value = f.value
     | .insertNameRef ref value => value = f.value ∧
-      ∃ old, nameReference c.staticTable s.qpack.encoding ref = some old ∧ old.name = f.name
+      ∃ old, nameReference c.staticTable s.qpack.encoding ref = some old ∧ old.«name» = f.«name»
     | _ => False)
 
 /-- RFC 9204 section 4.3: write the complete accepted instruction and keep
@@ -2502,7 +2387,7 @@ example : decodeSection normativeStaticTable dynamicTable
 
 /-- RFC 9204 Appendix B.3: a speculative insertion followed by an increment. -/
 example : applyEncoder normativeStaticTable 220 dynamicTable
-    (.insertLiteral custom.name custom.value) = some insertedTable ∧
+    (.insertLiteral custom.«name» custom.value) = some insertedTable ∧
     insertedTable.size = 160 ∧
     applyDecoder { encoding := insertedTable, knownReceived := 2 }
       (.insertCountIncrement 1) = some { encoding := insertedTable, knownReceived := 3 } := by decide +kernel

@@ -123,24 +123,57 @@ theorem repeat_feed_open
       rw [repeat_byte_open PP BP lawP r b hg hd hf']
       exact ih _ hg hd
 
+/-- A property `keep` of the part's states under which the part's `reset`
+gives its start state `p0`: `p0` has it, and taking a byte or giving an
+output keeps it. With `keep` true of every state this says `reset` always
+gives `p0`; a `Repeat` as the part keeps its count (`repeat_keeps`). -/
+structure Keeps (p0 : P) (keep : P → Prop) : Prop where
+  start : keep p0
+  byte : ∀ s b, keep s → keep ((Parser.ofParse PP BP).byte s b)
+  next : ∀ s o t, keep s →
+    PP.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok (o, t) → keep t
+  reset : ∀ s, keep s → PP.reset s = ok p0
+
+theorem Keeps.feed {PP : parse.Parse P O E} {BP : parse.Bytewise P} {p0 : P} {keep : P → Prop}
+    (hk : Keeps PP BP p0 keep) (l : Bytes) :
+    ∀ s, keep s → keep ((Parser.ofParse PP BP).feed s l).1 := by
+  induction l with
+  | nil => intro s h; simpa [Parser.feed, CodecInputProofs.feed] using h
+  | cons b l ih =>
+    intro s h
+    simp only [Parser.feed, CodecInputProofs.feed]
+    split
+    · exact h
+    · exact ih _ (hk.byte s b h)
+
+theorem Keeps.after_feed {PP : parse.Parse P O E} {BP : parse.Bytewise P} {p0 : P}
+    {keep : P → Prop} (hk : Keeps PP BP p0 keep) (s : P) (l : Bytes) (s1 : P) (rest : Bytes)
+    (s2 : P) (o : Option (core.result.Result (parse.Fed O) E)) (h : keep s)
+    (hf : (Parser.ofParse PP BP).feed s l = (s1, rest))
+    (hn : (Parser.ofParse PP BP).next s1 = ok (o, s2)) : keep s2 := by
+  have := hk.feed l s h
+  rw [hf] at this
+  exact hk.next s1 o s2 this hn
+
 /-- While `Repeat` reads value `i`, it does what `Verdict.item` says, given
 that it does what `after` says from the part's start with value `i + 1`
 next. -/
 theorem repeat_meets_item
     (lawP : Lawful BP (Parser.ofParse PP BP).full (Parser.ofParse PP BP).byte)
-    (p0 : P) (hreset : ∀ s, PP.reset s = ok p0) (c : Usize) (i : Nat)
+    (p0 : P) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (c : Usize) (i : Nat)
     (after : Bytes → Verdict (parse.Item O) (parse.RepeatError E))
     (hafter : ∀ (r : parse.Repeat P) l, r.given = false → r.done.val = i + 1 → r.count = c →
       r.part = p0 → (repeatParser PP BP).MeetsAt r l (after l)) :
     ∀ (vp : Verdict O E) (r : parse.Repeat P) (l : Bytes), r.given = false →
-      r.done.val = i → r.count = c → i < c.val → vp.NoEndValue →
+      r.done.val = i → r.count = c → i < c.val → vp.NoEndValue → keep r.part →
       (Parser.ofParse PP BP).MeetsAt r.part l vp →
       (repeatParser PP BP).MeetsAt r l (vp.item i after l) := by
   intro vp
   induction vp with
   | last v n =>
-    intro r l hg hi hc hic _ h
+    intro r l hg hi hc hic _ hkr h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
+    have hk2 := hk.after_feed r.part l s1 _ s2 _ hkr hfeed hnext
     simp only [Parser.ofParse] at hnext
     have hd : r.done.val < r.count.val := by rw [hi, hc]; exact hic
     have hnd : ¬ (r.done ≥ r.count) := by scalar_tac
@@ -155,25 +188,26 @@ theorem repeat_meets_item
     · rw [repeat_full_open PP BP lawP { r with part := s1 } hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
         parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext,
-        parse.Fed.is_last, parse.Fed.found, lift, hreset, hidx]
+        parse.Fed.is_last, parse.Fed.found, lift, hk.reset s2 hk2, hidx]
     · exact hafter _ _ hg hsat hc rfl
   | more v n rest ih =>
-    intro r l hg hi hc hic hv h
+    intro r l hg hi hc hic hv hkr h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext, hrest⟩ := h
+    have hk2 := hk.after_feed r.part l s1 _ s2 _ hkr hfeed hnext
     simp only [Parser.ofParse] at hnext
     have hd : r.done.val < r.count.val := by rw [hi, hc]; exact hic
     have hnd : ¬ (r.done ≥ r.count) := by scalar_tac
     have hidx : nth i = r.done := by rw [← hi, nth_val_eq]
     simp only [Verdict.item, Parser.MeetsAt]
     refine ⟨hn, { r with part := s1 }, { r with part := s2 }, ?_, ?_, ?_,
-      ih _ _ hg hi hc hic hv hrest⟩
+      ih _ _ hg hi hc hic hv hk2 hrest⟩
     · rw [repeat_feed_open PP BP lawP l r hg hd, hfeed]
     · rw [repeat_full_open PP BP lawP { r with part := s1 } hg hd]; exact hfull
     · simp [repeatParser, Parser.ofParse,
         parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext,
         parse.Fed.is_last, parse.Fed.found, hidx]
   | refuse e n =>
-    intro r l hg hi hc hic _ h
+    intro r l hg hi hc hic _ _ h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
     simp only [Parser.ofParse] at hnext
     have hd : r.done.val < r.count.val := by rw [hi, hc]; exact hic
@@ -185,7 +219,7 @@ theorem repeat_meets_item
     · simp [repeatParser, Parser.ofParse,
         parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hnd, hnext]
   | short e =>
-    intro r l hg hi hc hic hv h
+    intro r l hg hi hc hic hv _ h
     obtain ⟨s1, hfeed, hfull, hnext, hends⟩ := h
     simp only [Parser.ofParse] at hnext
     have hd : r.done.val < r.count.val := by rw [hi, hc]; exact hic
@@ -257,13 +291,13 @@ theorem repeat_meets_item
 theorem repeat_meets
     (lawP : Lawful BP (Parser.ofParse PP BP).full (Parser.ofParse PP BP).byte)
     (p0 : P) (D : Bytes → Verdict O E) (hp : ∀ l, (Parser.ofParse PP BP).MeetsAt p0 l (D l))
-    (hv : ∀ l, (D l).NoEndValue) (hreset : ∀ s, PP.reset s = ok p0) (k : Nat) :
+    (hv : ∀ l, (D l).NoEndValue) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (k : Nat) :
     ∀ (r : parse.Repeat P) (l : Bytes), r.given = false → r.part = p0 →
       r.done.val + k = r.count.val →
       (repeatParser PP BP).MeetsAt r l (repeatFrom D k r.done.val l) := by
   induction k with
   | zero =>
-    intro r l hg _ hk
+    intro r l hg _ hkc
     have hfull := repeat_full_done PP BP r (by omega)
     have hd : r.done ≥ r.count := by scalar_tac
     simp only [repeatFrom, Parser.MeetsAt]
@@ -272,28 +306,29 @@ theorem repeat_meets
     · simp [repeatParser, Parser.ofParse,
         parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next, hg, hd]
   | succ k ih =>
-    intro r l hg hp0 hk
+    intro r l hg hp0 hkc
     simp only [repeatFrom]
-    apply repeat_meets_item PP BP lawP p0 hreset r.count r.done.val
+    apply repeat_meets_item PP BP lawP p0 keep hk r.count r.done.val
       (repeatFrom D k (r.done.val + 1)) _ (D l) r l hg rfl rfl (by omega) (hv l)
+      (by rw [hp0]; exact hk.start)
     · rw [hp0]; exact hp l
     · intro r' l' hg' hd' hc' hp'
       have := ih r' l' hg' hp' (by rw [hd', hc']; omega)
       rwa [hd'] at this
 
 /-- `Repeat<P>`, from `Repeat::new(p0, count)` with `P` reading `D` from
-`p0` and `P`'s `reset` giving `p0`, reads `repeatReads D count`: `count`
+`p0` and `P`'s `reset` giving `p0` on the states `P` keeps (`Keeps`), reads `repeatReads D count`: `count`
 values of `P`, each part as `Item::Nth(i, v)`, then `Item::End`. `P` must
 never complete a value when the input ends. -/
 theorem repeat_reads (p0 : P) (D : Bytes → Verdict O E)
     (hp : (Parser.ofParse PP BP).Reads p0 D) (hv : ∀ l, (D l).NoEndValue)
-    (hreset : ∀ s, PP.reset s = ok p0) (count : Usize)
+    (keep : P → Prop) (hk : Keeps PP BP p0 keep) (count : Usize)
     (s : parse.Repeat P) (hs : parse.Repeat.new p0 count = ok s) :
     (repeatParser PP BP).Reads s (repeatReads D count) := by
   simp only [parse.Repeat.new, ok.injEq] at hs
   subst hs
   refine ⟨repeat_lawful PP BP _ _ hp.lawful, fun l => ?_⟩
-  exact repeat_meets PP BP hp.lawful p0 D hp.meets hv hreset count.val _ l rfl rfl (by simp)
+  exact repeat_meets PP BP hp.lawful p0 D hp.meets hv keep hk count.val _ l rfl rfl (by simp)
 
 /-- `Repeat` keeps `EndsAgain` when its part does. -/
 theorem repeat_ends_again (againP : (Parser.ofParse PP BP).EndsAgain) :
@@ -335,14 +370,113 @@ theorem repeat_ends_again (againP : (Parser.ofParse PP BP).EndsAgain) :
           · simp [hr, core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch,
               hz] at h
 
+/-- When the part's `reset` always gives `p0`, every state keeps `True`. -/
+theorem Keeps.always (p0 : P) (hr : ∀ s, PP.reset s = ok p0) : Keeps PP BP p0 (fun _ => True) :=
+  ⟨trivial, fun _ _ _ => trivial, fun _ _ _ _ _ => trivial, fun s _ => hr s⟩
+
 /-- `Repeat`'s `reset` gives `Repeat::new` of the part's start state, with
-the same count, when the part's `reset` gives its start state. -/
-theorem repeat_reset (p0 : P) (hr : ∀ s, PP.reset s = ok p0) (s : parse.Repeat P) :
+the same count, when its part has a property under which the part's
+`reset` gives the part's start state. -/
+theorem repeat_reset (p0 : P) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (s : parse.Repeat P)
+    (hs : keep s.part) :
     (parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError PP BP).reset s =
       parse.Repeat.new p0 s.count := by
-  simp [parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset, hr, parse.Repeat.new]
+  simp [parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset, hk.reset s.part hs,
+    parse.Repeat.new]
+
+/-- A `Repeat` as a part: keeping its count `c` (and its part's property),
+its `reset` gives its start state `Repeat::new(p0, c)`. So `Repeat` can be
+the part of a `Repeat`. -/
+theorem repeat_keeps (lawP : Lawful BP (Parser.ofParse PP BP).full (Parser.ofParse PP BP).byte)
+    (p0 : P) (keep : P → Prop) (hk : Keeps PP BP p0 keep) (c : Usize) (r0 : parse.Repeat P)
+    (hr0 : parse.Repeat.new p0 c = ok r0) :
+    Keeps (parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError PP BP)
+      (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP) r0
+      (fun r => r.count = c ∧ keep r.part) where
+  start := by
+    simp only [parse.Repeat.new, ok.injEq] at hr0
+    subst hr0
+    exact ⟨rfl, hk.start⟩
+  byte := by
+    intro r b ⟨hc, hkp⟩
+    obtain ⟨f, hf⟩ := repeat_full_total PP BP _ _ lawP r
+    cases f
+    · have : (Parser.ofParse (parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError PP BP)
+          (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)).byte r b =
+          { r with part := (Parser.ofParse PP BP).byte r.part b } := by
+        apply byteMeaning_of_eq
+        show parse.Repeat.Insts.Fictionet_codecParseBytewise.byte PP BP r b = ok _
+        simp [parse.Repeat.Insts.Fictionet_codecParseBytewise.byte, hf, lawP.byte_eq]
+      rw [this]
+      exact ⟨hc, hk.byte _ _ hkp⟩
+    · have : (Parser.ofParse (parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError PP BP)
+          (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)).byte r b = r := by
+        apply byteMeaning_of_eq
+        show parse.Repeat.Insts.Fictionet_codecParseBytewise.byte PP BP r b = ok _
+        simp [parse.Repeat.Insts.Fictionet_codecParseBytewise.byte, hf]
+      rw [this]
+      exact ⟨hc, hkp⟩
+  next := by
+    intro r o t ⟨hc, hkp⟩ h
+    simp only [parse.Repeat.Insts.Fictionet_coreSourceResultFedItemRepeatError.next] at h
+    split at h
+    · simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      exact ⟨hc, hkp⟩
+    · split at h
+      · simp only [ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        exact ⟨hc, hkp⟩
+      · cases hn : PP.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next r.part with
+        | vis i k => simp [hn, vis_not_ok] at h
+        | div => simp [hn] at h
+        | ret p =>
+          obtain ⟨o', t'⟩ := p
+          have hkt := hk.next _ _ _ hkp hn
+          rcases o' with _ | (fed | e)
+          · simp [hn] at h
+            obtain ⟨_, rfl⟩ := h
+            exact ⟨hc, hkt⟩
+          · cases fed with
+            | More v =>
+              simp [hn, parse.Fed.is_last, parse.Fed.found] at h
+              obtain ⟨_, rfl⟩ := h
+              exact ⟨hc, hkt⟩
+            | Last v =>
+              simp [hn, parse.Fed.is_last, parse.Fed.found, lift, hk.reset t' hkt] at h
+              obtain ⟨_, rfl⟩ := h
+              exact ⟨hc, hk.start⟩
+          · simp [hn] at h
+            obtain ⟨_, rfl⟩ := h
+            exact ⟨hc, hkt⟩
+  reset := by
+    intro r ⟨hc, hkp⟩
+    rw [repeat_reset PP BP p0 keep hk r hkp, hc, hr0]
 
 end Parser
+
+theorem item_no_end_value {α ε : Type} (i : Nat)
+    (after : Bytes → Verdict (parse.Item α) (parse.RepeatError ε))
+    (ha : ∀ l, (after l).NoEndValue) :
+    ∀ (v : Verdict α ε) (l : Bytes), (v.item i after l).NoEndValue := by
+  intro v
+  induction v with
+  | last v n => intro l; exact ha _
+  | more v n rest ih => intro l; exact ih _
+  | refuse e n => intro l; trivial
+  | short e =>
+    intro l
+    cases e <;> simp only [Verdict.item, Ending.item, Verdict.NoEndValue] <;> split <;> trivial
+
+/-- Ending the input never completes a `Repeat` value, whatever its part. -/
+theorem repeat_no_end_value {α ε : Type} (D : Bytes → Verdict α ε) (count : Usize) (l : Bytes) :
+    (repeatReads D count l).NoEndValue := by
+  unfold repeatReads
+  suffices h : ∀ k i l, (repeatFrom D k i l).NoEndValue from h _ _ _
+  intro k
+  induction k with
+  | zero => intro i l; trivial
+  | succ k ih => intro i l; exact item_no_end_value i _ (ih (i + 1)) _ l
 
 /-- `count` arrays of `N` bytes: the part's theorems plug into
 `repeat_reads`. -/
@@ -351,11 +485,36 @@ example (N count : Usize) (p0 : parse.ReadArray N) (hp : parse.ReadArray.new N =
     (repeatParser (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
       (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)).Reads s
       (repeatReads (arrayReads N) count) :=
-  repeat_reads _ _ p0 _ (array_of_parse N ▸ array_reads N p0 hp) (array_no_end_value N)
-    (fun t => (array_reset N t).trans hp) count s hs
+  repeat_reads _ _ p0 _ (array_of_parse N ▸ array_reads N p0 hp) (array_no_end_value N) _
+    (Keeps.always _ _ p0 (fun t => (array_reset N t).trans hp)) count s hs
+
+/-- `count` rows of `c` arrays of `N` bytes: a `Repeat` as the part of a
+`Repeat`. -/
+example (N c count : Usize) (p0 : parse.ReadArray N) (hp : parse.ReadArray.new N = ok p0)
+    (r0 : parse.Repeat (parse.ReadArray N)) (hr0 : parse.Repeat.new p0 c = ok r0)
+    (s : parse.Repeat (parse.Repeat (parse.ReadArray N))) (hs : parse.Repeat.new r0 count = ok s) :
+    (repeatParser
+      (parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError
+        (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
+        (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+      (parse.Repeat.Insts.Fictionet_codecParseBytewise
+        (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
+        (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))).Reads s
+      (repeatReads (repeatReads (arrayReads N) c) count) :=
+  have hka := Keeps.always (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
+    (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) p0
+    (fun t => (array_reset N t).trans hp)
+  repeat_reads _ _ r0 _
+    (repeat_reads _ _ p0 _ (array_of_parse N ▸ array_reads N p0 hp) (array_no_end_value N) _ hka
+      c r0 hr0)
+    (repeat_no_end_value _ c) _
+    (repeat_keeps _ _ (array_of_parse N ▸ (array_reads N p0 hp).lawful) p0 _ hka c r0 hr0)
+    count s hs
 
 #print axioms repeat_reads
 #print axioms repeat_ends_again
 #print axioms repeat_reset
+#print axioms repeat_keeps
+#print axioms repeat_no_end_value
 
 end CodecMeaning

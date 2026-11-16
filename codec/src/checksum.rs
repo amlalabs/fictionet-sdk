@@ -5,9 +5,13 @@ use fictionet_core::{Piece, SM, Source, Time};
 
 /// The one's-complement checksum of big-endian words from RFC 1071.
 /// A final odd byte is padded only when reading the value.
+///
+/// `sum` is the one's-complement sum of the words so far, with every carry
+/// folded back in. It is the same whether the words came one byte at a time
+/// or a whole run at once.
 #[derive(Clone, Copy, Debug)]
 pub struct Internet {
-    pub(crate) sum: u64,
+    pub(crate) sum: u16,
     pub(crate) odd: Option<u8>,
 }
 
@@ -22,14 +26,10 @@ impl Internet {
     /// Reading the checksum leaves a pending high byte available for pairing.
     #[inline]
     pub fn value(&self) -> u16 {
-        let mut sum = fold_to_33(self.sum);
-        if let Some(high) = self.odd {
-            sum = sum.saturating_add(u64::from(high) << 8);
+        match self.odd {
+            Some(high) => !add(self.sum, u16::from(high) << 8),
+            None => !self.sum,
         }
-        while sum >> 16 != 0 {
-            sum = (sum & 0xffff).saturating_add(sum >> 16);
-        }
-        !(sum as u16)
     }
 }
 
@@ -47,26 +47,22 @@ impl Bytewise for Internet {
     #[inline]
     fn byte(&mut self, byte: u8) {
         match self.odd.take() {
-            Some(high) => {
-                self.sum = fold_to_33(self.sum) + u64::from(u16::from_be_bytes([high, byte]));
-            }
+            Some(high) => self.sum = add(self.sum, u16::from_be_bytes([high, byte])),
             None => self.odd = Some(byte),
         }
     }
 
     #[inline]
     fn run(&mut self, bytes: &[u8]) -> usize {
-        let count = bytes.len();
         let mut at = 0usize;
         if self.odd.is_some() {
-            let Some(&byte) = bytes.first() else {
-                return count;
-            };
-            self.byte(byte);
-            at = 1;
+            if let Some(&byte) = bytes.get(0) {
+                self.byte(byte);
+                at = 1;
+            }
         }
         let mut block = 0usize;
-        let mut sum = fold_to_33(self.sum);
+        let mut sum = u64::from(self.sum);
         while let Some(word) = word_at(bytes, at) {
             sum = sum.saturating_add(u64::from(u32::from_be_bytes(word)));
             at = at.saturating_add(4);
@@ -76,12 +72,12 @@ impl Bytewise for Internet {
                 block = 0;
             }
         }
-        self.sum = sum;
+        self.sum = fold_to_16(sum);
         while let Some(&byte) = bytes.get(at) {
             self.byte(byte);
             at = at.saturating_add(1);
         }
-        count
+        bytes.len()
     }
 }
 
@@ -103,6 +99,22 @@ pub fn internet(bytes: &[u8]) -> u16 {
 #[inline]
 fn fold_to_33(sum: u64) -> u64 {
     (sum & 0xffff_ffff).saturating_add(sum >> 32)
+}
+
+/// The one's-complement sum of two words: their sum with the carry added back.
+#[inline]
+fn add(sum: u16, word: u16) -> u16 {
+    let (total, carry) = sum.overflowing_add(word);
+    if carry { total + 1 } else { total }
+}
+
+/// Folds every carry above 16 bits back in, as RFC 1071 section 4.1 does.
+#[inline]
+fn fold_to_16(mut sum: u64) -> u16 {
+    while sum >> 16 != 0 {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    sum as u16
 }
 
 /// A reflected CRC, initialized with all ones and complemented on reading.
@@ -229,6 +241,19 @@ pub fn crc32c(bytes: &[u8]) -> u32 {
     state.value()
 }
 
+/// The four bytes from `at`, if there are that many.
+#[inline]
 fn word_at(bytes: &[u8], at: usize) -> Option<[u8; 4]> {
-    bytes.get(at..)?.first_chunk::<4>().copied()
+    let part = match at.checked_add(4) {
+        Some(end) => bytes.get(at..end),
+        None => None,
+    };
+    match part {
+        Some(part) => {
+            let mut word = [0u8; 4];
+            word.copy_from_slice(part);
+            Some(word)
+        }
+        None => None,
+    }
 }
