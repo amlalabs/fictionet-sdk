@@ -47,7 +47,12 @@ pub(super) fn integer(value: u64) -> Result<fictionet_protocols::quic::VarInt, u
     fictionet_protocols::quic::VarInt::new(value).or(Err(code::INTERNAL_ERROR))
 }
 
-pub(super) fn frame(kind: u64, payload: &[u8], out: &mut Vec<u8>, capacity: usize) -> Result<(), u64> {
+pub(super) fn frame(
+    kind: u64,
+    payload: &[u8],
+    out: &mut Vec<u8>,
+    capacity: usize,
+) -> Result<(), u64> {
     let header = FrameHeader {
         kind: integer(kind)?,
         length: integer(payload.len() as u64)?,
@@ -121,7 +126,11 @@ pub(super) fn section(
     }
 }
 
-pub(super) fn decode_field(line: qpack::Section, wire: &[u8], capacity: usize) -> Result<Field, u64> {
+pub(super) fn decode_field(
+    line: qpack::Section,
+    wire: &[u8],
+    capacity: usize,
+) -> Result<Field, u64> {
     let (name, value) = match line {
         qpack::Section::Indexed {
             is_static: true,
@@ -297,6 +306,10 @@ pub(super) fn settings_valid(bytes: &[u8]) -> Result<Option<u64>, u64> {
 }
 
 impl<B> Slot<B> {
+    pub(super) fn next_frame(&mut self) {
+        self.head.reset();
+    }
+
     pub(super) fn new(id: u64, kind: Kind, capacity: usize) -> Self {
         Self {
             vacant: false,
