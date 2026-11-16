@@ -280,22 +280,22 @@ pub enum Body<'a> {
 
 impl fmt::Debug for Body<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        debug_body(*self, f)
-    }
-}
+        fn debug_body(body: Body<'_>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            match body {
+                Body::Plain(part) => {
+                    f.write_str("Plain(")?;
+                    fmt::Debug::fmt(&part, f)?;
+                    f.write_str(")")
+                }
+                Body::Huffman(part) => {
+                    f.write_str("Huffman(")?;
+                    fmt::Debug::fmt(&part, f)?;
+                    f.write_str(")")
+                }
+            }
+        }
 
-fn debug_body(body: Body<'_>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    match body {
-        Body::Plain(part) => {
-            f.write_str("Plain(")?;
-            fmt::Debug::fmt(&part, f)?;
-            f.write_str(")")
-        }
-        Body::Huffman(part) => {
-            f.write_str("Huffman(")?;
-            fmt::Debug::fmt(&part, f)?;
-            f.write_str(")")
-        }
+        debug_body(*self, f)
     }
 }
 

@@ -1351,33 +1351,33 @@ pub enum Put<'a> {
 
 impl core::fmt::Debug for Put<'_> {
     fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        debug_put(*self, out)
-    }
-}
+        fn debug_put(value: Put<'_>, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            match value {
+                Put::Nothing => out.write_str("Nothing"),
+                Put::Number(value) => {
+                    out.write_str("Number(")?;
+                    core::fmt::Debug::fmt(&value, out)?;
+                    out.write_str(")")
+                }
+                Put::Numbers(value) => {
+                    out.write_str("Numbers(")?;
+                    core::fmt::Debug::fmt(&value, out)?;
+                    out.write_str(")")
+                }
+                Put::Named(value) => {
+                    out.write_str("Named(")?;
+                    core::fmt::Debug::fmt(&value, out)?;
+                    out.write_str(")")
+                }
+                Put::Literal(value) => {
+                    out.write_str("Literal(")?;
+                    core::fmt::Debug::fmt(&value, out)?;
+                    out.write_str(")")
+                }
+            }
+        }
 
-fn debug_put(value: Put<'_>, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-    match value {
-        Put::Nothing => out.write_str("Nothing"),
-        Put::Number(value) => {
-            out.write_str("Number(")?;
-            core::fmt::Debug::fmt(&value, out)?;
-            out.write_str(")")
-        }
-        Put::Numbers(value) => {
-            out.write_str("Numbers(")?;
-            core::fmt::Debug::fmt(&value, out)?;
-            out.write_str(")")
-        }
-        Put::Named(value) => {
-            out.write_str("Named(")?;
-            core::fmt::Debug::fmt(&value, out)?;
-            out.write_str(")")
-        }
-        Put::Literal(value) => {
-            out.write_str("Literal(")?;
-            core::fmt::Debug::fmt(&value, out)?;
-            out.write_str(")")
-        }
+        debug_put(*self, out)
     }
 }
 

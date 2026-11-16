@@ -1,5 +1,7 @@
 import CodecMeaning.Uint
 import CodecMeaning.Span
+import CodecMeaning.Seq
+import CodecMeaning.Repeat
 
 /-! # `Counted`: bytes after their length
 
@@ -644,5 +646,189 @@ theorem prefixed_u16_be_reads (s : layout.Counted (parse.Uint parse.Be U16 2#usi
 #print axioms counted_reads
 #print axioms prefixed_u8_reads
 #print axioms prefixed_u16_be_reads
+
+/-! ## `Counted` as a part of `Seq` and `Repeat` -/
+
+/-- Ending the input never completes a `Counted` value, whatever its length
+parser reads. -/
+theorem counted_no_end_value {V C : Type} (D : Bytes → Verdict V C) (head : Nat) (len : V → Nat)
+    (flaw : C → error.Flaw) (l : Bytes) : (countedReads D head len flaw l).NoEndValue := by
+  unfold countedReads
+  split
+  · split
+    · split
+      · split <;> trivial
+      · trivial
+    · trivial
+  all_goals trivial
+
+theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β}
+    (h : (x >>= f) = ok t) : ∃ a, x = ok a ∧ f a = ok t := by
+  cases x with
+  | ret r => exact ⟨r, rfl, by simpa using h⟩
+  | vis i k => simp [vis_not_ok] at h
+  | div => simp at h
+
+section Parts
+
+variable {S V R Em C : Type} (L : layout.Layout S V error.Flaw R Em C)
+  (number : parse.Number V)
+
+local notation "PL" =>
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+    L number
+
+/-- `Counted`'s `settle` never changes where the bytes start. -/
+theorem counted_settle_head (c t : layout.Counted R)
+    (h : layout.Counted.settle L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst number c =
+      ok t) : t.head = c.head := by
+  unfold layout.Counted.settle at h
+  split at h
+  · simp only [ok.injEq] at h
+    rw [← h]
+  · obtain ⟨⟨t1, i, o, b1, o1⟩, _, h⟩ := bind_eq_ok h
+    simp only [uncurry_apply_pair] at h
+    split at h
+    · simp only [ok.injEq] at h
+      rw [← h]
+    · obtain ⟨b2, _, h⟩ := bind_eq_ok h
+      split at h
+      · obtain ⟨o2, _, h⟩ := bind_eq_ok h
+        split at h <;> (simp only [ok.injEq] at h; rw [← h])
+      · simp only [ok.injEq] at h
+        rw [← h]
+
+/-- `Counted`'s `end` keeps `EndsAgain` when its length parser does. -/
+theorem counted_ends_again (againL : (layoutParser L).EndsAgain) :
+    (layoutParser PL).EndsAgain := by
+  intro c c2 h
+  simp only [layoutParser, layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · split at h
+    · simp at h
+    · rename_i hl
+      have hl' : c.left = none := by
+        revert hl
+        cases c.left <;> simp [core.option.Option.is_some]
+      obtain ⟨⟨r, t⟩, hr, h⟩ := bind_eq_ok h
+      obtain ⟨r1, hr1, h⟩ := bind_eq_ok h
+      simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have hro : r = .Ok () := by
+        revert hr1
+        rcases r with u | e
+        · intro _; rfl
+        · intro hr1
+          try simp only [core.result.Result.map_err] at hr1
+          obtain ⟨m, _, hm⟩ := bind_eq_ok hr1
+          simp at hm
+      subst hro
+      have := againL c.length t (by simpa [layoutParser] using hr)
+      simp only [layoutParser] at this
+      simp [*, core.result.Result.map_err]
+
+/-- A `Counted` keeps where its bytes start, and with a length parser whose
+`reset` gives its start state, its `reset` gives its start state on every
+state that starts its bytes there. So `Counted` can be the part of a
+`Repeat`. -/
+theorem counted_keeps (s0 : R) (hpar : L.parser = ok s0)
+    (hr : ∀ t, L.parseParseInst.reset t = ok s0) (s : layout.Counted R)
+    (hs : (PL).parser = ok s) :
+    Keeps (PL).parseParseInst (PL).parseBytewiseInst s (fun c => c.head = s.head) where
+  start := rfl
+  byte := by
+    intro c b hc
+    have key : ∀ t, layout.Counted.Insts.Fictionet_codecParseBytewise.byte L.parseParseInst
+        L.coreconvertIntoInst L.parseBytewiseInst number c b = ok t → t.head = c.head := by
+      intro t hb
+      unfold layout.Counted.Insts.Fictionet_codecParseBytewise.byte at hb
+      obtain ⟨f, _, hb⟩ := bind_eq_ok hb
+      split at hb
+      · simp only [ok.injEq] at hb
+        rw [← hb]
+      · obtain ⟨⟨t1, o⟩, _, hb⟩ := bind_eq_ok hb
+        simp only [uncurry_apply_pair] at hb
+        have := counted_settle_head L number _ t hb
+        exact this
+    show (byteMeaning _ c b).head = s.head
+    unfold byteMeaning
+    split
+    · rename_i t ht
+      rw [key t (Result.match.isOk.mp ht), hc]
+    · exact hc
+  next := by
+    intro c o t hc h
+    have h' : layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next L.parseParseInst
+        L.coreconvertIntoInst L.parseBytewiseInst number c = ok (o, t) := h
+    unfold layout.Counted.Insts.Fictionet_coreSourceResultFedSpanFlaw.next at h'
+    obtain ⟨c1, hc1, h'⟩ := bind_eq_ok h'
+    have ht : t.head = c1.head := by
+      revert h'
+      cases c1.out <;> simp [core.option.Option.take] <;> rintro _ rfl <;> rfl
+    rw [ht, counted_settle_head L number _ _ hc1, hc]
+  reset := by
+    intro c hc
+    have hs' := hs
+    simp only [layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw.parser,
+      hpar, bind_ok] at hs'
+    obtain ⟨e0, _, hs'⟩ := bind_eq_ok hs'
+    obtain ⟨h0, _, hs'⟩ := bind_eq_ok hs'
+    simp only [ok.injEq] at hs'
+    subst hs'
+    show layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.reset L.parseParseInst
+      L.coreconvertIntoInst L.parseBytewiseInst number c = _
+    simp only [layout.Counted.Insts.Fictionet_codecParseParseSpanFlaw.reset, hr, bind_ok]
+    cases c
+    simp_all
+
+end Parts
+
+section Examples
+
+local notation "P8" =>
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+    U8.Insts.Fictionet_codecParseNumber
+local notation "P16" =>
+  layout.Prefixed.Insts.Fictionet_codecLayoutLayoutASpanFlawCountedSeqClause0_EmitterPutBytesFlaw
+    (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+      parse.Be.Insts.Fictionet_codecParseEndian)
+    U16.Insts.Fictionet_codecParseNumber
+
+/-- A one-byte-length string, then a two-byte-length string. -/
+example (a0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (ha : (P8).parser = ok a0)
+    (b0 : layout.Counted (parse.Uint parse.Be U16 2#usize)) (hb : (P16).parser = ok b0)
+    (s : parse.Seq _ _) (hs : parse.Seq.new a0 b0 = ok s) :
+    (seqParser (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
+      (P16).parseBytewiseInst).Reads s
+      (seqReads
+        (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
+        (countedReads (uintReads 2#usize beNat 65535 (uintOf .U16)) 2 (fun v => v.val) uintFlaw)) :=
+  seq_reads (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
+    (P16).parseBytewiseInst a0 b0 _ _ (prefixed_u8_reads a0 ha) (prefixed_u16_be_reads b0 hb)
+    (counted_no_end_value _ _ _ _)
+    (counted_ends_again _ _ (uint_ends_again 2#usize parse.Be.Insts.Fictionet_codecParseEndian
+      U16.Insts.Fictionet_codecParseNumber)) s hs
+
+/-- `count` one-byte-length strings. -/
+example (p0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (hp : (P8).parser = ok p0)
+    (count : Usize) (s : parse.Repeat _) (hs : parse.Repeat.new p0 count = ok s) :
+    (repeatParser (P8).parseParseInst (P8).parseBytewiseInst).Reads s
+      (repeatReads
+        (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
+        count) :=
+  repeat_reads (P8).parseParseInst (P8).parseBytewiseInst p0 _ (prefixed_u8_reads p0 hp)
+    (counted_no_end_value _ _ _ _) _
+    (counted_keeps _ _ _ rfl (fun t => uint_reset 1#usize parse.Be.Insts.Fictionet_codecParseEndian
+      U8.Insts.Fictionet_codecParseNumber t) p0 hp) count s hs
+
+end Examples
+
+#print axioms counted_ends_again
+#print axioms counted_keeps
+#print axioms counted_no_end_value
 
 end CodecMeaning
