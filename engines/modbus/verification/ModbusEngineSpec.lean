@@ -1,4 +1,4 @@
-import ModbusProtoSpec
+import ModbusEngineSpec.Application
 
 /-!
 # Modbus TCP engine
@@ -70,11 +70,10 @@ its response is handed to TCP management. Different connections have separate
 transaction identifier spaces and fixed client/server roles. Server resources and
 application data are shared across the module's connections.
 
-The semantic messages mirror `Modbus.Request`, `Modbus.NormalResponse`,
-`Modbus.Response`, `Modbus.FileReadSub`, `Modbus.FileWriteSub`,
-`Modbus.ReadDevIdCode`, `Modbus.DevIdResponse`, and `Modbus.UnitTarget` in
-protocols/modbus/verification/spec/ModbusProtoSpec.lean. Only constructors usable on TCP
-are repeated here. `Envelope` is the semantic projection of `Modbus.Adu`:
+The semantic messages are imported from `ModbusProtoSpec`. File subrequests,
+identification codes and responses, and unit targets use its full wire types.
+The TCP request and response types retain their smaller constructor sets.
+`Envelope` is the semantic projection of `Modbus.Adu`:
 transaction identifier, protocol identifier, unit identifier, and decoded PDU.
 `RequestError` is the TCP-relevant subset of `Modbus.RequestError`.
 `ResponseError` abstracts `Modbus.ResponseError`; every codec rejection becomes
@@ -117,6 +116,9 @@ fixed overlay relation permits effects on aliased items, while `Confined` and
 device changes occur only through the explicit `application` input. A failed
 execution can have partial effects, but only on its write targets and aliases;
 the standards promise no rollback. Invalid requests never execute.
+
+The Lean form of this section is `Spec.Interface` at the end of the file,
+ending with `EngineObligations`, what an engine implementation proves.
 
 ## Scope and choices
 
@@ -165,180 +167,9 @@ run obligation at the end, not a claimed theorem obtained by inventing a timer.
 
 namespace Spec
 
+open scoped Modbus
+
 /-! ## Semantic protocol boundary [APP 4, 6; TCP 3.1.3] -/
-
-/-- Protocol `Modbus.Byte` and `Modbus.Bytes` [APP 4.2]. -/
-abbrev Byte := UInt8
-abbrev Bytes := List Byte
-
-/-- Protocol `Modbus.FileReadSub` [APP 6.14]. -/
-structure FileReadSub where
-  refType : Byte
-  fileNumber : Nat
-  recordNumber : Nat
-  recordLength : Nat
-  deriving DecidableEq
-
-/-- Protocol `Modbus.FileWriteSub` [APP 6.15]. -/
-structure FileWriteSub where
-  refType : Byte
-  fileNumber : Nat
-  recordNumber : Nat
-  data : List Nat
-  deriving DecidableEq
-
-/-- Protocol `Modbus.ReadDevIdCode` [APP 6.21]. -/
-inductive ReadDevIdCode where
-  | basic | regular | extended | specific
-  deriving DecidableEq
-
-/-- The requested description category [APP 6.21]. -/
-def ReadDevIdCode.level : ReadDevIdCode → Nat
-  | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
-
-/-- TCP constructors of protocol `Modbus.Request` [APP 6]. -/
-inductive Request where
-  | readCoils (start qty : Nat)
-  | readDiscreteInputs (start qty : Nat)
-  | readHoldingRegisters (start qty : Nat)
-  | readInputRegisters (start qty : Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start : Nat) (values : List Bool)
-  | writeMultipleRegisters (start : Nat) (values : List Nat)
-  | readFileRecord (subs : List FileReadSub)
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (readStart readQty writeStart : Nat) (writeValues : List Nat)
-  | readFifoQueue (pointer : Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Request.functionCode` [APP 5.1, 6]. -/
-def Request.functionCode : Request → Nat
-  | .readCoils .. => 1 | .readDiscreteInputs .. => 2
-  | .readHoldingRegisters .. => 3 | .readInputRegisters .. => 4
-  | .writeSingleCoil .. => 5 | .writeSingleRegister .. => 6
-  | .writeMultipleCoils .. => 15 | .writeMultipleRegisters .. => 16
-  | .readFileRecord .. => 20 | .writeFileRecord .. => 21
-  | .maskWriteRegister .. => 22 | .readWriteMultipleRegisters .. => 23
-  | .readFifoQueue .. => 24
-  | .canopenGeneralReference .. | .readDeviceIdentification .. => 43
-  | .other fc _ => fc
-
-/-- Fixed domain of semantic requests, supplied by protocol validation
-[APP 4.1, 6 request tables]. Address existence is deliberately not here.
-File reference type and file/record range are handled by the static domain
-below; device-map and individual-object existence are server checks.
-Size expressions describe the validity domain without defining wire encoding. -/
-def Request.FieldsValid : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
-  | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
-  | .writeSingleCoil a _ => a < 65536
-  | .writeSingleRegister a v => a < 65536 ∧ v < 65536
-  | .writeMultipleCoils a vs => a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 1968
-  | .writeMultipleRegisters a vs =>
-      a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
-  | .readFileRecord subs =>
-      7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
-      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
-  | .writeFileRecord subs =>
-      let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
-      9 ≤ size ∧ size ≤ 251 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧
-        ∀ v ∈ s.data, v < 65536
-  | .maskWriteRegister a n o => a < 65536 ∧ n < 65536 ∧ o < 65536
-  | .readWriteMultipleRegisters a n w vs =>
-      a < 65536 ∧ 1 ≤ n ∧ n ≤ 125 ∧ w < 65536 ∧
-      1 ≤ vs.length ∧ vs.length ≤ 121 ∧ ∀ v ∈ vs, v < 65536
-  | .readFifoQueue a => a < 65536
-  | .readDeviceIdentification _ o => o < 256
-  | .canopenGeneralReference d => d.length ≤ 251
-  | .other fc d =>
-      ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110) ∨
-        fc ∈ [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]) ∧ d.length ≤ 252
-
-/-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
-[APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
-def Request.staticAddressOk : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n
-  | .readHoldingRegisters a n | .readInputRegisters a n => a + n ≤ 65536
-  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
-  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
-  | .readWriteMultipleRegisters a n w vs => a + n ≤ 65536 ∧ w + vs.length ≤ 65536
-  | .readFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.recordLength ≤ 10000
-  | .writeFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.data.length ≤ 10000
-  | _ => True
-
-/-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
-Unassigned public codes are reserved for future use, not private services.
-Client demands outside this domain fail locally; static address failures
-received from peers are `RequestError.addressOutOfRange`. -/
-def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
-
-/-- Protocol `Modbus.DevIdResponse` [APP 6.21]. -/
-structure DevIdResponse where
-  code : ReadDevIdCode
-  conformity : Nat
-  moreFollows : Bool
-  nextObjectId : Nat
-  objects : List (Nat × Bytes)
-  deriving DecidableEq
-
-/-- TCP constructors of protocol `Modbus.NormalResponse` [APP 6]. -/
-inductive NormalResponse where
-  | readCoils (bits : List Bool)
-  | readDiscreteInputs (bits : List Bool)
-  | readHoldingRegisters (values : List Nat)
-  | readInputRegisters (values : List Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start qty : Nat)
-  | writeMultipleRegisters (start qty : Nat)
-  | readFileRecord (groups : List (List Nat))
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (values : List Nat)
-  | readFifoQueue (values : List Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (r : DevIdResponse)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Response`; exception `fc` is the response function
-(request function plus 128), matching that type [APP 7; TCP 4.4.1.3]. -/
-inductive Response where
-  | normal (r : NormalResponse)
-  | exception (fc : Nat) (code : Byte)
-  deriving DecidableEq
-
-/-- Semantic MBAP metadata, corresponding to protocol `Modbus.Adu`.
-Length is consumed by the codec [TCP 3.1.3]. -/
-structure Envelope (α : Type) where
-  transactionId : Fin 65536
-  protocolId : Fin 65536
-  unitId : Byte
-  pdu : α
-
-/-- Protocol `Modbus.UnitTarget` [TCP 4.4.1.2]. -/
-inductive UnitTarget where
-  | direct
-  | gateway (slave : Nat)
-  deriving DecidableEq
-
-/-- Direct destinations use FF or the expressly accepted zero; gateway
-destinations retain the slave address, including serial broadcast zero
-[TCP 4.4.1.2]. This does not implement gateway forwarding. -/
-def UnitIdOk : UnitTarget → Byte → Prop
-  | .direct, u => u = 0xFF ∨ u = 0
-  | .gateway sl, u => sl ≤ 247 ∧ u.toNat = sl
 
 /-! ## Application data and execution [APP 4.3-4.4, 6] -/
 
@@ -356,9 +187,7 @@ structure DataModel where
   individual : Bool
   objectOrder : List Nat
 
-/-- Identification category [APP 6.21]. Reserved objects are excluded by
-`WellFormed`, not treated as optional regular objects. -/
-def objectCategory (o : Nat) : Nat := if o ≤ 2 then 1 else if o < 128 then 2 else 3
+abbrev objectCategory := Modbus.objCategory
 
 /-- Shared model invariants [APP 4.3-4.4, 6.14-6.15, 6.18, 6.21].
 FIFO queues may contain more than 31 words: reading one must return 03.
@@ -376,7 +205,7 @@ def DataModel.WellFormed (m : DataModel) (identification : Bool) : Prop :=
     (∀ i, i ∈ m.objectOrder ↔ (m.deviceObjects i).isSome) ∧
     ∀ i v, m.deviceObjects i = some v →
       i < 256 ∧ (i ≤ 6 ∨ 128 ≤ i) ∧ objectCategory i ≤ m.level ∧
-      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.toNat < 128))
+      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.val < 128))
 
 /-- Protocol `Modbus.Item`, extended with file cells and FIFO queues for
 confinement of application data effects [APP 4.3, 6.14-6.18]. -/
@@ -441,9 +270,7 @@ def Confined (c : Capabilities) (q : Request) (m m' : DataModel) : Prop :=
   m'.individual = m.individual ∧ m'.objectOrder = m.objectOrder ∧
   (∀ i, (m'.item i).isSome = (m.item i).isSome)
 
-/-- Reads a contiguous block, failing on any unmapped item [APP 4.4, 6]. -/
-def readRange {α : Type} (table : Nat → Option α) (a n : Nat) : Option (List α) :=
-  (List.range n).mapM (fun i => table (a + i))
+abbrev readRange := @Modbus.readRange
 
 /-- Address and span checks include both the final address and holes
 [APP 4.4, 7 code 02, figures 11-16, 21-22, 26-27]. -/
@@ -485,13 +312,9 @@ def ValueOk (m : DataModel) : Request → Prop
   | .readDeviceIdentification .specific _ => m.individual = true
   | _ => True
 
-/-- Successful writes really store each value [APP 6.5-6.6, 6.11-6.12, 6.17]. -/
-def Written {α : Type} (table : Nat → Option α) (a : Nat) (vs : List α) : Prop :=
-  ∀ i, i < vs.length → table (a + i) = vs[i]?
+abbrev Written := @Modbus.Written
 
-/-- Size domain for whole identification objects [APP 6.21; APP 4.1]. -/
-def devIdSize (objects : List (Nat × Bytes)) : Nat :=
-  7 + (objects.map (fun o => 2 + o.2.length)).sum
+abbrev devIdSize := Modbus.devIdResponseSize
 
 /-- The selected device stream, respecting the configured object order and
 the actual conformity level [APP 6.21]. -/
@@ -1365,7 +1188,7 @@ private def exampleData : DataModel :=
 
 private theorem exampleDataValid (identification : Bool) :
     exampleData.WellFormed identification := by
-  simp [DataModel.WellFormed, exampleData, objectCategory]
+  simp [DataModel.WellFormed, exampleData, objectCategory, Modbus.objCategory]
   intro _
   refine ⟨?_, ?_, ?_⟩
   · intro i hi; omega
@@ -1511,5 +1334,608 @@ example (c : Config) :
   · simp [Open, exampleOpened, initial]
   · change 0 < c.clientLimit; have := c.limits.1; omega
   · simp [FreeTid, exampleOpened, initial]
+
+/-! ## INTERFACE in Lean
+
+The prose INTERFACE section at the top, as definitions an implementation
+is held to. The engine API is the transition system above: `Config` (with
+`Capabilities` and `TransportRequirements`) configures it, `Input` feeds
+it, and `Observation` is what a queue drain returns. This section adds
+the pieces a Rust engine needs around it:
+
+* reading: `IndicationOf` (a received request PDU as the `indication`
+  input, with `probesOf` its address operands) and `ClientInbound` (a
+  received response, read against the pending request it answers);
+* writing: `OutboundBytes`, the bytes of one queued `TcpOutput`;
+* application demands: `Demand`, an `Input.submit` or `Input.startStream`
+  whose transaction identifier the engine chooses (`freshTid`);
+* `Engine`, the API, and `EngineObligations`, what an implementation
+  proves. The adapters `indicationOf`, `responseOf` and `encodeWith`
+  build the reading and writing fields from a protocol codec that meets
+  `Modbus.Interface.CodecObligations`.
+
+Nothing here adds a rule. -/
+
+namespace Interface
+
+open Modbus.Interface (Codec CodecObligations exceptionPdu)
+
+/-! ### Reading requests -/
+
+/-- The engine's error for a protocol request error ([APP] 4.1, 7).
+`empty` has none (no function code). The two Diagnostics errors have
+none: they belong to function 08, which is serial-only on TCP. -/
+def requestErrorOf : Modbus.RequestError → Option RequestError
+  | .empty => none
+  | .pduTooLong => some .pduTooLong
+  | .invalidFunctionCode fc => some (.invalidFunctionCode fc)
+  | .unassignedFunctionCode => some .unassignedFunctionCode
+  | .lengthMismatch => some .lengthMismatch
+  | .quantityOutOfRange => some .quantityOutOfRange
+  | .addressOutOfRange => some .addressOutOfRange
+  | .byteCountMismatch => some .byteCountMismatch
+  | .byteCountOutOfRange => some .byteCountOutOfRange
+  | .illegalCoilValue => some .illegalCoilValue
+  | .reservedSubfunction => none
+  | .illegalDiagnosticData _ => none
+  | .reservedMeiType => some .reservedMeiType
+  | .illegalReadDevIdCode => some .illegalReadDevIdCode
+  | .devIdLengthMismatch => some .devIdLengthMismatch
+  | .responseTooLong => some .responseTooLong
+
+/-- The complete Read File Record sub-requests of a request body, in
+order ([APP] 6.14): reference type, file number, record number, record
+length. -/
+def fileReadProbes : Bytes → List AddressProbe
+  | r :: f1 :: f0 :: n1 :: n0 :: l1 :: l0 :: rest =>
+      .file r (Modbus.be16 f1 f0) (Modbus.be16 n1 n0) (Modbus.be16 l1 l0) :: fileReadProbes rest
+  | _ => []
+
+/-- The complete Write File Record sub-request headers of a request body,
+in order, each followed by its record data ([APP] 6.15). -/
+def fileWriteProbes : Nat → Bytes → List AddressProbe
+  | fuel + 1, r :: f1 :: f0 :: n1 :: n0 :: l1 :: l0 :: rest =>
+      .file r (Modbus.be16 f1 f0) (Modbus.be16 n1 n0) (Modbus.be16 l1 l0) ::
+        fileWriteProbes fuel (rest.drop (2 * Modbus.be16 l1 l0))
+  | _, _ => []
+
+/-- The address operands complete in a request PDU, as the engine checks
+them against the device ([APP] 4.5, 6; the prose INTERFACE: rejections
+"retain the actual function and any complete address operands parsed
+from the rejected request"). A start address goes with its quantity; a
+single write addresses one item; individual identification access
+(code 04) addresses its object. -/
+def probesOf : Bytes → List AddressProbe
+  | [] => []
+  | fcb :: d =>
+    match fcb.val, d with
+    | 0x01, a1 :: a0 :: q1 :: q0 :: _ => [.coils (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x02, a1 :: a0 :: q1 :: q0 :: _ => [.discreteInputs (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x03, a1 :: a0 :: q1 :: q0 :: _ => [.holdingRegisters (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x04, a1 :: a0 :: q1 :: q0 :: _ => [.inputRegisters (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x05, a1 :: a0 :: _ => [.coils (Modbus.be16 a1 a0) 1]
+    | 0x06, a1 :: a0 :: _ => [.holdingRegisters (Modbus.be16 a1 a0) 1]
+    | 0x0F, a1 :: a0 :: q1 :: q0 :: _ => [.coils (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x10, a1 :: a0 :: q1 :: q0 :: _ =>
+        [.holdingRegisters (Modbus.be16 a1 a0) (Modbus.be16 q1 q0)]
+    | 0x14, _ :: body => fileReadProbes body
+    | 0x15, _ :: body => fileWriteProbes body.length body
+    | 0x16, a1 :: a0 :: _ => [.holdingRegisters (Modbus.be16 a1 a0) 1]
+    | 0x17, r1 :: r0 :: rq1 :: rq0 :: w1 :: w0 :: wq1 :: wq0 :: _ =>
+        [.holdingRegisters (Modbus.be16 r1 r0) (Modbus.be16 rq1 rq0),
+         .holdingRegisters (Modbus.be16 w1 w0) (Modbus.be16 wq1 wq0)]
+    | 0x2B, mei :: code :: o :: _ =>
+        if mei.val = 0x0E ∧ code.val = 4 then [.individualObject o.val] else []
+    | _, _ => []
+
+/-- The indications a request PDU may become: what the codec reports and
+the engine consumes ([APP] 4.1, 4.5, 7; [TCP] 4.4.2.2).
+
+* A decoded request in the engine's domain is `decoded`.
+* A decoded serial-line request (07, 08, 11, 12, 17) is `serialOnly`, as
+  is a Diagnostics request with a reserved sub-function or bad data.
+* Any other decode error with a function code below 128 is `rejected`,
+  with the engine's error and the operands of `probesOf`.
+* An error with no specified reply (`Modbus.RequestError.unanswered`: no
+  function code, over 253 bytes, invalid function code) may be `unusable`
+  instead. The engine may then discard it or close the connection. -/
+inductive IndicationOf (pdu : Bytes) : Indication → Prop where
+  | decoded {w : Modbus.Request} {q : Request} (h : Modbus.decodeRequest pdu = .ok w)
+      (hq : Request.ofWire? w = some q) : IndicationOf pdu (.decoded q)
+  | serialOnly {w : Modbus.Request} (h : Modbus.decodeRequest pdu = .ok w)
+      (hq : Request.ofWire? w = none) : IndicationOf pdu (.serialOnly w.functionCode)
+  | serialRejected {e : Modbus.RequestError} (h : Modbus.decodeRequest pdu = .error e)
+      (he : e = .reservedSubfunction ∨ ∃ sub, e = .illegalDiagnosticData sub) :
+      IndicationOf pdu (.serialOnly 8)
+  | rejected {fcb : Byte} {d : Bytes} {e : Modbus.RequestError} {e' : RequestError}
+      (hp : pdu = fcb :: d) (hfc : fcb.val < 128) (h : Modbus.decodeRequest pdu = .error e)
+      (he : requestErrorOf e = some e') : IndicationOf pdu (.rejected ⟨fcb.val, hfc⟩ e' (probesOf pdu))
+  | unusable {e : Modbus.RequestError} (h : Modbus.decodeRequest pdu = .error e)
+      (hu : e.unanswered = true) : IndicationOf pdu .unusable
+
+/-- A serial-only indication names a serial-line function, the condition
+of `Transition.serialOnly` and `Transition.busySerial`. -/
+theorem IndicationOf.serialOnly_listed {pdu : Bytes} {fc : Nat}
+    (h : IndicationOf pdu (.serialOnly fc)) : fc ∈ [7, 8, 11, 12, 17] := by
+  cases h with
+  | serialOnly _ hq => simpa [Modbus.serialLineOnlyCodes] using Request.ofWire?_eq_none hq
+  | serialRejected => simp
+
+/-- One deterministic classification, the one a codec adapter can use. -/
+def indicationOf (pdu : Bytes) : Indication :=
+  match Modbus.decodeRequest pdu with
+  | .ok w => (Request.ofWire? w).elim (.serialOnly w.functionCode) .decoded
+  | .error e =>
+    if e.unanswered then .unusable
+    else match pdu, requestErrorOf e with
+      | fcb :: _, some e' =>
+          if h : fcb.val < 128 then .rejected ⟨fcb.val, h⟩ e' (probesOf pdu) else .unusable
+      | _, _ => .serialOnly 8
+
+theorem indicationOf_sound (pdu : Bytes) : IndicationOf pdu (indicationOf pdu) := by
+  unfold indicationOf
+  split
+  · next w h =>
+    cases hq : Request.ofWire? w with
+    | none => exact .serialOnly h hq
+    | some q => exact .decoded h hq
+  · next e h =>
+    by_cases hu : e.unanswered = true
+    · simp only [hu, ite_true]; exact .unusable h hu
+    · have hu' : e.unanswered = false := by simpa using hu
+      simp only [hu', Bool.false_eq_true, ite_false]
+      cases pdu with
+      | nil =>
+        have : Modbus.decodeRequest [] = .error .empty := rfl
+        rw [this] at h; cases h; simp [Modbus.RequestError.unanswered] at hu
+      | cons fcb d =>
+        cases hr : requestErrorOf e with
+        | some e' =>
+          by_cases hfc : fcb.val < 128
+          · simp only [hfc, dite_true]; exact .rejected rfl hfc h hr
+          · exfalso
+            rcases Modbus.Interface.decodeRequest_error_highBit (by omega) h with rfl | rfl <;>
+              simp [Modbus.RequestError.unanswered] at hu
+        | none =>
+          apply IndicationOf.serialRejected h
+          cases e <;> simp_all [requestErrorOf, Modbus.RequestError.unanswered]
+
+/-- The envelope of an ADU's header around a payload ([TCP] 3.1.3). -/
+def EnvelopeOf {α : Type} (a : Modbus.Adu) (x : α) (env : Envelope α) : Prop :=
+  env.transactionId.val = a.transactionId ∧ env.protocolId.val = a.protocolId ∧
+  env.unitId = a.unitId ∧ env.pdu = x
+
+/-- A 16-bit header field. -/
+def field16 (n : Nat) : Fin 65536 := ⟨n % 65536, Nat.mod_lt _ (by decide)⟩
+
+/-- The envelope built from an ADU's header. -/
+def envelopeOf {α : Type} (a : Modbus.Adu) (x : α) : Envelope α :=
+  ⟨field16 a.transactionId, field16 a.protocolId, a.unitId, x⟩
+
+theorem envelopeOf_sound {α : Type} {a : Modbus.Adu} (x : α) (h : a.WellFormed) :
+    EnvelopeOf a x (envelopeOf a x) :=
+  ⟨Nat.mod_eq_of_lt h.1, Nat.mod_eq_of_lt h.2.1, rfl, rfl⟩
+
+/-- A request ADU read on a server connection, as the `indication`
+input ([TCP] 4.4.2.2). -/
+def ServerInbound (a : Modbus.Adu) (env : Envelope Indication) : Prop :=
+  ∃ ind, IndicationOf a.pdu ind ∧ EnvelopeOf a ind env
+
+theorem indicationWith_sound {a : Modbus.Adu} (h : a.WellFormed) :
+    ServerInbound a (envelopeOf a (indicationOf a.pdu)) :=
+  ⟨_, indicationOf_sound a.pdu, envelopeOf_sound _ h⟩
+
+/-! ### Reading responses -/
+
+/-- The engine's error for a protocol response error: an unexpected
+function code stays one; every other cause is an incorrect format
+([TCP] 4.4.1.3). -/
+def responseErrorOf : Modbus.ResponseError → ResponseError
+  | .unexpectedFunctionCode => .unexpectedFunctionCode
+  | _ => .incorrectFormat
+
+/-- A response PDU read against the request it answers ([APP] 6, 7;
+[TCP] 4.4.1.3). -/
+def responseOf (q : Request) (pdu : Bytes) : Except ResponseError Response :=
+  match Modbus.decodeResponse q.toWire pdu with
+  | .ok r => match Response.ofWire? r with
+    | some r' => .ok r'
+    | none => .error .incorrectFormat
+  | .error e => .error (responseErrorOf e)
+
+/-- The request a response on `conn` with identifier `tid` answers: a
+pending request that has been handed to TCP (`Matches`). -/
+def pendingRequest (s : State) (conn : Nat) (tid : Fin 65536) : Option Request :=
+  (s.pending.find? (fun p => p.connection == conn && p.tid == tid && p.everSent)).map Pending.req
+
+theorem pendingRequest_sound {s : State} {conn : Nat} {tid : Fin 65536} {q : Request}
+    (h : pendingRequest s conn tid = some q) : ∃ p ∈ s.pending, Matches p conn tid ∧ p.req = q := by
+  unfold pendingRequest at h
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+  have hmem := List.mem_of_find?_eq_some hp
+  have hpred := List.find?_some hp
+  simp only [Bool.and_eq_true, beq_iff_eq] at hpred
+  exact ⟨p, hmem, ⟨hpred.1.1, hpred.1.2, hpred.2⟩, rfl⟩
+
+theorem pendingRequest_complete {s : State} {conn : Nat} {tid : Fin 65536}
+    (h : ∃ p ∈ s.pending, Matches p conn tid) : (pendingRequest s conn tid).isSome := by
+  obtain ⟨p, hp, hc, ht, he⟩ := h
+  unfold pendingRequest
+  rw [Option.isSome_map]
+  apply List.find?_isSome.mpr
+  exact ⟨p, hp, by simp [hc, ht, he]⟩
+
+/-- A response ADU read on a client connection, as the `response` input
+([TCP] 4.4.1.3). It is read against the pending request it answers. With
+none pending the engine discards it (`Transition.unmatched`), so its
+payload is free. -/
+def ClientInbound (s : State) (conn : Nat) (a : Modbus.Adu)
+    (env : Envelope (Except ResponseError Response)) : Prop :=
+  ∃ x, EnvelopeOf a x env ∧ ∀ q, pendingRequest s conn env.transactionId = some q → x = responseOf q a.pdu
+
+/-- The adapter's reading of a response. -/
+def responseWith (s : State) (conn : Nat) (a : Modbus.Adu) : Envelope (Except ResponseError Response) :=
+  envelopeOf a ((pendingRequest s conn (field16 a.transactionId)).elim (.error .incorrectFormat)
+    (fun q => responseOf q a.pdu))
+
+theorem responseWith_sound (s : State) (conn : Nat) {a : Modbus.Adu} (h : a.WellFormed) :
+    ClientInbound s conn a (responseWith s conn a) := by
+  refine ⟨_, envelopeOf_sound _ h, fun q hq => ?_⟩
+  simp only [responseWith, envelopeOf] at hq ⊢
+  rw [hq]; rfl
+
+/-! ### Writing -/
+
+/-- The ADU of a queued output around a PDU ([TCP] 3.1.3, 4.4.1.2,
+4.4.2.5): its header fields, which the engine set. -/
+def _root_.Spec.TcpOutput.adu (out : TcpOutput) (pdu : Bytes) : Modbus.Adu :=
+  match out with
+  | .request _ _ _ _ env => ⟨env.transactionId.val, env.protocolId.val, env.unitId, pdu⟩
+  | .response _ _ env => ⟨env.transactionId.val, env.protocolId.val, env.unitId, pdu⟩
+
+/-- The PDUs a queued output may carry. A request: an encoding of it,
+with zero Write Multiple Coils padding whenever one has it ([APP] 6.11).
+A normal response: a valid answer to every request it can answer, and it
+answers one. An exception response: its two bytes ([APP] 4.1, 7). -/
+def OutboundPdu : TcpOutput → Bytes → Prop
+  | .request _ _ _ _ env, b =>
+      Modbus.EncodesRequest env.pdu.toWire b ∧
+      ((∃ b', Modbus.EncodesRequest env.pdu.toWire b' ∧ Modbus.RequestPaddingZero b') →
+        Modbus.RequestPaddingZero b)
+  | .response _ _ env, b =>
+      match env.pdu with
+      | .normal r =>
+          (∃ q, Modbus.EncodesResponse q (.normal r.toWire) b) ∧
+          ∀ q, (∃ b', Modbus.EncodesResponse q (.normal r.toWire) b') →
+            Modbus.EncodesResponse q (.normal r.toWire) b
+      | .exception fc code => 0x80 ≤ fc ∧ fc < 0x100 ∧ b = exceptionPdu fc code
+
+/-- The bytes of a queued output, handed to TCP management on
+`out.connection` ([TCP] 3.1.3, 4.2.1.1 rule 6: one ADU per output). -/
+def OutboundBytes (out : TcpOutput) (w : Bytes) : Prop :=
+  ∃ b, OutboundPdu out b ∧ Modbus.EncodesAdu (out.adu b) w
+
+/-- The adapter's writing, from a protocol codec. -/
+def encodeWith (c : Codec) (out : TcpOutput) : Option Bytes :=
+  let pdu := match out with
+    | .request _ _ _ _ env => c.encodeRequest env.pdu.toWire
+    | .response _ _ env => c.encodeResponse env.pdu.toWire
+  pdu.bind fun b => c.encodeAdu (out.adu b)
+
+
+theorem encodeWith_sound {c : Codec} (h : CodecObligations c) {out : TcpOutput} {w : Bytes}
+    (he : encodeWith c out = some w) : OutboundBytes out w := by
+  unfold encodeWith at he
+  obtain ⟨b, hb, hw⟩ := Option.bind_eq_some_iff.mp he
+  refine ⟨b, ?_, h.encodeAduSound _ _ hw⟩
+  cases out with
+  | request key attempt conn remote env =>
+    exact ⟨h.encodeRequestSound _ _ hb, h.encodeRequestPadding _ _ hb⟩
+  | response slot conn env =>
+    simp only [OutboundPdu]
+    cases hr : env.pdu with
+    | normal r =>
+      simp only [hr, Response.toWire] at hb
+      exact h.encodeNormalSound _ _ hb
+    | exception fc code =>
+      simp only [hr, Response.toWire] at hb
+      exact h.encodeExceptionSound _ _ _ hb
+
+theorem encodeWith_complete {c : Codec} (h : CodecObligations c) {out : TcpOutput}
+    (hw : ∃ w, OutboundBytes out w) : (encodeWith c out).isSome := by
+  obtain ⟨w, b, hb, _⟩ := hw
+  have adu : ∀ b0 : Bytes, 1 ≤ b0.length → b0.length ≤ Modbus.maxPduLength →
+      (c.encodeAdu (out.adu b0)).isSome := fun b0 h1 h2 =>
+    h.encodeAduComplete _ (by cases out <;> exact ⟨Fin.isLt _, Fin.isLt _, h1, h2⟩)
+  unfold encodeWith
+  cases out with
+  | request key attempt conn remote env =>
+    obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp (h.encodeRequestComplete _ ⟨b, hb.1⟩)
+    have hl := h.encodeRequest_length hb0
+    simp only [hb0, Option.bind_some]
+    exact adu b0 hl.1 hl.2
+  | response slot conn env =>
+    cases hr : env.pdu with
+    | normal r =>
+      simp only [OutboundPdu, hr] at hb
+      obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp
+        (h.encodeNormalComplete _ (hb.1.elim fun q hq => ⟨q, b, hq⟩))
+      obtain ⟨q, hq⟩ := (h.encodeNormalSound _ _ hb0).1
+      have hl := Modbus.Interface.decodeResponse_length hq
+      simp only [hr, Response.toWire, hb0, Option.bind_some]
+      exact adu b0 hl.1 hl.2
+    | exception fc code =>
+      simp only [OutboundPdu, hr] at hb
+      obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp
+        (h.encodeExceptionComplete fc code hb.1 hb.2.1)
+      obtain ⟨-, -, rfl⟩ := h.encodeExceptionSound _ _ _ hb0
+      simp only [hr, Response.toWire, hb0, Option.bind_some]
+      exact adu (exceptionPdu fc code) (by simp [exceptionPdu]) (by simp [exceptionPdu, Modbus.maxPduLength])
+
+/-! ### Application demands -/
+
+/-- What the application asks of the client side ([TCP] 4.4.1.2; [APP]
+6.21 for a stream). It carries no transaction identifier: the engine
+chooses one (the prose INTERFACE: identifiers "are engine choices subject
+to `FreeTid`"). -/
+inductive Demand where
+  | submit (demand connection : Nat) (unit : Byte) (target : UnitTarget) (q : Request)
+  | startStream (demand connection : Nat) (unit : Byte) (target : UnitTarget)
+      (code : ReadDevIdCode)
+
+def Demand.connection : Demand → Nat
+  | .submit _ conn _ _ _ | .startStream _ conn _ _ _ => conn
+
+/-- The input a demand becomes once the engine picks `tid`. -/
+def Demand.input : Demand → Fin 65536 → Input
+  | .submit d conn unit target q, tid => .submit d conn tid unit target q
+  | .startStream d conn unit target code, tid => .startStream d conn tid unit target code
+
+/-- An input the transition relation allows at a state. -/
+def Enabled (c : Config) (s : State) (i : Input) : Prop := ∃ o t, Transition c s i o t
+
+/-- Every demand is answered, given a free identifier: it is sent, or it
+gets a negative confirmation (invalid, no transaction, closed). -/
+theorem Demand.enabled (c : Config) (s : State) (dm : Demand) (tid : Fin 65536)
+    (fresh : FreeTid s dm.connection tid) : Enabled c s (dm.input tid) := by
+  cases dm with
+  | submit d conn unit target q =>
+    by_cases live : Open s conn .client
+    · by_cases bad : ¬q.Valid ∨ ¬UnitIdOk target unit ∨ q.isStream = true ∨
+          q.functionCode ∈ [7, 8, 11, 12, 17]
+      · exact ⟨_, _, .invalid s d conn tid unit target q live bad⟩
+      · by_cases room : s.pending.length < c.clientLimit
+        · simp only [not_or, not_not, Bool.not_eq_true] at bad
+          obtain ⟨hv, hu, hs, ht⟩ := bad
+          exact ⟨_, _, .submit s d conn tid unit target q live hv hu hs ht room fresh⟩
+        · exact ⟨_, _, .full s d conn tid unit target q live (by omega)⟩
+    · exact ⟨_, _, .submitClosed s d conn tid unit target q live⟩
+  | startStream d conn unit target code =>
+    by_cases live : Open s conn .client
+    · by_cases bad : code = .specific ∨ ¬UnitIdOk target unit
+      · exact ⟨_, _, .streamInvalid s d conn tid unit target code live bad⟩
+      · by_cases room : s.pending.length < c.clientLimit
+        · simp only [not_or, not_not] at bad
+          exact ⟨_, _, .startStream s d conn tid unit target code live bad.1 bad.2 room fresh⟩
+        · exact ⟨_, _, .streamFull s d conn tid unit target code live (by omega)⟩
+    · exact ⟨_, _, .streamClosed s d conn tid unit target code live⟩
+
+/-- A decoded indication is in the engine's domain, as
+`Transition.accept`, `Transition.unsupported` and `Transition.busyDecoded`
+assume ([APP] 4.1, 4.4, 6). -/
+theorem IndicationOf.decoded_valid {pdu : Bytes} {q : Request}
+    (h : IndicationOf pdu (.decoded q)) : q.Valid := by
+  cases h with
+  | decoded hd hq => exact Modbus.Interface.decodeRequest_valid hd hq
+
+/-- An indication is always taken, except a rejected request whose
+static address error carries no operand that fails on the device: the
+engine then has no exception to send ([APP] 4.5, 7, code 02). -/
+theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope Indication)
+    (hv : ∀ q, env.pdu = .decoded q → q.Valid)
+    (hs : ∀ fc, env.pdu = .serialOnly fc → fc ∈ [7, 8, 11, 12, 17])
+    (hp : ∀ fc probes, env.pdu = .rejected fc .addressOutOfRange probes →
+      ∃ p ∈ probes, ¬ProbeOk s.data p) :
+    Enabled c s (.indication conn env) := by
+  obtain ⟨tid, pid, unit, ind⟩ := env
+  by_cases live : Open s conn .server
+  · by_cases hpid : pid = 0
+    · subst hpid
+      by_cases full : c.serverLimit ≤ s.slots.length
+      · cases ind with
+        | decoded q => exact ⟨_, _, .busyDecoded s conn tid unit q live (hv q rfl) full⟩
+        | rejected fc reason probes =>
+          exact ⟨_, _, .busyRejected s conn tid unit fc reason probes live full⟩
+        | serialOnly fc => exact ⟨_, _, .busySerial s conn tid unit fc live (hs fc rfl) full⟩
+        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live⟩
+      · have room : s.slots.length < c.serverLimit := by omega
+        cases ind with
+        | decoded q =>
+          by_cases ok : Supported c.caps q ∧ s.wrongStateFor q.functionCode = false
+          · exact ⟨_, _, .accept s conn tid unit q live (hv q rfl) room ok.1 ok.2⟩
+          · have bad : ¬Supported c.caps q ∨ s.wrongStateFor q.functionCode = true := by
+              by_cases hsup : Supported c.caps q
+              · exact Or.inr (by simpa [hsup] using ok)
+              · exact Or.inl hsup
+            exact ⟨_, _, .unsupported s conn tid unit q live (hv q rfl) room bad⟩
+        | rejected fc reason probes =>
+          by_cases allowed : FunctionAllowed c s fc.val reason
+          · have : ∃ code, SyntaxRefusal s.data reason probes code := by
+              cases reason with
+              | addressOutOfRange =>
+                obtain ⟨p, hp1, hp2⟩ := hp fc probes rfl
+                exact ⟨2, rfl, p, hp1, hp2⟩
+              | reservedMeiType => exact ⟨1, rfl⟩
+              | invalidFunctionCode _ => exact ⟨1, rfl⟩
+              | unassignedFunctionCode => exact ⟨1, rfl⟩
+              | _ => exact ⟨3, Or.inl rfl⟩
+            obtain ⟨code, hcode⟩ := this
+            exact ⟨_, _, .rejected s conn tid unit fc reason probes code live room allowed hcode⟩
+          · exact ⟨_, _, .rejectedUnsupported s conn tid unit fc reason probes live room allowed⟩
+        | serialOnly fc => exact ⟨_, _, .serialOnly s conn tid unit fc live (hs fc rfl) room⟩
+        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live⟩
+    · exact ⟨_, _, .wrongProtocol s conn ⟨tid, pid, unit, ind⟩ live hpid⟩
+  · exact ⟨_, _, .closedIndication s conn ⟨tid, pid, unit, ind⟩ live⟩
+
+/-- An indication the codec allows is taken, with the one exception of
+`indication_enabled`. -/
+theorem ServerInbound.enabled (c : Config) (s : State) (conn : Nat) {a : Modbus.Adu}
+    {env : Envelope Indication} (h : ServerInbound a env)
+    (hp : ∀ fc probes, env.pdu = .rejected fc .addressOutOfRange probes →
+      ∃ p ∈ probes, ¬ProbeOk s.data p) :
+    Enabled c s (.indication conn env) := by
+  obtain ⟨ind, hind, -, -, -, hpdu⟩ := h
+  refine indication_enabled c s conn env (fun q hq => ?_) (fun fc hf => ?_) hp
+  · rw [hpdu] at hq; subst hq; exact hind.decoded_valid
+  · rw [hpdu] at hf; subst hf; exact hind.serialOnly_listed
+
+/-- A response is always taken: discarded, confirmed or failed
+([TCP] 4.4.1.3). -/
+theorem response_enabled (c : Config) (s : State) (conn : Nat)
+    (env : Envelope (Except ResponseError Response)) : Enabled c s (.response conn env) := by
+  obtain ⟨tid, pid, unit, x⟩ := env
+  by_cases live : Open s conn .client
+  · by_cases hm : ∃ p ∈ s.pending, Matches p conn tid
+    · obtain ⟨p, hp, hmat⟩ := hm
+      by_cases hpid : pid = 0
+      · subst hpid
+        cases x with
+        | ok r =>
+          by_cases good : GoodResponse p.req r
+          · exact ⟨_, _, .response s conn tid unit p r live hp hmat good⟩
+          · exact ⟨_, _, .badResponse s conn tid unit p r live hp hmat good⟩
+        | error err => exact ⟨_, _, .codecResponseError s conn tid unit p err live hp hmat⟩
+      · exact ⟨_, _, .responseProtocol s conn ⟨tid, pid, unit, x⟩ p live hp hmat hpid⟩
+    · exact ⟨_, _, .unmatched s conn ⟨tid, pid, unit, x⟩ live
+        (fun p hp hmat => hm ⟨p, hp, hmat⟩)⟩
+  · exact ⟨_, _, .closedResponse s conn ⟨tid, pid, unit, x⟩ live⟩
+
+/-! ### The engine API and its obligations -/
+
+/-- The engine's own steps (the prose INTERFACE: "Retry, continuation,
+response scheduling and parameter error processing are internal engine
+steps, represented as explicit inputs"). -/
+def _root_.Spec.Input.isInternal : Input → Bool
+  | .retry .. | .continueStream .. | .queueResponse _ | .processError .. => true
+  | _ => false
+
+/-- A Modbus TCP engine as a Rust crate offers it, over its own state `σ`.
+
+* `start` makes the engine for the device's initial data; `step` takes
+  one input and returns the observation (non-`none` only for a drain);
+  `view` reads the state as the spec's `State`.
+* `freshTid` picks the identifier for a demand on a connection
+  (`Demand.input`); `internal` offers the engine's next own step, if any.
+* `indication`, `response` and `encode` are the reading and writing
+  around the codec: an ADU from a server connection's stream reader, an
+  ADU from a client connection's, and the bytes of a drained output. -/
+structure Engine (σ : Type) where
+  start : DataModel → σ
+  step : σ → Input → Observation × σ
+  view : σ → State
+  freshTid : σ → Nat → Fin 65536
+  internal : σ → Option Input
+  indication : Modbus.Adu → Envelope Indication
+  response : σ → Nat → Modbus.Adu → Envelope (Except ResponseError Response)
+  encode : TcpOutput → Option Bytes
+
+variable {σ : Type}
+
+/-- The states an engine reaches from well-formed initial data by
+enabled inputs. -/
+inductive Engine.Reachable (c : Config) (e : Engine σ) : σ → Prop where
+  | start (data : DataModel) (h : data.WellFormed c.caps.supportsIdentification) :
+      Engine.Reachable c e (e.start data)
+  | step (s : σ) (i : Input) (hs : Engine.Reachable c e s) (hi : Enabled c (e.view s) i) :
+      Engine.Reachable c e (e.step s i).2
+
+/-- A run of the engine: it starts on well-formed data and each input is
+enabled where it is taken. -/
+structure Engine.Trace (c : Config) (e : Engine σ) (data : DataModel) (states : Nat → σ)
+    (inputs : Nat → Input) : Prop where
+  wellFormed : data.WellFormed c.caps.supportsIdentification
+  start : states 0 = e.start data
+  enabled : ∀ n, Enabled c (e.view (states n)) (inputs n)
+  step : ∀ n, states (n + 1) = (e.step (states n) (inputs n)).2
+
+/-- The driver takes the engine's offered step infinitely often, or the
+engine stops offering one (as `ConsumersFair` does for the queues). -/
+def Engine.InternalFair (e : Engine σ) (states : Nat → σ) (inputs : Nat → Input) : Prop :=
+  ∀ n, ∃ m, n ≤ m ∧ (e.internal (states m) = none ∨ e.internal (states m) = some (inputs m))
+
+/-- What an engine implementation proves. The spec side owns this
+structure; provers never edit it. -/
+structure EngineObligations (c : Config) (e : Engine σ) : Prop where
+  /-- A fresh engine is `initial` ([TCP] 4.2.1: connections are inputs). -/
+  start : ∀ data, data.WellFormed c.caps.supportsIdentification →
+    e.view (e.start data) = initial data
+  /-- Every enabled input at a reachable state is one transition. -/
+  step : ∀ s i, e.Reachable c s → Enabled c (e.view s) i →
+    Transition c (e.view s) i (e.step s i).1 (e.view (e.step s i).2)
+  /-- The identifier for a demand is free on its connection ([TCP]
+  4.4.1.2), so `Demand.enabled` applies. -/
+  freshTid : ∀ s conn, e.Reachable c s → FreeTid (e.view s) conn (e.freshTid s conn)
+  /-- The engine offers only its own steps, and only enabled ones. -/
+  internal : ∀ s i, e.Reachable c s → e.internal s = some i →
+    i.isInternal = true ∧ Enabled c (e.view s) i
+  /-- Under fair queue consumers and a fair driver, queued work progresses
+  ([TCP] 4.4 figures 11-17; `Progress`). -/
+  progress : ∀ data states inputs, e.Trace c data states inputs →
+    ConsumersFair (fun n => e.view (states n)) inputs → e.InternalFair states inputs →
+    Progress c (fun n => e.view (states n))
+  /-- A request ADU becomes an indication the codec allows. -/
+  indication : ∀ a, a.WellFormed → ServerInbound a (e.indication a)
+  /-- A response ADU is read against the request it answers. -/
+  response : ∀ s conn a, a.WellFormed → ClientInbound (e.view s) conn a (e.response s conn a)
+  /-- The bytes of an output are its ADU. -/
+  encodeSound : ∀ out w, e.encode out = some w → OutboundBytes out w
+  /-- An output that has bytes gets them. -/
+  encodeComplete : ∀ out, (∃ w, OutboundBytes out w) → (e.encode out).isSome
+
+/-- An implementation's runs are the spec's runs, and they conform. -/
+theorem EngineObligations.conforms {c : Config} {e : Engine σ} (h : EngineObligations c e)
+    {data : DataModel} {states : Nat → σ} {inputs : Nat → Input}
+    (ht : e.Trace c data states inputs) (hf : e.InternalFair states inputs) :
+    Conforms c (fun n => e.view (states n)) inputs (fun n => (e.step (states n) (inputs n)).1) := by
+  have reach : ∀ n, e.Reachable c (states n) := by
+    intro n
+    induction n with
+    | zero => rw [ht.start]; exact .start data ht.wellFormed
+    | succ n ih => rw [ht.step n]; exact .step _ _ ih (ht.enabled n)
+  refine ⟨⟨⟨data, by simp only [ht.start, h.start data ht.wellFormed], ht.wellFormed⟩,
+    fun n => ?_⟩, fun hc => h.progress data states inputs ht hc hf⟩
+  have := h.step _ _ (reach n) (ht.enabled n)
+  simp only [ht.step n]
+  exact this
+
+/-- A codec that meets its obligations gives the engine's reading and
+writing fields: the adapters meet the four codec-facing obligations. -/
+theorem adapters_sound {c : Codec} (h : CodecObligations c) :
+    (∀ a, a.WellFormed → ServerInbound a (envelopeOf a (indicationOf a.pdu))) ∧
+    (∀ s conn a, a.WellFormed → ClientInbound s conn a (responseWith s conn a)) ∧
+    (∀ out w, encodeWith c out = some w → OutboundBytes out w) ∧
+    (∀ out, (∃ w, OutboundBytes out w) → (encodeWith c out).isSome) :=
+  ⟨fun _ ha => indicationWith_sound ha, fun s conn _ ha => responseWith_sound s conn ha,
+    fun _ _ he => encodeWith_sound h he, fun _ hw => encodeWith_complete h hw⟩
+
+/-! ### Checks on source PDUs -/
+
+-- [APP] 6.1: the read coils request of the example is decoded.
+example : indicationOf [0x01, 0x00, 0x13, 0x00, 0x13] = .decoded (.readCoils 19 19) := by rfl
+-- [APP] 6.5: a coil value other than FF 00 or 00 00 is rejected, with the
+-- coil's address as its operand.
+example : indicationOf [0x05, 0x00, 0xAC, 0x12, 0x34] =
+    .rejected ⟨5, by decide⟩ .illegalCoilValue [.coils 172 1] := by rfl
+-- [APP] 6.7: Read Exception Status is serial-only on TCP.
+example : indicationOf [0x07] = .serialOnly 7 := by rfl
+-- [APP] 4.1: a function byte with the high bit set has no specified reply.
+example : indicationOf [0x81, 0x00] = .unusable := by rfl
+-- [APP] 4.4: a span past address 65535 carries an operand that fails on
+-- every device, so the engine can answer 02.
+example : indicationOf [1, 0xFF, 0xFF, 0, 2] =
+    .rejected ⟨1, by decide⟩ .addressOutOfRange [.coils 65535 2] := by rfl
+example (m : DataModel) : ¬ProbeOk m (.coils 65535 2) := by simp [ProbeOk, RangeExists]
+
+end Interface
 
 end Spec
