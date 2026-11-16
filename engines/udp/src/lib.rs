@@ -674,14 +674,18 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
+    /// A named address that is not one of this host's.
+    fn foreign(&self, address: &Option<Address>) -> bool {
+        match address {
+            Some(a) => !self.ip.is_local(a),
+            None => false,
+        }
+    }
+
     /// A named port is granted exactly when free; port 0 gets the first
     /// free ephemeral port.
     fn bind_result(&self, address: Option<Address>, port: u16) -> Result<Binding, BindError> {
-        let foreign = match &address {
-            Some(a) => !self.ip.is_local(a),
-            None => false,
-        };
-        if foreign {
+        if self.foreign(&address) {
             return Err(BindError::AddressNotLocal);
         }
         if port != 0 {

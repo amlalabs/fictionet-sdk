@@ -1816,6 +1816,19 @@ def Udp.ephemeral
     self.config.require_checksum self.bindings self.answer self.pending
     self.report self.report_turn self.drops address self.config.ephemeral_low
 
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::foreign]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.foreign
+  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : Udp P B N M) (address : Option Address) :
+  Result Bool
+  := do
+  match address with
+  | none => ok false
+  | some a => let b ← IpInst.is_local self.ip a
+              ok (¬ b)
+
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::bind_result]:
     Source: 'engines/udp/src/lib.rs' -/
 def Udp.bind_result
@@ -1824,25 +1837,20 @@ def Udp.bind_result
   (self : Udp P B N M) (address : Option Address) (port : Std.U16) :
   Result (core.result.Result Binding BindError)
   := do
-  let (self1, foreign) ←
-    match address with
-    | none => ok (self, false)
-    | some a => do
-                let b ← IpInst.is_local self.ip a
-                ok (self, ¬ b)
-  if foreign
+  let b ← Udp.foreign IpInst coreconvertAsRefBSliceU8Inst self address
+  if b
   then ok (core.result.Result.Err BindError.AddressNotLocal)
   else
     if port != 0#u16
     then
-      let b ←
-        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self1
+      let b1 ←
+        Udp.conflicts IpInst coreconvertAsRefBSliceU8Inst self
           { address, port }
-      if b
+      if b1
       then ok (core.result.Result.Err BindError.InUse)
       else ok (core.result.Result.Ok { address, port })
     else
-      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self1 address
+      let o ← Udp.ephemeral IpInst coreconvertAsRefBSliceU8Inst self address
       match o with
       | none => ok (core.result.Result.Err BindError.NoEphemeral)
       | some port1 => ok (core.result.Result.Ok { address, port := port1 })
