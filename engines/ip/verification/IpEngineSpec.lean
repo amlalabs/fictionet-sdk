@@ -92,7 +92,8 @@ described below. A contract names what must be proved, not a completed proof.
 | 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `ValidNeighbor` |
 | 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
 | 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_dummy`, `IpsecServiceContract.sends`, `IpsecSend` |
-| 8200 4.2; 4302 3.3.3.1.2.2 | AH verification treats the data of IPv6 options that may change en route as zero-valued octets | `IpsecServiceContract.ah_zeroes_mutable_options`, `Delivery.ahZeroMutableOptions` |
+| 8200 4.2; 4302 3.3.3.1, 3.3.3.1.1.1, 3.3.3.1.1.2, 3.3.3.1.2.1, 3.3.3.1.2.2, A1 | AH verification treats every field that may change in transit as zero: the mutable IPv4 and IPv6 base fields, whole mutable IPv4 options and the data of IPv6 options that may change en route | `IpsecServiceContract.ah_zeroes_mutable`, `Delivery.ahZeroMutable`, `FictionetSpec.Ip.ahZeroMutable` |
+| 4302 A2 | AH skips a Fragment header left in place by reassembly and takes its Next Header | `zero6of` (the header handed on stops before the Fragment header, with its Next Header field set to the Fragment header's), `Receive6.atomic`, `Dispatch6.ipsec` |
 | 4303 2.6 | Discard received ESP dummy packets without indicating an error, including tunnel SAs | `IpsecOpenResult`, `IpsecReceive`, `IpsecCleartext.discard` |
 | 4302 3.3.2; 4303 3.3.3 | Sequence starts at one; no wrap with replay enabled; replace SA before exhaustion; authenticate before fragmentation | `IpsecSa.Initial`, `IpsecSend`, `IpsecServiceContract` |
 | 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4`, `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
@@ -2986,12 +2987,14 @@ structure IpsecTransforms where
   openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
   sealPacket : Nat → Nat → Nat → List UInt8 → Option (List UInt8)
 
-/-- An IPv6 delivery as AH verifies it: in its header chain and its invoking
-packet, the data of every option that may change en route is zeros (RFC 8200
-4.2; RFC 4302 3.3.3.1.2.2). -/
-def Delivery.ahZeroMutableOptions (d : Delivery) : Delivery :=
-  { d with header := FictionetSpec.Ip.ahZeroMutableOptions d.header,
-           invoking := FictionetSpec.Ip.ahZeroMutableOptions d.invoking }
+/-- A delivery as AH verifies it: in its header and its invoking datagram,
+every field that may change in transit is zeros (RFC 4302 3.3.3.1). For IPv4,
+the mutable base fields and every mutable option, whole (3.3.3.1.1); for IPv6,
+the mutable base fields and the data of every option that may change en route
+(3.3.3.1.2; RFC 8200 4.2). -/
+def Delivery.ahZeroMutable (d : Delivery) : Delivery :=
+  { d with header := FictionetSpec.Ip.ahZeroMutable d.ipv6 d.header,
+           invoking := FictionetSpec.Ip.ahZeroMutable d.ipv6 d.invoking }
 
 def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
   sequence < (if a.esn then 2^64 else 2^32) ∧
@@ -3073,13 +3076,18 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
     IpsecSend crypto a after nh data sealed
   sends_when_possible : ∀ a nh data, (∃ after sealed, IpsecSend crypto a after nh data sealed) →
     ∃ result, send a nh data = some result
-  /-- RFC 8200 4.2: "for any option whose data may change en route, its entire
-  Option Data field must be treated as zero-valued octets when computing or
-  verifying the packet's authenticating value" (RFC 4302 3.3.3.1.2.2). AH
-  verification of an IPv6 packet gives the result it gives with that data
-  zeroed, so it cannot depend on the data. `sealPacket` takes no IP header. -/
-  ah_zeroes_mutable_options : ∀ id sequence d, d.ipv6 = true → d.protocol = 51 →
-    crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutableOptions
+  /-- RFC 4302 3.3.3.1: "If a field may be modified during transit, the value
+  of the field is set to zero for purposes of the ICV computation": the IPv4
+  DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum (3.3.3.1.1.1) and
+  every mutable IPv4 option, whole (3.3.3.1.1.2, Appendix A); the IPv6 DSCP,
+  ECN, Flow Label and Hop Limit (3.3.3.1.2.1); and, RFC 8200 4.2, "for any
+  option whose data may change en route, its entire Option Data field must be
+  treated as zero-valued octets when computing or verifying the packet's
+  authenticating value" (RFC 4302 3.3.3.1.2.2). AH verification gives the
+  result it gives with those fields zeroed, so it cannot depend on them.
+  `sealPacket` takes no IP header. -/
+  ah_zeroes_mutable : ∀ id sequence d, d.protocol = 51 →
+    crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutable
   /-- RFC 4303 2.6: "A transmitter MUST be capable of generating dummy packets
   marked with this value in the next protocol field". Every outbound ESP SA that
   may still send seals a packet with Next Header 59; through `sends` it is an
