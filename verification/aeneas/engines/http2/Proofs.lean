@@ -238,15 +238,15 @@ theorem output_backpressure_preserves_machine_and_source {N : Usize} {I : Type}
     (now : U64) (inputs : I) (did : Bool) (due : Option U64) (free : Usize)
     (ticked : http2.Http2.expire s now = ok (did, after))
     (full : http2.Http2.vacancy after = ok (none, free))
-    (woke : http2.Http2.Insts.Http2_engineShapeTimed.wake after = ok due) :
+    (woke : http2.Http2.Insts.Fictionet_enginesShapeTimed.wake after = ok due) :
     http2.Http2.Insts.Fictionet_coreSMInput.step source s now inputs =
       ok (if did then some now else due, after, inputs) := by
-  have room : http2.Http2.Insts.Http2_engineShapeTakesInput.room after = ok false := by
+  have room : http2.Http2.Insts.Fictionet_enginesShapeTakesInput.room after = ok false := by
     cases h : after.error <;>
-      simp [http2.Http2.Insts.Http2_engineShapeTakesInput.room, h, full,
+      simp [http2.Http2.Insts.Fictionet_enginesShapeTakesInput.room, h, full,
         core.option.Option.is_some, core.option.Option.is_none]
   simp only [http2.Http2.Insts.Fictionet_coreSMInput.step, shape.drive,
-    http2.Http2.Insts.Http2_engineShapeTimed.tick, ticked, bind_ok]
+    http2.Http2.Insts.Fictionet_enginesShapeTimed.tick, ticked, bind_ok]
   unfold shape.drive_loop
   unfold Aeneas.Std.loop
   cases did <;> simp [shape.drive_loop.body, woke, room]
