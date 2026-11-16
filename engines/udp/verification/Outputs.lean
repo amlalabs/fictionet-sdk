@@ -28,8 +28,8 @@ theorem answer_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) :
     ∃ o s', Udp.Insts.Fictionet_coreSourceAnswer.next s = ok (o, s') ∧
       o.map answerOf = (UdpSpec.answerOutput a).1 ∧
-      Rel bytes s' (UdpSpec.answerOutput a).2 := by
-  refine ⟨s.answer, { s with answer := none }, answer_next_spec s, h.answer, ?_⟩
+      Rel bytes s' (UdpSpec.answerOutput a).2 ∧ s'.ip = s.ip := by
+  refine ⟨s.answer, { s with answer := none }, answer_next_spec s, h.answer, ?_, rfl⟩
   obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd⟩ := h
   exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd⟩
 
@@ -39,9 +39,9 @@ theorem ip_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) :
     ∃ o s', Udp.Insts.Fictionet_coreSourceIpOutput.next s = ok (o, s') ∧
       o.map (ipOutput bytes) = (UdpSpec.ipOutput a).1 ∧
-      Rel bytes s' (UdpSpec.ipOutput a).2 := by
+      Rel bytes s' (UdpSpec.ipOutput a).2 ∧ s'.ip = s.ip := by
   obtain ⟨o, s', hs, ho, hip, he⟩ := ip_next_refines bytes s a h.ip
-  refine ⟨o, s', hs, ho, ?_⟩
+  refine ⟨o, s', hs, ho, ?_, by rw [he]⟩
   have ha : (UdpSpec.ipOutput a).2 =
       { a with
         pending := (UdpSpec.ipOutput a).2.pending
@@ -60,7 +60,7 @@ theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) :
     ∃ s', Udp.unreachable ipI asRef s p = ok s' ∧
-      Rel bytes s' (UdpSpec.unreachable a (datagram bytes p)) := by
+      Rel bytes s' (UdpSpec.unreachable a (datagram bytes p)) ∧ s'.ip = s.ip := by
   have hno := h.drop bytes ipI asRef .NoPort
   have hwait := h.drop bytes ipI asRef .ReportWaiting
   have hstore : Rel bytes { s with report := some p }
@@ -81,7 +81,7 @@ theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
       Option.isNone_none, Option.isNone_some]
   all_goals simp only [h.report, hcfg, datagram, hreply, hdir] at hstore
-  all_goals first | exact hno | exact hwait | exact ⟨_, rfl, hstore⟩
+  all_goals first | exact hno | exact hwait | exact ⟨_, rfl, hstore, rfl⟩
 
 #print axioms drops_refines
 #print axioms answer_refines

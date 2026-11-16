@@ -1,0 +1,14 @@
+import Lake
+open Lake DSL
+
+-- The shared crypto specification: hashes, HMAC, HKDF, the TLS 1.3 and QUIC
+-- key derivations, SSH key derivation, AEAD, X25519 and X448, signatures.
+-- It imports no translation.
+require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require wirePrelude from "../../../codec/verification/prelude"
+
+package cryptoSpec where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib CryptoSpec
