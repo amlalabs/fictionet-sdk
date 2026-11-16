@@ -35,41 +35,6 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
   eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
 }
 
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
 /-- [core::convert::num::ptr_try_from_impls::{impl core::convert::TryFrom<usize, core::num::error::TryFromIntError> for u64}::try_from]:
     Source: '/rustc/library/core/src/convert/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/convert/num.rs'
     Name pattern: [core::convert::num::ptr_try_from_impls::{core::convert::TryFrom<u64, usize, core::num::error::TryFromIntError>}::try_from]
@@ -113,25 +78,6 @@ axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
 @[rust_fun "core::num::{u32}::checked_shr"]
 axiom core.num.U32.checked_shr
   : Std.U32 → Std.U32 → Result (Option Std.U32)
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
 
 /-- [core::option::{core::option::Option<T>}::is_none_or]:
     Source: '/rustc/library/core/src/option.rs'
@@ -220,28 +166,6 @@ axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
 
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
-
 /-- [core::result::{core::result::Result<T, E>}::ok]:
     Source: '/rustc/library/core/src/result.rs'
     Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
@@ -324,38 +248,6 @@ def quic.route.Route.Insts.CoreCloneClone : core.clone.Clone quic.route.Route
 def quic.route.Route.Insts.CoreMarkerCopy : core.marker.Copy quic.route.Route
   := {
   cloneInst := quic.route.Route.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::route::{impl core::fmt::Debug for fictionet_proto_quic::quic::route::Route}::fmt]:
-    Source: 'protocols/quic/src/quic/route.rs'
-    Visibility: public -/
-def quic.route.Route.Insts.CoreFmtDebug.fmt
-  (self : quic.route.Route) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.first
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.version
-  let dyn2 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.destination
-  let dyn3 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.source
-  let dyn4 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.token
-  let dyn5 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "first", toStr "version", toStr "destination", toStr "source",
-        toStr "token", toStr "end"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Route") s values
-
-/-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::fmt::Debug for fictionet_proto_quic::quic::route::Route}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
-def quic.route.Route.Insts.CoreFmtDebug : core.fmt.Debug quic.route.Route := {
-  fmt := quic.route.Route.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::route::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::route::Route}]
@@ -1754,26 +1646,6 @@ def quic.varint.VarInt.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := quic.varint.VarInt.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::varint::{impl core::fmt::Debug for fictionet_proto_quic::quic::varint::VarInt}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.VarInt.Insts.CoreFmtDebug.fmt
-  (self : quic.varint.VarInt) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.width
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "VarInt") (toStr
-    "value") dyn (toStr "width") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::fmt::Debug for fictionet_proto_quic::quic::varint::VarInt}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.varint.VarInt.Insts.CoreFmtDebug : core.fmt.Debug quic.varint.VarInt
-  := {
-  fmt := quic.varint.VarInt.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::varint::VarInt}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -2022,35 +1894,6 @@ def quic.varint.Integer.Insts.CoreCloneClone : core.clone.Clone
 def quic.varint.Integer.Insts.CoreMarkerCopy : core.marker.Copy
   quic.varint.Integer := {
   cloneInst := quic.varint.Integer.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::varint::{impl core::fmt::Debug for fictionet_proto_quic::quic::varint::Integer}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.varint.Integer.Insts.CoreFmtDebug.fmt
-  (self : quic.varint.Integer) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.have
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.width
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      quic.varint.VarInt.Insts.CoreFmtDebug)
-      fictionet_codec.error.Flaw.Insts.CoreFmtDebug))) self.out
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Integer") (toStr
-    "value") dyn (toStr "have") dyn1 (toStr "width") dyn2 (toStr "given") dyn3
-    (toStr "out") dyn4
-
-/-- Trait implementation: [fictionet_proto_quic::quic::varint::{impl core::fmt::Debug for fictionet_proto_quic::quic::varint::Integer}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.varint.Integer.Insts.CoreFmtDebug : core.fmt.Debug quic.varint.Integer
-  := {
-  fmt := quic.varint.Integer.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_quic::quic::varint::{impl core::default::Default for fictionet_proto_quic::quic::varint::Integer}::default]:
@@ -2485,25 +2328,6 @@ def quic.Octets.Insts.CoreCloneClone : core.clone.Clone quic.Octets := {
 @[reducible]
 def quic.Octets.Insts.CoreMarkerCopy : core.marker.Copy quic.Octets := {
   cloneInst := quic.Octets.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Octets}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Octets.Insts.CoreFmtDebug.fmt
-  (self : quic.Octets) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.data
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.width
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Octets") (toStr
-    "data") dyn (toStr "width") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Octets}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Octets.Insts.CoreFmtDebug : core.fmt.Debug quic.Octets := {
-  fmt := quic.Octets.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Octets}]
@@ -3140,42 +2964,6 @@ def quic.Error.Insts.CoreMarkerCopy : core.marker.Copy quic.Error := {
   cloneInst := quic.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Error}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Error.Insts.CoreFmtDebug.fmt
-  (self : quic.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-  | quic.Error.Range => core.fmt.Formatter.write_str f (toStr "Range")
-  | quic.Error.EmptyToken =>
-    core.fmt.Formatter.write_str f (toStr "EmptyToken")
-  | quic.Error.StreamCount =>
-    core.fmt.Formatter.write_str f (toStr "StreamCount")
-  | quic.Error.ConnectionId =>
-    core.fmt.Formatter.write_str f (toStr "ConnectionId")
-  | quic.Error.ReservedBits =>
-    core.fmt.Formatter.write_str f (toStr "ReservedBits")
-  | quic.Error.FixedBit => core.fmt.Formatter.write_str f (toStr "FixedBit")
-  | quic.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | quic.Error.PacketNumber =>
-    core.fmt.Formatter.write_str f (toStr "PacketNumber")
-  | quic.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | quic.Error.Parameter => core.fmt.Formatter.write_str f (toStr "Parameter")
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Error}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Error.Insts.CoreFmtDebug : core.fmt.Debug quic.Error := {
-  fmt := quic.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Error}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -3305,27 +3093,6 @@ def quic.AckRange.Insts.CoreCloneClone : core.clone.Clone quic.AckRange := {
 @[reducible]
 def quic.AckRange.Insts.CoreMarkerCopy : core.marker.Copy quic.AckRange := {
   cloneInst := quic.AckRange.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckRange}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.AckRange.Insts.CoreFmtDebug.fmt
-  (self : quic.AckRange) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.gap
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.len
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "AckRange") (toStr
-    "gap") dyn (toStr "len") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckRange}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.AckRange.Insts.CoreFmtDebug : core.fmt.Debug quic.AckRange := {
-  fmt := quic.AckRange.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::AckRange}]
@@ -3871,28 +3638,6 @@ def quic.EcnCounts.Insts.CoreCloneClone : core.clone.Clone quic.EcnCounts := {
 @[reducible]
 def quic.EcnCounts.Insts.CoreMarkerCopy : core.marker.Copy quic.EcnCounts := {
   cloneInst := quic.EcnCounts.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::EcnCounts}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.EcnCounts.Insts.CoreFmtDebug.fmt
-  (self : quic.EcnCounts) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.ect0
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.ect1
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.ce
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "EcnCounts") (toStr
-    "ect0") dyn (toStr "ect1") dyn1 (toStr "ce") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::EcnCounts}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.EcnCounts.Insts.CoreFmtDebug : core.fmt.Debug quic.EcnCounts := {
-  fmt := quic.EcnCounts.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::EcnCounts}]
@@ -4514,30 +4259,6 @@ def quic.AckHead.Insts.CoreCloneClone : core.clone.Clone quic.AckHead := {
 @[reducible]
 def quic.AckHead.Insts.CoreMarkerCopy : core.marker.Copy quic.AckHead := {
   cloneInst := quic.AckHead.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckHead}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.AckHead.Insts.CoreFmtDebug.fmt
-  (self : quic.AckHead) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.largest
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.delay
-  let dyn2 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.count
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.first_range
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "AckHead") (toStr
-    "largest") dyn (toStr "delay") dyn1 (toStr "count") dyn2 (toStr
-    "first_range") dyn3
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckHead}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.AckHead.Insts.CoreFmtDebug : core.fmt.Debug quic.AckHead := {
-  fmt := quic.AckHead.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::AckHead}]
@@ -5233,28 +4954,6 @@ def quic.Ack.Insts.CoreCloneClone : core.clone.Clone quic.Ack := {
 @[reducible]
 def quic.Ack.Insts.CoreMarkerCopy : core.marker.Copy quic.Ack := {
   cloneInst := quic.Ack.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Ack}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Ack.Insts.CoreFmtDebug.fmt
-  (self : quic.Ack) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.AckHead.Insts.CoreFmtDebug self.head
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug quic.AckRange))
-      self.ranges
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Ack") (toStr "head")
-    dyn (toStr "ranges") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Ack}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Ack.Insts.CoreFmtDebug : core.fmt.Debug quic.Ack := {
-  fmt := quic.Ack.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Ack}]
@@ -6102,27 +5801,6 @@ def quic.AckEcn.Insts.CoreMarkerCopy : core.marker.Copy quic.AckEcn := {
   cloneInst := quic.AckEcn.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckEcn}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.AckEcn.Insts.CoreFmtDebug.fmt
-  (self : quic.AckEcn) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.Ack.Insts.CoreFmtDebug self.ack
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.EcnCounts.Insts.CoreFmtDebug)
-      self.counts
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "AckEcn") (toStr
-    "ack") dyn (toStr "counts") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::AckEcn}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.AckEcn.Insts.CoreFmtDebug : core.fmt.Debug quic.AckEcn := {
-  fmt := quic.AckEcn.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::AckEcn}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -6694,28 +6372,6 @@ def quic.ResetStream.Insts.CoreCloneClone : core.clone.Clone quic.ResetStream
 def quic.ResetStream.Insts.CoreMarkerCopy : core.marker.Copy quic.ResetStream
   := {
   cloneInst := quic.ResetStream.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ResetStream}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.ResetStream.Insts.CoreFmtDebug.fmt
-  (self : quic.ResetStream) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.stream
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.error_code
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.final_size
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "ResetStream") (toStr
-    "stream") dyn (toStr "error_code") dyn1 (toStr "final_size") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ResetStream}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.ResetStream.Insts.CoreFmtDebug : core.fmt.Debug quic.ResetStream := {
-  fmt := quic.ResetStream.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ResetStream}]
@@ -7354,27 +7010,6 @@ def quic.StopSending.Insts.CoreMarkerCopy : core.marker.Copy quic.StopSending
   cloneInst := quic.StopSending.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StopSending}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StopSending.Insts.CoreFmtDebug.fmt
-  (self : quic.StopSending) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.stream
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.error_code
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "StopSending") (toStr
-    "stream") dyn (toStr "error_code") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StopSending}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StopSending.Insts.CoreFmtDebug : core.fmt.Debug quic.StopSending := {
-  fmt := quic.StopSending.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StopSending}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -7929,26 +7564,6 @@ def quic.Crypto.Insts.CoreCloneClone : core.clone.Clone quic.Crypto := {
 @[reducible]
 def quic.Crypto.Insts.CoreMarkerCopy : core.marker.Copy quic.Crypto := {
   cloneInst := quic.Crypto.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Crypto}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Crypto.Insts.CoreFmtDebug.fmt
-  (self : quic.Crypto) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.offset
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Crypto") (toStr
-    "offset") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Crypto}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Crypto.Insts.CoreFmtDebug : core.fmt.Debug quic.Crypto := {
-  fmt := quic.Crypto.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Crypto}]
@@ -8561,25 +8176,6 @@ def quic.NewToken.Insts.CoreMarkerCopy : core.marker.Copy quic.NewToken := {
   cloneInst := quic.NewToken.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::NewToken}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.NewToken.Insts.CoreFmtDebug.fmt
-  (self : quic.NewToken) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.token
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "NewToken") (toStr
-    "token") dyn
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::NewToken}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.NewToken.Insts.CoreFmtDebug : core.fmt.Debug quic.NewToken := {
-  fmt := quic.NewToken.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::NewToken}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -9057,27 +8653,6 @@ def quic.Stream.Insts.CoreCloneClone : core.clone.Clone quic.Stream := {
 @[reducible]
 def quic.Stream.Insts.CoreMarkerCopy : core.marker.Copy quic.Stream := {
   cloneInst := quic.Stream.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Stream}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Stream.Insts.CoreFmtDebug.fmt
-  (self : quic.Stream) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Stream") (toStr "id")
-    dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Stream}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Stream.Insts.CoreFmtDebug : core.fmt.Debug quic.Stream := {
-  fmt := quic.Stream.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Stream}]
@@ -9640,29 +9215,6 @@ def quic.StreamOffset.Insts.CoreCloneClone : core.clone.Clone quic.StreamOffset
 def quic.StreamOffset.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamOffset
   := {
   cloneInst := quic.StreamOffset.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamOffset}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StreamOffset.Insts.CoreFmtDebug.fmt
-  (self : quic.StreamOffset) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.offset
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "StreamOffset") (toStr
-    "id") dyn (toStr "offset") dyn1 (toStr "data") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamOffset}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StreamOffset.Insts.CoreFmtDebug : core.fmt.Debug quic.StreamOffset
-  := {
-  fmt := quic.StreamOffset.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamOffset}]
@@ -10310,27 +9862,6 @@ def quic.StreamLength.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamLength
   cloneInst := quic.StreamLength.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamLength}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StreamLength.Insts.CoreFmtDebug.fmt
-  (self : quic.StreamLength) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "StreamLength") (toStr
-    "id") dyn (toStr "data") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamLength}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StreamLength.Insts.CoreFmtDebug : core.fmt.Debug quic.StreamLength
-  := {
-  fmt := quic.StreamLength.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamLength}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -10907,28 +10438,6 @@ def quic.StreamOffsetLength.Insts.CoreCloneClone : core.clone.Clone
 def quic.StreamOffsetLength.Insts.CoreMarkerCopy : core.marker.Copy
   quic.StreamOffsetLength := {
   cloneInst := quic.StreamOffsetLength.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamOffsetLength}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StreamOffsetLength.Insts.CoreFmtDebug.fmt
-  (self : quic.StreamOffsetLength) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.offset
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.data
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "StreamOffsetLength")
-    (toStr "id") dyn (toStr "offset") dyn1 (toStr "data") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamOffsetLength}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StreamOffsetLength.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.StreamOffsetLength := {
-  fmt := quic.StreamOffsetLength.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamOffsetLength}]
@@ -11589,26 +11098,6 @@ def quic.Limit.Insts.CoreMarkerCopy : core.marker.Copy quic.Limit := {
   cloneInst := quic.Limit.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Limit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Limit.Insts.CoreFmtDebug.fmt
-  (self : quic.Limit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Limit") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Limit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Limit.Insts.CoreFmtDebug : core.fmt.Debug quic.Limit := {
-  fmt := quic.Limit.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Limit}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -12075,27 +11564,6 @@ def quic.StreamLimit.Insts.CoreCloneClone : core.clone.Clone quic.StreamLimit
 def quic.StreamLimit.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamLimit
   := {
   cloneInst := quic.StreamLimit.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamLimit}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StreamLimit.Insts.CoreFmtDebug.fmt
-  (self : quic.StreamLimit) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.stream
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "StreamLimit") (toStr
-    "stream") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamLimit}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StreamLimit.Insts.CoreFmtDebug : core.fmt.Debug quic.StreamLimit := {
-  fmt := quic.StreamLimit.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamLimit}]
@@ -12651,26 +12119,6 @@ def quic.StreamCount.Insts.CoreMarkerCopy : core.marker.Copy quic.StreamCount
   cloneInst := quic.StreamCount.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamCount}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.StreamCount.Insts.CoreFmtDebug.fmt
-  (self : quic.StreamCount) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-      self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "StreamCount") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::StreamCount}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.StreamCount.Insts.CoreFmtDebug : core.fmt.Debug quic.StreamCount := {
-  fmt := quic.StreamCount.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::StreamCount}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -13168,32 +12616,6 @@ def quic.NewConnectionId.Insts.CoreCloneClone : core.clone.Clone
 def quic.NewConnectionId.Insts.CoreMarkerCopy : core.marker.Copy
   quic.NewConnectionId := {
   cloneInst := quic.NewConnectionId.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::NewConnectionId}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.NewConnectionId.Insts.CoreFmtDebug.fmt
-  (self : quic.NewConnectionId) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.sequence
-  let dyn1 :=
-    Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.retire_prior_to
-  let dyn2 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.id
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
-      core.fmt.DebugU8)) self.reset_token
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "NewConnectionId")
-    (toStr "sequence") dyn (toStr "retire_prior_to") dyn1 (toStr "id") dyn2
-    (toStr "reset_token") dyn3
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::NewConnectionId}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.NewConnectionId.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.NewConnectionId := {
-  fmt := quic.NewConnectionId.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::NewConnectionId}]
@@ -14053,26 +13475,6 @@ def quic.PathData.Insts.CoreMarkerCopy : core.marker.Copy quic.PathData := {
   cloneInst := quic.PathData.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PathData}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.PathData.Insts.CoreFmtDebug.fmt
-  (self : quic.PathData) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 8#usize
-      core.fmt.DebugU8)) self.data
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PathData") (toStr
-    "data") dyn
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PathData}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.PathData.Insts.CoreFmtDebug : core.fmt.Debug quic.PathData := {
-  fmt := quic.PathData.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PathData}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -14557,28 +13959,6 @@ def quic.ConnectionClose.Insts.CoreCloneClone : core.clone.Clone
 def quic.ConnectionClose.Insts.CoreMarkerCopy : core.marker.Copy
   quic.ConnectionClose := {
   cloneInst := quic.ConnectionClose.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ConnectionClose}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.ConnectionClose.Insts.CoreFmtDebug.fmt
-  (self : quic.ConnectionClose) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.error_code
-  let dyn1 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.frame_type
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.reason
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "ConnectionClose")
-    (toStr "error_code") dyn (toStr "frame_type") dyn1 (toStr "reason") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ConnectionClose}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.ConnectionClose.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.ConnectionClose := {
-  fmt := quic.ConnectionClose.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ConnectionClose}]
@@ -15228,27 +14608,6 @@ def quic.ApplicationClose.Insts.CoreCloneClone : core.clone.Clone
 def quic.ApplicationClose.Insts.CoreMarkerCopy : core.marker.Copy
   quic.ApplicationClose := {
   cloneInst := quic.ApplicationClose.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ApplicationClose}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.ApplicationClose.Insts.CoreFmtDebug.fmt
-  (self : quic.ApplicationClose) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.error_code
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.Octets.Insts.CoreFmtDebug) self.reason
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "ApplicationClose")
-    (toStr "error_code") dyn (toStr "reason") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ApplicationClose}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.ApplicationClose.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.ApplicationClose := {
-  fmt := quic.ApplicationClose.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ApplicationClose}]
@@ -16134,189 +15493,6 @@ def quic.Frame.Insts.CoreCloneClone : core.clone.Clone quic.Frame := {
 @[reducible]
 def quic.Frame.Insts.CoreMarkerCopy : core.marker.Copy quic.Frame := {
   cloneInst := quic.Frame.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Frame}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Frame.Insts.CoreFmtDebug.fmt
-  (self : quic.Frame) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.Frame.Padding __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Padding") __self_01
-  | quic.Frame.Ping __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ping") __self_01
-  | quic.Frame.Ack __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Ack.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Ack") __self_01
-  | quic.Frame.AckEcn __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.AckEcn.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "AckEcn") __self_01
-  | quic.Frame.ResetStream __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.ResetStream.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ResetStream")
-      __self_01
-  | quic.Frame.StopSending __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StopSending.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StopSending")
-      __self_01
-  | quic.Frame.Crypto __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Crypto.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Crypto") __self_01
-  | quic.Frame.NewToken __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.NewToken.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "NewToken") __self_01
-  | quic.Frame.Stream __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Stream.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Stream") __self_01
-  | quic.Frame.StreamFin __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Stream.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamFin")
-      __self_01
-  | quic.Frame.StreamLength __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamLength.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamLength")
-      __self_01
-  | quic.Frame.StreamLengthFin __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamLength.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamLengthFin")
-      __self_01
-  | quic.Frame.StreamOffset __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamOffset.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamOffset")
-      __self_01
-  | quic.Frame.StreamOffsetFin __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamOffset.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamOffsetFin")
-      __self_01
-  | quic.Frame.StreamOffsetLength __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        quic.StreamOffsetLength.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamOffsetLength")
-      __self_01
-  | quic.Frame.StreamOffsetLengthFin __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        quic.StreamOffsetLength.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "StreamOffsetLengthFin") __self_01
-  | quic.Frame.MaxData __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Limit.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaxData") __self_01
-  | quic.Frame.MaxStreamData __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamLimit.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaxStreamData")
-      __self_01
-  | quic.Frame.MaxStreamsBidi __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamCount.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaxStreamsBidi")
-      __self_01
-  | quic.Frame.MaxStreamsUni __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamCount.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaxStreamsUni")
-      __self_01
-  | quic.Frame.DataBlocked __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Limit.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "DataBlocked")
-      __self_01
-  | quic.Frame.StreamDataBlocked __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamLimit.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamDataBlocked")
-      __self_01
-  | quic.Frame.StreamsBlockedBidi __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamCount.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamsBlockedBidi")
-      __self_01
-  | quic.Frame.StreamsBlockedUni __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.StreamCount.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamsBlockedUni")
-      __self_01
-  | quic.Frame.NewConnectionId __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.NewConnectionId.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "NewConnectionId")
-      __self_01
-  | quic.Frame.RetireConnectionId __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.Limit.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "RetireConnectionId")
-      __self_01
-  | quic.Frame.PathChallenge __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.PathData.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PathChallenge")
-      __self_01
-  | quic.Frame.PathResponse __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.PathData.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PathResponse")
-      __self_01
-  | quic.Frame.ConnectionClose __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.ConnectionClose.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ConnectionClose")
-      __self_01
-  | quic.Frame.ApplicationClose __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.ApplicationClose.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ApplicationClose")
-      __self_01
-  | quic.Frame.HandshakeDone __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 0#usize
-        core.fmt.DebugU8)) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "HandshakeDone")
-      __self_01
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Frame}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Frame.Insts.CoreFmtDebug : core.fmt.Debug quic.Frame := {
-  fmt := quic.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Frame}]
@@ -20936,28 +20112,6 @@ def quic.LongFields.Insts.CoreMarkerCopy : core.marker.Copy quic.LongFields
   cloneInst := quic.LongFields.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::LongFields}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.LongFields.Insts.CoreFmtDebug.fmt
-  (self : quic.LongFields) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.version
-  let dyn1 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.dcid
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.scid
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "LongFields") (toStr
-    "version") dyn (toStr "dcid") dyn1 (toStr "scid") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::LongFields}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.LongFields.Insts.CoreFmtDebug : core.fmt.Debug quic.LongFields := {
-  fmt := quic.LongFields.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::LongFields}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -21901,24 +21055,6 @@ def quic.Version.Insts.CoreMarkerCopy : core.marker.Copy quic.Version := {
   cloneInst := quic.Version.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Version}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Version.Insts.CoreFmtDebug.fmt
-  (self : quic.Version) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.value
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Version") (toStr
-    "value") dyn
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Version}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Version.Insts.CoreFmtDebug : core.fmt.Debug quic.Version := {
-  fmt := quic.Version.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Version}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -22392,26 +21528,6 @@ def quic.PacketNumber.Insts.CoreMarkerCopy : core.marker.Copy quic.PacketNumber
   cloneInst := quic.PacketNumber.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketNumber}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.PacketNumber.Insts.CoreFmtDebug.fmt
-  (self : quic.PacketNumber) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.value
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.len
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PacketNumber") (toStr
-    "value") dyn (toStr "len") dyn1
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketNumber}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.PacketNumber.Insts.CoreFmtDebug : core.fmt.Debug quic.PacketNumber
-  := {
-  fmt := quic.PacketNumber.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PacketNumber}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -22832,94 +21948,6 @@ def quic.Packet.Insts.CoreMarkerCopy : core.marker.Copy quic.Packet := {
   cloneInst := quic.Packet.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Packet}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.Packet.Insts.CoreFmtDebug.fmt
-  (self : quic.Packet) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.Packet.VersionNegotiation __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        (fictionet_codec.layout.List.Insts.CoreFmtDebug quic.Version)) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr
-      "VersionNegotiation") (toStr "unused") __self_01 (toStr "header")
-      __self_11 (toStr "versions") __self_21
-  | quic.Packet.OtherVersion __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "OtherVersion")
-      (toStr "bits") __self_01 (toStr "header") __self_11 (toStr "data")
-      __self_21
-  | quic.Packet.Retry __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Retry") (toStr
-      "unused") __self_01 (toStr "header") __self_11 (toStr "token") __self_21
-      (toStr "tag") __self_31
-  | quic.Packet.Initial __self_0 __self_1 __self_2 __self_3 __self_4 =>
-    let __self_01 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ quic.Octets.Insts.CoreFmtDebug __self_1
-    let __self_21 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug __self_2
-    let __self_31 := Dyn.mk _ quic.PacketNumber.Insts.CoreFmtDebug __self_3
-    let __self_41 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_4
-    core.fmt.Formatter.debug_struct_field5_finish f (toStr "Initial") (toStr
-      "header") __self_01 (toStr "token") __self_11 (toStr "length") __self_21
-      (toStr "number") __self_31 (toStr "payload") __self_41
-  | quic.Packet.ZeroRtt __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug __self_1
-    let __self_21 := Dyn.mk _ quic.PacketNumber.Insts.CoreFmtDebug __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "ZeroRtt") (toStr
-      "header") __self_01 (toStr "length") __self_11 (toStr "number") __self_21
-      (toStr "payload") __self_31
-  | quic.Packet.Handshake __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ quic.LongFields.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug __self_1
-    let __self_21 := Dyn.mk _ quic.PacketNumber.Insts.CoreFmtDebug __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Handshake") (toStr
-      "header") __self_01 (toStr "length") __self_11 (toStr "number") __self_21
-      (toStr "payload") __self_31
-  | quic.Packet.Short __self_0 __self_1 __self_2 __self_3 __self_4 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugBool __self_1
-    let __self_21 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_2
-    let __self_31 := Dyn.mk _ quic.PacketNumber.Insts.CoreFmtDebug __self_3
-    let __self_41 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_4
-    core.fmt.Formatter.debug_struct_field5_finish f (toStr "Short") (toStr
-      "spin") __self_01 (toStr "key_phase") __self_11 (toStr "dcid") __self_21
-      (toStr "number") __self_31 (toStr "payload") __self_41
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::Packet}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.Packet.Insts.CoreFmtDebug : core.fmt.Debug quic.Packet := {
-  fmt := quic.Packet.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::Packet}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -23186,31 +22214,6 @@ def quic.PacketKind.Insts.CoreMarkerCopy : core.marker.Copy quic.PacketKind
   cloneInst := quic.PacketKind.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketKind}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.PacketKind.Insts.CoreFmtDebug.fmt
-  (self : quic.PacketKind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.PacketKind.Initial => core.fmt.Formatter.write_str f (toStr "Initial")
-  | quic.PacketKind.ZeroRtt => core.fmt.Formatter.write_str f (toStr "ZeroRtt")
-  | quic.PacketKind.Handshake =>
-    core.fmt.Formatter.write_str f (toStr "Handshake")
-  | quic.PacketKind.Retry => core.fmt.Formatter.write_str f (toStr "Retry")
-  | quic.PacketKind.Negotiation =>
-    core.fmt.Formatter.write_str f (toStr "Negotiation")
-  | quic.PacketKind.Other => core.fmt.Formatter.write_str f (toStr "Other")
-  | quic.PacketKind.Short => core.fmt.Formatter.write_str f (toStr "Short")
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketKind}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.PacketKind.Insts.CoreFmtDebug : core.fmt.Debug quic.PacketKind := {
-  fmt := quic.PacketKind.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PacketKind}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -23369,31 +22372,6 @@ def quic.PacketAt.Insts.CoreCloneClone : core.clone.Clone quic.PacketAt := {
 @[reducible]
 def quic.PacketAt.Insts.CoreMarkerCopy : core.marker.Copy quic.PacketAt := {
   cloneInst := quic.PacketAt.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketAt}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.PacketAt.Insts.CoreFmtDebug.fmt
-  (self : quic.PacketAt) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.PacketAt.First => core.fmt.Formatter.write_str f (toStr "First")
-  | quic.PacketAt.Header => core.fmt.Formatter.write_str f (toStr "Header")
-  | quic.PacketAt.Destination =>
-    core.fmt.Formatter.write_str f (toStr "Destination")
-  | quic.PacketAt.Token => core.fmt.Formatter.write_str f (toStr "Token")
-  | quic.PacketAt.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | quic.PacketAt.Number => core.fmt.Formatter.write_str f (toStr "Number")
-  | quic.PacketAt.Body => core.fmt.Formatter.write_str f (toStr "Body")
-  | quic.PacketAt.Done => core.fmt.Formatter.write_str f (toStr "Done")
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PacketAt}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.PacketAt.Insts.CoreFmtDebug : core.fmt.Debug quic.PacketAt := {
-  fmt := quic.PacketAt.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PacketAt}]
@@ -25703,43 +24681,6 @@ def quic.PreferredAddress.Insts.CoreCloneClone : core.clone.Clone
 def quic.PreferredAddress.Insts.CoreMarkerCopy : core.marker.Copy
   quic.PreferredAddress := {
   cloneInst := quic.PreferredAddress.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PreferredAddress}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.PreferredAddress.Insts.CoreFmtDebug.fmt
-  (self : quic.PreferredAddress) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.ipv4
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.ipv4_port
-  let dyn2 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.ipv6
-  let dyn3 := Dyn.mk _ core.fmt.DebugU16 self.ipv6_port
-  let dyn4 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.connection_id
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
-      core.fmt.DebugU8)) self.reset_token
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "ipv4", toStr "ipv4_port", toStr "ipv6", toStr "ipv6_port", toStr
-        "connection_id", toStr "reset_token"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "PreferredAddress") s
-    values
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::PreferredAddress}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.PreferredAddress.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.PreferredAddress := {
-  fmt := quic.PreferredAddress.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::PreferredAddress}]
@@ -31263,39 +30204,6 @@ def quic.ParameterValue.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := quic.ParameterValue.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ParameterValue}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.ParameterValue.Insts.CoreFmtDebug.fmt
-  (self : quic.ParameterValue) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | quic.ParameterValue.Number __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.varint.VarInt.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Number") __self_01
-  | quic.ParameterValue.Preferred __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared quic.PreferredAddress.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Preferred")
-      __self_01
-  | quic.ParameterValue.Bytes __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Bytes") __self_01
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::ParameterValue}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.ParameterValue.Insts.CoreFmtDebug : core.fmt.Debug quic.ParameterValue
-  := {
-  fmt := quic.ParameterValue.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::ParameterValue}]
     Source: 'protocols/quic/src/quic.rs' -/
 @[reducible]
@@ -31573,29 +30481,6 @@ def quic.TransportParameter.Insts.CoreCloneClone : core.clone.Clone
 def quic.TransportParameter.Insts.CoreMarkerCopy : core.marker.Copy
   quic.TransportParameter := {
   cloneInst := quic.TransportParameter.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::TransportParameter}::fmt]:
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-def quic.TransportParameter.Insts.CoreFmtDebug.fmt
-  (self : quic.TransportParameter) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.width
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared quic.ParameterValue.Insts.CoreFmtDebug)
-      self.value
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "TransportParameter")
-    (toStr "id") dyn (toStr "width") dyn1 (toStr "value") dyn2
-
-/-- Trait implementation: [fictionet_proto_quic::quic::{impl core::fmt::Debug for fictionet_proto_quic::quic::TransportParameter}]
-    Source: 'protocols/quic/src/quic.rs' -/
-@[reducible]
-def quic.TransportParameter.Insts.CoreFmtDebug : core.fmt.Debug
-  quic.TransportParameter := {
-  fmt := quic.TransportParameter.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_quic::quic::{impl core::marker::StructuralPartialEq for fictionet_proto_quic::quic::TransportParameter}]

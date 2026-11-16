@@ -61,11 +61,13 @@ impl Length {
             return Err(LengthError::Padded);
         }
         self.first = false;
-        self.value = self
-            .value
-            .checked_mul(256)
-            .and_then(|n| n.checked_add(usize::from(byte)))
-            .ok_or(LengthError::Large)?;
+        let Some(shifted) = self.value.checked_mul(256) else {
+            return Err(LengthError::Large);
+        };
+        let Some(value) = shifted.checked_add(usize::from(byte)) else {
+            return Err(LengthError::Large);
+        };
+        self.value = value;
         self.left = self.left.saturating_sub(1);
         if self.left != 0 {
             return Ok(None);
@@ -155,12 +157,16 @@ impl Base128 {
         if !self.inside && byte == 0x80 {
             return Err(Base128Error::Padded);
         }
-        self.value = self
-            .value
-            .checked_mul(128)
-            .and_then(|n| n.checked_add(u128::from(byte & 0x7f)))
-            .filter(|&n| n <= self.most)
-            .ok_or(Base128Error::Large)?;
+        let Some(shifted) = self.value.checked_mul(128) else {
+            return Err(Base128Error::Large);
+        };
+        let Some(value) = shifted.checked_add(u128::from(byte & 0x7f)) else {
+            return Err(Base128Error::Large);
+        };
+        if value > self.most {
+            return Err(Base128Error::Large);
+        }
+        self.value = value;
         self.inside = byte & 0x80 != 0;
         if self.inside {
             Ok(None)
@@ -242,12 +248,11 @@ impl Emit for PutBase128 {
         let mut written = 0usize;
         while written < out.len() && self.left != 0 {
             self.left = self.left.min(MOST_DIGITS as u8).saturating_sub(1);
-            let digit = match self
-                .value
-                .checked_shr(u32::from(self.left).saturating_mul(7))
-            {
-                Some(shifted) => shifted as u8 & 0x7f,
-                None => 0,
+            let shift = u32::from(self.left) * 7;
+            let digit = if shift < 128 {
+                (self.value >> shift) as u8 & 0x7f
+            } else {
+                0
             };
             if let Some(slot) = out.get_mut(written) {
                 *slot = if self.left == 0 { digit } else { digit | 0x80 };
