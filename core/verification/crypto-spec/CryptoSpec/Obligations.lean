@@ -3,7 +3,8 @@ import CryptoSpec.Quic
 import CryptoSpec.Ssh
 import CryptoSpec.KeyAgreement
 import CryptoSpec.Ed25519
-import CryptoSpec.ChaChaPoly
+import CryptoSpec.Ecdsa
+import CryptoSpec.AeadValid
 
 /-! # What an implementation must prove
 
@@ -15,7 +16,7 @@ the SSH keys) are generic over the hash and must equal the specification for
 every hash state that computes a valid hash. Every primitive has a reference
 definition here, and the implementation must equal it on every input in its
 domain: the hashes, AES, the AEADs, ChaCha20, X25519, X448, the TLS key
-agreement groups, and Ed25519. -/
+agreement groups, Ed25519, RSASSA-PSS, RSASSA-PKCS1-v1_5 and ECDSA. -/
 
 namespace CryptoSpec
 
@@ -46,6 +47,19 @@ def AeadAlg.reference : AeadAlg → Aead
   | .aes128Ccm => aes128CcmRef
   | .aes128Ccm8 => aes128Ccm8Ref
 
+/-- The AEAD obligations can be met together: each reference satisfies
+RFC 5116 2 and 4 (`CryptoSpec.AeadValid`), has its algorithm's parameters,
+and accepts the 2^16-octet inputs `aead_limits` asks for. -/
+theorem AeadAlg.reference_meets (alg : AeadAlg) :
+    alg.reference.Valid ∧ alg.reference.HasParamsOf alg ∧
+      2 ^ 16 ≤ alg.reference.pLimit ∧ 2 ^ 16 ≤ alg.reference.aLimit := by
+  cases alg
+  · exact ⟨aes128GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes256GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨chacha20Poly1305Ref_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
+
 /-- The functions an implementation provides. -/
 structure CryptoImpl where
   Sha1State : Type
@@ -75,7 +89,12 @@ structure CryptoImpl where
   x448 : (k u : Bytes) → Bytes
   /-- The TLS 1.3 key exchange of each named group. -/
   group : NamedGroup → KeyAgreement
-  ed25519 : SignatureScheme
+  ed25519 : SignatureScheme Bytes Bytes
+  /-- RSASSA-PSS and RSASSA-PKCS1-v1_5 with each hash. -/
+  rsaPss : SignatureHash → SignatureScheme RsaPrivateKey RsaPublicKey
+  rsaPkcs1 : SignatureHash → SignatureScheme RsaPrivateKey RsaPublicKey
+  /-- ECDSA on each curve with each hash. -/
+  ecdsa : EcdsaCurve → SignatureHash → SignatureScheme Bytes Bytes
   /-- RFC 8032 5.1.7 step 3: which group equation the verifier checks
   (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
   ed25519Cofactored : Bool
@@ -152,15 +171,10 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   group_agree_eq : ∀ g a peer, g.group.PrivateKeyOk a → (c.group g).agree a peer = g.group.agree a peer
   /-- RFC 8032 5.1.5 to 5.1.7: the fixed lengths and deterministic signing. -/
   ed25519_shape : c.ed25519.IsEd25519Shape
-  /-- RFC 8032 5.1.5, 5.1.6: public keys and signatures of 32-octet private
-  keys are Ed25519's. -/
-  ed25519_publicKey_eq : ∀ priv, priv.length = 32 → c.ed25519.publicKey priv = ed25519PublicKey priv
-  ed25519_sign_eq : ∀ priv msg rand, priv.length = 32 →
-    c.ed25519.sign priv msg rand = ed25519Sign priv msg
-  /-- RFC 8032 5.1.7: verification is Ed25519's on every input, with the
+  /-- RFC 8032 5.1.5 to 5.1.7: public keys and signatures of 32-octet private
+  keys are Ed25519's, and verification is Ed25519's on every input, with the
   implementation's choice of group equation. -/
-  ed25519_verify_eq : ∀ pub msg sig,
-    c.ed25519.verify pub msg sig = ed25519Verify c.ed25519Cofactored pub msg sig
+  ed25519_matches : c.ed25519.Matches (CryptoSpec.ed25519 c.ed25519Cofactored)
   /-- RFC 8032 5.1.7 on the RFC 8032 7.1 examples: TEST 1's signature with a
   flipped bit, TEST 2's signature on a changed message, and TEST 1's
   signature with S + L in place of S (step 1, 0 <= s < L) do not verify. -/
@@ -168,5 +182,16 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
     c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigFlipped = false ∧
     c.ed25519.verify ed25519Test2Pub ed25519Test2MsgChanged ed25519Test2Sig = false ∧
     c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigSPlusL = false
+  /-- RFC 8017 8.1 (RSASSA-PSS as RFC 8446 4.2.3 uses it) and 8.2
+  (RSASSA-PKCS1-v1_5, RFC 8446 4.2.3, RFC 4253 6.6, RFC 8332 3), for every
+  hash: signatures of valid keys are the reference's, and verification is
+  the reference's on every input, so every refusal of RFC 8017 8.1.2, 8.2.2
+  and 9.1.2 carries over. -/
+  rsaPss_matches : ∀ h, (c.rsaPss h).Matches (CryptoSpec.rsaPss h)
+  rsaPkcs1_matches : ∀ h, (c.rsaPkcs1 h).Matches (CryptoSpec.rsaPkcs1 h)
+  /-- FIPS 186-4 6.3, 6.4 (SEC 1 4.1.3, 4.1.4) on each curve with each hash
+  (RFC 8446 4.2.3, RFC 5656 6.2.1): the same, with the refusals of r and s
+  outside [1, n-1] and of invalid public keys. -/
+  ecdsa_matches : ∀ curve h, (c.ecdsa curve h).Matches (CryptoSpec.ecdsa curve.curve h)
 
 end CryptoSpec
