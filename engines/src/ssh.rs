@@ -7,7 +7,7 @@ pub use state::State;
 
 use core::marker::PhantomData;
 use fictionet_codec::layout::Layout;
-use fictionet_codec::parse::Span;
+use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 use crate::shape::{drive, each, earliest, Due, Row, Takes, Timed};
@@ -606,7 +606,7 @@ where
     }
 
     fn version(&mut self, byte: u8) -> Result<(), Error> {
-        self.lines.step(Time(0), &mut Piece::new([byte]));
+        self.lines.byte(byte);
         if let Some(line) = self.lines.next() {
             match line?.found() {
                 wire::Line::Version(id) => {
@@ -1782,6 +1782,19 @@ where
     A: Aead,
     R: Random,
 {
+    fn ready(&self) -> &[u8] {
+        match self.tx.get(self.sent..self.written) {
+            Some(bytes) => bytes,
+            None => &[],
+        }
+    }
+
+    fn skip(&mut self, count: usize) {
+        self.sent = self
+            .sent
+            .saturating_add(count.min(self.written.saturating_sub(self.sent)));
+    }
+
     fn next(&mut self) -> Option<u8> {
         if self.sent == self.written {
             self.sent = 0;

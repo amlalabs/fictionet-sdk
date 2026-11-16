@@ -143,6 +143,30 @@ pub struct Frame<B> {
 }
 
 impl<B: AsRef<[u8]>> Source<u8> for Frame<B> {
+    fn ready(&self) -> &[u8] {
+        if self.at < self.length {
+            match self.header.get(self.at..self.length) {
+                Some(bytes) => bytes,
+                None => &[],
+            }
+        } else {
+            match &self.payload {
+                Some(piece) => piece.ready(),
+                None => &[],
+            }
+        }
+    }
+
+    fn skip(&mut self, count: usize) {
+        if self.at < self.length {
+            self.at = self
+                .at
+                .saturating_add(count.min(self.length.saturating_sub(self.at)));
+        } else if let Some(piece) = &mut self.payload {
+            piece.skip(count);
+        }
+    }
+
     fn next(&mut self) -> Option<u8> {
         if self.at < self.length {
             let byte = *self.header.get(self.at)?;

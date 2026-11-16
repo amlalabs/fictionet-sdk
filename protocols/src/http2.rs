@@ -3,6 +3,7 @@
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, List, ListOf};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Moved, Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
@@ -211,7 +212,7 @@ pub struct HeaderParser {
     out: Option<Result<Fed<FrameHeader>, Error>>,
 }
 impl HeaderParser {
-    fn byte(&mut self, byte: u8) {
+    fn advance_byte(&mut self, byte: u8) {
         match self.read {
             0..=2 => self.header.length = self.header.length << 8 | u32::from(byte),
             3 => self.header.kind = byte,
@@ -226,20 +227,25 @@ impl HeaderParser {
         }
     }
 }
+impl Bytewise for HeaderParser {
+    fn full(&self) -> bool {
+        (self.given) || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        self.advance_byte(byte);
+        if self.given {
+            return;
+        }
+    }
+}
 impl SM<u8> for HeaderParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            self.byte(byte);
-            if self.given {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<FrameHeader>, Error>> for HeaderParser {
@@ -448,11 +454,11 @@ impl FrameParser {
         }
         Ok(())
     }
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.read = self.read.checked_add(1).ok_or(Error::Length)?;
         match self.state {
             State::Header => {
-                self.header.byte(byte);
+                self.header.advance_byte(byte);
                 if let Some(header) = self.header.next() {
                     self.seen = header?.found();
                     self.want = self.seen.fields()?;
@@ -495,23 +501,46 @@ impl FrameParser {
         self.advance()
     }
 }
+impl Bytewise for FrameParser {
+    fn full(&self) -> bool {
+        self.state == State::Given || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.state = State::Given;
+            self.out = Some(Err(error));
+        }
+        if self.out.is_some() {
+            return;
+        }
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() || self.state != State::Body || self.seen.kind == 4 {
+            return 0;
+        }
+        let count = bytes
+            .len()
+            .min(self.left)
+            .min(usize::MAX.saturating_sub(self.read));
+        let Some((last, before)) = bytes.get(..count).and_then(|part| part.split_last()) else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.read = self.read.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped);
+        self.byte(*last);
+        count
+    }
+}
 impl SM<u8> for FrameParser {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.state == State::Given {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.state = State::Given;
-                self.out = Some(Err(error));
-            }
-            if self.out.is_some() {
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Frame>, Error>> for FrameParser {

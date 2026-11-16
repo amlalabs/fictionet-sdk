@@ -3,6 +3,7 @@
 
 use core::fmt;
 use fictionet_codec::emit::{PutBytes, PutUint};
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
@@ -93,7 +94,7 @@ pub struct ReadEde {
 }
 
 impl ReadEde {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.have < 2 {
             self.code = self.code << 8 | u16::from(byte);
             self.have = self.have.saturating_add(1);
@@ -139,21 +140,26 @@ impl ReadEde {
     }
 }
 
+impl Bytewise for ReadEde {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        if let Err(error) = self.advance_byte(byte) {
+            self.out = Some(Err(error));
+            self.done = true;
+            return;
+        }
+    }
+}
 impl SM<u8> for ReadEde {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        if self.done {
-            return None;
-        }
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.out = Some(Err(error));
-                self.done = true;
-                break;
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 

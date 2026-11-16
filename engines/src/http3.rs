@@ -9,7 +9,9 @@ use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Fed, Span};
 use fictionet_codec::{Emit, Parse};
 use crate::shape::{drive, sweep, Gives, Takes, Timed};
-use fictionet_core::{FromIter, Piece, SM, Source, Time, TimerList, Timers, take};
+#[cfg(test)]
+use fictionet_core::FromIter;
+use fictionet_core::{Piece, SM, Source, Time, TimerList, Timers, take};
 use fictionet_protocols::hpack::Literal;
 use fictionet_protocols::http3::{FrameHeader, StreamHeader, error_code as code};
 use fictionet_protocols::{huffman, qpack};
@@ -943,30 +945,18 @@ impl<B: Bytes> Http3<B> {
         Ok(())
     }
 
-    fn consume(&mut self, i: usize) -> Result<Option<u8>, u64> {
+    fn process_piece(&mut self, i: usize) -> Result<bool, u64> {
         let slot = self.slots.get_mut(i).ok_or(code::INTERNAL_ERROR)?;
-        let byte = match slot.rx.front_mut() {
-            Some(piece) => piece.next(),
-            None => None,
+        let bytes = match slot.rx.front() {
+            Some(piece) => piece.as_ref(),
+            None => &[],
         };
-        if let Some(piece) = slot.rx.front() {
-            if piece.is_empty() {
-                slot.rx.pop_front();
-            }
-        }
-        if byte.is_some() {
-            slot.held = slot.held.saturating_sub(1);
-            slot.read_more = slot.read_more.saturating_add(1);
-        }
-        Ok(byte)
-    }
-
-    fn process_byte(&mut self, i: usize, byte: u8) -> Result<(), u64> {
-        let slot = self.slots.get_mut(i).ok_or(code::INTERNAL_ERROR)?;
+        let mut input = Piece::new(bytes);
+        let mut emitted = false;
         if slot.kind == Kind::Prefix {
-            slot.prefix
-                .step(Time(0), &mut FromIter(core::iter::once(byte)));
+            slot.prefix.step(Time(0), &mut input);
             if let Some(result) = slot.prefix.next() {
+                emitted = true;
                 let prefix = result.or(Err(code::STREAM_CREATION_ERROR))?.found();
                 slot.kind = match prefix.kind.value {
                     0 => {
@@ -996,9 +986,9 @@ impl<B: Bytes> Http3<B> {
             }
         } else if slot.kind == Kind::Encoder {
             // With maximum capacity zero only Set Capacity zero is legal.
-            slot.encoder
-                .step(Time(0), &mut FromIter(core::iter::once(byte)));
+            slot.encoder.step(Time(0), &mut input);
             if let Some(instruction) = slot.encoder.next() {
+                emitted = true;
                 match instruction {
                     Ok(Fed::Last(qpack::EncoderInstruction::SetCapacity(0))) => {
                         slot.encoder.reset()
@@ -1007,9 +997,9 @@ impl<B: Bytes> Http3<B> {
                 }
             }
         } else if slot.kind == Kind::Decoder {
-            slot.decoder
-                .step(Time(0), &mut FromIter(core::iter::once(byte)));
+            slot.decoder.step(Time(0), &mut input);
             if let Some(instruction) = slot.decoder.next() {
+                emitted = true;
                 match instruction {
                     Ok(Fed::Last(qpack::DecoderInstruction::StreamCancel(_))) => {
                         slot.decoder.reset()
@@ -1017,11 +1007,14 @@ impl<B: Bytes> Http3<B> {
                     _ => return Err(code::QPACK_DECODER_STREAM_ERROR),
                 }
             }
-        } else if slot.kind != Kind::Ignore {
+        } else if slot.kind == Kind::Ignore {
+            let count = input.len();
+            input.skip(count);
+        } else {
             if !slot.frame {
-                slot.head
-                    .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                slot.head.step(Time(0), &mut input);
                 if let Some(result) = slot.head.next() {
+                    emitted = true;
                     let header = result.or(Err(code::FRAME_ERROR))?.found();
                     slot.frame = true;
                     slot.frame_kind = header.kind.value;
@@ -1044,17 +1037,29 @@ impl<B: Bytes> Http3<B> {
                 }
             } else {
                 if matches!(slot.frame_kind, 1 | 3 | 4 | 7 | 0x0d) {
-                    append(&mut slot.assembled, &[byte], self.settings.buffer)?;
+                    let count = input.len().min(slot.left);
+                    let bytes = input.as_ref().get(..count).ok_or(code::INTERNAL_ERROR)?;
+                    append(&mut slot.assembled, bytes, self.settings.buffer)?;
                 }
-                slot.left = slot.left.saturating_sub(1);
-            }
-            let has_frame = slot.frame;
-            let empty = slot.left == 0;
-            if has_frame & empty {
-                self.complete(i)?;
+                let count = input.len().min(slot.left);
+                input.skip(count);
+                slot.left = slot.left.saturating_sub(count);
             }
         }
-        Ok(())
+        let used = input.start();
+        if let Some(piece) = slot.rx.front_mut() {
+            piece.skip(used);
+            if piece.is_empty() {
+                slot.rx.pop_front();
+            }
+        }
+        slot.held = slot.held.saturating_sub(used);
+        slot.read_more = slot.read_more.saturating_add(used);
+        if slot.frame && slot.left == 0 {
+            self.complete(i)?;
+            emitted = true;
+        }
+        Ok(used != 0 || emitted)
     }
 
     fn process(&mut self, i: usize) -> Result<(), u64> {
@@ -1074,13 +1079,8 @@ impl<B: Bytes> Http3<B> {
             if !ready {
                 running = false;
             } else {
-                match self.consume(i) {
-                    Ok(Some(byte)) => {
-                        if let Err(failure) = self.process_byte(i, byte) {
-                            error = Some(failure);
-                        }
-                    }
-                    Ok(None) => running = false,
+                match self.process_piece(i) {
+                    Ok(progress) => running = progress,
                     Err(failure) => error = Some(failure),
                 }
             }

@@ -227,3 +227,123 @@ impl Emit for PercentDecode<'_> {
         (written, self.rest.is_empty())
     }
 }
+
+/// A set of byte values, such as the bytes a token may hold.
+pub trait Class {
+    /// Whether `byte` is in the set. A set that `leading` scans is written
+    /// with `|` and `&`, never `||` and `&&`, so the scan compiles to vector
+    /// code.
+    fn has(byte: u8) -> bool;
+}
+
+/// Whether there is a byte and it is in `C`.
+#[inline]
+fn in_class<C: Class>(byte: Option<&u8>) -> bool {
+    match byte {
+        Some(byte) => C::has(*byte),
+        None => false,
+    }
+}
+
+/// How many bytes the wide step of `leading` looks at together.
+const WIDE: usize = 64;
+
+/// The count of leading bytes in `C` among the `WIDE` bytes from `from`, if
+/// there are that many. The bytes are copied to a local array of a fixed
+/// size first: that is what tells the compiler all of them may be read
+/// before it knows where the run ends.
+#[inline]
+fn wide<C: Class>(bytes: &[u8], from: usize) -> Option<usize> {
+    let part = match from.checked_add(WIDE) {
+        Some(end) => bytes.get(from..end),
+        None => None,
+    };
+    match part {
+        Some(part) => {
+            let mut window = [0u8; WIDE];
+            window.copy_from_slice(part);
+            let mut i = 0usize;
+            while in_class::<C>(window.get(i)) {
+                i = i.wrapping_add(1);
+            }
+            Some(i)
+        }
+        None => None,
+    }
+}
+
+/// The count of leading bytes of `bytes` that are in `C`.
+#[inline]
+pub fn leading<C: Class>(bytes: &[u8]) -> usize {
+    let mut n = 0usize;
+    let mut whole = true;
+    let mut found = false;
+    while whole {
+        whole = false;
+        if let Some(count) = wide::<C>(bytes, n) {
+            n = n.wrapping_add(count);
+            if count == WIDE {
+                whole = true;
+            } else {
+                found = true;
+            }
+        }
+    }
+    let mut going = !found;
+    while going {
+        going = in_class::<C>(bytes.get(n));
+        if going {
+            n = n.wrapping_add(1);
+        }
+    }
+    n
+}
+
+/// The count of leading bytes of `bytes` that are in `C`, looked at one at
+/// a time. For parts that are short, like a field name.
+#[inline]
+pub fn leading_short<C: Class>(bytes: &[u8]) -> usize {
+    let mut n = 0usize;
+    let mut going = true;
+    while going {
+        going = in_class::<C>(bytes.get(n));
+        if going {
+            n = n.wrapping_add(1);
+        }
+    }
+    n
+}
+
+/// HTTP token characters (RFC 9110 section 5.6.2).
+#[derive(Clone, Copy, Debug)]
+pub struct Token;
+impl Class for Token {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        is_tchar(byte)
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn a_run_ends_at_the_first_byte_outside_the_class() {
+        for len in 0..200usize {
+            for stop in 0..=len {
+                let mut all = [b'a'; 200];
+                if let Some(byte) = all.get_mut(stop) {
+                    *byte = b' ';
+                }
+                if let Some(byte) = all.get_mut(stop.saturating_add(3)) {
+                    *byte = b':';
+                }
+                let bytes = &all[..len];
+                let want = bytes.iter().take_while(|byte| is_tchar(**byte)).count();
+                assert_eq!(leading_short::<Token>(bytes), want, "{len} {stop}");
+                assert_eq!(leading::<Token>(bytes), want, "{len} {stop}");
+            }
+        }
+    }
+}
