@@ -72,7 +72,8 @@ allowed choices rather than one answer.
   value validity (lowercase names, no CR/LF): these are HTTP/2 rules
   (RFC 9113 §6.5.2, §8.2). HPACK treats names and values as opaque octets
   (§1.3), so this spec accepts any octets, including empty names.
-Appendix C worked examples are checked at the end of the file.
+Appendix C worked examples are checked in the engine module
+`Http2EngineSpec.Hpack`.
 
 ## One error
 
