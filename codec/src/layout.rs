@@ -882,6 +882,62 @@ impl<T: Layout<'static>> ListOf<T> {
         output.close();
     }
 }
+/// Gives a field's parser the bytes it may take: no more than `limit`, and
+/// no more than a message of `used` bytes has room for. `layout!` uses it.
+#[doc(hidden)]
+pub fn run_part<P: Bytewise>(part: &mut P, bytes: &[u8], used: usize, limit: usize) -> usize {
+    let available = bytes.len().min(usize::MAX.saturating_sub(used)).min(limit);
+    match bytes.get(..available) {
+        Some(bytes) => part.run(bytes),
+        None => 0,
+    }
+}
+
+/// Why a field has no value to give: its parser refused the bytes, or the
+/// bytes stopped. `layout!` uses it.
+#[doc(hidden)]
+pub enum Stop<E> {
+    Part(E),
+    Flaw(Flaw),
+}
+
+/// The value a field's parser has to give, or `None` while more bytes can
+/// come. `ending` says the input is over, `boundary` that the length
+/// covering the field is spent, and `untouched` that the message has had
+/// no byte at all. `layout!` uses it.
+#[doc(hidden)]
+pub fn take<T: Layout<'static>>(
+    part: &mut T::Parser,
+    ending: bool,
+    boundary: bool,
+    untouched: bool,
+) -> Result<Option<T::Value>, Stop<T::Error>> {
+    let closing = ending | boundary;
+    if closing {
+        match part.end() {
+            Ok(()) => {}
+            Err(failure) => return Err(Stop::Part(failure.into())),
+        }
+    }
+    match part.next() {
+        Some(found) => match found {
+            Ok(fed) => match fed {
+                Fed::Last(found) => return Ok(Some(found)),
+                Fed::More(_) => {}
+            },
+            Err(failure) => return Err(Stop::Part(failure.into())),
+        },
+        None => {}
+    }
+    if !closing | (untouched & !boundary) {
+        Ok(None)
+    } else if boundary {
+        Err(Stop::Flaw(Flaw::Short))
+    } else {
+        Err(Stop::Flaw(Flaw::Cut))
+    }
+}
+
 /// The bits of `number` that are `width` wide and have `below` bits under
 /// them. `layout!` uses it.
 #[doc(hidden)]
@@ -1120,32 +1176,24 @@ macro_rules! layout {
 
                 #[allow(unused_variables)]
                 fn settle_field(&mut self, ending: bool) -> Result<bool, $error> {
-                    match self.at {
                     $(
-                        at if at == At::$field as usize => {
+                        if self.at == At::$field as usize {
                             $crate::layout!(@count $count self $field);
                             let boundary = $crate::layout!(@boundary $role self);
-                            if ending || boundary {
-                                self.parts.$field.end().map_err(|failure| {
-                                    <$error>::from(Into::<<$wire as Layout<'static>>::Error>::into(failure))
-                                })?;
-                            }
-                            let found = match self.parts.$field.next() {
-                                Some(Ok(Fed::Last(found))) => found,
-                                Some(Err(failure)) => return Err(<$error>::from(
-                                    Into::<<$wire as Layout<'static>>::Error>::into(failure))),
-                                _ if ending || boundary => {
-                                    if self.used == 0 && self.at == 0 && !boundary { return Ok(false); }
-                                    return Err(<$error>::from(if boundary { Flaw::Short } else { Flaw::Cut }));
-                                }
-                                _ => return Ok(false),
+                            let untouched = (self.used == 0) & (self.at == 0);
+                            let found = match $crate::layout::take::<$wire>(
+                                &mut self.parts.$field, ending, boundary, untouched,
+                            ) {
+                                Ok(Some(found)) => found,
+                                Ok(None) => return Ok(false),
+                                Err($crate::layout::Stop::Flaw(flaw)) => return Err(<$error>::from(flaw)),
+                                Err($crate::layout::Stop::Part(failure)) => return Err(<$error>::from(failure)),
                             };
                             $crate::layout!(@settle self $names $field [$wire] $role $rule found);
-                            Ok(true)
-                        },
+                            return Ok(true);
+                        }
                     )+
-                        _ => Ok(false),
-                    }
+                    Ok(false)
                 }
 
                 fn settle(&mut self, ending: bool) -> Result<(), $error> {
@@ -1171,13 +1219,33 @@ macro_rules! layout {
                         if self.at == At::$field as usize {
                             if self.parts.$field.full() { return Err(Flaw::Empty.into()); }
                             self.parts.$field.byte(byte);
-                            self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
-                            let count = 1usize;
-                            $crate::layout!(@spend $role self count);
-                            return self.settle(false);
+                            return self.fed($crate::layout!(@spent $role 1usize));
                         }
                     )+
                     Ok(())
+                }
+
+                /// A field took one byte, `spent` of it from the length
+                /// that covers the field.
+                fn fed(&mut self, spent: usize) -> Result<(), $error> {
+                    match self.used.checked_add(1) {
+                        Some(used) => self.used = used,
+                        None => return Err(Flaw::Long.into()),
+                    }
+                    self.left = self.left.saturating_sub(spent);
+                    self.settle(false)
+                }
+
+                /// A field took `count` bytes, `spent` of them from the
+                /// length that covers the field.
+                fn ran(&mut self, count: usize, spent: usize) -> usize {
+                    self.used = self.used.saturating_add(count);
+                    self.left = self.left.saturating_sub(spent);
+                    if let Err(error) = self.settle(false) {
+                        self.at = DONE;
+                        self.out = Some(Err(error));
+                    }
+                    count
                 }
             }
 
@@ -1202,19 +1270,12 @@ macro_rules! layout {
                     if self.full() { return 0; }
                     $(
                         if self.at == At::$field as usize {
-                            let available = bytes.len().min(usize::MAX.saturating_sub(self.used));
-                            let available = $crate::layout!(@available $role self available);
-                            let Some(bytes) = bytes.get(..available) else { return 0; };
-                            let count = self.parts.$field.run(bytes);
+                            let limit = $crate::layout!(@available $role self usize::MAX);
+                            let count = $crate::layout::run_part(
+                                &mut self.parts.$field, bytes, self.used, limit,
+                            );
                             if count == 0 { return 0; }
-                            self.used = self.used.saturating_add(count);
-                            $crate::layout!(@spend $role self count);
-                            let result = self.settle(false);
-                            if let Err(error) = result {
-                                self.at = DONE;
-                                self.out = Some(Err(error));
-                            }
-                            return count;
+                            return self.ran(count, $crate::layout!(@spent $role count));
                         }
                     )+
                     0
@@ -1284,12 +1345,11 @@ macro_rules! layout {
                     $( $crate::layout!(@measure $role covered open seen $field [$wire]); )+
                     $( $crate::layout!(@length $role covered seen $field); )+
                     $( $crate::layout!(@agree $count seen $field); )+
-                    $({
-                        $crate::layout!(@bind seen $names);
-                        $crate::layout!(@check $rule $field);
-                    })+
-                    $(let $field = <$wire as Layout<'a>>::emitter(&seen.$field, bytes)
-                        .map_err(|failure| <$error>::from(failure))?;)+
+                    $( $crate::layout!(@ruled_value seen $names $rule $field); )+
+                    $(let $field = match <$wire as Layout<'a>>::emitter(&seen.$field, bytes) {
+                        Ok(emitter) => emitter,
+                        Err(failure) => return Err(<$error>::from(failure)),
+                    };)+
                     Ok($crate::layout!(@emitter_value $names))
                 }
 
@@ -1375,37 +1435,52 @@ macro_rules! layout {
     // A counted list is told its count, from the field that holds it.
     (@count none $this:ident $field:ident) => {};
     (@count [$count:ident] $this:ident $field:ident) => {
-        $this.parts.$field.set_count(
-            usize::try_from($this.seen.$count).map_err(|_| Flaw::Long)?,
-        );
+        $this.parts.$field.set_count(match usize::try_from($this.seen.$count) {
+            Ok(count) => count,
+            Err(_) => return Err(Flaw::Long.into()),
+        });
     };
 
     (@boundary plain $this:ident) => { false };
     (@boundary opens $this:ident) => { false };
     (@boundary $covered:ident $this:ident) => { $this.left == 0 };
 
-    (@available plain $this:ident $count:ident) => { $count };
-    (@available opens $this:ident $count:ident) => { $count };
-    (@available $covered:ident $this:ident $count:ident) => { $count.min($this.left) };
+    // The most bytes a field may take, and how many of the bytes it took
+    // come out of the length that covers it.
+    (@available plain $this:ident $most:expr) => { $most };
+    (@available opens $this:ident $most:expr) => { $most };
+    (@available $covered:ident $this:ident $most:expr) => { $this.left };
 
-    (@spend plain $this:ident $count:ident) => {};
-    (@spend opens $this:ident $count:ident) => {};
-    (@spend $covered:ident $this:ident $count:ident) => {
-        $this.left = $this.left.saturating_sub($count);
-    };
+    (@spent plain $count:expr) => { 0usize };
+    (@spent opens $count:expr) => { 0usize };
+    (@spent $covered:ident $count:expr) => { $count };
 
     // A field has arrived: place its spans in the message, check its rule,
     // and move to the next field.
     (@settle $this:ident $names:tt $field:ident [$wire:ty] $role:tt $rule:tt $found:ident) => {
         $this.seen.$field = <$wire as Layout<'static>>::shifted($found, $this.base)?;
+        $crate::layout!(@ruled $this $names $rule $field);
+        $crate::layout!(@role $role $this $field);
+        $this.base = $this.used;
+        $this.at = $this.at.saturating_add(1);
+    };
+
+    // A field with no rule binds nothing.
+    (@ruled $this:ident $names:tt [] $field:ident) => {};
+    (@ruled $this:ident $names:tt $rule:tt $field:ident) => {
         {
             let seen = $this.seen;
             $crate::layout!(@bind seen $names);
             $crate::layout!(@check $rule $field);
         }
-        $crate::layout!(@role $role $this $field);
-        $this.base = $this.used;
-        $this.at = $this.at.saturating_add(1);
+    };
+
+    (@ruled_value $seen:ident $names:tt [] $field:ident) => {};
+    (@ruled_value $seen:ident $names:tt $rule:tt $field:ident) => {
+        {
+            $crate::layout!(@bind $seen $names);
+            $crate::layout!(@check $rule $field);
+        }
     };
 
     (@bind $seen:ident [$($field:ident)+]) => {
@@ -1431,7 +1506,10 @@ macro_rules! layout {
     (@role plain $this:ident $field:ident) => {};
     (@role inside $this:ident $field:ident) => {};
     (@role opens $this:ident $field:ident) => {
-        $this.left = usize::try_from($this.seen.$field).map_err(|_| Flaw::Long)?;
+        $this.left = match usize::try_from($this.seen.$field) {
+            Ok(left) => left,
+            Err(_) => return Err(Flaw::Long.into()),
+        };
     };
     (@role closes $this:ident $field:ident) => {
         if $this.left != 0 {
@@ -1451,10 +1529,13 @@ macro_rules! layout {
     };
 
     (@length opens $covered:ident $seen:ident $field:ident) => {
-        $seen.$field = $covered
-            .get(At::$field as usize)
-            .and_then(|&sum| sum.try_into().ok())
-            .ok_or(Flaw::Size)?;
+        $seen.$field = match $covered.get(At::$field as usize) {
+            Some(&sum) => match sum.try_into() {
+                Ok(length) => length,
+                Err(_) => return Err(Flaw::Size.into()),
+            },
+            None => return Err(Flaw::Size.into()),
+        };
     };
     (@length $other:ident $covered:ident $seen:ident $field:ident) => {};
 
