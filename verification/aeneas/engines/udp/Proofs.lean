@@ -2,7 +2,7 @@ import FictionetEngines
 import Shape
 import Spec
 
-open Aeneas Aeneas.Std Result fictionet_engines udp
+open Aeneas Aeneas.Std Result fictionet_engines udp udp.wire
 
 namespace UdpProofs
 
