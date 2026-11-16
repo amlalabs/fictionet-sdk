@@ -24,281 +24,12 @@ noncomputable section
 
 namespace fictionet_codec
 
-/-- [core::char::convert::{impl core::convert::From<u8> for char}::from]:
-    Source: '/rustc/library/core/src/char/convert.rs'
-    Name pattern: [core::char::convert::{core::convert::From<char, u8>}::from]
-    Visibility: public -/
-@[rust_fun "core::char::convert::{core::convert::From<char, u8>}::from"]
-axiom Char.Insts.CoreConvertFromU8.from : Std.U8 → Result Char
-
-/-- [core::convert::{impl core::convert::AsRef<U> for &'_0 T}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<&'0 @T, @U>}::as_ref"]
-axiom Shared0T.Insts.CoreConvertAsRef.as_ref
-  {T : Type _} {U : Type _} (AsRefInst : core.convert.AsRef T U) :
-  T → Result U
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<U> for &'_0 T}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<&'0 @T, @U>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<&'0 @T, @U>"]
-def Shared0T.Insts.CoreConvertAsRef {T : Type _} {U : Type _} (AsRefInst :
-  core.convert.AsRef T U) : core.convert.AsRef T U := {
-  as_ref := Shared0T.Insts.CoreConvertAsRef.as_ref AsRefInst
-}
-
-/-- [core::convert::{impl core::convert::AsRef<[T]> for [T]}::as_ref]:
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref]
-    Visibility: public -/
-@[rust_fun "core::convert::{core::convert::AsRef<[@T], [@T]>}::as_ref"]
-axiom Slice.Insts.CoreConvertAsRefSlice.as_ref
-  {T : Type _} : Slice T → Result (Slice T)
-
-/-- Trait implementation: [core::convert::{impl core::convert::AsRef<[T]> for [T]}]
-    Source: '/rustc/library/core/src/convert/mod.rs'
-    Name pattern: [core::convert::AsRef<[@T], [@T]>] -/
-@[reducible, rust_trait_impl "core::convert::AsRef<[@T], [@T]>"]
-def Slice.Insts.CoreConvertAsRefSlice (T : Type _) : core.convert.AsRef (Slice
-  T) (Slice T) := {
-  as_ref := Slice.Insts.CoreConvertAsRefSlice.as_ref
-}
-
-/-- [core::fmt::{impl core::fmt::Debug for core::fmt::Error}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<core::fmt::Error>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<core::fmt::Error>}::fmt"]
-axiom core.fmt.Error.Insts.CoreFmtDebug.fmt
-  :
-  core.fmt.Error → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for core::fmt::Error}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<core::fmt::Error>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::fmt::Error>"]
-def core.fmt.Error.Insts.CoreFmtDebug : core.fmt.Debug core.fmt.Error := {
-  fmt := core.fmt.Error.Insts.CoreFmtDebug.fmt
-}
-
-/-- Trait declaration: [core::fmt::Write]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Write]
-    Visibility: public -/
-@[rust_trait "core::fmt::Write"]
-structure core.fmt.Write (Self : Type _) where
-  write_str : Self → Str → Result ((core.result.Result Unit core.fmt.Error)
-    × Self)
-  write_char : Self → Char → Result ((core.result.Result Unit
-    core.fmt.Error) × Self)
-
-/-- [core::fmt::Write::write_char]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Write::write_char]
-    Visibility: public -/
-@[trait_default, rust_fun "core::fmt::Write::write_char"]
-axiom core.fmt.Write.write_char.default
-  {Self : Type _} (WriteInst : core.fmt.Write Self) :
-  Self → Char → Result ((core.result.Result Unit core.fmt.Error) × Self)
-
-/-- [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Formatter<'a>}::debug_tuple_field2_finish"]
-axiom core.fmt.Formatter.debug_tuple_field2_finish
-  :
-  core.fmt.Formatter → Str → Dyn (fun _dyn => core.fmt.Debug _dyn) → Dyn
-    (fun _dyn => core.fmt.Debug _dyn) → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- [core::fmt::{impl core::fmt::Debug for str}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<str>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<str>}::fmt"]
-axiom Str.Insts.CoreFmtDebug.fmt
-  :
-  Str → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
     Name pattern: [core::marker::PhantomData]
     Visibility: public -/
 @[reducible, rust_type "core::marker::PhantomData"]
 def core.marker.PhantomData (T : Type _) := Unit
-
-/-- [core::fmt::{impl core::fmt::Debug for core::marker::PhantomData<T>}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<core::marker::PhantomData<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<core::marker::PhantomData<@T>>}::fmt"]
-axiom core.marker.PhantomData.Insts.CoreFmtDebug.fmt
-  {T : Type _} :
-  core.marker.PhantomData T → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for core::marker::PhantomData<T>}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<core::marker::PhantomData<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::marker::PhantomData<@T>>"]
-def core.marker.PhantomData.Insts.CoreFmtDebug (T : Type _) : core.fmt.Debug
-  (core.marker.PhantomData T) := {
-  fmt := core.marker.PhantomData.Insts.CoreFmtDebug.fmt
-}
-
-/-- [core::marker::{impl core::clone::Clone for core::marker::PhantomData<T>}::clone]:
-    Source: '/rustc/library/core/src/marker.rs'
-    Name pattern: [core::marker::{core::clone::Clone<core::marker::PhantomData<@T>>}::clone]
-    Visibility: public -/
-@[rust_fun
-  "core::marker::{core::clone::Clone<core::marker::PhantomData<@T>>}::clone"]
-axiom core.marker.PhantomData.Insts.CoreCloneClone.clone
-  {T : Type _} :
-  core.marker.PhantomData T → Result (core.marker.PhantomData T)
-
-/-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
-axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
-
-/-- [core::num::{u8}::is_ascii_digit]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii_digit]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii_digit"]
-axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
-
-/-- [core::num::{u16}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u16}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u16}::saturating_mul"]
-axiom core.num.U16.saturating_mul : Std.U16 → Std.U16 → Result Std.U16
-
-/-- [core::num::{u32}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u32}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{u32}::saturating_mul"]
-axiom core.num.U32.saturating_mul : Std.U32 → Std.U32 → Result Std.U32
-
-/-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shl"]
-axiom core.num.U64.checked_shl
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
-
-/-- [core::num::{u128}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u128}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u128}::checked_shr"]
-axiom core.num.U128.checked_shr
-  : Std.U128 → Std.U32 → Result (Option Std.U128)
-
-/-- [core::num::{usize}::saturating_mul]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{usize}::saturating_mul]
-    Visibility: public -/
-@[rust_fun "core::num::{usize}::saturating_mul"]
-axiom core.num.Usize.saturating_mul
-  : Std.Usize → Std.Usize → Result Std.Usize
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
-/-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::and_then]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
-axiom core.option.Option.and_then
-  {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
-  core.ops.function.FnOnce F T (Option U)) :
-  Option T → F → Result (Option U)
-
-/-- [core::option::{core::option::Option<T>}::filter]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::filter]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::filter"]
-axiom core.option.Option.filter
-  {T : Type _} {P : Type _} (opsfunctionFnOncePTupleSharedTBoolInst :
-  core.ops.function.FnOnce P T Bool) :
-  Option T → P → Result (Option T)
-
-/-- [core::option::{core::option::Option<&'_0 T>}::copied]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<&'0 @T>}::copied"]
-axiom core.option.OptionShared0T.copied
-  {T : Type _} (markerCopyInst : core.marker.Copy T) :
-  Option T → Result (Option T)
-
-/-- [core::option::{impl core::clone::Clone for core::option::Option<T>}::clone]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::clone::Clone<core::option::Option<@T>>}::clone]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::clone::Clone<core::option::Option<@T>>}::clone"]
-axiom core.option.Option.Insts.CoreCloneClone.clone
-  {T : Type _} (cloneCloneInst : core.clone.Clone T) :
-  Option T → Result (Option T)
-
-/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
-axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
-  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
-  Option T → Option T → Result Bool
 
 /-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
     Source: '/rustc/library/core/src/option.rs'
@@ -319,217 +50,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
-
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
-
-/-- [core::result::{impl core::clone::Clone for core::result::Result<T, E>}::clone]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::clone::Clone<core::result::Result<@T, @E>>}::clone"]
-axiom core.result.Result.Insts.CoreCloneClone.clone
-  {T : Type _} {E : Type _} (cloneCloneInst : core.clone.Clone T)
-  (cloneCloneInst1 : core.clone.Clone E) :
-  core.result.Result T E → Result (core.result.Result T E)
-
-/-- Trait implementation: [core::result::{impl core::clone::Clone for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::clone::Clone<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl
-  "core::clone::Clone<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreCloneClone {T : Type _} {E : Type _}
-  (cloneCloneInst : core.clone.Clone T) (cloneCloneInst1 : core.clone.Clone E)
-  : core.clone.Clone (core.result.Result T E) := {
-  clone := core.result.Result.Insts.CoreCloneClone.clone cloneCloneInst
-    cloneCloneInst1
-}
-
-/-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first"]
-axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
-
-/-- [core::slice::{[T]}::first_mut]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_mut]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_mut"]
-axiom core.slice.Slice.first_mut
-  {T : Type _} : Slice T → Result ((Option T) × (Option T → Slice T))
-
-/-- [core::slice::{[T]}::split_first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_first"]
-axiom core.slice.Slice.split_first
-  {T : Type _} : Slice T → Result (Option (T × (Slice T)))
-
-/-- [core::slice::{[T]}::last]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::last]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::last"]
-axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
-
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
-
-/-- [core::slice::{[T]}::as_chunks]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::as_chunks]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::as_chunks"]
-axiom core.slice.Slice.as_chunks
-  {T : Type _} (N : Std.Usize) :
-  Slice T → Result ((Slice (Array T N)) × (Slice T))
-
-/-- [core::str::{str}::len]:
-    Source: '/rustc/library/core/src/str/mod.rs'
-    Name pattern: [core::str::{str}::len]
-    Visibility: public -/
-@[rust_fun "core::str::{str}::len"]
-axiom core.str.Str.len : Str → Result Std.Usize
-
-/-- [core::str::{str}::as_bytes]:
-    Source: '/rustc/library/core/src/str/mod.rs'
-    Name pattern: [core::str::{str}::as_bytes]
-    Visibility: public -/
-@[rust_fun "core::str::{str}::as_bytes"]
-axiom core.str.Str.as_bytes : Str → Result (Slice Std.U8)
-
-/-- [core::str::{str}::get]:
-    Source: '/rustc/library/core/src/str/mod.rs'
-    Name pattern: [core::str::{str}::get]
-    Visibility: public -/
-@[rust_fun "core::str::{str}::get"]
-axiom core.str.Str.get
-  {I : Type _} {Clause0_Output : Type _}
-  (sliceindexSliceIndexIStrClause0_OutputInst : core.slice.index.SliceIndex I
-  Str Clause0_Output) :
-  Str → I → Result (Option Clause0_Output)
-
-/-- [core::str::traits::{impl core::cmp::PartialEq<str> for str}::eq]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::cmp::PartialEq<str, str>}::eq]
-    Visibility: public -/
-@[rust_fun "core::str::traits::{core::cmp::PartialEq<str, str>}::eq"]
-axiom Str.Insts.CoreCmpPartialEqStr.eq : Str → Str → Result Bool
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::index_mut]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index_mut]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index_mut"]
-axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index_mut
-  : core.ops.range.Range Std.Usize → Str → Result (Str × (Str → Str))
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::index]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::index"]
-axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index
-  : core.ops.range.Range Std.Usize → Str → Result Str
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_unchecked_mut]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked_mut]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked_mut"]
-axiom
-  core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked_mut
-  : core.ops.range.Range Std.Usize → MutRawPtr Str → Result (MutRawPtr Str)
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_unchecked]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_unchecked"]
-axiom
-  core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked
-  :
-  core.ops.range.Range Std.Usize → ConstRawPtr Str → Result (ConstRawPtr
-    Str)
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get_mut]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_mut]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get_mut"]
-axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_mut
-  :
-  core.ops.range.Range Std.Usize → Str → Result ((Option Str) × (Option
-    Str → Str))
-
-/-- [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}::get]:
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get]
-    Visibility: public -/
-@[rust_fun
-  "core::str::traits::{core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>}::get"]
-axiom core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get
-  : core.ops.range.Range Std.Usize → Str → Result (Option Str)
-
-/-- Trait implementation: [core::str::traits::{impl core::slice::index::SliceIndex<str, str> for core::ops::range::Range<usize>}]
-    Source: '/rustc/library/core/src/str/traits.rs'
-    Name pattern: [core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>] -/
-@[reducible, rust_trait_impl
-  "core::slice::index::SliceIndex<core::ops::range::Range<usize>, str, str>"]
-def core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr :
-  core.slice.index.SliceIndex (core.ops.range.Range Std.Usize) Str Str := {
-  get := core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get
-  get_mut :=
-    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_mut
-  get_unchecked :=
-    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked
-  get_unchecked_mut :=
-    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.get_unchecked_mut
-  index := core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index
-  index_mut :=
-    core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr.index_mut
-}
 
 /-- [fictionet_codec::ascii::BadEscape]
     Source: 'codec/src/ascii.rs'
@@ -558,22 +78,6 @@ def ascii.BadEscape.Insts.CoreCloneClone : core.clone.Clone ascii.BadEscape
 def ascii.BadEscape.Insts.CoreMarkerCopy : core.marker.Copy ascii.BadEscape
   := {
   cloneInst := ascii.BadEscape.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::BadEscape}::fmt]:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.BadEscape.Insts.CoreFmtDebug.fmt
-  (self : ascii.BadEscape) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "BadEscape")
-
-/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::BadEscape}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.BadEscape.Insts.CoreFmtDebug : core.fmt.Debug ascii.BadEscape := {
-  fmt := ascii.BadEscape.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::ascii::{impl core::marker::StructuralPartialEq for fictionet_codec::ascii::BadEscape}]
@@ -713,11 +217,62 @@ def ascii.hex_upper (value : Std.U8) : Result Std.U8 := do
     let i ← lift (core.num.U8.wrapping_sub v 10#u8)
     ok (core.num.U8.wrapping_add 65#u8 i)
 
+/-- [fictionet_codec::ascii::is_digit]:
+    Source: 'codec/src/ascii.rs' -/
+def ascii.is_digit (c : Std.U8) : Result Bool := do
+  if 48#u8 <= c
+  then if c <= 57#u8
+       then ok true
+       else ok false
+  else ok false
+
+/-- [fictionet_codec::ascii::is_alphanumeric]:
+    Source: 'codec/src/ascii.rs' -/
+def ascii.is_alphanumeric (c : Std.U8) : Result Bool := do
+  if 48#u8 <= c
+  then
+    if c <= 57#u8
+    then ok true
+    else
+      if 65#u8 <= c
+      then
+        if c <= 90#u8
+        then ok true
+        else
+          if 97#u8 <= c
+          then if c <= 122#u8
+               then ok true
+               else ok false
+          else ok false
+      else
+        if 97#u8 <= c
+        then if c <= 122#u8
+             then ok true
+             else ok false
+        else ok false
+  else
+    if 65#u8 <= c
+    then
+      if c <= 90#u8
+      then ok true
+      else
+        if 97#u8 <= c
+        then if c <= 122#u8
+             then ok true
+             else ok false
+        else ok false
+    else
+      if 97#u8 <= c
+      then if c <= 122#u8
+           then ok true
+           else ok false
+      else ok false
+
 /-- [fictionet_codec::ascii::is_tchar]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 def ascii.is_tchar (c : Std.U8) : Result Bool := do
-  let b ← core.num.U8.is_ascii_alphanumeric c
+  let b ← ascii.is_alphanumeric c
   if b
   then ok true
   else
@@ -743,7 +298,7 @@ def ascii.is_tchar (c : Std.U8) : Result Bool := do
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 def ascii.is_sip_token_byte (c : Std.U8) : Result Bool := do
-  let b ← core.num.U8.is_ascii_alphanumeric c
+  let b ← ascii.is_alphanumeric c
   if b
   then ok true
   else
@@ -760,229 +315,100 @@ def ascii.is_sip_token_byte (c : Std.U8) : Result Bool := do
     | 126#uscalar => ok true
     | _ => ok false
 
-/-- [fictionet_codec::parse::rest]:
+/-- [fictionet_codec::ascii::is_ows]:
+    Source: 'codec/src/ascii.rs' -/
+def ascii.is_ows (byte : Option Std.U8) : Result Bool := do
+  match byte with
+  | none => ok false
+  | some i =>
+    match i with
+    | 32#uscalar => ok true
+    | 9#uscalar => ok true
+    | _ => ok false
+
+/-- [fictionet_codec::parse::byte_at]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
-def parse.rest
-  (input : Slice Std.U8) (used : Std.Usize) : Result (Slice Std.U8) := do
+def parse.byte_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result (Option Std.U8) := do
   let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
-      Std.U8) input { start := used }
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
   match o with
-  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
-  | some bytes => ok bytes
-
-/-- [fictionet_codec::ascii::trim_ows::{closure#1}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows.closure_1 := Unit
-
-/-- [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure#1}<'_0>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-  (c : ascii.trim_ows.closure_1) (tupled_args : Std.U8) : Result Bool := do
-  if tupled_args = 32#u8
-  then ok true
-  else ok (tupled_args = 9#u8)
-
-/-- Trait implementation: [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure#1}<'_0>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
-  core.ops.function.FnOnce ascii.trim_ows.closure_1 Std.U8 Bool := {
-  call_once :=
-    ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-}
-
-/-- [fictionet_codec::ascii::trim_ows::{closure}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows.closure := Unit
-
-/-- [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-  (c : ascii.trim_ows.closure) (tupled_args : Std.U8) : Result Bool := do
-  if tupled_args = 32#u8
-  then ok true
-  else ok (tupled_args = 9#u8)
-
-/-- Trait implementation: [fictionet_codec::ascii::trim_ows::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows::{closure}<'_0>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
-  core.ops.function.FnOnce ascii.trim_ows.closure Std.U8 Bool := {
-  call_once :=
-    ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-}
+  | none => ok none
+  | some _ => ok o
 
 /-- [fictionet_codec::ascii::trim_ows]: loop 0:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
-def ascii.trim_ows_loop0 (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
-  let o ← core.slice.Slice.first bytes
-  let b ←
-    core.option.Option.is_some_and
-      ascii.trim_ows.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool o ()
+def ascii.trim_ows_loop0
+  (bytes : Slice Std.U8) (start : Std.Usize) : Result Std.Usize := do
+  let o ← parse.byte_at bytes start
+  let b ← ascii.is_ows o
   if b
-  then let bytes1 ← parse.rest bytes 1#usize
-       ascii.trim_ows_loop0 bytes1
-  else ok bytes
+  then
+    let start1 ← lift (core.num.Usize.saturating_add start 1#usize)
+    ascii.trim_ows_loop0 bytes start1
+  else ok start
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::trim_ows]: loop 1:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 @[rust_loop]
-def ascii.trim_ows_loop1 (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
-  let o ← core.slice.Slice.last bytes
-  let b ←
-    core.option.Option.is_some_and
-      ascii.trim_ows.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool o
-      ()
-  if b
+def ascii.trim_ows_loop1
+  (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
+  Result Std.Usize
+  := do
+  if «end» > start
   then
-    let i := Slice.len bytes
-    let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
-    let o1 ←
-      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-        Std.U8) bytes { «end» := i1 }
-    match o1 with
-    | none =>
-      let bytes1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      ascii.trim_ows_loop1 bytes1
-    | some rest => ascii.trim_ows_loop1 rest
-  else ok bytes
+    let i ← lift (core.num.Usize.saturating_sub «end» 1#usize)
+    let o ← parse.byte_at bytes i
+    let b ← ascii.is_ows o
+    if b
+    then
+      let end1 ← lift (core.num.Usize.saturating_sub «end» 1#usize)
+      ascii.trim_ows_loop1 bytes start end1
+    else ok «end»
+  else ok «end»
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::trim_ows]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 def ascii.trim_ows (bytes : Slice Std.U8) : Result (Slice Std.U8) := do
-  let bytes1 ← ascii.trim_ows_loop0 bytes
-  ascii.trim_ows_loop1 bytes1
-
-/-- [fictionet_codec::ascii::trim_ows_str::{closure#1}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows_str.closure_1 := Unit
-
-/-- [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure#1}<'_0>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-  (c : ascii.trim_ows_str.closure_1) (tupled_args : Std.U8) : Result Bool := do
-  if tupled_args = 32#u8
-  then ok true
-  else ok (tupled_args = 9#u8)
-
-/-- Trait implementation: [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure#1}<'_0>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
-  : core.ops.function.FnOnce ascii.trim_ows_str.closure_1 Std.U8 Bool := {
-  call_once :=
-    ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-}
-
-/-- [fictionet_codec::ascii::trim_ows_str::{closure}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows_str.closure := Unit
-
-/-- [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-  (c : ascii.trim_ows_str.closure) (tupled_args : Std.U8) : Result Bool := do
-  if tupled_args = 32#u8
-  then ok true
-  else ok (tupled_args = 9#u8)
-
-/-- Trait implementation: [fictionet_codec::ascii::trim_ows_str::{impl core::ops::function::FnOnce<(&'_0 u8,), bool> for fictionet_codec::ascii::trim_ows_str::{closure}<'_0>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool :
-  core.ops.function.FnOnce ascii.trim_ows_str.closure Std.U8 Bool := {
-  call_once :=
-    ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool.call_once
-}
-
-/-- [fictionet_codec::ascii::trim_ows_str]: loop 0:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-@[rust_loop]
-def ascii.trim_ows_str_loop0
-  (start : Std.Usize) (bytes : Slice Std.U8) :
-  Result (Std.Usize × (Slice Std.U8))
-  := do
-  let o ← core.slice.Slice.first bytes
-  let b ←
-    core.option.Option.is_some_and
-      ascii.trim_ows_str.closure.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
-      o ()
-  if b
-  then
-    let start1 ← lift (core.num.Usize.saturating_add start 1#usize)
-    let bytes1 ← parse.rest bytes 1#usize
-    ascii.trim_ows_str_loop0 start1 bytes1
-  else ok (start, bytes)
-partial_fixpoint
-
-/-- [fictionet_codec::ascii::trim_ows_str]: loop 1:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-@[rust_loop]
-def ascii.trim_ows_str_loop1
-  («end» : Std.Usize) (bytes : Slice Std.U8) : Result Std.Usize := do
-  let o ← core.slice.Slice.last bytes
-  let b ←
-    core.option.Option.is_some_and
-      ascii.trim_ows_str.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared0U8Bool
-      o ()
-  if b
-  then
-    let end1 ← lift (core.num.Usize.saturating_sub «end» 1#usize)
-    let i := Slice.len bytes
-    let i1 ← lift (core.num.Usize.saturating_sub i 1#usize)
-    let o1 ←
-      core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-        Std.U8) bytes { «end» := i1 }
-    match o1 with
-    | none =>
-      let bytes1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      ascii.trim_ows_str_loop1 end1 bytes1
-    | some rest => ascii.trim_ows_str_loop1 end1 rest
-  else ok «end»
-partial_fixpoint
-
-/-- [fictionet_codec::ascii::trim_ows_str]:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.trim_ows_str (text : Str) : Result Str := do
-  let «end» ← core.str.Str.len text
-  let bytes ← core.str.Str.as_bytes text
-  let (start, bytes1) ← ascii.trim_ows_str_loop0 0#usize bytes
-  let end1 ← ascii.trim_ows_str_loop1 «end» bytes1
+  let start ← ascii.trim_ows_loop0 bytes 0#usize
+  let «end» := Slice.len bytes
+  let end1 ← ascii.trim_ows_loop1 bytes start «end»
   let o ←
-    core.str.Str.get
-      core.ops.range.RangeUsize.Insts.CoreSliceIndexSliceIndexStrStr text
-      { start, «end» := end1 }
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+      bytes { start, «end» := end1 }
   match o with
-  | none => ok (toStr "")
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
   | some trimmed => ok trimmed
+
+/-- [fictionet_codec::parse::last_byte]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.last_byte (bytes : Slice Std.U8) : Result (Option Std.U8) := do
+  let i := Slice.len bytes
+  let o ← lift (Usize.checked_sub i 1#usize)
+  match o with
+  | none => ok none
+  | some «at» => parse.byte_at bytes «at»
 
 /-- [fictionet_codec::ascii::trim_cr]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 def ascii.trim_cr (line : Slice Std.U8) : Result (Slice Std.U8) := do
-  let o ← core.slice.Slice.last line
+  let o ← parse.last_byte line
   let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq
-      (core.cmp.PartialEqShared core.cmp.PartialEqU8) o (some 13#u8)
+    match o with
+    | none => ok false
+    | some i => match i with
+                | 13#uscalar => ok true
+                | _ => ok false
   if b
   then
     let i := Slice.len line
@@ -994,30 +420,6 @@ def ascii.trim_cr (line : Slice Std.U8) : Result (Slice Std.U8) := do
     | none => ok (Array.to_slice (Std.Array.empty Std.U8))
     | some rest => ok rest
   else ok line
-
-/-- [fictionet_codec::ascii::decimal::{closure}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.decimal.closure := Std.U8
-
-/-- [fictionet_codec::ascii::decimal::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_codec::ascii::decimal::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
-  (c : ascii.decimal.closure) (tupled_args : Std.U64) :
-  Result (Option Std.U64)
-  := do
-  let i ← lift (core.convert.num.FromU64U8.from c)
-  ok (U64.checked_add tupled_args i)
-
-/-- Trait implementation: [fictionet_codec::ascii::decimal::{impl core::ops::function::FnOnce<(u64,), core::option::Option<u64>> for fictionet_codec::ascii::decimal::{closure}<'_0>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64 :
-  core.ops.function.FnOnce ascii.decimal.closure Std.U64 (Option Std.U64) := {
-  call_once :=
-    ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64.call_once
-}
 
 /-- [fictionet_codec::ascii::decimal]: loop 0:
     Source: 'codec/src/ascii.rs'
@@ -1041,13 +443,14 @@ def ascii.decimal_loop
         if digit < 10#u8
         then
           let o2 ← lift (U64.checked_mul number 10#u64)
-          let o3 ←
-            core.option.Option.and_then
-              ascii.decimal.closure.Insts.CoreOpsFunctionFnOnceTupleU64OptionU64
-              o2 digit
-          match o3 with
+          match o2 with
           | none => ascii.decimal_loop iter1 most false number
-          | some n => ascii.decimal_loop iter1 most (n <= most) n
+          | some tens =>
+            let i ← lift (core.convert.num.FromU64U8.from digit)
+            let o3 ← lift (U64.checked_add tens i)
+            match o3 with
+            | none => ascii.decimal_loop iter1 most false number
+            | some n => ascii.decimal_loop iter1 most (n <= most) n
         else ascii.decimal_loop iter1 most false number
     else ascii.decimal_loop iter1 most valid number
 partial_fixpoint
@@ -1208,7 +611,7 @@ def ascii.is_percent_encoded
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
 def ascii.is_uri_reg_name_char (c : Std.U8) : Result Bool := do
-  let b ← core.num.U8.is_ascii_alphanumeric c
+  let b ← ascii.is_alphanumeric c
   if b
   then ok true
   else
@@ -1328,7 +731,7 @@ def ascii.ipv4_loop
       let groups1 ← lift (core.num.Usize.saturating_add groups 1#usize)
       ascii.ipv4_loop iter1 groups1 0#usize 0#u16 zero valid1
     else
-      let b ← core.num.U8.is_ascii_digit byte
+      let b ← ascii.is_digit byte
       if b
       then
         let (iter2, valid1) ←
@@ -1344,10 +747,15 @@ def ascii.ipv4_loop
                       then ok (byte = 48#u8)
                       else ok false
         let digits1 ← lift (core.num.Usize.saturating_add digits 1#usize)
-        let i ← core.num.U16.saturating_mul value 10#u16
-        let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
-        let i2 ← lift (core.convert.num.FromU16U8.from i1)
-        let value1 ← lift (core.num.U16.saturating_add i i2)
+        let value1 ←
+          if value <= 255#u16
+          then
+            do
+            let i ← value * 10#u16
+            let i1 ← lift (core.num.U8.wrapping_sub byte 48#u8)
+            let i2 ← lift (core.convert.num.FromU16U8.from i1)
+            i + i2
+          else ok value
         if valid1
         then
           if digits1 <= 3#usize
@@ -1373,18 +781,27 @@ def ascii.ipv4 (bytes : Slice Std.U8) : Result Bool := do
        else ok false
   else ok false
 
+/-- [fictionet_codec::parse::rest]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.rest
+  (input : Slice Std.U8) (used : Std.Usize) : Result (Slice Std.U8) := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+      Std.U8) input { start := used }
+  match o with
+  | none => ok (Array.to_slice (Std.Array.empty Std.U8))
+  | some bytes => ok bytes
+
 /-- [fictionet_codec::ascii::ipv6]: loop 1:
     Source: 'codec/src/ascii.rs' -/
 @[rust_loop]
 def ascii.ipv6_loop0_loop0
-  (bytes : Slice Std.U8) («end» : Std.Usize) (hex : Bool) :
+  («end» : Std.Usize) (bytes : Slice Std.U8) (hex : Bool) :
   Result (Std.Usize × Bool)
   := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      «end»
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-  match o1 with
+  let o ← parse.byte_at bytes «end»
+  match o with
   | none => ok («end», hex)
   | some byte =>
     if byte = 58#u8
@@ -1394,11 +811,11 @@ def ascii.ipv6_loop0_loop0
         if hex
         then
           do
-          let o2 ← ascii.hex_value byte
-          ok (core.option.Option.is_some o2)
+          let o1 ← ascii.hex_value byte
+          ok (core.option.Option.is_some o1)
         else ok false
       let end1 ← lift (core.num.Usize.saturating_add «end» 1#usize)
-      ascii.ipv6_loop0_loop0 bytes end1 hex1
+      ascii.ipv6_loop0_loop0 end1 bytes hex1
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::ipv6]: loop 0:
@@ -1414,7 +831,7 @@ def ascii.ipv6_loop0
     let i := Slice.len bytes
     if «at» < i
     then
-      let («end», hex) ← ascii.ipv6_loop0_loop0 bytes «at» true
+      let («end», hex) ← ascii.ipv6_loop0_loop0 «at» bytes true
       if hex
       then
         let size ← lift (core.num.Usize.saturating_sub «end» «at»)
@@ -1428,13 +845,13 @@ def ascii.ipv6_loop0
         then ascii.ipv6_loop0 bytes compressed groups1 valid1 «end»
         else
           let at1 ← lift (core.num.Usize.saturating_add «end» 1#usize)
-          let o ←
-            core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-              bytes at1
-          let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+          let o ← parse.byte_at bytes at1
           let b ←
-            core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              core.cmp.PartialEqU8 o1 (some 58#u8)
+            match o with
+            | none => ok false
+            | some i2 => match i2 with
+                         | 58#uscalar => ok true
+                         | _ => ok false
           if b
           then
             let valid2 ← if valid1
@@ -1462,22 +879,24 @@ partial_fixpoint
     Source: 'codec/src/ascii.rs' -/
 def ascii.ipv6 (bytes : Slice Std.U8) : Result Bool := do
   let b ← core.slice.Slice.is_empty bytes
-  let o ← core.slice.Slice.first bytes
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  let o ← parse.byte_at bytes 0#usize
   let b1 ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8 o1
-      (some 58#u8)
+    match o with
+    | none => ok false
+    | some i => match i with
+                | 58#uscalar => ok true
+                | _ => ok false
   let (compressed, «at») ←
     if b1
     then
       do
-      let o2 ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          bytes 1#usize
-      let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+      let o1 ← parse.byte_at bytes 1#usize
       let b2 ←
-        core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8
-          o3 (some 58#u8)
+        match o1 with
+        | none => ok false
+        | some i => match i with
+                    | 58#uscalar => ok true
+                    | _ => ok false
       let i ← if b2
                 then ok 2#usize
                 else ok 0#usize
@@ -1506,20 +925,17 @@ def ascii.ipvfuture_loop0
       let i := Slice.len bytes
       if «at» < i
       then
-        let o ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-            bytes «at»
-        let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+        let o ← parse.byte_at bytes «at»
         let (valid1, dotted1) ←
-          match o1 with
+          match o with
           | none => ok (false, dotted)
           | some byte =>
             match byte with
             | 46#uscalar => ok (valid, true)
             | _ =>
               do
-              let o2 ← ascii.hex_value byte
-              let valid2 := core.option.Option.is_some o2
+              let o1 ← ascii.hex_value byte
+              let valid2 := core.option.Option.is_some o1
               ok (valid2, dotted)
         let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
         ascii.ipvfuture_loop0 bytes valid1 at1 dotted1
@@ -1539,12 +955,9 @@ def ascii.ipvfuture_loop1
     let i := Slice.len bytes
     if «at» < i
     then
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          bytes «at»
-      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+      let o ← parse.byte_at bytes «at»
       let valid1 ←
-        match o1 with
+        match o with
         | none => ok false
         | some byte =>
           do
@@ -1580,12 +993,10 @@ def ascii.ipvfuture (bytes : Slice Std.U8) : Result Bool := do
 /-- [fictionet_codec::ascii::is_uri_ip_literal]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
-def ascii.is_uri_ip_literal (text : Str) : Result Bool := do
-  let bytes ← core.str.Str.as_bytes text
-  let o ← core.slice.Slice.first bytes
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+def ascii.is_uri_ip_literal (bytes : Slice Std.U8) : Result Bool := do
+  let o ← parse.byte_at bytes 0#usize
   let b ←
-    match o1 with
+    match o with
     | none => ok false
     | some i =>
       match i with
@@ -1625,29 +1036,6 @@ def ascii.PercentDecode.Insts.CoreCloneClone : core.clone.Clone
 def ascii.PercentDecode.Insts.CoreMarkerCopy : core.marker.Copy
   ascii.PercentDecode := {
   cloneInst := ascii.PercentDecode.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::PercentDecode<'a>}::fmt]:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.PercentDecode.Insts.CoreFmtDebug.fmt
-  (self : ascii.PercentDecode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.rest
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.plus_is_space
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PercentDecode")
-    (toStr "rest") dyn (toStr "plus_is_space") dyn1
-
-/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::PercentDecode<'a>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.PercentDecode.Insts.CoreFmtDebug : core.fmt.Debug ascii.PercentDecode
-  := {
-  fmt := ascii.PercentDecode.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::ascii::{fictionet_codec::ascii::PercentDecode<'a>}::lenient]:
@@ -1742,62 +1130,21 @@ def ascii.PercentDecode.strict
     ok (core.result.Result.Ok pd)
   else ok (core.result.Result.Err ())
 
+/-- [fictionet_codec::ascii::hex_at]:
+    Source: 'codec/src/ascii.rs' -/
+def ascii.hex_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result (Option Std.U8) := do
+  let o ← parse.byte_at bytes «at»
+  match o with
+  | none => ok none
+  | some byte => ascii.hex_value byte
+
 /-- Trait declaration: [fictionet_codec::emit::Emit]
     Source: 'codec/src/emit.rs'
     Visibility: public -/
 structure emit.Emit (Self : Type _) where
   emit : Self → Slice Std.U8 → Result ((Std.Usize × Bool) × Self ×
     (Slice Std.U8))
-
-/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.EmitPercentDecode.emit.closure_1 := Unit
-
-/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}<'_0, '_1>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
-  (c : ascii.EmitPercentDecode.emit.closure_1) (tupled_args : Std.U8) :
-  Result (Option Std.U8)
-  := do
-  ascii.hex_value tupled_args
-
-/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure#1}<'_0, '_1>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def
-  ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
-  : core.ops.function.FnOnce ascii.EmitPercentDecode.emit.closure_1 Std.U8
-  (Option Std.U8) := {
-  call_once :=
-    ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
-}
-
-/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.EmitPercentDecode.emit.closure := Unit
-
-/-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}<'_0, '_1>}::call_once]:
-    Source: 'codec/src/ascii.rs' -/
-def
-  ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
-  (c : ascii.EmitPercentDecode.emit.closure) (tupled_args : Std.U8) :
-  Result (Option Std.U8)
-  := do
-  ascii.hex_value tupled_args
-
-/-- Trait implementation: [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{impl core::ops::function::FnOnce<(u8,), core::option::Option<u8>> for fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit::{closure}<'_0, '_1>}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def
-  ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
-  : core.ops.function.FnOnce ascii.EmitPercentDecode.emit.closure Std.U8
-  (Option Std.U8) := {
-  call_once :=
-    ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8.call_once
-}
 
 /-- [fictionet_codec::ascii::{impl fictionet_codec::emit::Emit for fictionet_codec::ascii::PercentDecode<'_0>}::emit]: loop 0:
     Source: 'codec/src/ascii.rs'
@@ -1814,39 +1161,24 @@ def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop
     if b1
     then ok (s, out, written)
     else
-      let o ← core.slice.Slice.first s
-      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-      match o1 with
+      let o ← parse.byte_at s 0#usize
+      match o with
       | none => ok (s, out, written)
       | some first =>
         let (byte, used) ←
           if first = 37#u8
           then
             do
-            let o2 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                Std.U8) s 1#usize
-            let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
-            let high ←
-              core.option.Option.and_then
-                ascii.EmitPercentDecode.emit.closure.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
-                o3 ()
-            let o4 ←
-              core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-                Std.U8) s 2#usize
-            let o5 ← core.option.OptionShared0T.copied core.marker.CopyU8 o4
-            let low ←
-              core.option.Option.and_then
-                ascii.EmitPercentDecode.emit.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8OptionU8
-                o5 ()
-            match high with
+            let o1 ← ascii.hex_at s 1#usize
+            let o2 ← ascii.hex_at s 2#usize
+            match o1 with
             | none => ok (37#u8, 1#usize)
-            | some high1 =>
-              match low with
+            | some high =>
+              match o2 with
               | none => ok (37#u8, 1#usize)
-              | some low1 =>
-                let i1 ← high1 <<< 4#i32
-                let i2 ← lift (i1 ||| low1)
+              | some low =>
+                let i1 ← high <<< 4#i32
+                let i2 ← lift (i1 ||| low)
                 ok (i2, 3#usize)
           else
             do
@@ -1857,11 +1189,11 @@ def ascii.PercentDecode.Insts.Fictionet_codecEmitEmit.emit_loop
                    else ok first
               else ok first
             ok (i1, 1#usize)
-        let (o2, get_mut_back) ←
+        let (o1, get_mut_back) ←
           core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
             Std.U8) out written
         let out1 ←
-          match o2 with
+          match o1 with
           | none => ok (get_mut_back none)
           | some _ => ok (get_mut_back (some byte))
         let s1 ← parse.rest s used
@@ -2070,22 +1402,6 @@ def ascii.Token.Insts.CoreMarkerCopy : core.marker.Copy ascii.Token := {
   cloneInst := ascii.Token.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::Token}::fmt]:
-    Source: 'codec/src/ascii.rs'
-    Visibility: public -/
-def ascii.Token.Insts.CoreFmtDebug.fmt
-  (self : ascii.Token) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "Token")
-
-/-- Trait implementation: [fictionet_codec::ascii::{impl core::fmt::Debug for fictionet_codec::ascii::Token}]
-    Source: 'codec/src/ascii.rs' -/
-@[reducible]
-def ascii.Token.Insts.CoreFmtDebug : core.fmt.Debug ascii.Token := {
-  fmt := ascii.Token.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::ascii::{impl fictionet_codec::ascii::Class for fictionet_codec::ascii::Token}::has]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
@@ -2127,22 +1443,6 @@ def base64.NotBase64.Insts.CoreCloneClone : core.clone.Clone base64.NotBase64
 def base64.NotBase64.Insts.CoreMarkerCopy : core.marker.Copy base64.NotBase64
   := {
   cloneInst := base64.NotBase64.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::NotBase64}::fmt]:
-    Source: 'codec/src/base64.rs'
-    Visibility: public -/
-def base64.NotBase64.Insts.CoreFmtDebug.fmt
-  (self : base64.NotBase64) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "NotBase64")
-
-/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::NotBase64}]
-    Source: 'codec/src/base64.rs' -/
-@[reducible]
-def base64.NotBase64.Insts.CoreFmtDebug : core.fmt.Debug base64.NotBase64 := {
-  fmt := base64.NotBase64.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::NotBase64}]
@@ -2388,28 +1688,6 @@ def base64.Padding.Insts.CoreMarkerCopy : core.marker.Copy base64.Padding := {
   cloneInst := base64.Padding.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Padding}::fmt]:
-    Source: 'codec/src/base64.rs'
-    Visibility: public -/
-def base64.Padding.Insts.CoreFmtDebug.fmt
-  (self : base64.Padding) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | base64.Padding.Optional =>
-    core.fmt.Formatter.write_str f (toStr "Optional")
-  | base64.Padding.Required =>
-    core.fmt.Formatter.write_str f (toStr "Required")
-  | base64.Padding.Canonical =>
-    core.fmt.Formatter.write_str f (toStr "Canonical")
-
-/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Padding}]
-    Source: 'codec/src/base64.rs' -/
-@[reducible]
-def base64.Padding.Insts.CoreFmtDebug : core.fmt.Debug base64.Padding := {
-  fmt := base64.Padding.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::base64::{impl core::marker::StructuralPartialEq for fictionet_codec::base64::Padding}]
     Source: 'codec/src/base64.rs' -/
 @[reducible]
@@ -2449,11 +1727,13 @@ impl_def base64.Padding.Insts.CoreCmpEq : core.cmp.Eq base64.Padding := {
     Source: 'codec/src/base64.rs' -/
 def base64.body (text : Slice Std.U8) : Result (Slice Std.U8) := do
   let «end» := Slice.len text
-  let o ← core.slice.Slice.last text
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
+  let o ← parse.last_byte text
   let b ←
-    core.option.Option.Insts.CoreCmpPartialEqOption.eq core.cmp.PartialEqU8 o1
-      (some 61#u8)
+    match o with
+    | none => ok false
+    | some i => match i with
+                | 61#uscalar => ok true
+                | _ => ok false
   let end1 ←
     if b
     then
@@ -2462,22 +1742,22 @@ def base64.body (text : Slice Std.U8) : Result (Slice Std.U8) := do
       if end2 != 0#usize
       then
         let i ← lift (core.num.Usize.saturating_sub end2 1#usize)
-        let o2 ←
-          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-            text i
-        let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
+        let o1 ← parse.byte_at text i
         let b1 ←
-          core.option.Option.Insts.CoreCmpPartialEqOption.eq
-            core.cmp.PartialEqU8 o3 (some 61#u8)
+          match o1 with
+          | none => ok false
+          | some i1 => match i1 with
+                       | 61#uscalar => ok true
+                       | _ => ok false
         if b1
         then ok (core.num.Usize.saturating_sub end2 1#usize)
         else ok end2
       else ok end2
     else ok «end»
-  let o2 ←
+  let o1 ←
     core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
       text { «end» := end1 }
-  match o2 with
+  match o1 with
   | none => ok (Array.to_slice (Std.Array.empty Std.U8))
   | some body => ok body
 
@@ -2542,7 +1822,7 @@ def base64.is_valid
       | 2 => ok 15#u8
       | 3 => ok 3#u8
       | _ => ok 0#u8
-    let o ← core.slice.Slice.last body
+    let o ← parse.last_byte body
     match o with
     | none => ok valid1
     | some c =>
@@ -2583,29 +1863,6 @@ def base64.Encode.Insts.CoreCloneClone : core.clone.Clone base64.Encode := {
 @[reducible]
 def base64.Encode.Insts.CoreMarkerCopy : core.marker.Copy base64.Encode := {
   cloneInst := base64.Encode.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Encode<'a>}::fmt]:
-    Source: 'codec/src/base64.rs'
-    Visibility: public -/
-def base64.Encode.Insts.CoreFmtDebug.fmt
-  (self : base64.Encode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.rest
-  let dyn1 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.group
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.at
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Encode") (toStr
-    "rest") dyn (toStr "group") dyn1 (toStr "at") dyn2
-
-/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Encode<'a>}]
-    Source: 'codec/src/base64.rs' -/
-@[reducible]
-def base64.Encode.Insts.CoreFmtDebug : core.fmt.Debug base64.Encode := {
-  fmt := base64.Encode.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Encode<'a>}::new]:
@@ -2654,9 +1911,8 @@ def base64.Encode.Insts.Fictionet_codecEmitEmit.emit_loop
         if i >= 4#u8
         then
           do
-          let o ← core.slice.Slice.first s
-          let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-          match o1 with
+          let o ← parse.byte_at s 0#usize
+          match o with
           | none => ok (s, a, i, true)
           | some a2 =>
             let b ← base64.padded_byte s 1#usize
@@ -2775,29 +2031,6 @@ def base64.Decode.Insts.CoreMarkerCopy : core.marker.Copy base64.Decode := {
   cloneInst := base64.Decode.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}::fmt]:
-    Source: 'codec/src/base64.rs'
-    Visibility: public -/
-def base64.Decode.Insts.CoreFmtDebug.fmt
-  (self : base64.Decode) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.rest
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.bits
-  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.have
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.left
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Decode") (toStr
-    "rest") dyn (toStr "bits") dyn1 (toStr "have") dyn2 (toStr "left") dyn3
-
-/-- Trait implementation: [fictionet_codec::base64::{impl core::fmt::Debug for fictionet_codec::base64::Decode<'a>}]
-    Source: 'codec/src/base64.rs' -/
-@[reducible]
-def base64.Decode.Insts.CoreFmtDebug : core.fmt.Debug base64.Decode := {
-  fmt := base64.Decode.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::base64::{fictionet_codec::base64::Decode<'a>}::new]:
     Source: 'codec/src/base64.rs'
     Visibility: public -/
@@ -2811,7 +2044,7 @@ def base64.Decode.new
     let s ← base64.body text
     let digits := Slice.len s
     let i ← digits / 4#usize
-    let i1 ← core.num.Usize.saturating_mul i 3#usize
+    let i1 ← i * 3#usize
     let i2 ← digits % 4#usize
     let i3 ←
       match i2.val with
@@ -2875,26 +2108,26 @@ def base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop
             base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s i i4 i7
               out1 written1 exhausted
         else
-          let o ← core.slice.Slice.split_first s
+          let o ← parse.byte_at s 0#usize
           match o with
           | none =>
             base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s i i1 i2 out
               written true
-          | some p =>
-            let (c, rest) := p
+          | some c =>
+            let s1 ← parse.rest s 1#usize
             let o1 ← base64.digit c
             match o1 with
             | none =>
-              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop rest i i1
-                i2 out written exhausted
+              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s1 i i1 i2
+                out written exhausted
             | some value =>
               let i4 ← i <<< 6#i32
               let i5 ← lift (core.convert.num.FromU32U8.from value)
               let i6 ← lift (i4 ||| i5)
               let i7 ← lift (i6 &&& 4095#u32)
               let i8 ← lift (core.num.U32.saturating_add i1 6#u32)
-              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop rest i7 i8
-                i2 out written exhausted
+              base64.Decode.Insts.Fictionet_codecEmitEmit.emit_loop s1 i7 i8 i2
+                out written exhausted
     else ok (s, i, i1, i2, out, written, exhausted)
   else ok (s, i, i1, i2, out, written, exhausted)
 partial_fixpoint
@@ -2951,28 +2184,6 @@ def ber.Extent.Insts.CoreCloneClone : core.clone.Clone ber.Extent := {
 @[reducible]
 def ber.Extent.Insts.CoreMarkerCopy : core.marker.Copy ber.Extent := {
   cloneInst := ber.Extent.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Extent}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.Extent.Insts.CoreFmtDebug.fmt
-  (self : ber.Extent) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ber.Extent.Definite __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Definite") __self_01
-  | ber.Extent.Indefinite =>
-    core.fmt.Formatter.write_str f (toStr "Indefinite")
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Extent}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Extent.Insts.CoreFmtDebug : core.fmt.Debug ber.Extent := {
-  fmt := ber.Extent.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Extent}]
@@ -3059,28 +2270,6 @@ def ber.LengthError.Insts.CoreMarkerCopy : core.marker.Copy ber.LengthError
   cloneInst := ber.LengthError.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::LengthError}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.LengthError.Insts.CoreFmtDebug.fmt
-  (self : ber.LengthError) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ber.LengthError.Reserved =>
-    core.fmt.Formatter.write_str f (toStr "Reserved")
-  | ber.LengthError.Octets => core.fmt.Formatter.write_str f (toStr "Octets")
-  | ber.LengthError.Large => core.fmt.Formatter.write_str f (toStr "Large")
-  | ber.LengthError.Padded => core.fmt.Formatter.write_str f (toStr "Padded")
-  | ber.LengthError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::LengthError}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.LengthError.Insts.CoreFmtDebug : core.fmt.Debug ber.LengthError := {
-  fmt := ber.LengthError.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::LengthError}]
     Source: 'codec/src/ber.rs' -/
 @[reducible]
@@ -3157,66 +2346,6 @@ def ber.Length.Insts.CoreMarkerCopy : core.marker.Copy ber.Length := {
   cloneInst := ber.Length.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Fed<T>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Fed.Insts.CoreFmtDebug.fmt
-  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : parse.Fed T)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.Fed.More __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "More") __self_01
-  | parse.Fed.Last __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Last") __self_01
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Fed<T>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Fed.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (parse.Fed T) := {
-  fmt := parse.Fed.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Length}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.Length.Insts.CoreFmtDebug.fmt
-  (self : ber.Length) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.most_octets
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.shortest
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.left
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.first
-  let dyn4 := Dyn.mk _ core.fmt.DebugUsize self.value
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn6 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      ber.Extent.Insts.CoreFmtDebug) ber.LengthError.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "most_octets", toStr "shortest", toStr "left", toStr "first",
-        toStr "value", toStr "given", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Length") s values
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Length}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Length.Insts.CoreFmtDebug : core.fmt.Debug ber.Length := {
-  fmt := ber.Length.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::new]:
     Source: 'codec/src/ber.rs'
     Visibility: public -/
@@ -3232,32 +2361,6 @@ def ber.Length.new
       given := false,
       out := none
     }
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Length.advance_byte.closure := Std.U8
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs' -/
-def
-  ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : ber.Length.advance_byte.closure) (tupled_args : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  let i ← lift (core.convert.num.FromUsizeU8.from c)
-  ok (Usize.checked_add tupled_args i)
-
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte::{closure}<'_0>}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def
-  ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-  : core.ops.function.FnOnce ber.Length.advance_byte.closure Std.Usize (Option
-  Std.Usize) := {
-  call_once :=
-    ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-}
 
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Length}::advance_byte]:
     Source: 'codec/src/ber.rs' -/
@@ -3309,106 +2412,95 @@ def ber.Length.advance_byte
         then ok (core.result.Result.Err ber.LengthError.Padded, self)
         else
           let o ← lift (Usize.checked_mul self.value 256#usize)
-          let o1 ←
-            core.option.Option.and_then
-              ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-              o byte
-          let r ← core.option.Option.ok_or o1 ber.LengthError.Large
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let i ← lift (core.num.U8.saturating_sub self.left 1#u8)
-            if i != 0#u8
+          match o with
+          | none =>
+            ok (core.result.Result.Err ber.LengthError.Large,
+              { self with first := false })
+          | some shifted =>
+            let i ← lift (core.convert.num.FromUsizeU8.from byte)
+            let o1 ← lift (Usize.checked_add shifted i)
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err ber.LengthError.Large,
+                { self with first := false })
+            | some value =>
+              let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
+              if i1 != 0#u8
+              then
+                ok (core.result.Result.Ok none,
+                  { self with left := i1, first := false, value })
+              else
+                if self.shortest
+                then
+                  if value < 128#usize
+                  then
+                    ok (core.result.Result.Err ber.LengthError.Padded,
+                      { self with left := i1, first := false, value })
+                  else
+                    ok (core.result.Result.Ok (some (ber.Extent.Definite
+                      value)), { self with left := i1, first := false, value })
+                else
+                  ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
+                    { self with left := i1, first := false, value })
+      else
+        let o ← lift (Usize.checked_mul self.value 256#usize)
+        match o with
+        | none => ok (core.result.Result.Err ber.LengthError.Large, self)
+        | some shifted =>
+          let i ← lift (core.convert.num.FromUsizeU8.from byte)
+          let o1 ← lift (Usize.checked_add shifted i)
+          match o1 with
+          | none => ok (core.result.Result.Err ber.LengthError.Large, self)
+          | some value =>
+            let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
+            if i1 != 0#u8
             then
-              ok (core.result.Result.Ok none,
-                { self with left := i, first := false, value := val })
+              ok (core.result.Result.Ok none, { self with left := i1, value })
             else
               if self.shortest
               then
-                if val < 128#usize
+                if value < 128#usize
                 then
                   ok (core.result.Result.Err ber.LengthError.Padded,
-                    { self with left := i, first := false, value := val })
+                    { self with left := i1, value })
                 else
-                  ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-                    { self with left := i, first := false, value := val })
+                  ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
+                    { self with left := i1, value })
               else
-                ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-                  { self with left := i, first := false, value := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option ber.Extent) (core.convert.FromSame ber.LengthError)
-                residual
-            ok (r1, { self with first := false })
-      else
-        let o ← lift (Usize.checked_mul self.value 256#usize)
-        let o1 ←
-          core.option.Option.and_then
-            ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o byte
-        let r ← core.option.Option.ok_or o1 ber.LengthError.Large
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let i ← lift (core.num.U8.saturating_sub self.left 1#u8)
-          if i != 0#u8
+                ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
+                  { self with left := i1, value })
+    else
+      let o ← lift (Usize.checked_mul self.value 256#usize)
+      match o with
+      | none =>
+        ok (core.result.Result.Err ber.LengthError.Large,
+          { self with first := false })
+      | some shifted =>
+        let i ← lift (core.convert.num.FromUsizeU8.from byte)
+        let o1 ← lift (Usize.checked_add shifted i)
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err ber.LengthError.Large,
+            { self with first := false })
+        | some value =>
+          let i1 ← lift (core.num.U8.saturating_sub self.left 1#u8)
+          if i1 != 0#u8
           then
             ok (core.result.Result.Ok none,
-              { self with left := i, value := val })
+              { self with left := i1, first := false, value })
           else
             if self.shortest
             then
-              if val < 128#usize
+              if value < 128#usize
               then
                 ok (core.result.Result.Err ber.LengthError.Padded,
-                  { self with left := i, value := val })
+                  { self with left := i1, first := false, value })
               else
-                ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-                  { self with left := i, value := val })
+                ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
+                  { self with left := i1, first := false, value })
             else
-              ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-                { self with left := i, value := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option ber.Extent) (core.convert.FromSame ber.LengthError)
-              residual
-          ok (r1, self)
-    else
-      let o ← lift (Usize.checked_mul self.value 256#usize)
-      let o1 ←
-        core.option.Option.and_then
-          ber.Length.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-          o byte
-      let r ← core.option.Option.ok_or o1 ber.LengthError.Large
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i ← lift (core.num.U8.saturating_sub self.left 1#u8)
-        if i != 0#u8
-        then
-          ok (core.result.Result.Ok none,
-            { self with left := i, first := false, value := val })
-        else
-          if self.shortest
-          then
-            if val < 128#usize
-            then
-              ok (core.result.Result.Err ber.LengthError.Padded,
-                { self with left := i, first := false, value := val })
-            else
-              ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-                { self with left := i, first := false, value := val })
-          else
-            ok (core.result.Result.Ok (some (ber.Extent.Definite val)),
-              { self with left := i, first := false, value := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option ber.Extent) (core.convert.FromSame ber.LengthError)
-            residual
-        ok (r1, { self with first := false })
+              ok (core.result.Result.Ok (some (ber.Extent.Definite value)),
+                { self with left := i1, first := false, value })
 
 /-- Trait declaration: [fictionet_codec::parse::Bytewise]
     Source: 'codec/src/parse.rs'
@@ -3723,25 +2815,6 @@ def ber.Base128Error.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128Error
   cloneInst := ber.Base128Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128Error}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.Base128Error.Insts.CoreFmtDebug.fmt
-  (self : ber.Base128Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ber.Base128Error.Padded => core.fmt.Formatter.write_str f (toStr "Padded")
-  | ber.Base128Error.Large => core.fmt.Formatter.write_str f (toStr "Large")
-  | ber.Base128Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128Error}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Base128Error.Insts.CoreFmtDebug : core.fmt.Debug ber.Base128Error := {
-  fmt := ber.Base128Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::ber::{impl core::marker::StructuralPartialEq for fictionet_codec::ber::Base128Error}]
     Source: 'codec/src/ber.rs' -/
 @[reducible]
@@ -3808,89 +2881,11 @@ def ber.Base128.Insts.CoreMarkerCopy : core.marker.Copy ber.Base128 := {
   cloneInst := ber.Base128.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.Base128.Insts.CoreFmtDebug.fmt
-  (self : ber.Base128) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU128 self.most
-  let dyn1 := Dyn.mk _ core.fmt.DebugU128 self.value
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.inside
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      core.fmt.DebugU128) ber.Base128Error.Insts.CoreFmtDebug))) self.out
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Base128") (toStr
-    "most") dyn (toStr "value") dyn1 (toStr "inside") dyn2 (toStr "given") dyn3
-    (toStr "out") dyn4
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::Base128}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Base128.Insts.CoreFmtDebug : core.fmt.Debug ber.Base128 := {
-  fmt := ber.Base128.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::new]:
     Source: 'codec/src/ber.rs'
     Visibility: public -/
 def ber.Base128.new (most : Std.U128) : Result ber.Base128 := do
   ok { most, value := 0#u128, inside := false, given := false, out := none }
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Base128.advance_byte.closure_1 := Std.U128
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs' -/
-def
-  ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
-  (c : ber.Base128.advance_byte.closure_1) (tupled_args : Std.U128) :
-  Result Bool
-  := do
-  ok (tupled_args <= c)
-
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(&'_1 u128,), bool> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure#1}<'_0>}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def
-  ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
-  : core.ops.function.FnOnce ber.Base128.advance_byte.closure_1 Std.U128 Bool
-  := {
-  call_once :=
-    ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool.call_once
-}
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.Base128.advance_byte.closure := Std.U8
-
-/-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}<'_0>}::call_once]:
-    Source: 'codec/src/ber.rs' -/
-def
-  ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-  (c : ber.Base128.advance_byte.closure) (tupled_args : Std.U128) :
-  Result (Option Std.U128)
-  := do
-  let i ← lift (c &&& 127#u8)
-  let i1 ← lift (core.convert.num.FromU128U8.from i)
-  ok (U128.checked_add tupled_args i1)
-
-/-- Trait implementation: [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{impl core::ops::function::FnOnce<(u128,), core::option::Option<u128>> for fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte::{closure}<'_0>}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def
-  ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-  : core.ops.function.FnOnce ber.Base128.advance_byte.closure Std.U128 (Option
-  Std.U128) := {
-  call_once :=
-    ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128.call_once
-}
 
 /-- [fictionet_codec::ber::{fictionet_codec::ber::Base128}::advance_byte]:
     Source: 'codec/src/ber.rs' -/
@@ -3902,57 +2897,47 @@ def ber.Base128.advance_byte
   if self.inside
   then
     let o ← lift (U128.checked_mul self.value 128#u128)
-    let o1 ←
-      core.option.Option.and_then
-        ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-        o byte
-    let o2 ←
-      core.option.Option.filter
-        ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
-        o1 self.most
-    let r ← core.option.Option.ok_or o2 ber.Base128Error.Large
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let i ← lift (byte &&& 128#u8)
-      if i != 0#u8
-      then ok (core.result.Result.Ok none, { self with value := val })
-      else
-        ok (core.result.Result.Ok (some val),
-          { self with value := val, inside := (i != 0#u8) })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Option Std.U128) (core.convert.FromSame ber.Base128Error) residual
-      ok (r1, self)
+    match o with
+    | none => ok (core.result.Result.Err ber.Base128Error.Large, self)
+    | some shifted =>
+      let i ← lift (byte &&& 127#u8)
+      let i1 ← lift (core.convert.num.FromU128U8.from i)
+      let o1 ← lift (U128.checked_add shifted i1)
+      match o1 with
+      | none => ok (core.result.Result.Err ber.Base128Error.Large, self)
+      | some value =>
+        if value > self.most
+        then ok (core.result.Result.Err ber.Base128Error.Large, self)
+        else
+          let i2 ← lift (byte &&& 128#u8)
+          if i2 != 0#u8
+          then ok (core.result.Result.Ok none, { self with value })
+          else
+            ok (core.result.Result.Ok o1,
+              { self with value, inside := (i2 != 0#u8) })
   else
     if byte = 128#u8
     then ok (core.result.Result.Err ber.Base128Error.Padded, self)
     else
       let o ← lift (U128.checked_mul self.value 128#u128)
-      let o1 ←
-        core.option.Option.and_then
-          ber.Base128.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU128OptionU128
-          o byte
-      let o2 ←
-        core.option.Option.filter
-          ber.Base128.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleShared1U128Bool
-          o1 self.most
-      let r ← core.option.Option.ok_or o2 ber.Base128Error.Large
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i ← lift (byte &&& 128#u8)
-        if i != 0#u8
-        then
-          ok (core.result.Result.Ok none,
-            { self with value := val, inside := (i != 0#u8) })
-        else ok (core.result.Result.Ok (some val), { self with value := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option Std.U128) (core.convert.FromSame ber.Base128Error) residual
-        ok (r1, self)
+      match o with
+      | none => ok (core.result.Result.Err ber.Base128Error.Large, self)
+      | some shifted =>
+        let i ← lift (byte &&& 127#u8)
+        let i1 ← lift (core.convert.num.FromU128U8.from i)
+        let o1 ← lift (U128.checked_add shifted i1)
+        match o1 with
+        | none => ok (core.result.Result.Err ber.Base128Error.Large, self)
+        | some value =>
+          if value > self.most
+          then ok (core.result.Result.Err ber.Base128Error.Large, self)
+          else
+            let i2 ← lift (byte &&& 128#u8)
+            if i2 != 0#u8
+            then
+              ok (core.result.Result.Ok none,
+                { self with value, inside := (i2 != 0#u8) })
+            else ok (core.result.Result.Ok o1, { self with value })
 
 /-- [fictionet_codec::ber::{impl fictionet_codec::parse::Bytewise for fictionet_codec::ber::Base128}::full]:
     Source: 'codec/src/ber.rs'
@@ -4125,25 +3110,6 @@ def ber.PutBase128.Insts.CoreMarkerCopy : core.marker.Copy ber.PutBase128 := {
   cloneInst := ber.PutBase128.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::PutBase128}::fmt]:
-    Source: 'codec/src/ber.rs'
-    Visibility: public -/
-def ber.PutBase128.Insts.CoreFmtDebug.fmt
-  (self : ber.PutBase128) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU128 self.value
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.left
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutBase128") (toStr
-    "value") dyn (toStr "left") dyn1
-
-/-- Trait implementation: [fictionet_codec::ber::{impl core::fmt::Debug for fictionet_codec::ber::PutBase128}]
-    Source: 'codec/src/ber.rs' -/
-@[reducible]
-def ber.PutBase128.Insts.CoreFmtDebug : core.fmt.Debug ber.PutBase128 := {
-  fmt := ber.PutBase128.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::ber::{fictionet_codec::ber::PutBase128}::new]:
     Source: 'codec/src/ber.rs'
     Visibility: public -/
@@ -4178,19 +3144,19 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
       let i2 ← lift (core.cmp.impls.OrdU8.min self.left i1)
       let i3 ← lift (core.num.U8.saturating_sub i2 1#u8)
       let i4 ← lift (core.convert.num.FromU32U8.from i3)
-      let i5 ← core.num.U32.saturating_mul i4 7#u32
-      let o ← core.num.U128.checked_shr self.value i5
+      let shift ← i4 * 7#u32
       let digit ←
-        match o with
-        | none => ok 0#u8
-        | some shifted =>
+        if shift < 128#u32
+        then
           do
-          let i6 ← lift (UScalar.cast .U8 shifted)
+          let i5 ← self.value >>> shift
+          let i6 ← lift (UScalar.cast .U8 i5)
           ok (i6 &&& 127#u8)
-      let (o1, get_mut_back) ←
+        else ok 0#u8
+      let (o, get_mut_back) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
           out written
-      match o1 with
+      match o with
       | none =>
         let out1 := get_mut_back none
         ber.PutBase128.Insts.Fictionet_codecEmitEmit.emit_loop
@@ -4230,7 +3196,7 @@ def ber.PutBase128.Insts.Fictionet_codecEmitEmit : emit.Emit ber.PutBase128
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 structure checksum.Internet where
-  sum : Std.U64
+  sum : Std.U16
   odd : Option Std.U8
 
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Internet}::clone]:
@@ -4256,28 +3222,6 @@ def checksum.Internet.Insts.CoreMarkerCopy : core.marker.Copy checksum.Internet
   cloneInst := checksum.Internet.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Internet}::fmt]:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.Internet.Insts.CoreFmtDebug.fmt
-  (self : checksum.Internet) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.sum
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      core.fmt.DebugU8)) self.odd
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Internet") (toStr
-    "sum") dyn (toStr "odd") dyn1
-
-/-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Internet}]
-    Source: 'codec/src/checksum.rs' -/
-@[reducible]
-def checksum.Internet.Insts.CoreFmtDebug : core.fmt.Debug checksum.Internet
-  := {
-  fmt := checksum.Internet.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::checksum::BLOCK]
     Source: 'codec/src/checksum.rs' -/
 @[global_simps, irreducible]
@@ -4287,45 +3231,27 @@ def checksum.BLOCK : Result Std.Usize := 1#usize <<< 20#i32
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.new : Result checksum.Internet := do
-  ok { sum := 0#u64, odd := none }
+  ok { sum := 0#u16, odd := none }
 
-/-- [fictionet_codec::checksum::fold_to_33]:
+/-- [fictionet_codec::checksum::add]:
     Source: 'codec/src/checksum.rs' -/
-def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
-  let i ← lift (sum &&& 4294967295#u64)
-  let i1 ← sum >>> 32#i32
-  ok (core.num.U64.saturating_add i i1)
-
-/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]: loop 0:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.value_loop (sum : Std.U64) : Result Std.U64 := do
-  let i ← sum >>> 16#i32
-  if i != 0#u64
-  then
-    let i1 ← lift (sum &&& 65535#u64)
-    let sum1 ← lift (core.num.U64.saturating_add i1 i)
-    checksum.Internet.value_loop sum1
-  else ok sum
-partial_fixpoint
+def checksum.add (sum : Std.U16) (word : Std.U16) : Result Std.U16 := do
+  let (total, carry) ← lift (core.num.U16.overflowing_add sum word)
+  if carry
+  then total + 1#u16
+  else ok total
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.Internet.value (self : checksum.Internet) : Result Std.U16 := do
-  let sum ← checksum.fold_to_33 self.sum
-  let sum1 ←
-    match self.odd with
-    | none => ok sum
-    | some high =>
-      do
-      let i ← lift (core.convert.num.FromU64U8.from high)
-      let i1 ← i <<< 8#i32
-      ok (core.num.U64.saturating_add sum i1)
-  let sum2 ← checksum.Internet.value_loop sum1
-  let i ← lift (UScalar.cast .U16 sum2)
-  ok (~~~ i)
+  match self.odd with
+  | none => ok (~~~ self.sum)
+  | some high =>
+    let i ← lift (core.convert.num.FromU16U8.from high)
+    let i1 ← i <<< 8#i32
+    let i2 ← checksum.add self.sum i1
+    ok (~~~ i2)
 
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Internet}::default]:
     Source: 'codec/src/checksum.rs'
@@ -4342,24 +3268,60 @@ def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
   default := checksum.Internet.Insts.CoreDefaultDefault.default
 }
 
+/-- [fictionet_codec::checksum::span_at]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.span_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) (count : Std.Usize) :
+  Result (Option (Slice Std.U8))
+  := do
+  let o ← lift (Usize.checked_add «at» count)
+  match o with
+  | none => ok none
+  | some «end» =>
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+      bytes { start := «at», «end» }
+
 /-- [fictionet_codec::checksum::word_at]:
     Source: 'codec/src/checksum.rs' -/
 def checksum.word_at
   (bytes : Slice Std.U8) («at» : Std.Usize) :
   Result (Option (Array Std.U8 4#usize))
   := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
-      Std.U8) bytes { start := «at» }
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← core.slice.Slice.first_chunk 4#usize val
-    core.option.OptionShared0T.copied (Array.Insts.CoreMarkerCopy 4#usize
-      core.marker.CopyU8) o1
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      (Array Std.U8 4#usize) residual
+  let o ← checksum.span_at bytes «at» 4#usize
+  match o with
+  | none => ok none
+  | some part =>
+    let word := Array.repeat 4#usize 0#u8
+    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut word)
+    let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s part
+    let word1 := to_slice_mut_back s1
+    ok (some word1)
+
+/-- [fictionet_codec::checksum::fold_to_16]: loop 0:
+    Source: 'codec/src/checksum.rs' -/
+@[rust_loop]
+def checksum.fold_to_16_loop (sum : Std.U64) : Result Std.U64 := do
+  let i ← sum >>> 16#i32
+  if i != 0#u64
+  then
+    let i1 ← lift (sum &&& 65535#u64)
+    let sum1 ← i1 + i
+    checksum.fold_to_16_loop sum1
+  else ok sum
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::fold_to_16]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.fold_to_16 (sum : Std.U64) : Result Std.U16 := do
+  let sum1 ← checksum.fold_to_16_loop sum
+  ok (UScalar.cast .U16 sum1)
+
+/-- [fictionet_codec::checksum::fold_to_33]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
+  let i ← lift (sum &&& 4294967295#u64)
+  let i1 ← sum >>> 32#i32
+  ok (core.num.U64.saturating_add i i1)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::byte]:
     Source: 'codec/src/checksum.rs'
@@ -4370,12 +3332,10 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
   match o with
   | none => ok { self with odd := (some byte) }
   | some high =>
-    let i ← checksum.fold_to_33 self.sum
-    let i1 ←
+    let i ←
       lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ]))
-    let i2 ← lift (core.convert.num.FromU64U16.from i1)
-    let i3 ← i + i2
-    ok { sum := i3, odd := o1 }
+    let i1 ← checksum.add self.sum i
+    ok { sum := i1, odd := o1 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 0:
     Source: 'codec/src/checksum.rs'
@@ -4427,56 +3387,6 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
       bytes
 partial_fixpoint
 
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 2:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2
-  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
-  (sum : Std.U64) :
-  Result (Std.Usize × Std.U64)
-  := do
-  let o ← checksum.word_at bytes «at»
-  match o with
-  | none => ok («at», sum)
-  | some word =>
-    let i ← lift (core.num.U32.from_be_bytes word)
-    let i1 ← lift (core.convert.num.FromU64U32.from i)
-    let sum1 ← lift (core.num.U64.saturating_add sum i1)
-    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
-    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
-    let i2 ← checksum.BLOCK
-    if block1 >= i2
-    then
-      let sum2 ← checksum.fold_to_33 sum1
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
-        0#usize sum2
-    else
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
-        block1 sum1
-partial_fixpoint
-
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 3:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-@[rust_loop]
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3
-  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
-  Result checksum.Internet
-  := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      «at»
-  match o with
-  | none => ok self
-  | some byte =>
-    let self1 ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 at1 self1
-      bytes
-partial_fixpoint
-
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
@@ -4484,33 +3394,31 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   Result (Std.Usize × checksum.Internet)
   := do
-  let count := Slice.len bytes
   let b := core.option.Option.is_some self.odd
-  if b
-  then
-    let o ← core.slice.Slice.first bytes
-    match o with
-    | none => ok (count, self)
-    | some byte =>
-      let self1 ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-      let sum ← checksum.fold_to_33 self1.sum
-      let («at», sum1) ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 1#usize
-          bytes 0#usize sum
-      let self2 ←
-        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 «at»
-          { self1 with sum := sum1 } bytes
-      ok (count, self2)
-  else
-    let sum ← checksum.fold_to_33 self.sum
-    let («at», sum1) ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 0#usize
-        bytes 0#usize sum
-    let self1 ←
-      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 «at»
-        { self with sum := sum1 } bytes
-    ok (count, self1)
+  let (self1, «at») ←
+    if b
+    then
+      do
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          bytes 0#usize
+      match o with
+      | none => ok (self, 0#usize)
+      | some byte =>
+        let self2 ←
+          checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+        ok (self2, 1#usize)
+    else ok (self, 0#usize)
+  let sum ← lift (core.convert.num.FromU64U16.from self1.sum)
+  let (at1, sum1) ←
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 «at» bytes
+      0#usize sum
+  let i ← checksum.fold_to_16 sum1
+  let self2 ←
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1
+      { self1 with sum := i } bytes
+  let i1 := Slice.len bytes
+  ok (i1, self2)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::full]:
     Source: 'codec/src/checksum.rs'
@@ -4550,19 +3458,39 @@ def checksum.Internet.Insts.Fictionet_coreSMU8 : fictionet_core.SM
     fictionet_coreSourcePU8Inst
 }
 
+/-- [fictionet_codec::parse::Borrowed]
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+@[reducible]
+def parse.Borrowed := Slice Std.U8
+
+/-- [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}::as_ref]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
+  (self : parse.Borrowed) : Result (Slice Std.U8) := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::convert::AsRef<[u8]> for fictionet_codec::parse::Borrowed<'_0>}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Borrowed.Insts.CoreConvertAsRefSliceU8 : core.convert.AsRef
+  parse.Borrowed (Slice Std.U8) := {
+  as_ref := parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
+}
+
 /-- [fictionet_codec::checksum::internet]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
 def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
   let state ← checksum.Internet.new
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Internet.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Internet.value state1
 
 /-- [fictionet_codec::checksum::Crc]
@@ -4594,25 +3522,6 @@ def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
 def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
   (checksum.Crc POLY) := {
   cloneInst := checksum.Crc.Insts.CoreCloneClone POLY
-}
-
-/-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}::fmt]:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.Crc.Insts.CoreFmtDebug.fmt
-  {POLY : Std.U32} (self : checksum.Crc POLY) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.state
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Crc") (toStr "state")
-    dyn
-
-/-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs' -/
-@[reducible]
-def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
-  (checksum.Crc POLY) := {
-  fmt := checksum.Crc.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 1:
@@ -4736,6 +3645,17 @@ def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
   default := checksum.Crc.Insts.CoreDefaultDefault.default POLY
 }
 
+/-- [fictionet_codec::checksum::byte_in]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.byte_in
+  (span : Slice Std.U8) («at» : Std.Usize) : Result Std.U8 := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) span
+      «at»
+  match o with
+  | none => ok 0#u8
+  | some byte => ok byte
+
 /-- [fictionet_codec::checksum::entry]:
     Source: 'codec/src/checksum.rs' -/
 def checksum.entry
@@ -4770,54 +3690,54 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
-  (iter : core.slice.iter.Iter (Array Std.U8 8#usize))
-  (t0 : Array Std.U32 256#usize) (t1 : Array Std.U32 256#usize)
-  (t2 : Array Std.U32 256#usize) (t3 : Array Std.U32 256#usize)
-  (t4 : Array Std.U32 256#usize) (t5 : Array Std.U32 256#usize)
-  (t6 : Array Std.U32 256#usize) (t7 : Array Std.U32 256#usize)
-  (state : Std.U32) :
-  Result Std.U32
+  (bytes : Slice Std.U8) (t0 : Array Std.U32 256#usize)
+  (t1 : Array Std.U32 256#usize) (t2 : Array Std.U32 256#usize)
+  (t3 : Array Std.U32 256#usize) (t4 : Array Std.U32 256#usize)
+  (t5 : Array Std.U32 256#usize) (t6 : Array Std.U32 256#usize)
+  (t7 : Array Std.U32 256#usize) (state : Std.U32) («at» : Std.Usize) :
+  Result (Std.U32 × Std.Usize)
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let o ← checksum.span_at bytes «at» 8#usize
   match o with
-  | none => ok state
-  | some a =>
-    let a1 ← Array.index_usize a 0#usize
-    let b ← Array.index_usize a 1#usize
-    let c ← Array.index_usize a 2#usize
-    let d ← Array.index_usize a 3#usize
-    let e ← Array.index_usize a 4#usize
-    let f ← Array.index_usize a 5#usize
-    let g ← Array.index_usize a 6#usize
-    let h ← Array.index_usize a 7#usize
-    let i ←
-      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ a1, b, c, d ]))
-    let low ← lift (i ^^^ state)
+  | none => ok (state, «at»)
+  | some block =>
+    let i ← checksum.byte_in block 0#usize
+    let i1 ← checksum.byte_in block 1#usize
+    let i2 ← checksum.byte_in block 2#usize
+    let i3 ← checksum.byte_in block 3#usize
+    let i4 ←
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i, i1, i2, i3 ]))
+    let low ← lift (i4 ^^^ state)
+    let i5 ← checksum.byte_in block 4#usize
+    let i6 ← checksum.byte_in block 5#usize
+    let i7 ← checksum.byte_in block 6#usize
+    let i8 ← checksum.byte_in block 7#usize
     let high ←
-      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ e, f, g, h ]))
-    let i1 ← checksum.entry t7 low
-    let i2 ← low >>> 8#i32
-    let i3 ← checksum.entry t6 i2
-    let i4 ← lift (i1 ^^^ i3)
-    let i5 ← low >>> 16#i32
-    let i6 ← checksum.entry t5 i5
-    let i7 ← lift (i4 ^^^ i6)
-    let i8 ← low >>> 24#i32
-    let i9 ← checksum.entry t4 i8
-    let i10 ← lift (i7 ^^^ i9)
-    let i11 ← checksum.entry t3 high
-    let i12 ← lift (i10 ^^^ i11)
-    let i13 ← high >>> 8#i32
-    let i14 ← checksum.entry t2 i13
+      lift (core.num.U32.from_le_bytes (Array.make 4#usize [ i5, i6, i7, i8 ]))
+    let i9 ← checksum.entry t7 low
+    let i10 ← low >>> 8#i32
+    let i11 ← checksum.entry t6 i10
+    let i12 ← lift (i9 ^^^ i11)
+    let i13 ← low >>> 16#i32
+    let i14 ← checksum.entry t5 i13
     let i15 ← lift (i12 ^^^ i14)
-    let i16 ← high >>> 16#i32
-    let i17 ← checksum.entry t1 i16
+    let i16 ← low >>> 24#i32
+    let i17 ← checksum.entry t4 i16
     let i18 ← lift (i15 ^^^ i17)
-    let i19 ← high >>> 24#i32
-    let i20 ← checksum.entry t0 i19
-    let state1 ← lift (i18 ^^^ i20)
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter1 t0 t1 t2 t3
-      t4 t5 t6 t7 state1
+    let i19 ← checksum.entry t3 high
+    let i20 ← lift (i18 ^^^ i19)
+    let i21 ← high >>> 8#i32
+    let i22 ← checksum.entry t2 i21
+    let i23 ← lift (i20 ^^^ i22)
+    let i24 ← high >>> 16#i32
+    let i25 ← checksum.entry t1 i24
+    let i26 ← lift (i23 ^^^ i25)
+    let i27 ← high >>> 24#i32
+    let i28 ← checksum.entry t0 i27
+    let state1 ← lift (i26 ^^^ i28)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 8#usize)
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 bytes t0 t1 t2 t3
+      t4 t5 t6 t7 state1 at1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 1:
@@ -4825,17 +3745,20 @@ partial_fixpoint
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
-  {POLY : Std.U32} (iter : core.slice.iter.Iter Std.U8)
-  (self : checksum.Crc POLY) :
+  {POLY : Std.U32} («at» : Std.Usize) (self : checksum.Crc POLY)
+  (bytes : Slice Std.U8) :
   Result (checksum.Crc POLY)
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
   match o with
   | none => ok self
   | some byte =>
     let self1 ←
       checksum.Crc.Insts.Fictionet_codecParseBytewise.byte self byte
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 self1
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 at1 self1 bytes
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]:
@@ -4854,18 +3777,12 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
   let t5 ← Array.index_usize a 5#usize
   let t6 ← Array.index_usize a 6#usize
   let t7 ← Array.index_usize a 7#usize
-  let (words, tail) ← core.slice.Slice.as_chunks 8#usize bytes
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      words
-  let state ←
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 iter t0 t1 t2 t3
-      t4 t5 t6 t7 self.state
-  let iter1 ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      tail
+  let (state, «at») ←
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0 bytes t0 t1 t2 t3
+      t4 t5 t6 t7 self.state 0#usize
   let self1 ←
-    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 iter1 { state }
+    checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1 «at» 
+      { state } bytes
   let i := Slice.len bytes
   ok (i, self1)
 
@@ -4914,13 +3831,12 @@ def checksum.Crc.Insts.Fictionet_coreSMU8 (POLY : Std.U32) : fictionet_core.SM
 def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 3988292384#u32
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Crc.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Crc.value state1
 
 /-- [fictionet_codec::checksum::crc32c]:
@@ -4929,13 +3845,12 @@ def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
 def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 2197175160#u32
   let p ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) bytes
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
   let (_, state1, _) ←
     checksum.Crc.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-      Std.U8))) state 0#u64 p
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
   checksum.Crc.value state1
 
 /-- [fictionet_codec::emit::room]:
@@ -4964,56 +3879,25 @@ structure emit.PutUint (E : Type _) (N : Std.Usize) where
     Source: 'codec/src/emit.rs'
     Visibility: public -/
 def emit.PutUint.Insts.CoreCloneClone.clone
-  {E : Type _} {N : Std.Usize} (corecloneCloneInst : core.clone.Clone E)
-  (self : emit.PutUint E N) :
+  {E : Type _} {N : Std.Usize} (self : emit.PutUint E N) :
   Result (emit.PutUint E N)
   := do
-  let i ← lift (core.clone.impls.CloneU64.clone self.value)
-  let i1 ← lift (core.clone.impls.CloneU8.clone self.at)
-  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self.order
-  ok { value := i, «at» := i1, order := pd }
+  ok self
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::PutUint<E, N>}]
     Source: 'codec/src/emit.rs' -/
 @[reducible]
-def emit.PutUint.Insts.CoreCloneClone {E : Type _} (N : Std.Usize)
-  (corecloneCloneInst : core.clone.Clone E) : core.clone.Clone (emit.PutUint E
-  N) := {
-  clone := emit.PutUint.Insts.CoreCloneClone.clone corecloneCloneInst
+def emit.PutUint.Insts.CoreCloneClone (E : Type _) (N : Std.Usize) :
+  core.clone.Clone (emit.PutUint E N) := {
+  clone := emit.PutUint.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::Copy for fictionet_codec::emit::PutUint<E, N>}]
     Source: 'codec/src/emit.rs' -/
 @[reducible]
-def emit.PutUint.Insts.CoreMarkerCopy {E : Type _} (N : Std.Usize)
-  (coremarkerCopyInst : core.marker.Copy E) : core.marker.Copy (emit.PutUint E
-  N) := {
-  cloneInst := emit.PutUint.Insts.CoreCloneClone N coremarkerCopyInst.cloneInst
-}
-
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutUint<E, N>}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.PutUint.Insts.CoreFmtDebug.fmt
-  {E : Type _} {N : Std.Usize} (corefmtDebugInst : core.fmt.Debug E)
-  (self : emit.PutUint E N) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.at
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
-      E)) self.order
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PutUint") (toStr
-    "value") dyn (toStr "at") dyn1 (toStr "order") dyn2
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutUint<E, N>}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.PutUint.Insts.CoreFmtDebug {E : Type _} (N : Std.Usize)
-  (corefmtDebugInst : core.fmt.Debug E) : core.fmt.Debug (emit.PutUint E N)
-  := {
-  fmt := emit.PutUint.Insts.CoreFmtDebug.fmt corefmtDebugInst
+def emit.PutUint.Insts.CoreMarkerCopy (E : Type _) (N : Std.Usize) :
+  core.marker.Copy (emit.PutUint E N) := {
+  cloneInst := emit.PutUint.Insts.CoreCloneClone E N
 }
 
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutUint<E, N>}::WIDTH]
@@ -5127,26 +4011,6 @@ def emit.PutBytes.Insts.CoreMarkerCopy : core.marker.Copy emit.PutBytes := {
   cloneInst := emit.PutBytes.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutBytes<'a>}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.PutBytes.Insts.CoreFmtDebug.fmt
-  (self : emit.PutBytes) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugShared
-      (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))) self.rest
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "PutBytes") (toStr
-    "rest") dyn
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutBytes<'a>}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.PutBytes.Insts.CoreFmtDebug : core.fmt.Debug emit.PutBytes := {
-  fmt := emit.PutBytes.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutBytes<'a>}::new]:
     Source: 'codec/src/emit.rs'
     Visibility: public -/
@@ -5232,26 +4096,6 @@ def emit.PutArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   cloneInst := emit.PutArray.Insts.CoreCloneClone N
 }
 
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutArray<N>}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.PutArray.Insts.CoreFmtDebug.fmt
-  {N : Std.Usize} (self : emit.PutArray N) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (Array.Insts.CoreFmtDebug N core.fmt.DebugU8) self.bytes
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.at
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutArray") (toStr
-    "bytes") dyn (toStr "at") dyn1
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutArray<N>}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.PutArray.Insts.CoreFmtDebug (N : Std.Usize) : core.fmt.Debug
-  (emit.PutArray N) := {
-  fmt := emit.PutArray.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutArray<N>}::new]:
     Source: 'codec/src/emit.rs'
     Visibility: public -/
@@ -5328,23 +4172,6 @@ def emit.HoldsDelimiter.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := emit.HoldsDelimiter.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::HoldsDelimiter}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.HoldsDelimiter.Insts.CoreFmtDebug.fmt
-  (self : emit.HoldsDelimiter) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "HoldsDelimiter")
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::HoldsDelimiter}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.HoldsDelimiter.Insts.CoreFmtDebug : core.fmt.Debug emit.HoldsDelimiter
-  := {
-  fmt := emit.HoldsDelimiter.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::emit::{impl core::marker::StructuralPartialEq for fictionet_codec::emit::HoldsDelimiter}]
     Source: 'codec/src/emit.rs' -/
 @[reducible]
@@ -5419,26 +4246,6 @@ def emit.PutLine.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
   cloneInst := emit.PutLine.Insts.CoreCloneClone DELIM
 }
 
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutLine<'a, DELIM>}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.PutLine.Insts.CoreFmtDebug.fmt
-  {DELIM : Std.U8} (self : emit.PutLine DELIM) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ emit.PutBytes.Insts.CoreFmtDebug self.line
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ended
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutLine") (toStr
-    "line") dyn (toStr "ended") dyn1
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::PutLine<'a, DELIM>}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.PutLine.Insts.CoreFmtDebug (DELIM : Std.U8) : core.fmt.Debug
-  (emit.PutLine DELIM) := {
-  fmt := emit.PutLine.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::emit::{fictionet_codec::emit::PutLine<'a, DELIM>}::new]:
     Source: 'codec/src/emit.rs'
     Visibility: public -/
@@ -5468,15 +4275,17 @@ def emit.PutLine.Insts.Fictionet_codecEmitEmit.emit
     then ok ((written, self.ended), { self with line := pb }, out1)
     else
       let (s, room_back) ← emit.room out1 written
-      let (o, first_mut_back) ← core.slice.Slice.first_mut s
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8)
+          s 0#usize
       match o with
       | none =>
-        let s1 := first_mut_back none
+        let s1 := get_mut_back none
         let out2 := room_back s1
         ok ((written, false), { self with line := pb }, out2)
       | some _ =>
         let i ← lift (core.num.Usize.saturating_add written 1#usize)
-        let s1 := first_mut_back (some DELIM)
+        let s1 := get_mut_back (some DELIM)
         let out2 := room_back s1
         ok ((i, true), { line := pb, ended := true }, out2)
   else ok ((written, self.ended), { self with line := pb }, out1)
@@ -5541,59 +4350,33 @@ structure emit.Each (I : Type _) (Clause0_Item : Type _) where
   rest : I
   now : Option Clause0_Item
 
-/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause1_Item>}::clone]:
+/-- [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause0_Item>}::clone]:
     Source: 'codec/src/emit.rs'
     Visibility: public -/
 def emit.Each.Insts.CoreCloneClone.clone
-  {I : Type _} {Clause1_Item : Type _} (corecloneCloneInst : core.clone.Clone
-  I) (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
-  Clause1_Item) (corecloneCloneInst1 : core.clone.Clone Clause1_Item)
-  (self : emit.Each I Clause1_Item) :
-  Result (emit.Each I Clause1_Item)
+  {I : Type _} {Clause0_Item : Type _} (coreitertraitsiteratorIteratorInst :
+  core.iter.traits.iterator.Iterator I Clause0_Item) (corecloneCloneInst :
+  core.clone.Clone I) (corecloneCloneInst1 : core.clone.Clone Clause0_Item)
+  (self : emit.Each I Clause0_Item) :
+  Result (emit.Each I Clause0_Item)
   := do
   let t ← corecloneCloneInst.clone self.rest
-  let o ←
-    core.option.Option.Insts.CoreCloneClone.clone corecloneCloneInst1 self.now
-  ok { rest := t, now := o }
+  match self.now with
+  | none => ok { rest := t, now := none }
+  | some item =>
+    let t1 ← corecloneCloneInst1.clone item
+    ok { rest := t, now := (some t1) }
 
-/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause1_Item>}]
+/-- Trait implementation: [fictionet_codec::emit::{impl core::clone::Clone for fictionet_codec::emit::Each<I, Clause0_Item>}]
     Source: 'codec/src/emit.rs' -/
 @[reducible]
-def emit.Each.Insts.CoreCloneClone {I : Type _} {Clause1_Item : Type _}
-  (corecloneCloneInst : core.clone.Clone I) (coreitertraitsiteratorIteratorInst
-  : core.iter.traits.iterator.Iterator I Clause1_Item) (corecloneCloneInst1 :
-  core.clone.Clone Clause1_Item) : core.clone.Clone (emit.Each I Clause1_Item)
-  := {
-  clone := emit.Each.Insts.CoreCloneClone.clone corecloneCloneInst
-    coreitertraitsiteratorIteratorInst corecloneCloneInst1
-}
-
-/-- [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::Each<I, Clause1_Item>}::fmt]:
-    Source: 'codec/src/emit.rs'
-    Visibility: public -/
-def emit.Each.Insts.CoreFmtDebug.fmt
-  {I : Type _} {Clause1_Item : Type _} (corefmtDebugInst : core.fmt.Debug I)
+def emit.Each.Insts.CoreCloneClone {I : Type _} {Clause0_Item : Type _}
   (coreitertraitsiteratorIteratorInst : core.iter.traits.iterator.Iterator I
-  Clause1_Item) (corefmtDebugInst1 : core.fmt.Debug Clause1_Item)
-  (self : emit.Each I Clause1_Item) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.rest
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      corefmtDebugInst1)) self.now
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Each") (toStr "rest")
-    dyn (toStr "now") dyn1
-
-/-- Trait implementation: [fictionet_codec::emit::{impl core::fmt::Debug for fictionet_codec::emit::Each<I, Clause1_Item>}]
-    Source: 'codec/src/emit.rs' -/
-@[reducible]
-def emit.Each.Insts.CoreFmtDebug {I : Type _} {Clause1_Item : Type _}
-  (corefmtDebugInst : core.fmt.Debug I) (coreitertraitsiteratorIteratorInst :
-  core.iter.traits.iterator.Iterator I Clause1_Item) (corefmtDebugInst1 :
-  core.fmt.Debug Clause1_Item) : core.fmt.Debug (emit.Each I Clause1_Item) := {
-  fmt := emit.Each.Insts.CoreFmtDebug.fmt corefmtDebugInst
-    coreitertraitsiteratorIteratorInst corefmtDebugInst1
+  Clause0_Item) (corecloneCloneInst : core.clone.Clone I) (corecloneCloneInst1
+  : core.clone.Clone Clause0_Item) : core.clone.Clone (emit.Each I
+  Clause0_Item) := {
+  clone := emit.Each.Insts.CoreCloneClone.clone
+    coreitertraitsiteratorIteratorInst corecloneCloneInst corecloneCloneInst1
 }
 
 /-- [fictionet_codec::emit::{fictionet_codec::emit::Each<I, Clause0_Item>}::new]:
@@ -5703,22 +4486,6 @@ def error.Cut.Insts.CoreMarkerCopy : core.marker.Copy error.Cut := {
   cloneInst := error.Cut.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Cut}::fmt]:
-    Source: 'codec/src/error.rs'
-    Visibility: public -/
-def error.Cut.Insts.CoreFmtDebug.fmt
-  (self : error.Cut) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Cut}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Cut.Insts.CoreFmtDebug : core.fmt.Debug error.Cut := {
-  fmt := error.Cut.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Cut}]
     Source: 'codec/src/error.rs' -/
 @[reducible]
@@ -5757,30 +4524,6 @@ def error.Cut.Insts.CoreCmpEq : core.cmp.Eq error.Cut := {
   assert_fields_are_eq := error.Cut.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Cut}::fmt]:
-    Source: 'codec/src/error.rs'
-    Visibility: public -/
-def error.Cut.Insts.CoreFmtDisplay.fmt
-  (self : error.Cut) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "the input ended inside a value")
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Cut}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Cut.Insts.CoreFmtDisplay : core.fmt.Display error.Cut := {
-  fmt := error.Cut.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::error::Error for fictionet_codec::error::Cut}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Cut.Insts.CoreErrorError : core.error.Error error.Cut := {
-  fmtDebugInst := error.Cut.Insts.CoreFmtDebug
-  fmtDisplayInst := error.Cut.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_codec::error::Flaw]
     Source: 'codec/src/error.rs'
     Visibility: public -/
@@ -5816,30 +4559,6 @@ def error.Flaw.Insts.CoreMarkerCopy : core.marker.Copy error.Flaw := {
   cloneInst := error.Flaw.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Flaw}::fmt]:
-    Source: 'codec/src/error.rs'
-    Visibility: public -/
-def error.Flaw.Insts.CoreFmtDebug.fmt
-  (self : error.Flaw) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | error.Flaw.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | error.Flaw.Long => core.fmt.Formatter.write_str f (toStr "Long")
-  | error.Flaw.Short => core.fmt.Formatter.write_str f (toStr "Short")
-  | error.Flaw.Spare => core.fmt.Formatter.write_str f (toStr "Spare")
-  | error.Flaw.Tag => core.fmt.Formatter.write_str f (toStr "Tag")
-  | error.Flaw.Empty => core.fmt.Formatter.write_str f (toStr "Empty")
-  | error.Flaw.Span => core.fmt.Formatter.write_str f (toStr "Span")
-  | error.Flaw.Size => core.fmt.Formatter.write_str f (toStr "Size")
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Debug for fictionet_codec::error::Flaw}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Flaw.Insts.CoreFmtDebug : core.fmt.Debug error.Flaw := {
-  fmt := error.Flaw.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::error::{impl core::marker::StructuralPartialEq for fictionet_codec::error::Flaw}]
     Source: 'codec/src/error.rs' -/
 @[reducible]
@@ -5873,48 +4592,6 @@ impl_def error.Flaw.Insts.CoreCmpEq : core.cmp.Eq error.Flaw := {
   partialEqInst := error.Flaw.Insts.CoreCmpPartialEqFlaw
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     error.Flaw.Insts.CoreCmpEq
-}
-
-/-- [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Flaw}::fmt]:
-    Source: 'codec/src/error.rs'
-    Visibility: public -/
-def error.Flaw.Insts.CoreFmtDisplay.fmt
-  (self : error.Flaw) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | error.Flaw.Cut =>
-    core.fmt.Formatter.write_str f (toStr "the input ended inside a value")
-  | error.Flaw.Long =>
-    core.fmt.Formatter.write_str f (toStr "a message is too long to count")
-  | error.Flaw.Short =>
-    core.fmt.Formatter.write_str f (toStr
-      "a length ended before a field it covers")
-  | error.Flaw.Spare =>
-    core.fmt.Formatter.write_str f (toStr
-      "a length covers more bytes than its fields take")
-  | error.Flaw.Tag =>
-    core.fmt.Formatter.write_str f (toStr "a tag names no choice")
-  | error.Flaw.Empty =>
-    core.fmt.Formatter.write_str f (toStr "a list item takes no bytes")
-  | error.Flaw.Span =>
-    core.fmt.Formatter.write_str f (toStr "a span is outside its bytes")
-  | error.Flaw.Size =>
-    core.fmt.Formatter.write_str f (toStr "a value does not fit its field")
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::fmt::Display for fictionet_codec::error::Flaw}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Flaw.Insts.CoreFmtDisplay : core.fmt.Display error.Flaw := {
-  fmt := error.Flaw.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_codec::error::{impl core::error::Error for fictionet_codec::error::Flaw}]
-    Source: 'codec/src/error.rs' -/
-@[reducible]
-def error.Flaw.Insts.CoreErrorError : core.error.Error error.Flaw := {
-  fmtDebugInst := error.Flaw.Insts.CoreFmtDebug
-  fmtDisplayInst := error.Flaw.Insts.CoreFmtDisplay
 }
 
 /-- [fictionet_codec::error::{impl core::convert::From<fictionet_codec::error::Cut> for fictionet_codec::error::Flaw}::from]:
@@ -6434,54 +5111,25 @@ def layout.Int (T : Type _) (E : Type _) := core.marker.PhantomData (T × E)
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.Int.Insts.CoreCloneClone.clone
-  {T : Type _} {E : Type _} (corecloneCloneInst : core.clone.Clone T)
-  (corecloneCloneInst1 : core.clone.Clone E) (self : layout.Int T E) :
+  {T : Type _} {E : Type _} (self : layout.Int T E) :
   Result (layout.Int T E)
   := do
-  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
-  ok pd
+  ok self
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Int<T, E>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.Int.Insts.CoreCloneClone {T : Type _} {E : Type _}
-  (corecloneCloneInst : core.clone.Clone T) (corecloneCloneInst1 :
-  core.clone.Clone E) : core.clone.Clone (layout.Int T E) := {
-  clone := layout.Int.Insts.CoreCloneClone.clone corecloneCloneInst
-    corecloneCloneInst1
+def layout.Int.Insts.CoreCloneClone (T : Type _) (E : Type _) :
+  core.clone.Clone (layout.Int T E) := {
+  clone := layout.Int.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Int<T, E>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.Int.Insts.CoreMarkerCopy {T : Type _} {E : Type _}
-  (coremarkerCopyInst : core.marker.Copy T) (coremarkerCopyInst1 :
-  core.marker.Copy E) : core.marker.Copy (layout.Int T E) := {
-  cloneInst := layout.Int.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
-    coremarkerCopyInst1.cloneInst
-}
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Int<T, E>}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Int.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (corefmtDebugInst : core.fmt.Debug T)
-  (corefmtDebugInst1 : core.fmt.Debug E) (self : layout.Int T E)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
-      (T × E))) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Int") dyn
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Int<T, E>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.Int.Insts.CoreFmtDebug {T : Type _} {E : Type _} (corefmtDebugInst :
-  core.fmt.Debug T) (corefmtDebugInst1 : core.fmt.Debug E) : core.fmt.Debug
-  (layout.Int T E) := {
-  fmt := layout.Int.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+def layout.Int.Insts.CoreMarkerCopy (T : Type _) (E : Type _) :
+  core.marker.Copy (layout.Int T E) := {
+  cloneInst := layout.Int.Insts.CoreCloneClone T E
 }
 
 /-- [fictionet_codec::parse::{impl fictionet_codec::parse::Number for u16}::MAX]
@@ -7198,49 +5846,23 @@ def layout.Prefixed (P : Type _) := core.marker.PhantomData P
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.Prefixed.Insts.CoreCloneClone.clone
-  {P : Type _} (corecloneCloneInst : core.clone.Clone P)
-  (self : layout.Prefixed P) :
-  Result (layout.Prefixed P)
-  := do
-  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
-  ok pd
+  {P : Type _} (self : layout.Prefixed P) : Result (layout.Prefixed P) := do
+  ok self
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Prefixed<P>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.Prefixed.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
-  core.clone.Clone P) : core.clone.Clone (layout.Prefixed P) := {
-  clone := layout.Prefixed.Insts.CoreCloneClone.clone corecloneCloneInst
+def layout.Prefixed.Insts.CoreCloneClone (P : Type _) : core.clone.Clone
+  (layout.Prefixed P) := {
+  clone := layout.Prefixed.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Prefixed<P>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.Prefixed.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
-  core.marker.Copy P) : core.marker.Copy (layout.Prefixed P) := {
-  cloneInst := layout.Prefixed.Insts.CoreCloneClone
-    coremarkerCopyInst.cloneInst
-}
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Prefixed<P>}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Prefixed.Insts.CoreFmtDebug.fmt
-  {P : Type _} (corefmtDebugInst : core.fmt.Debug P) (self : layout.Prefixed P)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
-      P)) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Prefixed") dyn
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Prefixed<P>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.Prefixed.Insts.CoreFmtDebug {P : Type _} (corefmtDebugInst :
-  core.fmt.Debug P) : core.fmt.Debug (layout.Prefixed P) := {
-  fmt := layout.Prefixed.Insts.CoreFmtDebug.fmt corefmtDebugInst
+def layout.Prefixed.Insts.CoreMarkerCopy (P : Type _) : core.marker.Copy
+  (layout.Prefixed P) := {
+  cloneInst := layout.Prefixed.Insts.CoreCloneClone P
 }
 
 /-- [fictionet_codec::layout::Counted]
@@ -7945,22 +6567,6 @@ def layout.ToEnd.Insts.CoreMarkerCopy : core.marker.Copy layout.ToEnd := {
   cloneInst := layout.ToEnd.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ToEnd}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.ToEnd.Insts.CoreFmtDebug.fmt
-  (self : layout.ToEnd) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "ToEnd")
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ToEnd}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.ToEnd.Insts.CoreFmtDebug : core.fmt.Debug layout.ToEnd := {
-  fmt := layout.ToEnd.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::layout::Tail]
     Source: 'codec/src/layout.rs'
     Visibility: public -/
@@ -7988,49 +6594,6 @@ def layout.Tail.Insts.CoreCloneClone : core.clone.Clone layout.Tail := {
 @[reducible]
 def layout.Tail.Insts.CoreMarkerCopy : core.marker.Copy layout.Tail := {
   cloneInst := layout.Tail.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Span}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Span.Insts.CoreFmtDebug.fmt
-  (self : parse.Span) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.end
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Span") (toStr
-    "start") dyn (toStr "end") dyn1
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Span}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Span.Insts.CoreFmtDebug : core.fmt.Debug parse.Span := {
-  fmt := parse.Span.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Tail}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Tail.Insts.CoreFmtDebug.fmt
-  (self : layout.Tail) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugUsize self.len
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      parse.Span.Insts.CoreFmtDebug) error.Flaw.Insts.CoreFmtDebug))) 
-      self.out
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Tail") (toStr "len")
-    dyn (toStr "given") dyn1 (toStr "out") dyn2
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::Tail}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.Tail.Insts.CoreFmtDebug : core.fmt.Debug layout.Tail := {
-  fmt := layout.Tail.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::layout::{impl fictionet_codec::parse::Bytewise for fictionet_codec::layout::Tail}::full]:
@@ -8305,48 +6868,23 @@ def layout.ListOf (T : Type _) := core.marker.PhantomData T
     Source: 'codec/src/layout.rs'
     Visibility: public -/
 def layout.ListOf.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T)
-  (self : layout.ListOf T) :
-  Result (layout.ListOf T)
-  := do
-  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self
-  ok pd
+  {T : Type _} (self : layout.ListOf T) : Result (layout.ListOf T) := do
+  ok self
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::ListOf<T>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.ListOf.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
-  core.clone.Clone T) : core.clone.Clone (layout.ListOf T) := {
-  clone := layout.ListOf.Insts.CoreCloneClone.clone corecloneCloneInst
+def layout.ListOf.Insts.CoreCloneClone (T : Type _) : core.clone.Clone
+  (layout.ListOf T) := {
+  clone := layout.ListOf.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::ListOf<T>}]
     Source: 'codec/src/layout.rs' -/
 @[reducible]
-def layout.ListOf.Insts.CoreMarkerCopy {T : Type _} (coremarkerCopyInst :
-  core.marker.Copy T) : core.marker.Copy (layout.ListOf T) := {
-  cloneInst := layout.ListOf.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
-}
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ListOf<T>}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.ListOf.Insts.CoreFmtDebug.fmt
-  {T : Type _} (corefmtDebugInst : core.fmt.Debug T) (self : layout.ListOf T)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
-      T)) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ListOf") dyn
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::ListOf<T>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.ListOf.Insts.CoreFmtDebug {T : Type _} (corefmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (layout.ListOf T) := {
-  fmt := layout.ListOf.Insts.CoreFmtDebug.fmt corefmtDebugInst
+def layout.ListOf.Insts.CoreMarkerCopy (T : Type _) : core.marker.Copy
+  (layout.ListOf T) := {
+  cloneInst := layout.ListOf.Insts.CoreCloneClone T
 }
 
 /-- [fictionet_codec::layout::List]
@@ -8483,50 +7021,6 @@ impl_def layout.List.Insts.CoreCmpEq (T : Type _) : core.cmp.Eq (layout.List T)
     (layout.List.Insts.CoreCmpEq T)
 }
 
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List]
-    Source: 'codec/src/layout.rs' -/
-structure layout.DebugList.fmt.List where
-  span : parse.Span
-  count : Std.Usize
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::{impl core::fmt::Debug for fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
-  (self : layout.DebugList.fmt.List) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ parse.Span.Insts.CoreFmtDebug self.span
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.count
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "List") (toStr "span")
-    dyn (toStr "count") dyn1
-
-/-- [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.List.Insts.CoreFmtDebug.fmt
-  {T : Type _} (self : layout.List T) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
-    { span := self.span, count := self.count } f
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.List.Insts.CoreFmtDebug (T : Type _) : core.fmt.Debug (layout.List
-  T) := {
-  fmt := layout.List.Insts.CoreFmtDebug.fmt
-}
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::{impl core::fmt::Debug for fictionet_codec::layout::{impl core::fmt::Debug for fictionet_codec::layout::List<T>}::fmt::List}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.DebugList.fmt.List.Insts.CoreFmtDebug : core.fmt.Debug
-  layout.DebugList.fmt.List := {
-  fmt := layout.DebugList.fmt.List.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Parser>}::next]:
     Source: 'codec/src/layout.rs'
     Visibility: public -/
@@ -8540,20 +7034,19 @@ def layout.Items.Insts.CoreIterTraitsIteratorIterator.next
   Result ((Option Clause0_Value) × (layout.Items T Clause0_Parser))
   := do
   let o ← lift (Usize.checked_sub self.left 1#usize)
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
+  match o with
+  | none => ok (none, self)
+  | some left =>
     let t ←
       LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.reset
         self.parser
     let piece ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) self.rest
+      fictionet_core.piece.Piece.new
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 self.rest
     let (_, t1, piece1) ←
       LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSMSelfU8Inst.step
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-        Std.U8))) t 0#u64 piece
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) t 0#u64 piece
     let (o1, t2) ←
       LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
         t1
@@ -8562,124 +7055,64 @@ def layout.Items.Insts.CoreIterTraitsIteratorIterator.next
       let (r, t3) ←
         LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.«end»
           t2
-      let o2 ← core.result.Result.ok r
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let (o3, t4) ←
+      match r with
+      | core.result.Result.Ok _ =>
+        let (o2, t4) ←
           LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
             t3
-        let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let o4 ← core.result.Result.ok val1
-          let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            match val2 with
-            | parse.Fed.More _ =>
-              ok (none, { self with parser := t4, left := val })
+        match o2 with
+        | none => ok (none, { self with parser := t4, left })
+        | some out =>
+          match out with
+          | core.result.Result.Ok f =>
+            match f with
+            | parse.Fed.More _ => ok (none, { self with parser := t4, left })
             | parse.Fed.Last value =>
               let used ←
                 fictionet_core.piece.Piece.impl.start
-                  (Shared0T.Insts.CoreConvertAsRef
-                  (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+                  parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
               let r1 ←
                 LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
                   value self.at
-              let o5 ← core.result.Result.ok r1
-              let cf4 ←
-                core.option.Option.Insts.CoreOpsTry_traitTry.branch o5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
+              match r1 with
+              | core.result.Result.Ok value1 =>
                 let s ← parse.rest self.rest used
-                let o6 ← lift (Usize.checked_add self.at used)
-                let cf5 ←
-                  core.option.Option.Insts.CoreOpsTry_traitTry.branch o6
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val4 =>
-                  ok (some val3,
-                    {
-                      self
-                        with
-                        parser := t4, rest := s, «at» := val4, left := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let o7 ←
-                    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                      Clause0_Value residual
-                  ok (o7, { self with parser := t4, rest := s, left := val })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let o6 ←
-                  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                    Clause0_Value residual
-                ok (o6, { self with parser := t4, left := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let o5 ←
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                Clause0_Value residual
-            ok (o5, { self with parser := t4, left := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let o4 ←
-            core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-              Clause0_Value residual
-          ok (o4, { self with parser := t4, left := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Clause0_Value residual
-        ok (o3, { self with parser := t3, left := val })
+                let o3 ← lift (Usize.checked_add self.at used)
+                match o3 with
+                | none =>
+                  ok (none, { self with parser := t4, rest := s, left })
+                | some «at» =>
+                  ok (some value1,
+                    { self with parser := t4, rest := s, «at», left })
+              | core.result.Result.Err _ =>
+                ok (none, { self with parser := t4, left })
+          | core.result.Result.Err _ =>
+            ok (none, { self with parser := t4, left })
+      | core.result.Result.Err _ => ok (none, { self with parser := t3, left })
     | some out =>
-      let o2 ← core.result.Result.ok out
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o2
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        match val1 with
-        | parse.Fed.More _ =>
-          ok (none, { self with parser := t2, left := val })
+      match out with
+      | core.result.Result.Ok f =>
+        match f with
+        | parse.Fed.More _ => ok (none, { self with parser := t2, left })
         | parse.Fed.Last value =>
           let used ←
             fictionet_core.piece.Piece.impl.start
-              (Shared0T.Insts.CoreConvertAsRef
-              (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+              parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
           let r ←
             LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst.shifted
               value self.at
-          let o3 ← core.result.Result.ok r
-          let cf2 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
+          match r with
+          | core.result.Result.Ok value1 =>
             let s ← parse.rest self.rest used
-            let o4 ← lift (Usize.checked_add self.at used)
-            let cf3 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val3 =>
-              ok (some val2,
-                {
-                  self
-                    with
-                    parser := t2, rest := s, «at» := val3, left := val
-                })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let o5 ←
-                core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                  Clause0_Value residual
-              ok (o5, { self with parser := t2, rest := s, left := val })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let o4 ←
-              core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-                Clause0_Value residual
-            ok (o4, { self with parser := t2, left := val })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o3 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            Clause0_Value residual
-        ok (o3, { self with parser := t2, left := val })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        Clause0_Value residual
-    ok (o1, self)
+            let o2 ← lift (Usize.checked_add self.at used)
+            match o2 with
+            | none => ok (none, { self with parser := t2, rest := s, left })
+            | some «at» =>
+              ok (some value1,
+                { self with parser := t2, rest := s, «at», left })
+          | core.result.Result.Err _ =>
+            ok (none, { self with parser := t2, left })
+      | core.result.Result.Err _ => ok (none, { self with parser := t2, left })
 
 /-- Trait implementation: [fictionet_codec::layout::{impl core::iter::traits::iterator::Iterator<Clause0_Value> for fictionet_codec::layout::Items<'_0, T, Clause0_Parser>}]
     Source: 'codec/src/layout.rs' -/
@@ -9650,14 +8083,13 @@ def
       layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
         LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
     let piece ←
-      fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) val
+      fictionet_core.piece.Piece.new
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 val
     let (_, parser1, piece1) ←
       layout.Listed.Insts.Fictionet_coreSMU8.step
         LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-        Std.U8))) parser 0#u64 piece
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser 0#u64 piece
     let (r1, parser2) ←
       layout.Listed.Insts.Fictionet_codecParseParseListClause0_Error.end
         LayoutStaticTClause0_ValueClause0_ErrorClause0_ParserClause0_EmitterClause0_Clause2_ErrorInst
@@ -9689,8 +8121,7 @@ def
           | parse.Fed.Last list =>
             let b ←
               fictionet_core.piece.Piece.is_empty
-                (Shared0T.Insts.CoreConvertAsRef
-                (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+                parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
             if b
             then
               if list.count = value.count
@@ -11151,25 +9582,6 @@ def leb128.Leb128Error.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := leb128.Leb128Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128Error}::fmt]:
-    Source: 'codec/src/leb128.rs'
-    Visibility: public -/
-def leb128.Leb128Error.Insts.CoreFmtDebug.fmt
-  (self : leb128.Leb128Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | leb128.Leb128Error.Large => core.fmt.Formatter.write_str f (toStr "Large")
-  | leb128.Leb128Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128Error}]
-    Source: 'codec/src/leb128.rs' -/
-@[reducible]
-def leb128.Leb128Error.Insts.CoreFmtDebug : core.fmt.Debug leb128.Leb128Error
-  := {
-  fmt := leb128.Leb128Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::leb128::{impl core::marker::StructuralPartialEq for fictionet_codec::leb128::Leb128Error}]
     Source: 'codec/src/leb128.rs' -/
 @[reducible]
@@ -11238,39 +9650,6 @@ def leb128.Leb128.Insts.CoreMarkerCopy : core.marker.Copy leb128.Leb128 := {
   cloneInst := leb128.Leb128.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128}::fmt]:
-    Source: 'codec/src/leb128.rs'
-    Visibility: public -/
-def leb128.Leb128.Insts.CoreFmtDebug.fmt
-  (self : leb128.Leb128) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.most_bytes
-  let dyn1 := Dyn.mk _ core.fmt.DebugU64 self.most
-  let dyn2 := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.have
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      core.fmt.DebugU64) leb128.Leb128Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "most_bytes", toStr "most", toStr "value", toStr "have", toStr
-        "given", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Leb128") s values
-
-/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::Leb128}]
-    Source: 'codec/src/leb128.rs' -/
-@[reducible]
-def leb128.Leb128.Insts.CoreFmtDebug : core.fmt.Debug leb128.Leb128 := {
-  fmt := leb128.Leb128.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::Leb128}::new]:
     Source: 'codec/src/leb128.rs'
     Visibility: public -/
@@ -11305,64 +9684,44 @@ def leb128.Leb128.advance_byte
         let i1 ← lift (byte &&& 127#u8)
         let i2 ← lift (core.convert.num.FromU64U8.from i1)
         let i3 ← lift (core.convert.num.FromU32U8.from self.have)
-        let i4 ← core.num.U32.saturating_mul i3 7#u32
-        let o ← core.num.U64.checked_shl i2 i4
-        let r ← core.option.Option.ok_or o leb128.Leb128Error.Large
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let i5 ← lift (self.value ||| val)
-          let i6 ← lift (core.num.U8.saturating_add self.have 1#u8)
-          let i7 ← lift (byte &&& 128#u8)
-          if i7 != 0#u8
+        let i4 ← i3 * 7#u32
+        let i5 ← i2 <<< i4
+        let i6 ← lift (self.value ||| i5)
+        let i7 ← lift (core.num.U8.saturating_add self.have 1#u8)
+        let i8 ← lift (byte &&& 128#u8)
+        if i8 != 0#u8
+        then
+          ok (core.result.Result.Ok none,
+            { self with value := i6, «have» := i7 })
+        else
+          if i6 > self.most
           then
-            ok (core.result.Result.Ok none,
-              { self with value := i5, «have» := i6 })
+            ok (core.result.Result.Err leb128.Leb128Error.Large,
+              { self with value := i6, «have» := i7 })
           else
-            if i5 > self.most
-            then
-              ok (core.result.Result.Err leb128.Leb128Error.Large,
-                { self with value := i5, «have» := i6 })
-            else
-              ok (core.result.Result.Ok (some i5),
-                { self with value := i5, «have» := i6 })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option Std.U64) (core.convert.FromSame leb128.Leb128Error)
-              residual
-          ok (r1, self)
+            ok (core.result.Result.Ok (some i6),
+              { self with value := i6, «have» := i7 })
     else
       let i1 ← lift (byte &&& 127#u8)
       let i2 ← lift (core.convert.num.FromU64U8.from i1)
       let i3 ← lift (core.convert.num.FromU32U8.from self.have)
-      let i4 ← core.num.U32.saturating_mul i3 7#u32
-      let o ← core.num.U64.checked_shl i2 i4
-      let r ← core.option.Option.ok_or o leb128.Leb128Error.Large
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i5 ← lift (self.value ||| val)
-        let i6 ← lift (core.num.U8.saturating_add self.have 1#u8)
-        let i7 ← lift (byte &&& 128#u8)
-        if i7 != 0#u8
+      let i4 ← i3 * 7#u32
+      let i5 ← i2 <<< i4
+      let i6 ← lift (self.value ||| i5)
+      let i7 ← lift (core.num.U8.saturating_add self.have 1#u8)
+      let i8 ← lift (byte &&& 128#u8)
+      if i8 != 0#u8
+      then
+        ok (core.result.Result.Ok none,
+          { self with value := i6, «have» := i7 })
+      else
+        if i6 > self.most
         then
-          ok (core.result.Result.Ok none,
-            { self with value := i5, «have» := i6 })
+          ok (core.result.Result.Err leb128.Leb128Error.Large,
+            { self with value := i6, «have» := i7 })
         else
-          if i5 > self.most
-          then
-            ok (core.result.Result.Err leb128.Leb128Error.Large,
-              { self with value := i5, «have» := i6 })
-          else
-            ok (core.result.Result.Ok (some i5),
-              { self with value := i5, «have» := i6 })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (Option Std.U64) (core.convert.FromSame leb128.Leb128Error)
-            residual
-        ok (r1, self)
+          ok (core.result.Result.Ok (some i6),
+            { self with value := i6, «have» := i7 })
 
 /-- [fictionet_codec::leb128::{impl fictionet_codec::parse::Bytewise for fictionet_codec::leb128::Leb128}::full]:
     Source: 'codec/src/leb128.rs'
@@ -11532,25 +9891,6 @@ def leb128.PutLeb128.Insts.CoreCloneClone : core.clone.Clone leb128.PutLeb128
 def leb128.PutLeb128.Insts.CoreMarkerCopy : core.marker.Copy leb128.PutLeb128
   := {
   cloneInst := leb128.PutLeb128.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::PutLeb128}::fmt]:
-    Source: 'codec/src/leb128.rs'
-    Visibility: public -/
-def leb128.PutLeb128.Insts.CoreFmtDebug.fmt
-  (self : leb128.PutLeb128) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.done
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PutLeb128") (toStr
-    "value") dyn (toStr "done") dyn1
-
-/-- Trait implementation: [fictionet_codec::leb128::{impl core::fmt::Debug for fictionet_codec::leb128::PutLeb128}]
-    Source: 'codec/src/leb128.rs' -/
-@[reducible]
-def leb128.PutLeb128.Insts.CoreFmtDebug : core.fmt.Debug leb128.PutLeb128 := {
-  fmt := leb128.PutLeb128.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::leb128::{fictionet_codec::leb128::PutLeb128}::new]:
@@ -11827,6 +10167,27 @@ def parse.Span.Insts.CoreCmpEq : core.cmp.Eq parse.Span := {
 def parse.Span.is_empty (self : parse.Span) : Result Bool := do
   ok (self.end <= self.start)
 
+/-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Borrowed<'a>}::clone]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Borrowed.Insts.CoreCloneClone.clone
+  (self : parse.Borrowed) : Result parse.Borrowed := do
+  ok self
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Borrowed<'a>}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Borrowed.Insts.CoreCloneClone : core.clone.Clone parse.Borrowed := {
+  clone := parse.Borrowed.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Borrowed<'a>}]
+    Source: 'codec/src/parse.rs' -/
+@[reducible]
+def parse.Borrowed.Insts.CoreMarkerCopy : core.marker.Copy parse.Borrowed := {
+  cloneInst := parse.Borrowed.Insts.CoreCloneClone
+}
+
 /-- [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Be}::clone]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
@@ -11846,22 +10207,6 @@ def parse.Be.Insts.CoreCloneClone : core.clone.Clone parse.Be := {
 @[reducible]
 def parse.Be.Insts.CoreMarkerCopy : core.marker.Copy parse.Be := {
   cloneInst := parse.Be.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Be}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Be.Insts.CoreFmtDebug.fmt
-  (self : parse.Be) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "Be")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Be}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Be.Insts.CoreFmtDebug : core.fmt.Debug parse.Be := {
-  fmt := parse.Be.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Be}]
@@ -11927,22 +10272,6 @@ def parse.Le.Insts.CoreCloneClone : core.clone.Clone parse.Le := {
 @[reducible]
 def parse.Le.Insts.CoreMarkerCopy : core.marker.Copy parse.Le := {
   cloneInst := parse.Le.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Le}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Le.Insts.CoreFmtDebug.fmt
-  (self : parse.Le) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  core.fmt.Formatter.write_str f (toStr "Le")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Le}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Le.Insts.CoreFmtDebug : core.fmt.Debug parse.Le := {
-  fmt := parse.Le.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Le}]
@@ -12036,24 +10365,6 @@ def parse.UintError.Insts.CoreMarkerCopy : core.marker.Copy parse.UintError
   cloneInst := parse.UintError.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::UintError}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.UintError.Insts.CoreFmtDebug.fmt
-  (self : parse.UintError) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.UintError.Large => core.fmt.Formatter.write_str f (toStr "Large")
-  | parse.UintError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::UintError}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.UintError.Insts.CoreFmtDebug : core.fmt.Debug parse.UintError := {
-  fmt := parse.UintError.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::UintError}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
@@ -12093,71 +10404,28 @@ impl_def parse.UintError.Insts.CoreCmpEq : core.cmp.Eq parse.UintError := {
     Source: 'codec/src/parse.rs'
     Visibility: public -/
 def parse.Uint.Insts.CoreCloneClone.clone
-  {E : Type _} {T : Type _} {N : Std.Usize} (corecloneCloneInst :
-  core.clone.Clone E) (corecloneCloneInst1 : core.clone.Clone T)
-  (self : parse.Uint E T N) :
+  {E : Type _} {T : Type _} {N : Std.Usize} (coremarkerCopyInst :
+  core.marker.Copy T) (self : parse.Uint E T N) :
   Result (parse.Uint E T N)
   := do
-  let i ← lift (core.clone.impls.CloneU64.clone self.so_far)
-  let i1 ← lift (core.clone.impls.CloneUsize.clone self.have)
-  let b ← lift (core.clone.impls.CloneBool.clone self.given)
-  let o ←
-    core.option.Option.Insts.CoreCloneClone.clone
-      (core.result.Result.Insts.CoreCloneClone (parse.Fed.Insts.CoreCloneClone
-      corecloneCloneInst1) parse.UintError.Insts.CoreCloneClone) self.out
-  let pd ← core.marker.PhantomData.Insts.CoreCloneClone.clone self.kind
-  ok { so_far := i, «have» := i1, given := b, out := o, kind := pd }
+  ok self
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::clone::Clone for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
-def parse.Uint.Insts.CoreCloneClone {E : Type _} {T : Type _} (N : Std.Usize)
-  (corecloneCloneInst : core.clone.Clone E) (corecloneCloneInst1 :
-  core.clone.Clone T) : core.clone.Clone (parse.Uint E T N) := {
-  clone := parse.Uint.Insts.CoreCloneClone.clone corecloneCloneInst
-    corecloneCloneInst1
+def parse.Uint.Insts.CoreCloneClone (E : Type _) {T : Type _} (N : Std.Usize)
+  (coremarkerCopyInst : core.marker.Copy T) : core.clone.Clone (parse.Uint E T
+  N) := {
+  clone := parse.Uint.Insts.CoreCloneClone.clone coremarkerCopyInst
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::Copy for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
-def parse.Uint.Insts.CoreMarkerCopy {E : Type _} {T : Type _} (N : Std.Usize)
-  (coremarkerCopyInst : core.marker.Copy E) (coremarkerCopyInst1 :
-  core.marker.Copy T) : core.marker.Copy (parse.Uint E T N) := {
-  cloneInst := parse.Uint.Insts.CoreCloneClone N coremarkerCopyInst.cloneInst
-    coremarkerCopyInst1.cloneInst
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Uint<E, T, N>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Uint.Insts.CoreFmtDebug.fmt
-  {E : Type _} {T : Type _} {N : Std.Usize} (corefmtDebugInst : core.fmt.Debug
-  E) (corefmtDebugInst1 : core.fmt.Debug T) (self : parse.Uint E T N)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.so_far
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.have
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn3 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      corefmtDebugInst1) parse.UintError.Insts.CoreFmtDebug)) self.out
-  let dyn4 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.marker.PhantomData.Insts.CoreFmtDebug
-      E)) self.kind
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Uint") (toStr
-    "so_far") dyn (toStr "have") dyn1 (toStr "given") dyn2 (toStr "out") dyn3
-    (toStr "kind") dyn4
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Uint<E, T, N>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Uint.Insts.CoreFmtDebug {E : Type _} {T : Type _} (N : Std.Usize)
-  (corefmtDebugInst : core.fmt.Debug E) (corefmtDebugInst1 : core.fmt.Debug T)
-  : core.fmt.Debug (parse.Uint E T N) := {
-  fmt := parse.Uint.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
+def parse.Uint.Insts.CoreMarkerCopy (E : Type _) {T : Type _} (N : Std.Usize)
+  (coremarkerCopyInst : core.marker.Copy T) : core.marker.Copy (parse.Uint E T
+  N) := {
+  cloneInst := parse.Uint.Insts.CoreCloneClone E N coremarkerCopyInst
 }
 
 /-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::Uint<E, T, N>}::default]:
@@ -12196,32 +10464,6 @@ def parse.ReadArray.Insts.CoreCloneClone (N : Std.Usize) : core.clone.Clone
 def parse.ReadArray.Insts.CoreMarkerCopy (N : Std.Usize) : core.marker.Copy
   (parse.ReadArray N) := {
   cloneInst := parse.ReadArray.Insts.CoreCloneClone N
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::ReadArray<N>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.ReadArray.Insts.CoreFmtDebug.fmt
-  {N : Std.Usize} (self : parse.ReadArray N) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (Array.Insts.CoreFmtDebug N core.fmt.DebugU8) self.held
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.have
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      (Array.Insts.CoreFmtDebug N core.fmt.DebugU8))
-      error.Cut.Insts.CoreFmtDebug))) self.out
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "ReadArray") (toStr
-    "held") dyn (toStr "have") dyn1 (toStr "given") dyn2 (toStr "out") dyn3
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::ReadArray<N>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.ReadArray.Insts.CoreFmtDebug (N : Std.Usize) : core.fmt.Debug
-  (parse.ReadArray N) := {
-  fmt := parse.ReadArray.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::parse::{impl core::default::Default for fictionet_codec::parse::ReadArray<N>}::default]:
@@ -12268,24 +10510,6 @@ def parse.LineError.Insts.CoreCloneClone : core.clone.Clone parse.LineError
 def parse.LineError.Insts.CoreMarkerCopy : core.marker.Copy parse.LineError
   := {
   cloneInst := parse.LineError.Insts.CoreCloneClone
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::LineError}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.LineError.Insts.CoreFmtDebug.fmt
-  (self : parse.LineError) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.LineError.Long => core.fmt.Formatter.write_str f (toStr "Long")
-  | parse.LineError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::LineError}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.LineError.Insts.CoreFmtDebug : core.fmt.Debug parse.LineError := {
-  fmt := parse.LineError.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::LineError}]
@@ -12354,31 +10578,6 @@ def parse.Until.Insts.CoreCloneClone (DELIM : Std.U8) : core.clone.Clone
 def parse.Until.Insts.CoreMarkerCopy (DELIM : Std.U8) : core.marker.Copy
   (parse.Until DELIM) := {
   cloneInst := parse.Until.Insts.CoreCloneClone DELIM
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Until<DELIM>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Until.Insts.CoreFmtDebug.fmt
-  {DELIM : Std.U8} (self : parse.Until DELIM) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugUsize self.len
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug (parse.Fed.Insts.CoreFmtDebug
-      parse.Span.Insts.CoreFmtDebug) parse.LineError.Insts.CoreFmtDebug)))
-      self.out
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Until") (toStr "len")
-    dyn (toStr "given") dyn1 (toStr "out") dyn2
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Until<DELIM>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Until.Insts.CoreFmtDebug (DELIM : Std.U8) : core.fmt.Debug
-  (parse.Until DELIM) := {
-  fmt := parse.Until.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Until<DELIM>}::new]:
@@ -12649,32 +10848,6 @@ def parse.Part.Insts.CoreMarkerCopy {X : Type _} {Y : Type _}
     coremarkerCopyInst1.cloneInst
 }
 
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Part<X, Y>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Part.Insts.CoreFmtDebug.fmt
-  {X : Type _} {Y : Type _} (corefmtDebugInst : core.fmt.Debug X)
-  (corefmtDebugInst1 : core.fmt.Debug Y) (self : parse.Part X Y)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.Part.First __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "First") __self_01
-  | parse.Part.Second __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Second") __self_01
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Part<X, Y>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Part.Insts.CoreFmtDebug {X : Type _} {Y : Type _} (corefmtDebugInst :
-  core.fmt.Debug X) (corefmtDebugInst1 : core.fmt.Debug Y) : core.fmt.Debug
-  (parse.Part X Y) := {
-  fmt := parse.Part.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
-}
-
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Part<X, Y>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
@@ -12816,34 +10989,6 @@ def parse.SeqError.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
   core.marker.Copy B) : core.marker.Copy (parse.SeqError A B) := {
   cloneInst := parse.SeqError.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
     coremarkerCopyInst1.cloneInst
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::SeqError<A, B>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.SeqError.Insts.CoreFmtDebug.fmt
-  {A : Type _} {B : Type _} (corefmtDebugInst : core.fmt.Debug A)
-  (corefmtDebugInst1 : core.fmt.Debug B) (self : parse.SeqError A B)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.SeqError.First __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "First") __self_01
-  | parse.SeqError.Second __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Second") __self_01
-  | parse.SeqError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::SeqError<A, B>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.SeqError.Insts.CoreFmtDebug {A : Type _} {B : Type _}
-  (corefmtDebugInst : core.fmt.Debug A) (corefmtDebugInst1 : core.fmt.Debug B)
-  : core.fmt.Debug (parse.SeqError A B) := {
-  fmt := parse.SeqError.Insts.CoreFmtDebug.fmt corefmtDebugInst
-    corefmtDebugInst1
 }
 
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::SeqError<A, B>}]
@@ -13003,33 +11148,6 @@ def parse.Seq.Insts.CoreMarkerCopy {A : Type _} {B : Type _}
   core.marker.Copy B) : core.marker.Copy (parse.Seq A B) := {
   cloneInst := parse.Seq.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
     coremarkerCopyInst1.cloneInst
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Seq<A, B>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Seq.Insts.CoreFmtDebug.fmt
-  {A : Type _} {B : Type _} (corefmtDebugInst : core.fmt.Debug A)
-  (corefmtDebugInst1 : core.fmt.Debug B) (self : parse.Seq A B)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.first
-  let dyn1 := Dyn.mk _ corefmtDebugInst1 self.second
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.on_second
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.given
-  let dyn4 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.ended
-  core.fmt.Formatter.debug_struct_field5_finish f (toStr "Seq") (toStr "first")
-    dyn (toStr "second") dyn1 (toStr "on_second") dyn2 (toStr "given") dyn3
-    (toStr "ended") dyn4
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Seq.Insts.CoreFmtDebug {A : Type _} {B : Type _} (corefmtDebugInst :
-  core.fmt.Debug A) (corefmtDebugInst1 : core.fmt.Debug B) : core.fmt.Debug
-  (parse.Seq A B) := {
-  fmt := parse.Seq.Insts.CoreFmtDebug.fmt corefmtDebugInst corefmtDebugInst1
 }
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Seq<A, B>}::first]:
@@ -13383,30 +11501,6 @@ def parse.Item.Insts.CoreMarkerCopy {X : Type _} (coremarkerCopyInst :
   cloneInst := parse.Item.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
 }
 
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Item<X>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Item.Insts.CoreFmtDebug.fmt
-  {X : Type _} (corefmtDebugInst : core.fmt.Debug X) (self : parse.Item X)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.Item.Nth __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugUsize __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_1
-    core.fmt.Formatter.debug_tuple_field2_finish f (toStr "Nth") __self_01
-      __self_11
-  | parse.Item.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Item<X>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Item.Insts.CoreFmtDebug {X : Type _} (corefmtDebugInst :
-  core.fmt.Debug X) : core.fmt.Debug (parse.Item X) := {
-  fmt := parse.Item.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::Item<X>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
@@ -13511,28 +11605,6 @@ def parse.RepeatError.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
     coremarkerCopyInst.cloneInst
 }
 
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::RepeatError<E>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.RepeatError.Insts.CoreFmtDebug.fmt
-  {E : Type _} (corefmtDebugInst : core.fmt.Debug E)
-  (self : parse.RepeatError E) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | parse.RepeatError.Item __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Item") __self_01
-  | parse.RepeatError.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::RepeatError<E>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.RepeatError.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
-  core.fmt.Debug E) : core.fmt.Debug (parse.RepeatError E) := {
-  fmt := parse.RepeatError.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
 /-- Trait implementation: [fictionet_codec::parse::{impl core::marker::StructuralPartialEq for fictionet_codec::parse::RepeatError<E>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
@@ -13632,29 +11704,6 @@ def parse.Repeat.Insts.CoreCloneClone {P : Type _} (corecloneCloneInst :
 def parse.Repeat.Insts.CoreMarkerCopy {P : Type _} (coremarkerCopyInst :
   core.marker.Copy P) : core.marker.Copy (parse.Repeat P) := {
   cloneInst := parse.Repeat.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
-}
-
-/-- [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Repeat<P>}::fmt]:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-def parse.Repeat.Insts.CoreFmtDebug.fmt
-  {P : Type _} (corefmtDebugInst : core.fmt.Debug P) (self : parse.Repeat P)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.part
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.count
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.done
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.given
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Repeat") (toStr
-    "part") dyn (toStr "count") dyn1 (toStr "done") dyn2 (toStr "given") dyn3
-
-/-- Trait implementation: [fictionet_codec::parse::{impl core::fmt::Debug for fictionet_codec::parse::Repeat<P>}]
-    Source: 'codec/src/parse.rs' -/
-@[reducible]
-def parse.Repeat.Insts.CoreFmtDebug {P : Type _} (corefmtDebugInst :
-  core.fmt.Debug P) : core.fmt.Debug (parse.Repeat P) := {
-  fmt := parse.Repeat.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Repeat<P>}::new]:
@@ -13942,46 +11991,6 @@ def view.Name.Insts.CoreMarkerCopy : core.marker.Copy view.Name := {
   cloneInst := view.Name.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Name> for fictionet_codec::view::Name}::eq]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Name.Insts.CoreCmpPartialEqName.eq
-  (self : view.Name) (other : view.Name) : Result Bool := do
-  match self with
-  | view.Name.Is a =>
-    match other with
-    | view.Name.Is b => Str.Insts.CoreCmpPartialEqStr.eq a b
-    | view.Name.Nth _ => ok false
-  | view.Name.Nth a =>
-    match other with
-    | view.Name.Is _ => ok false
-    | view.Name.Nth b => ok (a = b)
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Name> for fictionet_codec::view::Name}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-impl_def view.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq view.Name
-  view.Name := {
-  eq := view.Name.Insts.CoreCmpPartialEqName.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    view.Name.Insts.CoreCmpPartialEqName
-}
-
-/-- [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Name}::assert_fields_are_eq]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Name.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : view.Name) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Name}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Name.Insts.CoreCmpEq : core.cmp.Eq view.Name := {
-  partialEqInst := view.Name.Insts.CoreCmpPartialEqName
-  assert_fields_are_eq := view.Name.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
 /-- [fictionet_codec::view::{impl core::clone::Clone for fictionet_codec::view::Value<'a>}::clone]:
     Source: 'codec/src/view.rs'
     Visibility: public -/
@@ -14003,355 +12012,12 @@ def view.Value.Insts.CoreMarkerCopy : core.marker.Copy view.Value := {
   cloneInst := view.Value.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}::eq]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Value.Insts.CoreCmpPartialEqValue.eq
-  (self : view.Value) (other : view.Value) : Result Bool := do
-  match self with
-  | view.Value.Number a =>
-    match other with
-    | view.Value.Number b => ok (a = b)
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok false
-  | view.Value.Bits a ab aw =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits b bb bw =>
-      if a = b
-      then if ab = bb
-           then ok (aw = bw)
-           else ok false
-      else ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok false
-  | view.Value.Flag a =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag b => ok (a = b)
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok false
-  | view.Value.Word a =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word b => Str.Insts.CoreCmpPartialEqStr.eq a b
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok false
-  | view.Value.Bytes a =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes b =>
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a b
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok false
-  | view.Value.Text a =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text b =>
-      core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a b
-    | view.Value.Missing => ok false
-  | view.Value.Missing =>
-    match other with
-    | view.Value.Number _ => ok false
-    | view.Value.Bits _ _ _ => ok false
-    | view.Value.Flag _ => ok false
-    | view.Value.Word _ => ok false
-    | view.Value.Bytes _ => ok false
-    | view.Value.Text _ => ok false
-    | view.Value.Missing => ok true
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::PartialEq<fictionet_codec::view::Value<'_0>> for fictionet_codec::view::Value<'_0>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-impl_def view.Value.Insts.CoreCmpPartialEqValue : core.cmp.PartialEq view.Value
-  view.Value := {
-  eq := view.Value.Insts.CoreCmpPartialEqValue.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    view.Value.Insts.CoreCmpPartialEqValue
-}
-
-/-- [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Value<'a>}::assert_fields_are_eq]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Value.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : view.Value) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::cmp::Eq for fictionet_codec::view::Value<'a>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Value.Insts.CoreCmpEq : core.cmp.Eq view.Value := {
-  partialEqInst := view.Value.Insts.CoreCmpPartialEqValue
-  assert_fields_are_eq := view.Value.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_codec::view::debug_name]:
-    Source: 'codec/src/view.rs' -/
-def view.debug_name
-  («name» : view.Name) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match «name» with
-  | view.Name.Is name1 =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Is(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← Str.Insts.CoreFmtDebug.fmt name1 f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Name.Nth nth =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Nth(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← core.fmt.num.DebugUsize.fmt nth f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-
-/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Name.Insts.CoreFmtDebug.fmt
-  (self : view.Name) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  view.debug_name self f
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Name}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Name.Insts.CoreFmtDebug : core.fmt.Debug view.Name := {
-  fmt := view.Name.Insts.CoreFmtDebug.fmt
-}
-
-/-- [fictionet_codec::view::debug_value::Bits]
-    Source: 'codec/src/view.rs' -/
-structure view.debug_value.Bits where
-  value : Std.U64
-  below : Std.U32
-  width : Std.U32
-
-/-- [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.debug_value.Bits.Insts.CoreFmtDebug.fmt
-  (self : view.debug_value.Bits) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.value
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.below
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.width
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Bits") (toStr
-    "value") dyn (toStr "below") dyn1 (toStr "width") dyn2
-
-/-- [fictionet_codec::view::debug_value]:
-    Source: 'codec/src/view.rs' -/
-def view.debug_value
-  (value : view.Value) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match value with
-  | view.Value.Number number =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Number(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← core.fmt.num.DebugU128.fmt number f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Value.Bits value1 below width =>
-    view.debug_value.Bits.Insts.CoreFmtDebug.fmt
-      { value := value1, below, width } f
-  | view.Value.Flag flag =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Flag(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← core.fmt.DebugBool.fmt flag f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Value.Word word =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Word(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← Str.Insts.CoreFmtDebug.fmt word f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Value.Bytes bytes =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Bytes(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← Slice.Insts.CoreFmtDebug.fmt core.fmt.DebugU8 bytes f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Value.Text text =>
-    let (r, f1) ← core.fmt.Formatter.write_str f (toStr "Text(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, f2) ← Slice.Insts.CoreFmtDebug.fmt core.fmt.DebugU8 text f1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str f2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, f2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, f1)
-  | view.Value.Missing => core.fmt.Formatter.write_str f (toStr "Missing")
-
-/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Value.Insts.CoreFmtDebug.fmt
-  (self : view.Value) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  view.debug_value self f
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Value<'_0>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Value.Insts.CoreFmtDebug : core.fmt.Debug view.Value := {
-  fmt := view.Value.Insts.CoreFmtDebug.fmt
-}
-
-/-- Trait implementation: [fictionet_codec::view::debug_value::{impl core::fmt::Debug for fictionet_codec::view::debug_value::Bits}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.debug_value.Bits.Insts.CoreFmtDebug : core.fmt.Debug
-  view.debug_value.Bits := {
-  fmt := view.debug_value.Bits.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::view::Moved]
     Source: 'codec/src/view.rs'
     Visibility: public -/
 structure view.Moved (V : Type _) where
   output : V
   «by» : Std.Usize
-
-/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Moved.Insts.CoreFmtDebug.fmt
-  {V : Type _} (corefmtDebugInst : core.fmt.Debug V) (self : view.Moved V)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.output
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.by
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Moved") (toStr
-    "output") dyn (toStr "by") dyn1
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Moved<V>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Moved.Insts.CoreFmtDebug {V : Type _} (corefmtDebugInst :
-  core.fmt.Debug V) : core.fmt.Debug (view.Moved V) := {
-  fmt := view.Moved.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
 
 /-- [fictionet_codec::view::{fictionet_codec::view::Moved<V>}::new]:
     Source: 'codec/src/view.rs'
@@ -14445,29 +12111,6 @@ def view.Place.Insts.CoreMarkerCopy : core.marker.Copy view.Place := {
   cloneInst := view.Place.Insts.CoreCloneClone
 }
 
-/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Place.Insts.CoreFmtDebug.fmt
-  (self : view.Place) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.input
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.fed
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared parse.Span.Insts.CoreFmtDebug) self.at
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Place") (toStr
-    "input") dyn (toStr "fed") dyn1 (toStr "at") dyn2
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Place<'a>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Place.Insts.CoreFmtDebug : core.fmt.Debug view.Place := {
-  fmt := view.Place.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_codec::view::{fictionet_codec::view::Place<'a>}::bytes]:
     Source: 'codec/src/view.rs'
     Visibility: public -/
@@ -14497,8 +12140,8 @@ def view.read_loop
     let (progress, parser1, piece) ←
       parseParseInst.fictionet_coreSMSelfU8Inst.step
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Shared0T.Insts.CoreConvertAsRef (Slice.Insts.CoreConvertAsRefSlice
-        Std.U8))) parser 0#u64 { bytes := s, start := i, «end» := i1 }
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser 0#u64
+        { bytes := s, start := i, «end» := i1 }
     let (o, parser2) ←
       parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
         parser1
@@ -14507,8 +12150,8 @@ def view.read_loop
       | none =>
         do
         let b ←
-          fictionet_core.piece.Piece.is_empty (Shared0T.Insts.CoreConvertAsRef
-            (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece
+          fictionet_core.piece.Piece.is_empty
+            parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece
         let (t, b1, b2, r, o1) ←
           if b
           then
@@ -14531,26 +12174,27 @@ def view.read_loop
           else ok (parser2, ended, done1, result, none)
         ok (t, piece, b1, b2, r, o1)
       | some _ => ok (parser2, piece, ended, done1, result, o)
+    let s1 := piece1.bytes
     let i2 ←
-      fictionet_core.piece.Piece.impl.start (Shared0T.Insts.CoreConvertAsRef
-        (Slice.Insts.CoreConvertAsRefSlice Std.U8)) piece1
+      fictionet_core.piece.Piece.impl.start
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 piece1
     let used ← lift (core.num.Usize.saturating_add «from» i2)
     match out with
     | none =>
       if done2
       then
-        view.read_loop parseParseInst ViewInst parser3 input «from» output
-          piece1.bytes piece1.start piece1.end start ended1 done2 result1
+        view.read_loop parseParseInst ViewInst parser3 input «from» output s1
+          piece1.start piece1.end start ended1 done2 result1
       else
         if ended1
         then
           view.read_loop parseParseInst ViewInst parser3 input «from» output
-            piece1.bytes piece1.start piece1.end start ended1 true
-            (core.result.Result.Ok used)
+            s1 piece1.start piece1.end start ended1 true (core.result.Result.Ok
+            used)
         else
           let done3 := core.option.Option.is_none progress
           view.read_loop parseParseInst ViewInst parser3 input «from» output
-            piece1.bytes piece1.start piece1.end start ended1 done3
+            s1 piece1.start piece1.end start ended1 done3
             (core.result.Result.Ok used)
     | some r =>
       match r with
@@ -14562,12 +12206,12 @@ def view.read_loop
             { input, fed := «from», «at» := { start, «end» := used } }
             output
         view.read_loop parseParseInst ViewInst parser3 input «from» output1
-          piece1.bytes piece1.start piece1.end used ended1 done3
-          (core.result.Result.Ok used)
+          s1 piece1.start piece1.end used ended1 done3 (core.result.Result.Ok
+          used)
       | core.result.Result.Err error =>
-        view.read_loop parseParseInst ViewInst parser3 input «from» output
-          piece1.bytes piece1.start piece1.end start ended1 true
-          (core.result.Result.Err error)
+        view.read_loop parseParseInst ViewInst parser3 input «from» output s1
+          piece1.start piece1.end start ended1 true (core.result.Result.Err
+          error)
 partial_fixpoint
 
 /-- [fictionet_codec::view::read]:
@@ -14582,11 +12226,11 @@ def view.read
   := do
   let s ← parse.rest input «from»
   let piece ←
-    fictionet_core.piece.Piece.new (Shared0T.Insts.CoreConvertAsRef
-      (Slice.Insts.CoreConvertAsRefSlice Std.U8)) s
-  view.read_loop parseParseInst ViewInst parser input «from» output
-    piece.bytes piece.start piece.end «from» false false
-    (core.result.Result.Ok «from»)
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      s
+  let s1 := piece.bytes
+  view.read_loop parseParseInst ViewInst parser input «from» output s1
+    piece.start piece.end «from» false false (core.result.Result.Ok «from»)
 
 /-- [fictionet_codec::view::laid_out]:
     Source: 'codec/src/view.rs'
@@ -14602,405 +12246,5 @@ def view.laid_out
   := do
   let s ← parse.rest place.input place.fed
   layoutLayoutInst.«show» ViewInst value «name» place.fed s output
-
-/-- [fictionet_codec::view::Print]
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-structure view.Print (W : Type _) where
-  out : W
-  depth : Std.Usize
-  sound : core.result.Result Unit core.fmt.Error
-
-/-- [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}::fmt]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.Insts.CoreFmtDebug.fmt
-  {W : Type _} (corefmtDebugInst : core.fmt.Debug W) (self : view.Print W)
-  (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ corefmtDebugInst self.out
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.depth
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.result.Result.Insts.CoreFmtDebug
-      core.fmt.DebugUnit core.fmt.Error.Insts.CoreFmtDebug)) self.sound
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Print") (toStr "out")
-    dyn (toStr "depth") dyn1 (toStr "sound") dyn2
-
-/-- Trait implementation: [fictionet_codec::view::{impl core::fmt::Debug for fictionet_codec::view::Print<W>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Print.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
-  core.fmt.Debug W) : core.fmt.Debug (view.Print W) := {
-  fmt := view.Print.Insts.CoreFmtDebug.fmt corefmtDebugInst
-}
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::new]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.new
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (out : W) :
-  Result (view.Print W)
-  := do
-  ok { out, depth := 0#usize, sound := (core.result.Result.Ok ()) }
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::finish]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.finish
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
-  Result (core.result.Result W core.fmt.Error)
-  := do
-  match self.sound with
-  | core.result.Result.Ok _ => ok (core.result.Result.Ok self.out)
-  | core.result.Result.Err error => ok (core.result.Result.Err error)
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::text]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.text
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (text : Str) :
-  Result (view.Print W)
-  := do
-  let b ← core.result.Result.is_ok self.sound
-  if b
-  then
-    let (r, t) ← corefmtWriteInst.write_str self.out text
-    ok { self with out := t, sound := r }
-  else ok self
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::character]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.character
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (character : Char) :
-  Result (view.Print W)
-  := do
-  let b ← core.result.Result.is_ok self.sound
-  if b
-  then
-    let (r, t) ← corefmtWriteInst.write_char self.out character
-    ok { self with out := t, sound := r }
-  else ok self
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 0:
-    Source: 'codec/src/view.rs' -/
-@[rust_loop]
-def view.Print.number_loop0
-  (number : Std.U128) (radix : Std.U128) (digits : Array Std.U8 39#usize)
-  (count : Std.Usize) :
-  Result ((Array Std.U8 39#usize) × Std.Usize)
-  := do
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut digits)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-      count
-  let digits1 ←
-    match o with
-    | none => let s1 := get_mut_back none
-              ok (to_slice_mut_back s1)
-    | some _ =>
-      do
-      let i ← number % radix
-      let slot ← lift (UScalar.cast .U8 i)
-      let s1 := get_mut_back (some slot)
-      ok (to_slice_mut_back s1)
-  let count1 ← lift (core.num.Usize.saturating_add count 1#usize)
-  let number1 ← number / radix
-  if number1 = 0#u128
-  then ok (digits1, count1)
-  else view.Print.number_loop0 number1 radix digits1 count1
-partial_fixpoint
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]: loop 1:
-    Source: 'codec/src/view.rs' -/
-@[rust_loop]
-def view.Print.number_loop1
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (digits : Array Std.U8 39#usize) (count : Std.Usize) :
-  Result (view.Print W)
-  := do
-  if count != 0#usize
-  then
-    let count1 ← lift (core.num.Usize.saturating_sub count 1#usize)
-    let s ← lift (Array.to_slice digits)
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s
-        count1
-    match o with
-    | none => view.Print.number_loop1 corefmtWriteInst self digits count1
-    | some digit =>
-      let i ← ascii.hex_lower digit
-      let c ← Char.Insts.CoreConvertFromU8.from i
-      let self1 ← view.Print.character corefmtWriteInst self c
-      view.Print.number_loop1 corefmtWriteInst self1 digits count1
-  else ok self
-partial_fixpoint
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::number]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.number
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (number : Std.U128) (hex : Bool) :
-  Result (view.Print W)
-  := do
-  let radix ← if hex
-                then ok 16#u128
-                else ok 10#u128
-  let digits := Array.repeat 39#usize 0#u8
-  let (digits1, count) ← view.Print.number_loop0 number radix digits 0#usize
-  view.Print.number_loop1 corefmtWriteInst self digits1 count
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::octet]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.octet
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (byte : Std.U8) :
-  Result (view.Print W)
-  := do
-  let i ← byte >>> 4#i32
-  let i1 ← ascii.hex_lower i
-  let c ← Char.Insts.CoreConvertFromU8.from i1
-  let self1 ← view.Print.character corefmtWriteInst self c
-  let i2 ← ascii.hex_lower byte
-  let c1 ← Char.Insts.CoreConvertFromU8.from i2
-  view.Print.character corefmtWriteInst self1 c1
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 0:
-    Source: 'codec/src/view.rs' -/
-@[rust_loop]
-def view.Print.value_loop0
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (bytes : Slice Std.U8) («at» : Std.Usize) :
-  Result (view.Print W)
-  := do
-  let i := Slice.len bytes
-  if «at» < i
-  then
-    let b ← core.result.Result.is_ok self.sound
-    if b
-    then
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          bytes «at»
-      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-      let self1 ←
-        match o1 with
-        | none => ok self
-        | some byte =>
-          do
-          let self2 ←
-            if «at» != 0#usize
-            then view.Print.text corefmtWriteInst self (toStr " ")
-            else ok self
-          view.Print.octet corefmtWriteInst self2 byte
-      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-      view.Print.value_loop0 corefmtWriteInst self1 bytes at1
-    else ok self
-  else ok self
-partial_fixpoint
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]: loop 1:
-    Source: 'codec/src/view.rs' -/
-@[rust_loop]
-def view.Print.value_loop1
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (text : Slice Std.U8) («at» : Std.Usize) :
-  Result (view.Print W)
-  := do
-  let i := Slice.len text
-  if «at» < i
-  then
-    let b ← core.result.Result.is_ok self.sound
-    if b
-    then
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
-          text «at»
-      let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-      let self1 ←
-        match o1 with
-        | none => ok self
-        | some byte =>
-          match byte with
-          | 34#uscalar =>
-            do
-            let c ← Char.Insts.CoreConvertFromU8.from 92#u8
-            let self2 ← view.Print.character corefmtWriteInst self c
-            let c1 ← Char.Insts.CoreConvertFromU8.from byte
-            view.Print.character corefmtWriteInst self2 c1
-          | 92#uscalar =>
-            do
-            let c ← Char.Insts.CoreConvertFromU8.from 92#u8
-            let self2 ← view.Print.character corefmtWriteInst self c
-            let c1 ← Char.Insts.CoreConvertFromU8.from byte
-            view.Print.character corefmtWriteInst self2 c1
-          | _ =>
-            if 32#u8 <= byte
-            then
-              if byte <= 126#u8
-              then
-                do
-                let c ← Char.Insts.CoreConvertFromU8.from byte
-                view.Print.character corefmtWriteInst self c
-              else
-                do
-                let self2 ←
-                  view.Print.text corefmtWriteInst self (toStr "\\x")
-                view.Print.octet corefmtWriteInst self2 byte
-            else
-              do
-              let self2 ← view.Print.text corefmtWriteInst self (toStr "\\x")
-              view.Print.octet corefmtWriteInst self2 byte
-      let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-      view.Print.value_loop1 corefmtWriteInst self1 text at1
-    else ok self
-  else ok self
-partial_fixpoint
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::value]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.value
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (value : view.Value) :
-  Result (view.Print W)
-  := do
-  match value with
-  | view.Value.Number number =>
-    let self1 ← view.Print.number corefmtWriteInst self number false
-    let self2 ← view.Print.text corefmtWriteInst self1 (toStr " (0x")
-    let self3 ← view.Print.number corefmtWriteInst self2 number true
-    view.Print.text corefmtWriteInst self3 (toStr ")")
-  | view.Value.Bits value1 below width =>
-    let i ← lift (core.convert.num.FromU128U64.from value1)
-    let self1 ← view.Print.number corefmtWriteInst self i false
-    let self2 ← view.Print.text corefmtWriteInst self1 (toStr " (bits ")
-    let i1 ← lift (core.convert.num.FromU128U32.from below)
-    let self3 ← view.Print.number corefmtWriteInst self2 i1 false
-    let self4 ← view.Print.text corefmtWriteInst self3 (toStr "..")
-    let i2 ← lift (core.num.U32.saturating_add below width)
-    let i3 ← lift (core.convert.num.FromU128U32.from i2)
-    let self5 ← view.Print.number corefmtWriteInst self4 i3 false
-    view.Print.text corefmtWriteInst self5 (toStr ")")
-  | view.Value.Flag flag =>
-    if flag
-    then view.Print.text corefmtWriteInst self (toStr "yes")
-    else view.Print.text corefmtWriteInst self (toStr "no")
-  | view.Value.Word word => view.Print.text corefmtWriteInst self word
-  | view.Value.Bytes bytes =>
-    let b ← core.slice.Slice.is_empty bytes
-    if b
-    then view.Print.text corefmtWriteInst self (toStr "(none)")
-    else view.Print.value_loop0 corefmtWriteInst self bytes 0#usize
-  | view.Value.Text text =>
-    let c ← Char.Insts.CoreConvertFromU8.from 34#u8
-    let self1 ← view.Print.character corefmtWriteInst self c
-    let self2 ← view.Print.value_loop1 corefmtWriteInst self1 text 0#usize
-    view.Print.character corefmtWriteInst self2 c
-  | view.Value.Missing =>
-    view.Print.text corefmtWriteInst self (toStr "(not in these bytes)")
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]: loop 0:
-    Source: 'codec/src/view.rs' -/
-@[rust_loop]
-def view.Print.line_loop
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  (depth : Std.Usize) :
-  Result (W × Std.Usize × (core.result.Result Unit core.fmt.Error))
-  := do
-  if depth < self.depth
-  then
-    let b ← core.result.Result.is_ok self.sound
-    if b
-    then
-      let self1 ← view.Print.text corefmtWriteInst self (toStr "  ")
-      let depth1 ← lift (core.num.Usize.saturating_add depth 1#usize)
-      view.Print.line_loop corefmtWriteInst self1 depth1
-    else ok (self.out, self.depth, self.sound)
-  else ok (self.out, self.depth, self.sound)
-partial_fixpoint
-
-/-- [fictionet_codec::view::{fictionet_codec::view::Print<W>}::line]:
-    Source: 'codec/src/view.rs' -/
-def view.Print.line
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  («name» : view.Name) (span : parse.Span) (value : Option view.Value) :
-  Result (view.Print W)
-  := do
-  let (t, i, r) ← view.Print.line_loop corefmtWriteInst self 0#usize
-  let self1 ←
-    match «name» with
-    | view.Name.Is name1 =>
-      view.Print.text corefmtWriteInst { out := t, depth := i, sound := r }
-        name1
-    | view.Name.Nth nth =>
-      do
-      let self2 ←
-        view.Print.text corefmtWriteInst { out := t, depth := i, sound := r }
-          (toStr "#")
-      let i1 ← lift (UScalar.cast .U128 nth)
-      view.Print.number corefmtWriteInst self2 i1 false
-  let self2 ← view.Print.text corefmtWriteInst self1 (toStr " [")
-  let i1 ← lift (UScalar.cast .U128 span.start)
-  let self3 ← view.Print.number corefmtWriteInst self2 i1 false
-  let self4 ← view.Print.text corefmtWriteInst self3 (toStr "..")
-  let i2 ← lift (UScalar.cast .U128 span.end)
-  let self5 ← view.Print.number corefmtWriteInst self4 i2 false
-  let self6 ← view.Print.text corefmtWriteInst self5 (toStr "]")
-  match value with
-  | none => view.Print.text corefmtWriteInst self6 (toStr "\n")
-  | some value1 =>
-    let self7 ← view.Print.text corefmtWriteInst self6 (toStr ": ")
-    let self8 ← view.Print.value corefmtWriteInst self7 value1
-    view.Print.text corefmtWriteInst self8 (toStr "\n")
-
-/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::close]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.Insts.Fictionet_codecViewView.close
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W) :
-  Result (view.Print W)
-  := do
-  let i ← lift (core.num.Usize.saturating_sub self.depth 1#usize)
-  ok { self with depth := i }
-
-/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::field]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.Insts.Fictionet_codecViewView.field
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  («name» : view.Name) (span : parse.Span) (value : view.Value) :
-  Result (view.Print W)
-  := do
-  let b ← core.result.Result.is_ok self.sound
-  if b
-  then view.Print.line corefmtWriteInst self «name» span (some value)
-  else ok self
-
-/-- [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}::open]:
-    Source: 'codec/src/view.rs'
-    Visibility: public -/
-def view.Print.Insts.Fictionet_codecViewView.open
-  {W : Type _} (corefmtWriteInst : core.fmt.Write W) (self : view.Print W)
-  («name» : view.Name) (span : parse.Span) :
-  Result (view.Print W)
-  := do
-  let b ← core.result.Result.is_ok self.sound
-  let self1 ←
-    if b
-    then view.Print.line corefmtWriteInst self «name» span none
-    else ok self
-  let i ← lift (core.num.Usize.saturating_add self1.depth 1#usize)
-  ok { self1 with depth := i }
-
-/-- Trait implementation: [fictionet_codec::view::{impl fictionet_codec::view::View for fictionet_codec::view::Print<W>}]
-    Source: 'codec/src/view.rs' -/
-@[reducible]
-def view.Print.Insts.Fictionet_codecViewView {W : Type _} (corefmtWriteInst :
-  core.fmt.Write W) : view.View (view.Print W) := {
-  «open» := view.Print.Insts.Fictionet_codecViewView.open corefmtWriteInst
-  field := view.Print.Insts.Fictionet_codecViewView.field corefmtWriteInst
-  close := view.Print.Insts.Fictionet_codecViewView.close corefmtWriteInst
-}
 
 end fictionet_codec

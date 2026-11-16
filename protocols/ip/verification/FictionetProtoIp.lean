@@ -135,13 +135,6 @@ axiom
 axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
-/-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first"]
-axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
-
 /-- [core::slice::{[T]}::split_last]:
     Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
@@ -149,14 +142,6 @@ axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 @[rust_fun "core::slice::{[@T]}::split_last"]
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
-
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
 
 /-- [fictionet_proto_ip::icmp::Family]
     Source: 'protocols/ip/src/icmp.rs'
@@ -185,24 +170,6 @@ def icmp.Family.Insts.CoreCloneClone : core.clone.Clone icmp.Family := {
 @[reducible]
 def icmp.Family.Insts.CoreMarkerCopy : core.marker.Copy icmp.Family := {
   cloneInst := icmp.Family.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Family}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Family.Insts.CoreFmtDebug.fmt
-  (self : icmp.Family) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | icmp.Family.V4 => core.fmt.Formatter.write_str f (toStr "V4")
-  | icmp.Family.V6 => core.fmt.Formatter.write_str f (toStr "V6")
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Family}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Family.Insts.CoreFmtDebug : core.fmt.Debug icmp.Family := {
-  fmt := icmp.Family.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Family}]
@@ -264,25 +231,6 @@ def icmp.Echo.Insts.CoreCloneClone : core.clone.Clone icmp.Echo := {
 @[reducible]
 def icmp.Echo.Insts.CoreMarkerCopy : core.marker.Copy icmp.Echo := {
   cloneInst := icmp.Echo.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Echo}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Echo.Insts.CoreFmtDebug.fmt
-  (self : icmp.Echo) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.identifier
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU16) self.sequence
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Echo") (toStr
-    "identifier") dyn (toStr "sequence") dyn1
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Echo}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Echo.Insts.CoreFmtDebug : core.fmt.Debug icmp.Echo := {
-  fmt := icmp.Echo.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Echo}]
@@ -352,28 +300,6 @@ def icmp.Timestamp.Insts.CoreCloneClone : core.clone.Clone icmp.Timestamp := {
 @[reducible]
 def icmp.Timestamp.Insts.CoreMarkerCopy : core.marker.Copy icmp.Timestamp := {
   cloneInst := icmp.Timestamp.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Timestamp}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Timestamp.Insts.CoreFmtDebug.fmt
-  (self : icmp.Timestamp) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ icmp.Echo.Insts.CoreFmtDebug self.echo
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.originate
-  let dyn2 := Dyn.mk _ core.fmt.DebugU32 self.receive
-  let dyn3 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.transmit
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "Timestamp") (toStr
-    "echo") dyn (toStr "originate") dyn1 (toStr "receive") dyn2 (toStr
-    "transmit") dyn3
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Timestamp}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Timestamp.Insts.CoreFmtDebug : core.fmt.Debug icmp.Timestamp := {
-  fmt := icmp.Timestamp.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Timestamp}]
@@ -463,103 +389,6 @@ def icmp.Message.Insts.CoreCloneClone : core.clone.Clone icmp.Message := {
 @[reducible]
 def icmp.Message.Insts.CoreMarkerCopy : core.marker.Copy icmp.Message := {
   cloneInst := icmp.Message.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Message}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Message.Insts.CoreFmtDebug.fmt
-  (self : icmp.Message) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | icmp.Message.V4EchoReply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4EchoReply")
-      __self_01
-  | icmp.Message.V4DestinationUnreachable __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr
-      "V4DestinationUnreachable") (toStr "code") __self_01
-  | icmp.Message.V4SourceQuench =>
-    core.fmt.Formatter.write_str f (toStr "V4SourceQuench")
-  | icmp.Message.V4Redirect __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 4#usize
-        core.fmt.DebugU8)) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "V4Redirect") (toStr
-      "code") __self_01 (toStr "gateway") __self_11
-  | icmp.Message.V4EchoRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4EchoRequest")
-      __self_01
-  | icmp.Message.V4TimeExceeded __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "V4TimeExceeded")
-      (toStr "code") __self_01
-  | icmp.Message.V4ParameterProblem __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr
-      "V4ParameterProblem") (toStr "pointer") __self_01
-  | icmp.Message.V4TimestampRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Timestamp.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4TimestampRequest")
-      __self_01
-  | icmp.Message.V4TimestampReply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Timestamp.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4TimestampReply")
-      __self_01
-  | icmp.Message.V4InformationRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "V4InformationRequest") __self_01
-  | icmp.Message.V4InformationReply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V4InformationReply")
-      __self_01
-  | icmp.Message.V6DestinationUnreachable __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr
-      "V6DestinationUnreachable") (toStr "code") __self_01
-  | icmp.Message.V6PacketTooBig __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "V6PacketTooBig")
-      (toStr "mtu") __self_01
-  | icmp.Message.V6TimeExceeded __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "V6TimeExceeded")
-      (toStr "code") __self_01
-  | icmp.Message.V6ParameterProblem __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr
-      "V6ParameterProblem") (toStr "code") __self_01 (toStr "pointer")
-      __self_11
-  | icmp.Message.V6EchoRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6EchoRequest")
-      __self_01
-  | icmp.Message.V6EchoReply __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared icmp.Echo.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "V6EchoReply")
-      __self_01
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Message}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Message.Insts.CoreFmtDebug : core.fmt.Debug icmp.Message := {
-  fmt := icmp.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Message}]
@@ -964,26 +793,6 @@ def icmp.Error.Insts.CoreMarkerCopy : core.marker.Copy icmp.Error := {
   cloneInst := icmp.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Error}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Error.Insts.CoreFmtDebug.fmt
-  (self : icmp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | icmp.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | icmp.Error.Type => core.fmt.Formatter.write_str f (toStr "Type")
-  | icmp.Error.Code => core.fmt.Formatter.write_str f (toStr "Code")
-  | icmp.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Error.Insts.CoreFmtDebug : core.fmt.Debug icmp.Error := {
-  fmt := icmp.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Error}]
     Source: 'protocols/ip/src/icmp.rs' -/
 @[reducible]
@@ -1017,39 +826,6 @@ impl_def icmp.Error.Insts.CoreCmpEq : core.cmp.Eq icmp.Error := {
     icmp.Error.Insts.CoreCmpEq
 }
 
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Display for fictionet_proto_ip::icmp::Error}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Error.Insts.CoreFmtDisplay.fmt
-  (self : icmp.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      icmp.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 16#usize [
-        13#u8, 73#u8, 67#u8, 77#u8, 80#u8, 32#u8, 104#u8, 101#u8, 97#u8,
-        100#u8, 101#u8, 114#u8, 58#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Display for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Error.Insts.CoreFmtDisplay : core.fmt.Display icmp.Error := {
-  fmt := icmp.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::error::Error for fictionet_proto_ip::icmp::Error}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Error.Insts.CoreErrorError : core.error.Error icmp.Error := {
-  fmtDebugInst := icmp.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := icmp.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_ip::icmp::Header]
     Source: 'protocols/ip/src/icmp.rs'
     Visibility: public -/
@@ -1076,27 +852,6 @@ def icmp.Header.Insts.CoreCloneClone : core.clone.Clone icmp.Header := {
 @[reducible]
 def icmp.Header.Insts.CoreMarkerCopy : core.marker.Copy icmp.Header := {
   cloneInst := icmp.Header.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Header}::fmt]:
-    Source: 'protocols/ip/src/icmp.rs'
-    Visibility: public -/
-def icmp.Header.Insts.CoreFmtDebug.fmt
-  (self : icmp.Header) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.checksum
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared icmp.Message.Insts.CoreFmtDebug)
-      self.message
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Header") (toStr
-    "checksum") dyn (toStr "message") dyn1
-
-/-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::fmt::Debug for fictionet_proto_ip::icmp::Header}]
-    Source: 'protocols/ip/src/icmp.rs' -/
-@[reducible]
-def icmp.Header.Insts.CoreFmtDebug : core.fmt.Debug icmp.Header := {
-  fmt := icmp.Header.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::icmp::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::icmp::Header}]
@@ -14424,30 +14179,6 @@ def ip.Error.Insts.CoreMarkerCopy : core.marker.Copy ip.Error := {
   cloneInst := ip.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Error}::fmt]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Error.Insts.CoreFmtDebug.fmt
-  (self : ip.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ip.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | ip.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | ip.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | ip.Error.Reserved => core.fmt.Formatter.write_str f (toStr "Reserved")
-  | ip.Error.Checksum => core.fmt.Formatter.write_str f (toStr "Checksum")
-  | ip.Error.Option => core.fmt.Formatter.write_str f (toStr "Option")
-  | ip.Error.Kind => core.fmt.Formatter.write_str f (toStr "Kind")
-  | ip.Error.Span => core.fmt.Formatter.write_str f (toStr "Span")
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Error.Insts.CoreFmtDebug : core.fmt.Debug ip.Error := {
-  fmt := ip.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Error}]
     Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
@@ -14479,39 +14210,6 @@ impl_def ip.Error.Insts.CoreCmpEq : core.cmp.Eq ip.Error := {
   partialEqInst := ip.Error.Insts.CoreCmpPartialEqError
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     ip.Error.Insts.CoreCmpEq
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Display for fictionet_proto_ip::ip::Error}::fmt]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Error.Insts.CoreFmtDisplay.fmt
-  (self : ip.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let a ←
-    core.fmt.rt.Argument.new_debug (core.fmt.DebugShared
-      ip.Error.Insts.CoreFmtDebug) self
-  let a1 ←
-    core.fmt.Arguments.new
-      (Array.make 14#usize [
-        11#u8, 73#u8, 80#u8, 32#u8, 104#u8, 101#u8, 97#u8, 100#u8, 101#u8,
-        114#u8, 58#u8, 32#u8, 192#u8, 0#u8
-        ]) (Array.make 1#usize [ a ])
-  core.fmt.Formatter.write_fmt f a1
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Display for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Error.Insts.CoreFmtDisplay : core.fmt.Display ip.Error := {
-  fmt := ip.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::error::Error for fictionet_proto_ip::ip::Error}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Error.Insts.CoreErrorError : core.error.Error ip.Error := {
-  fmtDebugInst := ip.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := ip.Error.Insts.CoreFmtDisplay
 }
 
 /-- [fictionet_proto_ip::ip::Ipv4]
@@ -14548,51 +14246,6 @@ def ip.Ipv4.Insts.CoreCloneClone : core.clone.Clone ip.Ipv4 := {
 @[reducible]
 def ip.Ipv4.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv4 := {
   cloneInst := ip.Ipv4.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv4}::fmt]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Ipv4.Insts.CoreFmtDebug.fmt
-  (self : ip.Ipv4) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU8 self.traffic_class
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.payload_length
-  let dyn2 := Dyn.mk _ core.fmt.DebugU16 self.identification
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.dont_fragment
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.more_fragments
-  let dyn5 := Dyn.mk _ core.fmt.DebugU16 self.fragment_offset
-  let dyn6 := Dyn.mk _ core.fmt.DebugU8 self.ttl
-  let dyn7 := Dyn.mk _ core.fmt.DebugU8 self.protocol
-  let dyn8 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8) self.source
-  let dyn9 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 4#usize core.fmt.DebugU8)
-      self.destination
-  let dyn10 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.options
-  let values :=
-    Array.to_slice
-      (Array.make 11#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 11#usize [
-        toStr "traffic_class", toStr "payload_length", toStr "identification",
-        toStr "dont_fragment", toStr "more_fragments", toStr "fragment_offset",
-        toStr "ttl", toStr "protocol", toStr "source", toStr "destination",
-        toStr "options"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Ipv4") s values
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv4}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Ipv4.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv4 := {
-  fmt := ip.Ipv4.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv4}]
@@ -37216,26 +36869,6 @@ def ip.Ipv6Prefix.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv6Prefix := {
   cloneInst := ip.Ipv6Prefix.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6Prefix}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Ipv6Prefix.Insts.CoreFmtDebug.fmt
-  (self : ip.Ipv6Prefix) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU32 self.version
-  let dyn1 := Dyn.mk _ core.fmt.DebugU32 self.traffic_class
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.flow_label
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Ipv6Prefix") (toStr
-    "version") dyn (toStr "traffic_class") dyn1 (toStr "flow_label") dyn2
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6Prefix}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Ipv6Prefix.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv6Prefix := {
-  fmt := ip.Ipv6Prefix.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv6Prefix}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
 @[reducible]
@@ -37785,39 +37418,6 @@ def ip.Ipv6.Insts.CoreCloneClone : core.clone.Clone ip.Ipv6 := {
 @[reducible]
 def ip.Ipv6.Insts.CoreMarkerCopy : core.marker.Copy ip.Ipv6 := {
   cloneInst := ip.Ipv6.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Ipv6.Insts.CoreFmtDebug.fmt
-  (self : ip.Ipv6) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ ip.Ipv6Prefix.Insts.CoreFmtDebug self.prefix
-  let dyn1 := Dyn.mk _ core.fmt.DebugU16 self.payload_length
-  let dyn2 := Dyn.mk _ core.fmt.DebugU8 self.next_header
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.hop_limit
-  let dyn4 :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.source
-  let dyn5 :=
-    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 16#usize
-      core.fmt.DebugU8)) self.destination
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "prefix", toStr "payload_length", toStr "next_header", toStr
-        "hop_limit", toStr "source", toStr "destination"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Ipv6") s values
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Ipv6}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Ipv6.Insts.CoreFmtDebug : core.fmt.Debug ip.Ipv6 := {
-  fmt := ip.Ipv6.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Ipv6}]
@@ -38723,32 +38323,6 @@ def ip.ExtensionKind.Insts.CoreMarkerCopy : core.marker.Copy ip.ExtensionKind
   cloneInst := ip.ExtensionKind.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::ExtensionKind}::fmt]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.ExtensionKind.Insts.CoreFmtDebug.fmt
-  (self : ip.ExtensionKind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ip.ExtensionKind.HopByHop =>
-    core.fmt.Formatter.write_str f (toStr "HopByHop")
-  | ip.ExtensionKind.DestinationOptions =>
-    core.fmt.Formatter.write_str f (toStr "DestinationOptions")
-  | ip.ExtensionKind.Routing =>
-    core.fmt.Formatter.write_str f (toStr "Routing")
-  | ip.ExtensionKind.Fragment =>
-    core.fmt.Formatter.write_str f (toStr "Fragment")
-  | ip.ExtensionKind.Authentication =>
-    core.fmt.Formatter.write_str f (toStr "Authentication")
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::ExtensionKind}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.ExtensionKind.Insts.CoreFmtDebug : core.fmt.Debug ip.ExtensionKind := {
-  fmt := ip.ExtensionKind.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::ExtensionKind}]
     Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
@@ -38822,65 +38396,6 @@ def ip.Extension.Insts.CoreCloneClone : core.clone.Clone ip.Extension := {
 @[reducible]
 def ip.Extension.Insts.CoreMarkerCopy : core.marker.Copy ip.Extension := {
   cloneInst := ip.Extension.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Extension}::fmt]:
-    Source: 'protocols/ip/src/ip.rs'
-    Visibility: public -/
-def ip.Extension.Insts.CoreFmtDebug.fmt
-  (self : ip.Extension) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | ip.Extension.HopByHop __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "HopByHop") (toStr
-      "next_header") __self_01 (toStr "options") __self_11
-  | ip.Extension.DestinationOptions __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr
-      "DestinationOptions") (toStr "next_header") __self_01 (toStr "options")
-      __self_11
-  | ip.Extension.Routing __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU8 __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU8 __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Routing") (toStr
-      "next_header") __self_01 (toStr "routing_type") __self_11 (toStr
-      "segments_left") __self_21 (toStr "data") __self_31
-  | ip.Extension.Fragment __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU16 __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugBool __self_2
-    let __self_31 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Fragment") (toStr
-      "next_header") __self_01 (toStr "offset") __self_11 (toStr "more")
-      __self_21 (toStr "identification") __self_31
-  | ip.Extension.Authentication __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU32 __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU32 __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr "Authentication")
-      (toStr "next_header") __self_01 (toStr "spi") __self_11 (toStr
-      "sequence") __self_21 (toStr "icv") __self_31
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{impl core::fmt::Debug for fictionet_proto_ip::ip::Extension}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.Extension.Insts.CoreFmtDebug : core.fmt.Debug ip.Extension := {
-  fmt := ip.Extension.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl core::marker::StructuralPartialEq for fictionet_proto_ip::ip::Extension}]

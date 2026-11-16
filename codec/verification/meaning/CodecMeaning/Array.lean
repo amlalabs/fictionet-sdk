@@ -74,7 +74,7 @@ theorem array_step (s : parse.ReadArray N) (b : U8) (hg : s.given = false)
     exact ⟨_, rfl, hset _, hsat, fun _ => ⟨rfl, ho⟩, fun h => by scalar_tac⟩
 
 /-- A `ReadArray` that has taken the bytes `pre` and is still filling. -/
-structure Filling (s : parse.ReadArray N) (pre : List U8) : Prop where
+structure ArrayFilling (s : parse.ReadArray N) (pre : List U8) : Prop where
   given : s.given = false
   out : s.out = none
   have_eq : s.have.val = pre.length
@@ -82,9 +82,9 @@ structure Filling (s : parse.ReadArray N) (pre : List U8) : Prop where
   held : s.held.val = pre ++ List.replicate (N.val - pre.length) 0#u8
 
 theorem array_feed (l : List U8) : ∀ (s : parse.ReadArray N) (pre : List U8),
-    Filling N s pre →
+    ArrayFilling N s pre →
     if pre.length + l.length < N.val then
-      ∃ t, (arrayParser N).feed s l = (t, []) ∧ Filling N t (pre ++ l)
+      ∃ t, (arrayParser N).feed s l = (t, []) ∧ ArrayFilling N t (pre ++ l)
     else
       ∃ t, (arrayParser N).feed s l = (t, l.drop (N.val - pre.length)) ∧
         t.given = true ∧ t.out = some (.Ok (.Last t.held)) ∧
@@ -112,7 +112,7 @@ theorem array_feed (l : List U8) : ∀ (s : parse.ReadArray N) (pre : List U8),
       conv_lhs => rw [hk]
       rw [set_after]
     by_cases hlast : pre.length + 1 < N.val
-    · have ht : Filling N t (pre ++ [b]) := by
+    · have ht : ArrayFilling N t (pre ++ [b]) := by
         obtain ⟨hg, ho⟩ := hopen (by rw [hta, hs.have_eq]; exact hlast)
         refine ⟨hg, ho, by rw [hta, hs.have_eq]; simp, by simpa using hlast, ?_⟩
         rw [hheld]
@@ -168,7 +168,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
     congr
     apply Aeneas.Std.Array.ext
     simp [Array.repeat_val, hz]
-  · have hstart : Filling N
+  · have hstart : ArrayFilling N
         { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } [] :=
       ⟨rfl, rfl, by simp, by simp; omega, by simp [Array.repeat_val]⟩
     have hf := array_feed N l _ [] hstart
@@ -201,7 +201,7 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
         simp only [he, ↓reduceIte, Parser.Ends, arrayParser,
           parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end, ht.given, h0,
           Bool.false_eq_true]
-        exact Or.inl ⟨t, rfl⟩
+        exact ⟨t, rfl⟩
     · simp only [hl, ↓reduceIte] at hf
       obtain ⟨t, hft, hg, ho, hheld⟩ := hf
       have hlong : N.val ≤ l.length := by omega
@@ -216,4 +216,36 @@ theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) 
       simp [hheld]
 
 #print axioms array_reads
+
+/-- `arrayParser` is the parser of `ReadArray`'s `Parse` and `Bytewise`
+instances, as combinators take it. -/
+theorem array_of_parse : arrayParser N =
+    Parser.ofParse (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
+      (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) := rfl
+
+/-- Ending the input never completes a `ReadArray` value. -/
+theorem array_no_end_value (l : Bytes) : (arrayReads N l).NoEndValue := by
+  unfold arrayReads
+  split
+  · trivial
+  · split <;> trivial
+
+/-- `ReadArray`'s `end` changes nothing, so ending it again is fine. -/
+theorem array_ends_again : (arrayParser N).EndsAgain := by
+  intro s s2 h
+  simp only [arrayParser, parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · split at h
+    · simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      simp [*]
+    · simp at h
+
+/-- `ReadArray`'s `reset` gives its start state. -/
+theorem array_reset (s : parse.ReadArray N) :
+    parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset s = parse.ReadArray.new N :=
+  rfl
 

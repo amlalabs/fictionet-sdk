@@ -1,6 +1,7 @@
 //! Base64 validation and streaming encoders over borrowed slices.
 
 use crate::emit::Emit;
+use crate::parse::{byte_at, last_byte, rest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotBase64;
@@ -37,9 +38,9 @@ pub enum Padding {
 
 fn body(text: &[u8]) -> &[u8] {
     let mut end = text.len();
-    if text.last().copied() == Some(b'=') {
+    if matches!(last_byte(text), Some(b'=')) {
         end = end.saturating_sub(1);
-        if end != 0 && text.get(end.saturating_sub(1)).copied() == Some(b'=') {
+        if end != 0 && matches!(byte_at(text, end.saturating_sub(1)), Some(b'=')) {
             end = end.saturating_sub(1);
         }
     }
@@ -64,7 +65,7 @@ pub fn is_valid(text: &[u8], padding: Padding) -> bool {
             3 => 3,
             _ => 0,
         };
-        if let Some(&c) = body.last()
+        if let Some(c) = last_byte(body)
             && let Some(last) = digit(c)
         {
             valid = valid && last & unused == 0;
@@ -100,7 +101,7 @@ impl Emit for Encode<'_> {
         let mut exhausted = false;
         while written < out.len() && !exhausted {
             if self.at >= 4 {
-                match self.rest.first().copied() {
+                match byte_at(self.rest, 0) {
                     Some(a) => {
                         let b = padded_byte(self.rest, 1);
                         let c = padded_byte(self.rest, 2);
@@ -112,7 +113,7 @@ impl Emit for Encode<'_> {
                         };
                         let fourth = if digits > 3 { symbol(c) } else { b'=' };
                         self.group = [symbol(a >> 2), symbol((a << 4) | (b >> 4)), third, fourth];
-                        self.rest = crate::parse::rest(self.rest, self.rest.len().min(3));
+                        self.rest = rest(self.rest, self.rest.len().min(3));
                         self.at = 0;
                     }
                     None => exhausted = true,
@@ -153,13 +154,12 @@ impl<'a> Decode<'a> {
             return Err(NotBase64);
         }
         let digits = body(text).len();
-        let left = (digits / 4)
-            .saturating_mul(3)
-            .saturating_add(match digits % 4 {
-                2 => 1,
-                3 => 2,
-                _ => 0,
-            });
+        // A quarter of a `usize`, times three, plus two, still fits.
+        let left = (digits / 4 * 3).saturating_add(match digits % 4 {
+            2 => 1,
+            3 => 2,
+            _ => 0,
+        });
         Ok(Self {
             rest: text,
             bits: 0,
@@ -190,9 +190,9 @@ impl Emit for Decode<'_> {
                     written = written.saturating_add(1);
                 }
             } else {
-                match self.rest.split_first() {
-                    Some((&c, rest)) => {
-                        self.rest = rest;
+                match byte_at(self.rest, 0) {
+                    Some(c) => {
+                        self.rest = rest(self.rest, 1);
                         if let Some(value) = digit(c) {
                             self.bits = ((self.bits << 6) | u32::from(value)) & 0xfff;
                             self.have = self.have.saturating_add(6);

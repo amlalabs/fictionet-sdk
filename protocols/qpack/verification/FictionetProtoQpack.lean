@@ -92,52 +92,6 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.Usize
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{impl core::fmt::Display for &'_0 T}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<&'0 @T>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<&'0 @T>}::fmt"]
-axiom Shared0T.Insts.CoreFmtDisplay.fmt
-  {T : Type _} (DisplayInst : core.fmt.Display T) :
-  T → core.fmt.Formatter → Result ((core.result.Result Unit core.fmt.Error)
-    × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for &'_0 T}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<&'0 @T>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<&'0 @T>"]
-def Shared0T.Insts.CoreFmtDisplay {T : Type _} (DisplayInst : core.fmt.Display
-  T) : core.fmt.Display T := {
-  fmt := Shared0T.Insts.CoreFmtDisplay.fmt DisplayInst
-}
-
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
-/-- Trait implementation: [core::fmt::num::imp::{impl core::fmt::Display for u64}]
-    Source: '/rustc/library/core/src/fmt/num.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/fmt/num.rs'
-    Name pattern: [core::fmt::Display<u64>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<u64>"]
-def U64.Insts.CoreFmtDisplay : core.fmt.Display Std.U64 := {
-  fmt := core.fmt.num.imp.DisplayU64.fmt
-}
-
 /-- [core::num::{u8}::checked_shl]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::checked_shl]
@@ -151,25 +105,6 @@ axiom core.num.U8.checked_shl : Std.U8 → Std.U32 → Result (Option Std.U8)
     Visibility: public -/
 @[rust_fun "core::num::{u8}::checked_shr"]
 axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
-
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
 
 /-- [core::option::{core::option::Option<T>}::as_ref]:
     Source: '/rustc/library/core/src/option.rs'
@@ -245,28 +180,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
-}
 
 /-- [core::result::{core::result::Result<T, E>}::ok]:
     Source: '/rustc/library/core/src/result.rs'
@@ -453,29 +366,6 @@ axiom alloc.collections.vec_deque.VecDeque.push_back
   {T : Type _} {A : Type _} :
   alloc.collections.vec_deque.VecDeque T A → T → Result
     (alloc.collections.vec_deque.VecDeque T A)
-
-/-- [alloc::collections::vec_deque::{impl core::fmt::Debug for alloc::collections::vec_deque::VecDeque<T, A>}::fmt]:
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
-    Name pattern: [alloc::collections::vec_deque::{core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::vec_deque::{core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>}::fmt"]
-axiom alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug.fmt
-  {T : Type _} {A : Type _} (corefmtDebugInst : core.fmt.Debug T) :
-  alloc.collections.vec_deque.VecDeque T A → core.fmt.Formatter → Result
-    ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [alloc::collections::vec_deque::{impl core::fmt::Debug for alloc::collections::vec_deque::VecDeque<T, A>}]
-    Source: '/rustc/library/alloc/src/collections/vec_deque/mod.rs'
-    Name pattern: [core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>] -/
-@[reducible, rust_trait_impl
-  "core::fmt::Debug<alloc::collections::vec_deque::VecDeque<@T, @A>>"]
-def alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug {T : Type _} (A :
-  Type _) (corefmtDebugInst : core.fmt.Debug T) : core.fmt.Debug
-  (alloc.collections.vec_deque.VecDeque T A) := {
-  fmt := alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug.fmt
-    corefmtDebugInst
-}
 
 /-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve]:
     Source: '/rustc/library/alloc/src/vec/mod.rs'
@@ -1052,46 +942,6 @@ def qpack.Error.Insts.CoreMarkerCopy : core.marker.Copy qpack.Error := {
   cloneInst := qpack.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Error}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Error.Insts.CoreFmtDebug.fmt
-  (self : qpack.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | qpack.Error.Integer => core.fmt.Formatter.write_str f (toStr "Integer")
-  | qpack.Error.TooLong => core.fmt.Formatter.write_str f (toStr "TooLong")
-  | qpack.Error.Huffman => core.fmt.Formatter.write_str f (toStr "Huffman")
-  | qpack.Error.StaticIndex __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StaticIndex")
-      __self_01
-  | qpack.Error.DynamicIndex __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "DynamicIndex")
-      __self_01
-  | qpack.Error.InsertCount =>
-    core.fmt.Formatter.write_str f (toStr "InsertCount")
-  | qpack.Error.Base => core.fmt.Formatter.write_str f (toStr "Base")
-  | qpack.Error.Capacity __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Capacity") __self_01
-  | qpack.Error.EntryTooLarge =>
-    core.fmt.Formatter.write_str f (toStr "EntryTooLarge")
-  | qpack.Error.ZeroIncrement =>
-    core.fmt.Formatter.write_str f (toStr "ZeroIncrement")
-  | qpack.Error.Text => core.fmt.Formatter.write_str f (toStr "Text")
-  | qpack.Error.Memory => core.fmt.Formatter.write_str f (toStr "Memory")
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Error.Insts.CoreFmtDebug : core.fmt.Debug qpack.Error := {
-  fmt := qpack.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Error}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -1215,92 +1065,6 @@ def qpack.Error.Insts.CoreConvertFromError : core.convert.From qpack.Error
   «from» := qpack.Error.Insts.CoreConvertFromError.from
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Display for fictionet_proto_qpack::qpack::Error}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Error.Insts.CoreFmtDisplay.fmt
-  (self : qpack.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Error.Cut =>
-    core.fmt.Formatter.write_str f (toStr
-      "the input ended inside a QPACK value")
-  | qpack.Error.Integer =>
-    core.fmt.Formatter.write_str f (toStr "an integer too large")
-  | qpack.Error.TooLong =>
-    core.fmt.Formatter.write_str f (toStr
-      "a QPACK position or insert count exceeds its range")
-  | qpack.Error.Huffman =>
-    core.fmt.Formatter.write_str f (toStr "a bad Huffman code")
-  | qpack.Error.StaticIndex index =>
-    let a ←
-      core.fmt.rt.Argument.new_display (Shared0T.Insts.CoreFmtDisplay
-        U64.Insts.CoreFmtDisplay) index
-    let a1 ←
-      core.fmt.Arguments.new
-        (Array.make 19#usize [
-          16#u8, 110#u8, 111#u8, 32#u8, 115#u8, 116#u8, 97#u8, 116#u8, 105#u8,
-          99#u8, 32#u8, 101#u8, 110#u8, 116#u8, 114#u8, 121#u8, 32#u8, 192#u8,
-          0#u8
-          ]) (Array.make 1#usize [ a ])
-    core.fmt.Formatter.write_fmt f a1
-  | qpack.Error.DynamicIndex index =>
-    let a ←
-      core.fmt.rt.Argument.new_display (Shared0T.Insts.CoreFmtDisplay
-        U64.Insts.CoreFmtDisplay) index
-    let a1 ←
-      core.fmt.Arguments.new
-        (Array.make 29#usize [
-          26#u8, 110#u8, 111#u8, 32#u8, 100#u8, 121#u8, 110#u8, 97#u8, 109#u8,
-          105#u8, 99#u8, 32#u8, 101#u8, 110#u8, 116#u8, 114#u8, 121#u8, 32#u8,
-          97#u8, 116#u8, 32#u8, 105#u8, 110#u8, 100#u8, 101#u8, 120#u8, 32#u8,
-          192#u8, 0#u8
-          ]) (Array.make 1#usize [ a ])
-    core.fmt.Formatter.write_fmt f a1
-  | qpack.Error.InsertCount =>
-    core.fmt.Formatter.write_str f (toStr "a bad Required Insert Count")
-  | qpack.Error.Base =>
-    core.fmt.Formatter.write_str f (toStr "a Base below zero")
-  | qpack.Error.Capacity capacity =>
-    let a ←
-      core.fmt.rt.Argument.new_display (Shared0T.Insts.CoreFmtDisplay
-        U64.Insts.CoreFmtDisplay) capacity
-    let a1 ←
-      core.fmt.Arguments.new
-        (Array.make 37#usize [
-          15#u8, 116#u8, 97#u8, 98#u8, 108#u8, 101#u8, 32#u8, 99#u8, 97#u8,
-          112#u8, 97#u8, 99#u8, 105#u8, 116#u8, 121#u8, 32#u8, 192#u8, 18#u8,
-          32#u8, 97#u8, 98#u8, 111#u8, 118#u8, 101#u8, 32#u8, 116#u8, 104#u8,
-          101#u8, 32#u8, 109#u8, 97#u8, 120#u8, 105#u8, 109#u8, 117#u8, 109#u8,
-          0#u8
-          ]) (Array.make 1#usize [ a ])
-    core.fmt.Formatter.write_fmt f a1
-  | qpack.Error.EntryTooLarge =>
-    core.fmt.Formatter.write_str f (toStr
-      "an entry larger than the table capacity")
-  | qpack.Error.ZeroIncrement =>
-    core.fmt.Formatter.write_str f (toStr "an Insert Count Increment of 0")
-  | qpack.Error.Text =>
-    core.fmt.Formatter.write_str f (toStr "a text outside its bytes")
-  | qpack.Error.Memory =>
-    core.fmt.Formatter.write_str f (toStr "no memory for the table to grow")
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Display for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Error.Insts.CoreFmtDisplay : core.fmt.Display qpack.Error := {
-  fmt := qpack.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::error::Error for fictionet_proto_qpack::qpack::Error}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Error.Insts.CoreErrorError : core.error.Error qpack.Error := {
-  fmtDebugInst := qpack.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := qpack.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_qpack::qpack::Words]
     Source: 'protocols/qpack/src/qpack.rs' -/
 structure qpack.Words where
@@ -1335,53 +1099,6 @@ def qpack.Words.Insts.CoreCloneClone : core.clone.Clone qpack.Words := {
 @[reducible]
 def qpack.Words.Insts.CoreMarkerCopy : core.marker.Copy qpack.Words := {
   cloneInst := qpack.Words.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Words}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Words.Insts.CoreFmtDebug.fmt
-  (self : qpack.Words) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.length
-  let dyn1 :=
-    Dyn.mk _ fictionet_proto_huffman.huffman.Decode.Insts.CoreFmtDebug
-      self.decode
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.coded
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.body
-  let dyn4 := Dyn.mk _ core.fmt.DebugU64 self.left
-  let dyn5 := Dyn.mk _ core.fmt.DebugUsize self.start
-  let dyn6 := Dyn.mk _ core.fmt.DebugUsize self.used
-  let dyn7 := Dyn.mk _ core.fmt.DebugU8 self.prefix
-  let dyn8 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn9 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug)
-      qpack.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice
-      (Array.make 10#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 10#usize [
-        toStr "length", toStr "decode", toStr "coded", toStr "body", toStr
-        "left", toStr "start", toStr "used", toStr "prefix", toStr "done",
-        toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Words") s values
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Words}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Words.Insts.CoreFmtDebug : core.fmt.Debug qpack.Words := {
-  fmt := qpack.Words.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Words}::new]:
@@ -2356,49 +2073,6 @@ def qpack.EncoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := qpack.EncoderInstruction.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderInstruction}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.EncoderInstruction.Insts.CoreFmtDebug.fmt
-  (self : qpack.EncoderInstruction) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.EncoderInstruction.SetCapacity __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "SetCapacity")
-      __self_01
-  | qpack.EncoderInstruction.InsertWithNameRef __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU64 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "InsertWithNameRef")
-      (toStr "is_static") __self_01 (toStr "index") __self_11 (toStr "value")
-      __self_21
-  | qpack.EncoderInstruction.InsertWithLiteralName __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr
-      "InsertWithLiteralName") (toStr "name") __self_01 (toStr "value")
-      __self_11
-  | qpack.EncoderInstruction.Duplicate __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Duplicate")
-      __self_01
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.EncoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
-  qpack.EncoderInstruction := {
-  fmt := qpack.EncoderInstruction.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::EncoderInstruction}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -2526,33 +2200,6 @@ def qpack.Encoding.Insts.CoreMarkerCopy : core.marker.Copy qpack.Encoding := {
   cloneInst := qpack.Encoding.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Encoding}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Encoding.Insts.CoreFmtDebug.fmt
-  (self : qpack.Encoding) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Encoding.Start => core.fmt.Formatter.write_str f (toStr "Start")
-  | qpack.Encoding.Capacity =>
-    core.fmt.Formatter.write_str f (toStr "Capacity")
-  | qpack.Encoding.Duplicate =>
-    core.fmt.Formatter.write_str f (toStr "Duplicate")
-  | qpack.Encoding.NameIndex =>
-    core.fmt.Formatter.write_str f (toStr "NameIndex")
-  | qpack.Encoding.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | qpack.Encoding.ValueStart =>
-    core.fmt.Formatter.write_str f (toStr "ValueStart")
-  | qpack.Encoding.Value => core.fmt.Formatter.write_str f (toStr "Value")
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Encoding}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Encoding.Insts.CoreFmtDebug : core.fmt.Debug qpack.Encoding := {
-  fmt := qpack.Encoding.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Encoding}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -2625,55 +2272,6 @@ def qpack.EncoderStream.Insts.CoreCloneClone : core.clone.Clone
 def qpack.EncoderStream.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.EncoderStream := {
   cloneInst := qpack.EncoderStream.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderStream}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.EncoderStream.Insts.CoreFmtDebug.fmt
-  (self : qpack.EncoderStream) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ qpack.Words.Insts.CoreFmtDebug self.words
-  let dyn1 :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.number
-  let dyn2 := Dyn.mk _ qpack.Encoding.Insts.CoreFmtDebug self.state
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.is_static
-  let dyn4 := Dyn.mk _ core.fmt.DebugU64 self.index
-  let dyn5 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) self.name
-  let dyn6 := Dyn.mk _ core.fmt.DebugUsize self.used
-  let dyn7 := Dyn.mk _ core.fmt.DebugUsize self.word_start
-  let dyn8 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn9 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      qpack.EncoderInstruction.Insts.CoreFmtDebug)
-      qpack.Error.Insts.CoreFmtDebug))) self.out
-  let values :=
-    Array.to_slice
-      (Array.make 10#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 10#usize [
-        toStr "words", toStr "number", toStr "state", toStr "is_static", toStr
-        "index", toStr "name", toStr "used", toStr "word_start", toStr "done",
-        toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "EncoderStream") s
-    values
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::EncoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.EncoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.EncoderStream
-  := {
-  fmt := qpack.EncoderStream.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::EncoderStream}::new]:
@@ -3511,35 +3109,6 @@ def qpack.DecoderInstruction.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := qpack.DecoderInstruction.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderInstruction}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.DecoderInstruction.Insts.CoreFmtDebug.fmt
-  (self : qpack.DecoderInstruction) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.DecoderInstruction.SectionAck __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "SectionAck")
-      __self_01
-  | qpack.DecoderInstruction.StreamCancel __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "StreamCancel")
-      __self_01
-  | qpack.DecoderInstruction.InsertCountIncrement __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "InsertCountIncrement") __self_01
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderInstruction}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.DecoderInstruction.Insts.CoreFmtDebug : core.fmt.Debug
-  qpack.DecoderInstruction := {
-  fmt := qpack.DecoderInstruction.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::DecoderInstruction}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -3638,38 +3207,6 @@ def qpack.DecoderStream.Insts.CoreCloneClone : core.clone.Clone
 def qpack.DecoderStream.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.DecoderStream := {
   cloneInst := qpack.DecoderStream.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderStream}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.DecoderStream.Insts.CoreFmtDebug.fmt
-  (self : qpack.DecoderStream) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.number
-  let dyn1 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU8)
-      self.first
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.done
-  let dyn3 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      qpack.DecoderInstruction.Insts.CoreFmtDebug)
-      qpack.Error.Insts.CoreFmtDebug))) self.out
-  core.fmt.Formatter.debug_struct_field4_finish f (toStr "DecoderStream")
-    (toStr "number") dyn (toStr "first") dyn1 (toStr "done") dyn2 (toStr "out")
-    dyn3
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::DecoderStream}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.DecoderStream.Insts.CoreFmtDebug : core.fmt.Debug qpack.DecoderStream
-  := {
-  fmt := qpack.DecoderStream.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::DecoderStream}::new]:
@@ -3953,26 +3490,6 @@ def qpack.Prefix.Insts.CoreMarkerCopy : core.marker.Copy qpack.Prefix := {
   cloneInst := qpack.Prefix.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Prefix}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Prefix.Insts.CoreFmtDebug.fmt
-  (self : qpack.Prefix) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.insert_count
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.sign
-  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.delta_base
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Prefix") (toStr
-    "insert_count") dyn (toStr "sign") dyn1 (toStr "delta_base") dyn2
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Prefix}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Prefix.Insts.CoreFmtDebug : core.fmt.Debug qpack.Prefix := {
-  fmt := qpack.Prefix.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Prefix}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -4043,25 +3560,6 @@ def qpack.Base.Insts.CoreCloneClone : core.clone.Clone qpack.Base := {
 @[reducible]
 def qpack.Base.Insts.CoreMarkerCopy : core.marker.Copy qpack.Base := {
   cloneInst := qpack.Base.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Base}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Base.Insts.CoreFmtDebug.fmt
-  (self : qpack.Base) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU64 self.required
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.base
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Base") (toStr
-    "required") dyn (toStr "base") dyn1
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Base}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Base.Insts.CoreFmtDebug : core.fmt.Debug qpack.Base := {
-  fmt := qpack.Base.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Base}]
@@ -4349,66 +3847,6 @@ def qpack.Section.Insts.CoreMarkerCopy : core.marker.Copy qpack.Section := {
   cloneInst := qpack.Section.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Section}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Section.Insts.CoreFmtDebug.fmt
-  (self : qpack.Section) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Section.Prefix __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared qpack.Prefix.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Prefix") __self_01
-  | qpack.Section.Indexed __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Indexed") (toStr
-      "is_static") __self_01 (toStr "index") __self_11
-  | qpack.Section.IndexedPostBase __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "IndexedPostBase")
-      __self_01
-  | qpack.Section.LiteralWithNameRef __self_0 __self_1 __self_2 __self_3 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugBool __self_1
-    let __self_21 := Dyn.mk _ core.fmt.DebugU64 __self_2
-    let __self_31 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) __self_3
-    core.fmt.Formatter.debug_struct_field4_finish f (toStr
-      "LiteralWithNameRef") (toStr "never_indexed") __self_01 (toStr
-      "is_static") __self_11 (toStr "index") __self_21 (toStr "value")
-      __self_31
-  | qpack.Section.LiteralWithPostBaseName __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU64 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr
-      "LiteralWithPostBaseName") (toStr "never_indexed") __self_01 (toStr
-      "index") __self_11 (toStr "value") __self_21
-  | qpack.Section.LiteralWithLiteralName __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 :=
-      Dyn.mk _ fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr
-      "LiteralWithLiteralName") (toStr "never_indexed") __self_01 (toStr
-      "name") __self_11 (toStr "value") __self_21
-  | qpack.Section.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Section}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Section.Insts.CoreFmtDebug : core.fmt.Debug qpack.Section := {
-  fmt := qpack.Section.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Section}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -4581,44 +4019,6 @@ def qpack.Kind.Insts.CoreMarkerCopy : core.marker.Copy qpack.Kind := {
   cloneInst := qpack.Kind.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Kind}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Kind.Insts.CoreFmtDebug.fmt
-  (self : qpack.Kind) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Kind.Indexed __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Indexed") (toStr
-      "is_static") __self_01
-  | qpack.Kind.PostBase => core.fmt.Formatter.write_str f (toStr "PostBase")
-  | qpack.Kind.NameRef __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "NameRef") (toStr
-      "never_indexed") __self_01 (toStr "is_static") __self_11
-  | qpack.Kind.PostBaseName __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "PostBaseName")
-      (toStr "never_indexed") __self_01
-  | qpack.Kind.LiteralName __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "LiteralName")
-      (toStr "never_indexed") __self_01
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Kind}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Kind.Insts.CoreFmtDebug : core.fmt.Debug qpack.Kind := {
-  fmt := qpack.Kind.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Kind}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -4735,33 +4135,6 @@ def qpack.Reading.Insts.CoreMarkerCopy : core.marker.Copy qpack.Reading := {
   cloneInst := qpack.Reading.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Reading}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Reading.Insts.CoreFmtDebug.fmt
-  (self : qpack.Reading) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | qpack.Reading.Start => core.fmt.Formatter.write_str f (toStr "Start")
-  | qpack.Reading.Count => core.fmt.Formatter.write_str f (toStr "Count")
-  | qpack.Reading.Sign => core.fmt.Formatter.write_str f (toStr "Sign")
-  | qpack.Reading.Delta => core.fmt.Formatter.write_str f (toStr "Delta")
-  | qpack.Reading.Line => core.fmt.Formatter.write_str f (toStr "Line")
-  | qpack.Reading.Index => core.fmt.Formatter.write_str f (toStr "Index")
-  | qpack.Reading.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | qpack.Reading.ValueStart =>
-    core.fmt.Formatter.write_str f (toStr "ValueStart")
-  | qpack.Reading.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | qpack.Reading.Given => core.fmt.Formatter.write_str f (toStr "Given")
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Reading}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Reading.Insts.CoreFmtDebug : core.fmt.Debug qpack.Reading := {
-  fmt := qpack.Reading.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Reading}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -4835,56 +4208,6 @@ def qpack.FieldSection.Insts.CoreCloneClone : core.clone.Clone
 def qpack.FieldSection.Insts.CoreMarkerCopy : core.marker.Copy
   qpack.FieldSection := {
   cloneInst := qpack.FieldSection.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::FieldSection}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.FieldSection.Insts.CoreFmtDebug.fmt
-  (self : qpack.FieldSection) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ qpack.Words.Insts.CoreFmtDebug self.words
-  let dyn1 :=
-    Dyn.mk _ fictionet_proto_prefix_int.prefix_int.Integer.Insts.CoreFmtDebug
-      self.number
-  let dyn2 := Dyn.mk _ qpack.Reading.Insts.CoreFmtDebug self.state
-  let dyn3 := Dyn.mk _ qpack.Kind.Insts.CoreFmtDebug self.kind
-  let dyn4 := Dyn.mk _ core.fmt.DebugU64 self.insert_count
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.sign
-  let dyn6 := Dyn.mk _ core.fmt.DebugU64 self.index
-  let dyn7 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      fictionet_proto_hpack.hpack.Literal.Insts.CoreFmtDebug) self.name
-  let dyn8 := Dyn.mk _ core.fmt.DebugUsize self.used
-  let dyn9 := Dyn.mk _ core.fmt.DebugUsize self.word_start
-  let dyn10 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      qpack.Section.Insts.CoreFmtDebug) qpack.Error.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 11#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 11#usize [
-        toStr "words", toStr "number", toStr "state", toStr "kind", toStr
-        "insert_count", toStr "sign", toStr "index", toStr "name", toStr
-        "used", toStr "word_start", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "FieldSection") s
-    values
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::FieldSection}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.FieldSection.Insts.CoreFmtDebug : core.fmt.Debug qpack.FieldSection
-  := {
-  fmt := qpack.FieldSection.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::FieldSection}::new]:
@@ -6009,129 +5332,6 @@ def qpack.Put.Insts.CoreMarkerCopy : core.marker.Copy qpack.Put := {
   cloneInst := qpack.Put.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::debug_put]:
-    Source: 'protocols/qpack/src/qpack.rs' -/
-def qpack.debug_put
-  (value : qpack.Put) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match value with
-  | qpack.Put.Nothing => core.fmt.Formatter.write_str out (toStr "Nothing")
-  | qpack.Put.Number value1 =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Number(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ←
-        fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug.fmt
-          value1 out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str out2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-  | qpack.Put.Numbers value1 =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Numbers(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ←
-        fictionet_codec.parse.Seq.Insts.CoreFmtDebug.fmt
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          value1 out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str out2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-  | qpack.Put.Named s =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Named(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ←
-        fictionet_codec.parse.Seq.Insts.CoreFmtDebug.fmt
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          fictionet_proto_huffman.huffman.Body.Insts.CoreFmtDebug) s out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str out2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-  | qpack.Put.Literal s =>
-    let (r, out1) ← core.fmt.Formatter.write_str out (toStr "Literal(")
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let (r1, out2) ←
-        fictionet_codec.parse.Seq.Insts.CoreFmtDebug.fmt
-          (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          fictionet_proto_huffman.huffman.Body.Insts.CoreFmtDebug)
-          (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-          fictionet_proto_prefix_int.prefix_int.PutInteger.Insts.CoreFmtDebug
-          fictionet_proto_huffman.huffman.Body.Insts.CoreFmtDebug) s out1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        core.fmt.Formatter.write_str out2 (toStr ")")
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame core.fmt.Error) residual
-        ok (r2, out2)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame core.fmt.Error) residual
-      ok (r1, out1)
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Put<'_0>}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Put.Insts.CoreFmtDebug.fmt
-  (self : qpack.Put) (out : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  qpack.debug_put self out
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Put<'_0>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Put.Insts.CoreFmtDebug : core.fmt.Debug qpack.Put := {
-  fmt := qpack.Put.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_qpack::qpack::{impl fictionet_codec::emit::Emit for fictionet_proto_qpack::qpack::Put<'_0>}::emit]:
     Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
@@ -6539,31 +5739,6 @@ def qpack.Field.Insts.CoreMarkerCopy : core.marker.Copy qpack.Field := {
   cloneInst := qpack.Field.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Field<'a>}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Field.Insts.CoreFmtDebug.fmt
-  (self : qpack.Field) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.name
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (Slice.Insts.CoreFmtDebug core.fmt.DebugU8))
-      self.value
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.never_indexed
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "Field") (toStr
-    "name") dyn (toStr "value") dyn1 (toStr "never_indexed") dyn2
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Field<'a>}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Field.Insts.CoreFmtDebug : core.fmt.Debug qpack.Field := {
-  fmt := qpack.Field.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::marker::StructuralPartialEq for fictionet_proto_qpack::qpack::Field<'a>}]
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[reducible]
@@ -6633,27 +5808,6 @@ def qpack.Slot.Insts.CoreCloneClone.clone
 @[reducible]
 def qpack.Slot.Insts.CoreCloneClone : core.clone.Clone qpack.Slot := {
   clone := qpack.Slot.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Slot}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Slot.Insts.CoreFmtDebug.fmt
-  (self : qpack.Slot) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugVec core.fmt.DebugU8) self.name
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec core.fmt.DebugU8))
-      self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Slot") (toStr "name")
-    dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Slot}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Slot.Insts.CoreFmtDebug : core.fmt.Debug qpack.Slot := {
-  fmt := qpack.Slot.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::new::{closure#2}]
@@ -6859,41 +6013,6 @@ def qpack.Table.Insts.CoreCloneClone.clone
 @[reducible]
 def qpack.Table.Insts.CoreCloneClone : core.clone.Clone qpack.Table := {
   clone := qpack.Table.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Table}::fmt]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Table.Insts.CoreFmtDebug.fmt
-  (self : qpack.Table) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      qpack.Error.Insts.CoreFmtDebug)) self.out
-  let dyn1 :=
-    Dyn.mk _ (alloc.collections.vec_deque.VecDeque.Insts.CoreFmtDebug
-      alloc.alloc.Global qpack.Slot.Insts.CoreFmtDebug) self.slots
-  let dyn2 := Dyn.mk _ core.fmt.DebugU64 self.size
-  let dyn3 := Dyn.mk _ core.fmt.DebugU64 self.capacity
-  let dyn4 := Dyn.mk _ core.fmt.DebugU64 self.maximum
-  let dyn5 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) self.inserted
-  let values :=
-    Array.to_slice (Array.make 6#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [
-        toStr "out", toStr "slots", toStr "size", toStr "capacity", toStr
-        "maximum", toStr "inserted"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Table") s values
-
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::fmt::Debug for fictionet_proto_qpack::qpack::Table}]
-    Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Table.Insts.CoreFmtDebug : core.fmt.Debug qpack.Table := {
-  fmt := qpack.Table.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place_text::{closure#2}]

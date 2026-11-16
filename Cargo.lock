@@ -842,6 +842,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-udp"
+version = "0.1.0"
+dependencies = [
+ "etherparse",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-proto-udp",
+]
+
+[[package]]
 name = "fictionet-engines"
 version = "0.1.0"
 dependencies = [
@@ -865,6 +875,10 @@ dependencies = [
  "fictionet-core",
  "octets",
 ]
+
+[[package]]
+name = "fictionet-proto-charsets"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-proto-dhcp"
