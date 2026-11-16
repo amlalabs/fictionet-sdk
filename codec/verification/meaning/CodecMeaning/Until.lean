@@ -199,4 +199,32 @@ theorem until_reads (s : parse.Until D) (hs : parse.Until.new D = ok s) :
 
 #print axioms until_reads
 
+/-- Ending the input never completes an `Until` value. -/
+theorem until_no_end_value (l : Bytes) : (untilReads D l).NoEndValue := by
+  simp only [untilReads]
+  split
+  · split
+    · trivial
+    · split <;> trivial
+  · trivial
+
+/-- `Until`'s `end` changes nothing, so ending it again is fine. -/
+theorem until_ends_again : (untilParser D).EndsAgain := by
+  intro s s2 h
+  simp only [untilParser, parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · split at h
+    · simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      simp [*]
+    · simp at h
+
+/-- `Until`'s `reset` gives its start state. -/
+theorem until_reset (s : parse.Until D) :
+    parse.Until.Insts.Fictionet_codecParseParseSpanLineError.reset s = parse.Until.new D :=
+  rfl
+
 end CodecMeaning
