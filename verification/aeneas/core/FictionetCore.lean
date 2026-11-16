@@ -1404,8 +1404,48 @@ def piece.Piece.Insts.CoreConvertAsRefSliceU8 {B : Type _}
     coreconvertAsRefBSliceU8Inst
 }
 
+/-- [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}::as_mut]:
+    Source: 'core/src/piece.rs', lines 62:4-70:5
+    Visibility: public -/
+def piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (self : piece.Piece B) :
+  Result ((Slice Std.U8) × (Slice Std.U8 → piece.Piece B))
+  := do
+  let (bytes, as_mut_back) ← coreconvertAsMutBSliceU8Inst.as_mut self.bytes
+  let (start, «end») ←
+    if self.start <= self.end
+    then
+      let i := Slice.len bytes
+      if self.end <= i
+      then ok (self.start, self.end)
+      else ok (0#usize, 0#usize)
+    else ok (0#usize, 0#usize)
+  let (s, index_mut_back) ←
+    core.slice.index.Slice.index_mut
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+      { start, «end» }
+  let back :=
+    fun s1 =>
+      let bytes1 := index_mut_back s1
+      let t := as_mut_back bytes1
+      { self with bytes := t }
+  ok (s, back)
+
+/-- Trait implementation: [fictionet_core::piece::{impl core::convert::AsMut<[u8]> for fictionet_core::piece::Piece<B>}]
+    Source: 'core/src/piece.rs', lines 61:0-71:1 -/
+@[reducible]
+def piece.Piece.Insts.CoreConvertAsMutSliceU8 {B : Type _}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) :
+  core.convert.AsMut (piece.Piece B) (Slice Std.U8) := {
+  as_mut := piece.Piece.Insts.CoreConvertAsMutSliceU8.as_mut
+    coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+}
+
 /-- [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}::next]:
-    Source: 'core/src/piece.rs', lines 62:4-69:5
+    Source: 'core/src/piece.rs', lines 74:4-81:5
     Visibility: public -/
 def piece.Piece.Insts.Fictionet_coreSourceU8.next
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
@@ -1440,7 +1480,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8.next
       ok (o1, self)
 
 /-- Trait implementation: [fictionet_core::piece::{impl fictionet_core::Source<u8> for fictionet_core::piece::Piece<B>}]
-    Source: 'core/src/piece.rs', lines 61:0-70:1 -/
+    Source: 'core/src/piece.rs', lines 73:0-82:1 -/
 @[reducible]
 def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) : Source
@@ -1450,7 +1490,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
 }
 
 /-- [fictionet_core::piece::take]:
-    Source: 'core/src/piece.rs', lines 74:0-88:1
+    Source: 'core/src/piece.rs', lines 86:0-100:1
     Visibility: public -/
 def piece.take
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
