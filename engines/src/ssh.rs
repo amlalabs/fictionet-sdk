@@ -691,6 +691,9 @@ struct Pending {
     reported: bool,
     answer: Option<bool>,
     port: u32,
+    /// REQUEST_FAILUREs owed to global requests that arrived before this
+    /// reply-wanted one and took no decision; they leave before its reply.
+    before: u64,
     length: usize,
     offset: usize,
 }
@@ -702,9 +705,15 @@ impl Pending {
         reported: false,
         answer: None,
         port: 0,
+        before: 0,
         length: 0,
         offset: 0,
     };
+
+    /// A global request whose answer goes back to the peer.
+    fn replied_global(&self) -> bool {
+        matches!(self.question, Question::Global { reply: true, .. })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -727,6 +736,10 @@ enum PendingSignal {
         port: u32,
     },
     Reject,
+    /// Owes this many earlier refusals before the reply.
+    Owe(u64),
+    /// One owed refusal was sent.
+    Refused,
     Release,
 }
 
@@ -756,6 +769,7 @@ impl Row<PendingSignal> for Pending {
                     reported: false,
                     answer: None,
                     port: 0,
+                    before: 0,
                     length,
                     offset,
                 };
@@ -770,6 +784,11 @@ impl Row<PendingSignal> for Pending {
                 self.reported = true;
                 self.answer = Some(false);
             }
+            PendingSignal::Owe(count) => self.before = count,
+            PendingSignal::Refused => match self.before.checked_sub(1) {
+                Some(before) => self.before = before,
+                None => return (self, false),
+            },
             PendingSignal::Release => self = Self::EMPTY,
         }
         (self, true)
@@ -835,6 +854,9 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     pending: [Pending; N],
     listeners: [Listener; N],
     refused: Option<(u64, u32)>,
+    /// REQUEST_FAILUREs owed after every pending reply-wanted global
+    /// request: unknown requests and requests that found no room.
+    refusals: u64,
     questions: [u8; WIRE],
     question_used: usize,
     next_channel: u64,
@@ -979,6 +1001,7 @@ where
             pending: [Pending::EMPTY; N],
             listeners: [Listener::EMPTY; N],
             refused: None,
+            refusals: 0,
             questions: [0; WIRE],
             question_used: 0,
             next_channel: 0,
@@ -1638,8 +1661,9 @@ where
                 }
             }
             channel::Message::GlobalRequest(value) => {
-                // Every reply-wanted request takes a decision slot, so the
-                // replies leave in request order (RFC 4254 section 4).
+                // A known request takes a decision slot. An unknown one, or
+                // one with no room, owes a refusal that leaves after the
+                // replies to older reply-wanted requests (RFC 4254 section 4).
                 let reply = value.head.want_reply.value != 0;
                 let known = match value.request {
                     channel::GlobalRequest::TcpIpForward(forward)
@@ -1648,14 +1672,29 @@ where
                     }
                     channel::GlobalRequest::Other { .. } => false,
                 };
-                if known || reply {
-                    let index = self.insert(Question::Global {
+                let mut inserted = None;
+                if known {
+                    let question = Question::Global {
                         request: value.request,
                         reply,
-                    })?;
-                    if !known {
-                        self.pending_signal(index, PendingSignal::Reject)?;
+                    };
+                    match self.insert(question) {
+                        Ok(index) => inserted = Some(index),
+                        Err(Error::Limit) => {}
+                        Err(error) => return Err(error),
                     }
+                }
+                match inserted {
+                    Some(index) if reply => {
+                        let owed = self.refusals;
+                        self.pending_signal(index, PendingSignal::Owe(owed))?;
+                        self.refusals = 0;
+                    }
+                    Some(_) => {}
+                    None if reply => {
+                        self.refusals = self.refusals.checked_add(1).ok_or(Error::Limit)?;
+                    }
+                    None => {}
                 }
             }
             _ => return Err(Error::State),
@@ -1889,10 +1928,41 @@ where
         result
     }
 
+    /// Sends one owed REQUEST_FAILURE when its turn has come: after the
+    /// replies to every older reply-wanted global request. Global requests
+    /// that get no reply hold nothing back.
+    fn refuse(&mut self) -> Result<bool, Error> {
+        let mut first = None;
+        let mut oldest = u64::MAX;
+        for (i, slot) in self.pending.iter().enumerate() {
+            if slot.replied_global() && slot.id < oldest {
+                first = Some(i);
+                oldest = slot.id;
+            }
+        }
+        match first {
+            Some(index) => {
+                if self.pending.get(index).ok_or(Error::Limit)?.before == 0 {
+                    return Ok(false);
+                }
+                self.pending_signal(index, PendingSignal::Refused)?;
+            }
+            None => match self.refusals.checked_sub(1) {
+                Some(left) => self.refusals = left,
+                None => return Ok(false),
+            },
+        }
+        self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?;
+        Ok(true)
+    }
+
     fn answer(&mut self) -> Result<bool, Error> {
+        if self.refuse()? {
+            return Ok(true);
+        }
         let mut ready = None;
         for (i, slot) in self.pending.iter().enumerate() {
-            if slot.answer.is_some() && slot.reported {
+            if slot.answer.is_some() && slot.reported && slot.before == 0 {
                 let owner = slot.question.owner();
                 let mut blocked = false;
                 for older in &self.pending {

@@ -660,7 +660,9 @@ def Question.decision : Question → Decision
 
 /- RFC 4254 sections 4 and 5.4; RFC 4252 section 5. Pending names and
    deadlines are engine policy. Reply order is per owner, not global across
-   channels. Bound is the port an accepted port-0 forward reports. -/
+   channels. Bound is the port an accepted port-0 forward reports. Before
+   counts the refusals owed to global requests that arrived ahead of this
+   reply-wanted one without a decision; they leave before its reply. -/
 structure Pending where
   id : Nat
   question : Question
@@ -668,10 +670,17 @@ structure Pending where
   reported : Bool := false
   answer : Option Bool := none
   bound : Nat := 0
+  before : Nat := 0
   deadline : Nat
   bytes : Nat := 0
 
 def Pending.owner (q : Pending) : Owner := q.question.owner
+
+/- RFC 4254 section 4: a global request whose answer goes to the peer. -/
+def Pending.repliedGlobal (q : Pending) : Bool :=
+  q.wantReply && match q.question with
+    | .global _ => true
+    | _ => false
 
 /- RFC 4254 sections 4, 5.1, 5.4 and 7: what the application is told. -/
 def Pending.delivery (q : Pending) : Delivery :=
@@ -716,13 +725,16 @@ structure Asking where
 
 /- RFC 4254 sections 5.1 and 5.2. These resource choices describe this
    engine subset, not universal SSH restrictions. Listeners are the
-   (address, port) pairs the peer bound with tcpip-forward. -/
+   (address, port) pairs the peer bound with tcpip-forward. Refusals are
+   the REQUEST_FAILUREs owed after every pending reply-wanted global
+   request: to unknown requests and to requests that found no room. -/
 structure State where
   transport : Transport
   channels : List Channel
   proposed : List Proposed := []
   asking : List Asking := []
   listeners : List (List UInt8 × Nat) := []
+  refusals : Nat := 0
   pending : List Pending
   capacity : Nat
   nextChannel : Nat
@@ -787,6 +799,7 @@ def terminated (s : State) : State :=
     channels := [],
     proposed := [],
     asking := [],
+    refusals := 0,
     pending := [] }
 
 /- RFC 4254 section 5.4: an unanswered decision past its deadline. -/
@@ -853,6 +866,7 @@ inductive Input where
   | openConfirmed (localId peer window packet : Nat)
   | openFailed (localId reason : Nat)
   | retire (localId : Nat)
+  | refuse
   | error (reason : Error)
 
 /- RFC 4254 section 5.2: the subset's two bounded channel byte queues;
@@ -1162,28 +1176,46 @@ inductive Step : State → Input → State → List Emission → List Delivery �
         pending := s.pending.filter (fun old => old.id ≠ q.id) }
         (if q.wantReply then [emit s.transport (.requestReply c.peer (acceptRequest request c.started proposed))] else []) []
   | globalRequest (s request reply bytes) (hp : s.transport.phase = .connection)
-      (hw : request.known = true ∨ reply = true)
+      (hk : request.known = true)
       (hcap : s.pending.length < s.capacity) (ht : 0 < s.timeout)
       (hb : bytes ≤ 32768 ∧ pendingBytes s.pending + bytes ≤ 35016)
       (hn : s.nextPending + 1 < 2 ^ 64) (hd : s.now + s.timeout < 2 ^ 64) :
       Step s (.globalRequest request reply bytes) { s with
         transport := account s.transport s.transport true [],
         nextPending := s.nextPending + 1,
+        refusals := if reply then 0 else s.refusals,
         pending := s.pending ++ [{
           id := s.nextPending,
           question := .global request,
           wantReply := reply,
-          reported := !request.known,
-          answer := if request.known then none else some false,
+          before := if reply then s.refusals else 0,
           deadline := s.now + s.timeout,
           bytes }] } [] []
-  | globalIgnored (s request bytes) (hp : s.transport.phase = .connection)
-      (hk : request.known = false) :
-      Step s (.globalRequest request false bytes)
-        { s with transport := account s.transport s.transport true [] } [] []
+  | globalRefused (s request reply bytes) (hp : s.transport.phase = .connection)
+      (hfull : request.known = false ∨ s.capacity ≤ s.pending.length ∨
+        35016 < pendingBytes s.pending + bytes ∨ 2 ^ 64 ≤ s.nextPending + 1 ∨
+        2 ^ 64 ≤ s.now + s.timeout) :
+      Step s (.globalRequest request reply bytes) { s with
+        transport := account s.transport s.transport true [],
+        refusals := if reply then s.refusals + 1 else s.refusals } [] []
+  | refuseFirst (s q) (hp : s.transport.phase = .connection) (hq : q ∈ s.pending)
+      (hg : q.repliedGlobal = true)
+      (hfirst : ∀ old ∈ s.pending, old.repliedGlobal = true → q.id ≤ old.id)
+      (hb : 0 < q.before) :
+      Step s .refuse { s with
+        transport := account s.transport s.transport false [.globalReply false none],
+        pending := s.pending.map (fun old =>
+          if old.id = q.id then { old with before := old.before - 1 } else old) }
+        [emit s.transport (.globalReply false none)] []
+  | refuseTrailing (s) (hp : s.transport.phase = .connection)
+      (hnone : ∀ q ∈ s.pending, q.repliedGlobal = false) (hr : 0 < s.refusals) :
+      Step s .refuse { s with
+        transport := account s.transport s.transport false [.globalReply false none],
+        refusals := s.refusals - 1 }
+        [emit s.transport (.globalReply false none)] []
   | globalAnswer (s q g accepted) (hp : s.transport.phase = .connection)
       (hq : FirstPending q s.pending) (hg : q.question = .global g)
-      (hr : q.reported = true) (ha : q.answer = some accepted) :
+      (hr : q.reported = true) (ha : q.answer = some accepted) (hb : q.before = 0) :
       Step s (.answer q.id) { s with
         transport := account s.transport s.transport false
           (if q.wantReply then [globalOutput s g accepted q.bound] else []),
@@ -1606,6 +1638,41 @@ theorem global_reply_in_order (s t : State) (id : Nat) (o a)
     split at hr <;> simp_all [emit]
   | globalAnswer q g accepted hp hq hg =>
     exact ⟨q, hq, rfl, by simp [Pending.owner, hg, Question.owner]⟩
+
+/- RFC 4254 section 4: the refusals owed to global requests that arrived
+   before a reply-wanted one leave before its reply. -/
+theorem global_reply_after_owed (s t : State) (id : Nat) (o a)
+    (h : Step s (.answer id) t o a)
+    (hr : ∀ e ∈ o, ∃ ok b, e.message = .globalReply ok b) (hne : o ≠ []) :
+    ∃ q ∈ s.pending, q.id = id ∧ q.before = 0 := by
+  cases h with
+  | passwordAnswer => simp [emit] at hr
+  | requestAnswer =>
+    split at hr <;> simp_all [emit]
+  | openAnswer =>
+    split at hr <;> simp_all [emit]
+  | globalAnswer q g accepted hp hq hg hrep ha hb => exact ⟨q, hq.1, rfl, hb⟩
+
+/- RFC 4254 section 4: a reply-wanted global request that finds no room
+   for a decision is refused in its turn; the connection stays up. -/
+theorem full_table_refuses (s : State) (g : Global) (bytes : Nat)
+    (hp : s.transport.phase = .connection) (hfull : s.capacity ≤ s.pending.length) :
+    ∃ t, Step s (.globalRequest g true bytes) t [] [] ∧ t.refusals = s.refusals + 1 ∧
+      t.transport.phase = .connection :=
+  ⟨_, .globalRefused s g true bytes hp (Or.inr (Or.inl hfull)), rfl, by simp [account, hp]⟩
+
+/- RFC 4254 section 4: a refusal owed after every pending request leaves
+   only once no reply-wanted global request is pending. -/
+theorem trailing_refusal_waits (s t : State) (o a) (h : Step s .refuse t o a)
+    (hr : t.refusals < s.refusals) : ∀ q ∈ s.pending, q.repliedGlobal = false := by
+  cases h <;> simp_all
+
+/- RFC 4254 section 4: a global request that gets no reply holds back no
+   refusal. -/
+theorem no_reply_holds_back_nothing (s : State) (hp : s.transport.phase = .connection)
+    (hnone : ∀ q ∈ s.pending, q.repliedGlobal = false) (hr : 0 < s.refusals) :
+    ∃ t, Step s .refuse t [emit s.transport (.globalReply false none)] [] :=
+  ⟨_, .refuseTrailing s hp hnone hr⟩
 
 /- RFC 4254 section 7.2: a direct-tcpip open sends nothing to the peer
    before the application decides, unless the engine has no room for it. -/
