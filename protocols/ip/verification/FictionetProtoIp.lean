@@ -135,13 +135,6 @@ axiom
 axiom core.result.Result.ok
   {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
-/-- [core::slice::{[T]}::first]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first"]
-axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
-
 /-- [core::slice::{[T]}::split_last]:
     Source: '/rustc/library/core/src/slice/mod.rs'
     Name pattern: [core::slice::{[@T]}::split_last]
@@ -149,14 +142,6 @@ axiom core.slice.Slice.first {T : Type _} : Slice T → Result (Option T)
 @[rust_fun "core::slice::{[@T]}::split_last"]
 axiom core.slice.Slice.split_last
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
-
-/-- [core::slice::{[T]}::first_chunk]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::first_chunk]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::first_chunk"]
-axiom core.slice.Slice.first_chunk
-  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
 
 /-- [fictionet_proto_ip::icmp::Family]
     Source: 'protocols/ip/src/icmp.rs'
