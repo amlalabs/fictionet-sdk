@@ -13,4 +13,3 @@ package protoUdp where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoUdp
-@[default_target] lean_lib LinkProofs

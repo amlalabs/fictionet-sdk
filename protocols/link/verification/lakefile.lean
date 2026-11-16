@@ -10,4 +10,3 @@ package protoLink where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoLink
-@[default_target] lean_lib LayoutProofs
