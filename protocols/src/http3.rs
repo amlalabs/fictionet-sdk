@@ -644,7 +644,7 @@ impl<'a> Layout<'a> for Frame {
             Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => view.field(
                 Name::Is("payload"),
                 span_at(at, s.len()),
-                s.of(bytes).map_or(Value::Missing, Value::Bytes),
+                s.of(bytes).map_or(Value::Missing, |bytes| Value::Bytes(bytes)),
             ),
             Payload::CancelPush(n) | Payload::Goaway(n) | Payload::MaxPushId(n) => {
                 VarInt::show(n, Name::Is("id"), at, bytes, view)
