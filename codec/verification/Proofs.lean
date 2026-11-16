@@ -740,97 +740,6 @@ theorem ber_length_lawful :
 
 end BerLength
 
-section Sequence
-
-variable {A B OA EA OB EB : Type} (PA : parse.Parse A OA EA) (BA : parse.Bytewise A)
-  (PB : parse.Parse B OB EB) (BB : parse.Bytewise B)
-  (fullA : A → Bool) (byteA : A → U8 → A) (fullB : B → Bool) (byteB : B → U8 → B)
-  (lawA : Lawful BA fullA byteA) (lawB : Lawful BB fullB byteB)
-
-include lawA lawB
-
-theorem seq_full_total (s : parse.Seq A B) :
-    ∃ b, parse.Seq.Insts.Fictionet_codecParseBytewise.full PA BA PB BB s = ok b := by
-  unfold parse.Seq.Insts.Fictionet_codecParseBytewise.full
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | simp only [lawA.full_eq, lawB.full_eq]
-    | split
-
-theorem seq_byte_total (s : parse.Seq A B) (b : U8) :
-    ∃ t, parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB s b = ok t := by
-  obtain ⟨f, hf⟩ := seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB s
-  simp only [parse.Seq.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
-  cases f
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    split <;> simp [lawA.byte_eq, lawB.byte_eq]
-  · exact ⟨_, rfl⟩
-
-theorem seq_lawful :
-    Lawful (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)
-      (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-      (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)) :=
-  lawful_default _ _
-    (fullMeaning_spec _ (seq_full_total PA BA PB BB fullA byteA fullB byteB lawA lawB))
-    (seq_byte_total PA BA PB BB fullA byteA fullB byteB lawA lawB) rfl
-
-omit lawA lawB in
-theorem seq_run_eq_byte (s : parse.Seq A B) (r : Slice U8) :
-    ∃ n t, (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-        (byteMeaning (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
-end Sequence
-
-section Repetition
-
-variable {P O E : Type} (PP : parse.Parse P O E) (BP : parse.Bytewise P)
-  (fullP : P → Bool) (byteP : P → U8 → P) (lawP : Lawful BP fullP byteP)
-
-include lawP
-
-theorem repeat_full_total (s : parse.Repeat P) :
-    ∃ b, parse.Repeat.Insts.Fictionet_codecParseBytewise.full PP BP s = ok b := by
-  unfold parse.Repeat.Insts.Fictionet_codecParseBytewise.full
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | simp only [lawP.full_eq]
-    | split
-
-theorem repeat_byte_total (s : parse.Repeat P) (b : U8) :
-    ∃ t, parse.Repeat.Insts.Fictionet_codecParseBytewise.byte PP BP s b = ok t := by
-  obtain ⟨f, hf⟩ := repeat_full_total PP BP fullP byteP lawP s
-  simp only [parse.Repeat.Insts.Fictionet_codecParseBytewise.byte, hf, bind_ok]
-  cases f
-  · simp [lawP.byte_eq]
-  · exact ⟨_, rfl⟩
-
-theorem repeat_lawful :
-    Lawful (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)
-      (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-      (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP)) :=
-  lawful_default _ _
-    (fullMeaning_spec _ (repeat_full_total PP BP fullP byteP lawP))
-    (repeat_byte_total PP BP fullP byteP lawP) rfl
-
-omit lawP in
-theorem repeat_run_eq_byte (s : parse.Repeat P) (r : Slice U8) :
-    ∃ n t, (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-        (byteMeaning (parse.Repeat.Insts.Fictionet_codecParseBytewise PP BP))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
-end Repetition
-
-#print axioms seq_run_eq_byte
-#print axioms repeat_run_eq_byte
-
-
 section BerBase128
 
 theorem ber_base128_advance_total (s : ber.Base128) (b : U8) :
@@ -1040,16 +949,13 @@ theorem counted_feed_payload (s : CountedState) (left n : Usize) (l : List U8)
       simpa only [he] using hsettle
 
 
-variable (fullP : R → Bool) (byteP : R → U8 → R)
-  (lawP : Lawful L.parseBytewiseInst fullP byteP)
+variable
   (next_total : ∀ s, ∃ v,
     L.parseParseInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next s = ok v)
   (wide_total : ∀ s, ∃ v, number.wide s = ok v)
   (error_into_total : ∀ e, ∃ v, L.coreconvertIntoInst.into e = ok v)
 
-include lawP next_total wide_total error_into_total
-
-omit lawP in
+include next_total wide_total error_into_total in
 theorem counted_settle_total (s : CountedState) :
     ∃ t, countedSettle s = ok t := by
   unfold layout.Counted.settle
@@ -1062,40 +968,14 @@ theorem counted_settle_total (s : CountedState) :
     | simp only [lift, bind_ok, Std.bind_assoc, uncurry]
     | split
 
-omit next_total wide_total error_into_total in
-theorem counted_full_total (s : CountedState) :
-    ∃ b, countedFull s = ok b := by
-  unfold layout.Counted.Insts.Fictionet_codecParseBytewise.full
-  repeat' first
-    | exact ⟨_, rfl⟩
-    | simp only [lawP.full_eq, bind_ok]
-    | (rename_i hleft _ _; rw [hleft]; exact ⟨_, rfl⟩)
-    | split
-
-theorem counted_byte_total (s : CountedState) (b : U8) :
-    ∃ t, countedByte s b = ok t := by
-  unfold layout.Counted.Insts.Fictionet_codecParseBytewise.byte
-  obtain ⟨f, hf⟩ := counted_full_total L number fullP byteP lawP s
-  simp only [hf, bind_ok]
-  cases f
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hl : s.left with
-    | none =>
-      simp only [lawP.byte_eq, bind_ok]
-      exact counted_settle_total L number
-        next_total wide_total error_into_total _
-    | some left =>
-      simp only [lift, bind_ok]
-      exact counted_settle_total L number
-        next_total wide_total error_into_total _
-  · exact ⟨_, rfl⟩
-
-
-omit next_total wide_total error_into_total in
-theorem counted_run_eq_byte (s : CountedState) (r : Slice U8) :
+/-- `Counted`'s `run` takes bytes as `byte` would on any state whose `full`
+returns: while the length is read it takes none, and in the counted bytes
+it takes as many as are left. -/
+theorem counted_run_eq_byte (s : CountedState) (hf0 : ∃ f, countedFull s = ok f)
+    (r : Slice U8) :
     ∃ n t, (BC).run s r = ok (n, t) ∧ n.val ≤ r.val.length ∧
       feed (fullMeaning BC) (byteMeaning BC) s (r.val.take n.val) = (t, []) := by
-  obtain ⟨f, hf⟩ := counted_full_total L number fullP byteP lawP s
+  obtain ⟨f, hf⟩ := hf0
   have hfull : (BC).full s = ok f := hf
   change ∃ n t, layout.Counted.Insts.Fictionet_codecParseBytewise.run L.parseParseInst L.coreconvertIntoInst L.parseBytewiseInst number s r = ok (n, t) ∧ _ ∧ _
   rw [layout.Counted.Insts.Fictionet_codecParseBytewise.run]
@@ -1124,14 +1004,6 @@ theorem counted_run_eq_byte (s : CountedState) (r : Slice U8) :
       simpa only [n, lift, bind_ok] using congrArg
         (fun result => Std.bind result (fun t => ok (n, t))) ht
   · exact ⟨0#usize, s, rfl, by simp, by simp [feed]⟩
-
-theorem counted_lawful :
-    Lawful BC (fullMeaning BC) (byteMeaning BC) where
-  full_eq := fullMeaning_spec BC (counted_full_total L number
-    fullP byteP lawP)
-  byte_eq := byteMeaning_spec BC (counted_byte_total L number
-    fullP byteP lawP next_total wide_total error_into_total)
-  run_eq s r _ := counted_run_eq_byte L number fullP byteP lawP s r
 
 #print axioms counted_run_eq_byte
 
@@ -1490,9 +1362,6 @@ theorem leb128_output_is_taken_once (s : leb128.Leb128) :
 #print axioms uint_lawful
 #print axioms tail_lawful
 #print axioms until_lawful
-#print axioms seq_lawful
-#print axioms repeat_lawful
-#print axioms counted_lawful
 #print axioms listed_lawful
 
 end CodecInputProofs

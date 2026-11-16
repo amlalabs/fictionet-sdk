@@ -71,7 +71,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §8.1 | After the opening request HEADERS or final response HEADERS, receiving HEADERS without END_STREAM MUST make the request or response malformed. | `SequenceAllowed`, `FrameError` |
 | §8.1 | END_STREAM before a final response is malformed. | `FrameError`, `SequenceAllowed` |
 | §8.1 | Do not discard a complete response on NO_ERROR RST_STREAM. | `Reset`, `Interface.notice` |
-| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable` |
+| §8.1.1 | Never accept malformed responses or forward malformed messages; detected malformation causes stream PROTOCOL_ERROR. | `Interface.classify`, `FrameError`, `HandleFrame`, `Interface.notice`, `Layers.Forwardable`, `Layers.malformedReset` |
 | §8.2 | Construct only lowercase field names. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Reject forbidden name bytes, uppercase names, extra colons, NUL/CR/LF in values and leading/trailing SP/HTAB. | `Interface.fieldValid`, `Interface.classify` |
 | §8.2.1 | Invalid fields are malformed and are not forwarded. | `Interface.classify`, `Interface.notice`, `Layers.Forwardable` |
@@ -98,7 +98,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §3.2, §3.3 | HTTP/2 over TLS is selected by ALPN "h2"; both endpoints send a connection preface once TLS completes, or at once with prior knowledge. | `Layers.TlsCarries`, `Layers.PrefaceOctets`, `Interface.initial` |
 | §4.1, §4.2, §6 | Reserved bits, flags, padding, payload layouts, frame lengths, stream-zero checks and their error scopes. | `Http2.parseHeader`, `Http2.decodeBody`, `Http2.structuralViolations`, `Http2.padViolations`, `Http2.streamIdViolations`, `Http2.sizeViolation`, `Http2.encode` |
 | §4.3, §10.5.1 | Decompress every completed field block, discarded ones included, unless the connection is closed; a decoding error is connection COMPRESSION_ERROR. | `Layers.DecoderReports`, `Interface.receive`, `Interface.missing_decoded_block_fails_compression` |
-| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Layers.PromptRead`, `Layers.PromptReads` |
+| §5.2.2 | Read and process frames from the TCP receive buffer as soon as data is available. | `Layers.PromptRead`, `Layers.PromptReads`, `Layers.stillWaiting`, `Layers.promptReads_write_shrinks` |
 | §5.5 | An extension that changes existing elements or state is negotiated before use; a negotiating setting's initial value leaves it disabled. | `Layers.ExtensionUsable`, `Layers.ExtensionDefined` |
 | §6.8 | Persistently stored GOAWAY debug data is safeguarded from unauthorized access. | `Layers.DebugDataProtected` |
 | §8.2.2 | An intermediary translating HTTP/1.x to HTTP/2 removes connection-specific fields. | `Layers.FromHttp1`, `Layers.connectionSpecific` |
@@ -111,10 +111,10 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §9.1.1 | On a reused connection, the server certificate passes the checks for a new TLS connection to the host in the URI. | `Layers.ReuseAllowed`, `Layers.AuthoritiesChecked` |
 | §9.2 | TLS 1.2 or later; SNI is supported; a client sends server_name for a domain name unless another mechanism indicates the host. | `Layers.TlsCarries`, `Layers.Supports`, `Layers.ClientServerName` |
 | §9.2.1 | TLS 1.2 compression and renegotiation are disabled; a renegotiation is connection PROTOCOL_ERROR unless it precedes the preface. | `Layers.TlsCarries`, `Layers.tlsReceived`, `Layers.tlsMaySend` |
-| §9.2.1 | Support DHE of at least 2048 bits and ECDHE of at least 224 bits; a client accepts DHE up to 4096 bits. | `Layers.Supports` |
+| §9.2.1 | Over TLS 1.2, support DHE of at least 2048 bits for DHE suites and ECDHE of at least 224 bits for ECDHE suites; a client accepts DHE up to 4096 bits. | `Layers.Supports`, `Layers.dheSuite`, `Layers.ecdheSuite` |
 | §9.2.2 | Never generate INADEQUATE_SECURITY for a cipher suite that is not prohibited; a TLS 1.2 deployment supports TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 with P-256. | `Layers.SecurityErrorAllowed`, `Layers.securityInadequate`, `Layers.prohibitedSuites`, `Layers.Supports` |
 | §9.2.3 | A server sends no post-handshake CertificateRequest; a client treats one as connection PROTOCOL_ERROR. | `Layers.tlsMaySend`, `Layers.tlsReceived` |
-| §10.3 | An intermediary validates fields under §8.2 before translating a message, and removes fields that require removal before forwarding. | `Layers.Forwardable`, `Layers.connectionSpecific` |
+| §10.3 | An intermediary validates fields under §8.2 before translating a message, and removes or replaces fields that require removal before forwarding. | `Layers.Forwardable`, `Layers.carriedFrom`, `Layers.connectionSpecific` |
 | §10.4 | A server shared by tenants keeps tenants from pushing resources they have no authority over. | `Layers.TenantPush` |
 | §10.6 | On a secure channel, confidential and attacker-controlled content never share a compression dictionary; content of unknown source is not compressed; no generic stream compression is used. | `Layers.CompressionAllowed`, `Layers.TlsCarries` |
 
@@ -4480,18 +4480,38 @@ structure TlsSupport where
   dhe : Nat → Bool
   /-- ECDHE curve sizes, in bits, it can use. -/
   ecdhe : Nat → Bool
+  /-- The TLS 1.2 cipher suites it can negotiate, by IANA name. -/
   suites : List String
   /-- Named elliptic curves, by IANA name. -/
   groups : List String
 
-/-- §9.2: SNI is supported. §9.2.1: DHE of at least 2048 bits and ECDHE of at
-    least 224 bits can be used; a client accepts every DHE size from 2048 up
-    to 4096 bits (smaller sizes may be refused). §9.2.2: a TLS 1.2 deployment
-    supports TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 with P-256 (secp256r1). -/
+/-- TLS 1.2 cipher suites that use ephemeral finite field Diffie-Hellman
+    (RFC 5246 §7.4.3 and §8.1.2): the signed ones (IANA names TLS_DHE_*) and
+    the anonymous ones (TLS_DH_anon_*), which §9.2.2 discourages but does not
+    forbid negotiating. -/
+def dheSuite (suite : String) : Bool :=
+  suite.startsWith "TLS_DHE_" || suite.startsWith "TLS_DH_anon_"
+
+/-- TLS 1.2 cipher suites that use ephemeral elliptic curve Diffie-Hellman
+    (RFC 8422 §2): the signed ones (IANA names TLS_ECDHE_*) and the anonymous
+    ones (TLS_ECDH_anon_*). -/
+def ecdheSuite (suite : String) : Bool :=
+  suite.startsWith "TLS_ECDHE_" || suite.startsWith "TLS_ECDH_anon_"
+
+/-- §9.2: SNI is supported. §9.2.1 restricts TLS 1.2 only: when DHE suites can
+    be negotiated, DHE of at least 2048 bits can be used, and a client accepts
+    every DHE size from 2048 up to 4096 bits (smaller sizes may be refused);
+    when ECDHE suites can be negotiated, ECDHE of at least 224 bits can be
+    used. §9.2.2: a TLS 1.2 deployment supports
+    TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 with P-256 (secp256r1). A stack
+    without TLS 1.2 meets these through SNI alone. -/
 def Supports (role : Http2.Role) (tls12Deployed : Bool) (t : TlsSupport) : Prop :=
-  t.serverName = true ∧ (∃ n, 2048 ≤ n ∧ t.dhe n = true) ∧ (∃ n, 224 ≤ n ∧ t.ecdhe n = true) ∧
-  (role = .client → ∀ n, 2048 ≤ n → n ≤ 4096 → t.dhe n = true) ∧
+  t.serverName = true ∧
   (tls12Deployed = true →
+    ((∃ n ∈ t.suites, dheSuite n = true) →
+      (∃ n, 2048 ≤ n ∧ t.dhe n = true) ∧
+      (role = .client → ∀ n, 2048 ≤ n → n ≤ 4096 → t.dhe n = true)) ∧
+    ((∃ n ∈ t.suites, ecdheSuite n = true) → ∃ n, 224 ≤ n ∧ t.ecdhe n = true) ∧
     "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256" ∈ t.suites ∧ "secp256r1" ∈ t.groups)
 
 /-- §9.2.1, §9.2.3: TLS messages after the handshake that HTTP/2 restricts. -/
@@ -4833,18 +4853,63 @@ def AuthoritiesChecked (valid : Bytes → Bool) (s : State) : Prop :=
 
 /-! ### The driver, extensions and debug data (sections 5.2.2, 5.5, 6.8) -/
 
-/-- §5.2.2: `pending` are the complete frames waiting in the TCP receive buffer
-    and `input` is what the driver feeds next. While frames wait, the driver
-    feeds the first of them, or writes queued output; it never waits for the
-    application to read. -/
-def PromptRead (pending : List Frame) (input : Input) : Prop :=
+/-- §5.2.2: in state `s`, `pending` are the complete frames waiting in the TCP
+    receive buffer and `input` is what the driver feeds next. While frames
+    wait, the driver feeds the first of them, or writes one transmission that
+    is already queued; it never waits for the application to read. Writing
+    removes one queued transmission and queues none (`enqueue`, `baseAdvance`),
+    so a waiting frame is fed before any other input, after at most as many
+    writes as there are queued transmissions. -/
+def PromptRead (s : State) (pending : List Frame) (input : Input) : Prop :=
   match pending with
   | [] => True
-  | f :: _ => (∃ decoded, input = .receive f decoded) ∨ input = .drainWire
+  | f :: _ => (∃ decoded, input = .receive f decoded) ∨ (input = .drainWire ∧ s.wire ≠ [])
 
-/-- §5.2.2: every step of a driver run reads promptly. -/
-def PromptReads (run : List (List Frame × Input)) : Prop :=
-  ∀ p ∈ run, PromptRead p.1 p.2
+/-- The frames still waiting after the driver feeds `input` while `waiting`
+    wait: feeding a received frame consumes the first waiting one (`PromptRead`
+    makes it that frame); any other input consumes none. -/
+def stillWaiting (waiting : List Frame) (input : Input) : List Frame :=
+  match waiting, input with
+  | _ :: more, .receive _ _ => more
+  | _, _ => waiting
+
+/-- §5.2.2: a driver run from state `s` with the complete frames `pending`
+    already in the TCP receive buffer. Each entry is `(arrived, input, after)`:
+    the frames that arrived in the buffer before this step, the input the
+    driver feeds, and the state it produces. Each input is applied to the
+    state the previous one produced (`Step`), the waiting frames carry from
+    step to step (`stillWaiting`), and every step reads promptly. -/
+def PromptReads (s : State) (pending : List Frame) :
+    List (List Frame × Input × State) → Prop
+  | [] => True
+  | (arrived, input, after) :: rest =>
+    PromptRead s (pending ++ arrived) input ∧ Step s input after ∧
+      PromptReads after (stillWaiting (pending ++ arrived) input) rest
+
+/-- The write `PromptRead` allows removes one queued transmission and queues
+    none. -/
+theorem drainWire_queues_none (o : Options) (s : State) :
+    (advance o s .drainWire).wire = s.wire.drop 1 := by
+  simp [advance, baseAdvance, enqueue]
+  intro failed unfailed
+  simp [unfailed] at failed
+
+/-- §5.2.2: in a prompt run, a step that writes while frames wait leaves
+    fewer queued transmissions, so writes cannot postpone a waiting frame
+    beyond the number of transmissions queued when it arrived. -/
+theorem promptReads_write_shrinks (s : State) (pending arrived : List Frame)
+    (after : State) (rest : List (List Frame × Input × State))
+    (waiting : pending ++ arrived ≠ [])
+    (run : PromptReads s pending ((arrived, .drainWire, after) :: rest)) :
+    after.wire.length < s.wire.length := by
+  obtain ⟨prompt, ⟨o, step⟩, -⟩ := run
+  obtain ⟨f, more, eq⟩ := List.exists_cons_of_ne_nil waiting
+  rw [eq] at prompt
+  rcases prompt with ⟨_, h⟩ | ⟨-, queued⟩
+  · cases h
+  · rw [← step, drainWire_queues_none, List.length_drop]
+    have : 0 < s.wire.length := List.length_pos_iff.mpr queued
+    omega
 
 /-- §5.5: an extension as its definition specifies it. -/
 structure Extension where
@@ -4967,15 +5032,43 @@ def sectionStream : Event → Option Nat
   | .request id | .response id | .trailers id | .informational id _ | .promised id _ => some id
   | _ => none
 
-/-- §8.1.1, §8.2.1, §10.3: an intermediary that is not a tunnel forwards, or
-    translates to another HTTP version, a received header section only from a
-    notice that carries one (the engine emits none for a malformed block), on
-    a stream it has not reset; every field it sends is valid under §8.2 and
-    none requires removal under RFC 9110 §7.6.1. -/
-def Forwardable (s : State) (n : Notice) (forwarded : List Field) : Prop :=
+/-- RFC 9110 §5.1: `f` passes on the field of the received message `fs` with
+    the same value and a name equal up to case, so a translation to HTTP/1.1
+    may recase the name. -/
+def carriedFrom (fs : List Field) (f : Field) : Bool :=
+  fs.any (fun g => lower g.name == lower f.name && g.value == f.value)
+
+/-- §8.1.1: a notice that stream `id` was reset with the error a detected
+    malformed message causes: PROTOCOL_ERROR, or INTERNAL_ERROR, the code
+    `Options.reportCode` may report in its place (§7). A NO_ERROR or CANCEL
+    reset does not mark the message malformed. The notice does not record why
+    the stream was reset, so a reset with these codes for another reason
+    (such as a zero WINDOW_UPDATE, §6.9) also counts. -/
+def malformedReset (id : Nat) : Event → Bool
+  | .reset sid e => sid == id && (e == .protocolError || e == .internalError)
+  | _ => false
+
+/-- §8.1.1, §8.2, §10.3: in state `s` an intermediary that is not a tunnel
+    takes the notice `n` from the head of the engine's notice queue, and
+    forwards, or translates to another HTTP version, the received header
+    section it carries. The engine queues no notice for a malformed section.
+    A later reset leaves queued notices in place, so the engine may find the
+    message malformed (for example a content-length mismatch on later DATA)
+    while its header section still waits; §8.1.1 lets an intermediary forward
+    a message only before it detects the error, so no `malformedReset` of the
+    stream may be queued. Notices leave the queue in order, so that reset is
+    still queued behind `n`. The received fields are valid under §8.2
+    (`fieldValid`, and none connection-specific). `carried` are the received
+    fields it passes on: none requires removal under RFC 9110 §7.6.1. Fields
+    it generates itself for the next hop, including the replacements §10.3
+    allows (such as Transfer-Encoding: chunked on an HTTP/1.1 hop, RFC 9112
+    §6), are not among them and are not constrained here. -/
+def Forwardable (s : State) (n : Notice) (carried : List Field) : Prop :=
+  s.events.head? = some n ∧
   ∃ id fs, sectionStream n.event = some id ∧ n.fields = some fs ∧
-    (Lookup s.engine id).failed = false ∧
-    ∀ f ∈ forwarded, fieldValid f = true ∧ connectionSpecific fs f = false
+    (∀ m ∈ s.events, malformedReset id m.event = false) ∧
+    (∀ f ∈ fs, fieldValid f = true ∧ connectionSpecific fs f = false) ∧
+    ∀ f ∈ carried, carriedFrom fs f = true ∧ connectionSpecific fs f = false
 
 /-- §8.3.1: the authority of a received request's target URI: ":authority"
     when present; Host is used only when ":authority" is absent. -/
@@ -5060,6 +5153,64 @@ example : securityInadequate session = false := by decide +kernel
 example : securityInadequate { session with suite := "TLS_RSA_WITH_AES_128_GCM_SHA256" } = true := by
   decide +kernel
 example : securityInadequate { session with keyExchange := .dhe 1024 } = true := by decide +kernel
+
+/-- §9.2.1 restricts TLS 1.2 only: a TLS 1.2 client offering only ECDHE suites
+    needs no DHE support, and a stack without TLS 1.2 needs only SNI. -/
+def ecdheOnly : TlsSupport :=
+  { serverName := true, dhe := fun _ => false, ecdhe := fun n => n == 256,
+    suites := ["TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"], groups := ["secp256r1"] }
+example : Supports .client true ecdheOnly := by
+  refine ⟨rfl, fun _ => ⟨?_, fun _ => ⟨256, by decide, rfl⟩, by simp [ecdheOnly], by simp [ecdheOnly]⟩⟩
+  rintro ⟨n, hn, h⟩
+  simp only [ecdheOnly, List.mem_singleton] at hn
+  subst hn
+  exact absurd h (by decide +kernel)
+example : Supports .client false { ecdheOnly with suites := [], groups := [] } :=
+  ⟨rfl, fun h => absurd h (by decide)⟩
+/-- A TLS 1.2 client offering a DHE suite accepts DHE up to 4096 bits. -/
+example : ¬ Supports .client true
+    { ecdheOnly with suites := ecdheOnly.suites ++ ["TLS_DHE_RSA_WITH_AES_128_GCM_SHA256"],
+                     dhe := fun n => n == 2048 } := by
+  rintro ⟨_, h⟩
+  have := ((h rfl).1 ⟨"TLS_DHE_RSA_WITH_AES_128_GCM_SHA256", by simp, by decide +kernel⟩).2
+    rfl 3072 (by decide) (by decide)
+  exact absurd this (by decide)
+
+/-- §5.2.2: with a frame waiting, the driver reads it; a write is allowed only
+    while output is queued, so feeding writes on an empty wire is not prompt. -/
+example : PromptRead { engine := { role := .client } } [.settings false []] (.receive (.settings false []) none) :=
+  Or.inl ⟨none, rfl⟩
+example : ¬ PromptRead { engine := { role := .client } } [.settings false []] .drainWire := by simp [PromptRead]
+/-- A run's states follow from each other, so writes cannot be fed forever
+    while a frame waits: once the wire is empty, the next write is not prompt. -/
+example (after : State) (rest : List (List Frame × Input × State)) :
+    ¬ PromptReads { engine := { role := .client } } [.settings false []]
+      (([], .drainWire, after) :: rest) := by
+  simp [PromptReads, PromptRead]
+
+/-- §9.2.1: anonymous ephemeral suites are DHE and ECDHE suites too. -/
+example : dheSuite "TLS_DH_anon_WITH_AES_128_GCM_SHA256" = true ∧
+    ecdheSuite "TLS_ECDH_anon_WITH_AES_128_CBC_SHA" = true ∧
+    dheSuite "TLS_DH_RSA_WITH_AES_128_GCM_SHA256" = false := by decide +kernel
+
+/-- §8.1.1: a queued request whose stream the engine has since reset with
+    PROTOCOL_ERROR (for example a content-length mismatch on later DATA) is
+    not forwarded; after a CANCEL reset it may be. -/
+def getSection : List Field := [⟨ascii ":method", ascii "GET"⟩]
+def getNotice : Notice := { event := .request 1, fields := some getSection }
+def queuedThenReset (e : ErrorCode) : State :=
+  { engine := { role := .server }, events := [getNotice, { event := .reset 1 e }] }
+example : ¬ Forwardable (queuedThenReset .protocolError) getNotice [] := by
+  rintro ⟨-, id, fs, hs, -, hr, -⟩
+  simp only [getNotice, sectionStream, Option.some.injEq] at hs
+  subst hs
+  exact absurd (hr { event := .reset 1 .protocolError } (by simp [queuedThenReset])) (by decide)
+example : Forwardable (queuedThenReset .cancel) getNotice [] :=
+  ⟨rfl, 1, getSection, rfl, rfl, by decide +kernel, by decide +kernel, by simp⟩
+
+/-- §10.3, RFC 9110 §5.1: a translation to HTTP/1.1 may recase a carried name. -/
+example : carriedFrom [⟨ascii "content-type", ascii "text/plain"⟩]
+    ⟨ascii "Content-Type", ascii "text/plain"⟩ = true := by decide +kernel
 
 /-- §9.2.1, §9.2.3: renegotiation after the peer's preface, and a
     CertificateRequest at a client, are connection PROTOCOL_ERROR. -/
