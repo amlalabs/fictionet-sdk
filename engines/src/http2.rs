@@ -49,6 +49,12 @@ pub enum Message {
     WindowUpdate {
         more: u32,
     },
+    /// On stream zero. The last stream is the highest stream started by the
+    /// receiver of this frame that its sender might have processed.
+    Goaway {
+        last_stream: u32,
+        error: ErrorCode,
+    },
 }
 
 pub enum Input {
@@ -61,34 +67,93 @@ pub enum Input {
 /// allocate names; if admission is unavailable they leave the table unchanged.
 pub enum Command {
     LocalLimit(u32),
-    Open { end_stream: bool },
-    Promise { stream: u32 },
-    Answer { stream: u32, end_stream: bool },
-    Accept { stream: u32 },
-    Reject { stream: u32 },
-    Write { stream: u32, bytes: Vec<u8> },
-    Read { stream: u32, more: usize },
-    Close { stream: u32 },
-    Trailers { stream: u32 },
-    Reset { stream: u32 },
+    Open {
+        end_stream: bool,
+    },
+    Promise {
+        stream: u32,
+    },
+    Answer {
+        stream: u32,
+        end_stream: bool,
+    },
+    Accept {
+        stream: u32,
+    },
+    Reject {
+        stream: u32,
+    },
+    Write {
+        stream: u32,
+        bytes: Vec<u8>,
+    },
+    Read {
+        stream: u32,
+        more: usize,
+    },
+    Close {
+        stream: u32,
+    },
+    Trailers {
+        stream: u32,
+    },
+    Reset {
+        stream: u32,
+    },
+    /// Graceful shutdown (RFC 9113 section 6.8): sends GOAWAY with NO_ERROR,
+    /// ignores streams the peer starts after it, and finishes the others.
+    Shutdown,
 }
 
 pub enum Event {
-    Request { stream: u32 },
-    Opened { stream: u32 },
-    Promised { stream: u32, parent: u32 },
-    Response { stream: u32 },
-    Writable { stream: u32, more: u32 },
-    Data { stream: u32, bytes: Vec<u8> },
-    End { stream: u32 },
-    Reset { stream: u32, error: ErrorCode },
-    Closed { stream: u32 },
+    Request {
+        stream: u32,
+    },
+    Opened {
+        stream: u32,
+    },
+    Promised {
+        stream: u32,
+        parent: u32,
+    },
+    Response {
+        stream: u32,
+    },
+    Writable {
+        stream: u32,
+        more: u32,
+    },
+    Data {
+        stream: u32,
+        bytes: Vec<u8>,
+    },
+    End {
+        stream: u32,
+    },
+    Reset {
+        stream: u32,
+        error: ErrorCode,
+    },
+    Closed {
+        stream: u32,
+    },
+    /// The peer sent GOAWAY. Streams this endpoint started above
+    /// `last_stream` were not processed and end with REFUSED_STREAM.
+    Goaway {
+        last_stream: u32,
+        error: ErrorCode,
+    },
     Error(ErrorCode),
 }
 
 pub enum Wire {
-    Frame { stream: u32, message: Message },
-    Goaway(ErrorCode),
+    Frame {
+        stream: u32,
+        message: Message,
+    },
+    /// Close the transport. Given after an error GOAWAY, and after a GOAWAY
+    /// in either direction once no stream is left.
+    Close,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -383,8 +448,12 @@ pub struct Http2<const N: usize> {
     recv_window: u32,
     buffered: u32,
     error: Option<ErrorCode>,
-    wire_error: bool,
     event_error: bool,
+    sent_goaway: Option<u32>,
+    goaway_out: bool,
+    received_goaway: Option<u32>,
+    goaway_event: Option<(u32, ErrorCode)>,
+    closed: bool,
     wire_cursor: usize,
     event_cursor: usize,
 }
@@ -415,8 +484,12 @@ impl<const N: usize> Http2<N> {
             recv_window: WINDOW,
             buffered: 0,
             error: None,
-            wire_error: false,
             event_error: false,
+            sent_goaway: None,
+            goaway_out: false,
+            received_goaway: None,
+            goaway_event: None,
+            closed: false,
             wire_cursor: 0,
             event_cursor: 0,
         }
@@ -557,8 +630,12 @@ impl<const N: usize> Http2<N> {
             return;
         }
         self.error = Some(error);
-        self.wire_error = true;
         self.event_error = true;
+        self.sent_goaway = Some(match self.sent_goaway {
+            Some(last) => last.min(self.remote_high),
+            None => self.remote_high,
+        });
+        self.goaway_out = true;
         self.reserved = 0;
         self.buffered = 0;
         for bytes in &mut self.rx {
@@ -624,7 +701,7 @@ impl<const N: usize> Http2<N> {
             };
             id
         };
-        if id > MAX_WINDOW {
+        if id > MAX_WINDOW || self.sent_goaway.is_some() || self.received_goaway.is_some() {
             return false;
         }
         if parent == 0 && self.role != Role::Client {
@@ -831,18 +908,33 @@ impl<const N: usize> Http2<N> {
             }
             Input::Frame { stream, message } => {
                 if stream == 0 {
-                    if let Message::WindowUpdate { more } = message {
-                        match window_update(i64::from(self.send_window), more) {
-                            Ok(n) => self.send_window = n as u32,
-                            Err(e) => self.fail(e),
+                    match message {
+                        Message::WindowUpdate { more } => {
+                            match window_update(i64::from(self.send_window), more) {
+                                Ok(n) => self.send_window = n as u32,
+                                Err(e) => self.fail(e),
+                            }
                         }
-                    } else {
-                        self.fail(ErrorCode::ProtocolError);
+                        Message::Goaway { last_stream, error } => {
+                            self.peer_goaway(last_stream, error)
+                        }
+                        _ => self.fail(ErrorCode::ProtocolError),
                     }
                     return;
                 }
-                if stream > MAX_WINDOW {
+                if stream > MAX_WINDOW || matches!(message, Message::Goaway { .. }) {
                     self.fail(ErrorCode::ProtocolError);
+                    return;
+                }
+                if self.ignored(stream) {
+                    // RFC 9113 section 6.8: DATA on an ignored stream still
+                    // counts toward the connection window.
+                    if let Message::Data { bytes, padding, .. } = message {
+                        match received(self.recv_window, bytes.len(), padding) {
+                            Ok(n) => self.recv_window = n,
+                            Err(e) => self.fail(e),
+                        }
+                    }
                     return;
                 }
                 match message {
@@ -918,6 +1010,9 @@ impl<const N: usize> Http2<N> {
                                 return;
                             }
                         };
+                        if self.ignored(promised) {
+                            return;
+                        }
                         if self.role != Role::Client
                             || stream % 2 == 0
                             || promised % 2 != 0
@@ -955,9 +1050,51 @@ impl<const N: usize> Http2<N> {
                             }
                         }
                     }
+                    Message::Goaway { .. } => {}
                 }
             }
         }
+    }
+
+    /// After this endpoint sent GOAWAY, frames on streams the peer started
+    /// above the last stream are ignored (RFC 9113 section 6.8).
+    fn ignored(&self, id: u32) -> bool {
+        match self.sent_goaway {
+            Some(last) => !self.local(id) && id > last,
+            None => false,
+        }
+    }
+
+    /// RFC 9113 section 6.8. Streams this endpoint started above the last
+    /// stream were not processed: they end with REFUSED_STREAM and no reset
+    /// is sent. The last stream never increases.
+    fn peer_goaway(&mut self, last_stream: u32, error: ErrorCode) {
+        let last = match self.received_goaway {
+            Some(before) => before.min(last_stream),
+            None => last_stream,
+        };
+        self.received_goaway = Some(last);
+        self.goaway_event = Some((last, error));
+        let mut i = 0usize;
+        while i < N {
+            let unprocessed = match self.slots.get(i) {
+                Some(&slot) => {
+                    slot.id != 0
+                        && self.local(slot.id)
+                        && slot.id > last
+                        && !matches!(slot.state, State::Closed | State::Refused)
+                }
+                None => false,
+            };
+            if unprocessed {
+                self.reset(i, ErrorCode::RefusedStream, false);
+            }
+            i = i.saturating_add(1);
+        }
+    }
+
+    fn quiet(&self) -> bool {
+        self.vacancy().1 == N
     }
 
     fn command(&mut self, command: Command) {
@@ -969,6 +1106,12 @@ impl<const N: usize> Http2<N> {
             Command::Promise { stream } => {
                 if self.role == Role::Server && stream != 0 {
                     self.open(false, stream);
+                }
+            }
+            Command::Shutdown => {
+                if self.sent_goaway.is_none() {
+                    self.sent_goaway = Some(self.remote_high);
+                    self.goaway_out = true;
                 }
             }
             command => {
@@ -1273,7 +1416,7 @@ impl<const N: usize> Timed for Http2<N> {
 
 impl<const N: usize> Takes<Input> for Http2<N> {
     fn room(&self) -> bool {
-        self.error.is_none() && self.vacancy().0.is_some()
+        self.error.is_none() && !self.closed && self.vacancy().0.is_some()
     }
 
     fn take(&mut self, now: Time, item: Input) {
@@ -1336,12 +1479,22 @@ fn after(row: usize, rows: usize) -> usize {
 
 impl<const N: usize> Source<Wire> for Http2<N> {
     fn next(&mut self) -> Option<Wire> {
-        if let Some(error) = self.error {
-            if !self.wire_error {
-                return None;
-            }
-            self.wire_error = false;
-            return Some(Wire::Goaway(error));
+        if self.goaway_out {
+            self.goaway_out = false;
+            return Some(Wire::Frame {
+                stream: 0,
+                message: Message::Goaway {
+                    last_stream: self.sent_goaway.unwrap_or(self.remote_high),
+                    error: self.error.unwrap_or(ErrorCode::NoError),
+                },
+            });
+        }
+        if self.closed {
+            return None;
+        }
+        if self.error.is_some() {
+            self.closed = true;
+            return Some(Wire::Close);
         }
         let more = WINDOW.saturating_sub(self.recv_window.saturating_add(self.buffered));
         if more != 0 {
@@ -1356,7 +1509,15 @@ impl<const N: usize> Source<Wire> for Http2<N> {
                 self.wire_cursor = after(row, N);
                 Some(wire)
             }
-            None => None,
+            None => {
+                let goaway = self.sent_goaway.is_some() || self.received_goaway.is_some();
+                if goaway && self.quiet() {
+                    self.closed = true;
+                    Some(Wire::Close)
+                } else {
+                    None
+                }
+            }
         }
     }
 }
@@ -1369,6 +1530,10 @@ impl<const N: usize> Source<Event> for Http2<N> {
             }
             self.event_error = false;
             return Some(Event::Error(error));
+        }
+        if let Some((last_stream, error)) = self.goaway_event {
+            self.goaway_event = None;
+            return Some(Event::Goaway { last_stream, error });
         }
         match sweep(self, self.event_cursor) {
             Some((row, event)) => {

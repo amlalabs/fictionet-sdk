@@ -42,6 +42,7 @@ inductive Message where
   | reset (error : ErrorCode)
   | priority
   | windowUpdate (more : Nat)
+  | goaway (lastStream : Nat) (error : ErrorCode)
   deriving DecidableEq, Repr
 
 /- RFC 9113 sections 5.4, 6.1, 6.6 and 8.1. Lengths describe delivered content;
@@ -51,6 +52,7 @@ inductive Event where
   | promised (stream parent : Nat) | response (stream : Nat)
   | data (stream bytes : Nat) | endStream (stream : Nat)
   | reset (stream : Nat) (error : ErrorCode) | closed (stream : Nat)
+  | goaway (lastStream : Nat) (error : ErrorCode)
   | error (error : ErrorCode)
   deriving DecidableEq, Repr
 
@@ -145,6 +147,7 @@ def Transition (state : State) (d : Direction) (m : Message) : Outcome :=
     | .opened, _ | .halfClosedLocal, .receive | .halfClosedRemote, .send => .accept s
     | .closed, .receive => .accept .closed
     | _, _ => Forbidden s d true
+  | .goaway _ _ => Forbidden s d true
 
 /- RFC 9113 sections 5.1.1 and 6.9. The identifier and window share this bound. -/
 def MaxWindow : Nat := 2 ^ 31 - 1
@@ -191,6 +194,9 @@ structure Connection where
   sendWindow : Int := InitialWindow
   recvWindow : Int := InitialWindow
   failure : Option ErrorCode := none
+  goawaySent : Option Nat := none
+  goawayReceived : Option Nat := none
+  transportClosed : Bool := false
 
 /- RFC 9113 section 5.1.1. -/
 def Local (c : Connection) (id : Nat) : Bool :=
@@ -302,7 +308,14 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
       match WindowError (if d == .receive then c.sendWindow else c.recvWindow) more with
       | some e => return some (Scope d true e)
       | none => return none
+    | .goaway _ _ => return (if d == .send then some .blocked else none)
     | _ => return some (Scope d true .protocolError)
+  -- RFC 9113 section 6.8: a GOAWAY in either direction ends new streams.
+  if d == .send && (c.goawaySent.isSome || c.goawayReceived.isSome) then
+    match m with
+    | .headers _ => if (Lookup c id).state == .idle then return some .blocked
+    | .pushPromise _ => return some .blocked
+    | _ => pure ()
   if let .data bytes padding last := m then
     if padding > 256 then return some (Scope d true .frameSizeError)
     if d == .send && bytes + padding > 16384 then return some .blocked
@@ -345,12 +358,49 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
   | _ => pure ()
   return none
 
+/- RFC 9113 section 6.8. "Endpoints MUST NOT increase the value they send
+   in the last stream identifier": a later GOAWAY names at most the earlier one. -/
+def LastProcessed (c : Connection) : Nat :=
+  match c.goawaySent with | some l => min l c.remoteHigh | none => c.remoteHigh
+
 /- RFC 9113 sections 5.4.1 and 6.8. On a connection error, no new stream
    work is permitted; the last peer identifier, error and transport closure
-   must be emitted. This is the error GOAWAY path the engine implements. -/
+   must be emitted. -/
 def Fail (c : Connection) (e : ErrorCode) : Output × Connection :=
-  ({ wire := [.goaway c.remoteHigh e, .closeTransport], events := [.error e] },
-   { c with failure := some e })
+  ({ wire := [.goaway (LastProcessed c) e, .closeTransport], events := [.error e] },
+   { c with failure := some e, goawaySent := some (LastProcessed c), transportClosed := true })
+
+/- RFC 9113 section 6.8. A received last stream never raises an earlier one. -/
+def GoawayLast (c : Connection) (last : Nat) : Nat :=
+  match c.goawayReceived with | some before => min before last | none => last
+
+/- RFC 9113 sections 6.8 and 8.7. Streams this endpoint started above the
+   peer's last stream were not processed by the peer. -/
+def Unprocessed (c : Connection) (last id : Nat) : Bool :=
+  id != 0 && Local c id && last < id && (Lookup c id).state != .idle &&
+    RfcState (Lookup c id).state != .closed
+
+/- RFC 9113 sections 6.8 and 8.7. A received GOAWAY is reported; each
+   unprocessed stream ends as refused (safe to retry) with no reset sent.
+   Streams at or below the last stream continue. -/
+def Refused (s : Stream) : Stream :=
+  { s with state := .closed, failed := true, sendPhase := .ended, recvPhase := .ended }
+
+def ReceiveGoaway (c : Connection) (last : Nat) (e : ErrorCode) : Output × Connection :=
+  let l := GoawayLast c last
+  let refused := (List.range (c.localHigh + 1)).filter (Unprocessed c l)
+  ({ events := .goaway l e :: refused.map (fun id => Event.reset id .refusedStream) },
+   { c with goawayReceived := some l, streams := fun id =>
+       if Unprocessed c l id then Refused (Lookup c id) else c.streams id })
+
+/- RFC 9113 section 6.8. "After sending a GOAWAY frame, the sender can
+   discard frames for streams initiated by the receiver with identifiers
+   higher than the identified last stream", including promised streams. -/
+def Ignored (c : Connection) (d : Direction) (id : Nat) (m : Message) : Bool :=
+  d == .receive && match c.goawaySent with
+  | none => false
+  | some last => (id != 0 && !Local c id && last < id) ||
+      (match m with | .pushPromise promised => last < promised | _ => false)
 
 /- RFC 9113 sections 5.4.2, 6.4 and 7. Refusal happens before application
    processing. A received reset never elicits a reset; this is also enforced
@@ -387,6 +437,7 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
     | .windowUpdate more =>
       return (out, if d == .receive then { c with sendWindow := c.sendWindow + more }
                    else { c with recvWindow := c.recvWindow + more })
+    | .goaway last e => return ReceiveGoaway c last e
     | _ => return (out, c)
   let s := Lookup c id
   if let .reset e := m then
@@ -440,6 +491,7 @@ def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Outp
 /- RFC 9113 sections 5.1, 5.4.2 and 6.9. No RST_STREAM response to reset,
    including malformed reset input. Stream errors preserve connection accounting. -/
 def HandleFrame (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+  if Ignored c d id m then ({}, DebitConnection c d m) else
   match FrameError c d id m with
   | none => AcceptFrame c d id m
   | some .blocked => ({}, c)
@@ -477,8 +529,15 @@ inductive Input where
   | endStream (stream : Nat)
   | closed (stream : Nat)
   | connectionError (error : ErrorCode)
+  | shutdown
+  | finish
   | pause
   deriving DecidableEq, Repr
+
+/- RFC 9113 section 6.8. No stream is open or reserved. -/
+def Quiet (c : Connection) : Bool :=
+  (List.range (max c.localHigh c.remoteHigh + 1)).all fun id =>
+    (Lookup c id).state == .idle || RfcState (Lookup c id).state == .closed
 
 /- RFC 9113 sections 5.1, 5.4 and 8.1. END is delivered only after all
    buffered content. Reset discards undelivered content except that a client
@@ -508,6 +567,14 @@ noncomputable def Advance (c : Connection) (input : Input) : Output × Connectio
         ({ events := [.closed id] }, Put c id { s with closedDelivered := true })
       else ({}, c)
     | .connectionError e => Fail c e
+    | .shutdown =>
+      match c.goawaySent with
+      | some _ => ({}, c)
+      | none => ({ wire := [.goaway c.remoteHigh .noError] }, { c with goawaySent := some c.remoteHigh })
+    | .finish =>
+      if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
+        ({ wire := [.closeTransport] }, { c with transportClosed := true })
+      else ({}, c)
     | .pause => ({}, c)
 
 /- RFC 9113 sections 5.1 through 5.4. This relation is the complete
@@ -702,8 +769,87 @@ theorem failed_connection_stops (c : Connection) (i : Input) (h : c.failure.isSo
 /- RFC 9113 sections 5.4.1 and 6.8. GOAWAY on error carries the last peer
    stream and is followed by the transport-close obligation. -/
 theorem error_goaway_closes (c : Connection) (e : ErrorCode) :
-    (Fail c e).1.wire = [.goaway c.remoteHigh e, .closeTransport] ∧
+    (Fail c e).1.wire = [.goaway (LastProcessed c) e, .closeTransport] ∧
     (Fail c e).2.failure = some e := by exact ⟨rfl, rfl⟩
+
+/- RFC 9113 section 6.8. The error GOAWAY names no stream above the peer's
+   highest, and never more than an earlier graceful GOAWAY named. -/
+theorem goaway_last_not_increased (c : Connection) :
+    LastProcessed c ≤ c.remoteHigh ∧ ∀ l, c.goawaySent = some l → LastProcessed c ≤ l := by
+  unfold LastProcessed
+  cases c.goawaySent <;> simp [Nat.min_le_left, Nat.min_le_right]
+
+/- RFC 9113 section 6.8. "Receivers of a GOAWAY frame MUST NOT open
+   additional streams on the connection"; neither does its sender. -/
+theorem goaway_blocks_open (c : Connection) (id : Nat) (flag : Bool)
+    (valid : ValidId id) (h : c.goawaySent.isSome || c.goawayReceived.isSome)
+    (idle : (Lookup c id).state = .idle) :
+    FrameError c .send id (.headers flag) = some .blocked := by
+  obtain ⟨pos, bound⟩ := valid
+  have big : ¬ id > MaxWindow := by omega
+  have nz : id ≠ 0 := by omega
+  simp [FrameError, big, nz, h, idle]
+
+/- RFC 9113 section 6.8. Ignored frames change no stream; DATA still counts
+   toward the connection window. -/
+theorem ignored_frames_change_no_stream (c : Connection) (id : Nat) (m : Message)
+    (h : Ignored c .receive id m = true) :
+    HandleFrame c .receive id m = ({}, DebitConnection c .receive m) ∧
+    (DebitConnection c .receive m).streams = c.streams := by
+  refine ⟨by simp [HandleFrame, h], ?_⟩
+  cases m <;> simp [DebitConnection]
+
+/- RFC 9113 section 6.8. The received last stream never increases. -/
+theorem received_last_never_increases (c : Connection) (last : Nat) (e : ErrorCode) :
+    ∃ l, (ReceiveGoaway c last e).2.goawayReceived = some l ∧ l ≤ last ∧
+      ∀ before, c.goawayReceived = some before → l ≤ before := by
+  refine ⟨GoawayLast c last, rfl, ?_, ?_⟩
+  · unfold GoawayLast; cases c.goawayReceived <;> simp [Nat.min_le_right]
+  · intro before h; simp [GoawayLast, h, Nat.min_le_left]
+
+/- RFC 9113 sections 6.8 and 8.7. An unprocessed stream ends refused; every
+   other stream, including all at or below the last stream, is unchanged. -/
+theorem goaway_refuses_only_unprocessed (c : Connection) (last : Nat) (e : ErrorCode) (id : Nat) :
+    (Unprocessed c (GoawayLast c last) id = true →
+      ((ReceiveGoaway c last e).2.streams id).state = .closed ∧
+      ((ReceiveGoaway c last e).2.streams id).failed = true) ∧
+    (Unprocessed c (GoawayLast c last) id = false →
+      (ReceiveGoaway c last e).2.streams id = c.streams id) := by
+  constructor
+  · intro h; simp [ReceiveGoaway, Refused, h]
+  · intro h; simp [ReceiveGoaway, h]
+
+/- RFC 9113 section 6.8. A stream at or below the last stream is processed. -/
+theorem below_last_processed (c : Connection) (l id : Nat) (h : id ≤ l) :
+    Unprocessed c l id = false := by
+  simp [Unprocessed]
+  intros
+  omega
+
+/- RFC 9113 section 6.8. Graceful shutdown sends one NO_ERROR GOAWAY naming
+   the highest peer stream; a second shutdown sends nothing. -/
+theorem shutdown_once (c : Connection) (live : c.failure = none) :
+    (c.goawaySent = none →
+      (Advance c .shutdown).1.wire = [.goaway c.remoteHigh .noError] ∧
+      (Advance c .shutdown).2.goawaySent = some c.remoteHigh) ∧
+    (c.goawaySent.isSome → (Advance c .shutdown).1 = {}) := by
+  constructor
+  · intro h; simp [Advance, live, h]
+  · intro h
+    cases hs : c.goawaySent with
+    | none => simp [hs] at h
+    | some l => simp [Advance, live, hs]
+
+/- RFC 9113 section 6.8. After either GOAWAY, closing the transport is
+   permitted once no stream is open or reserved, and happens once. -/
+theorem finish_closes_once (c : Connection) (live : c.failure = none)
+    (open_ : c.transportClosed = false) (g : c.goawaySent.isSome || c.goawayReceived.isSome)
+    (quiet : Quiet c = true) :
+    (Advance c .finish).1.wire = [.closeTransport] ∧
+    Advance (Advance c .finish).2 .finish = ({}, (Advance c .finish).2) := by
+  constructor
+  · simp [Advance, live, open_, g, quiet]
+  · simp [Advance, live, open_, g, quiet]
 
 /- RFC 9113 section 5.4.2. Reset preserves every other stream's stored state. -/
 theorem reset_other (c : Connection) (id other : Nat) (e : ErrorCode) (send : Bool)
@@ -725,6 +871,8 @@ theorem closed_data_accounted (c : Connection) (id bytes padding : Nat) (last : 
 theorem reset_never_replied (c : Connection) (id stream : Nat) (e reply : ErrorCode) :
     Wire.frame stream (.reset reply) ∉ (HandleFrame c .receive id (.reset e)).1.wire := by
   unfold HandleFrame
+  split
+  · simp
   split
   · simp [AcceptFrame]
     split
