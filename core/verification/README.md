@@ -38,5 +38,11 @@ and every Lean package that requires it.
 - `DomainNameProofs.lean`: the shared domain specification's label length,
   octet folding and byte comparison obligations over `core/src/domain_names.rs`.
   The remaining domain-name obligations are not implemented yet.
+- `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
+  and `timers_refines`: the translated `TimerTable` meets
+  `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
+  `timers-spec`) at every capacity, for any key type whose `Ord` is a total
+  order. `TimersFacts.lean`: facts about the spec's table that read no
+  translation.
 
-The timers and the entropy stream have no proofs yet.
+The entropy stream has no proofs yet.

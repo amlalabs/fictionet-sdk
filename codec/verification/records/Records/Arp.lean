@@ -38,23 +38,23 @@ abbrev Seen := arp.Packet.CODEC.Seen
 abbrev Parts := arp.Packet.CODEC.Parts
 
 def hardware : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with hardware := v })
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with hardware := v })
     (fun s => if s.hardware = 1#u16 then none else some .Tag)
     (fun pt => pt.1) (fun pt p => (p, pt.2))
 def protocol : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with protocol := v })
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with protocol := v })
     (fun s => if s.protocol = 2048#u16 then none else some .Tag)
     (fun pt => pt.2.1) (fun pt p => (pt.1, (p, pt.2.2)))
 def hardwareLen : Field error.Flaw Seen Parts :=
-  u8Field (fun s v => { s with hardware_len := v })
+  u8Field (core.convert.FromSame error.Flaw) id (fun s v => { s with hardware_len := v })
     (fun s => if s.hardware_len = 6#u8 then none else some .Size)
     (fun pt => pt.2.2.1) (fun pt p => (pt.1, (pt.2.1, (p, pt.2.2.2))))
 def protocolLen : Field error.Flaw Seen Parts :=
-  u8Field (fun s v => { s with protocol_len := v })
+  u8Field (core.convert.FromSame error.Flaw) id (fun s v => { s with protocol_len := v })
     (fun s => if s.protocol_len = 4#u8 then none else some .Size)
     (fun pt => pt.2.2.2.1) (fun pt p => (pt.1, (pt.2.1, (pt.2.2.1, (p, pt.2.2.2.2)))))
 def operation : Field error.Flaw Seen Parts :=
-  u16Field (fun s v => { s with operation := v })
+  u16Field (core.convert.FromSame error.Flaw) id (fun s v => { s with operation := v })
     (fun s => if s.operation = 1#u16 ∨ s.operation = 2#u16 then none else some .Tag)
     (fun pt => pt.2.2.2.2.1)
     (fun pt p => (pt.1, (pt.2.1, (pt.2.2.1, (pt.2.2.2.1, (p, pt.2.2.2.2.2))))))
@@ -98,11 +98,11 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
       (∀ pt, put pt (get pt) = pt) → (∀ pt p q, put (put pt p) q = put pt q) → Lens get put :=
     fun _ _ h1 h2 h3 => ⟨h1, h2, h3⟩
   rcases i with _ | _ | _ | _ | _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ (from_same _) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
   · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
   · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
   · exact array_laws _ (by simp) _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
