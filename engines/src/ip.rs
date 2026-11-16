@@ -5,7 +5,7 @@
 //! messages go to the world's policy machine after validation. The world owns
 //! address assignment, neighbor policy and the choice of outbound MAC address.
 
-use crate::shape::{Takes, Timed, drive};
+use crate::shape::{Gives, Takes, Timed, drive, sweep};
 use fictionet_core::{Piece, SM, Source, Time, Timers};
 use fictionet_protocols::{arp, icmp, ip as wire, ndp};
 mod front;
@@ -84,26 +84,33 @@ impl<B, const F: usize> Datagram<B, F> {
     }
 }
 
-impl<B: AsRef<[u8]>, const F: usize> Source<Piece<B>> for Datagram<B, F> {
-    fn next(&mut self) -> Option<Piece<B>> {
-        let mut found = None;
-        let mut at = 0;
-        while at < F {
-            if let Some(Fragment::Held { offset, .. }) = self.fragments.get(at)
-                && *offset == self.cursor
-            {
-                found = Some(at);
-            }
-            at = at.saturating_add(1);
+impl<B: AsRef<[u8]>, const F: usize> Gives<Result<Piece<B>, Error>> for Datagram<B, F> {
+    fn rows(&self) -> usize {
+        F
+    }
+
+    fn give(&mut self, row: usize) -> Option<Result<Piece<B>, Error>> {
+        let at = F.checked_sub(row)?.checked_sub(1)?;
+        let slot = self.fragments.get_mut(at)?;
+        if !matches!(slot, Fragment::Held { offset, .. } if *offset == self.cursor) {
+            return None;
         }
-        let slot = self.fragments.get_mut(found?)?;
         match core::mem::replace(slot, Fragment::Empty) {
-            Fragment::Held { bytes, .. } => {
-                self.cursor = self.cursor.checked_add(bytes.len())?;
-                Some(bytes)
-            }
+            Fragment::Held { bytes, .. } => match self.cursor.checked_add(bytes.len()) {
+                Some(cursor) => {
+                    self.cursor = cursor;
+                    Some(Ok(bytes))
+                }
+                None => Some(Err(Error::Length)),
+            },
             Fragment::Empty => None,
         }
+    }
+}
+
+impl<B: AsRef<[u8]>, const F: usize> Source<Piece<B>> for Datagram<B, F> {
+    fn next(&mut self) -> Option<Piece<B>> {
+        sweep(self, 0)?.1.ok()
     }
 }
 
