@@ -50,7 +50,8 @@ an interface contract is not a proof about an implementation.
 | 3597 3, 4 | Preserve opaque RDATA and use decompressed relocatable known RDATA | `RData.unknown`, `RData.fields`; codec boundary `Dns.ReceiverDecodes`, `Dns.RDataTransparent` |
 | 2874 3.1.1 | Loaded A6 partial-octet padding is zero | `A6PadsOnLoad`, `Zone.Valid` |
 | 5452 9.1 | Match addresses, ports, transaction ID and complete question; reject mismatches | `Matches`, `ReplyMatches`, `Receive.unrelated` |
-| 5452 9.2, 10 | Unpredictable full-range independent IDs and source ports | `QueryEntropyAssumption` (ideal entropy-source boundary); `FreshAttempt` separately checks collisions |
+| 5452 9.2, 10 | Unpredictable IDs over 0-65535 and unpredictable source ports from the largest practicable range of 53 and 1024 and above | Ranges only: `Attempt.id : Fin (2^16)`, and `SendAllowed` limits UDP source ports to 53 or 1024 and above. Unpredictability is not stated by the engine: `QueryEntropyAssumption` is a driver boundary assumption whose `practicable` and `weight` are free parameters, not tied to the IDs and ports `SendAllowed` picks |
+| 5452 9.2 | Outstanding UDP queries of different lookups use different source ports at once | `FreshAttempt` (second clause), required by `SendAllowed` |
 | 6891 6.1.1 | Every request OPT gets response OPT; OPT is transaction control, never zone data | `responseOpt`, `queryOpt`, `Zone.Valid`, `Pending` |
 | 6891 6.1.1, 7 | Duplicate/malformed OPT produces FORMERR and preserves OPT evidence | Codec boundary `Dns.MustReplyFormErr`; `DecodeFailure`, `failureMessage`, `Transition.malformed` |
 | 6891 6.1.2, 6.1.4 | Ignore unknown options/flags; send reserved bits zero | `queryOpt`, `responseOpt`, `immediateError` |
@@ -63,8 +64,8 @@ an interface contract is not a proof about an implementation.
 | 7766 5 | Responses use query transport and identical TCP connection | `ServerRoute`, `serverOutput` |
 | 7766 6.2.1 | No in-flight ID reuse on the same TCP connection | `FreshAttempt`, `SendAllowed` |
 | 7766 6.2.1.1 | Accept pipelined queries and retain each independently | `Asked`, `keepQuestion`, `Receive.question`, `AnswerAll` |
-| 7766 6.2.2 | Minimize concurrent connections to one server | `Dns.ConcurrentConnectionsMinimized` (operational objective); `hasConnection`, `hasOpening`, `ServiceOne`, `Establishment` |
-| 7766 6.2.3 | Minimize idle sessions; complete messages alone reset idle activity | `Dns.ClientIdleTimeMinimized` (operational objective); `outstanding`, `idleDue`, `closeIdle`, `touch`, `Transition.partialRead` |
+| 7766 6.2.2 | Clients minimize concurrent connections to one server | `ServiceOne.open` opens only when `hasConnection` and `hasOpening` are false; `ServiceOne.waitingOpen` shares a pending open; `Establishment` needs a pending open |
+| 7766 6.2.3 | Clients minimize the idle time of established sessions | `Transition.tick` ends in `closeIdle`, which closes sessions where `idleDue` holds (no `outstanding` work, idle timeout elapsed); a client timeout is zero unless negotiated, and `Establishment` admits none negotiated |
 | 7766 6.2.4 | Never send pending replies after connection loss | `loseConnection`, `Output.uses`, `connected`, `Transition.closed` |
 | 7766 7 | Accept out-of-order replies; match TCP connection/ID and present question fields | `Matches`, `sameQuestion`, `ReplyMatches`, `Receive`, `finish` |
 | 7766 8 | Never close merely because a read is incomplete | `Transition.partialRead` |
@@ -721,7 +722,11 @@ counter with a random initial value from satisfying this contract. This is
 an ideal sufficient realization of the RFC's unpredictability requirement,
 not an assertion that FreshAttempt proves entropy or that the RFC requires
 a particular random generator. A real entropy adapter must justify its
-security model separately; the engine's transitions are unchanged. -/
+security model separately; the engine's transitions are unchanged.
+`practicable` and `weight` are parameters: nothing in this spec ties them to
+the IDs and ports `SendAllowed` picks, so the assumption holds only when the
+driver instantiates it with its actual platform ports and its actual source.
+It does not state RFC 5452 section 9.2's unpredictability for the engine. -/
 def QueryEntropyAssumption {Observation : Type}
     (practicable available : Fin (2^16) → Prop)
     (weight : Observation → Fin (2^16) → Fin (2^16) → Nat) : Prop :=
