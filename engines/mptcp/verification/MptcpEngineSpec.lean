@@ -6,11 +6,11 @@ MPTCP connection behavior from RFC 8684 sections 3, 4 and 5.
 
 ## MUST table
 
-Wire lengths, bit requirements and malformed-option handling belong to
-`MptcpProtoSpec` (`decode`, `Encodes`, `CapableErrorReaction`). This table
-covers the stateful v1 endpoint. Random key quality is a duty of the entropy
-service supplying `RandomSource`; this function-valued structure does not
-prove unpredictability. Stateless key regeneration and obsolete v0 behavior
+Wire lengths and bit requirements belong to `MptcpProtoSpec` (`decode`,
+`Encodes`). The reactions to a rejected MP_CAPABLE (RFC 8684 section 3.1,
+"silently ignored" and "treated as invalid and ignored") are
+`CapableErrorReaction` in `MptcpEngineSpec.ProtocolRules`. This table covers
+the stateful v1 endpoint. Stateless key regeneration and obsolete v0 behavior
 are outside this endpoint's scope.
 
 | RFC section | MUST or MUST NOT obligation | Definition |
@@ -19,6 +19,7 @@ are outside this endpoint's scope.
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
+| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` draw keys only from `RandomSource.keys` |
 | 3.1 | Send MP_CAPABLE on the first ACK even without data | `receiveCapable` |
 | 3.1 | Compromised negotiation stops MPTCP and future options | `receiveCapable`, `Allowed`, `act`, `plain` |
 | 3.1 | Do not establish new paths before DSS is received | `JoinAllowed`, `receiveJoinSyn` |
@@ -39,7 +40,7 @@ are outside this endpoint's scope.
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
 | 3.2 | Demultiplex SYNs by token | `receiveJoinSyn` (host token lookup is the interface duty below) |
-| 3.3 | Reset when a mapping checksum is missing or unnegotiated | `mappingValid`, `receive` |
+| 3.3 | Reset when a mapping checksum is missing or unnegotiated | `receiveMapping` |
 | 3.3.1 | Never change a declared mapping | `Compatible`, `DispatchAllowed`, `mappingValid` |
 | 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
 | 3.3.1 | Keep full DSNs internally | `State`, `wire`, `resolve` |
@@ -94,7 +95,7 @@ domain contains the v1 forms; the decoder also accepts v0 forms.
 The codec handles wire lengths, reserved bits, option placement and decoding
 errors; an ignored MP_CAPABLE is absent from the decoded option list.
 
-Subflows conform to engines/tcp/verification/Spec.lean. The adapter delivers
+Subflows conform to engines/tcp/verification/TcpEngineSpec.lean. The adapter delivers
 only TCP-validated packets, retaining MPTCP options before duplicate ACK
 accounting. `Segment` projects the needed `TcpSpec.Segment` fields using
 lifted relative sequence positions and scaled windows. Transmit outputs
@@ -308,6 +309,16 @@ an implementation binds this source to its cryptographic entropy service. -/
 structure RandomSource where
   keys : Nat → UInt64
   nonces : Nat → UInt32
+
+/-- RFC 8684 section 3.1: "The key MUST be hard to guess." The assumption on
+the entropy service behind `RandomSource`: it is a family of sources over
+equally likely seeds, and each of the first `draws` key draws is hard to
+guess from the keys drawn before it and from every nonce (`keysHardToGuess`).
+A run that ends in state `s` has used `s.keyDraw` key draws. An implementation
+binds `RandomSource` to an entropy service that meets it. -/
+def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
+    (source : Seed → RandomSource) : Prop :=
+  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces)
 
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
 inductive Output where
