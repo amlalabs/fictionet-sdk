@@ -4,6 +4,46 @@ import Charsets.Iso2022
 /-!
 # DER for the types X.509 and private keys use
 
+## Mandatory encoding rules
+
+X.680 and X.690 use SHALL for the obligations that RFC 5280 section 4.1,
+RFC 5958 section 7.1 and RFC 5915 section 4 import as DER. The table covers
+the assigned types below; it does not claim the unresolved character
+parameters described under Scope are checked. Names are in `Asn1Spec`
+unless qualified. Receiver and sender obligations are `DecoderCorrect`
+and `EncoderCorrect`, respectively.
+
+| Source clause | Mandatory rule | Definition |
+| --- | --- | --- |
+| X.690 8.1.1, 8.1.2 | Identifier carries class, primitive/constructed form and tag number; high-tag digits are minimal and used only for numbers at least 31. | `identifierOctets`, `readIdentifier`, `readTagNumber` |
+| X.690 8.1.3, 10.1 | Definite, minimal length; no reserved length octet; exactly that many contents octets. | `lengthOctets`, `LengthEncodable`, `readLength`, `readTlv`, `LengthsOk` |
+| X.690 8.2, 11.1 | BOOLEAN is primitive with one contents octet, zero for false and FF for true. | `PrimDecodes`, `Enc.prim` |
+| X.690 8.3 | INTEGER is nonempty minimal two's complement. | `IntegerContentOk`, `twosComplement`, `PrimDecodes` |
+| X.690 8.4; X.680 20 | ENUMERATED uses INTEGER encoding and denotes an assigned enumeration value. | `PrimDecodes`, `Schema.ValueOk` |
+| X.690 8.6, 10.2, 11.2 | BIT STRING is primitive, has an unused-bit count in 0..7, zero unused bits when empty, and zero padding. | `BitStringContent`, `Enc.prim` |
+| X.690 11.2.2; X.680 22.7 | Named bits omit trailing zero bits; SIZE counts the abstract value, allowing equivalent trailing-zero spellings. | `BitStringContent`, `Enc.namedBits`, `SameValue.namedBits` |
+| X.690 8.7, 10.2 | OCTET STRING uses primitive contents equal to the octets. | `PrimDecodes`, `Enc.prim` |
+| X.690 8.8 | NULL is primitive with no contents. | `PrimDecodes`, `Enc.prim` |
+| X.690 8.9 | SEQUENCE is constructed; required fields occur once in order, optional fields may be absent, and additions follow the declared fields. | `Enc.sequence`, `EncFields`, `Schema.closed` |
+| X.690 8.10 | SEQUENCE OF is constructed and preserves item order. | `Enc.sequenceOf`, `EncItems` |
+| X.690 8.11, 10.3 | SET is constructed and ordered by canonical tag order, including the selected CHOICE tag. | `Enc.set`, `HasTag`, `Tag.lt` |
+| X.690 8.12, 11.6 | SET OF is constructed and ordered lexicographically by complete encodings padded with zero octets for comparison. | `Enc.setOf`, `PaddedLe` |
+| X.690 8.13 | CHOICE encodes exactly the selected alternative without an extra wrapper. | `Enc.choice` |
+| X.690 8.14 | EXPLICIT tagging adds one constructed wrapper; IMPLICIT tagging replaces the underlying tag, preserving form. | `Enc.explicit`, `Enc.implicit`, `Node.retag` |
+| X.690 8.15 | An open value obeys the encoding rules of its assigned type. | `Enc.openType`, `OpenValid` |
+| X.690 8.19 | OID first two arcs combine as 40 times the first plus the second; subsequent subidentifiers are nonempty minimal terminated base-128 groups. | `SubidGroup`, `firstArcs`, `OidContent` |
+| X.690 8.23, 10.2; X.680 41 | Restricted strings are primitive and contain characters of the assigned repertoire and encoding. | `StringContent`, `TeletexContent`, `Charsets.IsPrintable`, `Charsets.Iso2022.Der` |
+| X.690 8.23.5.4 | No announcers without permission from the ASN.1 user. | `Charsets.Iso2022.derCoding` |
+| X.690 11.4 | Use the minimum designation/invocation coding with the specified initially designated sets. | `TeletexContent`, `Charsets.Iso2022.derCoding` |
+| X.690 8.23.6; X.680 41 | UCS strings use their fixed character encoding, valid scalar repertoire and permitted control forms. | `StringContent`, `UcsControlContent`, `C1Representation`, `NoEscapeSequence` |
+| X.690 11.5 | Do not encode components equal to their DEFAULT value. | `EncFields.present`, `EncFields.defaultOmitted`, `SameValue` |
+| X.690 8.25, 11.7; X.680 46 | GeneralizedTime uses a valid calendar date, UTC Z, seconds, decimal point, no trailing fractional zero, and midnight 000000. | `GenTimeContent`, `ValidDate` |
+| X.690 8.25, 11.8; X.680 47 | UTCTime uses a valid date, UTC Z and seconds; the two-digit year has the specified century interpretation. | `UtcTimeContent`, `UtcTime.fullYear`, `ValidDate` |
+| X.680 25.6, 27.3, 29.3 | Optional/default SEQUENCE fields, SET fields and CHOICE alternatives have distinguishable tags. | `SeqTagsDistinct`, `SeqExtensionTagsDistinct`, `PairwiseTagsDisjoint`, `WellFormed` |
+| X.680 31.2.9 | Do not implicitly tag an untagged CHOICE or open type. | `Schema.IsChoiceOrOpen`, `WellFormed.tagged` |
+| X.680 51.5 | SIZE constrains abstract character, bit, octet or item count, not encoded byte length. | `Schema.SizeOk`, `Enc.sequenceOf`, `Enc.setOf` |
+| X.690 7.4, 8.1.1 | Sender resolves assigned types and emits complete DER; receiver consumes exactly one value with no trailing data. | `Encodes`, `Decodes`, `MessageFails`, `Schema.closed` |
+
 This file states the Distinguished Encoding Rules of ASN.1 in Lean, from the
 standards alone and independent of any implementation:
 
@@ -1787,5 +1827,54 @@ theorem teletex_spellings_encode :
 /-- A reversed SIZE range has no legal subtype declaration. -/
 example : ¬ SizeRange.Nonempty ⟨2, some 1⟩ := by
   simp [SizeRange.Nonempty, SizeRange.Contains]
+
+/-! ## Standard examples
+
+These are the published values, not round trips through an implementation.
+The RFC 8410 examples exercise the DER layer used by the key and TLS specs.
+-/
+
+/-- X.690 8.19.5: the OID {2 999 3} has contents 88 37 03. -/
+example : base128 1079 = [8, 55] ∧
+    markContinuation [8, 55] = [0x88, 0x37] ∧
+    Node.encode (.prim (Tag.univ 6) [0x88, 0x37, 0x03]) =
+      [0x06, 0x03, 0x88, 0x37, 0x03] := by decide +kernel
+
+/-- X.690 11.7: all three valid GeneralizedTime examples. -/
+example :
+    GenTimeContent "19920521000000Z".toUTF8.toList ⟨1992, 5, 21, 0, 0, 0, []⟩ ∧
+    GenTimeContent "19920622123421Z".toUTF8.toList ⟨1992, 6, 22, 12, 34, 21, []⟩ ∧
+    GenTimeContent "19920722132100.3Z".toUTF8.toList ⟨1992, 7, 22, 13, 21, 0, [3]⟩ := by
+  simp only [GenTimeContent, ValidDate]
+  decide +kernel
+
+/-- X.690 11.7: incorrect midnight and both trailing-zero examples fail. -/
+example :
+    ¬ GenTimeContent "19920520240000Z".toUTF8.toList ⟨1992, 5, 20, 24, 0, 0, []⟩ ∧
+    ¬ GenTimeContent "19920622123421.0Z".toUTF8.toList ⟨1992, 6, 22, 12, 34, 21, [0]⟩ ∧
+    ¬ GenTimeContent "19920722132100.30Z".toUTF8.toList ⟨1992, 7, 22, 13, 21, 0, [3, 0]⟩ := by
+  simp only [GenTimeContent, ValidDate]
+  decide +kernel
+
+/-- X.690 11.8.4 and 11.8.5: all five UTCTime examples. -/
+example :
+    UtcTimeContent "920521000000Z".toUTF8.toList ⟨92, 5, 21, 0, 0, 0⟩ ∧
+    UtcTimeContent "920622123421Z".toUTF8.toList ⟨92, 6, 22, 12, 34, 21⟩ ∧
+    UtcTimeContent "920722132100Z".toUTF8.toList ⟨92, 7, 22, 13, 21, 0⟩ ∧
+    ¬ UtcTimeContent "920520240000Z".toUTF8.toList ⟨92, 5, 20, 24, 0, 0⟩ ∧
+    ¬ UtcTimeContent "9207221321Z".toUTF8.toList ⟨92, 7, 22, 13, 21, 0⟩ := by
+  simp only [UtcTimeContent, ValidDate]
+  decide +kernel
+
+set_option maxRecDepth 2048 in
+/-- RFC 8410 section 10.3: the Ed25519 algorithm sequence has no parameters. -/
+example :
+    Node.encode (.cons (Tag.univ 16) [.prim (Tag.univ 6) [0x2B, 0x65, 0x70]]) =
+      [0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70] ∧
+    readLength [0x80] = .error .indefiniteLength ∧
+    readLength [0x81, 0x05] = .error .lengthNotMinimal := by
+  constructor
+  · decide +kernel
+  · constructor <;> rfl
 
 end Asn1Spec

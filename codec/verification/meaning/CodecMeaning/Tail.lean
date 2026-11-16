@@ -48,12 +48,13 @@ theorem tail_byte_long (t : layout.Tail) (b : U8) (hg : t.given = false)
 every byte, ending with their span, and `Long` past `usize::MAX` bytes. -/
 theorem tail_reads (s : layout.Tail)
     (hs : layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser = ok s) :
-    tailParser.Reads s tailReads := by
+    tailParser.ReadsFrom s tailReads := by
   simp only [layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser,
     ok.injEq] at hs
   subst hs
   refine ⟨?_, fun l => ?_⟩
-  · show Lawful _ tailParser.full _
+  · apply Parser.lawfulFrom_of_lawful
+    show Lawful _ tailParser.full _
     rw [tail_full]
     exact tail_lawful
   by_cases h : l.length ≤ Usize.max
