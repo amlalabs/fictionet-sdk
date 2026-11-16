@@ -288,7 +288,7 @@ theorem uint_reads (he : PushReads endian wire) (hn : NumberReads number max ofN
         simp only [hnil, ↓reduceIte, Parser.Ends, uintParser,
           parse.Uint.Insts.Fictionet_codecParseParseTUintError.end, ht.given, h0,
           Bool.false_eq_true]
-        exact Or.inl ⟨t, rfl⟩
+        exact ⟨t, rfl⟩
     · simp only [hl, ↓reduceIte] at hf
       obtain ⟨t, hft, hg, ho⟩ := hf
       have hlong : N.val ≤ l.length := by omega
