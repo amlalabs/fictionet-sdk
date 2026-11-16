@@ -1158,9 +1158,13 @@ fn quic_exchange(chunk: usize) -> TestResult {
     let mut connection = q::Connection::<_, Aes128Gcm, Sha256>::new(
         q::Settings {
             role: q::Role::Server,
-            local_id: [2; 8],
-            peer_id: [1; 8],
-            initial_id: [9; 8],
+            version: wire::VERSION_1,
+            local_id: crate::quic_endpoint::Id::new(&[2; 8]).map_err(|_| "local identifier")?,
+            peer_id: crate::quic_endpoint::Id::new(&[1; 8]).map_err(|_| "peer identifier")?,
+            initial_id: crate::quic_endpoint::Id::new(&[9; 8]).map_err(|_| "initial identifier")?,
+            original_id: crate::quic_endpoint::Id::new(&[9; 8])
+                .map_err(|_| "original identifier")?,
+            retry_id: None,
             send_capacity: 8192,
             sent_capacity: 64,
             closing_period: 100,
@@ -1207,7 +1211,7 @@ fn quic_exchange(chunk: usize) -> TestResult {
     let hello = client_packet(&initial, Space::Initial, 0, 0, &client_bytes, None)?;
     connection.step(
         Time(1),
-        &mut FromIter(core::iter::once(q::Network::Datagram(hello))),
+        &mut FromIter(core::iter::once(q::Network::Datagram(Piece::new(hello)))),
     );
     connection.step(
         Time(1),
@@ -1301,7 +1305,7 @@ fn quic_exchange(chunk: usize) -> TestResult {
                 finished_sent |= !output.is_empty();
                 connection.step(
                     Time(1),
-                    &mut FromIter(core::iter::once(q::Network::Datagram(bytes))),
+                    &mut FromIter(core::iter::once(q::Network::Datagram(Piece::new(bytes)))),
                 );
             }
         }
