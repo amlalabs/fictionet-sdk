@@ -2,7 +2,14 @@
 //! heap is the first `len` rows of its store; row 0 is its least item, and
 //! rows from `len` on are vacant. Each change moves one item along one
 //! path: work grows with the logarithm of the heap's length, never with the
-//! store.
+//! store. `Ranked` keeps a fixed set of ids in such a heap by a key each
+//! may have, and knows where each id is, so one id's key can change.
+
+#![allow(
+    clippy::collapsible_if,
+    clippy::manual_map,
+    reason = "Written for Aeneas: one check per condition, no Option helpers."
+)]
 
 use alloc::vec::Vec;
 
@@ -90,4 +97,150 @@ fn swap<T>(rows: &mut [Option<T>], a: usize, b: usize) {
     let second = rows[b].take();
     rows[a] = second;
     rows[b] = first;
+}
+
+/// Times on one scale: the earlier comes out first.
+impl Before for u128 {
+    fn before(&self, other: &Self) -> bool {
+        *self < *other
+    }
+}
+
+/// A fixed set of ids `0..n`, each with a key or none, kept in a heap by
+/// key: the id with the least key is known at once, and setting or
+/// clearing one id's key moves one id along one path.
+pub(crate) struct Ranked<K> {
+    /// The ids that have a key: a heap by key in the first `len` rows.
+    order: Vec<usize>,
+    len: usize,
+    /// Each id's row in `order`, while it has a key.
+    rows: Vec<Option<usize>>,
+    keys: Vec<Option<K>>,
+}
+
+impl<K: Copy + Before> Ranked<K> {
+    /// The ids `0..ids`, none with a key.
+    pub(crate) fn new(ids: usize) -> Self {
+        let mut rows = Vec::new();
+        let mut keys = Vec::new();
+        while rows.len() < ids {
+            rows.push(None);
+            keys.push(None);
+        }
+        Self {
+            order: Vec::new(),
+            len: 0,
+            rows,
+            keys,
+        }
+    }
+
+    /// The id with the least key, and that key.
+    pub(crate) fn least(&self) -> Option<(usize, K)> {
+        if self.len == 0 {
+            return None;
+        }
+        let id = self.order[0];
+        match self.keys[id] {
+            Some(key) => Some((id, key)),
+            None => None,
+        }
+    }
+
+    /// Gives `id` the key `key`, in place of any key it had.
+    pub(crate) fn set(&mut self, id: usize, key: K) {
+        self.keys[id] = Some(key);
+        let at = match self.rows[id] {
+            Some(at) => at,
+            None => {
+                let at = self.len;
+                if at < self.order.len() {
+                    self.order[at] = id;
+                } else {
+                    self.order.push(id);
+                }
+                self.rows[id] = Some(at);
+                self.len += 1;
+                at
+            }
+        };
+        let at = self.up(at);
+        self.down(at);
+    }
+
+    /// Takes away the key of `id`, if it has one.
+    pub(crate) fn clear(&mut self, id: usize) {
+        let Some(at) = self.rows[id] else {
+            return;
+        };
+        self.keys[id] = None;
+        self.rows[id] = None;
+        let last = self.len - 1;
+        self.len = last;
+        if at == last {
+            return;
+        }
+        let moved = self.order[last];
+        self.order[at] = moved;
+        self.rows[moved] = Some(at);
+        let at = self.up(at);
+        self.down(at);
+    }
+
+    /// Moves the id in row `at` toward row 0 while its key comes first,
+    /// and gives the row it ends in.
+    fn up(&mut self, at: usize) -> usize {
+        let mut at = at;
+        while at > 0 {
+            let parent = (at - 1) / 2;
+            if !self.earlier(at, parent) {
+                return at;
+            }
+            self.exchange(at, parent);
+            at = parent;
+        }
+        at
+    }
+
+    /// Moves the id in row `at` away from row 0 while a child's key comes
+    /// first.
+    fn down(&mut self, at: usize) {
+        let mut at = at;
+        while 2 * at + 1 < self.len {
+            let left = 2 * at + 1;
+            let mut child = left;
+            if left + 1 < self.len {
+                if self.earlier(left + 1, left) {
+                    child = left + 1;
+                }
+            }
+            if !self.earlier(child, at) {
+                return;
+            }
+            self.exchange(at, child);
+            at = child;
+        }
+    }
+
+    /// Whether the key of the id in row `a` comes before that in row `b`.
+    fn earlier(&self, a: usize, b: usize) -> bool {
+        let first = match &self.keys[self.order[a]] {
+            Some(key) => key,
+            None => return false,
+        };
+        match &self.keys[self.order[b]] {
+            Some(second) => first.before(second),
+            None => true,
+        }
+    }
+
+    /// Exchanges the ids in rows `a` and `b`.
+    fn exchange(&mut self, a: usize, b: usize) {
+        let first = self.order[a];
+        let second = self.order[b];
+        self.order[a] = second;
+        self.order[b] = first;
+        self.rows[second] = Some(a);
+        self.rows[first] = Some(b);
+    }
 }
