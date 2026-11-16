@@ -32,4 +32,11 @@ and every Lean package that requires it.
   `core/src/stack/example.rs`, and `three_layers_hold_evens` about that
   translated stack.
 
-The timers and the entropy stream have no proofs yet.
+- `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
+  and `timers_refines`: the translated `TimerTable` meets
+  `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
+  `timers-spec`) at every capacity, for any key type whose `Ord` is a total
+  order. `TimersFacts.lean`: facts about the spec's table that read no
+  translation.
+
+The entropy stream has no proofs yet.
