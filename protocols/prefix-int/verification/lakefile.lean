@@ -11,4 +11,5 @@ package protoPrefixInt where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoPrefixInt
+@[default_target] lean_lib SpecFacts
 @[default_target] lean_lib Refines
