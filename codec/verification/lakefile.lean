@@ -9,6 +9,8 @@ package codecProofs where
 
 lean_lib FictionetCodec
 
+lean_lib Library
+
 @[default_target] lean_lib Proofs
 
 @[default_target] lean_lib Driver
