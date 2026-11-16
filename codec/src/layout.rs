@@ -1226,18 +1226,23 @@ macro_rules! layout {
                 #[inline]
                 fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
                     let mut written = 0usize;
-                    $(
-                        if self.at == At::$field as usize {
-                            let (count, done) =
-                                self.parts.$field.emit($crate::emit::room(out, written));
-                            written = written.saturating_add(count);
-                            if !done {
-                                return (written, false);
-                            }
+                    let mut stopped = false;
+                    while self.at < DONE && !stopped {
+                        let (count, done) = match self.at {
+                            $(
+                                at if at == At::$field as usize =>
+                                    self.parts.$field.emit($crate::emit::room(out, written)),
+                            )+
+                            _ => (0, true),
+                        };
+                        written = written.saturating_add(count);
+                        if done {
                             self.at = self.at.saturating_add(1);
+                        } else {
+                            stopped = true;
                         }
-                    )+
-                    (written, true)
+                    }
+                    (written, !stopped)
                 }
             }
 

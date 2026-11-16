@@ -223,10 +223,3 @@ pub fn crc32c(bytes: &[u8]) -> u32 {
     state.step(Time(0), &mut Piece::new(bytes));
     state.value()
 }
-
-fn byte_at(bytes: &[u8], at: usize) -> u8 {
-    match bytes.get(at) {
-        Some(&byte) => byte,
-        None => 0,
-    }
-}
