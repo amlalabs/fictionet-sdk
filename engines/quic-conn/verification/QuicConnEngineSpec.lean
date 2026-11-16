@@ -1,5 +1,5 @@
 import Std.Tactic
-import Spec
+import TlsProtoSpec
 
 /-!
 Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
