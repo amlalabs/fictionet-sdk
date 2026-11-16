@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+pub mod domain_names;
 mod entropy;
 mod heap;
 pub mod net;

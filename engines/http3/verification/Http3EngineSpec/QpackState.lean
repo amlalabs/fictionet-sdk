@@ -545,18 +545,24 @@ def DecoderState.afterSend (st : DecoderState) : DecoderInstr → DecoderState
 
 /-! ## Encoder state and what an encoder may send (Sections 2.1, 3.2, 4.3, 4.5) -/
 
+end Qpack
+namespace Http3Engine
+
 /-- A sent field section with a non-zero Required Insert Count that is not yet
 acknowledged: its stream, Required Insert Count, the absolute indices it
 references, and whether its stream was cancelled. A cancelled section's
 references are no longer outstanding (Section 2.2.2.2), but the section was
 not acknowledged, so a later Section Acknowledgment can still name it
-(Sections 2.2.2.1, 4.4.1). -/
+(Sections 2.2.2.1, 4.4.1). The HTTP/3 engine keeps the same record. -/
 structure Outstanding where
-  streamId : Nat
-  ric : Nat
-  refs : List Nat
+  stream : Nat
+  required : Nat
+  references : List Nat
   cancelled : Bool := false
   deriving DecidableEq, Repr
+
+end Http3Engine
+namespace Qpack
 
 /-- The encoder's side of one connection.
 * `maxTableCapacity`, `blockedStreams`: the peer decoder's settings (Section 5,
@@ -573,7 +579,7 @@ structure EncoderState where
   blockedStreams : Nat
   table : DynTable := {}
   knownReceived : Nat := 0
-  outstanding : List Outstanding := []
+  outstanding : List Http3Engine.Outstanding := []
   deriving DecidableEq, Repr
 
 /-- Sections 2.1.1, 2.2.2.2: an entry is evictable once its insertion is
@@ -581,7 +587,7 @@ acknowledged (absolute index below the Known Received Count) and no
 unacknowledged, uncancelled field section references it. References on the
 encoder stream never count. -/
 def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
-  a < st.knownReceived ∧ ∀ o ∈ st.outstanding, o.cancelled = false → a ∉ o.refs
+  a < st.knownReceived ∧ ∀ o ∈ st.outstanding, o.cancelled = false → a ∉ o.references
 
 /-- What an encoder may send on its encoder stream.
 * Nothing at all while the decoder's maximum table capacity is zero
@@ -635,14 +641,14 @@ insertions the encoder has sent (4.4.3).
 * Insert Count Increment: adds to the Known Received Count (4.4.3). -/
 def applyDecoderInstr (st : EncoderState) : DecoderInstr → Option EncoderState
   | .sectionAck sid =>
-    match st.outstanding.find? (fun o => o.streamId == sid) with
+    match st.outstanding.find? (fun o => o.stream == sid) with
     | none => none
     | some o => some { st with
         outstanding := st.outstanding.erase o
-        knownReceived := max st.knownReceived o.ric }
+        knownReceived := max st.knownReceived o.required }
   | .streamCancel sid => some { st with
       outstanding := st.outstanding.map fun o =>
-        if o.streamId == sid then { o with cancelled := true } else o }
+        if o.stream == sid then { o with cancelled := true } else o }
   | .insertCountIncrement k =>
     if k = 0 ∨ st.knownReceived + k > st.table.insertCount then none
     else some { st with knownReceived := st.knownReceived + k }
@@ -715,8 +721,8 @@ a section with Required Insert Count `ric` on stream `sid` must keep their
 number within the decoder's SETTINGS_QPACK_BLOCKED_STREAMS ("at all
 times"). -/
 def EncoderState.blockingOk (st : EncoderState) (sid ric : Nat) : Prop :=
-  let ids := (st.outstanding.filter (fun o => !o.cancelled && o.ric > st.knownReceived)).map
-    (·.streamId) |>.eraseDups
+  let ids := (st.outstanding.filter (fun o => !o.cancelled && o.required > st.knownReceived)).map
+    (·.stream) |>.eraseDups
   let ids := if ric > st.knownReceived ∧ sid ∉ ids then sid :: ids else ids
   ids.length ≤ st.blockedStreams
 
@@ -754,7 +760,7 @@ stream `sid`: a section with dynamic references is outstanding until
 acknowledged or cancelled (Section 2.1.1). -/
 def EncoderState.afterSection (st : EncoderState) (sid : Nat) (refs : List Nat) : EncoderState :=
   let ric := requiredInsertCount refs
-  if ric = 0 then st else { st with outstanding := st.outstanding ++ [{ streamId := sid, ric, refs }] }
+  if ric = 0 then st else { st with outstanding := st.outstanding ++ [{ stream := sid, required := ric, references := refs }] }
 
 /-! ## Connection histories (Sections 2 through 5) -/
 

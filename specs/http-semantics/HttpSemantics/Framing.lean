@@ -76,8 +76,9 @@ def contentPermitted : MessageKind → Bool
       s != 205 && !(m == ascii "CONNECT" && successful s)
 /-- RFC 9113 section 8.1.1; RFC 9114 section 4.1.2; RFC 9110 section 6.4.1:
 the Content-Length equality exemption concerns messages defined as having no
-content. A 205 still has framing; a request's method does not determine HTTP/1
-body length. TRACE's sender prohibition is separate from receiver framing. -/
+content in multiplexed reception. A 205 still has framing; HTTP/1 request lengths
+are checked independently of method in `SendMessage` and `http1Framing`.
+TRACE's sender prohibition is separate from receiver framing. -/
 def lengthApplies : MessageKind → Bool
   | .request m => m != ascii "CONNECT"
   | .response m s => m != ascii "HEAD" && !informational s && s != 204 && s != 304 &&
@@ -128,7 +129,10 @@ def SendMessage (v : Version) (kind : MessageKind) (representationLength : Optio
   (v = .http1 → match kind with
     | .request _ => RequestBodyFramed headers content
     | .response _ _ => True) ∧
-  (lengthApplies kind = true → ∀ n, contentLength .http3 headers = .value n → content.length = n)
+  ((match v, kind with
+    | .http1, .request _ => true
+    | _, _ => lengthApplies kind) = true →
+      ∀ n, contentLength .http3 headers = .value n → content.length = n)
 
 /-- RFC 9112 section 6.3: input from the transfer-coding grammar owned by
 the HTTP/1 wire specification. `.invalid` means present but no valid coding list,

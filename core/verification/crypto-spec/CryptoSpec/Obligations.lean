@@ -1,0 +1,197 @@
+import CryptoSpec.Tls13
+import CryptoSpec.Quic
+import CryptoSpec.Ssh
+import CryptoSpec.KeyAgreement
+import CryptoSpec.Ed25519
+import CryptoSpec.Ecdsa
+import CryptoSpec.AeadValid
+
+/-! # What an implementation must prove
+
+`CryptoImpl` lists the functions an implementation of the crypto interfaces
+provides, in the shape the Rust translation has (see INTERFACE in
+`CryptoSpec`). `CryptoImpl.Obligations` is the statement it must satisfy:
+one field per obligation. The constructions (HMAC, HKDF, HKDF-Expand-Label,
+the SSH keys) are generic over the hash and must equal the specification for
+every hash state that computes a valid hash. Every primitive has a reference
+definition here, and the implementation must equal it on every input in its
+domain: the hashes, AES, the AEADs, ChaCha20, X25519, X448, the TLS key
+agreement groups, Ed25519, RSASSA-PSS, RSASSA-PKCS1-v1_5 and ECDSA. -/
+
+namespace CryptoSpec
+
+open Wire
+
+/-- The incremental form of a hash: a state, `update` to absorb octets, and
+`finish`. This is the shape of the Rust `IncrementalHash` trait. -/
+structure IncrementalHash (σ : Type) where
+  outLen : Nat
+  blockLen : Nat
+  init : σ
+  update : σ → Bytes → σ
+  finish : σ → Bytes
+
+/-- `I` computes `H`: absorbing any sequence of parts and finishing gives the
+hash of their concatenation, so the result does not depend on how the input
+is split; the lengths are `H`'s. -/
+def IncrementalHash.Computes {σ : Type} (I : IncrementalHash σ) (H : HashFn) : Prop :=
+  I.outLen = H.outLen ∧ I.blockLen = H.blockLen ∧
+    ∀ parts : List Bytes, I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
+
+/-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: the reference of each
+AEAD algorithm. -/
+def AeadAlg.reference : AeadAlg → Aead
+  | .aes128Gcm => aes128GcmRef
+  | .aes256Gcm => aes256GcmRef
+  | .chacha20Poly1305 => chacha20Poly1305Ref
+  | .aes128Ccm => aes128CcmRef
+  | .aes128Ccm8 => aes128Ccm8Ref
+
+/-- The AEAD obligations can be met together: each reference satisfies
+RFC 5116 2 and 4 (`CryptoSpec.AeadValid`), has its algorithm's parameters,
+and accepts the 2^16-octet inputs `aead_limits` asks for. -/
+theorem AeadAlg.reference_meets (alg : AeadAlg) :
+    alg.reference.Valid ∧ alg.reference.HasParamsOf alg ∧
+      2 ^ 16 ≤ alg.reference.pLimit ∧ 2 ^ 16 ≤ alg.reference.aLimit := by
+  cases alg
+  · exact ⟨aes128GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes256GcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨chacha20Poly1305Ref_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
+  · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
+
+/-- The functions an implementation provides. -/
+structure CryptoImpl where
+  Sha1State : Type
+  Sha256State : Type
+  Sha384State : Type
+  Sha512State : Type
+  sha1 : IncrementalHash Sha1State
+  sha256 : IncrementalHash Sha256State
+  sha384 : IncrementalHash Sha384State
+  sha512 : IncrementalHash Sha512State
+  /-- HMAC over any hash state; every key and text is accepted. -/
+  hmac : {σ : Type} → IncrementalHash σ → (key text : Bytes) → Bytes
+  hkdfExtract : {σ : Type} → IncrementalHash σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
+  /-- `none` is the refusal of inputs outside RFC 5869 2.3. -/
+  hkdfExpand : {σ : Type} → IncrementalHash σ → (prk info : Bytes) → (length : Nat) → Option Bytes
+  /-- `none` is the refusal of inputs outside RFC 8446 7.1 and RFC 5869 2.3. -/
+  expandLabel : {σ : Type} → IncrementalHash σ → (secret label context : Bytes) → (length : Nat) →
+    Option Bytes
+  xorNonce : (iv : Bytes) → (n : Nat) → Bytes
+  sshKey : {σ : Type} → IncrementalHash σ → (k h : Bytes) → SshKeyUse → (sessionId : Bytes) →
+    (need : Nat) → Bytes
+  aead : AeadAlg → Aead
+  aes128 : BlockCipher
+  aes256 : BlockCipher
+  chacha20 : ChaCha20
+  x25519 : (k u : Bytes) → Bytes
+  x448 : (k u : Bytes) → Bytes
+  /-- The TLS 1.3 key exchange of each named group. -/
+  group : NamedGroup → KeyAgreement
+  ed25519 : SignatureScheme Bytes Bytes
+  /-- RSASSA-PSS and RSASSA-PKCS1-v1_5 with each hash. -/
+  rsaPss : SignatureHash → SignatureScheme RsaPrivateKey RsaPublicKey
+  rsaPkcs1 : SignatureHash → SignatureScheme RsaPrivateKey RsaPublicKey
+  /-- ECDSA on each curve with each hash. -/
+  ecdsa : EcdsaCurve → SignatureHash → SignatureScheme Bytes Bytes
+  /-- RFC 8032 5.1.7 step 3: which group equation the verifier checks
+  (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
+  ed25519Cofactored : Bool
+
+/-- The obligations. Each field cites the rule it discharges. -/
+structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
+  /-- FIPS 180-4 (RFC 6234 6): the four hash states compute the four hashes. -/
+  sha1_computes : c.sha1.Computes CryptoSpec.sha1
+  sha256_computes : c.sha256.Computes CryptoSpec.sha256
+  sha384_computes : c.sha384.Computes CryptoSpec.sha384
+  sha512_computes : c.sha512.Computes CryptoSpec.sha512
+  /-- RFC 2104 2: HMAC, for every hash state that computes a valid hash. -/
+  hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
+    ∀ key text, c.hmac I key text = CryptoSpec.hmac H key text
+  /-- RFC 5869 2.2. -/
+  hkdfExtract_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
+    ∀ salt ikm, c.hkdfExtract I salt ikm = CryptoSpec.hkdfExtract H salt ikm
+  /-- RFC 5869 2.3: for a PRK of at least HashLen octets, the output for
+  L ≤ 255 * HashLen and refusal for a longer L. -/
+  hkdfExpand_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
+    ∀ prk info l, HkdfPrkOk H prk → c.hkdfExpand I prk info l =
+      if HkdfExpandOk H l then some (CryptoSpec.hkdfExpand H prk info l) else none
+  /-- RFC 8446 7.1: HKDF-Expand-Label inside its bounds, refusal outside, for a
+  secret of at least Hash.length octets (every secret of RFC 8446 7.1 and
+  RFC 9001 5 is one). -/
+  expandLabel_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
+    ∀ secret label context l, HkdfPrkOk H secret → c.expandLabel I secret label context l =
+      if ExpandLabelOk H label context l then some (CryptoSpec.expandLabel H secret label context l)
+      else none
+  /-- RFC 8446 5.3, RFC 9001 5.3: the nonce of a 64-bit number and an IV of at
+  least 8 octets. -/
+  xorNonce_eq : ∀ iv n, 8 ≤ iv.length → n < 2 ^ 64 → c.xorNonce iv n = CryptoSpec.xorNonce iv n
+  /-- RFC 4253 7.2. -/
+  sshKey_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
+    ∀ k h use sessionId need, c.sshKey I k h use sessionId need = CryptoSpec.sshKey H k h use sessionId need
+  /-- RFC 5116 2 and 4 for each algorithm, with the parameters of RFC 5116 5,
+  RFC 6655 3 and RFC 8439 2.8. -/
+  aead_valid : ∀ alg, (c.aead alg).Valid
+  aead_params : ∀ alg, (c.aead alg).HasParamsOf alg
+  /-- RFC 5116 4 lets an implementation accept less than P_MAX and A_MAX
+  (`Aead.pLimit`, `Aead.aLimit`). These limits cover every TLS 1.3 record
+  (RFC 8446 5.2: at most 2^14 + 256 octets) and every QUIC packet in a UDP
+  datagram (at most 65527 octets), and meet RFC 5116 4's "SHOULD be at least
+  65,536". -/
+  aead_limits : ∀ alg, 2 ^ 16 ≤ (c.aead alg).pLimit ∧ 2 ^ 16 ≤ (c.aead alg).aLimit
+  /-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: on every input the
+  implementation accepts, encryption is the algorithm's. With `aead_valid`
+  this fixes decryption too: it returns the plaintext whose encryption is
+  the ciphertext, and FAIL for every other input (RFC 5116 2.2). -/
+  aead_encrypt_eq : ∀ alg k n p a, (c.aead alg).Admits k n p a →
+    (c.aead alg).encrypt k n p a = alg.reference.encrypt k n p a
+  /-- FIPS 197: the AES block functions on 16-octet blocks with 16 and 32
+  octet keys (RFC 9001 5.4.3 header protection). -/
+  aes128_shape : c.aes128.keyLen = 16 ∧ c.aes128.blockLen = 16
+  aes256_shape : c.aes256.keyLen = 32 ∧ c.aes256.blockLen = 16
+  aes128_eq : ∀ key block, key.length = 16 → block.length = 16 →
+    c.aes128.encryptBlock key block = CryptoSpec.aes128.encryptBlock key block
+  aes256_eq : ∀ key block, key.length = 32 → block.length = 16 →
+    c.aes256.encryptBlock key block = CryptoSpec.aes256.encryptBlock key block
+  /-- RFC 8439 2.4: the raw ChaCha20 function (RFC 9001 5.4.4). -/
+  chacha20_eq : ∀ key counter nonce p, key.length = 32 → counter < 2 ^ 32 → nonce.length = 12 →
+    c.chacha20.encrypt key counter nonce p = CryptoSpec.chacha20.encrypt key counter nonce p
+  /-- RFC 7748 5: X25519 and X448 on every input of the right length. -/
+  x25519_eq : ∀ k u, k.length = 32 → u.length = 32 → c.x25519 k u = CryptoSpec.x25519 k u
+  x448_eq : ∀ k u, k.length = 56 → u.length = 56 → c.x448 k u = CryptoSpec.x448 k u
+  /-- RFC 8446 4.2.7, 4.2.8, 7.4: each named group has the specification's
+  domains and length, and its public keys and shared secrets for valid
+  private keys. Peer values are validated (`agree_eq` holds for every peer
+  value, so the refusals of 4.2.8.1 and 4.2.8.2 and the all-zero check of
+  7.4.2 carry over). -/
+  group_shape : ∀ g, (c.group g).PrivateKeyOk = g.group.PrivateKeyOk ∧
+    (c.group g).PeerOk = g.group.PeerOk ∧ (c.group g).sharedLen = g.group.sharedLen
+  group_publicKey_eq : ∀ g a, g.group.PrivateKeyOk a → (c.group g).publicKey a = g.group.publicKey a
+  group_agree_eq : ∀ g a peer, g.group.PrivateKeyOk a → (c.group g).agree a peer = g.group.agree a peer
+  /-- RFC 8032 5.1.5 to 5.1.7: the fixed lengths and deterministic signing. -/
+  ed25519_shape : c.ed25519.IsEd25519Shape
+  /-- RFC 8032 5.1.5 to 5.1.7: public keys and signatures of 32-octet private
+  keys are Ed25519's, and verification is Ed25519's on every input, with the
+  implementation's choice of group equation. -/
+  ed25519_matches : c.ed25519.Matches (CryptoSpec.ed25519 c.ed25519Cofactored)
+  /-- RFC 8032 5.1.7 on the RFC 8032 7.1 examples: TEST 1's signature with a
+  flipped bit, TEST 2's signature on a changed message, and TEST 1's
+  signature with S + L in place of S (step 1, 0 <= s < L) do not verify. -/
+  ed25519_rejects :
+    c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigFlipped = false ∧
+    c.ed25519.verify ed25519Test2Pub ed25519Test2MsgChanged ed25519Test2Sig = false ∧
+    c.ed25519.verify ed25519Test1Pub [] ed25519Test1SigSPlusL = false
+  /-- RFC 8017 8.1 (RSASSA-PSS as RFC 8446 4.2.3 uses it) and 8.2
+  (RSASSA-PKCS1-v1_5, RFC 8446 4.2.3, RFC 4253 6.6, RFC 8332 3), for every
+  hash: signatures of valid keys are the reference's, and verification is
+  the reference's on every input, so every refusal of RFC 8017 8.1.2, 8.2.2
+  and 9.1.2 carries over. -/
+  rsaPss_matches : ∀ h, (c.rsaPss h).Matches (CryptoSpec.rsaPss h)
+  rsaPkcs1_matches : ∀ h, (c.rsaPkcs1 h).Matches (CryptoSpec.rsaPkcs1 h)
+  /-- FIPS 186-4 6.3, 6.4 (SEC 1 4.1.3, 4.1.4) on each curve with each hash
+  (RFC 8446 4.2.3, RFC 5656 6.2.1): the same, with the refusals of r and s
+  outside [1, n-1] and of invalid public keys. -/
+  ecdsa_matches : ∀ curve h, (c.ecdsa curve h).Matches (CryptoSpec.ecdsa curve.curve h)
+
+end CryptoSpec

@@ -95,7 +95,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 7.2.8 | Never send reserved HTTP/2 frame types; receipt requires connection H3_FRAME_UNEXPECTED. | `UnknownFrame`, `CanSendUnknown`, `placementError` |
 | 8 | Unknown error codes have H3_NO_ERROR semantics. | `peerCode`, `peerConnectionCode` |
 | 9 | Ignore unknown extensible elements and stop or discard unknown streams. | `peerPrefix`, `settingsValues`, `UnknownFrame`, `peerCode`, `peerConnectionCode` |
-| 10.3 | Invalid field names or values make messages malformed. | `Token`, `Value`, `Fields`, `messageHeaders` |
+| 10.3 | Invalid field names or values make messages malformed. | `Token`, `Http3Spec.validFieldValue`, `Fields`, `messageHeaders` |
 | 10.4 | Do not permit a tenant to push resources beyond its authority. | `HttpServices.authoritative`, `PushRequest`, `CanPromise` |
 | 10.9 | Apply replay mitigations to accepted early data. | `NegotiatedValid`, `HttpServices.replaySafe`, `CanRequest` |
 | RFC 9204 2.1 | Emit representations in input field order. | `EncodesFields`, `decodeSection` |
@@ -188,12 +188,10 @@ abbrev Bytes := List UInt8
 def ascii (s : String) : Bytes := s.toUTF8.toList
 
 /-- RFC 9114 sections 6 and 7: QUIC variable integer domain. -/
-def VarInt (n : Nat) : Prop := n < 2 ^ 62
+def VarInt (n : Nat) : Prop := n ≤ Http3Spec.varintMax
 
-/-- RFC 9114 sections 6.1 and 6.2: endpoint roles. -/
-inductive Role where
-  | client | server
-  deriving DecidableEq, Repr
+/-- RFC 9114 sections 6.1 and 6.2: endpoint roles, from the protocol specification. -/
+abbrev Role := Http3Spec.Role
 
 /-- RFC 9114 section 8.1 and RFC 9204 section 6: semantic error codes. -/
 inductive Error where
@@ -215,12 +213,8 @@ structure Fault where
   scope : Scope
   deriving DecidableEq, Repr
 
-/- RFC 9114 section 4.2. -/
-structure FieldLine where
-  «name» : Bytes
-  value : Bytes
-  neverIndex : Bool := false
-  deriving DecidableEq, Repr
+/- RFC 9114 section 4.2: field lines, from the QPACK specification. -/
+abbrev FieldLine := Qpack.FieldLine
 
 /- RFC 9114 sections 4.2.2 and 10.5.1: decompressed size includes overhead. -/
 def fieldSize (fs : List FieldLine) : Nat :=
@@ -236,34 +230,12 @@ def TokenChar (b : UInt8) (lowercase : Bool) : Prop :=
 def Token (bs : Bytes) (lowercase : Bool) : Prop :=
   bs ≠ [] ∧ ∀ b ∈ bs, TokenChar b lowercase
 
-/- RFC 9114 sections 4.1.2 and 10.3: "Any request or response that contains
-   a character not permitted in a field value MUST be treated as malformed.
-   Valid characters are defined by the "field-content" ABNF rule in Section
-   5.5 of [HTTP]": field-vchar (VCHAR, obs-text), SP and HTAB. The rule is on
-   characters only; HTTP/3, unlike RFC 9113 8.2.1, has no rule on where
-   whitespace sits. -/
-def Value (bs : Bytes) : Prop :=
-  ∀ b ∈ bs, b.toNat = 9 ∨ (32 ≤ b.toNat ∧ b.toNat ≠ 127)
-
-/- RFC 9110 section 5.5: "A field value does not include leading or trailing
-   whitespace. When a specific version of HTTP allows such whitespace to
-   appear in a message, a field parsing implementation MUST exclude such
-   whitespace prior to evaluating the field value." HTTP/3 allows it, so the
-   server strips SP and HTAB at both ends before evaluating a field value or
-   passing it on. Pseudo-header fields "are not HTTP fields" (RFC 9114 4.3),
-   so their values are evaluated as sent. -/
-def whitespace (b : UInt8) : Bool := b == 32 || b == 9
-
-/-- RFC 9110 section 5.5: remove surrounding field whitespace. -/
-def trim (bs : Bytes) : Bytes :=
-  ((bs.dropWhile whitespace).reverse.dropWhile whitespace).reverse
-
-/- RFC 9114 section 4.3: pseudo-headers are distinguished by a leading colon. -/
-def pseudo (f : FieldLine) : Bool := f.«name».head? == some 58
-
-/- RFC 9110 section 5.5 applied to every field line of a decoded section. -/
+/- RFC 9110 section 5.5 applied to every field line of a decoded section:
+   SP and HTAB are removed at both ends of each HTTP field value, and
+   pseudo-header values are evaluated as sent (`Http3Spec.fieldValue`). -/
 def normalize (fs : List FieldLine) : List FieldLine :=
-  fs.map fun f => if pseudo f then f else { f with value := trim f.value }
+  fs.map fun f => if Http3Spec.isPseudo f.«name» then f
+    else { f with value := Http3Spec.trimOws f.value }
 
 /- RFC 9114 section 4.1.2: Content-Length is a nonnegative decimal number. -/
 def decimal (bs : Bytes) : Option Nat :=
@@ -274,12 +246,12 @@ def decimal (bs : Bytes) : Option Nat :=
 
 /- RFC 9114 sections 4.3.1, 4.3.2: at most one value for each pseudo-header. -/
 def values (fs : List FieldLine) («name» : String) : List Bytes :=
-  (fs.filter fun f => f.«name» == ascii «name»).map FieldLine.value
+  (fs.filter fun f => f.«name» == ascii «name»).map Qpack.FieldLine.value
 
 /-- RFC 9114 section 4.3: repair never hides a pseudo-header after a regular field. -/
 def PseudoOrder (fs : List FieldLine) : Prop :=
-  ∀ pre f post, fs = pre ++ f :: post → pseudo f = true →
-    ∀ earlier ∈ pre, pseudo earlier = true
+  ∀ pre f post, fs = pre ++ f :: post → Http3Spec.isPseudo f.«name» = true →
+    ∀ earlier ∈ pre, Http3Spec.isPseudo earlier.«name» = true
 
 /-- RFC 9110 sections 5.6.1 and 8.6: split repeated Content-Length values. -/
 def commaParts : Bytes → List Bytes
@@ -308,7 +280,7 @@ authority values as one. Distinct values and invalid ordering remain malformed. 
 def repairFields (fs : List FieldLine) : List FieldLine := by
   classical
   exact if ¬ PseudoOrder fs then fs else
-    let items := ((values fs "content-length").flatMap commaParts).map trim
+    let items := ((values fs "content-length").flatMap commaParts).map Http3Spec.trimOws
     let items := items.filter fun v => !v.isEmpty
     let fs := match items.head?.bind decimal with
       | none => fs
@@ -336,8 +308,8 @@ def repairFields (fs : List FieldLine) : List FieldLine := by
    on framing and is passed on as a trailer field. Values are checked after
    RFC 9110 5.5 whitespace removal (normalize). -/
 def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
-  (∀ f ∈ fs, Value f.value ∧
-    (if pseudo f then
+  (∀ f ∈ fs, Http3Spec.validFieldValue f.value = true ∧
+    (if Http3Spec.isPseudo f.«name» then
       trailers = false ∧ Token (f.«name».drop 1) true ∧
       f.«name» ∈ (if response then [ascii ":status"] else
         [ascii ":method", ascii ":scheme", ascii ":path", ascii ":authority"]) ∧
@@ -346,10 +318,9 @@ def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
       f.«name» ∉ [ascii "connection", ascii "proxy-connection", ascii "keep-alive",
         ascii "transfer-encoding", ascii "upgrade"] ∧
       (f.«name» = ascii "te" → response = false ∧ trailers = false ∧
-        (f.value.map UInt8.toNat).map (fun n => if 65 ≤ n ∧ n ≤ 90 then n + 32 else n)
-          = (ascii "trailers").map UInt8.toNat))) ∧
-  (∀ pre f post, fs = pre ++ f :: post → pseudo f = true →
-    ∀ earlier ∈ pre, pseudo earlier = true) ∧
+        Http3Spec.lower f.value = ascii "trailers"))) ∧
+  (∀ pre f post, fs = pre ++ f :: post → Http3Spec.isPseudo f.«name» = true →
+    ∀ earlier ∈ pre, Http3Spec.isPseudo earlier.«name» = true) ∧
   (trailers = false → (∀ f ∈ fs, f.«name» = ascii "content-length" →
     ∃ n, decimal f.value = some n) ∧ (values fs "content-length").length ≤ 1)
 
@@ -360,27 +331,9 @@ def Fields (fs : List FieldLine) (response trailers : Bool) : Prop :=
    "the "path-absolute" production and optionally a ? character (ASCII 0x3f)
    followed by the "query" production; see Sections 3.3 and 3.4 of [URI]".
    "An HTTP request that omits mandatory pseudo-header fields or contains
-   invalid values for those pseudo-header fields is malformed." -/
-
-/- RFC 3986 section 2 and RFC 5234 Appendix B.1: ALPHA, DIGIT and HEXDIG.
-   ABNF strings are case-insensitive, so HEXDIG takes "a" to "f" as well. -/
-def isAlpha (b : UInt8) : Bool :=
-  (65 ≤ b.toNat && b.toNat ≤ 90) || (97 ≤ b.toNat && b.toNat ≤ 122)
-
-/-- RFC 3986 section 2: decimal digits. -/
-def isDigit (b : UInt8) : Bool := 48 ≤ b.toNat && b.toNat ≤ 57
-
-/-- RFC 3986 section 2: hexadecimal digits. -/
-def isHex (b : UInt8) : Bool :=
-  isDigit b || (65 ≤ b.toNat && b.toNat ≤ 70) || (97 ≤ b.toNat && b.toNat ≤ 102)
-
-/- RFC 3986 section 2.3: unreserved = ALPHA / DIGIT / "-" / "." / "_" / "~". -/
-def isUnreserved (b : UInt8) : Bool :=
-  isAlpha b || isDigit b || (ascii "-._~").contains b
-
-/- RFC 3986 section 2.2: sub-delims = "!" / "$" / "&" / "'" / "(" / ")" /
-   "*" / "+" / "," / ";" / "=". -/
-def isSubDelim (b : UInt8) : Bool := (ascii "!$&'()*+,;=").contains b
+   invalid values for those pseudo-header fields is malformed." The character
+   classes (ALPHA, DIGIT, HEXDIG, unreserved, sub-delims) are the protocol
+   specification's. -/
 
 /- RFC 3986 sections 2.1 to 2.3: a run of unreserved characters,
    pct-encoded triplets ("%" HEXDIG HEXDIG), sub-delims and the characters
@@ -390,9 +343,9 @@ def uriChars (extra : UInt8 → Bool) : Bytes → Bool
   | b :: rest =>
     if b = 37 then
       match rest with
-      | h1 :: h2 :: rest' => isHex h1 && isHex h2 && uriChars extra rest'
+      | h1 :: h2 :: rest' => Http3Spec.isHexDig h1 && Http3Spec.isHexDig h2 && uriChars extra rest'
       | _ => false
-    else (isUnreserved b || isSubDelim b || extra b) && uriChars extra rest
+    else (Http3Spec.isUnreserved b || Http3Spec.isSubDelim b || extra b) && uriChars extra rest
 
 /- RFC 3986 section 3.3: pchar = unreserved / pct-encoded / sub-delims /
    ":" / "@"; a path is pchar and "/". -/
@@ -418,23 +371,18 @@ def PathAbsoluteQuery (p : Bytes) : Prop :=
 
 /- RFC 3986 section 3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ). -/
 def Scheme (s : Bytes) : Prop :=
-  ∃ b rest, s = b :: rest ∧ isAlpha b = true ∧
-    ∀ c ∈ rest, isAlpha c = true ∨ isDigit c = true ∨ c ∈ ascii "+-."
+  ∃ b rest, s = b :: rest ∧ Http3Spec.isAlpha b = true ∧
+    ∀ c ∈ rest, Http3Spec.isAlpha c = true ∨ Http3Spec.isDigit c = true ∨ c ∈ ascii "+-."
 
-/- RFC 3986 section 3.1: "schemes are case-insensitive ... An
-   implementation should accept uppercase letters as equivalent to lowercase
-   in scheme names (e.g., allow "HTTP" as well as "http")". -/
-def lower (bs : Bytes) : Bytes :=
-  bs.map fun b => if 65 ≤ b.toNat ∧ b.toNat ≤ 90 then b + 32 else b
-
-/- RFC 9114 section 4.3.1: the "http" and "https" schemes. -/
+/- RFC 9114 section 4.3.1: the "http" and "https" schemes, compared
+   case-insensitively (RFC 3986 section 3.1). -/
 def HttpScheme (scheme : Bytes) : Prop :=
-  lower scheme = ascii "http" ∨ lower scheme = ascii "https"
+  Http3Spec.lower scheme = ascii "http" ∨ Http3Spec.lower scheme = ascii "https"
 
 /- RFC 3986 section 3.2.2: dec-octet, the decimal numbers 0 to 255 written
    without leading zeros. -/
 def DecOctet (bs : Bytes) : Prop :=
-  bs ≠ [] ∧ bs.length ≤ 3 ∧ (∀ b ∈ bs, isDigit b = true) ∧
+  bs ≠ [] ∧ bs.length ≤ 3 ∧ (∀ b ∈ bs, Http3Spec.isDigit b = true) ∧
     (2 ≤ bs.length → bs.head? ≠ some 48) ∧ ∃ n, decimal bs = some n ∧ n ≤ 255
 
 /- RFC 3986 section 3.2.2: IPv4address = dec-octet "." dec-octet "."
@@ -445,7 +393,7 @@ def IPv4 (bs : Bytes) : Prop :=
 
 /- RFC 3986 section 3.2.2: h16 = 1*4HEXDIG. -/
 def H16 (bs : Bytes) : Prop :=
-  1 ≤ bs.length ∧ bs.length ≤ 4 ∧ ∀ b ∈ bs, isHex b = true
+  1 ≤ bs.length ∧ bs.length ≤ 4 ∧ ∀ b ∈ bs, Http3Spec.isHexDig b = true
 
 /- RFC 3986 section 3.2.2: a colon-separated run of 16-bit pieces whose last
    piece may be an IPv4address (ls32 = ( h16 ":" h16 ) / IPv4address), which
@@ -467,7 +415,7 @@ def IPv6 (a : Bytes) : Prop :=
    sub-delims / ":" ); the "v" is case-insensitive. -/
 def IPvFuture (bs : Bytes) : Prop :=
   ∃ v h rest, bs = v :: h ++ 46 :: rest ∧ (v = 118 ∨ v = 86) ∧ h ≠ [] ∧
-    (∀ b ∈ h, isHex b = true) ∧ rest ≠ [] ∧ uriChars userinfoExtra rest = true ∧ 37 ∉ rest
+    (∀ b ∈ h, Http3Spec.isHexDig b = true) ∧ rest ≠ [] ∧ uriChars userinfoExtra rest = true ∧ 37 ∉ rest
 
 /- RFC 3986 section 3.2.2: IP-literal = "[" ( IPv6address / IPvFuture ) "]". -/
 def IPLiteral (bs : Bytes) : Prop :=
@@ -481,7 +429,7 @@ def Host (bs : Bytes) : Prop :=
   IPLiteral bs ∨ uriChars (fun _ => false) bs = true
 
 /- RFC 3986 section 3.2.3: port = *DIGIT. -/
-def Port (bs : Bytes) : Prop := ∀ b ∈ bs, isDigit b = true
+def Port (bs : Bytes) : Prop := ∀ b ∈ bs, Http3Spec.isDigit b = true
 
 /- RFC 3986 section 3.2: authority = [ userinfo "@" ] host [ ":" port ].
    For http and https, RFC 9114 4.3.1: "The authority MUST NOT include the
@@ -549,7 +497,7 @@ def applicationFields (fs : List FieldLine) : List FieldLine :=
   let cookies := fs.filter fun f => f.«name» == ascii "cookie"
   if cookies.length ≤ 1 then fs else
     fs.filter (fun f => f.«name» != ascii "cookie") ++
-      [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map FieldLine.value), neverIndex := cookies.any FieldLine.neverIndex }]
+      [{ «name» := ascii "cookie", value := (ascii "; ").intercalate (cookies.map Qpack.FieldLine.value), neverIndex := cookies.any Qpack.FieldLine.neverIndex }]
 
 /-- RFC 9204 section 3.2: dynamic entries have absolute insertion identities. -/
 structure Entry where
@@ -584,40 +532,13 @@ def Table.resize (t : Table) (capacity : Nat) : Table :=
 def Table.insert (t : Table) (f : FieldLine) : Table :=
   { t with insertCount := t.insertCount + 1, entries := fitEntries t.capacity (t.entries ++ [⟨t.insertCount, { f with neverIndex := false }⟩]) }
 
-/-- RFC 9204 sections 3.1 and 3.2.4: encoder instruction name references. -/
-inductive InsRef where
-  | «static» (index : Nat)
-  | dynamic (relative : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 4.3: corresponds to Qpack.EncoderInstr. -/
-inductive EncoderInstr where
-  | setCapacity (capacity : Nat)
-  | insertNameRef («name» : InsRef) (value : Bytes)
-  | insertLiteral («name» value : Bytes)
-  | duplicate (relative : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 section 4.4: corresponds to Qpack.DecoderInstr. -/
-inductive DecoderInstr where
-  | sectionAck (stream : Nat)
-  | streamCancel (stream : Nat)
-  | insertCountIncrement (increment : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 sections 3.2.4, 3.2.6 and 4.5: Qpack.FieldRef. -/
-inductive FieldRef where
-  | «static» (index : Nat)
-  | relative (index : Nat)
-  | postBase (index : Nat)
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 sections 4.5.2 through 4.5.6: Qpack.Rep after string decoding. -/
-inductive Rep where
-  | indexed (reference : FieldRef)
-  | literalRef (neverIndex : Bool) (reference : FieldRef) (value : Bytes)
-  | literal (neverIndex : Bool) («name» value : Bytes)
-  deriving DecidableEq, Repr
+/-! RFC 9204 sections 3.2.4, 4.3, 4.4 and 4.5: instructions, references and
+representations, from the QPACK specification. -/
+abbrev InsRef := Qpack.InsRef
+abbrev EncoderInstr := Qpack.EncoderInstr
+abbrev DecoderInstr := Qpack.DecoderInstr
+abbrev FieldRef := Qpack.FieldRef
+abbrev Rep := Qpack.Rep
 
 /-- RFC 9204 section 4.5.1: decoded prefix and ordered representations.
 The protocol codec reconstructs RIC using this direction's maximum capacity
@@ -629,15 +550,6 @@ structure Section where
   sign : Bool
   delta : Nat
   lines : List Rep
-  deriving DecidableEq, Repr
-
-/-- RFC 9204 sections 2.1.1 and 4.4: outstanding sections retain acknowledgement
-bookkeeping even after their references were released by cancellation. -/
-structure Outstanding where
-  stream : Nat
-  required : Nat
-  references : List Nat
-  cancelled : Bool := false
   deriving DecidableEq, Repr
 
 /-- RFC 9204 sections 2.1 and 2.2: independent encoder and decoder histories. -/
@@ -745,11 +657,8 @@ def applyDecoder (q : QpackState) : DecoderInstr → Option QpackState
       some { q with knownReceived := q.knownReceived + n }
     else none
 
-/-- RFC 9114 section 7.2.4: decoded setting parameters. -/
-structure Setting where
-  id : Nat
-  value : Nat
-  deriving DecidableEq, Repr
+/-- RFC 9114 section 7.2.4: decoded setting parameters, from the protocol specification. -/
+abbrev Setting := Http3Spec.Setting
 
 /-- RFC 9114 section 7.2.4.1 and RFC 9204 section 5: absent limits default
 to unlimited field size and zero table capacity or blocked streams. -/
@@ -759,24 +668,22 @@ structure Settings where
   blocked : Nat := 0
   deriving DecidableEq, Repr
 
-/-- RFC 9114 section 7.2.4.1: values reserved by HTTP/2 are forbidden. -/
-def ReservedSetting (id : Nat) : Prop := id ∈ [2, 3, 4, 5]
-
 /-- RFC 9114 sections 7.2.4 and 7.2.4.1: unknown settings are ignored;
-senders never duplicate. Receipt of duplicates may be accepted or rejected. -/
+senders never duplicate. Receipt of duplicates may be accepted or rejected.
+Values reserved by HTTP/2 are forbidden. -/
 def SettingsWellFormed (ss : List Setting) : Prop :=
-  ∀ s ∈ ss, VarInt s.id ∧ VarInt s.value ∧ ¬ ReservedSetting s.id
+  ∀ s ∈ ss, VarInt s.id ∧ VarInt s.value ∧ Http3Spec.isReservedH2Setting s.id = false
 
 /-- RFC 9114 section 7.2.4: recognized values, choosing the first occurrence
 when the permitted duplicate-acceptance alternative is used. -/
 def settingsValues (ss : List Setting) : Settings :=
-  { fields := (ss.find? fun s => s.id == 6).map Setting.value, table := ((ss.find? fun s => s.id == 1).map Setting.value).getD 0, blocked := ((ss.find? fun s => s.id == 7).map Setting.value).getD 0 }
+  { fields := (ss.find? fun s => s.id == 6).map Http3Spec.Setting.value, table := ((ss.find? fun s => s.id == 1).map Http3Spec.Setting.value).getD 0, blocked := ((ss.find? fun s => s.id == 7).map Http3Spec.Setting.value).getD 0 }
 
 /-- RFC 9114 sections 7.2.4.1 and 7.2.4.2: send settings exactly once,
 with a grease parameter as recommended. -/
 def LocalSettings (ss : List Setting) : Prop :=
-  SettingsWellFormed ss ∧ (ss.map Setting.id).Nodup ∧
-  ∃ s ∈ ss, ∃ n, s.id = 0x1f * n + 0x21
+  SettingsWellFormed ss ∧ (ss.map Http3Spec.Setting.id).Nodup ∧
+  ∃ s ∈ ss, Http3Spec.isGrease s.id = true
 
 /-- RFC 9114 section 7.2.4.2: accepted early data forbids reducing limits
 or omitting previously nondefault values. QPACK's nonzero maximum must be
@@ -803,7 +710,7 @@ inductive Frame where
 /-- RFC 9114 sections 7.2.8 and 9: only unassigned frame types are unknown;
 reserved HTTP/2 types remain prohibited. -/
 def UnknownFrame (n : Nat) : Prop :=
-  VarInt n ∧ n ∉ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13]
+  VarInt n ∧ Http3Spec.isDefinedFrameType n = false ∧ Http3Spec.isReservedH2FrameType n = false
 
 /-- RFC 9114 section 4.1: independent message directions. -/
 inductive Phase where
@@ -1167,7 +1074,7 @@ def statusFields (status : Nat) : List FieldLine :=
 that expectation and framing permits content. A final response is also allowed. -/
 def ExpectsContinue (fields : List FieldLine) : Prop :=
   contentLength fields ≠ some 0 ∧ ∃ value ∈ values fields "expect",
-    ascii "100-continue" ∈ (commaParts value).map (fun v => lower (trim v))
+    ascii "100-continue" ∈ (commaParts value).map (fun v => Http3Spec.lower (Http3Spec.trimOws v))
 
 /-- RFC 9114 sections 4.2.2 and 10.5.1, RFC 9110 section 5.4: a server
 rejecting an initial request field section sends a 4xx response; an oversized
@@ -1312,7 +1219,7 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | .settings ss =>
     if r.settingsSeen then connectionError s .frameUnexpected
     else if ¬ SettingsWellFormed ss ∨
-      (rejectDuplicateSettings = true ∧ ¬ (ss.map Setting.id).Nodup) then connectionError s .settings
+      (rejectDuplicateSettings = true ∧ ¬ (ss.map Http3Spec.Setting.id).Nodup) then connectionError s .settings
     else
       let fresh := settingsValues ss
       if c.role = .client ∧ s.negotiated.earlyAccepted = true ∧
@@ -1948,7 +1855,7 @@ def CanSendUnknown (s : Connection) (id kind : Nat) : Prop :=
 
 /-- RFC 9114 section 6.2.3: reserved error codes have no error semantics. -/
 def ReservedError (error : Error) : Prop :=
-  ∃ n k, error = .unknown n ∧ VarInt n ∧ n = 0x1f * k + 0x21
+  ∃ n, error = .unknown n ∧ VarInt n ∧ Http3Spec.isGrease n = true
 
 /-- RFC 9114 sections 6.2, 6.2.3 and 9: an unknown stream carries opaque
 bytes and can finish or reset. No extension changes existing semantics here. -/
@@ -2457,11 +2364,11 @@ example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
   · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
       by decide, by decide, by decide⟩
-    · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], 0, rfl⟩⟩
+    · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
       intro setting member
       have same : setting = ⟨0x21, 0⟩ := by simpa [config] using member
       subst setting
-      unfold VarInt ReservedSetting
+      unfold VarInt
       decide
     · intro server
       cases server
