@@ -116,6 +116,51 @@ fn reconstruct(truncated: u32, length: usize, largest: Option<u64>) -> Result<u6
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
+    /// Local transport parameters for the TLS extension. Retry is not used.
+    pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
+        let mut at = 0usize;
+        for (id, value) in [
+            (
+                0u8,
+                if self.settings.role == Role::Server {
+                    Some(self.settings.original_id.bytes())
+                } else {
+                    None
+                },
+            ),
+            (15u8, Some(self.settings.local_id.bytes())),
+            (
+                16u8,
+                if self.settings.role == Role::Server {
+                    self.settings.retry_id.as_ref().map(Id::bytes)
+                } else {
+                    None
+                },
+            ),
+        ] {
+            if let Some(value) = value {
+                let length = u8::try_from(value.len()).or(Err(Error::Capacity))?;
+                let header_end = at.checked_add(2).ok_or(Error::Capacity)?;
+                bytes
+                    .get_mut(at..header_end)
+                    .ok_or(Error::Capacity)?
+                    .copy_from_slice(&[id, length]);
+                let end = header_end.checked_add(value.len()).ok_or(Error::Capacity)?;
+                bytes
+                    .get_mut(header_end..end)
+                    .ok_or(Error::Capacity)?
+                    .copy_from_slice(value);
+                at = end;
+            }
+        }
+        let end = at.checked_add(2).ok_or(Error::Capacity)?;
+        bytes
+            .get_mut(at..end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(&[12, 0]);
+        Ok(end)
+    }
+
     pub(super) fn invariant(&self, bytes: &[u8]) -> Result<(Space, usize, usize), Error> {
         let first = *bytes.first().ok_or(Error::Encoding)?;
         if first & 0x80 == 0 {
@@ -1026,26 +1071,38 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
                 .checked_add(end)
                 .and_then(|n| n.checked_sub(16))
                 .ok_or(Error::Encoding)?;
-            let mut at = self
+            let at = self
                 .stream_cursor
                 .max(packet_at.checked_add(body).ok_or(Error::Encoding)?);
             if space == Space::Application {
-                while at < tag {
-                    let (frame, used) = parse(
-                        wire::Frame::parser(),
-                        bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
-                    )?;
-                    if used == 0 {
-                        return Err(Error::Encoding);
-                    }
-                    self.stream_cursor = at.checked_add(used).ok_or(Error::Encoding)?;
-                    if let Some(frame) = Self::stream_frame(frame, bytes, at)? {
-                        return Ok(Some(frame));
-                    }
-                    at = self.stream_cursor;
+                if let Some(frame) = self.pull_frames(bytes, at, tag)? {
+                    return Ok(Some(frame));
                 }
             }
             packet_at = packet_at.checked_add(end).ok_or(Error::Encoding)?;
+        }
+        Ok(None)
+    }
+
+    fn pull_frames(
+        &mut self,
+        bytes: &Piece<B>,
+        mut at: usize,
+        tag: usize,
+    ) -> Result<Option<Frame<B>>, Error> {
+        while at < tag {
+            let (frame, used) = parse(
+                wire::Frame::parser(),
+                bytes.as_ref().get(at..tag).ok_or(Error::Encoding)?,
+            )?;
+            if used == 0 {
+                return Err(Error::Encoding);
+            }
+            self.stream_cursor = at.checked_add(used).ok_or(Error::Encoding)?;
+            if let Some(frame) = Self::stream_frame(frame, bytes, at)? {
+                return Ok(Some(frame));
+            }
+            at = self.stream_cursor;
         }
         Ok(None)
     }

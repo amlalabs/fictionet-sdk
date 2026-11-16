@@ -416,48 +416,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H>
         self.drops
     }
 
-    /// Local transport parameters for the TLS extension. Retry is not used.
-    pub fn parameters(&self, bytes: &mut [u8]) -> Result<usize, Error> {
-        let mut at = 0usize;
-        for (id, value) in [
-            (
-                0u8,
-                if self.settings.role == Role::Server {
-                    Some(self.settings.original_id.bytes())
-                } else {
-                    None
-                },
-            ),
-            (15u8, Some(self.settings.local_id.bytes())),
-            (
-                16u8,
-                if self.settings.role == Role::Server {
-                    self.settings.retry_id.as_ref().map(Id::bytes)
-                } else {
-                    None
-                },
-            ),
-        ] {
-            if let Some(value) = value {
-                let length = u8::try_from(value.len()).or(Err(Error::Capacity))?;
-                for part in [&[id, length][..], value] {
-                    let end = at.checked_add(part.len()).ok_or(Error::Capacity)?;
-                    bytes
-                        .get_mut(at..end)
-                        .ok_or(Error::Capacity)?
-                        .copy_from_slice(part);
-                    at = end;
-                }
-            }
-        }
-        let end = at.checked_add(2).ok_or(Error::Capacity)?;
-        bytes
-            .get_mut(at..end)
-            .ok_or(Error::Capacity)?
-            .copy_from_slice(&[12, 0]);
-        Ok(end)
-    }
-
     pub fn peer_parameters(&self) -> Option<&[u8]> {
         if !matches!(self.state, State::Active | State::Confirmed) {
             return None;
