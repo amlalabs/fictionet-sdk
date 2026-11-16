@@ -16,3 +16,5 @@ package udpProofs where
 @[default_target] lean_lib FictionetEngineUdp
 
 @[default_target] lean_lib Refines
+
+@[default_target] lean_lib Engine
