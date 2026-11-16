@@ -151,10 +151,10 @@ theorem array_feed (l : List U8) : ∀ (s : parse.ReadArray N) (pre : List U8),
 /-- `ReadArray<N>`, from its start, reads `arrayReads N`: the first `N` bytes
 and nothing else. -/
 theorem array_reads (s : parse.ReadArray N) (hs : parse.ReadArray.new N = ok s) :
-    (arrayParser N).Reads s (arrayReads N) := by
+    (arrayParser N).ReadsFrom s (arrayReads N) := by
   simp only [parse.ReadArray.new, ok.injEq] at hs
   subst hs
-  refine ⟨array_lawful N, fun l => ?_⟩
+  refine ⟨(arrayParser N).lawfulFrom_of_lawful (array_lawful N) _, fun l => ?_⟩
   by_cases hN : N.val = 0
   · have hfull : (arrayParser N).full
         { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } = true := by
