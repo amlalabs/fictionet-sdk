@@ -1,8 +1,133 @@
+import TcpProtoSpec
 import Std
 import Init.Data.Rat
 
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
+
+## Mandatory requirements
+
+Wire-format requirements are inventoried by the imported `TcpProtoSpec`.
+This table names the existing endpoint rules and explicit service boundaries.
+The ISN secret and IP discovery services still require separate implementations.
+
+| RFC section | MUST or MUST NOT requirement | Definition |
+| --- | --- | --- |
+| 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
+| 9293 §3.4.1 | Use a clock and externally unpredictable ISNs | `IssSource`, `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
+| 9293 §3.5 | Support simultaneous open | `receiveSegment` starts the crossed handshake; `receiveSynchronized` incorrectly challenges its SYN-ACK |
+| 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
+| 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
+| 9293 §3.6 | Keep active closes in TIME-WAIT for twice MSL | `enterTimeWait`, `poll`, `TimerAdvance` |
+| 9293 §3.7.1 | Send and receive MSS offers | `render`, `Segment.mss`, `negotiate` |
+| 9293 §3.7.1 | Use default MSS separately for each IP family | `effectiveMss` |
+| 9293 §3.7.1 | Obey effective send MSS | `effectiveMss`, `payloadLimit`, `dispatch`, `retransmitHead` |
+| 9293 §3.7.1 | Advertise only the actual receive capability | `ValidConfig`, `render`, `Host.configured` |
+| 9293 §3.7.4 | Allow applications to disable Nagle per connection | `Tcb.nagle`, `stepCore`, `mayDispatch` |
+| 9293 §3.8.1 | Compute retransmission timeouts and use Karn sampling | `sampleRtt`, `takeSample`, `takeTimestampSample` |
+| 9293 §3.8.2 | Implement congestion control | `Congestion`, `newAck`, `duplicateAck`, `congestionTimeout`, `dispatch` |
+| 9293 §3.8.3 | Advise IP after repeated losses and close at the later threshold | `poll`, `failureReady`, `finalize` |
+| 9293 §3.8.3 | Allow the application to set the failure threshold | `stepCore`, `Tcb.r2` |
+| 9293 §3.8.3 | Apply the retransmission-failure mechanism to SYNs | `r2For`, `poll` |
+| 9293 §3.8.3 | Permit at least three minutes for SYN retries | `ValidConfig`, `Tcb.r2Syn` |
+| 9293 §3.8.4 | Allow per-connection keep-alive enablement | `stepCore`, `Tcb.keepAlive` |
+| 9293 §3.8.4 | Default keep-alives to disabled | `Tcb.keepAlive` |
+| 9293 §3.8.4 | Probe only idle connections without outstanding data | `keepAliveEligible`, `sendKeepAlive`, `finalize` |
+| 9293 §3.8.4 | Make the idle interval configurable | `stepCore`, `Tcb.keepIdle` |
+| 9293 §3.8.4 | Default idle interval to at least two hours | `Tcb.keepIdle` |
+| 9293 §3.8.4 | Do not declare failure from one unanswered probe | `ValidConfig`, `sendKeepAlive` |
+| 9293 §3.8.5 | Support urgent data of arbitrary total length | `stepCore`, `urgentField`, `receiveUrgent`, `Tcb.sndUp` |
+| 9293 §3.8.5 | Urgent pointer denotes the position after urgent text | `urgentField`, `receiveUrgent` |
+| 9293 §3.8.5 | Report new urgency and its end to the application | `receiveUrgent`, `deliver`, `Effect.urgent`, `Effect.status` |
+| 9293 §3.8.6 | Tolerate a retracted window and negative usable capacity | `ackWindow`, `mayDispatch`, `beyondCwnd` |
+| 9293 §§3.8.6–3.8.6.1 | Probe a zero send window, including reopening after shrinkage | `persisting`, `zeroWindowProbe`, `poll`, `finalize` |
+| 9293 §3.8.6.1 | Keep a responsive zero-window peer connected | `completeAck`, `finalize`, `failureReady` |
+| 9293 §3.8.6.2.1 | Implement sender silly-window avoidance | `mayDispatch`, `dispatch`, `deadlines`, `poll` |
+| 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `deliver` |
+| 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `finalize`, `TimerAdvance` |
+| 9293 §3.9.1.1 | Passive OPEN cannot modify an existing record | `Host.open`, `Host.nameUsed` |
+| 9293 §3.9.1.1 | Permit SEND during either synchronization state | `writable`, `stepCore` |
+| 9293 §3.9.1.1 | Support explicit local addresses | `Binding.address`, `Host.open` |
+| 9293 §3.9.1.1 | Obtain the local address from IP before active synchronization | `IpServices.source`, `Host.open` |
+| 9293 §3.9.1.1 | Preserve the address on an existing connection | `SocketPair`, `enqueue`, `Host.receive` |
+| 9293 §3.9.1.1 | Reject OPEN to group or broadcast destinations | `Host.open`, `Address.group`, `IpServices.directedBroadcast` |
+| 9293 §3.9.1.2 | Without application PUSH, never buffer indefinitely | `DispatchFair`, `HostDispatchFair`, `Conforms`, `HostConforms` |
+| 9293 §3.9.1.2 | Set PSH when sending the last queued text | `dispatch` |
+| 9293 §3.9.1.8 | Report soft errors with connection and error details | `receiveIcmp`, `Effect.icmpReport`, `Host.collect` |
+| 9293 §3.9.1.9 | Allow application Diffserv selection | `stepCore`, `Tcb.diffserv`, `Outgoing.diffserv` |
+| 9293 §3.9.2.1 | Allow TTL configuration | `stepCore`, `Tcb.ttl`, `Outgoing.ttl` |
+| 9293 §3.9.2.1 | Ignore unfamiliar IP options | `Arrival` decoded-IP service boundary |
+| 9293 §3.9.2.1 | Allow an application source route and preserve its priority | `stepCore`, `Tcb.routeFromUser`, `Host.configured` |
+| 9293 §3.9.2.1 | Save and use the received return route | `Arrival.returnRoute`, `stepCore`, `enqueue` |
+| 9293 §3.9.2.2 | Demultiplex and act on ICMP errors | `Host.icmp`, `receiveIcmp` |
+| 9293 §3.9.2.2 | Silently ignore source quench | `receiveIcmp` |
+| 9293 §3.9.2.2 | Soft ICMP errors cannot terminate the connection | `receiveIcmp` |
+| 9293 §3.9.2.2 | Ignore SYNs with invalid sources or group destinations | `validEnvelope`, `Host.receive` |
+| 9293 §3.10.7.4 | Aggregate reception and finish queued arrivals before ACKs | `holdAcks`, `finishEffects`, `EngineStep`, `HostStep` |
+| 9293 §3.10.7.4; 5961 §3.2 | Exact reset terminates; in-window nonexact reset challenges then stops | `receiveSynchronized`, `receiveReset`, `challenge` |
+| 9293 §3.10.7.4; 5961 §3.2 | Silently discard out-of-window resets | `receiveSynchronized` |
+| 5961 §3.2 | In SYN-SENT, discard resets that do not acknowledge the SYN | `receiveSegment` |
+| 9293 §3.10.7.4; 5961 §4.2 | Challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
+| 5961 §4.2 | Terminate on a valid reset after a SYN challenge | `receiveSynchronized`, `receiveReset` |
+| 9293 §3.10.7.4; 5961 §5.2 | If mitigation enabled, reject invalid ACK range and reply | `Tcb.ackMitigation`, `receiveSynchronized` |
+| 6298 §1 | Never retransmit more aggressively than the specified timer | `timerFloor`, `finalize`, `TimerAdvance` |
+| 6298 §2.2 | Initialize the mean, variation and RTO from the first sample | `sampleRtt` |
+| 6298 §2.3 | Update variation using the old mean, then update mean and RTO | `sampleRtt` |
+| 6298 §3 | Do not sample ambiguous retransmissions without timestamps | `takeSample`, `takeTimestampSample`, `retransmitHead` |
+| 6298 §3 | Obtain a sample each RTT unless Karn prevents it | `dispatch`, `ackAdvance`, `takeSample` |
+| 6298 §4 | Use clock granularity when variation is zero | `sampleRtt` |
+| 6298 §5 | Never timeout-retransmit less than one RTO after a send | `timerFloor`, `finalize`, `poll`, `TimerAdvance` |
+| 6298 §5.5 | Double RTO on expiry, subject to the permitted cap | `poll`, `boundRto` |
+| 6298 §5.7 | Restore at least three seconds after SYN timeout | `finishHandshake` |
+| 5681 §2 | Bound flight by congestion and receive windows | `mayDispatch`, `dispatch` |
+| 5681 §3 | Never exceed the prescribed congestion algorithms | `pick`, `newAck`, `duplicateAck`, `congestionTimeout` |
+| 5681 §3.1 | Use slow start and congestion avoidance | `Congestion`, `newAck` |
+| 5681 §3.1 | Bound initial flight to two, three or four MSS by size | `initialWindow`, `negotiate`, `pick` |
+| 5681 §3.1 | Handshake ACKs do not grow congestion allowance | `finishHandshake`, `ackStart` |
+| 5681 §3.1 | Use one segment after a lost SYN | `finishHandshake`, `Tcb.synRetransmitted` |
+| 5681 §3.1 | Reduce the slow-start threshold on congestion | `chosenThreshold`, `congestionTimeout`, `duplicateAck`, `reactEcn` |
+| 5681 §3.1 | Congestion avoidance grows at most one MSS per RTT | `newAck`, `Congestion.bytesAcked` |
+| 5681 §3.1 | Timeout threshold is bounded by half flight, with a two-MSS floor | `lossThreshold`, `chosenThreshold`, `congestionTimeout` |
+| 5681 §3.1 | Timeout window is at most one MSS | `congestionTimeout` |
+| 5681 §3.2 | Limited transmit leaves congestion window unchanged | `limitedTransmit`, `dispatch`, `duplicateAck` |
+| 5681 §3.2 | With SACK, limited transmit requires new information | `receiveAck`, `Tcb.sackHistory` |
+| 5681 §3.2 | Third duplicate ACK reduces threshold excluding limited transmissions | `duplicateAck`, `Congestion.limitedSent` |
+| 5681 §3.2 | Retransmit the missing head and inflate by three MSS | `duplicateAck`, `receiveAck`, `retransmitHead` |
+| 5681 §3.2 | Further duplicate ACKs inflate by one MSS | `duplicateAck` |
+| 5681 §3.2 | New cumulative ACK deflates to the slow-start threshold | `newAck` |
+| 5681 §4.2 | Send delayed ACKs within five hundred milliseconds | `Allowed`, `acknowledge`, `poll`, `TimerAdvance` |
+| 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `deliver` |
+| 7323 §§2.2–2.3 | Bilateral scaling offers, SYN exception, shift selection and clamping | `negotiate`, `offeredWindow`, `advertised`, `render`, `ValidConfig` |
+| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight` records the promise but `acceptable` does not honor it; `ackWindow`, `mayDispatch` handle sender shrinkage |
+| 7323 §2.4 | Initial transmissions fit the current peer window | `mayDispatch`, `dispatch` |
+| 7323 §3.2 | Echo recent timestamps with ACK and ignore echoes without ACK | `decorate`, `takeTimestampSample` |
+| 7323 §3.2 | Keep negotiated timestamps on non-reset segments | `decorate`, `finishEffects` |
+| 7323 §3.2 | Missing timestamps cannot abort; unnegotiated timestamps are ignored | `missingTimestamp`, `pawsReject`, `updateRecent` |
+| 7323 §§4.1, 5.4 | Use a proportional clock with safe tick and wrap rates | `timestamp`, `finishEffects`, `Tcb.tsClockStart` |
+| 7323 §4.3 | Echo the timestamp that filled a hole | `updateRecent`, `decorate` |
+| 7323 §5.2 | Recent timestamps never decrease; resets cannot update them | `updateRecent`, `olderTimestamp` |
+| 7323 §§5.2–5.3 | Resets bypass PAWS; other arrivals use PAWS before sequence checks | `pawsReject`, `receiveSynchronized` |
+| 7323 §5.3 | Check timestamps only when data first arrives | `receiveSynchronized`, `retainText`, `drain` |
+| 7323 §5.7 | Provide path discovery whenever PAWS is supported | `PathMtuIntegrated`, `HostPathMtuIntegrated`, `PathMtuService` |
+| 2018 §2 | SACK permission is confined to SYN | `render`, `decorate` |
+| 2018 §4 | SACK reporting requires peer permission | `acknowledgment`, `reportBlocks`, `Tcb.sackPeer` |
+| 2018 §4 | First block contains the triggering segment unless ACK advanced | `receiveText`, `reportBlocks`, `Tcb.sackTrigger` |
+| 2018 §§5–5.1 | Timeout resends the leftmost data independently of earlier SACKs | `poll`, `retransmitHead` |
+| 2018 §5.1 | Preserve congestion control when using SACK | `receiveAck`, `duplicateAck`, `congestionTimeout` |
+| 2018 §8 | Newest block includes the arrival; other blocks describe retained data | `retainText`, `heldBlocks`, `reportBlocks` |
+| 2018 §8 | Do not retire data on SACK alone | `ackAdvance`, `Sent.after`, `Tcb.outstanding` |
+| 3168 §6.1.1 | ECN reply requires peer offer; data marking requires mutual setup | `negotiate`, `render`, `decorate`, `enqueue` |
+| 3168 §6.1.1 | Maintain CWR and honor CE after ECN setup | `reactEcn`, `decorate`, `receiveSynchronized` |
+| 3168 §6.1.1 | Accept all non-ECN SYN forms and never mark SYN ECT | `negotiate`, `receiveSegment`, `enqueue` |
+| 3168 §6.1.2 | At a one-segment window, ECE restarts the retransmission timer | `reactEcn`, `finalize`, `Tcb.ecnBlockedUntil` |
+| 3168 §6.1.4 | Pure ACKs cannot carry ECT | `enqueue` |
+| 3168 §6.1.5 | Retransmissions cannot carry ECT | `newData`, `enqueue` |
+| 3168 §6.1.6 | Window probes cannot carry ECT or CWR | `zeroWindowProbe`, `decorate`, `enqueue` |
+
+RFC 5681 §4.3 discusses alternative recovery algorithms; this endpoint
+selects Reno (§3.2), rather than claiming an additional recovery algorithm.
+RFC 6191 §2 has no uppercase mandatory requirements; its reuse choices are
+already stated by `canReopen` and `enqueue`.
 
 The temporal obligations have the following homes. These are endpoint
 requirements, including when the protocol codec takes their results as inputs.
@@ -29,7 +154,7 @@ IP requests and application results to FIFO queues; drains remove their heads.
 TimerAdvance processes every elapsed deadline during a tick.
 
 Segment, Header, Flags, TcpOption and SackBlock have the fields and numeric
-types of protocols/tcp/verification/spec/Spec.lean. The codec owns checksums,
+types of protocols/tcp/verification/spec/TcpProtoSpec.lean. The codec owns checksums,
 header lengths, option framing, padding, reserved bits and byte encoding.
 An illegal-options notification is issued only after a valid header and
 checksum; unknown decoded options are ignored. The engine does not reparse
@@ -3069,5 +3194,262 @@ example :
       retransmitted.1.outstanding.head?.map (·.data.length) = some 960 ∧
       (retransmitted.1.outstanding.head?.bind (·.probeMtu)) = none := by
   decide +kernel
+
+/-! ## RFC examples
+
+The sequence numbers and control exchanges below come from RFC 9293
+figures 6 through 13. Features absent from those diagrams are disabled in
+the initial configuration. Each later state is computed by the existing
+transition function, including the segments used by the other endpoint.
+-/
+
+private def rfcConfig : Tcb :=
+  { timestampsEnabled := false, scaleEnabled := false, ecnEnabled := false,
+    sackEnabled := false }
+
+private def rfcSegments (effects : List Effect) : List Segment :=
+  effects.filterMap (fun | .segment p => some p | _ => none)
+
+private def rfcOpenA := step rfcConfig {} 0 (.activeOpen 100 false)
+private def rfcOpenB := step { rfcConfig with state := .listen, passive := true } {} 0
+  (.segment { segment := message (seq := 100) (syn := true) } 300)
+private def rfcEstablishedA := step rfcOpenA.1 {} 0
+  (.segment { segment := message (seq := 300) (ack := some 101) (syn := true) } 0)
+private def rfcEstablishedB := step rfcOpenB.1 {} 0
+  (.segment { segment := message (seq := 101) (ack := some 301) } 0)
+
+/-- RFC 9293 figure 6: synchronization consumes one position; ACK consumes none. -/
+example :
+    rfcOpenA.1.state = .synSent ∧ rfcOpenB.1.state = .synReceived ∧
+    rfcEstablishedA.1.state = .established ∧ rfcEstablishedB.1.state = .established ∧
+    (rfcSegments rfcOpenA.2).map (fun p => (p.seq, p.syn, p.ack)) = [(100, true, none)] ∧
+    (rfcSegments rfcOpenB.2).map (fun p => (p.seq, p.syn, p.ack)) = [(300, true, some 101)] ∧
+    (rfcSegments rfcEstablishedA.2).map (fun p => (p.seq, p.syn, p.ack)) = [(101, false, some 301)] ∧
+    rfcEstablishedA.1.sndNext = 101 ∧ rfcEstablishedB.1.rcvNext = 101 := by
+  decide +kernel
+
+private def rfcCrossA := step rfcOpenA.1 {} 0
+  (.segment { segment := message (seq := 300) (syn := true) } 0)
+private def rfcCrossB := step (step rfcConfig {} 0 (.activeOpen 300 false)).1 {} 0
+  (.segment { segment := message (seq := 100) (syn := true) } 0)
+
+/-- RFC 9293 figure 7: both active peers pass through SYN-RECEIVED. -/
+example :
+    rfcCrossA.1.state = .synReceived ∧ rfcCrossB.1.state = .synReceived ∧
+    (rfcSegments rfcCrossA.2).map (fun p => (p.seq, p.ack)) = [(100, some 301)] ∧
+    (rfcSegments rfcCrossB.2).map (fun p => (p.seq, p.ack)) = [(300, some 101)] ∧
+    (step rfcCrossA.1 {} 0 (.segment
+      { segment := message (seq := 300) (ack := some 101) (syn := true) } 0)).1.state = .established ∧
+    (step rfcCrossB.1 {} 0 (.segment
+      { segment := message (seq := 100) (ack := some 301) (syn := true) } 0)).1.state = .established := by
+  decide_cbv
+
+/-- The existing SYN challenge rule also fires during an active crossed handshake. -/
+example :
+    (receiveSynchronized {
+      state := .synReceived, passive := false,
+      sndUna := 100, sndNext := 101, rcvNext := 301 } {}
+      (message (seq := 300) (ack := some 101) (syn := true))).1.state = .synReceived := by
+  decide +kernel
+
+private def rfcOldSyn := step { rfcConfig with state := .listen, passive := true } {} 0
+  (.segment { segment := message (seq := 90) (syn := true) } 300)
+private def rfcOldReply := step rfcOpenA.1 {} 0
+  (.segment { segment := message (seq := 300) (ack := some 91) (syn := true) } 0)
+
+/-- RFC 9293 figure 8: an old SYN produces an invalid acknowledgment and a reset. -/
+example :
+    (rfcSegments rfcOldReply.2).map (fun p => (p.seq, p.rst)) = [(91, true)] ∧
+    (step rfcOldSyn.1 {} 0 (.segment
+      { segment := message (seq := 91) (rst := true) } 0)).1.state = .listen ∧
+    rfcOldReply.1.state = .synSent := by
+  decide +kernel
+
+/-- RFC 9293 figure 9: a half-open peer challenges the new SYN with its current ACK. -/
+example :
+    let b : Tcb := { rfcConfig with
+      state := .established, sndUna := 300,
+      sndNext := 300, rcvNext := 100, maxRcvRight := 65635 }
+    let challenge := step b {} 0 (.segment
+      { segment := message (seq := 400) (syn := true) } 0)
+    let reset := step (step rfcConfig {} 0 (.activeOpen 400 false)).1 {} 0
+      (.segment { segment := message (seq := 300) (ack := some 100) } 0)
+    challenge.1.state = .established ∧
+    (rfcSegments challenge.2).map (fun p => (p.seq, p.ack)) = [(300, some 100)] ∧
+    (rfcSegments reset.2).map (fun p => (p.seq, p.rst)) = [(100, true)] ∧
+    (step b {} 0 (.segment { segment := message (seq := 100) (rst := true) } 0)).1.state = .closed := by
+  decide +kernel
+
+/-- RFC 9293 figure 10: a rebooted endpoint resets arriving data. -/
+example :
+    let reset := step rfcConfig {} 0 (.segment
+      { segment := message (seq := 300) (ack := some 100) (data := List.replicate 10 0) } 0)
+    (rfcSegments reset.2).map (fun p => (p.seq, p.rst, p.ack)) = [(100, true, none)] ∧
+    (step { rfcConfig with state := .established, rcvNext := 100 } {} 0
+      (.segment { segment := message (seq := 100) (rst := true) } 0)).1.state = .closed := by
+  decide +kernel
+
+/-- RFC 9293 figure 11: instantiate the diagram's arbitrary ISNs with ninety and three hundred. -/
+example :
+    let listening := { rfcConfig with state := .listen, passive := true }
+    let reset := step listening {} 0 (.segment
+      { segment := message (seq := 300) (ack := some 91) (syn := true) } 0)
+    reset.1.state = .listen ∧
+    (rfcSegments reset.2).map (fun p => (p.seq, p.rst)) = [(91, true)] ∧
+    (step rfcOldSyn.1 {} 0 (.segment
+      { segment := message (seq := 91) (rst := true) } 0)).1.state = .listen := by
+  decide +kernel
+
+private def rfcCloseA := step { rfcConfig with
+  state := .established,
+  sndUna := 100, sndNext := 100, rcvNext := 300, sndWindow := 65535 } {} 0 .close
+private def rfcCloseB := step { rfcConfig with
+  state := .established,
+  sndUna := 300, sndNext := 300, rcvNext := 100, sndWindow := 65535 } {} 0
+  (.segment { segment := message (seq := 100) (ack := some 300) (fin := true) (window := 65535) } 0)
+private def rfcFinWait := step rfcCloseA.1 {} 0
+  (.segment { segment := message (seq := 300) (ack := some 101) (window := 65535) } 0)
+private def rfcLastAck := step rfcCloseB.1 {} 0 .close
+private def rfcTimeWait := step rfcFinWait.1 {} 0
+  (.segment { segment := message (seq := 300) (ack := some 101) (fin := true) (window := 65535) } 0)
+
+/-- RFC 9293 figure 12: the active closer waits; the passive closer closes on ACK. -/
+example :
+    rfcCloseA.1.state = .finWaitOne ∧ rfcCloseB.1.state = .closeWait ∧
+    rfcFinWait.1.state = .finWaitTwo ∧ rfcLastAck.1.state = .lastAck ∧
+    rfcTimeWait.1.state = .timeWait ∧ rfcTimeWait.1.timeWaitUntil = some 240 ∧
+    (step rfcLastAck.1 {} 0 (.segment
+      { segment := message (seq := 101) (ack := some 301) } 0)).1.state = .closed ∧
+    (step rfcTimeWait.1 {} 240 .poll).1.state = .closed ∧
+    (rfcSegments rfcCloseA.2).map (fun p => (p.seq, p.ack, p.fin)) = [(100, some 300, true)] ∧
+    (rfcSegments rfcLastAck.2).map (fun p => (p.seq, p.ack, p.fin)) = [(300, some 101, true)] := by
+  decide +kernel
+
+/-- RFC 9293 figure 13: simultaneous FINs lead through CLOSING to TIME-WAIT. -/
+example :
+    let a := step rfcCloseA.1 {} 0 (.segment
+      { segment := message (seq := 300) (ack := some 100) (fin := true) } 0)
+    let b := step (step { rfcConfig with
+      state := .established,
+      sndUna := 300, sndNext := 300, rcvNext := 100, sndWindow := 65535 } {} 0 .close).1 {} 0
+      (.segment { segment := message (seq := 100) (ack := some 300) (fin := true) } 0)
+    a.1.state = .closing ∧ b.1.state = .closing ∧
+    (step a.1 {} 0 (.segment { segment := message (seq := 301) (ack := some 101) } 0)).1.state = .timeWait ∧
+    (step b.1 {} 0 (.segment { segment := message (seq := 101) (ack := some 301) } 0)).1.state = .timeWait := by
+  decide +kernel
+
+/-- RFC 7323 section 4.3: delayed ACKs echo the first unacknowledged timestamp. -/
+example :
+    let a := updateRecent { timestampsActive := true, lastAckSent := 100, rcvNext := 100 }
+      (message (seq := 100) (options := [.timestamps 1 0]))
+    let b := updateRecent { a with rcvNext := 101 }
+      (message (seq := 101) (options := [.timestamps 2 0]))
+    let c := updateRecent { b with rcvNext := 102 }
+      (message (seq := 102) (options := [.timestamps 3 0]))
+    a.tsRecent = some (1, 0) ∧ b.tsRecent = some (1, 0) ∧ c.tsRecent = some (1, 0) ∧
+    (decorate c c (message (ack := some 103))).timestamps = some (0, 1) := by
+  decide +kernel
+
+/-- RFC 7323 section 4.3: the reordered A, C, B, E, D arrivals echo one, one, two, two, four. -/
+example :
+    let a := updateRecent { timestampsActive := true, lastAckSent := 100, rcvNext := 100 }
+      (message (seq := 100) (options := [.timestamps 1 0]))
+    let c := updateRecent { a with lastAckSent := 101, rcvNext := 101 }
+      (message (seq := 102) (options := [.timestamps 3 0]))
+    let b := updateRecent c (message (seq := 101) (options := [.timestamps 2 0]))
+    let e := updateRecent { b with lastAckSent := 103, rcvNext := 103 }
+      (message (seq := 104) (options := [.timestamps 5 0]))
+    let d := updateRecent e (message (seq := 103) (options := [.timestamps 4 0]))
+    [a.tsRecent, c.tsRecent, b.tsRecent, e.tsRecent, d.tsRecent] =
+      [some (1, 0), some (1, 0), some (2, 0), some (2, 0), some (4, 0)] := by
+  decide +kernel
+
+/-- RFC 7323 section 4.1: the pause before C cannot create a reverse-direction RTT sample. -/
+example :
+    let b : Tcb := {
+      timestampsActive := true, now := 191 / 1000,
+      sndUna := 500, sndNext := 500, tsHistory := [(131, 131 / 1000, 500)] }
+    (takeTimestampSample b (message (ack := some 500)
+      (options := [.timestamps 65 131])) 500).rtt = b.rtt := by
+  rfl
+
+/-- RFC 7323 appendix F: the small scaled-window writes force the advertised right edge back. -/
+example :
+    advertised { receiveScale := 7, rcvWindow := 300 } = 2 ∧
+    advertised { receiveScale := 7, rcvWindow := 260 } = 2 ∧
+    advertised { receiveScale := 7, rcvWindow := 255 } = 1 ∧
+    acceptable { rcvNext := 1045, rcvWindow := 128, maxRcvRight := 1296 }
+      (message (seq := 1295) (data := [0])) ∧
+    ¬acceptable { rcvNext := 1045, rcvWindow := 128, maxRcvRight := 1296 }
+      (message (seq := 1296) (data := [0])) := by
+  decide +kernel
+
+section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1000000
+set_option cbv.maxSteps 2000000
+
+private def rfcSackHeld (starts : List Nat) : List (Int × UInt8) :=
+  starts.flatMap fun start => (List.range 500).map fun offset => ((start + offset : Nat), 0)
+
+/-- RFC 2018 section 7, first case: four contiguous packets advance the cumulative ACK. -/
+example :
+    let initial : Tcb := { state := .established, rcvNext := 5000, rcvWindow := 10000, sackPeer := true }
+    let received := [5000, 5500, 6000, 6500].foldl (fun t seq =>
+      (receiveText t (message (seq := seq) (data := List.replicate 500 0))).1) initial
+    received.rcvNext = 7000 ∧ received.held = [] ∧ reportBlocks received = [] := by
+  decide_cbv
+
+/-- RFC 2018 section 7, second case: the gap leaves seven successively larger blocks. -/
+example :
+    ([1, 2, 3, 4, 5, 6, 7] : List Nat).map (fun count =>
+      reportBlocks {
+        sackPeer := true, rcvNext := 5000,
+        held := rfcSackHeld ((List.range count).map (fun i => 5500 + 500 * i)),
+        sackTrigger := some (5000 + 500 * count) }) =
+      [[(5500, 6000)], [(5500, 6500)], [(5500, 7000)], [(5500, 7500)],
+       [(5500, 8000)], [(5500, 8500)], [(5500, 9000)]] := by
+  decide_cbv
+
+/-- RFC 2018 section 7, third case: newest blocks precede the repeated older blocks. -/
+example :
+    reportBlocks {
+      sackPeer := true, rcvNext := 5500,
+      held := rfcSackHeld [6000], sackTrigger := some 6000 } = [(6000, 6500)] ∧
+    reportBlocks {
+      sackPeer := true, rcvNext := 5500,
+      held := rfcSackHeld [6000, 7000], sackTrigger := some 7000,
+      sackHistory := [(6000, 6500)] } = [(7000, 7500), (6000, 6500)] ∧
+    reportBlocks {
+      sackPeer := true, rcvNext := 5500,
+      held := rfcSackHeld [6000, 7000, 8000], sackTrigger := some 8000,
+      sackHistory := [(7000, 7500), (6000, 6500)] } =
+      [(8000, 8500), (7000, 7500), (6000, 6500)] ∧
+    reportBlocks {
+      sackPeer := true, rcvNext := 5500,
+      held := rfcSackHeld [6000, 6500, 7000, 8000], sackTrigger := some 6500,
+      sackHistory := [(8000, 8500), (7000, 7500), (6000, 6500)] } =
+      [(6000, 7500), (8000, 8500)] ∧
+    reportBlocks {
+      sackPeer := true, rcvNext := 7500,
+      held := rfcSackHeld [8000], sackHistory := [(6000, 7500), (8000, 8500)] } =
+      [(8000, 8500)] := by
+  decide_cbv
+
+end
+
+private def rfcBefore : Engine := { pair := reusePair, tcb := rfcConfig }
+private def rfcAfter : Engine := enqueue rfcBefore (step rfcConfig {} 0 .passiveOpen)
+private def rfcForged : Engine := { rfcAfter with tcb := { rfcAfter.tcb with state := .established } }
+
+/-- A named public OPEN transition is allowed; forging establishment is not. -/
+example (source : IssSource) :
+    EngineStep source rfcBefore (.event .passiveOpen) .none rfcAfter ∧
+    ¬EngineStep source rfcBefore (.event .passiveOpen) .none rfcForged := by
+  constructor
+  · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl rfl)
+  · intro forged
+    cases forged
 
 end TcpSpec
