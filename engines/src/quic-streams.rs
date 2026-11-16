@@ -3,8 +3,8 @@
 
 extern crate alloc;
 
+use crate::shape::{Gives, Takes, Timed, drive, sweep};
 use alloc::vec::Vec;
-use crate::shape::{drive, sweep, Gives, Takes, Timed};
 use fictionet_core::{Piece, SM, Source, Time};
 
 const MAX: u64 = (1u64 << 62) - 1;
@@ -192,14 +192,23 @@ enum ReceiveState {
 }
 
 #[derive(Clone, Copy)]
-enum ReceiveSignal { Fin, Complete, Read, Reset, ReadReset }
+enum ReceiveSignal {
+    Fin,
+    Complete,
+    Read,
+    Reset,
+    ReadReset,
+}
 
 fn receive_transition(state: ReceiveState, signal: ReceiveSignal) -> ReceiveState {
     match (state, signal) {
         (ReceiveState::Receive, ReceiveSignal::Fin) => ReceiveState::SizeKnown,
         (ReceiveState::SizeKnown, ReceiveSignal::Complete) => ReceiveState::DataReceived,
         (ReceiveState::DataReceived, ReceiveSignal::Read) => ReceiveState::DataRead,
-        (ReceiveState::Receive | ReceiveState::SizeKnown | ReceiveState::DataReceived, ReceiveSignal::Reset) => ReceiveState::ResetReceived,
+        (
+            ReceiveState::Receive | ReceiveState::SizeKnown | ReceiveState::DataReceived,
+            ReceiveSignal::Reset,
+        ) => ReceiveState::ResetReceived,
         (ReceiveState::ResetReceived, ReceiveSignal::ReadReset) => ReceiveState::ResetRead,
         _ => state,
     }
@@ -289,8 +298,12 @@ struct Slot {
 }
 
 impl Slot {
-    fn sending(&mut self, signal: SendSignal) { self.send = transition(self.send, signal); }
-    fn receiving(&mut self, signal: ReceiveSignal) { self.receive = receive_transition(self.receive, signal); }
+    fn sending(&mut self, signal: SendSignal) {
+        self.send = transition(self.send, signal);
+    }
+    fn receiving(&mut self, signal: ReceiveSignal) {
+        self.receive = receive_transition(self.receive, signal);
+    }
     fn discard(&mut self) -> u64 {
         let released = self.high.saturating_sub(self.read);
         self.read = self.high;
@@ -1300,38 +1313,48 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Streams<B> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Timed for Streams<B> {
-    fn tick(&mut self, _now: Time) -> bool { false }
-    fn wake(&self) -> Option<Time> { None }
+    fn tick(&mut self, _now: Time) -> bool {
+        false
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Takes<Command<B>> for Streams<B> {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command<B>) {
-        if let Err(error) = self.command(command) { self.fail(error); }
+        if let Err(error) = self.command(command) {
+            self.fail(error);
+        }
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Takes<Input<B>> for Streams<B> {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, input: Input<B>) {
         if !self.closed {
-                        let result = match input {
-                            Input::Frame(frame) => self.frame(frame),
-                            Input::Acknowledged(frame) => self.feedback(frame, true),
-                            Input::Lost(frame) => self.feedback(frame, false),
-                            Input::Buffer(bytes) => {
-                                if self.wire_buffer.is_none() {
-                                    self.wire_buffer = Some(bytes);
-                                }
-                                Ok(())
-                            }
-                            Input::Closed => {
-                                self.closed = true;
-                                self.close_event = true;
-                                Ok(())
-                            }
-                        };
-                        if let Err(error) = result {
-                            self.fail(error);
-                        }
+            let result = match input {
+                Input::Frame(frame) => self.frame(frame),
+                Input::Acknowledged(frame) => self.feedback(frame, true),
+                Input::Lost(frame) => self.feedback(frame, false),
+                Input::Buffer(bytes) => {
+                    if self.wire_buffer.is_none() {
+                        self.wire_buffer = Some(bytes);
+                    }
+                    Ok(())
+                }
+                Input::Closed => {
+                    self.closed = true;
+                    self.close_event = true;
+                    Ok(())
+                }
+            };
+            if let Err(error) = result {
+                self.fail(error);
+            }
         }
     }
 }
@@ -1346,22 +1369,36 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> SM<Input<B>> for Streams<B> {
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Gives<Frame<B>> for Streams<B> {
-    fn rows(&self) -> usize { self.slots.len() }
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, row: usize) -> Option<Frame<B>> {
-        if self.closed { return None; }
+        if self.closed {
+            return None;
+        }
         match self.wire(row) {
             Ok(frame) => frame,
-            Err(error) => { self.fail(error); None }
+            Err(error) => {
+                self.fail(error);
+                None
+            }
         }
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Gives<Event<B>> for Streams<B> {
-    fn rows(&self) -> usize { self.slots.len() }
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, row: usize) -> Option<Event<B>> {
-        if self.closed { return None; }
+        if self.closed {
+            return None;
+        }
         match self.event(row) {
             Ok(event) => event,
-            Err(error) => { self.fail(error); None }
+            Err(error) => {
+                self.fail(error);
+                None
+            }
         }
     }
 }

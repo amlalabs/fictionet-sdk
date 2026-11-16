@@ -1,6 +1,9 @@
 use super::*;
 use fictionet_codec::Fed;
-use smoltcp::{socket::tcp::{SocketBuffer, SynMss}, wire::{IpRepr, TcpPacket, TcpRepr}};
+use smoltcp::{
+    socket::tcp::{SocketBuffer, SynMss},
+    wire::{IpRepr, TcpPacket, TcpRepr},
+};
 
 pub(super) fn decode<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<(IpRepr, Header, u8)> {
     let bytes = segment.bytes.as_ref();
@@ -23,7 +26,10 @@ pub(super) fn decode<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<(IpRepr, He
     }
 }
 
-pub(super) fn encode<B: AsRef<[u8]> + From<Vec<u8>>>(ip: IpRepr, tcp: TcpRepr<'_>) -> Option<Segment<B>> {
+pub(super) fn encode<B: AsRef<[u8]> + From<Vec<u8>>>(
+    ip: IpRepr,
+    tcp: TcpRepr<'_>,
+) -> Option<Segment<B>> {
     let length = ip.buffer_len();
     if length > 65535 {
         return None;
@@ -148,7 +154,10 @@ impl TcpSocket for SmolSocket<'static> {
 
 fn hear<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<Syn> {
     let (ip, header, ttl) = decode(segment)?;
-    let transport = segment.bytes.as_ref().get(ip.header_len()..ip.buffer_len())?;
+    let transport = segment
+        .bytes
+        .as_ref()
+        .get(ip.header_len()..ip.buffer_len())?;
     let packet = TcpPacket::new_checked(transport).ok()?;
     let summary = packet.options_summary().ok()?;
     let bytes = header.options.of(transport)?;
@@ -157,16 +166,26 @@ fn hear<B: AsRef<[u8]>>(segment: &Segment<B>) -> Option<Syn> {
     Some(Syn {
         local: Endpoint::new(ip.dst_addr().into(), header.destination),
         remote: Endpoint::new(ip.src_addr().into(), header.source),
-        header, ttl, mss: summary.max_segment_size, options, options_len: bytes.len(),
+        header,
+        ttl,
+        mss: summary.max_segment_size,
+        options,
+        options_len: bytes.len(),
     })
 }
-impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Segment<B>> for Tcp<B, R, S> {
-    fn room(&self) -> bool { self.reply.is_none() }
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Segment<B>>
+    for Tcp<B, R, S>
+{
+    fn room(&self) -> bool {
+        self.reply.is_none()
+    }
     fn take(&mut self, now: Time, segment: Segment<B>) {
         let syn = hear(&segment);
         Takes::take(self, now, Heard { segment, syn });
     }
 }
 impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> SM<Segment<B>> for Tcp<B, R, S> {
-    fn step<I: Source<Segment<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Segment<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }

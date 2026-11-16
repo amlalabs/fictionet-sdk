@@ -5,10 +5,10 @@ pub mod handshake;
 mod state;
 pub use state::State;
 
+use crate::shape::{Takes, Timed, drive};
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
-use crate::shape::{drive, Takes, Timed};
 use fictionet_crypto::{Aead, Hash, tls13};
 use fictionet_protocols::tls as wire;
 use handshake::{Input as HandshakeInput, Output as HandshakeOutput, Space};
@@ -500,7 +500,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
     fn progress(&mut self) -> bool {
         match self.work() {
             Ok(more) => more,
-            Err(error) => { self.fail(error); true }
+            Err(error) => {
+                self.fail(error);
+                true
+            }
         }
     }
 
@@ -615,13 +618,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Timed for Tls<B, A, H> {
-    fn tick(&mut self, _now: Time) -> bool { self.progress() }
-    fn wake(&self) -> Option<Time> { None }
+    fn tick(&mut self, _now: Time) -> bool {
+        self.progress()
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, A, H> {
     fn room(&self) -> bool {
-        self.incoming.is_none() && ((!self.closed && self.failure.is_none())
-            || self.transmit.is_none() && (self.closing || self.alert_pending))
+        self.incoming.is_none()
+            && ((!self.closed && self.failure.is_none())
+                || self.transmit.is_none() && (self.closing || self.alert_pending))
     }
     fn take(&mut self, _now: Time, input: Input<B>) {
         self.incoming = Some(input);
@@ -629,27 +637,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, 
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B, A, H> {
-    fn room(&self) -> bool { self.command.is_none() && !self.closed && self.failure.is_none() }
+    fn room(&self) -> bool {
+        self.command.is_none() && !self.closed && self.failure.is_none()
+    }
     fn take(&mut self, _now: Time, command: Command<B>) {
         self.command = Some(command);
         self.progress();
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<HandshakeOutput<B, H>> for Tls<B, A, H> {
-    fn room(&self) -> bool { self.ready_length.is_none() && self.failure.is_none() }
+    fn room(&self) -> bool {
+        self.ready_length.is_none() && self.failure.is_none()
+    }
     fn take(&mut self, _now: Time, output: HandshakeOutput<B, H>) {
-        if let Err(error) = self.handshake(output) { self.fail(error); }
+        if let Err(error) = self.handshake(output) {
+            self.fail(error);
+        }
         self.progress();
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Input<B>> for Tls<B, A, H> {
-    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command<B>> for Tls<B, A, H> {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<HandshakeOutput<B, H>> for Tls<B, A, H> {
-    fn step<I: Source<HandshakeOutput<B, H>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<HandshakeOutput<B, H>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<HandshakeInput<B>> for Tls<B, A, H> {
     fn next(&mut self) -> Option<HandshakeInput<B>> {

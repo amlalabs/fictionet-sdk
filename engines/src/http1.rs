@@ -8,8 +8,8 @@
 //! Trailer fields are checked and discarded. Protocol upgrades other than
 //! CONNECT are refused.
 
+use crate::shape::{Takes, Timed, drive};
 use fictionet_codec::{Fed, Parse};
-use crate::shape::{drive, Takes, Timed};
 #[cfg(test)]
 use fictionet_core::FromIter;
 use fictionet_core::{Piece, SM, Source, Time, take};
@@ -504,48 +504,55 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
             }
         }
         did
-
     }
 }
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Timed for Http1<B, HEAD> {
-    fn tick(&mut self, now: Time) -> bool { self.pump(now) }
-    fn wake(&self) -> Option<Time> { None }
+    fn tick(&mut self, now: Time) -> bool {
+        self.pump(now)
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
 }
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Takes<Input<B>> for Http1<B, HEAD> {
     fn room(&self) -> bool {
-        self.event.is_none() && self.held.is_none() && !self.eof
+        self.event.is_none()
+            && self.held.is_none()
+            && !self.eof
             && !matches!(self.read, Phase::Done | Phase::Closed)
     }
     fn take(&mut self, now: Time, input: Input<B>) {
         match input {
             Input::Bytes(bytes) => self.held = Some(bytes),
             Input::End => {
-                            self.eof = true;
-                            self.closing = true;
-                            if self.read == Phase::Tunnel
-                                || (matches!(self.role, Role::Server)
-                                    && self.read == Phase::Head
-                                    && self.head_len == 0)
-                            {
-                                self.read = Phase::Closed;
-                                self.write = Phase::Closed;
-                                self.close_ready = true;
-                                self.event = Some(Event::Closed);
-                            } else if self.read == Phase::Head && self.head_len == 0 {
-                                self.fail(Error::Protocol(fictionet_protocols::http1::Error::Cut));
-                            } else {
-                                match self.reader.end() {
-                                    Ok(()) => {},
-                                    Err(error) => self.fail(Error::Protocol(error)),
-                                }
-                            }
+                self.eof = true;
+                self.closing = true;
+                if self.read == Phase::Tunnel
+                    || (matches!(self.role, Role::Server)
+                        && self.read == Phase::Head
+                        && self.head_len == 0)
+                {
+                    self.read = Phase::Closed;
+                    self.write = Phase::Closed;
+                    self.close_ready = true;
+                    self.event = Some(Event::Closed);
+                } else if self.read == Phase::Head && self.head_len == 0 {
+                    self.fail(Error::Protocol(fictionet_protocols::http1::Error::Cut));
+                } else {
+                    match self.reader.end() {
+                        Ok(()) => {}
+                        Err(error) => self.fail(Error::Protocol(error)),
+                    }
+                }
             }
         }
         self.pump(now);
     }
 }
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Takes<Command<B>> for Http1<B, HEAD> {
-    fn room(&self) -> bool { self.wire.is_none() && self.event.is_none() && self.write != Phase::Closed }
+    fn room(&self) -> bool {
+        self.wire.is_none() && self.event.is_none() && self.write != Phase::Closed
+    }
     fn take(&mut self, now: Time, command: Command<B>) {
         let result = match command {
             Command::Head(bytes) => self.send_head(now, bytes),
@@ -568,14 +575,17 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Takes<Command<B>> for Http1<B, H
         if let Err(error) = result {
             self.fail(error);
         }
-
     }
 }
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> SM<Input<B>> for Http1<B, HEAD> {
-    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]> + Clone, const HEAD: usize> SM<Command<B>> for Http1<B, HEAD> {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 
 impl<B, const HEAD: usize> Source<Event<B, HEAD>> for Http1<B, HEAD> {

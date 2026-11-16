@@ -2,7 +2,7 @@
 //! The world owns the connections. Local identifiers have eight bytes and are
 //! issued once per endpoint lifetime; restart with a fresh reset secret.
 
-use crate::shape::{drive, sweep, Gives, Takes, Timed};
+use crate::shape::{Gives, Takes, Timed, drive, sweep};
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 use fictionet_codec::{Fed, Parse};
@@ -516,7 +516,6 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
         self.deadline = self.timers.next_deadline();
         changed
     }
-
 
     fn find(&self, conn: Conn) -> Option<usize> {
         let mut found = None;
@@ -1097,96 +1096,134 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Endpoint<B, 
     }
 }
 
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Timed for Endpoint<B, A, H, R, T> {
-    fn tick(&mut self, now: Time) -> bool { self.clock(now) }
-    fn wake(&self) -> Option<Time> { self.deadline }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Timed
+    for Endpoint<B, A, H, R, T>
+{
+    fn tick(&mut self, now: Time) -> bool {
+        self.clock(now)
+    }
+    fn wake(&self) -> Option<Time> {
+        self.deadline
+    }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Network<B>> for Endpoint<B, A, H, R, T> {
-    fn room(&self) -> bool { true }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Network<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, input: Network<B>) {
         let Network::Datagram(datagram) = input;
-        if self.receive(datagram).is_err() { self.discard(); }
+        if self.receive(datagram).is_err() {
+            self.discard();
+        }
         self.deadline = self.timers.next_deadline();
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Network<B>> for Endpoint<B, A, H, R, T> {
-    fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Network<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn step<I: Source<Network<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Command> for Endpoint<B, A, H, R, T> {
-    fn room(&self) -> bool { true }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<Command>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command) {
         self.command(command);
         self.deadline = self.timers.next_deadline();
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Command> for Endpoint<B, A, H, R, T> {
-    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<Command>
+    for Endpoint<B, A, H, R, T>
+{
+    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<ConnectionInput<B>> for Endpoint<B, A, H, R, T> {
-    fn room(&self) -> bool { true }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Takes<ConnectionInput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, input: ConnectionInput<B>) {
-        if self.connection(input).is_err() { self.discard(); }
+        if self.connection(input).is_err() {
+            self.discard();
+        }
         self.deadline = self.timers.next_deadline();
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<ConnectionInput<B>> for Endpoint<B, A, H, R, T> {
-    fn step<I: Source<ConnectionInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> SM<ConnectionInput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn step<I: Source<ConnectionInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<Event> for Endpoint<B, A, H, R, T> {
-    fn rows(&self) -> usize { self.slots.len() }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<Event>
+    for Endpoint<B, A, H, R, T>
+{
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, at: usize) -> Option<Event> {
         let mut output = None;
-            let candidate = match self.slots.get(at).copied() {
-                Some(slot) => {
-                    let state = slot.state;
-                    let reported = slot.reported;
-                    if (state == State::Pending || state == State::Active && slot.client)
-                        && !reported
-                    {
-                        Some(slot.identity)
-                    } else {
-                        None
-                    }
-                }
-                None => None,
-            };
-            if let Some(identity) = candidate {
-                let local_id = identity.conn.0.to_be_bytes();
-                match self.reset_token(&local_id) {
-                    Err(_) => self.discard(),
-                    Ok(reset_token) => {
-                        if let Some(slot) = self.slots.get_mut(at) {
-                            slot.reported = true;
-                        }
-                        output = Some(if self.slots.get(at)?.client {
-                            Event::Opened {
-                                conn: identity.conn,
-                                peer: identity.peer,
-                                version: identity.version,
-                                local_id,
-                                initial_id: identity.initial_id,
-                            }
-                        } else {
-                            Event::Request {
-                                conn: identity.conn,
-                                peer: identity.peer,
-                                version: identity.version,
-                                local_id,
-                                peer_id: identity.peer_id,
-                                original_id: identity.original_id,
-                                initial_id: identity.initial_id,
-                                retried: identity.retried,
-                                reset_token,
-                            }
-                        });
-                    }
+        let candidate = match self.slots.get(at).copied() {
+            Some(slot) => {
+                let state = slot.state;
+                let reported = slot.reported;
+                if (state == State::Pending || state == State::Active && slot.client) && !reported {
+                    Some(slot.identity)
+                } else {
+                    None
                 }
             }
+            None => None,
+        };
+        if let Some(identity) = candidate {
+            let local_id = identity.conn.0.to_be_bytes();
+            match self.reset_token(&local_id) {
+                Err(_) => self.discard(),
+                Ok(reset_token) => {
+                    if let Some(slot) = self.slots.get_mut(at) {
+                        slot.reported = true;
+                    }
+                    output = Some(if self.slots.get(at)?.client {
+                        Event::Opened {
+                            conn: identity.conn,
+                            peer: identity.peer,
+                            version: identity.version,
+                            local_id,
+                            initial_id: identity.initial_id,
+                        }
+                    } else {
+                        Event::Request {
+                            conn: identity.conn,
+                            peer: identity.peer,
+                            version: identity.version,
+                            local_id,
+                            peer_id: identity.peer_id,
+                            original_id: identity.original_id,
+                            initial_id: identity.initial_id,
+                            retried: identity.retried,
+                            reset_token,
+                        }
+                    });
+                }
+            }
+        }
 
         output
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Event> for Endpoint<B, A, H, R, T> {
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Event>
+    for Endpoint<B, A, H, R, T>
+{
     fn next(&mut self) -> Option<Event> {
         let (row, output) = sweep(self, self.event_cursor)?;
         self.event_cursor = row.saturating_add(1);
@@ -1194,56 +1231,62 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Event
     }
 }
 
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<ConnectionOutput<B>> for Endpoint<B, A, H, R, T> {
-    fn rows(&self) -> usize { self.slots.len() }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<ConnectionOutput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, at: usize) -> Option<ConnectionOutput<B>> {
         let mut output = None;
-            if let Some(slot) = self.slots.get(at).copied() {
-                let state = slot.state;
-                let reset_reported = slot.reset_reported;
-                if state == State::Active {
-                    if slot.restart {
-                        let mut datagram = self.received.get_mut(at)?.take()?;
-                        let route = decode(datagram.bytes.as_ref()).ok()?;
-                        let (start, length) = if route.version == 0 {
-                            (0, 0)
-                        } else {
-                            let tag = datagram.bytes.len().checked_sub(16)?;
-                            (route.end, tag.checked_sub(route.end)?)
-                        };
-                        for _ in 0..start {
-                            let _ = Source::<u8>::next(&mut datagram.bytes);
-                        }
-                        datagram.bytes.truncate(length);
-                        self.slots.get_mut(at)?.restart = false;
-                        output = Some(ConnectionOutput::Restart {
-                            conn: slot.identity.conn,
-                            version: slot.identity.version,
-                            peer_id: slot.identity.peer_id,
-                            token: datagram.bytes,
-                        });
-                    } else if let Some(received) = self.received.get_mut(at)
-                        && let Some(datagram) = received.take()
-                    {
-                        output = Some(ConnectionOutput::Datagram {
-                            conn: slot.identity.conn,
-                            datagram,
-                        });
+        if let Some(slot) = self.slots.get(at).copied() {
+            let state = slot.state;
+            let reset_reported = slot.reset_reported;
+            if state == State::Active {
+                if slot.restart {
+                    let mut datagram = self.received.get_mut(at)?.take()?;
+                    let route = decode(datagram.bytes.as_ref()).ok()?;
+                    let (start, length) = if route.version == 0 {
+                        (0, 0)
+                    } else {
+                        let tag = datagram.bytes.len().checked_sub(16)?;
+                        (route.end, tag.checked_sub(route.end)?)
+                    };
+                    for _ in 0..start {
+                        let _ = Source::<u8>::next(&mut datagram.bytes);
                     }
-                } else if state == State::Draining && !reset_reported {
-                    if let Some(slot) = self.slots.get_mut(at) {
-                        slot.reset_reported = true;
-                    }
-                    output = Some(ConnectionOutput::Reset {
+                    datagram.bytes.truncate(length);
+                    self.slots.get_mut(at)?.restart = false;
+                    output = Some(ConnectionOutput::Restart {
                         conn: slot.identity.conn,
+                        version: slot.identity.version,
+                        peer_id: slot.identity.peer_id,
+                        token: datagram.bytes,
+                    });
+                } else if let Some(received) = self.received.get_mut(at)
+                    && let Some(datagram) = received.take()
+                {
+                    output = Some(ConnectionOutput::Datagram {
+                        conn: slot.identity.conn,
+                        datagram,
                     });
                 }
+            } else if state == State::Draining && !reset_reported {
+                if let Some(slot) = self.slots.get_mut(at) {
+                    slot.reset_reported = true;
+                }
+                output = Some(ConnectionOutput::Reset {
+                    conn: slot.identity.conn,
+                });
             }
+        }
 
         output
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<ConnectionOutput<B>> for Endpoint<B, A, H, R, T> {
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<ConnectionOutput<B>>
+    for Endpoint<B, A, H, R, T>
+{
     fn next(&mut self) -> Option<ConnectionOutput<B>> {
         let (row, output) = sweep(self, self.connection_cursor)?;
         self.connection_cursor = row.saturating_add(1);
@@ -1251,32 +1294,38 @@ impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<Conne
     }
 }
 
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<NetworkOutput<B>> for Endpoint<B, A, H, R, T> {
-    fn rows(&self) -> usize { self.slots.len() }
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Gives<NetworkOutput<B>>
+    for Endpoint<B, A, H, R, T>
+{
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, at: usize) -> Option<NetworkOutput<B>> {
         let mut output = None;
-            let slot = self.slots.get(at).copied()?;
-            let state = slot.state;
-            if state == State::Active {
-                if let Some(send) = self.send.get_mut(at)
-                    && let Some(datagram) = send.take()
-                {
-                    output = Some(NetworkOutput::Datagram(datagram));
-                }
-            } else {
-                match self.control(at) {
-                    Ok(value) => output = value,
-                    Err(_) => {
-                        self.discard();
-                        self.advance(at, Signal::Expire);
-                    }
+        let slot = self.slots.get(at).copied()?;
+        let state = slot.state;
+        if state == State::Active {
+            if let Some(send) = self.send.get_mut(at)
+                && let Some(datagram) = send.take()
+            {
+                output = Some(NetworkOutput::Datagram(datagram));
+            }
+        } else {
+            match self.control(at) {
+                Ok(value) => output = value,
+                Err(_) => {
+                    self.discard();
+                    self.advance(at, Signal::Expire);
                 }
             }
+        }
 
         output
     }
 }
-impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<NetworkOutput<B>> for Endpoint<B, A, H, R, T> {
+impl<B: AsRef<[u8]>, A: Aead, H: Hash, R: Random, T: Timers<usize>> Source<NetworkOutput<B>>
+    for Endpoint<B, A, H, R, T>
+{
     fn next(&mut self) -> Option<NetworkOutput<B>> {
         let (row, output) = sweep(self, self.network_cursor)?;
         self.network_cursor = row.saturating_add(1);

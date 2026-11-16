@@ -26,10 +26,17 @@ fn decode(now: Time, source: [u8; 4], destination: [u8; 4], bytes: &[u8]) -> Opt
 }
 
 impl<B: AsRef<[u8]>, const PORTS: usize> Takes<IpInput<B>> for Udp<B, PORTS> {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, now: Time, input: IpInput<B>) {
         let IpInput::Datagram(datagram) = input;
-        let header = decode(now, datagram.source, datagram.destination, datagram.bytes.as_ref());
+        let header = decode(
+            now,
+            datagram.source,
+            datagram.destination,
+            datagram.bytes.as_ref(),
+        );
         Takes::take(self, now, Heard { header, datagram });
     }
 }

@@ -3,12 +3,12 @@
 //! neighbor has no connection-close command. Stream resets retain their
 //! table row until QUIC reports closure, including while reset delivery stalls.
 
+use crate::shape::{Gives, Takes, Timed, drive, sweep};
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Fed, Span};
 use fictionet_codec::{Emit, Parse};
-use crate::shape::{drive, sweep, Gives, Takes, Timed};
 #[cfg(test)]
 use fictionet_core::FromIter;
 use fictionet_core::{Piece, SM, Source, Time, TimerList, Timers, take};
@@ -1297,27 +1297,45 @@ impl<B: Bytes> Timed for Http3<B> {
         self.deadline = self.timers.next_deadline();
         changed
     }
-    fn wake(&self) -> Option<Time> { self.deadline }
+    fn wake(&self) -> Option<Time> {
+        self.deadline
+    }
 }
 impl<B: Bytes> Takes<QuicEvent<B>> for Http3<B> {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, now: Time, event: QuicEvent<B>) {
-        if self.error.is_none() && let Err(error) = self.input(now, event) { self.fail(error); }
+        if self.error.is_none()
+            && let Err(error) = self.input(now, event)
+        {
+            self.fail(error);
+        }
         self.deadline = self.timers.next_deadline();
     }
 }
 impl<B: Bytes> SM<QuicEvent<B>> for Http3<B> {
-    fn step<I: Source<QuicEvent<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<QuicEvent<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: Bytes> Takes<Command<B>> for Http3<B> {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command<B>) {
-        if self.error.is_none() && let Err(error) = self.command(command) { self.fail(error); }
+        if self.error.is_none()
+            && let Err(error) = self.command(command)
+        {
+            self.fail(error);
+        }
         self.deadline = self.timers.next_deadline();
     }
 }
 impl<B: Bytes> SM<Command<B>> for Http3<B> {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: Bytes> Source<QuicCommand<B>> for Http3<B> {
     fn next(&mut self) -> Option<QuicCommand<B>> {
@@ -1337,65 +1355,71 @@ impl<B: Bytes> Source<QuicCommand<B>> for Http3<B> {
     }
 }
 impl<B: Bytes> Gives<QuicCommand<B>> for Http3<B> {
-    fn rows(&self) -> usize { self.slots.len() }
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, i: usize) -> Option<QuicCommand<B>> {
-        if self.slots.get(i)?.vacant { return None; }
-        if self.error.is_some() { return None; }
+        if self.slots.get(i)?.vacant {
+            return None;
+        }
+        if self.error.is_some() {
+            return None;
+        }
         let mut out = None;
-            if let Some(slot) = self.slots.get_mut(i) {
-                if slot.reset {
-                    slot.reset = false;
-                    out = Some(QuicCommand::Reset {
-                        stream: slot.id,
-                        error: slot.error,
-                    });
-                } else if slot.stop {
-                    slot.stop = false;
-                    out = Some(QuicCommand::Stop {
-                        stream: slot.id,
-                        error: slot.error,
-                    });
-                } else if slot.read_more != 0
-                    && !slot.peer_end
-                    && !slot.closed
-                    && slot.state != State::Resetting
-                {
-                    let more = slot.read_more;
-                    slot.read_more = 0;
-                    slot.lower_credit = slot.lower_credit.saturating_add(more);
-                    out = Some(QuicCommand::Read {
-                        stream: slot.id,
-                        more,
-                    });
-                } else if slot.sent < slot.tx.len() && slot.wire_credit != 0 {
-                    let amount = slot
-                        .tx
-                        .len()
-                        .saturating_sub(slot.sent)
-                        .min(slot.wire_credit);
-                    let end = slot.sent.saturating_add(amount);
-                    if let Some(bytes) = slot.tx.get(slot.sent..end) {
-                        match B::copy(bytes) {
-                            Ok(bytes) => {
-                                slot.sent = end;
-                                slot.wire_credit = slot.wire_credit.saturating_sub(amount);
-                                out = Some(QuicCommand::Write {
-                                    stream: slot.id,
-                                    bytes: Piece::new(bytes),
-                                });
-                                if slot.sent == slot.tx.len() {
-                                    slot.tx.clear();
-                                    slot.sent = 0;
-                                }
+        if let Some(slot) = self.slots.get_mut(i) {
+            if slot.reset {
+                slot.reset = false;
+                out = Some(QuicCommand::Reset {
+                    stream: slot.id,
+                    error: slot.error,
+                });
+            } else if slot.stop {
+                slot.stop = false;
+                out = Some(QuicCommand::Stop {
+                    stream: slot.id,
+                    error: slot.error,
+                });
+            } else if slot.read_more != 0
+                && !slot.peer_end
+                && !slot.closed
+                && slot.state != State::Resetting
+            {
+                let more = slot.read_more;
+                slot.read_more = 0;
+                slot.lower_credit = slot.lower_credit.saturating_add(more);
+                out = Some(QuicCommand::Read {
+                    stream: slot.id,
+                    more,
+                });
+            } else if slot.sent < slot.tx.len() && slot.wire_credit != 0 {
+                let amount = slot
+                    .tx
+                    .len()
+                    .saturating_sub(slot.sent)
+                    .min(slot.wire_credit);
+                let end = slot.sent.saturating_add(amount);
+                if let Some(bytes) = slot.tx.get(slot.sent..end) {
+                    match B::copy(bytes) {
+                        Ok(bytes) => {
+                            slot.sent = end;
+                            slot.wire_credit = slot.wire_credit.saturating_sub(amount);
+                            out = Some(QuicCommand::Write {
+                                stream: slot.id,
+                                bytes: Piece::new(bytes),
+                            });
+                            if slot.sent == slot.tx.len() {
+                                slot.tx.clear();
+                                slot.sent = 0;
                             }
-                            Err(error) => self.fail(error),
                         }
+                        Err(error) => self.fail(error),
                     }
-                } else if slot.finish && !slot.finish_sent && slot.tx.is_empty() {
-                    slot.finish_sent = true;
-                    out = Some(QuicCommand::Finish { stream: slot.id });
                 }
+            } else if slot.finish && !slot.finish_sent && slot.tx.is_empty() {
+                slot.finish_sent = true;
+                out = Some(QuicCommand::Finish { stream: slot.id });
             }
+        }
         out
     }
 }
@@ -1423,88 +1447,96 @@ impl<B: Bytes> Source<Event<B>> for Http3<B> {
     }
 }
 impl<B: Bytes> Gives<Event<B>> for Http3<B> {
-    fn rows(&self) -> usize { self.slots.len() }
+    fn rows(&self) -> usize {
+        self.slots.len()
+    }
     fn give(&mut self, i: usize) -> Option<Event<B>> {
-        if self.error.is_some() { return None; }
-        if self.slots.get(i)?.vacant { return None; }
+        if self.error.is_some() {
+            return None;
+        }
+        if self.slots.get(i)?.vacant {
+            return None;
+        }
         let mut out = None;
-            if let Err(error) = self.process(i) {
-                self.fail(error);
-            }
-            if self.error.is_none() {
-                if let Some(slot) = self.slots.get_mut(i) {
-                    if slot.reset_event {
-                        slot.reset_event = false;
-                        out = Some(Event::Reset {
-                            stream: slot.id,
-                            error: slot.error,
-                        });
-                    } else if slot.request {
-                        slot.request = false;
-                        out = Some(Event::Request {
-                            stream: slot.id,
-                            fields: core::mem::replace(&mut slot.fields, Vec::new()),
-                        });
-                    } else if slot.trailers {
-                        slot.trailers = false;
-                        out = Some(Event::Trailers {
-                            stream: slot.id,
-                            fields: core::mem::replace(&mut slot.fields, Vec::new()),
-                        });
-                    } else if slot.kind == Kind::Request
-                        && slot.frame
-                        && slot.frame_kind == 0
-                        && slot.read != 0
-                        && slot.held != 0
-                    {
-                        if let Some(piece) = slot.rx.pop_front() {
-                            let amount = piece.len().min(slot.left).min(slot.read);
-                            let mut held = Some(piece);
-                            if let Some(bytes) = take(&mut held, amount) {
-                                if let Some(rest) = held {
-                                    slot.rx.push_front(rest);
-                                }
-                                slot.held = slot.held.saturating_sub(amount);
-                                slot.read_more = slot.read_more.saturating_add(amount);
-                                slot.read = slot.read.saturating_sub(amount);
-                                slot.left = slot.left.saturating_sub(amount);
-                                slot.received = slot.received.saturating_add(amount as u64);
-                                out = Some(Event::Data {
-                                    stream: slot.id,
-                                    bytes,
-                                });
-                                if slot.left == 0 {
-                                    slot.frame = false;
-                                    slot.head.reset();
-                                }
+        if let Err(error) = self.process(i) {
+            self.fail(error);
+        }
+        if self.error.is_none() {
+            if let Some(slot) = self.slots.get_mut(i) {
+                if slot.reset_event {
+                    slot.reset_event = false;
+                    out = Some(Event::Reset {
+                        stream: slot.id,
+                        error: slot.error,
+                    });
+                } else if slot.request {
+                    slot.request = false;
+                    out = Some(Event::Request {
+                        stream: slot.id,
+                        fields: core::mem::replace(&mut slot.fields, Vec::new()),
+                    });
+                } else if slot.trailers {
+                    slot.trailers = false;
+                    out = Some(Event::Trailers {
+                        stream: slot.id,
+                        fields: core::mem::replace(&mut slot.fields, Vec::new()),
+                    });
+                } else if slot.kind == Kind::Request
+                    && slot.frame
+                    && slot.frame_kind == 0
+                    && slot.read != 0
+                    && slot.held != 0
+                {
+                    if let Some(piece) = slot.rx.pop_front() {
+                        let amount = piece.len().min(slot.left).min(slot.read);
+                        let mut held = Some(piece);
+                        if let Some(bytes) = take(&mut held, amount) {
+                            if let Some(rest) = held {
+                                slot.rx.push_front(rest);
+                            }
+                            slot.held = slot.held.saturating_sub(amount);
+                            slot.read_more = slot.read_more.saturating_add(amount);
+                            slot.read = slot.read.saturating_sub(amount);
+                            slot.left = slot.left.saturating_sub(amount);
+                            slot.received = slot.received.saturating_add(amount as u64);
+                            out = Some(Event::Data {
+                                stream: slot.id,
+                                bytes,
+                            });
+                            if slot.left == 0 {
+                                slot.frame = false;
+                                slot.head.reset();
                             }
                         }
-                    } else if slot.end {
-                        slot.end = false;
-                        out = Some(Event::End { stream: slot.id });
-                    } else if slot.closed && slot.held == 0 && !slot.request && !slot.trailers {
-                        if slot.state != State::Resetting {
-                            out = Some(Event::Closed { stream: slot.id });
-                        }
-                        if let Some(place) = self.slots.get_mut(i) { place.vacant = true; }
-                    } else if slot.answered
-                        && !slot.finish
-                        && slot.body_allowed
-                        && slot.state != State::Resetting
-                        && slot.tx.is_empty()
-                        && slot.credit == 0
-                    {
-                        // Even one-byte writes fit: each body byte reserves two
-                        // framing bytes. Larger writes use less framing room.
-                        let more = self.settings.buffer / 3;
-                        slot.credit = more;
-                        out = Some(Event::Writable {
-                            stream: slot.id,
-                            more,
-                        });
                     }
+                } else if slot.end {
+                    slot.end = false;
+                    out = Some(Event::End { stream: slot.id });
+                } else if slot.closed && slot.held == 0 && !slot.request && !slot.trailers {
+                    if slot.state != State::Resetting {
+                        out = Some(Event::Closed { stream: slot.id });
+                    }
+                    if let Some(place) = self.slots.get_mut(i) {
+                        place.vacant = true;
+                    }
+                } else if slot.answered
+                    && !slot.finish
+                    && slot.body_allowed
+                    && slot.state != State::Resetting
+                    && slot.tx.is_empty()
+                    && slot.credit == 0
+                {
+                    // Even one-byte writes fit: each body byte reserves two
+                    // framing bytes. Larger writes use less framing room.
+                    let more = self.settings.buffer / 3;
+                    slot.credit = more;
+                    out = Some(Event::Writable {
+                        stream: slot.id,
+                        more,
+                    });
                 }
             }
+        }
         out
     }
 }

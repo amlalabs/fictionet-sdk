@@ -2,9 +2,9 @@
 //! IP supplies reassembled packets and decides whether an ICMP reply is allowed.
 //! Full places drop incoming datagrams and count the loss. No timers or allocation.
 
+use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_protocols::udp::{HEADER_LEN, Header};
-use crate::shape::{drive, Takes, Timed};
 
 mod wire;
 
@@ -133,20 +133,36 @@ impl<B: AsRef<[u8]>, const PORTS: usize> Udp<B, PORTS> {
 }
 
 impl<B, const PORTS: usize> Udp<B, PORTS> {
-    fn take_received(&mut self) -> Option<(Header, Datagram<B>)> { self.received.take() }
-    fn take_pending(&mut self) -> Option<Pending<B>> { self.pending.take() }
+    fn take_received(&mut self) -> Option<(Header, Datagram<B>)> {
+        self.received.take()
+    }
+    fn take_pending(&mut self) -> Option<Pending<B>> {
+        self.pending.take()
+    }
 }
 impl<B, const PORTS: usize> Timed for Udp<B, PORTS> {
-    fn tick(&mut self, _now: Time) -> bool { false }
-    fn wake(&self) -> Option<Time> { None }
+    fn tick(&mut self, _now: Time) -> bool {
+        false
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
 }
 impl<B: AsRef<[u8]>, const PORTS: usize> Takes<Heard<B>> for Udp<B, PORTS> {
-    fn room(&self) -> bool { true }
-    fn take(&mut self, _now: Time, heard: Heard<B>) { self.receive(heard); }
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, heard: Heard<B>) {
+        self.receive(heard);
+    }
 }
 impl<B: AsRef<[u8]>, const PORTS: usize> Takes<Command<B>> for Udp<B, PORTS> {
-    fn room(&self) -> bool { true }
-    fn take(&mut self, _now: Time, command: Command<B>) { self.send(command); }
+    fn room(&self) -> bool {
+        true
+    }
+    fn take(&mut self, _now: Time, command: Command<B>) {
+        self.send(command);
+    }
 }
 impl<B: AsRef<[u8]>, const PORTS: usize> SM<Command<B>> for Udp<B, PORTS> {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {

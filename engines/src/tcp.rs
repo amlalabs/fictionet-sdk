@@ -3,14 +3,14 @@
 //! The clock and all durations are in microseconds. The engine retains a SYN
 //! until acceptance, rejection or expiry; sockets retain reliable byte streams.
 
+use crate::shape::{Takes, Timed, drive};
 use alloc::{boxed::Box, collections::BTreeMap, vec, vec::Vec};
 use core::{net::IpAddr, ops::Bound};
 use fictionet_core::{Piece, SM, Source, Time, TimerList, Timers};
-use crate::shape::{drive, Takes, Timed};
 mod front;
+use fictionet_protocols::tcp::{Header, flags};
 #[cfg(test)]
 use front::{decode, encode};
-use fictionet_protocols::tcp::{Header, flags};
 use smoltcp::{
     iface::{Config, Context},
     socket::{
@@ -20,7 +20,10 @@ use smoltcp::{
     time::{Duration, Instant},
 };
 #[cfg(test)]
-use smoltcp::{socket::tcp::SocketBuffer, wire::{TcpPacket, TcpRepr}};
+use smoltcp::{
+    socket::tcp::SocketBuffer,
+    wire::{TcpPacket, TcpRepr},
+};
 
 mod state;
 use state::Credit;
@@ -523,7 +526,12 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> 
     fn receive(&mut self, heard: Heard<B>) {
         let Heard { segment, syn } = heard;
         if let Some(syn) = syn {
-            let Syn { local, remote, header, .. } = syn;
+            let Syn {
+                local,
+                remote,
+                header,
+                ..
+            } = syn;
             if local.ip() != self.address {
                 self.dropped = self.dropped.saturating_add(1);
             } else if let Some(conn) = self.pairs.get(&(local, remote)).copied() {
@@ -548,30 +556,30 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> 
                 if self.half_open() >= self.limits.half_open || inbound >= self.limits.connections {
                     self.dropped = self.dropped.saturating_add(1);
                 } else if let Some(conn) = self.name() {
-                        let deadline = Time(
-                            self.now
-                                .0
-                                .saturating_add(self.limits.pending_timeout.total_micros()),
-                        );
-                        self.pairs.insert((local, remote), conn);
-                        self.store(
-                            conn,
-                            Slot {
-                                local,
-                                remote,
-                                inbound: true,
-                                flow: Flow::Pending(Pending {
-                                    segment,
-                                    syn,
-                                    deadline,
-                                    announced: false,
-                                    rejected: false,
-                                    expired: false,
-                                    notified: false,
-                                    replied: false,
-                                }),
-                            },
-                        );
+                    let deadline = Time(
+                        self.now
+                            .0
+                            .saturating_add(self.limits.pending_timeout.total_micros()),
+                    );
+                    self.pairs.insert((local, remote), conn);
+                    self.store(
+                        conn,
+                        Slot {
+                            local,
+                            remote,
+                            inbound: true,
+                            flow: Flow::Pending(Pending {
+                                segment,
+                                syn,
+                                deadline,
+                                announced: false,
+                                rejected: false,
+                                expired: false,
+                                notified: false,
+                                replied: false,
+                            }),
+                        },
+                    );
                 } else {
                     self.dropped = self.dropped.saturating_add(1);
                 }
@@ -694,27 +702,44 @@ impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Tcp<B, R, S> 
     }
 }
 
-struct Heard<B> { segment: Segment<B>, syn: Option<Syn> }
-impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Timed for Tcp<B, R, S> {
-    fn tick(&mut self, now: Time) -> bool { self.advance(now) }
-    fn wake(&self) -> Option<Time> { self.deadline }
+struct Heard<B> {
+    segment: Segment<B>,
+    syn: Option<Syn>,
 }
-impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Heard<B>> for Tcp<B, R, S> {
-    fn room(&self) -> bool { self.reply.is_none() }
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Timed for Tcp<B, R, S> {
+    fn tick(&mut self, now: Time) -> bool {
+        self.advance(now)
+    }
+    fn wake(&self) -> Option<Time> {
+        self.deadline
+    }
+}
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Heard<B>>
+    for Tcp<B, R, S>
+{
+    fn room(&self) -> bool {
+        self.reply.is_none()
+    }
     fn take(&mut self, _now: Time, heard: Heard<B>) {
         self.receive(heard);
         self.deadline = self.timers.next_deadline();
     }
 }
-impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Command<B>> for Tcp<B, R, S> {
-    fn room(&self) -> bool { true }
+impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Takes<Command<B>>
+    for Tcp<B, R, S>
+{
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command<B>) {
         self.command(command);
         self.deadline = self.timers.next_deadline();
     }
 }
 impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> SM<Command<B>> for Tcp<B, R, S> {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 
 impl<B: AsRef<[u8]> + From<Vec<u8>>, R: Source<u64>, S: TcpSocket> Source<Event<B>>

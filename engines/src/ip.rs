@@ -5,18 +5,18 @@
 //! messages go to the world's policy machine after validation. The world owns
 //! address assignment, neighbor policy and the choice of outbound MAC address.
 
+use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{Piece, SM, Source, Time, Timers};
 use fictionet_protocols::{arp, icmp, ip as wire, ndp};
-use crate::shape::{drive, Takes, Timed};
 mod front;
-#[cfg(test)]
-use front::read;
 #[cfg(test)]
 use core::net::Ipv6Addr;
 #[cfg(test)]
 use fictionet_codec::{Emit, Fed, Parse, layout::Layout, parse::Span};
 #[cfg(test)]
 use fictionet_protocols::ethernet;
+#[cfg(test)]
+use front::read;
 
 mod reassembly;
 use reassembly::Coverage;
@@ -202,7 +202,15 @@ pub struct Ip<B, T, const D: usize, const F: usize> {
 
 enum Heard<B> {
     Arp(arp::Packet),
-    Packet { header: Header, identification: u32, offset: usize, more: bool, fragmented: bool, fragment_header: bool, bytes: Piece<B> },
+    Packet {
+        header: Header,
+        identification: u32,
+        offset: usize,
+        more: bool,
+        fragmented: bool,
+        fragment_header: bool,
+        bytes: Piece<B>,
+    },
 }
 enum Said<B, const F: usize> {
     Arp(arp::Packet),
@@ -231,8 +239,19 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
     }
 
     fn receive(&mut self, now: Time, heard: Heard<B>) -> Result<Option<Said<B, F>>, Error> {
-        let Heard::Packet { header, identification, offset, more, fragmented, fragment_header, bytes } = heard else {
-            let Heard::Arp(packet) = heard else { return Err(Error::Header); };
+        let Heard::Packet {
+            header,
+            identification,
+            offset,
+            more,
+            fragmented,
+            fragment_header,
+            bytes,
+        } = heard
+        else {
+            let Heard::Arp(packet) = heard else {
+                return Err(Error::Header);
+            };
             return Ok(Some(Said::Arp(packet)));
         };
         let key = Key {
@@ -344,52 +363,79 @@ impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Ip<B, T, 
             Ok(None)
         }
     }
-
 }
 
 impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Timed for Ip<B, T, D, F> {
     fn tick(&mut self, now: Time) -> bool {
         let mut changed = false;
-        if self.out.is_none() && let Some(index) = self.timers.pop_due(now) {
-            if let Some(state) = self.states.get_mut(index) { *state = State::Empty; }
+        if self.out.is_none()
+            && let Some(index) = self.timers.pop_due(now)
+        {
+            if let Some(state) = self.states.get_mut(index) {
+                *state = State::Empty;
+            }
             self.out = Some(Err(Error::Expired));
             changed = true;
         }
         self.wake = self.timers.next_deadline();
         changed
     }
-    fn wake(&self) -> Option<Time> { self.wake }
+    fn wake(&self) -> Option<Time> {
+        self.wake
+    }
 }
-impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Result<Heard<B>, Error>> for Ip<B, T, D, F> {
-    fn room(&self) -> bool { self.out.is_none() }
+impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize>
+    Takes<Result<Heard<B>, Error>> for Ip<B, T, D, F>
+{
+    fn room(&self) -> bool {
+        self.out.is_none()
+    }
     fn take(&mut self, now: Time, heard: Result<Heard<B>, Error>) {
         match heard.and_then(|value| self.receive(now, value)) {
             Ok(Some(said)) => self.out = Some(Ok(said)),
-            Ok(None) => {},
+            Ok(None) => {}
             Err(error) => self.out = Some(Err(error)),
         }
         self.wake = self.timers.next_deadline();
     }
 }
-impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Command> for Ip<B, T, D, F> {
-    fn room(&self) -> bool { true }
+impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Command>
+    for Ip<B, T, D, F>
+{
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command) {
         let Command::SetHopLimit(value) = command;
         self.hop_limit = value;
     }
 }
-impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> SM<Command> for Ip<B, T, D, F> {
-    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> SM<Command>
+    for Ip<B, T, D, F>
+{
+    fn step<I: Source<Command>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
-impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize> Takes<Result<Frame<B>, Error>> for Ip<B, T, D, F> {
-    fn room(&self) -> bool { self.frame.is_none() }
-    fn take(&mut self, _now: Time, frame: Result<Frame<B>, Error>) { self.frame = Some(frame); }
+impl<B: AsRef<[u8]>, T: Timers<usize>, const D: usize, const F: usize>
+    Takes<Result<Frame<B>, Error>> for Ip<B, T, D, F>
+{
+    fn room(&self) -> bool {
+        self.frame.is_none()
+    }
+    fn take(&mut self, _now: Time, frame: Result<Frame<B>, Error>) {
+        self.frame = Some(frame);
+    }
 }
 impl<B, T, const D: usize, const F: usize> Ip<B, T, D, F> {
-    fn take_said(&mut self) -> Option<Result<Said<B, F>, Error>> { self.out.take() }
+    fn take_said(&mut self) -> Option<Result<Said<B, F>, Error>> {
+        self.out.take()
+    }
 }
 impl<B, T, const D: usize, const F: usize> Source<Result<Frame<B>, Error>> for Ip<B, T, D, F> {
-    fn next(&mut self) -> Option<Result<Frame<B>, Error>> { self.frame.take() }
+    fn next(&mut self) -> Option<Result<Frame<B>, Error>> {
+        self.frame.take()
+    }
 }
 #[cfg(test)]
 mod tests;

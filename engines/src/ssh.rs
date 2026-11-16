@@ -5,12 +5,12 @@
 mod state;
 pub use state::State;
 
+use crate::shape::{Due, Row, Takes, Timed, drive, each, earliest};
 use core::marker::PhantomData;
 use fictionet_codec::layout::Layout;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
-use crate::shape::{drive, each, earliest, Due, Row, Takes, Timed};
 use fictionet_crypto::{Aead, Hash, KeyExchange, Random, Sign};
 use fictionet_protocols::ssh::{self as wire, authentication as auth, exchange};
 use fictionet_protocols::ssh_connection as channel;
@@ -189,13 +189,18 @@ impl Pending {
 }
 
 #[derive(Clone, Copy)]
-enum PendingSignal { Shift { end: usize, length: usize } }
+enum PendingSignal {
+    Shift { end: usize, length: usize },
+}
 
 impl Row<PendingSignal> for Pending {
     fn on(mut self, signal: PendingSignal) -> (Self, bool) {
         let PendingSignal::Shift { end, length } = signal;
-        let changed = self.offset >= end && !matches!(self.question, Question::Empty) && length != 0;
-        if changed { self.offset = self.offset.saturating_sub(length); }
+        let changed =
+            self.offset >= end && !matches!(self.question, Question::Empty) && length != 0;
+        if changed {
+            self.offset = self.offset.saturating_sub(length);
+        }
         (self, changed)
     }
 }
@@ -374,7 +379,9 @@ fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
 
 fn contains_algorithm(list: &[u8], name: &[u8]) -> bool {
     let mut found = false;
-    for item in list.split(comma) { found |= item == name; }
+    for item in list.split(comma) {
+        found |= item == name;
+    }
     found
 }
 
@@ -488,7 +495,11 @@ where
 
     fn phase(&mut self, message: Message) -> Result<(), Error> {
         let next = transition(self.state, message).ok_or(Error::State)?;
-        self.state = if message == Message::NewKeys { self.resume } else { next };
+        self.state = if message == Message::NewKeys {
+            self.resume
+        } else {
+            next
+        };
         Ok(())
     }
 
@@ -844,9 +855,24 @@ where
     fn remove_pending(&mut self, index: usize) -> Result<(), Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
         let end = slot.offset.checked_add(slot.length).ok_or(Error::Limit)?;
-        let length = self.question_used.checked_sub(slot.offset).ok_or(Error::Limit)?;
-        shift(self.questions.get_mut(slot.offset..self.question_used).ok_or(Error::Limit)?, slot.length, length)?;
-        each(&mut self.pending, PendingSignal::Shift { end, length: slot.length });
+        let length = self
+            .question_used
+            .checked_sub(slot.offset)
+            .ok_or(Error::Limit)?;
+        shift(
+            self.questions
+                .get_mut(slot.offset..self.question_used)
+                .ok_or(Error::Limit)?,
+            slot.length,
+            length,
+        )?;
+        each(
+            &mut self.pending,
+            PendingSignal::Shift {
+                end,
+                length: slot.length,
+            },
+        );
         self.question_used = self
             .question_used
             .checked_sub(slot.length)
@@ -881,7 +907,9 @@ where
                         vacant = Some(i);
                     }
                 }
-                if duplicate { return Err(Error::Channel); }
+                if duplicate {
+                    return Err(Error::Channel);
+                }
                 if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
                     && open.head.max_packet > 0
                     && let Ok(id) = u32::try_from(self.next_channel)
@@ -1291,29 +1319,29 @@ where
     }
 
     fn expire(&mut self, index: usize) -> Result<bool, Error> {
-            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
-            if !matches!(slot.question, Question::Empty)
-                && slot.answer.is_none()
-                && slot.deadline <= self.now
-            {
-                match slot.question {
-                    Question::Password { .. } => return Err(Error::Timeout),
-                    Question::Request { channel, .. } => {
-                        if let Some(index) = self.channel(channel) {
-                            self.reset(index)?;
-                        }
+        let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+        if !matches!(slot.question, Question::Empty)
+            && slot.answer.is_none()
+            && slot.deadline <= self.now
+        {
+            match slot.question {
+                Question::Password { .. } => return Err(Error::Timeout),
+                Question::Request { channel, .. } => {
+                    if let Some(index) = self.channel(channel) {
+                        self.reset(index)?;
                     }
-                    Question::Empty => {}
                 }
-                if !matches!(
-                    self.pending.get(index).ok_or(Error::Limit)?.question,
-                    Question::Empty
-                ) {
-                    self.remove_pending(index)?;
-                }
-
-                return Ok(true);
+                Question::Empty => {}
             }
+            if !matches!(
+                self.pending.get(index).ok_or(Error::Limit)?.question,
+                Question::Empty
+            ) {
+                self.remove_pending(index)?;
+            }
+
+            return Ok(true);
+        }
         Ok(false)
     }
     fn clock(&mut self, now: Time) -> Result<bool, Error> {
@@ -1711,7 +1739,11 @@ fn shift<T: Copy>(buffer: &mut [T], count: usize, length: usize) -> Result<(), E
 
 impl Due for Pending {
     fn due(&self) -> Option<Time> {
-        if !matches!(self.question, Question::Empty) && self.answer.is_none() { Some(self.deadline) } else { None }
+        if !matches!(self.question, Question::Empty) && self.answer.is_none() {
+            Some(self.deadline)
+        } else {
+            None
+        }
     }
 }
 impl<K, S, H, A, R, const N: usize> Timed for Server<K, S, H, A, R, N>
@@ -1725,10 +1757,15 @@ where
     fn tick(&mut self, now: Time) -> bool {
         match self.clock(now) {
             Ok(did) => did,
-            Err(error) => { self.fail(error); true }
+            Err(error) => {
+                self.fail(error);
+                true
+            }
         }
     }
-    fn wake(&self) -> Option<Time> { earliest(&self.pending) }
+    fn wake(&self) -> Option<Time> {
+        earliest(&self.pending)
+    }
 }
 impl<K, S, H, A, R, const N: usize> Takes<u8> for Server<K, S, H, A, R, N>
 where
@@ -1738,9 +1775,13 @@ where
     A: Aead,
     R: Random,
 {
-    fn room(&self) -> bool { self.state != State::Closed && self.reply == Reply::None }
+    fn room(&self) -> bool {
+        self.state != State::Closed && self.reply == Reply::None
+    }
     fn take(&mut self, _now: Time, byte: u8) {
-        if let Err(error) = self.byte(byte) { self.fail(error); }
+        if let Err(error) = self.byte(byte) {
+            self.fail(error);
+        }
     }
 }
 impl<K, S, H, A, R, const N: usize> SM<u8> for Server<K, S, H, A, R, N>
@@ -1751,7 +1792,9 @@ where
     A: Aead,
     R: Random,
 {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 impl<B: AsRef<[u8]>, K, S, H, A, R, const N: usize> Takes<Command<B>> for Server<K, S, H, A, R, N>
 where
@@ -1761,9 +1804,15 @@ where
     A: Aead,
     R: Random,
 {
-    fn room(&self) -> bool { true }
+    fn room(&self) -> bool {
+        true
+    }
     fn take(&mut self, _now: Time, command: Command<B>) {
-        if self.state != State::Closed && let Err(error) = self.command(command) { self.fail(error); }
+        if self.state != State::Closed
+            && let Err(error) = self.command(command)
+        {
+            self.fail(error);
+        }
     }
 }
 impl<B: AsRef<[u8]>, K, S, H, A, R, const N: usize> SM<Command<B>> for Server<K, S, H, A, R, N>
@@ -1774,7 +1823,9 @@ where
     A: Aead,
     R: Random,
 {
-    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> { drive(self, now, inputs) }
+    fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
+    }
 }
 
 impl<K, S, H, A, R, const N: usize> Source<u8> for Server<K, S, H, A, R, N>
