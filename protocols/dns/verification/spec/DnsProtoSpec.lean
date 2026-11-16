@@ -1,6 +1,94 @@
 /-
 # DNS wire format: specification from the RFCs
 
+## MUST and MUST NOT coverage
+
+This table covers the scope below, including lowercase requirements in
+RFC 1035 and the mandatory clarifications of RFC 2181 section 3. A row
+names the existing rule, not a new obligation. Recommendations retain
+their existing status. Engine-owned rules remain here until a move unit.
+
+| RFC section | Requirement | Definition |
+|---|---|---|
+| 1035 2.3.2 | Transmit octets and multi-octet integers in network order | `beNat`, `beBytes`, `decodeHeader`, `decodeRData` |
+| 1035 2.3.3 | Compare ASCII letters without case, preserve literal spelling, compare other octets exactly | `foldCase`, `Name.Equiv`, `Message.literalSpelling`, `Encodes` |
+| 1035 2.3.4, 3.1 | Labels at most 63 octets, names at most 255, zero root, ordinary label tag zero | `Label.Valid`, `Name.Valid`, `readLabels`, `decodeName` |
+| 1035 3.2.1, 4.1.3 | TTL bounds cache lifetime; zero TTL is transaction-only | `RR.ttl`, `CacheCurrent`, `CacheUpdate`, `CacheServes` |
+| 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
+| 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes` |
+| 1035 4.1.1 | Send zero reserved Z bits and defined response codes | `SenderRules`, `QuerySenderRules` |
+| 1035 4.1.1 | Copy transaction ID, OPCODE and RD; report QR, AA, RA, TC and errors according to their meanings | `ResponseTo`, `RecursionResponseRules`, `FormErrReply`, `NotImpResponse`, `Truncation` |
+| 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections | `decodeHeader`, `decodeWith` |
+| 1035 4.1.4 | Decode pointers only to prior name occurrences; count compressed wire length in RDLENGTH | `readLabels`, `decodeName`, `decodeRecord`, `Encodes` |
+| 1035 4.2, 4.2.1 | AXFR and zone refresh use TCP | `AxfrQueryTransportOk`, `AxfrTransportOk` |
+| 1035 4.2.1 | Server port 53; legacy UDP at most 512 octets; truncate longer replies | `serverPort`, `QueryAddressing`, `UdpRequestFits`, `UdpTruncation` |
+| 1035 4.2.2 | TCP server port 53, two-octet length excluding the prefix | `QueryAddressing`, `tcpFrame`, `TcpEncodes`, `deframe` |
+| 2181 4.1 | UDP reply source equals query destination, with legal group-address exceptions | `UdpReplyAddressing` |
+| 2181 4.2 | Reply destination port equals query source port, source port equals query destination port | `UdpReplyAddressing` |
+| 2181 5 | Suppress duplicate RRs | `SameRR`, `ResponseRRSetRules`, `CacheUpdate` |
+| 2181 5.1 | Answer with the entire selected RRSet; mark incomplete required sets truncated | `AnswerRRSetsComplete`, `Truncation` |
+| 2181 5.2 | Send uniform RRSet TTLs; reject mixed non-authoritative TTLs or use the lowest authoritative TTL | `ResponseRRSetRules`, `ZoneTtlsUniform`, `RRSetTtl`, `ReacquireRejectedRRSet` |
+| 2181 5.3.1 | Group signatures by covered type; return complete SIG sets for SIG/ANY answers | `RR.covered`, `SameRRSet`, `AnswerRRSetsComplete` |
+| 2181 5.3.1 | Authority/additional SIGs cannot become cached SIG answers | `CacheUpdate` |
+| 2181 5.3.2 | Do not combine parent and child NXT records into one zone RRSet | `ZoneNxtUnique` |
+| 2181 5.4 | Never merge old and received RRs into an RRSet; replace whole sets or ignore them | `CacheUpdate` |
+| 2181 5.4.1 | Rank data by trust; prefer authority over glue; do not answer with low-trust additional data | `Trust.rank`, `Message.ranked`, `CacheUpdate`, `CacheServes`, `SelectGlue` |
+| 2181 5.4.1 | Diagnose and reject detected erroneous conflicting zone data | `ConflictingZoneLoad` |
+| 2181 5.5 | An RRSet appears only once in a response | `ResponseRRSetRules` |
+| 2181 6, 6.1 | AA only for served authoritative names; ignore parent-side data below cuts except usable glue | `Zone.Contains`, `AaOnlyForServedZones`, `CutDataUsable`, `ZoneCutDataIgnored` |
+| 2181 7.1-7.3 | SOA in authority for negative answers; one apex SOA; MNAME names the primary | `AuthorityRequired`, `ZoneStructure`, `SoaMnameRule` |
+| 2181 8 | Send TTLs with sign bit zero; receive high-bit TTL as zero; never extend cache lifetime | `SenderRules`, `RR.ttl`, `RR.TtlReadingAllowed`, `CacheCurrent`, `CacheServes` |
+| 2181 9 | TC exactly for omitted required data; omit optional sets whole; discard TC data and retry larger transport | `NeededInResponse`, `Truncation`, `UdpTruncation`, `TcpTruncation`, `TcReplyHandling` |
+| 2181 10.1 | One canonical target per alias; no ordinary data alongside CNAME | `CnameExclusive` |
+| 2181 10.2, 10.3 | PTR, NS and MX targets are not aliases; NS/MX targets have addresses | `TargetsNotAliases`, `NsMxTargetsHaveAddresses` |
+| 2181 11 | Accept arbitrary label octets within length limits; refuse label content only by explicit configuration | `Label.Valid`, `Name.Valid`, `BinaryLabelLoadPolicy` |
+| 2308 2, 3 | Negative answers, including after CNAMEs, require terminal-zone SOA in authority | `AnswerName`, `TerminalAnswer`, `AuthorityRequired`, `NegativeTruncation` |
+| 2308 3, 4 | Negative SOA TTL is min(SOA TTL, MINIMUM); no ordinary response TTL floor | `NegativeSoaTtl`, `ZoneResponseTtl` |
+| 3596 2, 2.2, 2.3 | One network-order IPv6 address per AAAA; return all matching AAAAs | `RData.aaaa`, `decodeRData`, `AnswerRRSetsComplete` |
+| 3596 2.5 | Reverse all 32 address nibbles under IP6.ARPA | `ip6ArpaName` |
+| 3596 3 | NS/MX/SRV additional processing includes locally available IPv4 and IPv6 addresses | `additionalTarget`, `AdditionalAddresses` |
+| 3597 3 | Preserve unknown RDATA and known non-compressed RDATA, including literal name case | `RDataTransparent`, `RData.extensionBytes`, `Message.literalSpelling`, `Encodes` |
+| 3597 4 | Never emit compression in class-specific or non-well-known RDATA; decompress all well-known RDATA | `rdataFormat`, `decodeRData`, `decodeExtension`, `Encodes` |
+| 3597 6 | Compare opaque unknown RDATA bitwise | `RData.canon`, `SameRR` |
+| 1183 1, 2.2, 3.3; 2163 4 | Bound AFSDB/RT/PX fixed fields and RP/PX name fields by RDLENGTH | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
+| 2230 3.1; 6672 2.1 | KX/DNAME target is one uncompressed name; KX is class IN | `rdataFormat`, `decodeExtension`, `decodeRDataNames` |
+| 2535 4.1, 5.2 | Parse SIG fixed fields and signer; NXT bitmap has required bit, bounded length and no trailing zero | `decodeExtension` |
+| 2782 Target | SRV target is uncompressed; a non-root target is canonical and has addresses | `SenderRules`, `decodeExtension`, `SrvTargetsValid` |
+| 2874 3.1.1 | A6 has exactly the suffix octets implied by prefix length and a name only for nonzero prefix; ignore received pad bits | `decodeExtension`, `expectEnd` |
+| 4034 2.1, 3.1, 4.1, 5.1; 7344 3.1, 3.2 | Bound key/digest/signature fields and uncompressed names; NSEC windows increase, span 1-32 octets and end nonzero | `decodeExtension`, `decodeRDataNames`, `typeBitmaps` |
+| 8659 4.1 | CAA tag has nonzero length and only ASCII letters/digits | `decodeExtension` |
+| 9460 2.2 | SVCB/HTTPS target is uncompressed; parameter envelopes fit and keys strictly increase | `decodeExtension`, `decodeRDataNames`, `svcParams` |
+| 8945 4.2 | TSIG algorithm name is uncompressed; MAC and other-data lengths delimit their fields | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
+| 6891 5 | Do not generate deprecated binary labels | `readLabels`, `Encodes` |
+| 6891 6.1.1 | OPT only in additional, at most one, root owner; TSIG/SIG(0) last | `decodeRecord`, `plainRRs`, `optCount`, `decodeWith`, `SenderRules` |
+| 6891 6.1.1 | Query OPT requires response OPT; duplicate query OPT requires FORMERR | `ResponseTo`, `MustReplyFormErr`, `FormErrReply` |
+| 6891 6.1.1, 6.2.1 | Never cache, forward, load or store OPT as ordinary DNS data | `Storable`, `CacheEntry`, `OptNotForwarded`, `ZoneStructure` |
+| 6891 6.1.2 | Treat options as opaque bits; ignore unknown codes; option order has no meaning | `EdnsOption`, `decodeOptions`, `Opt.understood`, `Opt.SameMeaning`, `OptProcessing` |
+| 6891 6.1.3 | Unsupported EDNS version yields BADVERS; response uses supported request-compatible format | `QuerySenderRules`, `ResponseTo`, `Message.rcode` |
+| 6891 6.1.4 | Send reserved flags zero; ignore received unknown flags | `SenderRules`, `OptProcessing` |
+| 6891 6.2.3, 6.2.5 | Treat advertised UDP sizes below 512 as 512 | `Opt.payloadSize`, `udpResponseLimit` |
+| 6891 6.2.3 | Never retain requestor payload advertisement beyond its transaction | `RequestorPayloadState` |
+| 6891 6.2.6 | Middleboxes may not impose a 512-byte UDP ceiling or alter/delete OPT | `MiddleboxUdpLimit`, `PureForwarder` |
+| 6891 6.2.6 | Changed messages from intelligent forwarders are separate transactions | `ForwarderTransactions`, `OptNotForwarded` |
+| 6891 7 | No query OPT means no response OPT; support legacy interactions | `ResponseTo`, `udpResponseLimit` |
+| 6891 7 | Non-EDNS responders return FORMERR without OPT | `NonEdnsResponse` |
+| 6891 7 | OPT processing errors return FORMERR with OPT | `MustReplyFormErr`, `FormErrReply` |
+| 6891 7 | Minimum EDNS response retains header, question and OPT even when truncated | `ResponseTo`, `FormErrReply`, `UdpTruncation`, `TcpTruncation` |
+| 7766 5 | General-purpose authoritative, recursive, forwarding and stub endpoints support UDP and TCP | `TransportSupport`, `SupportsBothTransports` |
+| 7766 5 | Respond on the query transport and the same TCP connection | `ResponseTransportOk` |
+| 7766 6.2.1 | Never reuse an in-flight ID on a TCP connection | `MayIssueOnConnection` |
+| 7766 6.2.1.1 | Accept pipelined TCP queries | `deframe`, `PipelinedQueriesHandled` |
+| 7766 6.2.2, 6.2.3 | Minimize concurrent connections and idle time | `ConcurrentConnectionsRecommended`, `ClientSessionIdle`, `ClientIdleCloseRecommended` |
+| 7766 6.2.4 | Never send pending replies after session close/interruption | `SessionUnavailable`, `ResponseTransportOk` |
+| 7766 7 | Process out-of-order responses; match connection and ID, plus every question field if present | `ResponseMatches`, `MatchOnConnection`, `TcpResponseStep` |
+| 7766 8 | Never close solely because a TCP read is incomplete | `deframe`, `TcpCloseAllowed` |
+
+The scope exclusions below apply to this table: master-file syntax,
+DNSSEC authentication/canonicalization, negative-cache algorithms beyond
+RFC 2308 sections 2-4, recursive iteration, and new RR specification
+authoring are not wire obligations. Extension RDATA field constraints are
+stated by `decodeExtension` under the defining RFC sections cited there.
+
 Written from the RFC text alone, with no reference to any implementation.
 
 Sources:
@@ -102,7 +190,7 @@ target field that RFC 3596 3 needs (RFC 2782).
 
 * Master-file text syntax is a provisioning interface, rather than the
   wire interface. Resolver algorithms, caches and transport state live in
-  engines/dns/verification/Spec.lean. Its Roles and Boundaries distinguish
+  engines/dns/verification/DnsEngineSpec.lean. Its Roles and Boundaries distinguish
   a non-caching stub and primary from recursive resolvers and secondaries
   (RFC 1034 sections 4.3.1, 4.3.5 and 5.3.1). The zone-loading obligations
   of RFC 2181 remain stated here. RFC 2308 section 4 supersedes RFC 1035's
@@ -2673,5 +2761,80 @@ justified by compression. -/
 example : Name.literalSpelling [1, 65, 0] 0 [[97]] = false := by decide +kernel
 
 end
+
+/-! ## RFC examples
+
+These are the actual offsets and names of RFC 1035 section 4.1.4 and
+the reverse-address examples of RFC 1035 section 3.5 and RFC 3596
+section 2.5. Padding represents the unrelated fields omitted in the RFC
+diagram. The compression table is built by decoding each preceding field.
+-/
+
+section RfcExamples
+set_option maxRecDepth 8192
+
+private def compressionDiagram : Bytes :=
+  List.replicate 20 0 ++ [1, 70, 3, 73, 83, 73, 4, 65, 82, 80, 65, 0] ++
+  List.replicate 8 0 ++ [3, 70, 79, 79, 192, 20] ++
+  List.replicate 18 0 ++ [192, 26] ++ List.replicate 26 0 ++ [0]
+
+/-- RFC 1035 section 4.1.4: F.ISI.ARPA, FOO.F.ISI.ARPA, ARPA and root. -/
+example : (match (do
+    let (a, ae, ta) ← decodeName compressionDiagram [] 93 20
+    let (b, be, tb) ← decodeName compressionDiagram ta 93 40
+    let (c, ce, tc) ← decodeName compressionDiagram tb 93 64
+    let (d, de, _) ← decodeName compressionDiagram tc 93 92
+    pure (a, ae, b, be, c, ce, d, de) : Except DecodeError _) with
+    | .ok result => result ==
+      ([asciiLabel "F", asciiLabel "ISI", asciiLabel "ARPA"], 32,
+       [asciiLabel "FOO", asciiLabel "F", asciiLabel "ISI", asciiLabel "ARPA"], 46,
+       [asciiLabel "ARPA"], 66, [], 93)
+    | .error _ => false) = true := by decide +kernel
+
+/-- RFC 1035 section 3.5: the four gateway interfaces in its example. -/
+example : ([0x0a020016, 0x1a000067, 0x0a00004d, 0x120a0004] : List (Fin (2^32))).map
+    inAddrArpaName =
+    ([ ["22", "0", "2", "10"], ["103", "0", "0", "26"],
+       ["77", "0", "0", "10"], ["4", "0", "10", "18"] ].map
+      fun labels => (labels ++ ["in-addr", "arpa"]).map asciiLabel) := by decide
+
+/-- RFC 1035 section 3.5 explicitly locates address 10.2.0.52 here. -/
+example : inAddrArpaName 0x0a020034 =
+    (["52", "0", "2", "10", "in-addr", "arpa"].map asciiLabel) := by decide
+
+/-- RFC 3596 section 2.5: 4321:0:1:2:3:4:567:89ab. -/
+example : ip6ArpaName 0x432100000001000200030004056789ab =
+    (["b", "a", "9", "8", "7", "6", "5", "0", "4", "0", "0", "0",
+      "3", "0", "0", "0", "2", "0", "0", "0", "1", "0", "0", "0",
+      "0", "0", "0", "0", "1", "2", "3", "4", "ip6", "arpa"].map asciiLabel) := by decide
+
+/-- Rejections: a pointer into padding, a forward pointer and a self pointer
+are not previously completed name occurrences (RFC 1035 section 4.1.4). -/
+example : ([readLabels [192, 0] [] 2 0,
+    readLabels [192, 2, 0] [] 3 0,
+    readLabels (compressionDiagram ++ [192, 19]) [] 95 93].all
+      fun r => match r with
+        | .error .pointerNotPrior => true
+        | _ => false) = true := by decide +kernel
+
+/-- Rejections: reserved label tags and missing label bytes
+(RFC 1035 section 3.1 and RFC 6891 section 5). -/
+example : (match readLabels [64, 0] [] 2 0, readLabels [128, 0] [] 2 0,
+    readLabels [3, 65] [] 2 0 with
+    | .error .reservedLabelType, .error .reservedLabelType, .error .nameOutOfBounds => true
+    | _, _, _ => false) = true := by decide +kernel
+
+/-- Four maximum labels exceed the 255-octet name limit. -/
+example : (match decodeName ((List.replicate 4 (63 :: List.replicate 63 97)).flatten ++ [0])
+    [] 257 0 with
+    | .error .nameTooLong => true
+    | _ => false) = true := by decide +kernel
+
+/-- TCP framing retains both split prefixes and incomplete bodies. -/
+example : deframe [0] = ([], [0]) ∧
+    deframe [0, 3, 1, 2] = ([], [0, 3, 1, 2]) ∧
+    deframe [0, 1, 42, 0, 2, 43, 44] = ([[42], [43, 44]], []) := by decide +kernel
+
+end RfcExamples
 
 end Dns
