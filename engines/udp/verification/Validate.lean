@@ -198,7 +198,7 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (p : Datagram B) :
     ∃ s', Udp.receive ipI asRef s p = ok s' ∧
-      Rel bytes s' (UdpSpec.receive a (datagram bytes p)) := by
+      Rel bytes s' (UdpSpec.receive a (datagram bytes p)) ∧ s'.ip = s.ip := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   unfold Udp.receive UdpSpec.receive
   rw [hr, bind_ok, h.checksum, ← hrv]
@@ -249,8 +249,8 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         by_cases hfull : a.receiveBuffer < UdpSpec.used a (binding k') + v.length.val
         · simp only [hfull, ↓reduceIte]
           have hsame := get_mut_same s i k' w hi hrow back hb'
-          obtain ⟨s', hd', hrel⟩ := h.drop bytes ipI asRef .Full
-          refine ⟨s', ?_, hrel⟩
+          obtain ⟨s', hd', hrel, hsip⟩ := h.drop bytes ipI asRef .Full
+          refine ⟨s', ?_, hrel, hsip⟩
           have : ({ s with bindings := back (some w) } : Udp P B N M) = s := by rw [hsame]
           have hltv : room.val < v.length.val := by rw [hroomv.1, huv, ← hbuf]; omega
           simp [lift, hget, hroom, hltv, this, hd']
@@ -290,7 +290,7 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             have hb : rcv.bytes = p.bytes := rfl
             exact ⟨hs, by rw [he]; exact hv8, by rw [he, hb]; exact hvb⟩
           refine ⟨{ s with bindings := back (some { deliveries := q, used := u }) }, by
-              simp [lift, hget, hroom, hgev, hpush, hu, rcv], ?_⟩
+              simp [lift, hget, hroom, hgev, hpush, hu, rcv], ?_, rfl⟩
           rw [enqueue_eq]
           have hused' : UdpSpec.used (setInbox a (binding k') (a.inbox (binding k') ++
               [delivery bytes (.Datagram rcv)])) (binding k') =
@@ -346,7 +346,7 @@ theorem receive_isolation (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (hc : ∀ hd, UdpSpec.validate a.requireChecksum (datagram bytes p) = .ok hd →
       UdpSpec.lookup a (addr p.specific_destination) hd.destinationPort ≠ some (binding c)) :
     ∃ s', Udp.receive ipI asRef s p = ok s' ∧ Holding bytes s' c (a.inbox (binding c)) := by
-  obtain ⟨s', hs', hrel⟩ := receive_refines bytes ipI asRef hasRef s a h p
+  obtain ⟨s', hs', hrel, -⟩ := receive_refines bytes ipI asRef hasRef s a h p
   refine ⟨s', hs', ?_⟩
   have := holding_of_rel bytes s' _ hrel c
   suffices he : (UdpSpec.receive a (datagram bytes p)).inbox (binding c) = a.inbox (binding c) by
