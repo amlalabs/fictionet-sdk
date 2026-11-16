@@ -28,5 +28,6 @@ namespace fictionet_engine_udp
 structure Inbox (B : Type _) (M : Std.Usize) where
   deliveries : fictionet_core.queue.Queue (Delivery B) M
   used : Std.Usize
+  reports : Std.Usize
 
 end fictionet_engine_udp

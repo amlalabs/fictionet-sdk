@@ -37,6 +37,6 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   pending : Option (Request B)
   report : Option (Datagram B)
   report_turn : Bool
-  drops : Array Std.U64 12#usize
+  drops : Array Std.U64 13#usize
 
 end fictionet_engine_udp

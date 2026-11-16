@@ -53,17 +53,18 @@ def Udp.read
         let t := get_mut_back (some { inbox with deliveries := q })
         ok (none, { self with bindings := t })
       | some delivery =>
-        let (delivery1, taken) ←
-          match delivery with
-          | Delivery.Datagram r =>
-            do
-            let i ← r.data.end - r.data.start
-            let taken1 ← i + fictionet_proto_udp.udp.HEADER_LEN
-            ok (delivery, taken1)
-          | Delivery.IcmpError _ =>
-            ok (delivery, fictionet_proto_udp.udp.HEADER_LEN)
-        let i ← inbox.used - taken
-        let t := get_mut_back (some { deliveries := q, used := i })
-        ok (some delivery1, { self with bindings := t })
+        match delivery with
+        | Delivery.Datagram r =>
+          let i ← r.data.end - r.data.start
+          let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
+          let i2 ← inbox.used - i1
+          let t :=
+            get_mut_back (some { inbox with deliveries := q, used := i2 })
+          ok (o2, { self with bindings := t })
+        | Delivery.IcmpError _ =>
+          let i ← inbox.reports - 1#usize
+          let t :=
+            get_mut_back (some { inbox with deliveries := q, reports := i })
+          ok (o2, { self with bindings := t })
 
 end fictionet_engine_udp

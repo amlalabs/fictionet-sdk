@@ -252,6 +252,15 @@ structure IcmpError (B : Type _) where
   remote : Address
   quoted : B
 
+/-- [fictionet_engine_udp::{fictionet_engine_udp::IcmpError<B>}::is_source_quench]:
+    Source: 'engines/udp/src/lib.rs' -/
+def IcmpError.is_source_quench
+  {B : Type _} (self : IcmpError B) : Result Bool := do
+  let b ← Address.is_v4 self.sender
+  if b
+  then ok (self.kind = 4#u8)
+  else ok false
+
 /-- [fictionet_engine_udp::IpInput]
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
