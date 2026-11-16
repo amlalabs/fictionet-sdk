@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-!
 # MPTCP option specification
 
@@ -183,11 +185,11 @@ namespace MptcpSpec
 abbrev Bytes := List UInt8
 
 /-- Big-endian (network byte order) value of a byte string. -/
-def beNat (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 256 + b.toNat) 0
+def beNat (bs : Bytes) : Nat := Wire.beNat (bs.map (fun b => ⟨b.toBitVec⟩))
 
 /-- The `w` low-order bytes of `n`, most significant first (network byte order). -/
 def beBytes (w n : Nat) : Bytes :=
-  (List.range w).reverse.map fun i => UInt8.ofNat (n / 256 ^ i % 256)
+  (Wire.beBytes w n).map (fun b => ⟨b.bv⟩)
 
 def be16 (x : UInt16) : Bytes := beBytes 2 x.toNat
 def be32 (x : UInt32) : Bytes := beBytes 4 x.toNat
