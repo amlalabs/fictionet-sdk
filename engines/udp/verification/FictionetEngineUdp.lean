@@ -1050,10 +1050,10 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
 /-- [fictionet_engine_udp::add_word]:
     Source: 'engines/udp/src/lib.rs' -/
 def add_word
-  (sum : fictionet_codec.checksum.Internet) (word : Std.U16) :
+  (sum : fictionet_codec.checksum.Internet) (word1 : Std.U16) :
   Result fictionet_codec.checksum.Internet
   := do
-  let a ← lift (core.num.U16.to_be_bytes word)
+  let a ← lift (core.num.U16.to_be_bytes word1)
   let high ← Array.index_usize a 0#usize
   let low ← Array.index_usize a 1#usize
   let sum1 ←
@@ -1099,6 +1099,14 @@ def add_address
     let sum7 ← add_word sum6 i13
     let i14 ← lift (UScalar.cast .U16 a)
     add_word sum7 i14
+
+/-- [fictionet_engine_udp::word]:
+    Source: 'engines/udp/src/lib.rs' -/
+def word (high : Std.U8) (low : Std.U8) : Result Std.U16 := do
+  let i ← lift (core.convert.num.FromU16U8.from high)
+  let i1 ← i * 256#u16
+  let i2 ← lift (core.convert.num.FromU16U8.from low)
+  i1 + i2
 
 /-- [fictionet_engine_udp::checksum]:
     Source: 'engines/udp/src/lib.rs' -/
@@ -1417,12 +1425,10 @@ def Udp.receive_icmp
   else
     let i1 ← Slice.index_usize quoted 0#usize
     let i2 ← Slice.index_usize quoted 1#usize
-    let local_port ←
-      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i1, i2 ]))
+    let local_port ← word i1 i2
     let i3 ← Slice.index_usize quoted 2#usize
     let i4 ← Slice.index_usize quoted 3#usize
-    let remote_port ←
-      lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i3, i4 ]))
+    let remote_port ← word i3 i4
     let o ←
       Udp.lookup IpInst coreconvertAsRefBSliceU8Inst self e.local_address
         local_port
@@ -1858,7 +1864,9 @@ def Udp.max_payload
   let capped ← if size < field
                  then ok size
                  else ok field
-  ok (core.num.Usize.saturating_sub capped fictionet_proto_udp.udp.HEADER_LEN)
+  if capped < fictionet_proto_udp.udp.HEADER_LEN
+  then ok 0#usize
+  else capped - fictionet_proto_udp.udp.HEADER_LEN
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::command]:
     Source: 'engines/udp/src/lib.rs' -/
