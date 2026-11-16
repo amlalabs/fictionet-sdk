@@ -663,7 +663,9 @@ def SeqField.low32 : SeqField → Nat
 
 /-- Ones'-complement sum of 16-bit big-endian words, an odd final octet padded
 with zero (RFC 793 checksum arithmetic). The result is < 2^16. -/
-def onesSum (bs : Bytes) : Nat := Wire.onesSum (bs.map (fun b => ⟨b.toBitVec⟩))
+def onesSum (bs : Bytes) : Nat :=
+  let n := (Wire.words16 (bs.map (fun b => ⟨b.toBitVec⟩))).sum
+  if n = 0 then 0 else (n - 1) % 65535 + 1
 
 /-- §3.3.1 Figure 10: the pseudo-header, the DSN always as 64 bits. -/
 def pseudoHeader (dsn64 : UInt64) (ssn : UInt32) (dll : UInt16) : Bytes :=
