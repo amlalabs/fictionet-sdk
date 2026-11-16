@@ -1825,3 +1825,22 @@ fn window_changes_and_signals_are_notices_that_never_close_the_channel() -> Resu
     assert!(server.channel(id).is_some());
     Ok(())
 }
+
+#[test]
+fn a_refusal_made_here_holds_further_commands_until_it_is_taken() -> Result<(), Error> {
+    let (mut server, _) = connected()?;
+    let mut source = FromIter([forward(1, 22)?, forward(2, 22)?].into_iter());
+    server.step(Time(0), &mut source);
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused { token: 1, .. }
+    ));
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    server.step(Time(0), &mut source);
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused { token: 2, .. }
+    ));
+    assert!(source.0.next().is_none());
+    Ok(())
+}
