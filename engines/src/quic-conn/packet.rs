@@ -9,9 +9,8 @@ pub(super) struct Keys<A: Aead> {
 }
 
 impl<A: Aead> Keys<A> {
-    pub(super) fn new<H: Hash>(secret: &H::Out) -> Result<Self, Error> {
-        let (key, iv, header) =
-            quic::packet_keys::<H, 16>(quic::Version::V1, secret).or(Err(Error::Keys))?;
+    pub(super) fn new<H: Hash>(version: quic::Version, secret: &H::Out) -> Result<Self, Error> {
+        let (key, iv, header) = quic::packet_keys::<H, 16>(version, secret).or(Err(Error::Keys))?;
         Ok(Self {
             cipher: A::new(&key).or(Err(Error::Keys))?,
             iv,
@@ -111,35 +110,47 @@ fn reconstruct(truncated: u32, length: usize, largest: Option<u64>) -> Result<u6
     Ok(number)
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
-    fn invariant(&self, bytes: &[u8]) -> Result<(Space, usize, usize), Error> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Connection<B, A, H> {
+    pub(super) fn invariant(&self, bytes: &[u8]) -> Result<(Space, usize, usize), Error> {
         let first = *bytes.first().ok_or(Error::Encoding)?;
         if first & 0x80 == 0 {
-            if bytes.get(1..9) != Some(self.settings.local_id.as_slice()) {
+            let end = self
+                .settings
+                .local_id
+                .bytes()
+                .len()
+                .checked_add(1)
+                .ok_or(Error::Encoding)?;
+            if bytes.get(1..end) != Some(self.settings.local_id.bytes()) {
                 return Err(Error::Encoding);
             }
-            return Ok((Space::Application, 9, bytes.len()));
+            return Ok((Space::Application, end, bytes.len()));
         }
         let (header, used) = parse(
             wire::LongFields::parser(),
             bytes.get(1..).ok_or(Error::Encoding)?,
         )?;
-        if header.version != wire::VERSION_1 {
+        if header.version != self.settings.version {
             return Err(Error::Encoding);
         }
         let fields = bytes.get(1..).ok_or(Error::Encoding)?;
         let destination = header.dcid.of(fields).ok_or(Error::Encoding)?;
-        if destination != self.settings.local_id
-            && !(self.settings.role == Role::Server && destination == self.settings.initial_id)
+        if destination != self.settings.local_id.bytes()
+            && !(self.settings.role == Role::Server
+                && destination == self.settings.initial_id.bytes())
         {
             return Err(Error::Encoding);
         }
-        if header.scid.of(fields) != Some(self.settings.peer_id.as_slice()) {
+        if header.scid.of(fields) != Some(self.settings.peer_id.bytes())
+            && !(self.settings.role == Role::Client
+                && self.space_ref(Space::Initial)?.largest.is_none())
+        {
             return Err(Error::Encoding);
         }
         let mut at = used.checked_add(1).ok_or(Error::Encoding)?;
-        let space = match first & 0x30 {
-            0 => {
+        let kind = (first >> 4) & 3;
+        let space = match (self.settings.version, kind) {
+            (wire::VERSION_1, 0) | (wire::VERSION_2, 1) => {
                 let (_, used) = parse(
                     wire::Octets::parser(),
                     bytes.get(at..).ok_or(Error::Encoding)?,
@@ -147,7 +158,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 at = at.checked_add(used).ok_or(Error::Encoding)?;
                 Space::Initial
             }
-            0x20 => Space::Handshake,
+            (wire::VERSION_1, 2) | (wire::VERSION_2, 3) => Space::Handshake,
             _ => return Err(Error::Encoding),
         };
         let (length, used) = parse(
@@ -209,6 +220,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         if space == Space::Initial && self.settings.role == Role::Server && datagram_length < 1200 {
             return Err(Error::Encoding);
         }
+        if space == Space::Application && self.state == State::Handshaking {
+            return Err(Error::Keys);
+        }
         if self.state == State::Closing {
             *attributed = true;
             self.close_pending = true;
@@ -218,8 +232,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let key = slot.read.as_ref().ok_or(Error::Keys)?;
         let packet = bytes.get_mut(..end).ok_or(Error::Encoding)?;
         let (number, body) = key.open(packet, pn, slot.largest)?;
-        let (decoded, used) = parse(wire::ReadPacket::new(8).or(Err(Error::Encoding))?, packet)
-            .or(Err(Error::Protocol))?;
+        if !self.authenticated {
+            self.authenticated = true;
+            self.authenticated_pending = true;
+        }
+        let (decoded, used) = parse(
+            wire::ReadPacket::new(self.settings.local_id.bytes().len()).or(Err(Error::Encoding))?,
+            packet,
+        )
+        .or(Err(Error::Protocol))?;
         if used != end {
             return Err(Error::Protocol);
         }
@@ -230,6 +251,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             return Err(Error::Protocol);
         }
         *attributed = true;
+        if self.settings.role == Role::Client
+            && space == Space::Initial
+            && let wire::Packet::Initial { header, .. } = decoded
+        {
+            self.settings.peer_id =
+                Id::new(header.scid.of(packet).ok_or(Error::Encoding)?).or(Err(Error::Encoding))?;
+        }
         let slot = self.space_ref(space)?;
         if slot.received.contains(&number) {
             self.space_mut(space)?.ack_pending = true;
@@ -260,7 +288,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         Ok(end)
     }
 
-    fn emit_frame(frame: wire::Frame, source: &[u8], output: &mut [u8]) -> Result<usize, Error> {
+    pub(super) fn emit_frame(
+        frame: wire::Frame,
+        source: &[u8],
+        output: &mut [u8],
+    ) -> Result<usize, Error> {
         let mut emitter = wire::Frame::emitter(&frame, source).or(Err(Error::Encoding))?;
         let (length, finished) = emitter.emit(output);
         if finished {
@@ -301,20 +333,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let ack_pending = self.space_ref(space)?.ack_pending;
         let mut eliciting = false;
         if close {
-            body_length = Self::emit_frame(
-                wire::Frame::ConnectionClose(wire::ConnectionClose {
+            let frame = if self.application_close && space == Space::Application {
+                wire::Frame::ApplicationClose(wire::ApplicationClose {
                     error_code: integer(self.error)?,
+                    reason: wire::Octets {
+                        width: 1,
+                        data: Span::EMPTY,
+                    },
+                })
+            } else {
+                wire::Frame::ConnectionClose(wire::ConnectionClose {
+                    error_code: integer(if self.application_close {
+                        12
+                    } else {
+                        self.error
+                    })?,
                     frame_type: integer(0)?,
                     reason: wire::Octets {
                         width: 1,
                         data: Span::EMPTY,
                     },
-                }),
-                &[],
-                &mut body_bytes,
-            )?;
+                })
+            };
+            body_length = Self::emit_frame(frame, &[], &mut body_bytes)?;
         } else if done {
             body_length = Self::emit_frame(wire::Frame::HandshakeDone([]), &[], &mut body_bytes)?;
+            eliciting = true;
+        } else if space == Space::Application
+            && self.stream_send.is_some()
+            && matches!(self.state, State::Active | State::Confirmed)
+        {
+            body_length = Self::encode_stream(
+                self.stream_send.as_ref().ok_or(Error::Protocol)?,
+                &mut body_bytes,
+            )?;
             eliciting = true;
         } else if self.state != State::Closing {
             let slot = self.space_ref(space)?;
@@ -395,47 +447,70 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
         let slot = self.space_mut(space)?;
         let (number, next) = state::reserve(slot.next).ok_or(Error::Exhausted)?;
         slot.next = next;
-        let mut source = [0u8; 1240];
-        source
-            .get_mut(..8)
-            .ok_or(Error::Capacity)?
-            .copy_from_slice(&self.settings.peer_id);
-        source
-            .get_mut(8..16)
-            .ok_or(Error::Capacity)?
-            .copy_from_slice(&self.settings.local_id);
-        if space == Space::Initial && self.settings.role == Role::Client {
-            source
-                .get_mut(..8)
-                .ok_or(Error::Capacity)?
-                .copy_from_slice(&self.settings.initial_id);
-        }
-        let pn_offset: usize = match space {
-            Space::Initial => 26,
-            Space::Handshake => 25,
-            Space::Application => 9,
+        let destination = self.settings.peer_id.bytes();
+        let local = self.settings.local_id.bytes();
+        let token = if space == Space::Initial {
+            self.initial_token.as_ref().map_or(&[][..], AsRef::as_ref)
+        } else {
+            &[][..]
         };
+        let mut source = [0u8; 2400];
+        let dcid = span(0, destination.len())?;
+        let scid = span(dcid.end, local.len())?;
+        let token_span = span(scid.end, token.len())?;
+        source
+            .get_mut(dcid.start..dcid.end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(destination);
+        source
+            .get_mut(scid.start..scid.end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(local);
+        source
+            .get_mut(token_span.start..token_span.end)
+            .ok_or(Error::Capacity)?
+            .copy_from_slice(token);
+        let token_length = integer(u64::try_from(token.len()).or(Err(Error::Capacity))?)?;
+        let pn_offset = if space == Space::Application {
+            1usize.checked_add(destination.len())
+        } else {
+            9usize
+                .checked_add(destination.len())
+                .and_then(|n| n.checked_add(local.len()))
+                .and_then(|n| {
+                    if space == Space::Initial {
+                        n.checked_add(usize::from(token_length.width))
+                            .and_then(|n| n.checked_add(token.len()))
+                    } else {
+                        Some(n)
+                    }
+                })
+        }
+        .ok_or(Error::Capacity)?;
         let body_start = pn_offset.checked_add(4).ok_or(Error::Capacity)?;
         let payload_length = 1200usize.checked_sub(body_start).ok_or(Error::Capacity)?;
         let plaintext_length = payload_length.checked_sub(16).ok_or(Error::Capacity)?;
         if body_length > plaintext_length {
             return Err(Error::Capacity);
         }
-        let end = 16usize.checked_add(body_length).ok_or(Error::Capacity)?;
+        let payload = span(token_span.end, payload_length)?;
+        let frame_end = payload
+            .start
+            .checked_add(body_length)
+            .ok_or(Error::Capacity)?;
         source
-            .get_mut(16..end)
+            .get_mut(payload.start..frame_end)
             .ok_or(Error::Capacity)?
             .copy_from_slice(body_bytes.get(..body_length).ok_or(Error::Capacity)?);
         let header = wire::LongFields {
-            version: wire::VERSION_1,
-            dcid: span(0, 8)?,
-            scid: span(8, 8)?,
+            version: self.settings.version,
+            dcid,
+            scid,
         };
         let number_field = wire::PacketNumber {
             value: number as u32,
             len: 4,
         };
-        let payload = span(16, payload_length)?;
         let length = integer(
             u64::try_from(payload_length.checked_add(4).ok_or(Error::Capacity)?)
                 .or(Err(Error::Capacity))?,
@@ -444,8 +519,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             Space::Initial => wire::Packet::Initial {
                 header,
                 token: wire::Octets {
-                    width: 1,
-                    data: Span::EMPTY,
+                    width: token_length.width,
+                    data: token_span,
                 },
                 length,
                 number: number_field,
@@ -460,7 +535,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
             Space::Application => wire::Packet::Short {
                 spin: false,
                 key_phase: false,
-                dcid: span(0, 8)?,
+                dcid,
                 number: number_field,
                 payload,
             },
@@ -510,6 +585,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
                 reported: false,
                 acknowledged: false,
                 ack_reported: false,
+                frame: if space == Space::Application && crypto_length == 0 && !done {
+                    self.stream_send.take()
+                } else {
+                    None
+                },
+                feedback: None,
             });
         }
         self.sent_bytes = self.sent_bytes.saturating_add(1200);
@@ -536,7 +617,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Connection<B, A, H> {
     }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<Datagram<B>> for Connection<B, A, H> {
+impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, A: Aead, H: Hash> Source<Datagram<B>>
+    for Connection<B, A, H>
+{
     fn next(&mut self) -> Option<Datagram<B>> {
         let mut buffer = self.network_buffer.take()?;
         let mut output = None;
