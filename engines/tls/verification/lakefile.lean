@@ -1,7 +1,13 @@
 import Lake
 open Lake DSL
 
+require protoTlsSpec from "../../../protocols/tls/verification/spec"
+require protoKeysSpec from "../../../protocols/keys/verification/spec"
+require protoX509Spec from "../../../protocols/x509/verification/spec"
+require asn1Spec from "../../../protocols/asn1/verification/spec"
+
 package tlsSpec where
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
-@[default_target] lean_lib Spec
+@[default_target] lean_lib TlsEngineSpec
