@@ -34,7 +34,8 @@ each names its sources and their SHA-256.
 | X.690 8.23.5; ISO/IEC 2022 7.3, 8.3 to 8.5, 14 | reading the octets: designations, shifts, control sets | `Iso2022.read`, `Iso2022.Ber` |
 | ISO-IR 103, T.61 4.1.3.1 and Annex B; ISO-IR 156, ISO/IEC 6937 8.3 | combining characters | `Iso2022.combining` |
 | ISO/IEC 6429 5.4; T.61 4.2.3.1 c) | control sequences | `Iso2022.csiSyntax`, `Iso2022.teletexCsiSyntax` |
-| X.690 11.4, 7.4 | the one DER coding | `Iso2022.derCoding`, `Iso2022.Der` |
+| X.690 11.4, 7.4 | the one DER coding | `Iso2022.derCoding`, `Iso2022.Der`, `Iso2022.read_derCoding`, `Iso2022.held_sound`, `Iso2022.teletex_der_reads` |
+| X.690 8.23.5, 11.4 | whether octets are contents is decidable | `Iso2022.IsBer`, `Iso2022.IsDer`, `Iso2022.isBer_iff`, `Iso2022.isDer_iff` |
 
 Inputs these must reject or tell apart, and the examples of RFC 4518, are in
 `Charsets.PrepFacts`.

@@ -18,7 +18,14 @@ states that coding once, over a register given as data:
   rules.
 * `derCoding`: the one coding the distinguished encoding rules leave
   (X.690 11.4 with 7.4).
-* `Ber`, `Der`: contents octets and the value they code.
+* `Ber`, `Der`: contents octets and the value they code. `IsBer`, `IsDer`:
+  octets that code some value; both are decidable.
+* `read_derCoding`: over a sound register (`Register.Sound`), the DER
+  coding of a value of the type (`StringType.elemOk`) reads back as that
+  value. `held_sound`, `teletex_der_reads`: so it does for TeletexString.
+* Examples at the end: the assumed escape sequences of X.690 Table 3
+  written out, a designation into a higher numbered set, and others, each
+  read under the basic encoding rules and refused as DER.
 
 ISO/IEC 2022:1994 is cited as ECMA-35 (6th edition, the same text), ISO/IEC
 6429:1992 as ECMA-48 (5th edition). Clause numbers of X.680 and X.690 are
@@ -941,17 +948,28 @@ def spaceDelete (reg : Register) (st : State) (b : Nat) : Option (List Nat × St
       | none => none
   | none => none
 
-/-- The control set of registration `r` in place: nothing when it is the C0
-or C1 set designated, else its escape sequence. -/
+/-- The control set designated as the element a set of kind `k` goes to: C0
+for a primary set, C1 for a supplementary set. -/
+def State.control? (st : State) : Kind → Option Nat
+  | .c0 => st.c0
+  | .c1 => st.c1
+  | _ => none
+
+/-- The control set of registration `r` in place: nothing when it is
+designated already, else its escape sequence. -/
 def controlSet (reg : Register) (T : StringType) (st : State) (r : Nat) :
     Option (List Nat × State) :=
-  if st.c0 == some r || st.c1 == some r then some ([], st)
-  else
-    match reg.lowest? T r with
-    | some d =>
-      if d.kind.isGraphic then none
-      else some (0x1B :: d.octets, st.designate d.kind d.element r)
-    | none => none
+  match reg.entry? r with
+  | some e =>
+    if e.kind.isGraphic then none
+    else if st.control? e.kind == some r then some ([], st)
+    else
+      match reg.lowest? T r with
+      | some d =>
+        if d.kind == e.kind then some (0x1B :: d.octets, st.designate d.kind d.element r)
+        else none
+      | none => none
+  | none => none
 
 /-- The DER octets for one element in state `st`, and the state after. -/
 def derStep (reg : Register) (T : StringType) (st : State) : Elem → Option (List Nat × State)
@@ -1003,7 +1021,645 @@ def Der (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) : Prop
   T.reads reg .gl c = some es ∧ combining es = true ∧
     derCoding reg T T.initial es = some c
 
+/-! ## What makes a value, and a register the theorems hold for -/
+
+/-- The octets a cell of a set of kind `k` has in GL: one in 2/1 to 7/14 for
+a 94 set, one in 2/0 to 7/15 for a 96 set, two in 2/1 to 7/14 for a 94×94
+set (ECMA-35 6.3.1). -/
+def Kind.cellShape : Kind → List Nat → Bool
+  | .g94, [b] => inRange 0x21 0x7E b
+  | .g96, [b] => inRange 0x20 0x7F b
+  | .g94x94, [b, b2] => inRange 0x21 0x7E b && inRange 0x21 0x7E b2
+  | _, _ => false
+
+/-- The octets a control set of kind `k` has: columns 00 and 01 without
+ESCAPE for a C0 set, columns 08 and 09 for a C1 set (ECMA-35 6.4.1). -/
+def Kind.controlCell : Kind → Nat → Bool
+  | .c0, b => b < 0x20 && b != 0x1B
+  | .c1, b => inRange 0x80 0x9F b
+  | _, _ => false
+
+/-- No designating escape sequence of the register starts another one
+(ECMA-35 13.1: the intermediate and final bytes determine the function). -/
+def Register.prefixFree (reg : Register) : Bool :=
+  reg.designations.all fun a => reg.designations.all fun b =>
+    !a.octets.isPrefixOf b.octets || a == b
+
+/-- A register the code structure can be read from: its escape sequences
+tell its entries apart, and the cells of each graphic set lie where a set
+of its kind has cells. -/
+structure Register.Sound (reg : Register) : Prop where
+  prefixFree : reg.prefixFree = true
+  cells : ∀ n e, reg.entry? n = some e → ∀ cs, e.assigned cs = true → e.kind.cellShape cs = true
+
+/-- `x` is a character of the type: SPACE, DELETE where the type has it, a
+character of a graphic set that defines the type, a control character of a
+control set that defines it, or a control sequence the type allows. -/
+def StringType.elemOk (T : StringType) (reg : Register) : Elem → Bool
+  | .space => true
+  | .delete => T.delete
+  | .graphic r cells =>
+    match reg.entry? r with
+    | some e => e.kind.isGraphic && T.defines r e.kind && e.assigned cells
+    | none => false
+  | .control r b =>
+    match reg.entry? r with
+    | some e => T.defines r e.kind && e.kind.controlCell b && e.control b == some .character
+    | none => false
+  | .controlSequence r ps is f =>
+    match reg.entry? r with
+    | some e =>
+      T.defines r e.kind && !e.kind.isGraphic && ps.all (inRange 0x30 0x3F) &&
+        is.all (inRange 0x20 0x2F) && inRange 0x40 0x7E f && T.csi ps is f
+    | none => false
+
+/-! ## The DER coding reads back -/
+
+theorem inRange_iff {a b n : Nat} : inRange a b n = true ↔ a ≤ n ∧ n ≤ b := by
+  simp [inRange]
+
+theorem inRange_false {a b n : Nat} (h : n < a ∨ b < n) : inRange a b n = false :=
+  Bool.eq_false_iff.2 fun h' => by have := inRange_iff.1 h'; omega
+
+theorem Register.designation?_append {reg : Register} (h : reg.prefixFree = true)
+    {T : StringType} {d : Designation} (hd : d ∈ reg.designations)
+    (hT : T.defines d.entry d.kind = true) (tail : List Nat) :
+    reg.designation? T (d.octets ++ tail) = some d := by
+  have hpre : d.octets <+: d.octets ++ tail := List.prefix_append _ _
+  unfold Register.designation?
+  cases hf : reg.designations.find?
+      (fun x => T.defines x.entry x.kind && x.octets.isPrefixOf (d.octets ++ tail)) with
+  | none =>
+    have := List.find?_eq_none.1 hf d hd
+    simp [hT, List.isPrefixOf_iff_prefix.2 hpre] at this
+  | some x =>
+    have hx := List.mem_of_find?_eq_some hf
+    have hp := List.find?_some hf
+    simp only [Bool.and_eq_true, List.isPrefixOf_iff_prefix] at hp
+    simp only [Register.prefixFree, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+      beq_iff_eq] at h
+    rcases Nat.le_total x.octets.length d.octets.length with hl | hl
+    · have := List.prefix_of_prefix_length_le hp.2 hpre hl
+      rcases h x hx d hd with h1 | h1
+      · rw [List.isPrefixOf_iff_prefix.2 this] at h1
+        cases h1
+      · rw [h1]
+    · have := List.prefix_of_prefix_length_le hpre hp.2 hl
+      rcases h d hd x hx with h1 | h1
+      · rw [List.isPrefixOf_iff_prefix.2 this] at h1
+        cases h1
+      · rw [h1]
+
+theorem Register.lowest?_spec {reg : Register} {T : StringType} {r : Nat} {d : Designation}
+    (h : reg.lowest? T r = some d) :
+    d ∈ reg.designations ∧ d.entry = r ∧ T.defines r d.kind = true := by
+  unfold Register.lowest? at h
+  obtain ⟨i, _, hi⟩ := List.exists_of_findSome?_eq_some h
+  have hp := List.find?_some hi
+  simp only [Bool.and_eq_true, beq_iff_eq] at hp
+  exact ⟨List.mem_of_find?_eq_some hi, hp.1.1, hp.2⟩
+
+theorem State.function_esc (reg : Register) (st : State) : st.function reg 0x1B = none := by
+  simp [State.function]
+
+theorem State.function_ne_esc {reg : Register} {st : State} {b : Nat} {x : Nat × ControlFn}
+    (h : st.function reg b = some x) : (b == 0x1B) = false := by
+  refine beq_eq_false_iff_ne.2 fun hb => ?_
+  rw [hb, State.function_esc] at h
+  cases h
+
+theorem State.function_gl (reg : Register) (st : State) {b : Nat}
+    (h : inRange 0x20 0x7F b = true) : st.function reg b = none := by
+  have hb := inRange_iff.1 h
+  have h1 : (b == 0x1B) = false := beq_eq_false_iff_ne.2 (by omega)
+  have h2 : ¬ b < 0x20 := by omega
+  have h3 : inRange 0x80 0x9F b = false := inRange_false (by omega)
+  simp [State.function, h1, h2, h3]
+
+/-- The cell of the designated control set of an entry is what the entry
+says. -/
+theorem State.function_of_control {reg : Register} {st : State} {r b : Nat} {e : Entry}
+    (he : reg.entry? r = some e) (hc : e.kind.controlCell b = true)
+    (hst : st.control? e.kind = some r) :
+    st.function reg b = (e.control b).map fun f => (r, f) := by
+  cases hk : e.kind <;> rw [hk] at hc hst <;>
+    simp only [Kind.controlCell, State.control?, Bool.and_eq_true, bne_iff_ne, ne_eq,
+      decide_eq_true_eq, Bool.false_eq_true] at hc hst
+  · have h1 : (b == 0x1B) = false := beq_eq_false_iff_ne.2 hc.2
+    simp [State.function, h1, hc.1, hst, he]
+  · have hb := inRange_iff.1 hc
+    have h1 : (b == 0x1B) = false := beq_eq_false_iff_ne.2 (by omega)
+    have h2 : ¬ b < 0x20 := by omega
+    simp [State.function, h1, h2, hc, hst, he]
+
+section
+variable {reg : Register} {T : StringType} {area : SsArea}
+
+theorem read_nil (fuel : Nat) (st : State) : read reg T area fuel st [] = some [] := by
+  cases fuel <;> rfl
+
+theorem read_esc {d : Designation} (hd : ∀ tail, reg.designation? T (d.octets ++ tail) = some d)
+    (f : Nat) (st : State) (tail : List Nat) :
+    read reg T area (f + 1) st (0x1B :: (d.octets ++ tail)) =
+      read reg T area f (st.designate d.kind d.element d.entry) tail := by
+  simp [read, hd tail]
+
+theorem read_character {st : State} {b r : Nat} (h : st.function reg b = some (r, .character))
+    (f : Nat) (tail : List Nat) :
+    read reg T area (f + 1) st (b :: tail) =
+      (read reg T area f st tail).map (.control r b :: ·) := by
+  simp [read, State.function_ne_esc h, h]
+
+theorem read_lockingShift {st : State} {b r i : Nat}
+    (h : st.function reg b = some (r, .lockingShift i)) (f : Nat) (tail : List Nat) :
+    read reg T area (f + 1) st (b :: tail) = read reg T area f { st with gl := i } tail := by
+  simp [read, State.function_ne_esc h, h]
+
+theorem read_csi {st : State} {b r : Nat} {x : Elem} {rest rest' : List Nat}
+    (h : st.function reg b = some (r, .csi)) (hx : csiElem T r rest = some (x, rest'))
+    (f : Nat) :
+    read reg T area (f + 1) st (b :: rest) = (read reg T area f st rest').map (x :: ·) := by
+  simp [read, State.function_ne_esc h, h, hx]
+
+theorem read_gl {st : State} {b r : Nat} {e : Entry} {x : Elem} {rest rest' : List Nat}
+    (hb : inRange 0x20 0x7F b = true) (hs : st.set? reg st.gl = some (r, e))
+    (hx : glElem T r e b rest = some (x, rest')) (f : Nat) :
+    read reg T area (f + 1) st (b :: rest) = (read reg T area f st rest').map (x :: ·) := by
+  have h1 : (b == 0x1B) = false := beq_eq_false_iff_ne.2 (by have := inRange_iff.1 hb; omega)
+  simp [read, h1, State.function_gl reg st hb, hb, hs, hx]
+
+/-- A cell of a graphic set reads from GL as that character. -/
+theorem glElem_cells {r : Nat} {e : Entry} {cells : List Nat}
+    (ha : e.assigned cells = true) (hs : e.kind.cellShape cells = true) :
+    ∃ b cs, cells = b :: cs ∧ inRange 0x20 0x7F b = true ∧
+      ∀ tail, glElem T r e b (cs ++ tail) = some (.graphic r cells, tail) := by
+  cases hk : e.kind <;> rw [hk] at hs <;>
+    rcases cells with _ | ⟨b, _ | ⟨b2, _ | ⟨b3, l⟩⟩⟩ <;>
+    simp only [Kind.cellShape, Bool.false_eq_true, Bool.and_eq_true] at hs
+  · have hb := inRange_iff.1 hs
+    refine ⟨b, [], rfl, inRange_iff.2 (by omega), fun tail => ?_⟩
+    have h1 : (b == 0x20) = false := beq_eq_false_iff_ne.2 (by omega)
+    have h2 : (b == 0x7F) = false := beq_eq_false_iff_ne.2 (by omega)
+    simp [glElem, hk, h1, h2, ha]
+  · have hb := inRange_iff.1 hs
+    refine ⟨b, [], rfl, hs, fun tail => ?_⟩
+    simp [glElem, hk, ha]
+  · have hb := inRange_iff.1 hs.1
+    refine ⟨b, [b2], rfl, inRange_iff.2 (by omega), fun tail => ?_⟩
+    have h1 : (b == 0x20) = false := beq_eq_false_iff_ne.2 (by omega)
+    have h2 : (b == 0x7F) = false := beq_eq_false_iff_ne.2 (by omega)
+    simp [glElem, hk, h1, h2, ha]
+
+theorem takeWhile_append_stop {p : Nat → Bool} {rest : List Nat}
+    (hr : ∀ x, rest.head? = some x → p x = false) :
+    ∀ l : List Nat, l.all p = true → (l ++ rest).takeWhile p = l
+  | [], _ => by
+    cases rest with
+    | nil => rfl
+    | cons x xs => simp [hr x rfl]
+  | a :: l, h => by
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp [h.1, takeWhile_append_stop hr l h.2]
+
+/-- A control sequence with bytes in their columns reads back after CSI. -/
+theorem csiElem_append (r : Nat) {ps is : List Nat} {f : Nat}
+    (hps : ps.all (inRange 0x30 0x3F) = true) (his : is.all (inRange 0x20 0x2F) = true)
+    (hf : inRange 0x40 0x7E f = true) (hcsi : T.csi ps is f = true) (tail : List Nat) :
+    csiElem T r (ps ++ (is ++ f :: tail)) = some (.controlSequence r ps is f, tail) := by
+  have hf' := inRange_iff.1 hf
+  have h2 : (is ++ f :: tail).takeWhile (inRange 0x20 0x2F) = is :=
+    takeWhile_append_stop (fun x hx => by
+      simp only [List.head?_cons, Option.some.injEq] at hx
+      exact inRange_false (by omega)) is his
+  have h1 : (ps ++ (is ++ f :: tail)).takeWhile (inRange 0x30 0x3F) = ps :=
+    takeWhile_append_stop (fun x hx => by
+      cases is with
+      | nil =>
+        simp only [List.nil_append, List.head?_cons, Option.some.injEq] at hx
+        exact inRange_false (by omega)
+      | cons a is' =>
+        simp only [List.cons_append, List.head?_cons, Option.some.injEq, List.all_cons,
+          Bool.and_eq_true] at hx his
+        have := inRange_iff.1 his.1
+        exact inRange_false (by omega)) ps hps
+  simp [csiElem, h1, h2, hf, hcsi]
+
+/-- Invoking an element reads as that shift: the state after has the
+element in GL and is otherwise the same. -/
+theorem read_invoke {st st' : State} {i : Nat} {pre : List Nat}
+    (hi : st.invoke reg i = some (pre, st')) :
+    st' = { st with gl := i } ∧ ∃ k, k ≤ pre.length ∧ ∀ f tail,
+      read reg T area (f + k) st (pre ++ tail) = read reg T area f st' tail := by
+  unfold State.invoke at hi
+  split at hi
+  · next hgl =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at hi
+    obtain ⟨rfl, rfl⟩ := hi
+    have : st.gl = i := by simpa using hgl
+    subst this
+    exact ⟨rfl, 0, Nat.le_refl _, fun f tail => rfl⟩
+  · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hi
+    obtain ⟨b, hb, rfl, rfl⟩ := hi
+    have hp := List.find?_some hb
+    simp only [beq_iff_eq, Option.map_eq_some_iff] at hp
+    obtain ⟨⟨r, fn⟩, hfn, rfl⟩ := hp
+    exact ⟨rfl, 1, Nat.le_refl _, fun f tail => read_lockingShift hfn f tail⟩
+
+/-- Putting a control set in place reads as its designation, and leaves it
+designated. -/
+theorem read_controlSet (h : reg.Sound) {st st' : State} {r : Nat} {e : Entry}
+    {pre : List Nat} (he : reg.entry? r = some e) (hc : controlSet reg T st r = some (pre, st')) :
+    st'.control? e.kind = some r ∧ ∃ k, k ≤ pre.length ∧ ∀ f tail,
+      read reg T area (f + k) st (pre ++ tail) = read reg T area f st' tail := by
+  unfold controlSet at hc
+  rw [he] at hc
+  simp only at hc
+  split at hc
+  · cases hc
+  · next hg =>
+    split at hc
+    · next hd =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at hc
+      obtain ⟨rfl, rfl⟩ := hc
+      exact ⟨by simpa using hd, 0, Nat.le_refl _, fun f tail => rfl⟩
+    · split at hc
+      · next d hl =>
+        split at hc
+        · next hk =>
+          simp only [Option.some.injEq, Prod.mk.injEq] at hc
+          obtain ⟨rfl, rfl⟩ := hc
+          obtain ⟨hmem, hent, hdef⟩ := Register.lowest?_spec hl
+          have hk' : d.kind = e.kind := by simpa using hk
+          refine ⟨?_, 1, by simp, fun f tail => ?_⟩
+          · rw [← hk']
+            rw [← hk'] at hg
+            cases hd : d.kind <;> simp [hd, Kind.isGraphic] at hg <;>
+              simp [State.designate, State.control?]
+          · have := read_esc (area := area)
+              (fun tail => Register.designation?_append h.prefixFree hmem (hent ▸ hdef) tail)
+              f st tail
+            rw [hent] at this
+            simpa using this
+        · cases hc
+      · cases hc
+
+/-- A graphic character of the set in GL reads back. -/
+theorem read_cells (h : reg.Sound) {st : State} {r : Nat} {e : Entry} {cells : List Nat}
+    (he : reg.entry? r = some e) (hg : e.kind.isGraphic = true)
+    (ha : e.assigned cells = true) (hst : st.g st.gl = some r) :
+    1 ≤ cells.length ∧ ∀ f tail, read reg T area (f + 1) st (cells ++ tail) =
+      (read reg T area f st tail).map (.graphic r cells :: ·) := by
+  obtain ⟨b, cs, rfl, hb, hx⟩ := glElem_cells (T := T) (r := r) ha (h.cells r e he cells ha)
+  have hs : st.set? reg st.gl = some (r, e) := by simp [State.set?, hst, he, hg]
+  exact ⟨by simp, fun f tail => read_gl hb hs (hx tail) f⟩
+
+/-- SPACE or DELETE reads back. -/
+theorem read_spaceDelete {st st' : State} {b : Nat} {x : Elem} {out : List Nat}
+    (hb : inRange 0x20 0x7F b = true)
+    (hx : ∀ r e rest, (e.kind != Kind.g96) = true → glElem T r e b rest = some (x, rest))
+    (hs : spaceDelete reg st b = some (out, st')) :
+    ∃ k, k ≤ out.length ∧ ∀ f tail,
+      read reg T area (f + k) st (out ++ tail) = (read reg T area f st' tail).map (x :: ·) := by
+  unfold spaceDelete at hs
+  split at hs
+  · next r e hset =>
+    split at hs
+    · next hk =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, rfl⟩ := hs
+      exact ⟨1, Nat.le_refl _, fun f tail => read_gl hb hset (hx r e tail hk) f⟩
+    · split at hs
+      · next r0 e0 hset0 =>
+        split at hs
+        · next hk0 =>
+          simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hs
+          obtain ⟨⟨pre, st1⟩, hinv, rfl, rfl⟩ := hs
+          obtain ⟨hst1, k, hk, hread⟩ := read_invoke (T := T) (area := area) hinv
+          have hset1 : st1.set? reg st1.gl = some (r0, e0) := by
+            rw [hst1]
+            exact hset0
+          dsimp only
+          refine ⟨k + 1, by simp; omega, fun f tail => ?_⟩
+          have e : f + (k + 1) = f + 1 + k := by omega
+          rw [List.append_assoc, e, hread]
+          exact read_gl hb hset1 (hx r0 e0 tail hk0) f
+        · cases hs
+      · cases hs
+  · cases hs
+
+/-- One element of the DER coding reads back as that element. -/
+theorem read_derStep (h : reg.Sound) {st st' : State} {x : Elem} {out : List Nat}
+    (hok : T.elemOk reg x = true) (hs : derStep reg T st x = some (out, st')) :
+    ∃ k, k ≤ out.length ∧ ∀ f tail,
+      read reg T area (f + k) st (out ++ tail) = (read reg T area f st' tail).map (x :: ·) := by
+  cases x with
+  | space =>
+    exact read_spaceDelete (by decide) (fun r e rest hk => by simp [glElem, hk]) hs
+  | delete =>
+    have hd : T.delete = true := hok
+    simp only [derStep, hd, ite_true] at hs
+    exact read_spaceDelete (by decide) (fun r e rest hk => by simp [glElem, hk, hd]) hs
+  | graphic r cells =>
+    simp only [StringType.elemOk] at hok
+    split at hok
+    · next e he =>
+      simp only [Bool.and_eq_true] at hok
+      obtain ⟨⟨hg, hdef⟩, ha⟩ := hok
+      simp only [derStep] at hs
+      split at hs
+      · next i hfind =>
+        simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hs
+        obtain ⟨⟨pre, st1⟩, hinv, rfl, rfl⟩ := hs
+        obtain ⟨hst1, k, hk, hread⟩ := read_invoke (T := T) (area := area) hinv
+        have hgi : st.g i = some r := by
+          have := List.find?_some hfind
+          simpa using this
+        obtain ⟨hlen, hcells⟩ :=
+          read_cells (T := T) (area := area) (st := st1) h he hg ha (by rw [hst1]; exact hgi)
+        dsimp only
+        refine ⟨k + 1, by simp; omega, fun f tail => ?_⟩
+        have e : f + (k + 1) = f + 1 + k := by omega
+        rw [List.append_assoc, e, hread]
+        exact hcells f tail
+      · split at hs
+        · next d hl =>
+          split at hs
+          · next hdk =>
+            simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hs
+            obtain ⟨⟨pre, st1⟩, hinv, rfl, rfl⟩ := hs
+            obtain ⟨hst1, k, hk, hread⟩ := read_invoke (T := T) (area := area) hinv
+            obtain ⟨hmem, hent, hdef'⟩ := Register.lowest?_spec hl
+            have hgi : (st.designate d.kind d.element r).g d.element = some r := by
+              cases hd : d.kind <;> simp [hd, Kind.isGraphic] at hdk <;> simp [State.designate]
+            obtain ⟨hlen, hcells⟩ :=
+              read_cells (T := T) (area := area) (st := st1) h he hg ha (by rw [hst1]; exact hgi)
+            dsimp only
+            refine ⟨k + 2, by simp; omega, fun f tail => ?_⟩
+            have hesc := read_esc (area := area)
+              (fun tail => Register.designation?_append h.prefixFree hmem (hent ▸ hdef') tail)
+              (f + k + 1) st (pre ++ (cells ++ tail))
+            rw [hent] at hesc
+            have e1 : (0x1B :: d.octets ++ pre ++ cells) ++ tail =
+                0x1B :: (d.octets ++ (pre ++ (cells ++ tail))) := by simp
+            have e2 : f + (k + 2) = f + k + 1 + 1 := by omega
+            have e3 : f + k + 1 = f + 1 + k := by omega
+            rw [e1, e2, hesc, e3, hread]
+            exact hcells f tail
+          · cases hs
+        · cases hs
+    · cases hok
+  | control r b =>
+    simp only [StringType.elemOk] at hok
+    split at hok
+    · next e he =>
+      simp only [Bool.and_eq_true, beq_iff_eq] at hok
+      obtain ⟨⟨hdef, hcell⟩, hfn⟩ := hok
+      simp only [derStep, Option.map_eq_some_iff, Prod.mk.injEq] at hs
+      obtain ⟨⟨pre, st1⟩, hcs, rfl, rfl⟩ := hs
+      obtain ⟨hst1, k, hk, hread⟩ := read_controlSet (T := T) (area := area) h he hcs
+      have hfun : st1.function reg b = some (r, .character) := by
+        rw [State.function_of_control he hcell hst1, hfn]
+        rfl
+      dsimp only
+      refine ⟨k + 1, by simp; omega, fun f tail => ?_⟩
+      have e : f + (k + 1) = f + 1 + k := by omega
+      rw [List.append_assoc, e, hread]
+      exact read_character hfun f tail
+    · cases hok
+  | controlSequence r ps is fb =>
+    simp only [StringType.elemOk] at hok
+    split at hok
+    · next e he =>
+      simp only [Bool.and_eq_true] at hok
+      obtain ⟨⟨⟨⟨⟨hdef, hng⟩, hps⟩, his⟩, hf⟩, hcsi⟩ := hok
+      simp only [derStep] at hs
+      split at hs
+      · next pre st1 hcs =>
+        simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hs
+        obtain ⟨b, hb, rfl, rfl⟩ := hs
+        obtain ⟨hst1, k, hk, hread⟩ := read_controlSet (T := T) (area := area) h he hcs
+        have hfun : st1.function reg b = some (r, .csi) := by
+          have := List.find?_some hb
+          simpa using this
+        refine ⟨k + 1, by simp; omega, fun f tail => ?_⟩
+        have e1 : (pre ++ b :: ps ++ is ++ [fb]) ++ tail =
+            pre ++ (b :: (ps ++ (is ++ fb :: tail))) := by simp
+        have e : f + (k + 1) = f + 1 + k := by omega
+        rw [e1, e, hread]
+        exact read_csi hfun (csiElem_append r hps his hf hcsi tail) f
+      · cases hs
+    · cases hok
+
+/-- The DER coding of a value of the type reads back as that value, from any
+state, with either single-shift area, over any sound register. -/
+theorem read_derCoding (h : reg.Sound) :
+    ∀ (es : List Elem) (st : State) (c : List Nat), (∀ x ∈ es, T.elemOk reg x = true) →
+      derCoding reg T st es = some c → ∀ fuel, c.length < fuel →
+      read reg T area fuel st c = some es
+  | [], st, c, _, hc, fuel, _ => by
+    simp only [derCoding, Option.some.injEq] at hc
+    subst hc
+    exact read_nil fuel st
+  | x :: es, st, c, hok, hc, fuel, hfuel => by
+    simp only [derCoding] at hc
+    split at hc
+    · cases hc
+    · next out st' hstep =>
+      simp only [Option.map_eq_some_iff] at hc
+      obtain ⟨c', hc', rfl⟩ := hc
+      obtain ⟨k, hk, hread⟩ :=
+        read_derStep (area := area) h (hok x (List.mem_cons_self ..)) hstep
+      have hlen : (out ++ c').length = out.length + c'.length := List.length_append
+      have e : fuel = (fuel - k) + k := by omega
+      rw [e, hread, read_derCoding h es st' c' (fun y hy => hok y (List.mem_cons_of_mem _ hy)) hc'
+        (fuel - k) (by omega)]
+      rfl
+
+end
+
+/-! ## The entries held are sound, and TeletexString -/
+
+theorem Register.mem_of_entry? {reg : Register} {n : Nat} {e : Entry}
+    (h : reg.entry? n = some e) : (n, e) ∈ reg := by
+  simp only [Register.entry?, Option.map_eq_some_iff] at h
+  obtain ⟨⟨n', e'⟩, hf, rfl⟩ := h
+  have hn := List.find?_some hf
+  simp only [beq_iff_eq] at hn
+  subst hn
+  exact List.mem_of_find?_eq_some hf
+
+/-- Every cell of an entry held lies where a set of its kind has cells. -/
+theorem cellAssigned_shape (n : Nat) (cs : List Nat) (h : cellAssigned n cs = true) :
+    (n = 6 ∨ n = 102 ∨ n = 103 ∨ n = 150 → Kind.cellShape .g94 cs = true) ∧
+    (n = 126 ∨ n = 144 ∨ n = 153 ∨ n = 156 ∨ n = 164 → Kind.cellShape .g96 cs = true) ∧
+    (n = 87 ∨ n = 165 ∨ n = 168 → Kind.cellShape .g94x94 cs = true) := by
+  unfold cellAssigned at h
+  split at h <;>
+    simp only [Kind.cellShape, cell94x94, inRange, Bool.and_eq_true, Bool.or_eq_true,
+      decide_eq_true_eq, beq_iff_eq, Bool.false_eq_true] at h ⊢ <;>
+    refine ⟨fun hn => ?_, fun hn => ?_, fun hn => ?_⟩ <;>
+    omega
+
+/-- The entries held are a sound register. -/
+theorem held_sound : held.Sound where
+  prefixFree := by decide +kernel
+  cells := by
+    intro n e he cs ha
+    have hmem := Register.mem_of_entry? he
+    simp only [held, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hmem
+    rcases hmem with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;>
+      obtain ⟨rfl, rfl⟩ := h <;>
+      first
+        | cases ha
+        | exact (cellAssigned_shape _ cs ha).1 (by decide)
+        | exact (cellAssigned_shape _ cs ha).2.1 (by decide)
+        | exact (cellAssigned_shape _ cs ha).2.2 (by decide)
+
+/-- X.690 11.4 with 8.23.5: the DER coding of a TeletexString value reads
+back as that value. -/
+theorem teletex_der_reads {es : List Elem} {c : List Nat}
+    (hes : ∀ x ∈ es, teletex.elemOk held x = true)
+    (hc : derCoding held teletex teletex.initial es = some c) :
+    teletex.reads held .gl c = some es :=
+  read_derCoding held_sound es teletex.initial c hes hc (c.length + 1) (Nat.lt_succ_self _)
+
+/-! ## Deciding contents -/
+
+instance (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) :
+    Decidable (Ber reg T c es) := by unfold Ber; infer_instance
+
+instance (reg : Register) (T : StringType) (c : List Nat) (es : List Elem) :
+    Decidable (Der reg T c es) := by unfold Der; infer_instance
+
+/-- Contents `c` are a coding of some value under the basic encoding rules. -/
+def IsBer (reg : Register) (T : StringType) (c : List Nat) : Prop := ∃ es, Ber reg T c es
+
+/-- Contents `c` are the coding of some value under the distinguished
+encoding rules. -/
+def IsDer (reg : Register) (T : StringType) (c : List Nat) : Prop := ∃ es, Der reg T c es
+
+/-- The check for `IsBer`: the octets read, with one of the single-shift
+areas, as characters that meet the combination rules. -/
+def isBer (reg : Register) (T : StringType) (c : List Nat) : Bool :=
+  [SsArea.gl, SsArea.gr].any fun area =>
+    match T.reads reg area c with
+    | some es => combining es
+    | none => false
+
+/-- The check for `IsDer`: the octets read, the characters meet the
+combination rules, and their DER coding is these octets. -/
+def isDer (reg : Register) (T : StringType) (c : List Nat) : Bool :=
+  match T.reads reg .gl c with
+  | some es => combining es && derCoding reg T T.initial es == some c
+  | none => false
+
+theorem isBer_iff (reg : Register) (T : StringType) (c : List Nat) :
+    isBer reg T c = true ↔ IsBer reg T c := by
+  simp only [isBer, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, IsBer, Ber]
+  constructor
+  · rintro (h | h)
+    · split at h
+      · next es he => exact ⟨es, .inl he, h⟩
+      · cases h
+    · split at h
+      · next es he => exact ⟨es, .inr he, h⟩
+      · cases h
+  · rintro ⟨es, he | he, hcomb⟩
+    · exact .inl (by rw [he]; exact hcomb)
+    · exact .inr (by rw [he]; exact hcomb)
+
+theorem isDer_iff (reg : Register) (T : StringType) (c : List Nat) :
+    isDer reg T c = true ↔ IsDer reg T c := by
+  simp only [isDer, IsDer, Der]
+  constructor
+  · intro h
+    split at h
+    · next es he =>
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      exact ⟨es, he, h.1, h.2⟩
+    · cases h
+  · rintro ⟨es, he, hcomb, hder⟩
+    rw [he]
+    simp [hcomb, hder]
+
+/-- Whether octets are contents of a string type is decidable, under either
+set of encoding rules. -/
+instance (reg : Register) (T : StringType) (c : List Nat) : Decidable (IsBer reg T c) :=
+  decidable_of_iff _ (isBer_iff reg T c)
+
+instance (reg : Register) (T : StringType) (c : List Nat) : Decidable (IsDer reg T c) :=
+  decidable_of_iff _ (isDer_iff reg T c)
+
+/-- What the distinguished encoding rules accept, the basic ones accept. -/
+theorem Der.ber {reg : Register} {T : StringType} {c : List Nat} {es : List Elem}
+    (h : Der reg T c es) : Ber reg T c es :=
+  ⟨.inl h.1, h.2.1⟩
+
 /-! ## Examples -/
+
+/-- "Jones" as its ISO 646 octets (the value of the EXAMPLE of X.690 8.23). -/
+def jones : List Nat := [0x4A, 0x6F, 0x6E, 0x65, 0x73]
+
+/-- The assumed escape sequences of X.690 Table 3 for TeletexString, written
+out: ESC 2/8 7/5 LS0, ESC 2/1 4/5, ESC 2/2 4/8. -/
+def teletexAssumed : List Nat := [0x1B, 0x28, 0x75, 0x0F, 0x1B, 0x21, 0x45, 0x1B, 0x22, 0x48]
+
+/-- X.690 8.23.5.2, 8.23.5.3: a TeletexString that starts with its assumed
+escape sequences codes the same value as one without them, under the basic
+encoding rules. X.690 11.4: only the one without them is DER, since every
+one of them designates an entry that is designated already. -/
+example :
+    let v := jones.map fun b => Elem.graphic 102 [b]
+    Ber held teletex jones v ∧ Ber held teletex (teletexAssumed ++ jones) v ∧
+      Der held teletex jones v ∧ ¬ IsDer held teletex (teletexAssumed ++ jones) := by
+  decide +kernel
+
+/-- A designation of the entry already designated (102 as G0 again) reads
+under the basic encoding rules and is not DER. -/
+example : IsBer held teletex [0x1B, 0x28, 0x75, 0x41] ∧
+    ¬ IsDer held teletex [0x1B, 0x28, 0x75, 0x41] := by decide +kernel
+
+/-- Entry 103 has an escape sequence for G0. Designating it as G0 is DER;
+designating it as G1 and invoking it with LS1, or as G2 and taking the
+character with SS2, reads under the basic encoding rules and is not DER
+(X.690 11.4: "into the smallest numbered G or C set"). -/
+example : IsDer held teletex [0x1B, 0x28, 0x76, 0x21] ∧
+    IsBer held teletex [0x1B, 0x29, 0x76, 0x0E, 0x21] ∧
+    ¬ IsDer held teletex [0x1B, 0x29, 0x76, 0x0E, 0x21] ∧
+    IsBer held teletex [0x1B, 0x2A, 0x76, 0x19, 0x21] ∧
+    ¬ IsDer held teletex [0x1B, 0x2A, 0x76, 0x19, 0x21] := by decide +kernel
+
+/-- A shift that invokes what is in GL already, and a designation after the
+last character, read under the basic encoding rules and are not DER
+(X.690 7.4). -/
+example : IsBer held teletex [0x0F, 0x41] ∧ ¬ IsDer held teletex [0x0F, 0x41] ∧
+    IsBer held teletex [0x41, 0x1B, 0x2D, 0x52] ∧
+    ¬ IsDer held teletex [0x41, 0x1B, 0x2D, 0x52] := by decide +kernel
+
+/-- The assumed escape sequences of X.690 Table 3 for GeneralString, ESC 2/8
+4/2 LS0 and ESC 2/1 4/0, read under the basic encoding rules and are not
+DER. -/
+example : IsBer held general ([0x1B, 0x28, 0x42, 0x0F, 0x1B, 0x21, 0x40] ++ jones) ∧
+    ¬ IsDer held general ([0x1B, 0x28, 0x42, 0x0F, 0x1B, 0x21, 0x40] ++ jones) ∧
+    IsDer held general jones := by decide +kernel
+
+/-- GraphicString has no DELETE and no control set (X.680 Table 8, X.690
+Table 3); GeneralString has both. -/
+example : ¬ IsBer held graphic [0x41, 0x7F] ∧ ¬ IsBer held graphic [0x41, 0x0A] ∧
+    IsDer held general [0x41, 0x7F] ∧ IsDer held general [0x41, 0x0A] := by decide +kernel
+
+/-- A cell that the code table of its entry marks as not to be used is not
+a character: 5/12 of entry 102. With entry 6 designated, the cell is
+REVERSE SOLIDUS. -/
+example : ¬ IsBer held teletex [0x5C] ∧ IsDer held teletex [0x1B, 0x28, 0x42, 0x5C] := by
+  decide +kernel
+
+/-- ISO-IR 103 note 3: a diacritical mark is followed by the letter it
+combines with. Acute accent 4/2 with `e` is a value; with `b`, or last in
+the string, it is not. -/
+example : IsDer held teletex [0x1B, 0x28, 0x76, 0x42, 0x1B, 0x28, 0x75, 0x65] ∧
+    ¬ IsBer held teletex [0x1B, 0x28, 0x76, 0x42, 0x1B, 0x28, 0x75, 0x62] ∧
+    ¬ IsBer held teletex [0x1B, 0x28, 0x76, 0x42] := by decide +kernel
 
 /-- ECMA-48 clause 9 permits high-bit CSI aliases that Teletex coding
 excludes. -/
