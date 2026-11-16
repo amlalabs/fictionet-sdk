@@ -153,7 +153,9 @@ impl World {
                 wants = [wants, tcp, udp].into_iter().flatten().min();
                 while let Some(segment) = Source::<tcp::Segment<Vec<u8>>>::next(host) {
                     let bytes = segment.bytes.as_ref();
-                    if let Some(to) = bytes.get(16..20).and_then(|to| <[u8; 4]>::try_from(to).ok())
+                    if let Some(to) = bytes
+                        .get(16..20)
+                        .and_then(|to| <[u8; 4]>::try_from(to).ok())
                     {
                         flights.push((to, bytes.to_vec(), Packet::Tcp(segment)));
                     }

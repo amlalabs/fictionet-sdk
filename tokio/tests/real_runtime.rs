@@ -102,7 +102,9 @@ fn tasks_on_a_tokio_runtime_talk_over_the_engines() -> Result<(), Box<dyn std::e
     Ok(())
 }
 
-async fn hello(request: Request<hyper::body::Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+async fn hello(
+    request: Request<hyper::body::Incoming>,
+) -> Result<Response<Full<Bytes>>, Infallible> {
     let path = request.uri().path().to_string();
     let body = match request.into_body().collect().await {
         Ok(body) => body.to_bytes(),
@@ -125,7 +127,8 @@ async fn serve_hyper(handle: Handle) -> io::Result<()> {
 
 async fn post(handle: Handle) -> Result<(u16, Bytes), Box<dyn std::error::Error + Send + Sync>> {
     let stream = TcpStream::connect(&handle, SocketAddr::new(SERVER.into(), 80)).await?;
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     tokio::spawn(connection);
     let request = Request::post("/upload")
         .header("host", "server.test")

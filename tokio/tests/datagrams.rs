@@ -22,7 +22,10 @@ async fn echo(handle: Handle) -> io::Result<()> {
     }
 }
 
-async fn ask(handle: Handle, words: &[&str]) -> io::Result<Vec<(String, SocketAddr)>> {
+/// Each reply and who sent it.
+type Replies = Vec<(String, SocketAddr)>;
+
+async fn ask(handle: Handle, words: &[&str]) -> io::Result<Replies> {
     let socket = UdpSocket::bind(&handle, (Ipv4Addr::UNSPECIFIED, UDP_PORT).into()).await?;
     let mut heard = Vec::new();
     let mut bytes = [0; 1500];
@@ -37,9 +40,9 @@ async fn ask(handle: Handle, words: &[&str]) -> io::Result<Vec<(String, SocketAd
     Ok(heard)
 }
 
-type Heard = Arc<Mutex<Option<io::Result<Vec<(String, SocketAddr)>>>>>;
+type Heard = Arc<Mutex<Option<io::Result<Replies>>>>;
 
-fn run() -> Result<(Vec<(String, SocketAddr)>, usize), &'static str> {
+fn run() -> Result<(Replies, usize), &'static str> {
     let mut world = World::new(500);
     let server = world.host(SERVER, 1)?;
     let client = world.host(Ipv4Addr::new(192, 0, 2, 2), 2)?;
