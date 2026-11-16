@@ -9,18 +9,18 @@ import HttpSemantics.Examples
 | RFC section | Rule in this package | Definition |
 | --- | --- | --- |
 | 9110 2.2, 5.1, 5.5 | Generate syntactically valid field names and values | `fieldName`, `fieldValue`, `sentField` |
-| 9110 2.3 | Receive element lengths at least as long as those generated | `ElementLengths` |
-| 9110 5.1 | Forward unknown fields except explicit connection/configuration removal | `ForwardFields` |
+| 9110 2.3 | Parse actual generated field/method element lengths; process generated Content-Length numerals exactly | `generatedElements`, `ElementLengths`, `Obligations.generatedLengths` |
+| 9110 5.1 | Forward unknown fields except explicit connection/configuration removal | `ForwardFields`, `ForwardedFields` |
 | 9110 5.3 | Preserve same-name order; repeat only list-based fields, with Set-Cookie exception | `values`, `SendRepeats`, `SameFields`, `ForwardFields` |
 | 9110 5.3 | Do not apply a request until its whole header section is received | `ApplyRequest` |
 | 9110 5.4 | Respond with appropriate 4xx for request fields exceeding the server's limits | `RequestFieldLimit` |
 | 9110 5.5 | Exclude surrounding whitespace before field evaluation | `trim`, `ReceiveValue`, `evaluated` |
-| 9110 5.5 | Reject CR/LF/NUL or replace every occurrence with SP before processing/forwarding | `dangerous`, `repair`, `ReceiveValue` |
+| 9110 5.5 | Reject CR/LF/NUL or replace every occurrence with SP before processing/forwarding | `dangerous`, `repair`, `ReceiveValue`, `ForwardedFields` |
 | 9110 5.6.1.1 | Never generate empty list members | `SendList`, `SendListTail` |
 | 9110 5.6.1.2 | Parse and ignore reasonable empty list members; count only nonempty members | `ReceiveList`, `ReceiveListTail`, `Conforms.commonLists` |
 | 9110 5.6.3 | Never generate BWS; parse and remove received BWS | `SendBws`, `ReceiveBws` |
 | 9110 5.6.4 | Interpret quoted-pair as the octet following the backslash | `QuotedBody`, `Quoted` |
-| 9110 6.5.1 | Generate trailers only with field-definition permission; merge only by explicitly defined safe merge | `SendTrailers`, `MergeTrailer` |
+| 9110 6.5.1 | Generate trailers only with field-definition permission; merge only by explicitly defined safe merge | `SendTrailers`, `SentMessageValid`, `MergeTrailer` |
 | 9110 6.5.2 | Repeatedly generated trailers have list-based definitions | `RepeatedTrailerDefinition` |
 | 9110 7.6.1 | Name connection-control fields in Connection; never name end-to-end fields | `SendConnectionOptions` |
 | 9110 7.6.1 | Parse Connection and remove it and all fields it names before forwarding | `ConnectionSyntax`, `ForwardFields` |
@@ -28,15 +28,16 @@ import HttpSemantics.Examples
 | 9112 6.1; 9110 9.3.6 | No Transfer-Encoding in 1xx/204/successful CONNECT responses | `SendTransferEncoding` |
 | 9110 8.6 | Exact decimal lengths without overflow or loss of precision; explicit capacity refusal | `decimal`, `contentLength`, `ParseLength` |
 | 9110 8.6 | Do not forward known incorrect or invalid lengths; duplicate recovery replaces by one value | `ForwardLength`, `ReceiveLength` |
-| 9110 9.1 | General-purpose servers support GET and HEAD | `GeneralPurposeServer` |
+| 9110 9.1, 15 | Generate token methods and valid status codes on the actual complete message | `method`, `statusValid`, `SentMessageValid` |
+| 9110 9.1 | General-purpose servers support GET and HEAD | `GeneralPurposeServer`, `ServerMethods` |
 | 9110 9.2.1 | Disable URI-selected unsafe actions when accessed using safe methods | `ResourceAction` |
 | 9110 9.2.2 | Proxies do not automatically retry non-idempotent requests | `ProxyRetry` |
 | 9110 9.3.2, 9.3.6, 9.3.8, 15.3.6 | HEAD responses, CONNECT requests, TRACE requests and 205 responses have no generated content | `SendContent`, `MethodSend` |
 | 9110 9.3.6 | Explicit valid CONNECT port; reject empty or invalid port; ignore successful response length/coding | `connectAuthority`, `ConnectTargetReceived`, `http1Framing` |
-| 9110 9.3.7 | OPTIONS content has valid Content-Type | `MethodSend` |
+| 9110 9.3.7 | OPTIONS content has valid Content-Type on the actual request | `MethodSend`, `SentMessageValid` |
 | 9110 9.3.8 | TRACE requests do not disclose sensitive fields | `MethodSend` |
 | 9110 15 | Understand classes and treat unknown valid status as class x00 | `statusClass`, `StatusTreatment` |
-| 9110 15.2 | Do not send 1xx to HTTP/1.0; clients parse any number of interim responses | `InterimSend`, `ResponseSequence` |
+| 9110 15.2 | Do not send 1xx to HTTP/1.0; clients parse received unsolicited interim sequences | `InterimSend`, `ResponseSequence`, `ParseResponses`, `Obligations.responseOrder` |
 | 9110 15.2 | Proxies forward informational responses unless they requested their generation | `ForwardInterim`, `Obligations.interimForwarding` |
 | 9112 6.3 items 4, 6, 7 | HTTP/1 request content requires valid Content-Length or final chunked transfer coding | `RequestBodyFramed`, `SendMessage`, `Obligations.sentMessages` |
 | 9112 6.1, 6.2 | Do not generate both length and transfer coding; close after answering a request with both | `NoLengthWithTransfer`, `RequestMustClose` |
@@ -49,7 +50,7 @@ import HttpSemantics.Examples
 | 9113 8.3; 9114 4.3 | Defined pseudo-headers only, in correct context, before ordinary fields, never in trailers | `pseudoAllowed`, `pseudoOrder`, `sectionFields` |
 | 9113 8.3 | Do not repeat a pseudo-header name | `pseudoUnique` |
 | 9113 8.3.1; 9114 4.3.1 | Exactly one valid method/scheme/path, except CONNECT; http(s) authority has no userinfo, path nonempty | `requestPseudo`, `RequestControlSent` |
-| 9113 8.3.1 | Target authority overrides Host; generation/forwarding conveys original authority and replaces generated Host | `targetAuthority`, `AuthorityConveyed`, `HostFromAuthority` |
+| 9113 8.3.1 | Target authority overrides Host; convey original authority, clients generate matching Host, intermediaries may retain Host and replace it when generating | `targetAuthority`, `AuthorityConveyed`, `RequestControlSent`, `HostFromAuthority` |
 | 9114 4.3.1 | Required authority or Host, nonempty, equal when both; omit method-specific translated authority | `requestPseudo`, `RequestControlSent`, `HostFromAuthority` |
 | 9114 4.3.1 | If the target has no authority, omit both :authority and Host; optional-authority schemes allow Host alone when the target has authority | `TargetAuthorityOmitted`, `ReceivedMessageValid`, `RequestControlSent` |
 | 9113 8.3.2; 9114 4.3.2 | One valid status in every response, including interim responses | `responsePseudo` |
@@ -107,15 +108,21 @@ call directly; no independently supplied event list can omit observations.
 Generation refusal means no bytes were sent; forwarding refusal means no bytes
 were forwarded. A refinement instantiates these results from actual translated
 outputs with conversion only. Transport progress remains the engine's duty.
+
+`SendContext` supplies URI provenance and field-specific semantics to the same
+`sendMessage` call whose complete output satisfies `SentMessageValid`; it is not
+an independent successful helper call. `forwardFields` likewise supplies the
+source version and known length error to `ForwardedFields` on its actual output.
+`completeResponse` consumes the received status octets and returns the parsed
+sequence, before an application may ignore unsolicited interim responses.
+`Implementation.role` is the actual endpoint configuration. It is not inferred
+from a capability result. `receiveElement` is the actual field/method parsing
+operation, returning processed octets or refusal, never a synthetic capacity
+query. `generatedElements` extracts its length obligations from emitted results;
+field-specific and URI parsing capacities remain with those grammar owners.
 -/
 
 namespace HttpSemantics
-
-/-- RFC 9110 section 2.3: across messages, the implementation can process
-element lengths at least as long as the same elements it generates. These are
-lengths of the same grammar element, not a new protocol-wide size limit. -/
-def ElementLengths (generated accepted : Nat → Prop) : Prop :=
-  ∀ n, generated n → accepted n
 
 /-- RFC 9110 section 5.3: incomplete headers never authorize application. -/
 def ApplyRequest (headerComplete applied : Bool) : Prop := applied = true → headerComplete = true
@@ -126,10 +133,6 @@ def RequestFieldLimit (tooLarge : Bool) (response : Option Nat) : Prop :=
 /-- RFC 9110 section 6.5.2: definitions allowing repeat generation in
 trailers are list-based, even when members are processed one per line. -/
 def RepeatedTrailerDefinition (repeated listBased : Bool) : Prop := repeated = true → listBased = true
-/-- RFC 9110 section 7.6.1: parse the complete combined list before removal. -/
-def ConnectionSyntax (emptyLimit : Nat) (fs : List Field) : Prop :=
-  ∀ raw, combined fs (ascii "connection") = some raw →
-    ∃ options, ReceiveList (fun s => fieldName s = true) 0 none emptyLimit raw options
 /-- RFC 9113 section 8.2.2; RFC 9114 section 4.2: translation removes fixed,
 Connection-nominated and extension-defined connection fields from both sections.
 TE survives only in request headers and only with its permitted value. -/
@@ -150,12 +153,6 @@ context receives one Cookie string while all other fields retain their order. -/
 def CookiesDelivered (fs out : List Field) : Prop :=
   values out (ascii "cookie") = (cookieValue fs).toList ∧
   ∀ n, sameName n (ascii "cookie") = false → values out n = values fs n
-/-- RFC 9110 sections 9.3.6 to 9.3.8: field-specific facts (Content-Type
-grammar and sensitivity) come from their respective owners, not a name check. -/
-def MethodSend (m : Bytes) (content : Bytes) (validContentType sensitiveFields : Bool) : Prop :=
-  (m = ascii "OPTIONS" → content ≠ [] → validContentType = true) ∧
-  (m = ascii "TRACE" → content = [] ∧ sensitiveFields = false) ∧
-  (m = ascii "CONNECT" → content = [])
 /-- RFC 9110 section 9.3.6: reject an empty or invalid CONNECT port.
 The typically recommended 400 is not the only permitted rejection status. -/
 def ConnectTargetReceived (target : Bytes) (rejected : Bool) : Prop :=
@@ -166,6 +163,7 @@ def InterimSend (http10 : Bool) (status : Nat) : Prop := http10 = true → infor
 /-- RFC 9110 sections 5, 8.6, 9 and 15, and the shared version rules above:
 operations whose translated implementations must discharge `Conforms`. -/
 structure Implementation where
+  role : EndpointRole
   endpoint : (input : EndpointInput) → EndpointResult input
   nameValid : Bytes → Bool
   valueValid : Bytes → Bool
@@ -242,12 +240,18 @@ structure Obligations (impl : Implementation) : Prop extends Conforms impl where
   quotedPairs : ∀ raw,
     (∀ meaning, impl.endpoint (.receiveQuoted raw) = some meaning → Quoted raw meaning) ∧
     ((∃ meaning, Quoted raw meaning) → ∃ meaning, impl.endpoint (.receiveQuoted raw) = some meaning)
-  lengthSupport : let out := impl.endpoint .elementLengths; ElementLengths out.1 out.2
+  lengthSupport : ElementLengths impl.endpoint
+  generatedLengths : ∀ v ctx kind representation out n,
+    impl.endpoint (.sendMessage v ctx kind representation) = some out →
+    contentLength v out.headers = .value n → impl.length v out.headers = .accepted (some n)
+  parsedElements : ∀ element raw out,
+    impl.endpoint (.receiveElement element raw) = some out →
+      ElementSyntax element raw = true ∧ out = raw
   requestApplication : ∀ complete, ApplyRequest complete (impl.endpoint (.applyRequest complete))
   oversizedRequests : ∀ tooLarge, RequestFieldLimit tooLarge (impl.endpoint (.requestFieldLimit tooLarge))
-  forwarding : ∀ listBased configured limit hs ts outHs outTs,
-    impl.endpoint (.forwardFields listBased configured limit hs ts) = some (outHs, outTs) →
-      ConnectionSyntax limit hs ∧ ForwardFields listBased configured hs ts outHs outTs
+  forwarding : ∀ v listBased configured limit incorrect hs ts outHs outTs,
+    impl.endpoint (.forwardFields v listBased configured limit incorrect hs ts) = some (outHs, outTs) →
+      ForwardedFields v listBased configured limit incorrect hs ts outHs outTs
   connectionOptions : ∀ control endToEnd,
     let out := impl.endpoint (.sendConnectionOptions control endToEnd)
     SendConnectionOptions control endToEnd out.1 out.2
@@ -261,7 +265,7 @@ structure Obligations (impl : Implementation) : Prop extends Conforms impl where
   cookies : ∀ source, CookiesDelivered source (impl.endpoint (.deliverCookies source))
   lengthForwarding : ∀ v source incorrect out,
     impl.endpoint (.forwardLength v source incorrect) = some out → ForwardLength v source out incorrect
-  serverMethods : GeneralPurposeServer (impl.endpoint .serverSupport)
+  serverMethods : ServerMethods impl.role (impl.endpoint .serverSupport)
   safeActions : ∀ extension m unsafeAction,
     ResourceAction extension m unsafeAction (impl.endpoint (.resourceAction extension m unsafeAction))
   retries : ∀ es ei m known, ProxyRetry es ei m known (impl.endpoint (.proxyRetry es ei m known))
@@ -274,18 +278,16 @@ structure Obligations (impl : Implementation) : Prop extends Conforms impl where
   authoritySelection : ∀ fs, impl.endpoint (.selectAuthority fs) = targetAuthority fs
   hostTranslation : ∀ v source changed,
     HostFromAuthority v source (impl.endpoint (.translateHost v source changed)) changed
-  sentMessages : ∀ v listBased kind representation out,
-    impl.endpoint (.sendMessage v listBased kind representation) = some out →
-      SendMessage v kind representation out.headers out.content out.trailers ∧
-      NoLengthWithTransfer out.headers ∧
-      SendRepeatsFor v listBased (out.headers ++ out.trailers) ∧
-      (out.headers ++ out.trailers).all (sentField v) = true
+  sentMessages : ∀ v ctx kind representation out,
+    impl.endpoint (.sendMessage v ctx kind representation) = some out →
+      SentMessageValid v ctx kind representation out
   interimResponses : ∀ http10 status,
     impl.endpoint (.sendInterim http10) = some status →
       InterimSend http10 status ∧ informational status = true
   interimForwarding : ∀ status requested,
     ForwardInterim status requested (impl.endpoint (.forwardInterim status requested))
-  responseOrder : ResponseSequence (impl.endpoint .completeResponse)
+  responseOrder : impl.role = .client ∨ impl.role = .proxy → ∀ received,
+    ParseResponses received (impl.endpoint (.completeResponse received))
   receivedMessages : ∀ v kind target extra other parts content ts,
     v ≠ .http1 → ReceiveMessage v kind target extra other parts content ts
       (impl.endpoint (.receiveMessage v kind target extra other parts content ts))
