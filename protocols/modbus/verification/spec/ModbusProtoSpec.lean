@@ -1,6 +1,70 @@
 /-
 # Modbus: specification from the Modbus Organization documents
 
+## MUST and MUST NOT coverage
+
+The sources are Modbus Organization specifications, not RFCs. This table
+includes their mandatory prose, field tables and state diagrams, including
+requirements expressed without the word MUST. Names are in `Modbus`.
+Stateful requirements remain here until a separate move; this addition
+does not change their meaning or the scope described below.
+
+| Source section | Mandatory requirement | Definition stating it |
+| --- | --- | --- |
+| APP 4.1 | PDU size at most 253; request function 1-127; exceptions set the high bit | `maxPduLength`, `RequestFunctionCode`, `decodeRequest`, `decodeResponse`, `exceptionFcByte` |
+| APP 4.2 | Multi-byte fields are big endian; register width is 16 bits | `be16`, `u16`, `regsOf`, `DataModel.WellFormed` |
+| APP 4.3-4.4 | Device data exists in mapped memory; zero-based addresses and contiguous ranges; device-specific overlays | `DataModel`, `DataModel.WellFormed`, `RangeExists`, `AddressOk`, `Confined` |
+| APP 4.5 | Check function, values, addresses and execution; return the corresponding exception | `RegularStep`, `RequestStep`, `ExecStep`, `RaisesFor` |
+| APP 5, Annex A | Public, user-defined and reserved function/subfunction/MEI ranges | `category`, `reservedCodes`, `DiagSub.ofCode?`, `decodeRequest` |
+| APP 5.2 | Public assignment requires Modbus Organization action | `category` classifies assigned codes; administrative assignment is outside message processing |
+| APP 6.1-6.2 | Read 1-2000 bits, low bit first, exact byte count and zero response padding | `decodeRequest`, `decodeNormal`, `packBits`, `paddingZero`, `Executes` |
+| APP 6.3-6.4 | Read 1-125 registers; response byte count is twice the quantity | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.5 | Single-coil value is FF00 or 0000; echo address/value after execution | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.6 | Single-register request and response echo the 16-bit address/value | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.7 | One-byte request; one-byte device-defined exception status | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.8 | Diagnostics subfunction/data widths, supported codes, matching responses | `DiagSub.ofCode?`, `decodeDiagData`, `decodeDiagResponse` |
+| APP 6.8.1, subfunction 00 | Echo query data | `decodeDiagResponse`, `Executes` |
+| APP 6.8.1, subfunction 01 | Initialize/restart port and confidence tests; clear log for FF00; response precedes restart | `RestartComm`, `CommEffect`, `Executes`, `RestartLog`, `LogStep` |
+| APP 6.8.1, subfunctions 02-03 | Return diagnostic register; set ASCII delimiter | `Executes`, `CommEffect` |
+| APP 6.8.1, subfunction 04 | Listen only without response; only restart exits listen-only mode | `ListenOnlyStep`, `CommEffect`, `Executes` |
+| APP 6.8.1, subfunctions 0A-12, 14 | Clear/read the specified counters/register; clear overrun flag | `CounterStep`, `CounterCleared`, `CommEffect`, `overrunClearedRegister`, `SerialObservationStep` |
+| APP 6.9-6.10 | Busy status, event/message counts, latest-first event log and event-byte layout | `statusBusy`, `CommEvent.ofByte?`, `EventCounterRule`, `CounterStep`, `LogStep`, `decodeNormal` |
+| APP 6.11 | Write 1-1968 coils; exact packed byte count; echo start and quantity | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.12 | Write 1-123 registers; exact byte count; echo start and quantity | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.13 | Server ID precedes run indicator 00/FF and additional device data | `decodeNormal`, `Executes` |
+| APP 6.14 | File references are type 6; registers within each group are sequential | `FileSubOk`, `Request.staticAddressOk`, `AddressOk`, `Executes` |
+| APP 6.14 | Combined request and expected response never exceed 253 bytes; response groups match request | `decodeRequest`, `readFileResponseSize`, `parseFileResps`, `decodeNormal` |
+| APP 6.15 | File references are type 6; groups are sequential; combined write PDU never exceeds 253 bytes | `parseWriteSubs`, `Request.staticAddressOk`, `FileSubOk`, `decodeRequest` |
+| APP 6.15 | Write response echoes the complete request after execution | `decodeNormal`, `Executes` |
+| APP 6.16 | Mask-write formula and echo of register/address/masks | `decodeNormal`, `Executes` |
+| APP 6.17 | Read 1-125 and write 1-121 registers; write before read; exact byte counts | `decodeRequest`, `decodeNormal`, `Executes` |
+| APP 6.18 | FIFO count at most 31; two-byte count/length; nondestructive read; overflow gets 03 | `decodeNormal`, `ValueOk`, `Executes`, `ExecStep` |
+| APP 6.19-6.20, Annex A-B | MEI type and data framing; type 13 belongs to CiA; reserved types are not public interfaces | `decodeRequest`, `decodeNormal`, `SubUnsupported`, `Executes` |
+| APP 6.21 | Codes 01-04; mandatory basic objects; object ranges, lengths, ASCII and conformity level | `decodeRequest`, `objectValueOk`, `reservedObjectId`, `conformityOk`, `DataModel.WellFormed` |
+| APP 6.21 | Multi-transaction stream begins at object zero, then uses previous Next Object Id | `DevIdContinuation`, `ClientStep`, `Client.rememberDeviceId`, `Client.receive` |
+| APP 6.21 | Objects are indivisible and fit in a response; reply uses actual supported conformity | `devIdResponseSize`, `DevIdExecutes`, `decodeNormal` |
+| APP 6.21 | Unknown stream object restarts at zero; unknown individual object gets 02 | `streamObjects`, `AddressOk`, `DevIdExecutes`, `ExecStep` |
+| APP 6.21 | Individual access returns one object with More Follows zero; final Next Object Id is zero | `decodeNormal`, `DevIdExecutes` |
+| APP 7 | Normal and exception replies, exception meanings, no response to communication faults | `ExceptionCode`, `functionExceptions`, `decodeResponse`, `ExecStep`, `RegularStep`, `SerialObservationStep` |
+| TCP 3.1.2-3.1.3 | Seven-byte MBAP, protocol zero, length includes unit and PDU, preserve trailing stream bytes | `Adu.WellFormed`, `encodeAdu`, `decodeFrame` |
+| TCP 3.1.3 | Server echoes transaction and unit identifiers | `ResponseAdu` |
+| TCP 4.1 | Listen on 502 even if another service port is configured | `ListeningPortsOk` |
+| TCP 4.1, 4.2.3 | When security mode is enabled, deny unauthorized/unconfigured peers | `ConnectionAuthorized`, `AcceptConnection` |
+| TCP 4.2.1.1, rules 2, 4 | Accept peer closure; concurrent transactions use unique matching identifiers | `ConnectionClose`, `ClientConnectionLifetime`, `ClientPendingOk`, `ClientSend`, `clientReceive` |
+| TCP 4.2.1.1, rules 5-6 | Separate client/server flows; one ADU per transmitted TCP segment | `SeparateFlows`, `OneAduPerSegment` |
+| TCP 4.2.1.1 | Handle connection exhaustion; configure protected priority slots and per-peer maxima; admit marked peers within quota; evict oldest ordinary connection | `ConnectionPolicy.WellFormed`, `PoolsOk`, `AcceptConnection`, `OpenClientConnection` |
+| TCP 4.2.1.2 | Client opens remote service port, local ports above 1024 and distinct; connection closes when communication ends | `TcpConnectionsOk`, `OpenClientConnection`, `ClientConnectionLifetime` |
+| TCP 4.3.2 | Socket buffers stay below driver resources | `SocketBuffersOk` |
+| TCP 4.3.3.1 | Configure class-consistent IPv4 address/mask and on-link nonzero gateway or local/loopback fallback | `IpConfigurationOk` |
+| TCP 4.4.1.1-4.4.1.2 | Retain destination/context; unique outstanding transaction ID; bounded declared client capacity | `Client`, `Txn`, `ClientPendingOk`, `ClientSend`, `ClientStep` |
+| TCP 4.4.1.2 | Direct unit FF (zero also accepted); gateway serial addresses 1-247 | `DirectUnitId`, `SerialSlaveAddress`, `UnitIdOk`, `ClientSend` |
+| TCP 4.4.1.3 | Discard unmatched responses; parse matched responses; protocol zero; ignore direct unit; check function/format and confirm positively or negatively | `clientReceive`, `decodeResponse`, `confirm`, `ClientStep` |
+| TCP 4.4.1.4 | Client timeout accounts for transport/device delay; optional retries obey configured bound | `ClientStep`, `Retry`, `GiveUp`; numeric timeout policy is external here |
+| TCP 4.4.2.1 | Declare bounded simultaneous server transaction capacity | `Server`, `Server.WellFormed`, `TransactionInstantiated`, `TransactionReleased` |
+| TCP 4.4.2.2 | Discard bad MBAP; busy gets 06; check function then service parameters | `ServerFrameStep`, `ServerAduStep`, `ServerStep`, `RegularStep` |
+| TCP 4.4.2.3-4.4.2.4 | Backend services implement requested data access and effects | `Executes`, `Confined`, `LocalStep` |
+| TCP 4.4.2.5 | Build MBAP from saved context, computed length and protocol zero; send on original connection and release context | `ResponseAdu`, `encodeAdu`, `SeparateFlows`, `TransactionReleased`; transport scheduling is external here |
+
 Written from the documents alone, with no reference to any implementation.
 
 Sources (cited as [APP] and [TCP] below):
@@ -3043,5 +3107,170 @@ example :
         (.positive (.normal (.readDeviceIdentification
           { code := .basic, conformity := 1, moreFollows := false,
             nextObjectId := 0, objects := [(1, [])] }))) := by rfl
+
+/-! ## Remaining source examples and nearby rejection checks
+
+APP 6.13 leaves the response's device data unspecified; only its request
+is a concrete vector. APP 6.19-6.20 and Annex B delegate CANopen contents
+to CiA and supply no concrete PDU. TCP 5 is an illustrative implementation
+guideline, outside this spec's stated scope.
+-/
+
+-- APP 4.2: register value 1234 is sent as 12 followed by 34.
+example : u16 0x1234 = [0x12, 0x34] ∧ be16 0x12 0x34 = 0x1234 := by decide
+-- APP 6.2: discrete inputs 197-218, including the two zero padding bits.
+example : decodeRequest [0x02, 0x00, 0xC4, 0x00, 0x16] =
+    .ok (.readDiscreteInputs 196 22) := by rfl
+example : decodeResponse (.readDiscreteInputs 196 22) [0x02, 0x03, 0xAC, 0xDB, 0x35] =
+    .ok (.normal (.readDiscreteInputs
+      [false, false, true, true, false, true, false, true,
+       true, true, false, true, true, false, true, true,
+       true, false, true, false, true, true])) := by rfl
+-- APP 6.3-6.4: request half of the holding-register example and input register 9.
+example : decodeRequest [0x03, 0x00, 0x6B, 0x00, 0x03] =
+    .ok (.readHoldingRegisters 107 3) := by rfl
+example : decodeRequest [0x04, 0x00, 0x08, 0x00, 0x01] =
+    .ok (.readInputRegisters 8 1) := by rfl
+example : decodeResponse (.readInputRegisters 8 1) [0x04, 0x02, 0x00, 0x0A] =
+    .ok (.normal (.readInputRegisters [10])) := by rfl
+-- APP 6.6: register 2 is written to 0003 and echoed.
+example : decodeRequest [0x06, 0x00, 0x01, 0x00, 0x03] =
+    .ok (.writeSingleRegister 1 3) := by rfl
+example : decodeResponse (.writeSingleRegister 1 3) [0x06, 0x00, 0x01, 0x00, 0x03] =
+    .ok (.normal (.writeSingleRegister 1 3)) := by rfl
+-- APP 6.7-6.10: serial application examples, including the diagnostic echo.
+example : decodeRequest [0x07] = .ok .readExceptionStatus := by rfl
+example : decodeResponse .readExceptionStatus [0x07, 0x6D] =
+    .ok (.normal (.readExceptionStatus 0x6D)) := by rfl
+example : decodeResponse (.diagnostics (.returnQueryData [0xA5, 0x37]))
+    [0x08, 0x00, 0x00, 0xA5, 0x37] =
+    .ok (.normal (.diagnostics (.returnQueryData [0xA5, 0x37]))) := by rfl
+example : decodeRequest [0x0B] = .ok .getCommEventCounter := by rfl
+example : decodeRequest [0x0C] = .ok .getCommEventLog := by rfl
+-- APP 6.11-6.12: write responses echo the address and quantity.
+example : decodeResponse (.writeMultipleCoils 19 ((unpackBits [0xCD, 0x01]).take 10))
+    [0x0F, 0x00, 0x13, 0x00, 0x0A] =
+    .ok (.normal (.writeMultipleCoils 19 10)) := by rfl
+example : decodeResponse (.writeMultipleRegisters 1 [10, 258]) [0x10, 0, 1, 0, 2] =
+    .ok (.normal (.writeMultipleRegisters 1 2)) := by rfl
+example : decodeRequest [0x11] = .ok .reportServerId := by rfl
+-- APP 6.15-6.16: complete file-write and mask-write echoes.
+example : decodeResponse (.writeFileRecord [⟨6, 4, 7, [0x06AF, 0x04BE, 0x100D]⟩])
+    [0x15, 0x0D, 0x06, 0x00, 0x04, 0x00, 0x07, 0x00, 0x03,
+     0x06, 0xAF, 0x04, 0xBE, 0x10, 0x0D] =
+    .ok (.normal (.writeFileRecord [⟨6, 4, 7, [0x06AF, 0x04BE, 0x100D]⟩])) := by rfl
+example : decodeResponse (.maskWriteRegister 4 0xF2 0x25)
+    [0x16, 0x00, 0x04, 0x00, 0xF2, 0x00, 0x25] =
+    .ok (.normal (.maskWriteRegister 4 0xF2 0x25)) := by rfl
+-- APP 6.17-6.18: the combined read/write response and FIFO request.
+example : decodeResponse (.readWriteMultipleRegisters 3 6 14 [0xFF, 0xFF, 0xFF])
+    [0x17, 0x0C, 0x00, 0xFE, 0x0A, 0xCD, 0x00, 0x01, 0x00, 0x03,
+     0x00, 0x0D, 0x00, 0xFF] =
+    .ok (.normal (.readWriteMultipleRegisters [254, 2765, 1, 3, 13, 255])) := by rfl
+example : decodeRequest [0x18, 0x04, 0xDE] = .ok (.readFifoQueue 0x04DE) := by rfl
+
+-- APP 6.21: the printed text values, without typographical quotation marks.
+private def exampleCompany : Bytes := "Company identification".toUTF8.data.toList
+private def exampleProduct : Bytes := "Product code XX".toUTF8.data.toList
+private def exampleLongProduct : Bytes := "Product code XXXXXXXXXXXXXXXX".toUTF8.data.toList
+private def exampleRevision : Bytes := "V2.11".toUTF8.data.toList
+
+-- The single-response table prints length 0D for a 15-byte product string.
+example : exampleProduct.length = 15 := by rfl
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    ([0x2B, 0x0E, 1, 1, 0, 0, 3, 0, 0x16] ++ exampleCompany ++
+      [1, 0x0D] ++ exampleProduct ++ [2, 5] ++ exampleRevision) =
+    .error .lengthMismatch := by rfl
+-- The same example with the product length matching its actual text.
+example : decodeRequest [0x2B, 0x0E, 1, 0] =
+    .ok (.readDeviceIdentification .basic 0) := by rfl
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    ([0x2B, 0x0E, 1, 1, 0, 0, 3, 0, 0x16] ++ exampleCompany ++
+      [1, 15] ++ exampleProduct ++ [2, 5] ++ exampleRevision) =
+    .ok (.normal (.readDeviceIdentification
+      ⟨.basic, 1, false, 0, [(0, exampleCompany), (1, exampleProduct), (2, exampleRevision)]⟩)) := by rfl
+-- The first segmented response prints three objects but contains only two.
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    ([0x2B, 0x0E, 1, 1, 0xFF, 2, 3, 0, 0x16] ++ exampleCompany ++
+      [1, 0x1C] ++ exampleLongProduct) = .error .lengthMismatch := by rfl
+-- The printed long product also has 29 bytes, rather than the stated 1C.
+example : exampleLongProduct.length = 29 := by rfl
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    ([0x2B, 0x0E, 1, 1, 0xFF, 2, 2, 0, 0x16] ++ exampleCompany ++
+      [1, 0x1C] ++ exampleLongProduct) = .error .lengthMismatch := by rfl
+-- With both lengths and object count matching, continuation is 2.
+example : decodeResponse (.readDeviceIdentification .basic 0)
+    ([0x2B, 0x0E, 1, 1, 0xFF, 2, 2, 0, 0x16] ++ exampleCompany ++
+      [1, 29] ++ exampleLongProduct) =
+    .ok (.normal (.readDeviceIdentification
+      ⟨.basic, 1, true, 2, [(0, exampleCompany), (1, exampleLongProduct)]⟩)) := by rfl
+-- The printed second response also says three objects but contains only one.
+example : decodeRequest [0x2B, 0x0E, 1, 2] =
+    .ok (.readDeviceIdentification .basic 2) := by rfl
+example : decodeResponse (.readDeviceIdentification .basic 2)
+    ([0x2B, 0x0E, 1, 1, 0, 0, 3, 2, 5] ++ exampleRevision) =
+    .error .lengthMismatch := by rfl
+example : DevIdContinuation
+    (some ⟨.basic, 1, true, 2, [(0, exampleCompany), (1, exampleLongProduct)]⟩)
+    .basic 2 := by right; exact ⟨rfl, rfl, rfl⟩
+-- APP 7: request half of the exception example.
+example : decodeRequest [1, 4, 0xA1, 0, 1] = .ok (.readCoils 0x04A1 1) := by rfl
+-- TCP 4.4.1.2: the PDU within the published transaction 1501 example.
+example : decodeRequest [3, 0, 4, 0, 1] = .ok (.readHoldingRegisters 4 1) := by rfl
+
+-- Reject mutations of the examples: zero quantity, bad padding, wrong echo,
+-- file reference type, malformed MBAP, unmatched transaction and bad protocol.
+example : decodeRequest [1, 0, 0x13, 0, 0] = .error .quantityOutOfRange := by rfl
+example : decodeResponse (.readDiscreteInputs 196 22) [2, 3, 0xAC, 0xDB, 0xF5] =
+    .error .paddingNotZero := by rfl
+example : decodeResponse (.writeSingleRegister 1 3) [6, 0, 1, 0, 4] =
+    .error .echoMismatch := by rfl
+example : decodeFrame [0, 1, 0, 0, 0, 0xFF, 0xFF] =
+    .error (.lengthTooLarge 255) := by rfl
+example : clientReceive []
+    ⟨0x1501, 0, 0xFF, [3, 2, 0, 1]⟩ = .discard := by rfl
+example : clientReceive [⟨0x1501, .readHoldingRegisters 4 1, .direct, 0, 0⟩]
+    ⟨0x1501, 1, 0xFF, [3, 2, 0, 1]⟩ =
+    .confirmation ⟨0x1501, .readHoldingRegisters 4 1, .direct, 0, 0⟩
+      (.negative .badProtocolId) := by rfl
+
+-- TCP figures 11-12: a named protocol-level demand/confirmation trace.
+private def exampleClientIdle : Client :=
+  { maxTransactions := 1, maxRetries := 0, connected := true, pending := [], deviceIdStreams := [] }
+private def exampleClientWaiting : Client :=
+  { exampleClientIdle with pending := [⟨0x1501, .readHoldingRegisters 4 1, .direct, 0, 0⟩] }
+private def exampleRequestAdu : Adu := ⟨0x1501, 0, 0xFF, [3, 0, 4, 0, 1]⟩
+private def exampleResponseAdu : Adu := ⟨0x1501, 0, 0xFF, [3, 2, 0, 42]⟩
+
+private theorem exampleClientsValid :
+    exampleClientIdle.WellFormed ∧ exampleClientWaiting.WellFormed := by
+  have encoded : EncodesRequest (.readHoldingRegisters 4 1)
+      (encodeRequest (.readHoldingRegisters 4 1)) := rfl
+  simp [Client.WellFormed, ClientPendingOk, exampleClientIdle, exampleClientWaiting, encoded]
+
+example :
+    ClientStep exampleClientIdle (.demand .direct (.readHoldingRegisters 4 1))
+      exampleClientWaiting [.send exampleRequestAdu] ∧
+    ClientStep exampleClientWaiting (.response exampleResponseAdu)
+      exampleClientIdle [.positive 0x1501 (.normal (.readHoldingRegisters [42]))] := by
+  constructor
+  · refine ⟨exampleClientsValid.1, exampleClientsValid.2, rfl, rfl, rfl,
+      Or.inl ⟨by decide, exampleRequestAdu, ?_, rfl, rfl, rfl⟩⟩
+    refine ⟨rfl, by decide, by decide, rfl, Or.inl rfl, ?_, trivial⟩
+    have encoded : EncodesRequest (.readHoldingRegisters 4 1)
+        (encodeRequest (.readHoldingRegisters 4 1)) := rfl
+    simp [ClientPendingOk, exampleRequestAdu, exampleClientIdle, encoded]
+  · exact ⟨exampleClientsValid.2, exampleClientsValid.1, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+-- A named bad trace confirms a different value than the received register.
+private def exampleBadClientActions : List ClientAction :=
+  [.positive 0x1501 (.normal (.readHoldingRegisters [43]))]
+
+example : ¬ ClientStep exampleClientWaiting (.response exampleResponseAdu)
+    exampleClientIdle exampleBadClientActions := by
+  intro h
+  have wrong := h.2.2.2.2.2.2.2
+  exact (by decide : exampleBadClientActions ≠
+    [.positive 0x1501 (.normal (.readHoldingRegisters [42]))]) wrong
 
 end Modbus
