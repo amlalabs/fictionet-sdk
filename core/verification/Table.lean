@@ -154,6 +154,60 @@ theorem find_spec (inst : table.Matches M K) (t : table.Table K V N) (w : M)
   simp only [table.Table.find, table.Table.find_loop, hbody]
   exact hr
 
+/-- The translated step `f` computes the function `g` of the accumulator
+and the row's key and value. -/
+def PureFold {F A : Type} (inst : table.Fold F K V A) (f : F) (g : A → K → V → A) : Prop :=
+  ∀ acc k v, inst.row f acc k v = ok (g acc k v)
+
+/-- One row of a fold: vacant rows leave the accumulator. -/
+def foldRow {A : Type} (g : A → K → V → A) (acc : A) : Option (K × V) → A
+  | some e => g acc e.1 e.2
+  | none => acc
+
+theorem fold_loop_spec {F A : Type} (inst : table.Fold F K V A) (t : table.Table K V N) (f : F)
+    (g : A → K → V → A) (hg : PureFold inst f g) :
+    ∀ (k : Nat) (i : Usize) (acc : A), N.val - i.val = k → i.val ≤ N.val →
+      table.Table.fold_loop inst t f acc i = ok ((t.rows.val.drop i.val).foldl (foldRow g) acc) := by
+  intro k
+  induction k with
+  | zero =>
+    intro i acc hk hle
+    unfold table.Table.fold_loop
+    rw [loop]
+    have hn : ¬ i < N := by intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    have hdrop : t.rows.val.drop i.val = [] := by
+      rw [List.drop_eq_nil_iff, rows_length]; omega
+    simp only [table.Table.fold_loop.body, hn, ↓reduceIte, bind_ok, hdrop, List.foldl_nil]
+  | succ k ih =>
+    intro i acc hk hle
+    have hlt : i.val < N.val := by omega
+    have hlt' : i < N := (UScalar.lt_equiv _ _).mpr hlt
+    have hlen : i.val < t.rows.val.length := by rw [rows_length]; exact hlt
+    obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    have h1 : (1#usize).val = 1 := rfl
+    rw [h1] at hi1v
+    have hbody : table.Table.fold_loop.body inst t f acc i =
+        ok (ControlFlow.cont (foldRow g acc t.rows.val[i.val], i1)) := by
+      simp only [table.Table.fold_loop.body, hlt', ↓reduceIte, index_eq t i hlen, bind_ok]
+      cases hr : t.rows.val[i.val] with
+      | none => simp [foldRow, hi1]
+      | some e =>
+        obtain ⟨k1, v1⟩ := e
+        simp [foldRow, hg acc k1 v1, hi1]
+    have hrest := ih i1 (foldRow g acc t.rows.val[i.val]) (by omega) (by omega)
+    unfold table.Table.fold_loop at hrest ⊢
+    rw [loop]
+    simp only [hbody, bind_ok]
+    rw [hrest, List.drop_eq_getElem_cons hlen, List.foldl_cons, ← hi1v]
+
+/-- A fold carries the accumulator through every row, first row first;
+vacant rows leave it as it was. -/
+theorem fold_spec {F A : Type} (inst : table.Fold F K V A) (t : table.Table K V N) (f : F)
+    (g : A → K → V → A) (hg : PureFold inst f g) (start : A) :
+    table.Table.fold inst t f start = ok (t.rows.val.foldl (foldRow g) start) := by
+  have h := fold_loop_spec inst t f g hg _ 0#usize start rfl (by simp)
+  simpa [table.Table.fold] using h
+
 theorem vacant_spec (t : table.Table K V N) :
     ∃ r, table.Table.vacant t = ok r ∧ r.map (·.val) = t.rows.val.findIdx? Option.isNone := by
   have hbody : table.Table.vacant_loop.body t =

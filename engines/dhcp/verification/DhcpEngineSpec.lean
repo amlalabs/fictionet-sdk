@@ -1,4 +1,4 @@
-import DhcpProtoSpec
+import DhcpEngineSpec.Behavior
 
 namespace DhcpEngineSpec
 
@@ -53,7 +53,7 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 Table 5 | DISCOVER and INFORM exclude server identifier | `clientMessage` |
 | 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other parameters | `clientMessage` |
 | 2131 §4.4.3 | INFORM targets server UDP port | `clientDestination` |
-| 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `before`, `leaseFrom`, `serverTimers` |
+| 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `Dhcp.ltT`, `leaseFrom`, `serverTimers` |
 | 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient` |
 | 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
 | 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
@@ -138,17 +138,10 @@ conflict handling, lease expiry, identifier matching, or commit ordering.
 Permitted MAY choices are relation constructors with concrete premises.
 -/
 
-/-- RFC 2131 section 2 and protocol `Dhcp.Bytes`. -/
-abbrev Bytes := List UInt8
-
-/-- RFC 2131 section 2 and protocol `Dhcp.IPv4`. -/
-abbrev IPv4 := UInt32
-
-/-- RFC 2131 section 3.3; finite values are protocol seconds. -/
-inductive Duration where
-  | seconds (n : Nat)
-  | infinity
-  deriving DecidableEq, Repr
+/-! Octets, addresses, durations (RFC 2131 section 3.3, ordered by `durLe`),
+NetBIOS node types, message types and strict deadline order (`ltT`) are
+the protocol's. -/
+open Dhcp (Bytes IPv4 Duration NodeType MessageType durLe ltT)
 
 /-- RFC 2131 section 3.3: `none` denotes an infinite local deadline. -/
 def deadline (origin : Nat) : Duration → Option Nat
@@ -159,26 +152,11 @@ def deadline (origin : Nat) : Duration → Option Nat
 def reached (now : Nat) (target : Option Nat) : Bool :=
   target.any (fun t => t ≤ now)
 
-/-- RFC 2131 section 3.3: infinity is greater than every finite duration. -/
-def Duration.le : Duration → Duration → Prop
-  | _, .infinity => True
-  | .infinity, .seconds _ => False
-  | .seconds a, .seconds b => a ≤ b
-
-/-- RFC 2131 section 3.3: lease policy comparison is decidable. -/
-instance (a b : Duration) : Decidable (a.le b) := by
-  cases a <;> cases b <;> simp [Duration.le] <;> infer_instance
-
-/-- RFC 2132 section 8.7 and protocol `Dhcp.NodeType`. -/
-inductive NodeType where
-  | b | p | m | h
-  deriving DecidableEq, Repr
-
 /-- RFC 2132 sections 3 through 9: decoded configuration data. Constructors
 match the corresponding protocol `Value` projections. -/
 inductive Value where
   | addr (a : IPv4)
-  | addrs (as : List IPv4)
+  | addrs («as» : List IPv4)
   | addrPairs (pairs : List (IPv4 × IPv4))
   | i32 (n : Int)
   | u32 (n : UInt32)
@@ -222,11 +200,6 @@ structure Configuration where
   bootServer : IPv4
   serverName : Bytes
   bootFile : Bytes
-  deriving DecidableEq, Repr
-
-/-- RFC 2131 section 3, message-type option in RFC 2132 section 9.6. -/
-inductive MessageType where
-  | discover | offer | request | decline | ack | nak | release | inform
   deriving DecidableEq, Repr
 
 /-- RFC 2131 Tables 1, 3, 4, 5 and RFC 2132 sections 9.1 through 9.14.
@@ -407,14 +380,6 @@ def relativeTimer (lease : Duration) (explicit : Option Duration)
   | none, .seconds n => some (1000 * n * numerator / denominator)
   | none, .infinity => none
 
-/-- RFC 2131 section 4.4.5: strict timer ordering, including infinity. -/
-def before (a b : Option Nat) : Bool :=
-  match a, b with
-  | some x, some y => x < y
-  | some _, none => true
-  | none, none => false
-  | none, some _ => false
-
 /-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases.
 `origin` is the first send of this outstanding REQUEST, not ACK receipt. -/
 def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
@@ -423,7 +388,7 @@ def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
   let rel1 := relativeTimer duration m.renewalTime 1 2
   let rel2 := relativeTimer duration m.rebindingTime 7 8
   let relEnd := deadline 0 duration
-  let ordered := before rel1 rel2 && before rel2 relEnd
+  let ordered := ltT rel1 rel2 && ltT rel2 relEnd
   let infinite := duration == .infinity && rel1.isNone && rel2.isNone
   if m.yiaddr = 0 || !(ordered || infinite) then none
   else return {
@@ -685,7 +650,7 @@ def acceptableOffer (c : ClientConfig) (m : Message) : Bool :=
   (match c.acceptableServers with
    | none => true
    | some servers => m.serverId.any servers.contains) &&
-  (m.leaseTime.any (fun d => decide (c.minimumOfferLease.le d))) &&
+  (m.leaseTime.any (fun d => durLe c.minimumOfferLease d)) &&
   c.requiredOfferParameters.all (fun code => m.parameters.any (fun p => p.code == code))
 
 /-- RFC 2131 section 4.4.5: renew/rebind records the first send of the new
@@ -1114,14 +1079,14 @@ known-reachable addresses, and pool addresses really belong to their subnet. -/
 def ServerConfig.Sound (c : ServerConfig) : Prop :=
   0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
   (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
-  (∀ p ∈ c.pools, p.defaultLease.le p.maximumLease ∧
+  (∀ p ∈ c.pools, durLe p.defaultLease p.maximumLease ∧
     (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
     (∀ n, p.maximumLease = .seconds n → 0 < n)) ∧
   (∀ entry ∈ c.clientLeaseDurations, ∀ n, entry.2 = .seconds n → 0 < n) ∧
   (∀ entry ∈ c.interfacePools ++ c.relayPools, entry.2 < c.pools.length) ∧
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
-  (∀ i, i < c.pools.length → ∃ as, (i, as) ∈ c.reachableIdentifiers) ∧
+  (∀ i, i < c.pools.length → ∃ «as», (i, «as») ∈ c.reachableIdentifiers) ∧
   (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
@@ -1198,7 +1163,7 @@ def policyDuration (c : ServerConfig) (m : Message) (p : Pool) : Duration :=
   | none => match m.leaseTime with
     | none => p.defaultLease
     | some wanted => if !c.honorRequestedLease || wanted = .seconds 0 then p.defaultLease
-        else if wanted.le p.maximumLease then wanted else p.maximumLease
+        else if durLe wanted p.maximumLease then wanted else p.maximumLease
 
 /-- RFC 2131 section 4.3.1: default, current remaining, or administratively
 bounded requested lease. Only DISCOVER needs an explicit extension request. -/
@@ -1264,7 +1229,7 @@ example (c : ServerConfig) :
 configuration value; framing and overload remain protocol-layer work. -/
 def valueLength : Value → Nat
   | .addr _ | .i32 _ | .u32 _ => 4
-  | .addrs as => 4 * as.length
+  | .addrs «as» => 4 * «as».length
   | .addrPairs ps => 8 * ps.length
   | .u16 _ => 2
   | .u8 _ | .flag _ | .nodeType _ => 1
@@ -1347,8 +1312,8 @@ def optionOrder (ps : List Parameter) : List Parameter :=
 /-- RFC 2131 section 4.1: select only an own reachable server identifier.
 The receiving interface is preferred if it is among those known reachable. -/
 def serverIdentifiers (c : ServerConfig) (pool : Nat) (r : Received) : List IPv4 :=
-  let as := (c.reachableIdentifiers.find? (fun x => x.1 == pool)).map (·.2) |>.getD []
-  if as.contains r.interfaceAddress then [r.interfaceAddress] else as
+  let «as» := (c.reachableIdentifiers.find? (fun x => x.1 == pool)).map (·.2) |>.getD []
+  if «as».contains r.interfaceAddress then [r.interfaceAddress] else «as»
 
 /-- RFC 2131 section 4.4.5: server timer defaults in seconds, with a small
 entropy-driven fuzz for sufficiently long finite leases, preserving order. -/
@@ -1364,7 +1329,7 @@ def serverTimers (duration : Duration) (configuredT1 configuredT2 : Option Durat
         configuredT2.getD (.seconds (7 * n / 8 + fuzz)))
       let first := relativeTimer duration (some preferred.1) 1 2
       let second := relativeTimer duration (some preferred.2) 7 8
-      if before first second && before second (deadline 0 duration) then
+      if ltT first second && ltT second (deadline 0 duration) then
         (some preferred.1, some preferred.2)
       else (some (.seconds (n / 2 + fuzz)), some (.seconds (7 * n / 8 + fuzz)))
 
@@ -1512,7 +1477,7 @@ def requestAddress (m : Message) : IPv4 :=
 configured policy; no-extension MAY retains the existing expiration. -/
 def AckDuration (c : ServerConfig) (s : ServerState) (m : Message) (pool : Nat)
     (advertised committed : Duration) : Prop :=
-  advertised.le committed ∧
+  durLe advertised committed ∧
   (∀ a, requestKind m = some (.extending a) → pool ∉ c.renewalAuthority →
     ∃ b, bindingFor s (clientKey m) = some b ∧ b.active = true ∧
       b.address = a ∧ committed = remaining s.now b.expires) ∧
@@ -1801,7 +1766,7 @@ private def decline : Received := {
   interfaceAddress := 0xc0000201 }
 
 private theorem serverSound : server.Sound := by
-  simp [ServerConfig.Sound, server, Duration.le, onSubnet]
+  simp [ServerConfig.Sound, server, durLe, onSubnet]
 
 private def conflictActions : List ServerAction :=
   [.receive decline, .drain, .stored, .drain]
@@ -1898,10 +1863,517 @@ example (c : ClientConfig) :
       { lastXid := some 0x12345678 }).xid = 0x12345679 := by rfl
 
 -- RFC 2131 section 4.4.5: lease ordering cannot collapse or run backwards.
-example : before (some 4000) (some 7000) = true := by decide
-example : before (some 7000) (some 7000) = false := by decide
-example : before (some 8000) (some 7000) = false := by decide
+example : ltT (some 4000) (some 7000) = true := by decide
+example : ltT (some 7000) (some 7000) = false := by decide
+example : ltT (some 8000) (some 7000) = false := by decide
 
 end Examples
+
+/-! ## INTERFACE in Lean
+
+The prose INTERFACE section at the top of this file, as definitions. The
+engine API is the client and the server transition systems above:
+
+* Configuration: `ClientConfig` (one interface) and `ServerConfig`, fixed
+  for the run. The caller supplies sound ones (`ClientConfig.Sound`,
+  `ServerConfig.Sound`) and, for a server restart, the committed database
+  (`DatabaseSound`).
+* Inputs: `ClientAction` and `ServerAction`: elapsed milliseconds, a
+  received message, a probe result, an upper-layer command (client), a
+  storage completion (server), and a drain of the output queue. Entropy
+  comes from one `Entropy` source per run.
+* Outputs: `ClientObservation` and `ServerObservation`; a drain returns
+  the oldest `ClientOutput` or `ServerOutput`.
+
+Between the codec (`Dhcp.Interface` in the protocol spec) and the engine
+sits an adapter, part of the engine implementation:
+
+* Receive: a payload's reading becomes the engine `Message` by `ofWire`,
+  the projection the prose section describes. A conforming payload (no
+  `Dhcp.Deviation`) is always delivered. A payload with deviations the
+  protocol lets a decoder accept (Part 1 of the protocol spec) may be
+  delivered too, with a missing or invalid value left out by `ofWire`
+  (`Deliverable`). The one exception is `Dhcp.Deviation.opMismatch`: the
+  engine `Message` has no 'op', so the adapter is where a message whose
+  'op' does not match its type (RFC 2131 §3) is dropped, as
+  `Dhcp.ServerStep` and `Dhcp.ClientState.matches`
+  (`DhcpEngineSpec/Behavior.lean`) require. A server also gets the address
+  of the interface the datagram arrived on and the lower layer's direct
+  unicast capability (`Inbound`).
+* Send: a `Send` becomes a wire message that means the engine message and
+  reads back the same up to the order of `parameters` (`Means`,
+  `ClientWire`, `ReplyWire`), which the codec encodes; its `Dest` becomes
+  the protocol's (`Dest.toWire`). A wire message keeps no option order.
+  The order on the wire is the encoding's, and for a reply the codec puts
+  the requested options in the client's order and the subnet mask before
+  the router when it can (`Dhcp.ServerOrderMust`, `Dhcp.ServerBytesMust`). A reply
+  copies 'chaddr', 'hlen' and the reserved flags from the wire request it
+  answers (RFC 2131 Table 3), fields the engine `Message` does not carry,
+  so the adapter keeps the wire request until the reply is sent.
+
+`ClientObligations` and `ServerObligations`, at the end, are what a client
+and a server implementation prove. They are two structures because the
+client and the server are separate implementations, proved apart.
+-/
+
+namespace Interface
+
+/-- RFC 2132 §3 to §8: a configuration option's protocol value as the
+engine's. Control-option values (§9) have no engine `Value`. -/
+def valueOfWire : Dhcp.Value → Option Value
+  | .addr a => some (.addr a)
+  | .addrs l => some (.addrs l)
+  | .addrPairs l => some (.addrPairs l)
+  | .i32 n => some (.i32 n)
+  | .u32 n => some (.u32 n)
+  | .u16 n => some (.u16 n)
+  | .u8 n => some (.u8 n)
+  | .flag b => some (.flag b)
+  | .text s => some (.text s)
+  | .opaque s => some (.opaque s)
+  | .u16s l => some (.u16s l)
+  | .nodeType t => some (.nodeType t)
+  | .duration _ | .messageType _ | .overload _ | .clientId _ _ | .codes _ => none
+
+/-- The validated, decoded configuration options of a wire message, in
+code order. A missing or invalid value is left out, never zero. -/
+def parametersOfWire (m : Dhcp.Message) : List Parameter :=
+  (List.range 256).filterMap fun n =>
+    let c := UInt8.ofNat n
+    if configurationCode c then ((m.value c).bind valueOfWire).map (Parameter.mk c) else none
+
+/-- RFC 2131 Table 1: 'sname' and 'file' text, already cut at its NUL by
+the protocol; empty when the field holds options (RFC 2132 §9.3). -/
+def fieldText : Dhcp.FieldContent → Bytes
+  | .text s => s
+  | .options => []
+
+/-- The engine message a wire message means (the prose INTERFACE section):
+`none` without a valid 'DHCP message type'. The 'message' text (option
+56, RFC 2132 §9.9) is the protocol's value, with trailing NULs removed
+like all text (RFC 2132 §2). -/
+def ofWire (m : Dhcp.Message) : Option Message :=
+  m.msgType.map fun t => {
+    msgType := t
+    htype := m.htype
+    hwAddr := m.hwAddr
+    xid := m.xid
+    secs := m.secs
+    broadcast := m.broadcast
+    ciaddr := m.ciaddr
+    yiaddr := m.yiaddr
+    siaddr := m.siaddr
+    giaddr := m.giaddr
+    serverId := m.serverId
+    requestedIp := m.requestedIp
+    leaseTime := m.durationOpt 51
+    renewalTime := m.durationOpt 58
+    rebindingTime := m.durationOpt 59
+    clientId := m.opts 61
+    prl := m.prl
+    maximumSize := m.u16Opt 57
+    vendorClass := m.opts 60
+    parameters := parametersOfWire m
+    serverName := fieldText m.sname
+    bootFile := fieldText m.file
+    diagnostic := match m.value 56 with
+      | some (.text s) => some s
+      | _ => none }
+
+/-- The wire message `w` means the engine message `m`: `ofWire` reads `m`
+from `w` up to the order of `parameters`. `Dhcp.Message` keeps no option
+order, so `ofWire` lists parameters by code. The engine orders a reply's
+parameters on purpose (`optionOrder` in `Packed`, RFC 2132 §3.3 and
+§9.8); on the wire that order is the encoding's (`Dhcp.ServerOrderMust`,
+`Dhcp.ServerBytesMust`). -/
+def Means (w : Dhcp.Message) (m : Message) : Prop :=
+  ∃ ps, ofWire w = some { m with parameters := ps } ∧ ps.Perm m.parameters
+
+theorem Means.of_ofWire {w : Dhcp.Message} {m : Message} (h : ofWire w = some m) :
+    Means w m :=
+  ⟨m.parameters, h, .refl _⟩
+
+/-- Every option a wire message carries is one `ofWire` reads: the
+message type, option overload, the three read as octets (55, 60, 61),
+or a valid typed value. A wire message built for a send carries nothing
+the engine message does not say. -/
+def ReadsAll (m : Dhcp.Message) : Prop :=
+  ∀ c, m.has c = true →
+    c = 52 ∨ c = 53 ∨ c = 55 ∨ c = 60 ∨ c = 61 ∨ (m.value c).isSome
+
+/-- The wire message for a client send `m`: it means `m`, carries nothing
+more, and has the constant fields of RFC 2131 Table 5 and §2. -/
+def ClientWire (m : Message) (w : Dhcp.Message) : Prop :=
+  Means w m ∧ ReadsAll w ∧ w.op = .bootRequest ∧ w.hops = 0 ∧
+    w.reservedFlags = 0 ∧ w.hlen.toNat = m.hwAddr.length
+
+/-- The wire message for a server reply `m` to the wire request `req`: it
+means `m`, carries nothing more, and copies 'hlen', 'chaddr' and the
+reserved flags from `req` (RFC 2131 Table 3). -/
+def ReplyWire (req : Dhcp.Message) (m : Message) (w : Dhcp.Message) : Prop :=
+  Means w m ∧ ReadsAll w ∧ w.op = .bootReply ∧ w.hops = 0 ∧
+    w.hlen = req.hlen ∧ w.chaddr = req.chaddr ∧ w.reservedFlags = req.reservedFlags
+
+/-- The protocol's kind of a reply `m` to `req` (RFC 2131 Table 3,
+§4.3.5). -/
+def serverSendOf (req : Dhcp.Message) (m : Message) : Option Dhcp.ServerSend :=
+  match m.msgType with
+  | .offer => some (.offer req)
+  | .ack => some (if req.msgType == some .inform then .ackInform req else .ackRequest req)
+  | .nak => some (.nak req)
+  | _ => none
+
+/-- The engine's `Dest` as the protocol's: a 20-octet IP header, since the
+engine sends no IP options. -/
+def _root_.DhcpEngineSpec.Dest.toWire (d : Dest) : Dhcp.Dest where
+  srcIp := d.srcIp
+  dstIp := d.dstIp
+  dstPort := d.dstPort
+  linkBroadcast := d.linkBroadcast
+  linkDst := d.linkDst
+
+/-- A datagram as the UDP/IPv4 layer hands it to a server: the payload,
+the address of the interface it arrived on (RFC 2131 §4.1, §4.3.1), and
+whether the lower layer can send directly to a client's hardware address
+(RFC 2131 §4.1). -/
+structure Inbound where
+  payload : Bytes
+  interfaceAddress : IPv4
+  directUnicastPossible : Bool
+
+/-- A correct datagram for the client send `m` to `d`. -/
+def ClientDatagram (m : Message) (d : Dest) (o : Dhcp.Interface.Outgoing) : Prop :=
+  ∃ w, ClientWire m w ∧ Dhcp.Conforms o.payload w ∧ o.dest = d.toWire
+
+/-- A correct datagram for the server reply `m` to the wire request `req`,
+sent to `d`: the payload meets the byte MUSTs of the reply
+(`Dhcp.ServerBytesMust`, `Dhcp.ServerOrderMust`), and option overload,
+the one option `ofWire` leaves to the encoding, obeys Table 3 (a DHCPNAK
+MUST NOT carry it). -/
+def ServerDatagram (req : Dhcp.Message) (m : Message) (d : Dest)
+    (o : Dhcp.Interface.Outgoing) : Prop :=
+  ∃ w s, ReplyWire req m w ∧ serverSendOf req m = some s ∧
+    (Dhcp.serverOptionRule s 52).mustHold (w.has 52) ∧ Dhcp.Conforms o.payload w ∧
+    Dhcp.ServerBytesMust s o.payload ∧ Dhcp.ServerOrderMust s w o.payload ∧ o.dest = d.toWire
+
+/-- A correct client datagram fits its IPv4 datagram. -/
+theorem ClientDatagram.size {m : Message} {d : Dest} {o : Dhcp.Interface.Outgoing}
+    (h : ClientDatagram m d o) : Dhcp.DatagramSizeOk o.payload o.dest := by
+  obtain ⟨w, _, hc, hd⟩ := h
+  exact Dhcp.Interface.datagramSize_of_conforms o.dest (by rw [hd]; rfl) hc
+
+/-- A correct server datagram fits its IPv4 datagram. -/
+theorem ServerDatagram.size {req : Dhcp.Message} {m : Message} {d : Dest}
+    {o : Dhcp.Interface.Outgoing} (h : ServerDatagram req m d o) :
+    Dhcp.DatagramSizeOk o.payload o.dest := by
+  obtain ⟨w, _, _, _, _, hc, _, _, hd⟩ := h
+  exact Dhcp.Interface.datagramSize_of_conforms o.dest (by rw [hd]; rfl) hc
+
+/-- A codec that meets `Dhcp.Interface.CodecObligations` writes a correct
+client datagram for any wire message built for the send. -/
+theorem clientDatagram_of_codec {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface.Encoder}
+    (h : Dhcp.Interface.CodecObligations dec enc) {m : Message} {w : Dhcp.Message} {d : Dest}
+    {limit : Nat} {peer : Bool} {b : Bytes} (hw : ClientWire m w)
+    (he : enc.encode limit peer w = some b) : ClientDatagram m d ⟨b, d.toWire⟩ :=
+  ⟨w, hw, (h.encodeSound _ _ _ _ he).1, rfl⟩
+
+/-- A codec that meets `Dhcp.Interface.CodecObligations` writes a correct
+server datagram for any wire message built for the reply. -/
+theorem serverDatagram_of_codec {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface.Encoder}
+    (h : Dhcp.Interface.CodecObligations dec enc) {req : Dhcp.Message} {m : Message}
+    {w : Dhcp.Message} {s : Dhcp.ServerSend} {d : Dest} {peer : Bool} {b : Bytes}
+    (hw : ReplyWire req m w) (hs : serverSendOf req m = some s)
+    (h52 : (Dhcp.serverOptionRule s 52).mustHold (w.has 52))
+    (he : enc.reply s peer w = some b) : ServerDatagram req m d ⟨b, d.toWire⟩ :=
+  have hr := h.replySound _ _ _ _ he
+  ⟨w, s, hw, hs, h52, hr.1, hr.2.1, hr.2.2, rfl⟩
+
+/-- A decoder that meets `Dhcp.DecoderCorrect` accepts a conforming
+payload with its meaning. -/
+theorem decoder_conforming {dec : Dhcp.Interface.Decoder} (h : Dhcp.DecoderCorrect dec)
+    {b : Bytes} {w : Dhcp.Message} (hc : Dhcp.Conforms b w) : dec b = .ok w := by
+  obtain ⟨rd, hdec, hmsg, hdev⟩ := hc
+  have hb := h b
+  revert hb
+  cases hd : dec b with
+  | ok m =>
+    intro ⟨rd', hdec', hmsg'⟩
+    rw [hdec] at hdec'
+    cases hdec'
+    rw [← hmsg', hmsg]
+  | error e =>
+    cases e with
+    | reject r => intro ⟨hno, _⟩; exact absurd hdec (hno rd)
+    | deviation x =>
+      intro ⟨rd', hdec', hin⟩
+      rw [hdec] at hdec'
+      cases hdec'
+      rw [hdev] at hin
+      cases hin
+
+/-- The payload `b` may reach the engine as the wire message `w`: `w` is
+its reading (protocol spec Part 1), and the reading has no 'op' that
+disagrees with the message type (`Dhcp.Deviation.opMismatch`, RFC 2131
+§3), which the engine `Message` cannot show. Other deviations are allowed:
+the protocol lets a decoder accept them with their RFC meaning, and
+`ofWire` leaves an invalid value out. -/
+def Deliverable (b : Bytes) (w : Dhcp.Message) : Prop :=
+  ∃ rd, Dhcp.decode b = .ok rd ∧ rd.msg = w ∧ Dhcp.Deviation.opMismatch ∉ rd.deviations
+
+/-- A conforming payload is deliverable. -/
+theorem Deliverable.of_conforms {b : Bytes} {w : Dhcp.Message} (h : Dhcp.Conforms b w) :
+    Deliverable b w := by
+  obtain ⟨rd, hd, hm, hdev⟩ := h
+  exact ⟨rd, hd, hm, by rw [hdev]; exact List.not_mem_nil⟩
+
+/-- A client implementation over its own state `σ`. `view` is the spec
+state it stands for. Rust: the client engine with its `step` over the
+actions, and the adapter's `receive` (a UDP payload from port 68) and
+`send` (a drained send, as a datagram). -/
+structure Client (σ : Type) where
+  start : σ
+  step : Entropy → σ → ClientAction → ClientObservation × σ
+  view : σ → ClientState
+  receive : Bytes → Option Message
+  send : Send → Option Dhcp.Interface.Outgoing
+
+/-- The client states reached from `start` by enabled actions. -/
+inductive Client.Reachable {σ : Type} (impl : Client σ) (c : ClientConfig) (r : Entropy) :
+    σ → Prop where
+  | start : Client.Reachable impl c r impl.start
+  | step {st : σ} {a : ClientAction} : Client.Reachable impl c r st →
+      (∃ o t, ClientTransition c r (impl.view st) a o t) →
+      Client.Reachable impl c r (impl.step r st a).2
+
+/-- A server implementation over its own state `σ`. `start` restarts from
+the persistent clock and the committed database. Rust: the server engine
+with its `step`, and the adapter's `receive` (a datagram from port 67) and
+`send` (a drained send, with the wire request it answers). -/
+structure Server (σ : Type) where
+  start : (now : Nat) → (committed : List Binding) → (unavailable : List IPv4) → σ
+  step : Entropy → σ → ServerAction → ServerObservation × σ
+  view : σ → ServerState
+  receive : Inbound → Option Received
+  send : Dhcp.Message → Send → Option Dhcp.Interface.Outgoing
+
+/-- The server states reached from a restart by enabled actions. -/
+inductive Server.Reachable {σ : Type} (impl : Server σ) (c : ServerConfig) (r : Entropy)
+    (now : Nat) (committed : List Binding) (unavailable : List IPv4) : σ → Prop where
+  | start : Server.Reachable impl c r now committed unavailable (impl.start now committed unavailable)
+  | step {st : σ} {a : ServerAction} : Server.Reachable impl c r now committed unavailable st →
+      (∃ o t, ServerTransition c r (impl.view st) a o t) →
+      Server.Reachable impl c r now committed unavailable (impl.step r st a).2
+
+/-- An implementation over the spec state that meets `ClientCorrect` meets
+the `start` and `step` obligations. -/
+theorem ClientObligations.of_correct {c : ClientConfig}
+    {step : Entropy → ClientState → ClientAction → ClientObservation × ClientState}
+    (receive : Bytes → Option Message) (send : Send → Option Dhcp.Interface.Outgoing)
+    (h : ClientCorrect c step) :
+    let impl : Client ClientState := ⟨{}, step, id, receive, send⟩
+    impl.view impl.start = {} ∧
+    ∀ r st a, impl.Reachable c r st →
+      (∃ o t, ClientTransition c r (impl.view st) a o t) →
+      ClientTransition c r (impl.view st) a (impl.step r st a).1
+        (impl.view (impl.step r st a).2) := by
+  intro impl
+  have run : ∀ r st, impl.Reachable c r st → ∃ acts obs, ClientRun c r acts obs st := by
+    intro r st hr
+    induction hr with
+    | start => exact ⟨[], [], .nil h.1⟩
+    | step _ en ih =>
+      obtain ⟨acts, obs, hrun⟩ := ih
+      exact ⟨_, _, .append hrun (h.2 r acts obs _ hrun _ en)⟩
+  refine ⟨rfl, fun r st a hr en => ?_⟩
+  obtain ⟨acts, obs, hrun⟩ := run r st hr
+  exact h.2 r acts obs st hrun a en
+
+/-- An implementation over the spec state that meets `ServerCorrect`
+meets the `start` and `step` obligations for that restart. -/
+theorem ServerObligations.of_correct {c : ServerConfig} {now : Nat}
+    {committed : List Binding} {unavailable : List IPv4}
+    {step : Entropy → ServerState → ServerAction → ServerObservation × ServerState}
+    (receive : Inbound → Option Received)
+    (send : Dhcp.Message → Send → Option Dhcp.Interface.Outgoing)
+    (h : ServerCorrect c now committed unavailable step) :
+    let impl : Server ServerState := ⟨serverInitial, step, id, receive, send⟩
+    impl.view (impl.start now committed unavailable) = serverInitial now committed unavailable ∧
+    ∀ r st a, impl.Reachable c r now committed unavailable st →
+      (∃ o t, ServerTransition c r (impl.view st) a o t) →
+      ServerTransition c r (impl.view st) a (impl.step r st a).1
+        (impl.view (impl.step r st a).2) := by
+  intro impl
+  have run : ∀ r st, impl.Reachable c r now committed unavailable st →
+      ∃ acts obs, ServerRun c r now committed unavailable acts obs st := by
+    intro r st hr
+    induction hr with
+    | start => exact ⟨[], [], .nil h.1 h.2.1⟩
+    | step _ en ih =>
+      obtain ⟨acts, obs, hrun⟩ := ih
+      exact ⟨_, _, .append hrun (h.2.2 r acts obs _ _ hrun en)⟩
+  refine ⟨rfl, fun r st a hr en => ?_⟩
+  obtain ⟨acts, obs, hrun⟩ := run r st hr
+  exact h.2.2 r acts obs st a hrun en
+
+/-- The client adapter's receive: decode, then project. -/
+def receiveWith (dec : Dhcp.Interface.Decoder) (b : Bytes) : Option Message :=
+  match dec b with
+  | .ok w => ofWire w
+  | .error _ => none
+
+/-- A decoder that reports `Dhcp.Deviation.opMismatch` as an error.
+`Dhcp.DecoderCorrect` lets a decoder accept a payload with any deviation;
+the engine's adapter takes every one but this. -/
+def RejectsOpMismatch (dec : Dhcp.Interface.Decoder) : Prop :=
+  ∀ b w, dec b = .ok w → Deliverable b w
+
+/-- With a decoder that meets `Dhcp.DecoderCorrect` and rejects an 'op'
+mismatch, `receiveWith` meets the client's receive obligations. -/
+theorem receiveWith_obligations {dec : Dhcp.Interface.Decoder} (h : Dhcp.DecoderCorrect dec)
+    (hs : RejectsOpMismatch dec) :
+    (∀ b m, receiveWith dec b = some m → ∃ w, Deliverable b w ∧ ofWire w = some m) ∧
+    (∀ b w m, Dhcp.Conforms b w → ofWire w = some m → receiveWith dec b = some m) := by
+  refine ⟨fun b m hr => ?_, fun b w m hc hw => ?_⟩
+  · unfold receiveWith at hr
+    revert hr
+    cases hd : dec b with
+    | ok w => intro hr; exact ⟨w, hs b w hd, hr⟩
+    | error _ => intro hr; cases hr
+  · unfold receiveWith
+    rw [decoder_conforming h hc]
+    exact hw
+
+/-! ### Checks
+
+The RFC 2131 Figure 3 DISCOVER of the protocol spec's examples, as the
+engine reads it; and a wire message whose option 54 is three octets long,
+which `ofWire` reads without a server identifier and which `ReadsAll`
+therefore rejects as a wire message for a send. Then an offer whose
+parameters the engine orders domain name servers (6) before the router
+(3), as a client that asks for 6 then 3 gets them: `ofWire` lists them
+by code, and the wire message still means the offer. -/
+
+example : ofWire Dhcp.Examples.discoverMessage = some
+    { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
+      broadcast := true } := by decide +kernel
+
+example : ClientWire
+    { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
+      broadcast := true } Dhcp.Examples.discoverMessage := by
+  refine ⟨Means.of_ofWire (by decide +kernel), fun c hc => ?_, rfl, rfl, rfl, rfl⟩
+  have : c = 53 := by
+    revert hc
+    unfold Dhcp.Message.has Dhcp.Examples.discoverMessage
+    revert c
+    decide +kernel
+  exact Or.inr (Or.inl this)
+
+private def badServerId : Dhcp.Message :=
+  { Dhcp.Examples.discoverMessage with opts := Dhcp.collect [(53, [1]), (54, [10, 0, 0])] }
+
+example : (ofWire badServerId).map (·.serverId) = some none := by decide +kernel
+
+example : ¬ ReadsAll badServerId := by
+  intro h
+  have := h 54 (by decide +kernel)
+  revert this
+  decide +kernel
+
+private def routerDnsOffer : Dhcp.Message :=
+  { Dhcp.Examples.discoverMessage with
+    op := .bootReply
+    opts := Dhcp.collect [(53, [2]), (3, [10, 0, 0, 1]), (6, [10, 0, 0, 2])] }
+
+private def dnsFirstOffer : Message :=
+  { msgType := .offer, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
+    broadcast := true,
+    parameters := [⟨6, .addrs [0x0A000002]⟩, ⟨3, .addrs [0x0A000001]⟩] }
+
+example : ofWire routerDnsOffer ≠ some dnsFirstOffer := by decide +kernel
+
+example : Means routerDnsOffer dnsFirstOffer :=
+  ⟨[⟨3, .addrs [0x0A000001]⟩, ⟨6, .addrs [0x0A000002]⟩], by decide +kernel, .swap _ _ _⟩
+
+/-! A DHCPDISCOVER whose host name (option 12) has an underscore, against
+the RFC 1035 §2.3.1 character set that RFC 2132 §3.14 names. Its reading
+has the one deviation `badValue 12`, no 'op' mismatch, so it may be
+delivered; `ofWire` leaves the host name out. Then a DHCPNAK 'message'
+(option 56) of "bad" with a trailing NUL, which the engine reads without
+the NUL (RFC 2132 §2). -/
+
+private def underscoreHostDiscover : Bytes :=
+  Dhcp.Examples.discover.dropLast ++ [12, 3, 97, 95, 98, 255]
+
+private def underscoreHostEngine : Message :=
+  { msgType := .discover, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 0x12345678,
+    broadcast := true }
+
+example : (Dhcp.decode underscoreHostDiscover).map (fun r => (ofWire r.msg, r.deviations)) =
+    .ok (some underscoreHostEngine, [.badValue 12]) := by decide +kernel
+
+private def nulMessageNak : Dhcp.Message :=
+  { Dhcp.Examples.discoverMessage with
+    op := .bootReply
+    opts := Dhcp.collect [(53, [6]), (56, [98, 97, 100, 0])] }
+
+example : (ofWire nulMessageNak).map (·.diagnostic) = some (some [98, 97, 100]) := by
+  decide +kernel
+
+/-! ### Obligations -/
+
+/-- What a client implementation proves for the configuration `c`. -/
+structure ClientObligations {σ : Type} (c : ClientConfig) (impl : Client σ) : Prop where
+  /-- It starts in the initial state. -/
+  start : impl.view impl.start = {}
+  /-- With a sound configuration, at every reachable state an enabled
+  action takes an allowed transition, for every entropy source. -/
+  step : c.Sound → ∀ r st a, impl.Reachable c r st →
+    (∃ o t, ClientTransition c r (impl.view st) a o t) →
+    ClientTransition c r (impl.view st) a (impl.step r st a).1
+      (impl.view (impl.step r st a).2)
+  /-- A received message is the projection of a deliverable payload's
+  reading: deviations the protocol lets a decoder accept may pass, an
+  'op' that does not match the message type does not. -/
+  receiveSound : ∀ b m, impl.receive b = some m →
+    ∃ w, Deliverable b w ∧ ofWire w = some m
+  /-- A conforming payload is received. -/
+  receiveConforming : ∀ b w m, Dhcp.Conforms b w → ofWire w = some m →
+    impl.receive b = some m
+  /-- A datagram sent is correct for the send. -/
+  sendSound : ∀ x o, impl.send x = some o → ClientDatagram x.message x.dest o
+  /-- A send that has a correct datagram is sent. -/
+  sendComplete : ∀ x, (∃ o, ClientDatagram x.message x.dest o) → (impl.send x).isSome
+
+/-- What a server implementation proves for the configuration `c`. -/
+structure ServerObligations {σ : Type} (c : ServerConfig) (impl : Server σ) : Prop where
+  /-- A restart starts in `serverInitial`. -/
+  start : ∀ now committed unavailable,
+    impl.view (impl.start now committed unavailable) = serverInitial now committed unavailable
+  /-- With a sound configuration, at every state reachable from a restart
+  with a sound database, an enabled action takes an allowed transition,
+  for every entropy source. -/
+  step : c.Sound → ∀ r now committed unavailable st a, DatabaseSound now committed unavailable →
+    impl.Reachable c r now committed unavailable st →
+    (∃ o t, ServerTransition c r (impl.view st) a o t) →
+    ServerTransition c r (impl.view st) a (impl.step r st a).1
+      (impl.view (impl.step r st a).2)
+  /-- A received message is the projection of a deliverable payload's
+  reading, with the lower layer's context: deviations the protocol lets a
+  decoder accept may pass, an 'op' that does not match the message type
+  does not. -/
+  receiveSound : ∀ i x, impl.receive i = some x →
+    (∃ w, Deliverable i.payload w ∧ ofWire w = some x.message) ∧
+      x.interfaceAddress = i.interfaceAddress ∧ x.directUnicastPossible = i.directUnicastPossible
+  /-- A conforming payload is received. -/
+  receiveConforming : ∀ i w m, Dhcp.Conforms i.payload w → ofWire w = some m →
+    impl.receive i = some ⟨m, i.interfaceAddress, i.directUnicastPossible⟩
+  /-- A datagram sent is correct for the reply and the wire request it
+  answers. -/
+  sendSound : ∀ req x o, impl.send req x = some o → ServerDatagram req x.message x.dest o
+  /-- A reply that has a correct datagram is sent. -/
+  sendComplete : ∀ req x, (∃ o, ServerDatagram req x.message x.dest o) →
+    (impl.send req x).isSome
+
+end Interface
 
 end DhcpEngineSpec
