@@ -12,8 +12,12 @@ import CryptoSpec.Ed25519
 import CryptoSpec.Aes
 import CryptoSpec.AesModes
 import CryptoSpec.ChaChaPoly
+import CryptoSpec.AeadValid
 import CryptoSpec.Signature
+import CryptoSpec.Rsa
+import CryptoSpec.Ecdsa
 import CryptoSpec.Examples
+import CryptoSpec.SignatureExamples
 import CryptoSpec.Obligations
 
 /-!
@@ -27,20 +31,27 @@ parameter that meets its `Valid` predicate. Every primitive a protocol here
 names also has a reference definition, which an implementation must equal
 (`CryptoSpec.Obligations`): the FIPS 180-4 hashes, AES (FIPS 197), AES-GCM
 and AES-CCM, ChaCha20 and Poly1305, X25519 and X448, ECDH on the NIST
-curves, the RFC 7919 groups, and Ed25519. The RFC and NIST examples are
-checked when the package builds (`CryptoSpec.Examples`).
+curves, the RFC 7919 groups, Ed25519, RSASSA-PSS and RSASSA-PKCS1-v1_5, and
+ECDSA on the NIST curves. The RFC and NIST examples, and Wycheproof vectors
+for RSA and ECDSA, are checked when the package builds
+(`CryptoSpec.Examples`, `CryptoSpec.SignatureExamples`). The five reference
+AEADs are proved to meet RFC 5116 (`CryptoSpec.AeadValid`).
 
 What the package checks on examples and does not prove: that the elliptic
 curve references agree (both sides of X25519, X448 and NIST-curve ECDH get
-the same secret, and honest Ed25519 signatures verify). That is the curves'
-group law; the examples of RFC 7748 6, RFC 5903 8 and RFC 8032 7.1 check it.
+the same secret, and honest Ed25519 and ECDSA signatures verify). That is the
+curves' group law; the examples of RFC 7748 6, RFC 5903 8, RFC 8032 7.1 and
+RFC 6979 A.2 check it. Likewise honest RSA signatures verifying rests on
+Euler's theorem for valid keys and is checked on the Wycheproof vectors.
 Agreement in the finite field groups is proved (`ffdheGroup_agree_eq`).
 
 Out of scope here, and owned by the protocol specifications: Transcript-Hash
 and its HelloRetryRequest rule (RFC 8446 4.4.1), record and packet layout
 (RFC 8446 5.1, 5.2; RFC 9001 5.4.1, 5.4.2), when keys change and sequence
 numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
-5), and which signature scheme or group is negotiated.
+5), the framing of keys and signatures (X.509 SubjectPublicKeyInfo, the DER
+ECDSA-Sig-Value of RFC 8446 4.2.3, SSH key and signature blobs of RFC 4253
+6.6 and RFC 5656 3.1), and which signature scheme or group is negotiated.
 
 ## MUST table
 
@@ -102,6 +113,8 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 5116 2.2 | decryption returns P for authentic inputs and FAIL otherwise | `Aead.Valid.decrypt_encrypt`, `Aead.Valid.encrypt_decrypt` |
 | RFC 5116 4 | a fixed K_LEN; MUST accept every P ≤ P_MAX, A ≤ A_MAX and nonce in [N_MIN, N_MAX]; P_MAX, A_MAX > 0 | `AeadParams.Admits`, `Aead.Valid.encrypt_accepts`, `AeadParams.Valid` |
 | RFC 5116 4 | each algorithm gives K_LEN, P_MAX, A_MAX, N_MIN, N_MAX, C_MAX and a length relation | `AeadParams`, `Aead.Valid.length_le_cMax` |
+| RFC 5116 4 | an algorithm MUST NOT require any particular data format for the keys: every octet string of K_LEN octets is a key | `AeadParams.Admits` (a length test only), `Aead.Valid.encrypt_accepts`, `CryptoImpl.Obligations.aead_encrypt_eq` (on every admitted key) |
+| RFC 5116 2.2, 4 | the five reference AEADs meet the inverse and length rules, so `aead_valid` and `aead_encrypt_eq` can be met together | `aeadOf_valid`, `aes128GcmRef_valid`, `aes256GcmRef_valid`, `aes128CcmRef_valid`, `aes128Ccm8Ref_valid`, `chacha20Poly1305Ref_valid`, `AeadAlg.reference_meets` |
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | the parameters of the TLS 1.3 AEADs | `AeadAlg.params`, `AeadAlg.params_valid`, `AeadAlg.ctLen_eq` |
 | RFC 5116 3 | zero-length nonces when unique nonces cannot be made | not used: TLS and QUIC make unique nonces |
 | RFC 5116 5.1 to 5.3; RFC 6655 3; RFC 8439 2.8 | each TLS 1.3 AEAD is its algorithm: an implementation's encryption equals the reference on every accepted input | `AeadAlg.reference`, `aeadOf`, `CryptoImpl.Obligations.aead_encrypt_eq` |
@@ -126,21 +139,39 @@ numbers reset (RFC 8446 5.3, 4.6.3; RFC 9001 6), mpint encoding (RFC 4251
 | RFC 8032 5.1.4 | extended coordinates and the complete addition formulas | `EdPoint`, `edAdd`, `edMul`, `edEq` |
 | RFC 8032 5.1.5 | key generation: SHA-512, prune, [s]B | `ed25519Scalar`, `ed25519PublicKey` |
 | RFC 8032 5.1.6 | signing: r, R = [r]B, k, S = (r + k s) mod L | `ed25519Prefix`, `ed25519Sign` |
-| RFC 8032 5.1.7 | verification: R, A decode and S < L, else invalid; k unreduced; [8][S]B = [8]R + [8][k]A', or [S]B = R + [k]A' (a choice) | `ed25519Verify`, `ed25519Verify_S_range`, `CryptoImpl.Obligations.ed25519_verify_eq`, `CryptoImpl.Obligations.ed25519_rejects` |
+| RFC 8032 5.1.7 | verification: R, A decode and S < L, else invalid; k unreduced; [8][S]B = [8]R + [8][k]A', or [S]B = R + [k]A' (a choice) | `ed25519Verify`, `ed25519Verify_S_range`, `CryptoImpl.Obligations.ed25519_matches`, `CryptoImpl.Obligations.ed25519_rejects` |
 | RFC 8032 5.1.5 to 5.1.7 | Ed25519: 32-octet keys, 64-octet signatures, deterministic | `SignatureScheme.IsEd25519Shape`, `ed25519_shape` |
-| RFC 8032 5.1.7; RFC 8017 8; FIPS 186-4 6 | a signature verifies under the signer's public key | `SignatureScheme.Valid` (for schemes without a reference here, RSA and ECDSA, it is the only rule; it does not constrain rejection) |
+| RFC 8032 5.1.7; RFC 8017 8; FIPS 186-4 6 | a signature verifies under the signer's public key | `SignatureScheme.Valid` (acceptance only; rejection is pinned by `SignatureScheme.Matches` with each reference) |
+| RFC 8017 3.1, 3.2 | RSA keys: (n, e); (n, d) with n a product of at least two distinct odd primes, 3 ≤ e ≤ n - 1, 0 < d < n, e d ≡ 1 mod λ(n) | `RsaPublicKey`, `RsaPrivateKey`, `RsaPrivateKey.Valid`, `carmichael` |
+| RFC 8017 4.1, 5.2.1, 5.2.2 | I2OSP refuses x ≥ 256^xLen; RSASP1 and RSAVP1 refuse a representative outside [0, n-1]; s = m^d mod n, m = s^e mod n | `i2osp`, `rsasp1`, `rsavp1`, `expMod`, `expMod_eq` |
+| RFC 8017 B.2.1 | MGF1: "mask too long" past 2^32 hLen; Hash(seed \|\| C) for 4-octet counters, leading maskLen octets | `mgf1` |
+| RFC 8017 9.1.1 | EMSA-PSS-ENCODE: encoding error when emLen < hLen + sLen + 2; M' = 00 x 8 \|\| mHash \|\| salt; DB = PS \|\| 01 \|\| salt; maskedDB with the top 8 emLen - emBits bits cleared; EM = maskedDB \|\| H \|\| bc | `emsaPssEncode`, `clearLeftBits` |
+| RFC 8017 9.1.2 | EMSA-PSS-VERIFY: inconsistent unless emLen ≥ hLen + sLen + 2, last octet bc, top bits of maskedDB zero, DB = zeros \|\| 01 \|\| salt, and H = Hash(M') | `emsaPssVerify`, `leftBitsZero` |
+| RFC 8017 8.1.1, 8.1.2 | RSASSA-PSS sign and verify: S of k octets, else invalid; RSAVP1 and I2OSP(m, emLen) errors are invalid; emBits = modBits - 1 | `rsaPssSign`, `rsaPssVerify`, `rsaPssVerify_length`, `rsaPssVerify_range` |
+| RFC 8017 9.2 | EMSA-PKCS1-v1_5: T = DER DigestInfo (note 1); too short when emLen < tLen + 11; EM = 00 \|\| 01 \|\| PS(ff) \|\| 00 \|\| T; the BER verifier of note 2 is not offered | `SignatureHash.digestInfoPrefix`, `emsaPkcs1Encode` |
+| RFC 8017 8.2.1, 8.2.2 | RSASSA-PKCS1-v1_5 sign and verify: S of k octets; valid exactly when I2OSP(s^e mod n, k) = EM' | `rsaPkcs1Sign`, `rsaPkcs1Verify`, `rsaPkcs1Verify_length`, `rsaPkcs1Verify_range`, `rsaPkcs1Verify_true` |
+| RFC 8446 4.2.3 | RSASSA-PSS: MGF1 with the signature's hash, salt length equal to the digest length; rsa_pkcs1_*, rsa_pss_rsae_*, rsa_pss_pss_* with SHA-256, -384, -512 | `rsaPss`, `rsaPkcs1`, `SignatureHash` |
+| RFC 8446 4.2.3; RFC 5656 6.2.1 | ECDSA on secp256r1, secp384r1, secp521r1 with SHA-256, -384, -512 | `ecdsa`, `EcdsaCurve`, `EcdsaCurve.curve` |
+| RFC 4253 6.6; RFC 8332 3 | ssh-rsa (SHA-1), rsa-sha2-256, rsa-sha2-512: RSASSA-PKCS1-v1_5 | `rsaPkcs1`, `SignatureHash` |
+| FIPS 186-4 6.3; SEC 1 4.1.3 | ECDSA signing: d and k in [1, n-1]; r = x([k]G) mod n, s = k^-1 (e + r d) mod n; r = 0 or s = 0 refused (a new k is needed); e is the leftmost min(N, outlen) bits of the hash | `ecdsaSignDigest`, `ecdsaDigestInt`, `NistCurve.orderInv` |
+| FIPS 186-4 6.4; SEC 1 4.1.4, 3.2.2.1 | ECDSA verification: the public key is a valid point; r, s in [1, n-1]; R = [u1]G + [u2]Q not O; valid exactly when x_R mod n = r | `ecdsaVerifyDigest`, `ecdsaVerifyDigest_range`, `ecdsaVerifyDigest_pub` |
+| RFC 8017 8; FIPS 186-4 6; RFC 8032 5.1 | an implementation of each scheme equals its reference: key format, public keys, signatures of valid keys, verification on every input | `SignatureScheme.Matches`, `CryptoImpl.Obligations.rsaPss_matches`, `rsaPkcs1_matches`, `ecdsa_matches`, `ed25519_matches` |
 | RFC 6234 6 (FIPS 180-4) | SHA-1, SHA-256, SHA-384, SHA-512 | `sha1`, `sha256`, `sha384`, `sha512`, `sha256_valid` and the others |
 
 RFC-allowed choices are parameters: an absent or given salt (`hkdfExtract`),
 HMAC truncation length (`hmacTrunc`), the all-zero check outside TLS
 (`montgomeryAgree`, `x25519Group`), an AEAD implementation's own length
 limits (`Aead.pLimit`, `Aead.aLimit`), the signer's randomness
-(`SignatureScheme.sign`), the Ed25519 group equation
+(`SignatureScheme.sign`: the RSASSA-PSS salt and the ECDSA k, however they
+are drawn, FIPS 186-4 B.5 or RFC 6979), the Ed25519 group equation
 (`CryptoImpl.ed25519Cofactored`), and which hash, AEAD, group or signature
 scheme a protocol uses. Where RFC 8446 leaves a private key format open, the
 package fixes one: an FFDHE exponent is a big-endian integer in
 [1, (p-1)/2) (NIST SP 800-56A 5.6.1.1), and a NIST-curve private key a
-coordinate-length big-endian integer in [1, n-1] (SEC 1 2.3.6).
+coordinate-length big-endian integer in [1, n-1] (SEC 1 2.3.6), also for
+ECDSA. An ECDSA signature is r || s at the length of n (the protocols' DER
+and mpint forms are theirs to convert), and an RSA private key is RFC 8017
+3.2's first representation (n, d), with e.
 
 ## INTERFACE
 
@@ -184,17 +215,29 @@ trait KeyAgreement {                           KeyAgreement (CryptoImpl.group)
     fn public_key(private, out);               publicKey
     fn agree(private, peer, out)
         -> Result<(), Refused>; }              agree
-trait SignatureScheme {                        SignatureScheme
-    fn public_key(private, out);
-    fn sign(private, message, random, out) -> Result<usize, Refused>;
-    fn verify(public, message, signature) -> bool; }
+trait SignatureScheme {                        SignatureScheme Priv Pub
+    type Private; type Public;                 Priv, Pub
+    fn public_key(private: &Private)
+        -> Public;                             publicKey
+    fn sign(private: &Private, message, random,
+        out: &mut [u8]) -> Result<usize, Refused>; sign
+    fn verify(public: &Public, message,
+        signature) -> bool; }                  verify
+struct RsaPublicKey<'a> { n: &'a [u8], e: &'a [u8] }          RsaPublicKey
+struct RsaPrivateKey<'a> { n: &'a [u8], e: &'a [u8],
+    d: &'a [u8] }                                              RsaPrivateKey
 const ED25519_COFACTORED: bool;                CryptoImpl.ed25519Cofactored
 ```
 
+Implementations: `CryptoImpl.ed25519` (`Private = Public = [u8]`),
+`CryptoImpl.rsaPss h` and `CryptoImpl.rsaPkcs1 h` (the RSA key structs),
+`CryptoImpl.ecdsa curve h` (`Private`: d, `Public`: the uncompressed point).
+
 The glue from the translation to these names is conversion only: an output
-buffer's final contents are the `Bytes` result, `Ok`/`Err` is `some`/`none`,
-and `seal`'s data followed by its tag is `encrypt`'s ciphertext (every
-algorithm here appends its tag, `AeadAlg.ctLen_eq`).
+buffer's final contents are the `Bytes` result; `Ok`/`Err` is `some`/`none`,
+and for `sign`, `Ok(len)` is `some` of the first `len` octets of `out`;
+`seal`'s data followed by its tag is `encrypt`'s ciphertext (every algorithm
+here appends its tag, `AeadAlg.ctLen_eq`).
 
 ## Obligations
 
