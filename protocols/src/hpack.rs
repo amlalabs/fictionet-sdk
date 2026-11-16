@@ -164,7 +164,10 @@ impl LiteralParser {
         }
     }
     fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.position = self.position.checked_add(1).ok_or(Error::TooLong)?;
+        self.position = match self.position.checked_add(1) {
+            Some(position) => position,
+            None => return Err(Error::TooLong),
+        };
         if self.state == TextState::Start {
             self.coded = byte & 128 != 0;
             self.state = TextState::Length;
@@ -172,31 +175,41 @@ impl LiteralParser {
         match self.state {
             TextState::Length => {
                 self.length
-                    .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                    .step(Time(0), &mut FromIter(Some(byte).into_iter()));
                 if let Some(length) = self.length.next() {
                     self.left = length?.found();
                     self.start = self.position;
                     let length = usize::try_from(self.left).map_err(|_| Error::TooLong)?;
-                    self.start.checked_add(length).ok_or(Error::TooLong)?;
+                    if self.start.checked_add(length).is_none() {
+                        return Err(Error::TooLong);
+                    }
                     self.state = TextState::Body;
                 }
             }
             TextState::Body => {
                 if self.coded {
-                    let mut source = FromIter(core::iter::once(byte));
-                    while self.decode.step(Time(0), &mut source).is_some() {
-                        if let Some(symbol) = self.decode.next() {
-                            symbol?;
+                    let mut source = FromIter(Some(byte).into_iter());
+                    let mut draining = true;
+                    let mut result = Ok(());
+                    while draining {
+                        draining = self.decode.step(Time(0), &mut source).is_some();
+                        if draining && matches!(self.decode.next(), Some(Err(_))) {
+                            result = Err(Error::Huffman);
+                            draining = false;
                         }
                     }
+                    result?;
                 }
-                self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
+                self.left = match self.left.checked_sub(1) {
+                    Some(left) => left,
+                    None => return Err(Error::TooLong),
+                };
             }
             _ => {}
         }
         if self.state == TextState::Body && self.left == 0 {
             if self.coded {
-                self.decode.end()?;
+                self.decode.end().map_err(|_| Error::Huffman)?;
             }
             self.state = TextState::Given;
             self.out = Some(Ok(Fed::Last(Literal {
@@ -395,7 +408,10 @@ impl Representations {
         self.out = Some(Ok(Fed::More(value)));
     }
     fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.position = self.position.checked_add(1).ok_or(Error::TooLong)?;
+        self.position = match self.position.checked_add(1) {
+            Some(position) => position,
+            None => return Err(Error::TooLong),
+        };
         if self.state == State::Start {
             let (kind, prefix) = if byte & 128 != 0 {
                 (Kind::Indexed, 7)
@@ -423,7 +439,7 @@ impl Representations {
         }
         if self.state == State::Index {
             self.number
-                .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                .step(Time(0), &mut FromIter(Some(byte).into_iter()));
             if let Some(number) = self.number.next() {
                 let number = number?.found();
                 match self.kind {
@@ -444,13 +460,13 @@ impl Representations {
             }
         } else if matches!(self.state, State::Name | State::Value) {
             self.strings
-                .step(Time(0), &mut FromIter(core::iter::once(byte)));
+                .step(Time(0), &mut FromIter(Some(byte).into_iter()));
             if let Some(literal) = self.strings.next() {
                 let mut literal = literal?.found();
-                literal.value = literal
-                    .value
-                    .shifted(self.string_start)
-                    .ok_or(Error::TooLong)?;
+                literal.value = match literal.value.shifted(self.string_start) {
+                    Some(value) => value,
+                    None => return Err(Error::TooLong),
+                };
                 if self.state == State::Name {
                     self.name = Name::Literal(literal);
                     self.state = State::Value;
