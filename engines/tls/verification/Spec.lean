@@ -1052,9 +1052,13 @@ def abort (c : Connection) : Connection :=
     earlyOffered := false }
 
 /-- RFC 8446 section 6.2: abort, sending the named alert if any alert is
-sent ("MUST send alert X if it sends any alert"). -/
+sent ("MUST send alert X if it sends any alert"). After the server has sent
+close_notify it sends nothing more, not even an error alert (section 6.1,
+"the sender will not send any more messages on this connection"). -/
 def fail (c : Connection) (i : Input) (alert : Alert) : Connection × List Output :=
-  (abort c, (if i.choices.alert then [Output.SendAlert alert] else []) ++ [Output.Failed])
+  (abort c,
+    (if i.choices.alert && !c.writeClosed then [Output.SendAlert alert] else []) ++
+      [Output.Failed])
 
 /-- RFC 8446 section 6.1: close_notify closes only the indicated direction. -/
 def closeDirection (c : Connection) (direction : Direction) : Connection :=
@@ -1267,9 +1271,12 @@ def WriteUsable (budget : Nat) (key : Traffic) (kind : UInt8) : Prop :=
 /-- RFC 8446 sections 4.2.10, 4.6.1, 5.1, 5.3 and 5.4: one direction's
 record state. The caller sets partialHandshake from its actual reassembly
 state. skipEarly holds the remaining budget for skipping rejected 0-RTT
-records. terminateEarly is the server's choice to terminate with
-unexpected_message once skipped early data exceeds the budget (section
-4.6.1, "SHOULD terminate"); otherwise it keeps skipping. -/
+records. Once skipped early data exceeds the budget the section 4.2.10
+exception ends and the server terminates. terminateEarly is its choice of
+alert for a record that fails deprotection there: unexpected_message
+(section 4.6.1, "SHOULD terminate the connection with an
+unexpected_message alert") or bad_record_mac (section 5.2, "MUST terminate
+the connection with a bad_record_mac alert"). -/
 structure RecordState where
   phase : State
   key : Option Traffic
@@ -1282,8 +1289,8 @@ structure RecordState where
 
 /-- RFC 8446 sections 4.2.10 and 4.6.1: after accepting a ClientHello1 that
 offered early_data, the server's read side skips 0-RTT records up to its
-configured max_early_data_size, and `terminate` is its choice for data
-beyond it. -/
+configured max_early_data_size, and `terminate` is its choice of alert for
+a deprotection failure beyond it. -/
 def startEarlySkip (s : RecordState) (c : Connection) (maxEarlyData : Nat) (terminate : Bool) :
     RecordState :=
   { s with
@@ -1338,15 +1345,20 @@ A rejecting server cannot tell padding from content, so it counts the
 inner plaintext length: the fragment less the AES-GCM tag and content type. -/
 def earlyCost (r : Record) : Nat := r.fragment.length - 17
 
-/-- RFC 8446 sections 4.2.10 and 4.6.1: skip one rejected 0-RTT record.
-Within the budget it is discarded. Beyond it, "A server receiving more than
+/-- RFC 8446 sections 4.2.10, 4.6.1, 5 and 5.2: skip one rejected 0-RTT
+record. Within the budget it is discarded ("up to the configured
+max_early_data_size"). Beyond it the exception ends and the record gets the
+general rule: `otherwise` is the alert sections 5 and 5.2 require for it
+(bad_record_mac for a deprotection failure, unexpected_message for an
+application_data record with no read key). "A server receiving more than
 max_early_data_size bytes of 0-RTT data SHOULD terminate the connection with
-an unexpected_message alert": the server terminates if it chose to, and
-otherwise keeps discarding. -/
-def skipEarlyRecord (s : RecordState) (budget : Nat) (r : Record) : RecordResult :=
+an unexpected_message alert", so a server that chose terminateEarly uses
+unexpected_message instead. Either way the connection terminates. -/
+def skipEarlyRecord (s : RecordState) (budget : Nat) (r : Record) (otherwise : Alert) :
+    RecordResult :=
   if earlyCost r ≤ budget then .discarded { s with skipEarly := some (budget - earlyCost r) }
   else if s.terminateEarly then recordFailure s .unexpectedMessage
-  else .discarded { s with skipEarly := some 0 }
+  else recordFailure s otherwise
 
 /-- RFC 8446 sections 4.2.10, 4.6.1 and 5 through 6: total record
 reception. Legacy record version is ignored as required by section 5.1. CCS
@@ -1354,8 +1366,9 @@ is recognized before decryption. It neither consumes a sequence number nor
 changes keys. While early data is being skipped, a record that fails
 deprotection, or an application_data record before the second ClientHello,
 is skipped by skipEarlyRecord: discarded within the budget, and beyond it
-the server terminates with unexpected_message or keeps discarding, as it
-chose (section 4.6.1 is a SHOULD). The first successful deprotection, or
+the server terminates. A skipped record is a TLSCiphertext record, so its
+limit is 2^14 + 256 octets (sections 5.2 and 6.2), checked before the 2^14
+TLSPlaintext limit of section 5.1. The first successful deprotection, or
 the first delivered plaintext record, ends skipping. On a CCS between two
 fragments of a handshake message, section 5 makes the receiver drop it and
 section 5.1's no-interleaving rule binds the sender, so it is dropped. -/
@@ -1369,11 +1382,12 @@ noncomputable def receiveRecord (crypto : Crypto) (s : RecordState) (r : Record)
       else recordFailure s .unexpectedMessage
     else match s.key with
     | none =>
-      if r.fragment.length > 16384 then recordFailure s .recordOverflow
-      else if r.kind = 23 ∧ s.skipEarly.isSome then
-        match s.skipEarly with
-        | some budget => skipEarlyRecord s budget r
+      if r.kind = 23 ∧ s.skipEarly.isSome then
+        if r.fragment.length > 16640 then recordFailure s .recordOverflow
+        else match s.skipEarly with
+        | some budget => skipEarlyRecord s budget r .unexpectedMessage
         | none => recordFailure s .unexpectedMessage
+      else if r.fragment.length > 16384 then recordFailure s .recordOverflow
       else if r.kind != 21 && r.kind != 22 then recordFailure s .unexpectedMessage
       else deliverRecord { s with skipEarly := none } r.kind r.fragment
     | some key =>
@@ -1384,7 +1398,7 @@ noncomputable def receiveRecord (crypto : Crypto) (s : RecordState) (r : Record)
           (recordHeader r) r.fragment with
       | none =>
         match s.skipEarly with
-        | some budget => skipEarlyRecord s budget r
+        | some budget => skipEarlyRecord s budget r .badRecordMac
         | none => recordFailure s .badRecordMac
       | some plain =>
         if plain.length > 16385 then recordFailure s .recordOverflow
@@ -1597,6 +1611,12 @@ theorem step_deterministic (a : Step crypto c i os d) (b : Step crypto c i ps e)
 theorem terminal_absorbs (h : c.state = .Closed ∨ c.state = .Failed) :
     step crypto c i = (c, []) := by
   simp [step, h]
+
+/-- RFC 8446 section 6.1: once the server has sent close_notify, an abort
+sends no alert. -/
+theorem fail_silent_after_close (closed : c.writeClosed = true) :
+    (fail c i a).2 = [.Failed] := by
+  simp [fail, closed]
 
 /-- RFC 8446 sections 6 and 6.2: abort clears every stored secret and key. -/
 theorem abort_erases (c : Connection) :
@@ -2412,30 +2432,44 @@ theorem early_record_skipped (openRead : s.closed = false) (healthy : s.failed =
   simp [receiveRecord, openRead, healthy, keyPresent, kind, Nat.not_lt_of_ge length,
     usable, fails, skipping, within, skipEarlyRecord]
 
-/-- RFC 8446 section 4.6.1: beyond the early data budget, terminating with
-unexpected_message is a SHOULD. A server that chose to terminate does so, and
-one that did not keeps discarding. -/
-theorem early_excess_choice (openRead : s.closed = false) (healthy : s.failed = false)
+/-- RFC 8446 sections 4.2.10, 4.6.1 and 5.2: beyond the early data budget a
+record that fails deprotection terminates the connection, with
+unexpected_message (the section 4.6.1 SHOULD) or bad_record_mac (section
+5.2). -/
+theorem early_excess_terminates (openRead : s.closed = false) (healthy : s.failed = false)
     (keyPresent : s.key = some key) (kind : r.kind = 23)
     (length : r.fragment.length ≤ 16640) (usable : ReadUsable key)
     (skipping : s.skipEarly = some budget) (beyond : budget < earlyCost r)
     (fails : crypto.openRecord (trafficKey crypto key) (nonce crypto key)
       (recordHeader r) r.fragment = none) :
     receiveRecord crypto s r =
-      if s.terminateEarly then recordFailure s .unexpectedMessage
-      else .discarded { s with skipEarly := some 0 } := by
+      recordFailure s (if s.terminateEarly then .unexpectedMessage else .badRecordMac) := by
+  cases t : s.terminateEarly <;>
   simp [receiveRecord, openRead, healthy, keyPresent, kind, Nat.not_lt_of_ge length,
-    usable, fails, skipping, skipEarlyRecord, Nat.not_le_of_gt beyond]
+    usable, fails, skipping, skipEarlyRecord, Nat.not_le_of_gt beyond, t]
 
-/-- RFC 8446 section 4.2.10: after a HelloRetryRequest, application_data
-records before the second ClientHello are skipped within the budget. -/
+/-- RFC 8446 sections 4.2.10, 5.2 and 6.2: after a HelloRetryRequest,
+application_data records before the second ClientHello are skipped within
+the budget, up to the TLSCiphertext limit of 2^14 + 256 octets. -/
 theorem early_record_skipped_before_retry (openRead : s.closed = false)
     (healthy : s.failed = false) (keyAbsent : s.key = none) (kind : r.kind = 23)
-    (length : r.fragment.length ≤ 16384)
+    (length : r.fragment.length ≤ 16640)
     (skipping : s.skipEarly = some budget) (within : earlyCost r ≤ budget) :
     receiveRecord crypto s r = .discarded { s with skipEarly := some (budget - earlyCost r) } := by
   simp [receiveRecord, openRead, healthy, keyAbsent, kind, Nat.not_lt_of_ge length,
     skipping, within, skipEarlyRecord]
+
+/-- RFC 8446 sections 4.2.10 and 5: after a HelloRetryRequest, an
+application_data record beyond the early data budget terminates the
+connection with unexpected_message. -/
+theorem early_excess_before_retry_terminates (openRead : s.closed = false)
+    (healthy : s.failed = false) (keyAbsent : s.key = none) (kind : r.kind = 23)
+    (length : r.fragment.length ≤ 16640)
+    (skipping : s.skipEarly = some budget) (beyond : budget < earlyCost r) :
+    receiveRecord crypto s r = recordFailure s .unexpectedMessage := by
+  cases t : s.terminateEarly <;>
+  simp [receiveRecord, openRead, healthy, keyAbsent, kind, Nat.not_lt_of_ge length,
+    skipping, skipEarlyRecord, Nat.not_le_of_gt beyond, t]
 
 /-- RFC 8446 sections 5.2 and 6.2: when early data is not being skipped, a
 deprotection failure returns no content and discards its key. -/
@@ -2486,6 +2520,11 @@ theorem protected_record_sequence (present : s.key = some key)
        split at content
        · simp at content
        · split at content <;> simp [recordFailure] at content
+       done)
+    | (simp only [skipEarlyRecord] at content
+       split at content
+       · simp at content
+       · simp [recordFailure] at content
        done)
     | cases content
     | skip
@@ -2823,6 +2862,7 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms step_total
 #print axioms step_deterministic
 #print axioms terminal_absorbs
+#print axioms fail_silent_after_close
 #print axioms abort_erases
 #print axioms close_is_directional
 #print axioms closed_input_ignored
@@ -2854,7 +2894,7 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms protocol_mismatch_rejected
 #print axioms selected_protocol_offered
 #print axioms encrypted_extensions_carry_protocol
-#print axioms early_excess_choice
+#print axioms early_excess_terminates
 #print axioms sendRecord_ccs
 #print axioms compatibility_ccs_sent
 #print axioms key_changes_at_boundaries
@@ -2877,6 +2917,7 @@ theorem conformant_handshake_connects (run : Run crypto)
 #print axioms exhausted_write_rejected
 #print axioms early_record_skipped
 #print axioms early_record_skipped_before_retry
+#print axioms early_excess_before_retry_terminates
 #print axioms bad_mac_aborts
 #print axioms delivered_content_rules
 #print axioms delivered_state

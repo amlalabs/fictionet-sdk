@@ -1,9 +1,9 @@
 import Lake
 open Lake DSL
 
-require aeneas from "/home/souvik/tools/aeneas/backends/lean"
+require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 
 package protoX509Spec where
-  packagesDir := "/home/souvik/tools/aeneas/backends/lean/.lake/packages"
+  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
 @[default_target] lean_lib Spec
