@@ -100,4 +100,18 @@ theorem tail_reads (s : layout.Tail)
 
 #print axioms tail_reads
 
+/-- After a first `end`, `Tail` has given its value; ending it again is fine
+and changes nothing. (`Tail` completes its value when the input ends, so it
+can only be `Seq`'s second part.) -/
+theorem tail_ends_again : tailParser.EndsAgain := by
+  intro s s2 h
+  simp only [tailParser, layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw.end] at h ⊢
+  split at h
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp [*]
+  · simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    simp
+
 end CodecMeaning
