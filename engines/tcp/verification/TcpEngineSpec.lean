@@ -15,7 +15,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource.KeyDependent`, required by `Conforms` and `HostConforms`: F() at a socket pair is never fixed by F() at any finite set of other pairs |
+| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource.KeyDependent`, required by `Conforms` and `HostConforms`: F() modulo 2^32 (what reaches the ISS) at a socket pair is never fixed by F() modulo 2^32 at any finite set of other pairs |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -2262,13 +2262,16 @@ structure IssSource where
 /-- RFC 9293 section 3.4.1, MUST-9: "F() MUST NOT be computable from the
     outside". An outside observer knows the socket pair but not the secret
     key, and may learn F() at any finite set of other pairs (from their ISSs,
-    since the clock is public). For every pair and every such set, two keys
-    agree on F() at all the other pairs but differ at this one, so what the
-    observer learned never fixes F() here. -/
+    since the clock is public). The ISS is a 32-bit number, so only F()
+    modulo 2^32 reaches the wire (`Event.freshIss` compares `wireSeq`). For
+    every pair and every such set, two keys agree on F() modulo 2^32 at all
+    the other pairs but differ modulo 2^32 at this one, so what the observer
+    learned never fixes the ISS here. -/
 def IssSource.KeyDependent (src : IssSource) : Prop :=
   ∀ pair (seen : List Nat), ∃ key₁ key₂,
-    (∀ other ∈ seen, other ≠ pair → src.keyed key₁ other = src.keyed key₂ other) ∧
-    src.keyed key₁ pair ≠ src.keyed key₂ pair
+    (∀ other ∈ seen, other ≠ pair →
+      src.keyed key₁ other % modulus = src.keyed key₂ other % modulus) ∧
+    src.keyed key₁ pair % modulus ≠ src.keyed key₂ pair % modulus
 
 /-- RFC 9293 section 3.4.1: the ISS the source gives at a time. -/
 def IssSource.at (src : IssSource) (now : Rat) : Int :=
@@ -3678,9 +3681,9 @@ example : IssSource.KeyDependent
   intro pair seen
   refine ⟨2 * pair, 2 * pair + 1, ?_, ?_⟩
   · intro other _ hne
-    simp only
+    simp only [modulus]
     split <;> split <;> omega
-  · simp only
+  · simp only [modulus]
     split <;> split <;> omega
 
 /-- F() = key fails MUST-9: the ISS of one other pair gives the key. -/
@@ -3688,6 +3691,15 @@ example : ¬IssSource.KeyDependent { key := 0, pair := 0, keyed := fun key _ => 
   intro h
   obtain ⟨k₁, k₂, hseen, hne⟩ := h 0 [1]
   exact hne (hseen 1 (List.mem_singleton_self _) (by decide))
+
+/-- F() that differs between keys only by multiples of 2^32 fails MUST-9:
+    the ISS is then the public clock at every pair. -/
+example : ¬IssSource.KeyDependent
+    { key := 0, pair := 0,
+      keyed := fun key pair => modulus * (if key / 2 = pair then key % 2 else 0) } := by
+  intro h
+  obtain ⟨k₁, k₂, -, hne⟩ := h 0 []
+  exact hne (by simp only [Nat.mul_mod_right])
 
 /-- MUST-42: passive OPEN of an unused name with a valid local address adds a
     listener whatever the host's connections are, so LISTEN on a port
