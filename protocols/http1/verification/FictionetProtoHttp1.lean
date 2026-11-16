@@ -54,38 +54,12 @@ axiom Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
   Std.U64 → Result (core.result.Result Std.Usize
     core.num.error.TryFromIntError)
 
-/-- [core::fmt::{impl core::fmt::Debug for [T]}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<[@T]>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<[@T]>}::fmt"]
-axiom Slice.Insts.CoreFmtDebug.fmt
-  {T : Type _} (DebugInst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for [T]}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<[@T]>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<[@T]>"]
-def Slice.Insts.CoreFmtDebug {T : Type _} (DebugInst : core.fmt.Debug T) :
-  core.fmt.Debug (Slice T) := {
-  fmt := Slice.Insts.CoreFmtDebug.fmt DebugInst
-}
-
 /-- [core::num::{u8}::eq_ignore_ascii_case]:
     Source: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u8}::eq_ignore_ascii_case]
     Visibility: public -/
 @[rust_fun "core::num::{u8}::eq_ignore_ascii_case"]
 axiom core.num.U8.eq_ignore_ascii_case : Std.U8 → Std.U8 → Result Bool
-
-/-- [core::num::{u8}::is_ascii_alphanumeric]:
-    Source: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::is_ascii_alphanumeric]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::is_ascii_alphanumeric"]
-axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 
 /-- [core::num::{u8}::is_ascii_digit]:
     Source: '/rustc/library/core/src/num/mod.rs'
@@ -127,25 +101,6 @@ axiom core.ops.range.RangeInclusive.contains
   core.cmp.PartialOrd U Idx) :
   core.ops.range.RangeInclusive Idx → U → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::map_or]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::map_or]
@@ -186,28 +141,6 @@ impl_def core.option.Option.Insts.CoreCmpPartialEqOption {T : Type _}
   eq := core.option.Option.Insts.CoreCmpPartialEqOption.eq cmpPartialEqInst
   ne := core.cmp.PartialEq.ne.trait_default
     (core.option.Option.Insts.CoreCmpPartialEqOption cmpPartialEqInst)
-}
-
-/-- [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}::fmt]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt]
-    Visibility: public -/
-@[rust_fun
-  "core::result::{core::fmt::Debug<core::result::Result<@T, @E>>}::fmt"]
-axiom core.result.Result.Insts.CoreFmtDebug.fmt
-  {T : Type _} {E : Type _} (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 :
-  core.fmt.Debug E) :
-  core.result.Result T E → core.fmt.Formatter → Result ((core.result.Result
-    Unit core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::result::{impl core::fmt::Debug for core::result::Result<T, E>}]
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::fmt::Debug<core::result::Result<@T, @E>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::result::Result<@T, @E>>"]
-def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
-  (fmtDebugInst : core.fmt.Debug T) (fmtDebugInst1 : core.fmt.Debug E) :
-  core.fmt.Debug (core.result.Result T E) := {
-  fmt := core.result.Result.Insts.CoreFmtDebug.fmt fmtDebugInst fmtDebugInst1
 }
 
 /-- [core::slice::{[T]}::first]:
@@ -269,32 +202,6 @@ def http1.emit.PutRequestLine.Insts.CoreCloneClone.clone
 def http1.emit.PutRequestLine.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutRequestLine := {
   clone := http1.emit.PutRequestLine.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs'
-    Visibility: public -/
-def http1.emit.PutRequestLine.Insts.CoreFmtDebug.fmt
-  (self : http1.emit.PutRequestLine) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 1#usize)
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug))
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 11#usize))) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutRequestLine") dyn
-
-/-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutRequestLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs' -/
-@[reducible]
-def http1.emit.PutRequestLine.Insts.CoreFmtDebug : core.fmt.Debug
-  http1.emit.PutRequestLine := {
-  fmt := http1.emit.PutRequestLine.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::Version]
@@ -2139,30 +2046,6 @@ def http1.emit.PutStatusLine.Insts.CoreCloneClone : core.clone.Clone
   clone := http1.emit.PutStatusLine.Insts.CoreCloneClone.clone
 }
 
-/-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs'
-    Visibility: public -/
-def http1.emit.PutStatusLine.Insts.CoreFmtDebug.fmt
-  (self : http1.emit.PutStatusLine) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 13#usize)
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 2#usize)))) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutStatusLine") dyn
-
-/-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutStatusLine<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs' -/
-@[reducible]
-def http1.emit.PutStatusLine.Insts.CoreFmtDebug : core.fmt.Debug
-  http1.emit.PutStatusLine := {
-  fmt := http1.emit.PutStatusLine.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_http1::http1::syntax::field_byte]:
     Source: 'protocols/http1/src/http1/syntax.rs' -/
 def http1.syntax.field_byte (byte : Std.U8) : Result Bool := do
@@ -2301,32 +2184,6 @@ def http1.emit.PutField.Insts.CoreCloneClone : core.clone.Clone
   clone := http1.emit.PutField.Insts.CoreCloneClone.clone
 }
 
-/-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutField<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs'
-    Visibility: public -/
-def http1.emit.PutField.Insts.CoreFmtDebug.fmt
-  (self : http1.emit.PutField) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 2#usize)
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 2#usize))))) self
-  core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PutField") dyn
-
-/-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutField<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs' -/
-@[reducible]
-def http1.emit.PutField.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutField
-  := {
-  fmt := http1.emit.PutField.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutField<'a>}::new::{closure}]
     Source: 'protocols/http1/src/http1/emit.rs' -/
 @[reducible]
@@ -2443,26 +2300,6 @@ def http1.emit.Size.Insts.CoreCloneClone : core.clone.Clone http1.emit.Size
 def http1.emit.Size.Insts.CoreMarkerCopy : core.marker.Copy http1.emit.Size
   := {
   cloneInst := http1.emit.Size.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::Size}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs'
-    Visibility: public -/
-def http1.emit.Size.Insts.CoreFmtDebug.fmt
-  (self : http1.emit.Size) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (Array.Insts.CoreFmtDebug 16#usize core.fmt.DebugU8) self.digits
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.at
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Size") (toStr
-    "digits") dyn (toStr "at") dyn1
-
-/-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::Size}]
-    Source: 'protocols/http1/src/http1/emit.rs' -/
-@[reducible]
-def http1.emit.Size.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.Size := {
-  fmt := http1.emit.Size.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::Size}::new]: loop 0:
@@ -2603,33 +2440,6 @@ def http1.emit.PutChunk.Insts.CoreCloneClone.clone
 def http1.emit.PutChunk.Insts.CoreCloneClone : core.clone.Clone
   http1.emit.PutChunk := {
   clone := http1.emit.PutChunk.Insts.CoreCloneClone.clone
-}
-
-/-- [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutChunk<'a>}::fmt]:
-    Source: 'protocols/http1/src/http1/emit.rs'
-    Visibility: public -/
-def http1.emit.PutChunk.Insts.CoreFmtDebug.fmt
-  (self : http1.emit.PutChunk) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ http1.emit.Size.Insts.CoreFmtDebug self.size
-  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.sized
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 2#usize)
-      (fictionet_codec.parse.Seq.Insts.CoreFmtDebug
-      fictionet_codec.emit.PutBytes.Insts.CoreFmtDebug
-      (fictionet_codec.emit.PutArray.Insts.CoreFmtDebug 2#usize)))) self.rest
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr "PutChunk") (toStr
-    "size") dyn (toStr "sized") dyn1 (toStr "rest") dyn2
-
-/-- Trait implementation: [fictionet_proto_http1::http1::emit::{impl core::fmt::Debug for fictionet_proto_http1::http1::emit::PutChunk<'a>}]
-    Source: 'protocols/http1/src/http1/emit.rs' -/
-@[reducible]
-def http1.emit.PutChunk.Insts.CoreFmtDebug : core.fmt.Debug http1.emit.PutChunk
-  := {
-  fmt := http1.emit.PutChunk.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::emit::{fictionet_proto_http1::http1::emit::PutChunk<'a>}::new]:
@@ -2825,53 +2635,6 @@ def http1.Error.Insts.CoreMarkerCopy : core.marker.Copy http1.Error := {
   cloneInst := http1.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Error}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Error.Insts.CoreFmtDebug.fmt
-  (self : http1.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Error.LineTooLong =>
-    core.fmt.Formatter.write_str f (toStr "LineTooLong")
-  | http1.Error.LineEnding =>
-    core.fmt.Formatter.write_str f (toStr "LineEnding")
-  | http1.Error.Cut => core.fmt.Formatter.write_str f (toStr "Cut")
-  | http1.Error.StartLine => core.fmt.Formatter.write_str f (toStr "StartLine")
-  | http1.Error.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | http1.Error.Field => core.fmt.Formatter.write_str f (toStr "Field")
-  | http1.Error.Host => core.fmt.Formatter.write_str f (toStr "Host")
-  | http1.Error.ContentLength =>
-    core.fmt.Formatter.write_str f (toStr "ContentLength")
-  | http1.Error.ConflictingContentLength =>
-    core.fmt.Formatter.write_str f (toStr "ConflictingContentLength")
-  | http1.Error.TransferEncodingAndContentLength =>
-    core.fmt.Formatter.write_str f (toStr "TransferEncodingAndContentLength")
-  | http1.Error.TransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr "TransferEncoding")
-  | http1.Error.ChunkedNotLast =>
-    core.fmt.Formatter.write_str f (toStr "ChunkedNotLast")
-  | http1.Error.RequestTransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr "RequestTransferEncoding")
-  | http1.Error.UnsupportedTransferCoding =>
-    core.fmt.Formatter.write_str f (toStr "UnsupportedTransferCoding")
-  | http1.Error.Http10TransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr "Http10TransferEncoding")
-  | http1.Error.ChunkSize => core.fmt.Formatter.write_str f (toStr "ChunkSize")
-  | http1.Error.ChunkExtension =>
-    core.fmt.Formatter.write_str f (toStr "ChunkExtension")
-  | http1.Error.ChunkEnding =>
-    core.fmt.Formatter.write_str f (toStr "ChunkEnding")
-  | http1.Error.Trailer => core.fmt.Formatter.write_str f (toStr "Trailer")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Error.Insts.CoreFmtDebug : core.fmt.Debug http1.Error := {
-  fmt := http1.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Error}]
     Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
@@ -2907,72 +2670,6 @@ impl_def http1.Error.Insts.CoreCmpEq : core.cmp.Eq http1.Error := {
     http1.Error.Insts.CoreCmpEq
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Display for fictionet_proto_http1::http1::Error}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Error.Insts.CoreFmtDisplay.fmt
-  (self : http1.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Error.LineTooLong =>
-    core.fmt.Formatter.write_str f (toStr "HTTP line exceeds its limit")
-  | http1.Error.LineEnding =>
-    core.fmt.Formatter.write_str f (toStr "HTTP line needs CRLF")
-  | http1.Error.Cut =>
-    core.fmt.Formatter.write_str f (toStr "incomplete HTTP message")
-  | http1.Error.StartLine =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP start line")
-  | http1.Error.Version =>
-    core.fmt.Formatter.write_str f (toStr "unsupported HTTP version")
-  | http1.Error.Field =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP field")
-  | http1.Error.Host =>
-    core.fmt.Formatter.write_str f (toStr
-      "request needs exactly one valid Host")
-  | http1.Error.ContentLength =>
-    core.fmt.Formatter.write_str f (toStr "invalid content length")
-  | http1.Error.ConflictingContentLength =>
-    core.fmt.Formatter.write_str f (toStr "content lengths disagree")
-  | http1.Error.TransferEncodingAndContentLength =>
-    core.fmt.Formatter.write_str f (toStr
-      "transfer encoding and content length occur together")
-  | http1.Error.TransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr "invalid transfer encoding")
-  | http1.Error.ChunkedNotLast =>
-    core.fmt.Formatter.write_str f (toStr "chunked is not last")
-  | http1.Error.RequestTransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr
-      "request transfer encoding is not chunked")
-  | http1.Error.UnsupportedTransferCoding =>
-    core.fmt.Formatter.write_str f (toStr
-      "unsupported request transfer coding")
-  | http1.Error.Http10TransferEncoding =>
-    core.fmt.Formatter.write_str f (toStr "transfer encoding in HTTP/1.0")
-  | http1.Error.ChunkSize =>
-    core.fmt.Formatter.write_str f (toStr "invalid chunk size")
-  | http1.Error.ChunkExtension =>
-    core.fmt.Formatter.write_str f (toStr "invalid chunk extension")
-  | http1.Error.ChunkEnding =>
-    core.fmt.Formatter.write_str f (toStr "chunk needs CRLF")
-  | http1.Error.Trailer =>
-    core.fmt.Formatter.write_str f (toStr "invalid HTTP trailer")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Display for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Error.Insts.CoreFmtDisplay : core.fmt.Display http1.Error := {
-  fmt := http1.Error.Insts.CoreFmtDisplay.fmt
-}
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::error::Error for fictionet_proto_http1::http1::Error}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Error.Insts.CoreErrorError : core.error.Error http1.Error := {
-  fmtDebugInst := http1.Error.Insts.CoreFmtDebug
-  fmtDisplayInst := http1.Error.Insts.CoreFmtDisplay
-}
-
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Version}::clone]:
     Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
@@ -2992,24 +2689,6 @@ def http1.Version.Insts.CoreCloneClone : core.clone.Clone http1.Version := {
 @[reducible]
 def http1.Version.Insts.CoreMarkerCopy : core.marker.Copy http1.Version := {
   cloneInst := http1.Version.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Version}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Version.Insts.CoreFmtDebug.fmt
-  (self : http1.Version) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Version.Http10 => core.fmt.Formatter.write_str f (toStr "Http10")
-  | http1.Version.Http11 => core.fmt.Formatter.write_str f (toStr "Http11")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Version}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Version.Insts.CoreFmtDebug : core.fmt.Debug http1.Version := {
-  fmt := http1.Version.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Version}]
@@ -3077,25 +2756,6 @@ def http1.Method.Insts.CoreMarkerCopy : core.marker.Copy http1.Method := {
   cloneInst := http1.Method.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Method}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Method.Insts.CoreFmtDebug.fmt
-  (self : http1.Method) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Method.Head => core.fmt.Formatter.write_str f (toStr "Head")
-  | http1.Method.Connect => core.fmt.Formatter.write_str f (toStr "Connect")
-  | http1.Method.Other => core.fmt.Formatter.write_str f (toStr "Other")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Method}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Method.Insts.CoreFmtDebug : core.fmt.Debug http1.Method := {
-  fmt := http1.Method.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Method}]
     Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
@@ -3160,28 +2820,6 @@ def http1.Framing.Insts.CoreCloneClone : core.clone.Clone http1.Framing := {
 @[reducible]
 def http1.Framing.Insts.CoreMarkerCopy : core.marker.Copy http1.Framing := {
   cloneInst := http1.Framing.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Framing}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Framing.Insts.CoreFmtDebug.fmt
-  (self : http1.Framing) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Framing.Empty => core.fmt.Formatter.write_str f (toStr "Empty")
-  | http1.Framing.Length __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Length") __self_01
-  | http1.Framing.Chunked => core.fmt.Formatter.write_str f (toStr "Chunked")
-  | http1.Framing.Close => core.fmt.Formatter.write_str f (toStr "Close")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Framing}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Framing.Insts.CoreFmtDebug : core.fmt.Debug http1.Framing := {
-  fmt := http1.Framing.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Framing}]
@@ -3305,69 +2943,6 @@ def http1.Event.Insts.CoreCloneClone : core.clone.Clone http1.Event := {
 @[reducible]
 def http1.Event.Insts.CoreMarkerCopy : core.marker.Copy http1.Event := {
   cloneInst := http1.Event.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Event}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Event.Insts.CoreFmtDebug.fmt
-  (self : http1.Event) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Event.Request __self_0 __self_1 __self_2 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared http1.Version.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Request") (toStr
-      "method") __self_01 (toStr "target") __self_11 (toStr "version")
-      __self_21
-  | http1.Event.Status __self_0 __self_1 __self_2 =>
-    let __self_01 := Dyn.mk _ http1.Version.Insts.CoreFmtDebug __self_0
-    let __self_11 := Dyn.mk _ core.fmt.DebugU16 __self_1
-    let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_2
-    core.fmt.Formatter.debug_struct_field3_finish f (toStr "Status") (toStr
-      "version") __self_01 (toStr "status") __self_11 (toStr "reason")
-      __self_21
-  | http1.Event.Field __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Field") (toStr
-      "name") __self_01 (toStr "value") __self_11
-  | http1.Event.Head __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ http1.Framing.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Head") (toStr
-      "framing") __self_01 (toStr "close") __self_11
-  | http1.Event.Body __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Body") __self_01
-  | http1.Event.Trailer __self_0 __self_1 =>
-    let __self_01 :=
-      Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Trailer") (toStr
-      "name") __self_01 (toStr "value") __self_11
-  | http1.Event.End => core.fmt.Formatter.write_str f (toStr "End")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Event}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Event.Insts.CoreFmtDebug : core.fmt.Debug http1.Event := {
-  fmt := http1.Event.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Event}]
@@ -3546,25 +3121,6 @@ def http1.Matches.Insts.CoreMarkerCopy : core.marker.Copy http1.Matches := {
   cloneInst := http1.Matches.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Matches}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Matches.Insts.CoreFmtDebug.fmt
-  (self : http1.Matches) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ core.fmt.DebugU16 self.bits
-  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) self.len
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Matches") (toStr
-    "bits") dyn (toStr "len") dyn1
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Matches}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Matches.Insts.CoreFmtDebug : core.fmt.Debug http1.Matches := {
-  fmt := http1.Matches.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Address}::clone]:
     Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
@@ -3584,41 +3140,6 @@ def http1.Address.Insts.CoreCloneClone : core.clone.Clone http1.Address := {
 @[reducible]
 def http1.Address.Insts.CoreMarkerCopy : core.marker.Copy http1.Address := {
   cloneInst := http1.Address.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Address}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Address.Insts.CoreFmtDebug.fmt
-  (self : http1.Address) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      http1.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.groups
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.elided
-  let dyn3 := Dyn.mk _ core.fmt.DebugU8 self.colons
-  let dyn4 := Dyn.mk _ core.fmt.DebugU8 self.dots
-  let dyn5 := Dyn.mk _ core.fmt.DebugU8 self.digits
-  let dyn6 := Dyn.mk _ core.fmt.DebugU16 self.decimal
-  let dyn7 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.plain
-  let values :=
-    Array.to_slice
-      (Array.make 8#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 8#usize [
-        toStr "result", toStr "groups", toStr "elided", toStr "colons", toStr
-        "dots", toStr "digits", toStr "decimal", toStr "plain"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Address") s values
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Address}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Address.Insts.CoreFmtDebug : core.fmt.Debug http1.Address := {
-  fmt := http1.Address.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Authority}::clone]:
@@ -3644,43 +3165,6 @@ def http1.Authority.Insts.CoreMarkerCopy : core.marker.Copy http1.Authority
   cloneInst := http1.Authority.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Authority}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Authority.Insts.CoreFmtDebug.fmt
-  (self : http1.Authority) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      http1.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 := Dyn.mk _ core.fmt.DebugUsize self.count
-  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.bracket
-  let dyn3 := Dyn.mk _ core.fmt.DebugBool self.closed
-  let dyn4 := Dyn.mk _ core.fmt.DebugBool self.port
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.port_digits
-  let dyn6 := Dyn.mk _ core.fmt.DebugU32 self.port_value
-  let dyn7 :=
-    Dyn.mk _ (core.fmt.DebugShared http1.Address.Insts.CoreFmtDebug)
-      self.address
-  let values :=
-    Array.to_slice
-      (Array.make 8#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 8#usize [
-        toStr "result", toStr "count", toStr "bracket", toStr "closed", toStr
-        "port", toStr "port_digits", toStr "port_value", toStr "address"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Authority") s values
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Authority}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Authority.Insts.CoreFmtDebug : core.fmt.Debug http1.Authority := {
-  fmt := http1.Authority.Insts.CoreFmtDebug.fmt
-}
-
 /-- [fictionet_proto_http1::http1::{impl core::clone::Clone for fictionet_proto_http1::http1::Target}::clone]:
     Source: 'protocols/http1/src/http1.rs'
     Visibility: public -/
@@ -3700,40 +3184,6 @@ def http1.Target.Insts.CoreCloneClone : core.clone.Clone http1.Target := {
 @[reducible]
 def http1.Target.Insts.CoreMarkerCopy : core.marker.Copy http1.Target := {
   cloneInst := http1.Target.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Target}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Target.Insts.CoreFmtDebug.fmt
-  (self : http1.Target) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.result.Result.Insts.CoreFmtDebug core.fmt.DebugUnit
-      http1.Error.Insts.CoreFmtDebug) self.result
-  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.state
-  let dyn2 := Dyn.mk _ core.fmt.DebugUsize self.count
-  let dyn3 := Dyn.mk _ http1.Authority.Insts.CoreFmtDebug self.authority
-  let dyn4 := Dyn.mk _ http1.Matches.Insts.CoreFmtDebug self.scheme
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.connect
-  let dyn6 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.options
-  let values :=
-    Array.to_slice
-      (Array.make 7#usize [ dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6 ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 7#usize [
-        toStr "result", toStr "state", toStr "count", toStr "authority", toStr
-        "scheme", toStr "connect", toStr "options"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Target") s values
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Target}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Target.Insts.CoreFmtDebug : core.fmt.Debug http1.Target := {
-  fmt := http1.Target.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::Side]
@@ -3762,27 +3212,6 @@ def http1.Side.Insts.CoreCloneClone : core.clone.Clone http1.Side := {
 @[reducible]
 def http1.Side.Insts.CoreMarkerCopy : core.marker.Copy http1.Side := {
   cloneInst := http1.Side.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Side}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Side.Insts.CoreFmtDebug.fmt
-  (self : http1.Side) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Side.Request => core.fmt.Formatter.write_str f (toStr "Request")
-  | http1.Side.Response __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http1.Method.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Response") __self_01
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Side}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Side.Insts.CoreFmtDebug : core.fmt.Debug http1.Side := {
-  fmt := http1.Side.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Side}]
@@ -3870,38 +3299,6 @@ def http1.State.Insts.CoreCloneClone : core.clone.Clone http1.State := {
 @[reducible]
 def http1.State.Insts.CoreMarkerCopy : core.marker.Copy http1.State := {
   cloneInst := http1.State.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::State}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.State.Insts.CoreFmtDebug.fmt
-  (self : http1.State) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.State.Start => core.fmt.Formatter.write_str f (toStr "Start")
-  | http1.State.Fields => core.fmt.Formatter.write_str f (toStr "Fields")
-  | http1.State.Length __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Length") __self_01
-  | http1.State.ChunkSize => core.fmt.Formatter.write_str f (toStr "ChunkSize")
-  | http1.State.ChunkData __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "ChunkData")
-      __self_01
-  | http1.State.ChunkCr => core.fmt.Formatter.write_str f (toStr "ChunkCr")
-  | http1.State.ChunkLf => core.fmt.Formatter.write_str f (toStr "ChunkLf")
-  | http1.State.Trailers => core.fmt.Formatter.write_str f (toStr "Trailers")
-  | http1.State.ToEnd => core.fmt.Formatter.write_str f (toStr "ToEnd")
-  | http1.State.Ending => core.fmt.Formatter.write_str f (toStr "Ending")
-  | http1.State.Done => core.fmt.Formatter.write_str f (toStr "Done")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::State}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.State.Insts.CoreFmtDebug : core.fmt.Debug http1.State := {
-  fmt := http1.State.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::State}]
@@ -4036,31 +3433,6 @@ def http1.Line.Insts.CoreMarkerCopy : core.marker.Copy http1.Line := {
   cloneInst := http1.Line.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Line}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Line.Insts.CoreFmtDebug.fmt
-  (self : http1.Line) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Line.Method => core.fmt.Formatter.write_str f (toStr "Method")
-  | http1.Line.Target => core.fmt.Formatter.write_str f (toStr "Target")
-  | http1.Line.Version => core.fmt.Formatter.write_str f (toStr "Version")
-  | http1.Line.Status => core.fmt.Formatter.write_str f (toStr "Status")
-  | http1.Line.Reason => core.fmt.Formatter.write_str f (toStr "Reason")
-  | http1.Line.Name => core.fmt.Formatter.write_str f (toStr "Name")
-  | http1.Line.Value => core.fmt.Formatter.write_str f (toStr "Value")
-  | http1.Line.Size => core.fmt.Formatter.write_str f (toStr "Size")
-  | http1.Line.Extension => core.fmt.Formatter.write_str f (toStr "Extension")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Line}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Line.Insts.CoreFmtDebug : core.fmt.Debug http1.Line := {
-  fmt := http1.Line.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Line}]
     Source: 'protocols/http1/src/http1.rs' -/
 @[reducible]
@@ -4125,28 +3497,6 @@ def http1.Field.Insts.CoreCloneClone : core.clone.Clone http1.Field := {
 @[reducible]
 def http1.Field.Insts.CoreMarkerCopy : core.marker.Copy http1.Field := {
   cloneInst := http1.Field.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Field}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Field.Insts.CoreFmtDebug.fmt
-  (self : http1.Field) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http1.Field.Other => core.fmt.Formatter.write_str f (toStr "Other")
-  | http1.Field.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | http1.Field.Encoding => core.fmt.Formatter.write_str f (toStr "Encoding")
-  | http1.Field.Connection =>
-    core.fmt.Formatter.write_str f (toStr "Connection")
-  | http1.Field.Host => core.fmt.Formatter.write_str f (toStr "Host")
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Field}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Field.Insts.CoreFmtDebug : core.fmt.Debug http1.Field := {
-  fmt := http1.Field.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http1::http1::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::Field}]
@@ -4244,83 +3594,6 @@ def http1.Message.Insts.CoreCloneClone (CAP : Std.Usize) : core.clone.Clone
 def http1.Message.Insts.CoreMarkerCopy (CAP : Std.Usize) : core.marker.Copy
   (http1.Message CAP) := {
   cloneInst := http1.Message.Insts.CoreCloneClone CAP
-}
-
-/-- [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Message<CAP>}::fmt]:
-    Source: 'protocols/http1/src/http1.rs'
-    Visibility: public -/
-def http1.Message.Insts.CoreFmtDebug.fmt
-  {CAP : Std.Usize} (self : http1.Message CAP) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ http1.Side.Insts.CoreFmtDebug self.side
-  let dyn1 := Dyn.mk _ http1.State.Insts.CoreFmtDebug self.state
-  let dyn2 := Dyn.mk _ http1.Line.Insts.CoreFmtDebug self.line
-  let dyn3 := Dyn.mk _ core.fmt.DebugUsize self.position
-  let dyn4 := Dyn.mk _ core.fmt.DebugUsize self.line_start
-  let dyn5 := Dyn.mk _ core.fmt.DebugBool self.cr
-  let dyn6 := Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.first
-  let dyn7 :=
-    Dyn.mk _ fictionet_codec.parse.Span.Insts.CoreFmtDebug self.second
-  let dyn8 := Dyn.mk _ http1.Version.Insts.CoreFmtDebug self.version
-  let dyn9 := Dyn.mk _ core.fmt.DebugUsize self.version_read
-  let dyn10 := Dyn.mk _ core.fmt.DebugU16 self.status
-  let dyn11 := Dyn.mk _ core.fmt.DebugU8 self.status_digits
-  let dyn12 := Dyn.mk _ http1.Matches.Insts.CoreFmtDebug self.matched
-  let dyn13 := Dyn.mk _ http1.Target.Insts.CoreFmtDebug self.target
-  let dyn14 := Dyn.mk _ http1.Field.Insts.CoreFmtDebug self.field
-  let dyn15 := Dyn.mk _ http1.Authority.Insts.CoreFmtDebug self.authority
-  let dyn16 := Dyn.mk _ http1.Matches.Insts.CoreFmtDebug self.member
-  let dyn17 := Dyn.mk _ core.fmt.DebugU64 self.number
-  let dyn18 := Dyn.mk _ core.fmt.DebugBool self.digits
-  let dyn19 := Dyn.mk _ core.fmt.DebugBool self.space
-  let dyn20 := Dyn.mk _ core.fmt.DebugBool self.value_started
-  let dyn21 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU64)
-      self.length
-  let dyn22 := Dyn.mk _ core.fmt.DebugBool self.coded
-  let dyn23 := Dyn.mk _ core.fmt.DebugBool self.named
-  let dyn24 := Dyn.mk _ core.fmt.DebugBool self.chunked
-  let dyn25 := Dyn.mk _ core.fmt.DebugBool self.other_coding
-  let dyn26 := Dyn.mk _ core.fmt.DebugBool self.close
-  let dyn27 := Dyn.mk _ core.fmt.DebugBool self.keep_alive
-  let dyn28 := Dyn.mk _ core.fmt.DebugU8 self.hosts
-  let dyn29 :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.body_span
-  let dyn30 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      (core.result.Result.Insts.CoreFmtDebug
-      (fictionet_codec.parse.Fed.Insts.CoreFmtDebug
-      http1.Event.Insts.CoreFmtDebug) http1.Error.Insts.CoreFmtDebug)))
-      self.out
-  let values :=
-    Array.to_slice
-      (Array.make 31#usize [
-        dyn, dyn1, dyn2, dyn3, dyn4, dyn5, dyn6, dyn7, dyn8, dyn9, dyn10,
-        dyn11, dyn12, dyn13, dyn14, dyn15, dyn16, dyn17, dyn18, dyn19, dyn20,
-        dyn21, dyn22, dyn23, dyn24, dyn25, dyn26, dyn27, dyn28, dyn29, dyn30
-        ])
-  let s ←
-    lift (Array.to_slice
-      (Array.make 31#usize [
-        toStr "side", toStr "state", toStr "line", toStr "position", toStr
-        "line_start", toStr "cr", toStr "first", toStr "second", toStr
-        "version", toStr "version_read", toStr "status", toStr "status_digits",
-        toStr "matched", toStr "target", toStr "field", toStr "authority",
-        toStr "member", toStr "number", toStr "digits", toStr "space", toStr
-        "value_started", toStr "length", toStr "coded", toStr "named", toStr
-        "chunked", toStr "other_coding", toStr "close", toStr "keep_alive",
-        toStr "hosts", toStr "body_span", toStr "out"
-        ]))
-  core.fmt.Formatter.debug_struct_fields_finish f (toStr "Message") s values
-
-/-- Trait implementation: [fictionet_proto_http1::http1::{impl core::fmt::Debug for fictionet_proto_http1::http1::Message<CAP>}]
-    Source: 'protocols/http1/src/http1.rs' -/
-@[reducible]
-def http1.Message.Insts.CoreFmtDebug (CAP : Std.Usize) : core.fmt.Debug
-  (http1.Message CAP) := {
-  fmt := http1.Message.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Message<CAP>}::new]:

@@ -125,25 +125,6 @@ axiom core.num.U8.is_ascii_alphanumeric : Std.U8 → Result Bool
 @[rust_fun "core::num::{u8}::is_ascii_digit"]
 axiom core.num.U8.is_ascii_digit : Std.U8 → Result Bool
 
-/-- [core::option::{impl core::fmt::Debug for core::option::Option<T>}::fmt]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::option::{core::fmt::Debug<core::option::Option<@T>>}::fmt"]
-axiom core.option.Option.Insts.CoreFmtDebug.fmt
-  {T : Type _} (fmtDebugInst : core.fmt.Debug T) :
-  Option T → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::option::{impl core::fmt::Debug for core::option::Option<T>}]
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::fmt::Debug<core::option::Option<@T>>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<core::option::Option<@T>>"]
-def core.option.Option.Insts.CoreFmtDebug {T : Type _} (fmtDebugInst :
-  core.fmt.Debug T) : core.fmt.Debug (Option T) := {
-  fmt := core.option.Option.Insts.CoreFmtDebug.fmt fmtDebugInst
-}
-
 /-- [core::option::{core::option::Option<T>}::as_ref]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<@T>}::as_ref]
@@ -268,14 +249,6 @@ axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
 axiom
   core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
   (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::result::{core::result::Result<T, E>}::ok]:
-    Source: '/rustc/library/core/src/result.rs'
-    Name pattern: [core::result::{core::result::Result<@T, @E>}::ok]
-    Visibility: public -/
-@[rust_fun "core::result::{core::result::Result<@T, @E>}::ok"]
-axiom core.result.Result.ok
-  {T : Type _} {E : Type _} : core.result.Result T E → Result (Option T)
 
 /-- [core::slice::{[T]}::split_last]:
     Source: '/rustc/library/core/src/slice/mod.rs'
@@ -598,42 +571,6 @@ def http3.Error.Insts.CoreMarkerCopy : core.marker.Copy http3.Error := {
   cloneInst := http3.Error.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Error}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Error.Insts.CoreFmtDebug.fmt
-  (self : http3.Error) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http3.Error.Shape __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.error.Flaw.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Shape") __self_01
-  | http3.Error.Length => core.fmt.Formatter.write_str f (toStr "Length")
-  | http3.Error.Limit => core.fmt.Formatter.write_str f (toStr "Limit")
-  | http3.Error.Kind => core.fmt.Formatter.write_str f (toStr "Kind")
-  | http3.Error.Id => core.fmt.Formatter.write_str f (toStr "Id")
-  | http3.Error.DuplicateSetting __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "DuplicateSetting")
-      __self_01
-  | http3.Error.Http2Setting __self_0 =>
-    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Http2Setting")
-      __self_01
-  | http3.Error.SettingValue =>
-    core.fmt.Formatter.write_str f (toStr "SettingValue")
-  | http3.Error.Priority => core.fmt.Formatter.write_str f (toStr "Priority")
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Error}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Error.Insts.CoreFmtDebug : core.fmt.Debug http3.Error := {
-  fmt := http3.Error.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Error}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -857,30 +794,6 @@ def http3.FrameHeader.Insts.CoreCloneClone : core.clone.Clone http3.FrameHeader
 def http3.FrameHeader.Insts.CoreMarkerCopy : core.marker.Copy http3.FrameHeader
   := {
   cloneInst := http3.FrameHeader.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::FrameHeader}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.FrameHeader.Insts.CoreFmtDebug.fmt
-  (self : http3.FrameHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug
-      self.kind
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug) self.length
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "FrameHeader") (toStr
-    "kind") dyn (toStr "length") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::FrameHeader}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.FrameHeader.Insts.CoreFmtDebug : core.fmt.Debug http3.FrameHeader
-  := {
-  fmt := http3.FrameHeader.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::FrameHeader}]
@@ -1475,28 +1388,6 @@ def http3.Setting.Insts.CoreMarkerCopy : core.marker.Copy http3.Setting := {
   cloneInst := http3.Setting.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Setting}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Setting.Insts.CoreFmtDebug.fmt
-  (self : http3.Setting) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug self.id
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Setting") (toStr
-    "id") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Setting}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Setting.Insts.CoreFmtDebug : core.fmt.Debug http3.Setting := {
-  fmt := http3.Setting.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Setting}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -2083,27 +1974,6 @@ def http3.Settings.Insts.CoreCloneClone : core.clone.Clone http3.Settings := {
 @[reducible]
 def http3.Settings.Insts.CoreMarkerCopy : core.marker.Copy http3.Settings := {
   cloneInst := http3.Settings.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Settings}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Settings.Insts.CoreFmtDebug.fmt
-  (self : http3.Settings) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.fmt.DebugShared
-      (fictionet_codec.layout.List.Insts.CoreFmtDebug http3.Setting))
-      self.entries
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Settings") (toStr
-    "entries") dyn
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Settings}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Settings.Insts.CoreFmtDebug : core.fmt.Debug http3.Settings := {
-  fmt := http3.Settings.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Settings}]
@@ -2694,30 +2564,6 @@ def http3.PushPromise.Insts.CoreMarkerCopy : core.marker.Copy http3.PushPromise
   cloneInst := http3.PushPromise.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PushPromise}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.PushPromise.Insts.CoreFmtDebug.fmt
-  (self : http3.PushPromise) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug
-      self.push_id
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.field_section
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PushPromise") (toStr
-    "push_id") dyn (toStr "field_section") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PushPromise}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.PushPromise.Insts.CoreFmtDebug : core.fmt.Debug http3.PushPromise
-  := {
-  fmt := http3.PushPromise.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PushPromise}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -3289,30 +3135,6 @@ def http3.PriorityUpdate.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := http3.PriorityUpdate.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PriorityUpdate}::fmt]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.PriorityUpdate.Insts.CoreFmtDebug.fmt
-  (self : http3.PriorityUpdate) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug
-      self.element
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared
-      fictionet_codec.parse.Span.Insts.CoreFmtDebug) self.value
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "PriorityUpdate")
-    (toStr "element") dyn (toStr "value") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::PriorityUpdate}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.PriorityUpdate.Insts.CoreFmtDebug : core.fmt.Debug
-  http3.PriorityUpdate := {
-  fmt := http3.PriorityUpdate.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::PriorityUpdate}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -3876,77 +3698,6 @@ def http3.Payload.Insts.CoreMarkerCopy : core.marker.Copy http3.Payload := {
   cloneInst := http3.Payload.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Payload}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Payload.Insts.CoreFmtDebug.fmt
-  (self : http3.Payload) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | http3.Payload.Data __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Data") __self_01
-  | http3.Payload.Headers __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Headers") __self_01
-  | http3.Payload.CancelPush __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "CancelPush")
-      __self_01
-  | http3.Payload.Settings __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http3.Settings.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Settings") __self_01
-  | http3.Payload.PushPromise __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http3.PushPromise.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PushPromise")
-      __self_01
-  | http3.Payload.Goaway __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Goaway") __self_01
-  | http3.Payload.MaxPushId __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "MaxPushId")
-      __self_01
-  | http3.Payload.PriorityUpdateRequest __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http3.PriorityUpdate.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr
-      "PriorityUpdateRequest") __self_01
-  | http3.Payload.PriorityUpdatePush __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared http3.PriorityUpdate.Insts.CoreFmtDebug)
-        __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "PriorityUpdatePush")
-      __self_01
-  | http3.Payload.Unknown __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared
-        fictionet_codec.parse.Span.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_tuple_field1_finish f (toStr "Unknown") __self_01
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Payload}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Payload.Insts.CoreFmtDebug : core.fmt.Debug http3.Payload := {
-  fmt := http3.Payload.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Payload}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -4205,27 +3956,6 @@ def http3.Frame.Insts.CoreCloneClone : core.clone.Clone http3.Frame := {
 @[reducible]
 def http3.Frame.Insts.CoreMarkerCopy : core.marker.Copy http3.Frame := {
   cloneInst := http3.Frame.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Frame}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Frame.Insts.CoreFmtDebug.fmt
-  (self : http3.Frame) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ http3.FrameHeader.Insts.CoreFmtDebug self.header
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared http3.Payload.Insts.CoreFmtDebug)
-      self.payload
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Frame") (toStr
-    "header") dyn (toStr "payload") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Frame}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Frame.Insts.CoreFmtDebug : core.fmt.Debug http3.Frame := {
-  fmt := http3.Frame.Insts.CoreFmtDebug.fmt
 }
 
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::Frame}]
@@ -6184,30 +5914,6 @@ def http3.StreamHeader.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := http3.StreamHeader.Insts.CoreCloneClone
 }
 
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::StreamHeader}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.StreamHeader.Insts.CoreFmtDebug.fmt
-  (self : http3.StreamHeader) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug
-      self.kind
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      fictionet_proto_quic.quic.varint.VarInt.Insts.CoreFmtDebug)) self.push_id
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "StreamHeader") (toStr
-    "kind") dyn (toStr "push_id") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::StreamHeader}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.StreamHeader.Insts.CoreFmtDebug : core.fmt.Debug http3.StreamHeader
-  := {
-  fmt := http3.StreamHeader.Insts.CoreFmtDebug.fmt
-}
-
 /-- Trait implementation: [fictionet_proto_http3::http3::{impl core::marker::StructuralPartialEq for fictionet_proto_http3::http3::StreamHeader}]
     Source: 'protocols/http3/src/http3.rs' -/
 @[reducible]
@@ -6774,29 +6480,6 @@ def http3.Priority.Insts.CoreCloneClone : core.clone.Clone http3.Priority := {
 @[reducible]
 def http3.Priority.Insts.CoreMarkerCopy : core.marker.Copy http3.Priority := {
   cloneInst := http3.Priority.Insts.CoreCloneClone
-}
-
-/-- [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Priority}::fmt]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.Priority.Insts.CoreFmtDebug.fmt
-  (self : http3.Priority) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (core.option.Option.Insts.CoreFmtDebug core.fmt.DebugU8)
-      self.urgency
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
-      core.fmt.DebugBool)) self.incremental
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Priority") (toStr
-    "urgency") dyn (toStr "incremental") dyn1
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl core::fmt::Debug for fictionet_proto_http3::http3::Priority}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.Priority.Insts.CoreFmtDebug : core.fmt.Debug http3.Priority := {
-  fmt := http3.Priority.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_http3::http3::{impl core::default::Default for fictionet_proto_http3::http3::Priority}::default]:

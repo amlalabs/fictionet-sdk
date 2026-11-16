@@ -3273,6 +3273,49 @@ private theorem quoted_plain (s : Bytes) (h : s.all isQdtext = true) :
     simp only [List.all_cons, Bool.and_eq_true] at h
     exact QuotedBody.qdtext h.1 (ih h.2)
 
+private theorem quoted_list_pair (a b : Bytes)
+    (ha : a.all isQdtext = true) (hb : b.all isQdtext = true) :
+    let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+    let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+    RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+      Each2 QuotedString [qa, qb] [a, b] := by
+  let qa := [bDQUOTE] ++ a ++ [bDQUOTE]
+  let qb := [bDQUOTE] ++ b ++ [bDQUOTE]
+  change RecipientList quotedString (qa ++ [bComma, bSP] ++ qb) [qa, qb] ∧
+    Each2 QuotedString [qa, qb] [a, b]
+  have hqa := quoted_plain a ha
+  have hqb := quoted_plain b hb
+  refine ⟨⟨qa, [bComma, bSP] ++ qb, some qa, [qb], by simp [List.append_assoc],
+    Or.inr ⟨by simp [qa], ⟨a, hqa⟩, rfl⟩, ?_, rfl⟩,
+    Each2.cons hqa (Each2.cons hqb Each2.nil)⟩
+  simpa [qb] using RecipientListTail.cons (p := quotedString)
+    (w1 := []) (w2 := [bSP]) (x := [bDQUOTE] ++ b ++ [bDQUOTE]) (rest := [])
+    (e := some ([bDQUOTE] ++ b ++ [bDQUOTE]))
+    ⟨0, rfl⟩ (star_oneOf _ _ (by decide))
+    (Or.inr ⟨by simp, ⟨b, hqb⟩, rfl⟩) RecipientListTail.nil
+
+/-- RFC 9110 5.5: Example-URIs has two quoted members; the first URI's
+comma stays inside its decoded value. -/
+example :
+    RecipientList quotedString
+      (str "\"http://example.com/a.html,foo\", \"http://without-a-comma.example.com/\"")
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""] ∧
+    Each2 QuotedString
+      [str "\"http://example.com/a.html,foo\"", str "\"http://without-a-comma.example.com/\""]
+      [str "http://example.com/a.html,foo", str "http://without-a-comma.example.com/"] := by
+  exact quoted_list_pair (str "http://example.com/a.html,foo")
+    (str "http://without-a-comma.example.com/") (by decide) (by decide)
+
+/-- RFC 9110 5.5: Example-Dates has two quoted members, preserving each
+date's embedded comma in its decoded value. -/
+example :
+    RecipientList quotedString (str "\"Sat, 04 May 1996\", \"Wed, 14 Sep 2005\"")
+      [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""] ∧
+    Each2 QuotedString [str "\"Sat, 04 May 1996\"", str "\"Wed, 14 Sep 2005\""]
+      [str "Sat, 04 May 1996", str "Wed, 14 Sep 2005"] := by
+  exact quoted_list_pair (str "Sat, 04 May 1996") (str "Wed, 14 Sep 2005")
+    (by decide) (by decide)
+
 private theorem media_with_parameter (ty sub name raw : Bytes)
     (space : Bytes) (ht : token ty) (hs : token sub) (hn : token name)
     (hv : token raw ∨ quotedString raw) (hw : OWS space) :
