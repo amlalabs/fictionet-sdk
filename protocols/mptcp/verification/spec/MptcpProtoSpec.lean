@@ -181,12 +181,12 @@ structure SegFlags where
 decoded option always has B = 0 (B = 1 is `capableExtensibility`). -/
 structure FlagsV1 where
   /-- "A": checksum required. -/
-  checksumRequired : Bool
+  checksumRequired : Bool := true
   /-- "C": the sender will not accept additional subflows to the source
   address and port; the receiver MUST NOT try to open any toward them. -/
-  noNewSubflowsToSource : Bool
+  noNewSubflowsToSource : Bool := false
   /-- Bits "D" through "H" as a 5-bit number, "H" (HMAC-SHA256) being bit 0. -/
-  crypto : Nat
+  crypto : Nat := 1
   deriving DecidableEq, Repr
 
 /-- MP_CAPABLE v0 flags (RFC 6824 §3.1). Bits "C" through "H" are the crypto
@@ -238,10 +238,10 @@ structure Mapping where
 
 /-- §3.3, Figure 9. -/
 structure Dss where
-  dataAck : Option SeqField
-  mapping : Option Mapping
+  dataAck : Option SeqField := none
+  mapping : Option Mapping := none
   /-- Flag "F": DATA_FIN. -/
-  dataFin : Bool
+  dataFin : Bool := false
   deriving DecidableEq, Repr
 
 /-- §3.4.1: IPv4 (4 octets) or IPv6 (16 octets), told apart by the length. -/
@@ -257,12 +257,12 @@ def IpAddr.bytes : IpAddr → Bytes
 /-- §3.4.1, Figure 12. -/
 structure AddAddr where
   /-- Flag "E": this is the echo of a received ADD_ADDR. -/
-  echo : Bool
+  echo : Bool := false
   addrId : UInt8
   addr : IpAddr
   port : Option UInt16
   /-- Present iff E = 0. -/
-  truncHmac : Option UInt64
+  truncHmac : Option UInt64 := none
   deriving DecidableEq, Repr
 
 /-- §3.6 and §7.4 (Table 4). The registry runs to 0xff; codes this RFC does
@@ -710,5 +710,43 @@ def addAddrHmac (senderKey receiverKey : UInt64) (addrId : UInt8) (addr : IpAddr
     (port : Option UInt16) : UInt64 :=
   let msg := [addrId] ++ addr.bytes ++ (match port with | some p => be16 p | none => [0, 0])
   u64 ((hmacSha256 (be64 senderKey ++ be64 receiverKey) msg).drop 24)
+
+/-! ## RFC examples and rejected inputs -/
+namespace Examples
+
+private def noChecksum : FlagsV1 := ⟨false, false, 1⟩
+
+-- RFC 8684 section 3.3.3: DSN 80, length 11 with DATA_FIN. Figure 9
+-- carries a full DSN and no checksum here. MptcpEngineSpec checks the
+-- resulting FIN and Data ACK numbers.
+private def finMapping : Mapping := ⟨.long 80, 1, 11, none⟩
+
+example : decode ⟨false, true, false⟩
+    [30, 18, 0x20, 0x1c, 0, 0, 0, 0, 0, 0, 0, 80, 0, 0, 0, 1, 0, 11] =
+    .ok (.dss ⟨none, some finMapping, true⟩) := by rfl
+
+-- RFC 6824 section 3.1 Figure 4: the SYN carries one key in v0;
+-- RFC 8684 section 3.1 Figure 4: the v1 SYN carries no key.
+example : decode ⟨true, false, false⟩
+    [30, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1] =
+    .ok (.capable (.synV0 ⟨false, 1⟩ 1)) := by rfl
+
+example : decode ⟨true, false, false⟩ [30, 4, 1, 1] =
+    .ok (.capable (.synV1 1 noChecksum)) := by rfl
+
+-- Rejected inputs: wrong kind, truncated option, no crypto proposal,
+-- unsupported extensibility, JOIN on the wrong handshake leg, and
+-- checksum corruption. These exercise the real decoder and checksum.
+example : decode ⟨true, false, false⟩ [29, 4, 1, 1] = .error .notMptcpKind := by rfl
+example : decode ⟨true, false, false⟩ [30, 5, 1, 1] = .error .lengthFieldMismatch := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0] = .error .capableNoCrypto := by rfl
+example : decode ⟨true, false, false⟩ [30, 4, 1, 0x41] =
+    .error (.capableExtensibility 1) := by rfl
+example : decode ⟨false, true, false⟩
+    [30, 12, 0x10, 0, 0, 0, 0, 2, 0, 0, 0, 3] = .error .joinBadLength := by rfl
+example : dssChecksumValid 0 1 1 [0x12] (dssChecksum 0 1 1 [0x12]) := by decide
+example : ¬ dssChecksumValid 0 1 1 [0x13] (dssChecksum 0 1 1 [0x12]) := by decide
+
+end Examples
 
 end MptcpSpec
