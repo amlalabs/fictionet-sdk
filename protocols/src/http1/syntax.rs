@@ -2,7 +2,6 @@
 
 use super::Target;
 use fictionet_codec::ascii::{Token, leading};
-use fictionet_core::SM;
 
 pub(super) fn token(bytes: &[u8]) -> bool {
     !bytes.is_empty() && leading::<Token>(bytes) == bytes.len()
@@ -14,10 +13,11 @@ pub(super) fn field_byte(byte: u8) -> bool {
 
 pub(super) fn valid_target(method: &[u8], bytes: &[u8]) -> bool {
     let mut target = Target::new(method == b"CONNECT", method == b"OPTIONS");
-    target.step(
-        fictionet_core::Time(0),
-        &mut fictionet_core::Piece::new(bytes),
-    );
+    let mut at = 0usize;
+    while let Some(byte) = bytes.get(at) {
+        target.take(*byte);
+        at = at.saturating_add(1);
+    }
     target.result.is_ok() && target.end()
 }
 
