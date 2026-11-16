@@ -129,15 +129,6 @@ def core.result.Result.Insts.CoreFmtDebug {T : Type _} {E : Type _}
 axiom core.slice.Slice.split_first
   {T : Type _} : Slice T → Result (Option (T × (Slice T)))
 
-/-- [core::slice::{[T]}::split_at_checked]:
-    Source: '/rustc/library/core/src/slice/mod.rs'
-    Name pattern: [core::slice::{[@T]}::split_at_checked]
-    Visibility: public -/
-@[rust_fun "core::slice::{[@T]}::split_at_checked"]
-axiom core.slice.Slice.split_at_checked
-  {T : Type _} :
-  Slice T → Std.Usize → Result (Option ((Slice T) × (Slice T)))
-
 /-- [fictionet_proto_huffman::huffman::Error]
     Source: 'protocols/huffman/src/huffman.rs'
     Visibility: public -/
