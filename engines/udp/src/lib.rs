@@ -852,10 +852,18 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// RFC 1122 4.1.4: GET_MAXSIZES in UDP payload octets, capped by the
     /// length fields.
+    #[expect(
+        clippy::implicit_saturating_sub,
+        reason = "Aeneas's library has no theorem for saturating_sub; the two cases are proved as written"
+    )]
     fn max_payload(v4: bool, size: usize) -> usize {
         let field: usize = if v4 { 65535 - 20 } else { 65535 };
         let capped = if size < field { size } else { field };
-        capped.saturating_sub(HEADER_LEN)
+        if capped < HEADER_LEN {
+            0
+        } else {
+            capped - HEADER_LEN
+        }
     }
 
     fn command(&mut self, command: Command<B>) {
