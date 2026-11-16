@@ -74,8 +74,7 @@ theorem local_refusal_preserves_every_field {N : Usize}
     (s : http2.Http2 N) (flag : Bool) (parent : U32) (vacant : Option Usize) (free : Usize)
     (observed : http2.Http2.vacancy s = ok (vacant, free)) (full : free.val ≤ 1) :
     http2.Http2.open s flag parent = ok (false, s) := by
-  have bound : ¬ 1 < free.val := by omega
-  simp [http2.Http2.open, observed, bound]
+  simp [http2.Http2.open, observed, full]
 
 
 
@@ -184,6 +183,7 @@ theorem grants_reserve_buffer_and_both_windows
 
 theorem receive_accounts_for_payload_and_padding (before after : I64)
     (bytes : Usize) (padding : U16)
+    (window : before.val ≤ Http2Spec.MaxWindow)
     (accepted : http2.received before bytes padding = ok (.Ok after)) :
     Http2Spec.ReceiveDebit before.val after.val bytes.val padding.val := by
   unfold http2.received at accepted

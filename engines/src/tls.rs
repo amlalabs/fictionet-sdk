@@ -341,7 +341,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, 
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B, A, H> {
     fn room(&self) -> bool {
-        self.command.is_none() && self.handshake_command.is_none() && !self.closed && self.failure.is_none()
+        self.command.is_none()
+            && self.handshake_command.is_none()
+            && !self.closed
+            && self.failure.is_none()
     }
     fn take(&mut self, _now: Time, command: Command<B>) {
         if matches!(command, Command::Close) {
@@ -439,9 +442,7 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
         } else {
             State::Start
         };
-        if delivery_allowed(phase, self.application_length.is_some())
-            && self.failure.is_none()
-        {
+        if delivery_allowed(phase, self.application_length.is_some()) && self.failure.is_none() {
             return Some(Output::Application {
                 bytes: self.record.take()?,
                 start: 5,

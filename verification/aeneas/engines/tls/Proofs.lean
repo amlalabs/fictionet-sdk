@@ -13,6 +13,7 @@ theorem close_applies_immediately (crypto : Rfc8446.Crypto) (c : Rfc8446.Connect
     (Rfc8446.accepted crypto c i next).1.writeClosed = true ∧
       (Rfc8446.accepted crypto c i next).2 = [.SendClose] := by
   simp [Rfc8446.accepted, close, openWrite, Rfc8446.closeDirection]
+  split <;> rfl
 
 def abstractState : fictionet_engines.tls.state.State → Rfc8446.State
   | .Start => .Start
