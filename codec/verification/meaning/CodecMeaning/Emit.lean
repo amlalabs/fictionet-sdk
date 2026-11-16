@@ -542,6 +542,7 @@ end Seq
 
 #print axioms seq_writes
 
+
 /-! ## What a `Layout`'s `emitter` gives
 
 `Layout::emitter` either refuses a value or gives an emitter for it. The
@@ -993,5 +994,286 @@ theorem tagged_emitter {G T E V0 Er0 P0 Em0 C0 V1 Er1 P1 Em1 C1 : Type}
       exact ⟨_, rfl, seq_writes _ _ hgw hcw _ rfl⟩
 
 #print axioms tagged_emitter
+
+/-! ## `PutLine` -/
+
+/-- `contains` on bytes: whether the byte is one of them. -/
+theorem slice_contains (s : Slice U8) (x : U8) :
+    core.slice.Slice.contains core.cmp.PartialEqU8 s x = ok (decide (x ∈ s.val)) := by
+  simp only [core.slice.Slice.contains]
+  generalize s.val = l
+  induction l with
+  | nil => rfl
+  | cons y l ih =>
+    by_cases h : x = y
+    · simp [List.anyM, h]; rfl
+    · simp [List.anyM, h, ih]
+
+/-- What a `PutLine` state has left to write: what its line emitter has
+left and then the delimiter, or nothing once the delimiter is written. -/
+def LineLeft (DELIM : U8) (e : emit.PutLine DELIM) (W : Bytes) : Prop :=
+  (e.ended = false ∧ ∃ L, Writes emit.PutBytes.Insts.Fictionet_codecEmitEmit e.line L ∧
+    W = L ++ [DELIM]) ∨
+  (e.ended = true ∧ Writes emit.PutBytes.Insts.Fictionet_codecEmitEmit e.line [] ∧ W = [])
+
+theorem lineLeft_step (DELIM : U8) (e : emit.PutLine DELIM) (W : Bytes)
+    (h : LineLeft DELIM e W) :
+    EmitStep (emit.PutLine.Insts.Fictionet_codecEmitEmit DELIM) (LineLeft DELIM) e W := by
+  intro out
+  rcases h with ⟨hend, L, hL, rfl⟩ | ⟨hend, hL, rfl⟩
+  · obtain ⟨n, d, pb, out1, h1, h2, h3, h4, h5⟩ := hL.step out
+    simp only at h1
+    simp only [
+      emit.PutLine.Insts.Fictionet_codecEmitEmit.emit, h1, bind_ok, uncurry_apply_pair, hend]
+    cases d
+    · have hn : n.val < L.length := by have := h4.not.mp (by simp); omega
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine ⟨n, false, _, out1, rfl, by simp; omega, ?_, by simp; omega, ?_⟩
+      · rw [h3, List.take_append_of_le_length (by omega)]
+      · exact Or.inl ⟨rfl, _, h5, by rw [List.drop_append_of_le_length (by omega)]⟩
+    · have hn : n.val = L.length := h4.mp rfl
+      simp only [↓reduceIte, Bool.false_eq_true]
+      obtain ⟨rest, back, hr, hrv, hback⟩ := room_eq out1 n (by rw [h3]; simp; omega)
+      simp only [hr, bind_ok, uncurry_apply_pair, core.slice.Slice.get_mut,
+        core.slice.index.Usize.get_mut, Slice.getElem?_Usize_eq]
+      have h5' : Writes emit.PutBytes.Insts.Fictionet_codecEmitEmit pb [] := by
+        rw [hn, List.drop_length] at h5; exact h5
+      have hA : out1.val.take n.val = L := by rw [h3, hn]; simp
+      have hR : rest.val = out.val.drop L.length := by rw [hrv, h3, hn]; simp
+      by_cases hk : out.val.length = L.length
+      · have hnone : rest.val[(0#usize : Usize).val]? = none := by
+          rw [hR]; simp [hk]
+        simp only [hnone]
+        refine ⟨n, false, _, _, rfl, by simp; omega, ?_, by simp; omega, ?_⟩
+        · have hs : rest.set_opt 0#usize none = rest := Slice.ext _ _ (by
+            rw [Slice.set_opt_val_eq]; cases rest.val <;> simp [List.set_opt])
+          rw [hs, hback rest rfl, hA, hR, hn]
+          simp
+        · exact Or.inl ⟨rfl, [], h5', by rw [hn]; simp⟩
+      · have hlt : L.length < out.val.length := by omega
+        have hsome : rest.val[(0#usize : Usize).val]? =
+            some (out.val[L.length]'hlt) := by
+          rw [hR]; simp
+        have hsum : (core.num.Usize.saturating_add n 1#usize).val = n.val + 1 := by
+          rw [usize_sat_add_val, show (1#usize : Usize).val = 1 from rfl]
+          have := out.property
+          omega
+        simp only [hsome, lift, bind_ok]
+        have hset : (rest.set_opt 0#usize (some DELIM)).val = DELIM :: out.val.drop (L.length + 1) := by
+          rw [Slice.set_opt_val_eq, set_opt_some, hR, List.drop_eq_getElem_cons hlt]
+          rfl
+        refine ⟨_, true, _, _, rfl, by rw [hsum]; simp; omega, ?_, by rw [hsum]; simp; omega, ?_⟩
+        · rw [hback _ (by rw [hset, hR]; simp; omega), hA, hset, hsum, hn]
+          rw [List.take_of_length_le (by simp)]
+          simp
+        · exact Or.inr ⟨rfl, h5', by rw [hsum, hn]; simp⟩
+  · obtain ⟨n, d, pb, out1, h1, h2, h3, h4, h5⟩ := hL.step out
+    simp only at h1
+    have hn : n.val = 0 := by simp at h2; omega
+    have hd : d = true := by simpa [hn] using h4
+    subst hd
+    simp only [emit.PutLine.Insts.Fictionet_codecEmitEmit.emit, h1, bind_ok, uncurry_apply_pair,
+      hend, ↓reduceIte]
+    refine ⟨n, true, _, out1, rfl, by simp [hn], by rw [h3, hn], by simp [hn], ?_⟩
+    exact Or.inr ⟨rfl, by simpa [hn] using h5, by simp⟩
+
+/-- `PutLine::new(line)`: refuses a line that holds the delimiter, and
+otherwise gives an emitter that writes the line and then the delimiter. -/
+theorem putLine_emitter (DELIM : U8) (line : Slice U8) :
+    EmitsAs (emit.PutLine.Insts.Fictionet_codecEmitEmit DELIM) (emit.PutLine.new DELIM line)
+      (if DELIM ∈ line.val then .Err () else .Ok (line.val ++ [DELIM])) := by
+  simp only [emit.PutLine.new, slice_contains, bind_ok]
+  by_cases h : DELIM ∈ line.val
+  · simp [h, EmitsAs]
+  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, emit.PutBytes.new, bind_ok]
+    refine ⟨_, rfl, writes_of_step (LineLeft DELIM) (lineLeft_step DELIM) ?_⟩
+    exact Or.inl ⟨rfl, line.val, putBytes_writes line _ rfl, rfl⟩
+
+#print axioms putLine_emitter
+
+/-! ## `Each` -/
+
+section Each
+
+variable {I Item : Type} (II : core.iter.traits.iterator.Iterator I Item) (IE : emit.Emit Item)
+
+/-- The iterator gives nothing now and at every later call. -/
+def Exhausted (it : I) : Prop :=
+  ∃ R : I → Prop, R it ∧ ∀ x, R x → ∃ x', II.next x = ok (none, x') ∧ R x'
+
+/-- The iterator gives emitters that write `Ws` in turn, and then is
+exhausted. -/
+def Yields : I → List Bytes → Prop
+  | it, [] => Exhausted II it
+  | it, W :: Ws => ∃ item it', II.next it = ok (some item, it') ∧ Writes IE item W ∧
+      Yields it' Ws
+
+/-- What an `Each` state has left to write: the rest of the emitter it is
+on, if any, then what the iterator's emitters write. -/
+def EachLeft (e : emit.Each I Item) (W : Bytes) : Prop :=
+  ∃ Ws, (e.now = none ∧ Yields II IE e.rest Ws ∧ W = Ws.flatten) ∨
+    (∃ item Wi, e.now = some item ∧ Writes IE item Wi ∧ Yields II IE e.rest Ws ∧
+      W = Wi ++ Ws.flatten)
+
+/-- The loop's result from `written` in a room `out`: it wrote `m` more
+bytes of `W`, the most the room holds, said finished exactly when that was
+all of `W`, and left a state that writes the rest. -/
+def LoopDone (out : Slice U8) (w : Nat) (W : Bytes)
+    (r : emit.Each I Item × Slice U8 × Usize × Bool) : Prop :=
+  r.2.2.1.val = w + min (out.val.length - w) W.length ∧
+  r.2.1.val = out.val.take w ++ W.take (min (out.val.length - w) W.length) ++
+    out.val.drop (w + min (out.val.length - w) W.length) ∧
+  (r.2.2.2 = true ↔ min (out.val.length - w) W.length = W.length) ∧
+  EachLeft II IE r.1 (W.drop (min (out.val.length - w) W.length))
+
+theorem each_stopped (e : emit.Each I Item) (out : Slice U8) (w : Usize) (fin : Bool) :
+    emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE e out w true fin =
+      ok (e, out, w, fin) := by
+  rw [emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop]; simp
+
+theorem each_loop (Ws : List Bytes) :
+    (∀ (rest : I) (out : Slice U8) (w : Usize), Yields II IE rest Ws →
+      w.val ≤ out.val.length → ∃ r,
+        emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest, now := none } out w
+          false false = ok r ∧ LoopDone II IE out w.val Ws.flatten r) ∧
+    (∀ (rest : I) (item : Item) (Wi : Bytes) (out : Slice U8) (w : Usize), Writes IE item Wi →
+      Yields II IE rest Ws → w.val ≤ out.val.length → ∃ r,
+        emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest, now := some item } out w
+          false false = ok r ∧ LoopDone II IE out w.val (Wi ++ Ws.flatten) r) := by
+  -- The step on an emitter `item` the loop is on, given the loop from the
+  -- next state with the same `Ws`.
+  have onItem : ∀ (Ws : List Bytes) (item : Item) (Wi : Bytes) (out : Slice U8)
+      (w : Usize) (t : I),
+      (∀ (out : Slice U8) (w : Usize), w.val ≤ out.val.length → ∃ r,
+        emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest := t, now := none } out w
+          false false = ok r ∧ LoopDone II IE out w.val Ws.flatten r) →
+      Writes IE item Wi → Yields II IE t Ws → w.val ≤ out.val.length →
+      ∃ r, (do
+        let (s, room_back) ← emit.room out w
+        let ((count, done1), emitter1, s1) ← IE.emit item s
+        let written1 ← lift (core.num.Usize.saturating_add w count)
+        if done1 then
+          emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest := t, now := none }
+            (room_back s1) written1 false false
+        else
+          emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE
+            { rest := t, now := some emitter1 } (room_back s1) written1 true false) = ok r ∧
+        LoopDone II IE out w.val (Wi ++ Ws.flatten) r := by
+    intro Ws item Wi out w t hA hi hy hw
+    obtain ⟨room, back, hr, hrv, hback⟩ := room_eq out w hw
+    obtain ⟨c, d, item1, s1, g1, g2, g3, g4, g5⟩ := hi.step room
+    have hrl : room.val.length = out.val.length - w.val := by rw [hrv]; simp
+    have hsum : (core.num.Usize.saturating_add w c).val = w.val + c.val := by
+      rw [usize_sat_add_val]
+      have := out.property
+      omega
+    have hout1 : (back s1).val = out.val.take w.val ++ (Wi.take c.val ++
+        out.val.drop (w.val + c.val)) := by
+      rw [hback s1 (by rw [g3]; simp; omega), g3, hrv, List.drop_drop]
+    simp only [hr, bind_ok, uncurry_apply_pair, g1, lift]
+    cases d
+    · have hc : c.val < Wi.length := by have := g4.not.mp (by simp); omega
+      simp only [Bool.false_eq_true, ↓reduceIte, each_stopped]
+      refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩ <;> simp only
+      · rw [hsum]; simp; omega
+      · rw [hout1, show min (out.val.length - w.val) (Wi ++ Ws.flatten).length = c.val by
+          simp; omega, List.take_append_of_le_length (by omega)]
+        simp
+      · simp; omega
+      · rw [show min (out.val.length - w.val) (Wi ++ Ws.flatten).length = c.val by simp; omega,
+          List.drop_append_of_le_length (by omega)]
+        exact ⟨Ws, Or.inr ⟨item1, _, rfl, g5, hy, rfl⟩⟩
+    · have hc : c.val = Wi.length := g4.mp rfl
+      simp only [↓reduceIte]
+      have hL : (back s1).val.length = out.val.length := by rw [hout1]; simp; omega
+      have hTw : (out.val.take w.val).length = w.val := by simp; omega
+      have hT : (back s1).val.take (w.val + c.val) = out.val.take w.val ++ Wi := by
+        rw [hout1, hc, List.take_append, hTw, List.take_of_length_le (by simp),
+          Nat.add_sub_cancel_left, List.take_append_of_le_length (by simp), List.take_take]
+        simp
+      have hD : ∀ j, (back s1).val.drop (w.val + c.val + j) = out.val.drop (w.val + c.val + j) := by
+        intro j
+        rw [hout1, hc, show w.val + Wi.length + j =
+            (out.val.take w.val).length + ((Wi.take Wi.length).length + j) by simp; omega,
+          List.drop_length_add_append, List.drop_length_add_append, List.drop_drop]
+        congr 1
+        simp
+        omega
+      obtain ⟨r, hr1, d1, d2, d3, d4⟩ := hA (back s1) (core.num.Usize.saturating_add w c)
+        (by rw [hsum, hL]; omega)
+      rw [hsum, hL] at d1 d2 d3 d4
+      have hm : min (out.val.length - w.val) (Wi ++ Ws.flatten).length =
+          c.val + min (out.val.length - (w.val + c.val)) Ws.flatten.length := by
+        simp; omega
+      refine ⟨r, hr1, ?_, ?_, ?_, ?_⟩
+      · rw [d1, hm]; omega
+      · rw [d2, hm, hT, ← Nat.add_assoc, hD, hc, List.take_length_add_append]
+        simp
+      · rw [d3, hm]; simp; omega
+      · rw [hc] at d4
+        rw [hm, hc, ← List.drop_drop, List.drop_left]
+        exact d4
+  induction Ws with
+  | nil =>
+    have hA : ∀ (rest : I) (out : Slice U8) (w : Usize), Yields II IE rest [] →
+        w.val ≤ out.val.length → ∃ r,
+          emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest, now := none } out w
+            false false = ok r ∧ LoopDone II IE out w.val ([] : List Bytes).flatten r := by
+      intro rest out w hy hw
+      obtain ⟨R, hR0, hR⟩ := hy
+      obtain ⟨x', hx, hRx⟩ := hR rest hR0
+      rw [emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop]
+      simp only [Bool.false_eq_true, ↓reduceIte, core.option.Option.is_none, Option.isNone,
+        hx, bind_ok, uncurry_apply_pair, each_stopped]
+      refine ⟨_, rfl, by simp, by simp, by simp, ⟨[], Or.inl ⟨rfl, ⟨R, hRx, hR⟩, by simp⟩⟩⟩
+    refine ⟨hA, fun rest item Wi out w hi hy hw => ?_⟩
+    rw [emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop]
+    simp only [Bool.false_eq_true, ↓reduceIte, core.option.Option.is_none, Option.isNone,
+      bind_ok, uncurry_apply_pair]
+    exact onItem [] item Wi out w rest (fun out w hw => hA rest out w hy hw) hi hy hw
+  | cons W Ws ih =>
+    have hA : ∀ (rest : I) (out : Slice U8) (w : Usize), Yields II IE rest (W :: Ws) →
+        w.val ≤ out.val.length → ∃ r,
+          emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE { rest, now := none } out w
+            false false = ok r ∧ LoopDone II IE out w.val (W :: Ws).flatten r := by
+      intro rest out w hy hw
+      obtain ⟨item, it', hn, hi, hy'⟩ := hy
+      rw [emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop]
+      simp only [Bool.false_eq_true, ↓reduceIte, core.option.Option.is_none, Option.isNone,
+        hn, bind_ok, uncurry_apply_pair, List.flatten_cons]
+      exact onItem Ws item W out w it' (fun out w hw => ih.1 it' out w hy' hw) hi hy' hw
+    refine ⟨hA, fun rest item Wi out w hi hy hw => ?_⟩
+    rw [emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop]
+    simp only [Bool.false_eq_true, ↓reduceIte, core.option.Option.is_none, Option.isNone,
+      bind_ok, uncurry_apply_pair]
+    exact onItem (W :: Ws) item Wi out w rest (fun out w hw => hA rest out w hy hw) hi hy hw
+
+/-- `Each::new(items)` writes what the iterator's emitters write, one after
+another, given that the iterator gives emitters writing `Ws` and is then
+exhausted. -/
+theorem each_writes (items : I) (Ws : List Bytes) (hy : Yields II IE items Ws)
+    (e : emit.Each I Item) (he : emit.Each.new II IE items = ok e) :
+    Writes (emit.Each.Insts.Fictionet_codecEmitEmit II IE) e Ws.flatten := by
+  simp only [emit.Each.new, ok.injEq] at he
+  subst he
+  refine writes_of_step (EachLeft II IE) ?_ ⟨Ws, Or.inl ⟨rfl, hy, rfl⟩⟩
+  intro e W hW out
+  obtain ⟨Ws, hc⟩ := hW
+  have run : ∃ r, emit.Each.Insts.Fictionet_codecEmitEmit.emit_loop II IE e out 0#usize false false =
+      ok r ∧ LoopDone II IE out 0 W r := by
+    rcases hc with ⟨hnow, hy, rfl⟩ | ⟨item, Wi, hnow, hi, hy, rfl⟩
+    · obtain ⟨r, h1, h2⟩ := (each_loop II IE Ws).1 e.rest out 0#usize hy (by simp)
+      cases e; simp only at hnow; subst hnow; exact ⟨r, h1, h2⟩
+    · obtain ⟨r, h1, h2⟩ := (each_loop II IE Ws).2 e.rest item Wi out 0#usize hi hy (by simp)
+      cases e; simp only at hnow; subst hnow; exact ⟨r, h1, h2⟩
+  obtain ⟨⟨e', out', w', fin⟩, h1, d1, d2, d3, d4⟩ := run
+  simp only [Nat.sub_zero, Nat.zero_add, List.take_zero, List.nil_append] at d1 d2 d3 d4
+  rw [← d1] at d2 d3 d4
+  refine ⟨w', fin, e', out', ?_, d1, d2, d3, d4⟩
+  simp [emit.Each.Insts.Fictionet_codecEmitEmit.emit, h1]
+
+end Each
+
+#print axioms each_writes
 
 end CodecMeaning
