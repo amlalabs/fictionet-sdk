@@ -1655,9 +1655,12 @@ codec's `Http1Spec.Interface.DecoderConfig`.
   message from the decoder's report: `CodecInput` turns its events into
   inputs, `EofInput` the end of the stream; `.blank` and `.extra` come from
   skipped empty lines and from octets a client gets with no request
-  outstanding. The engine writes through an encoder (`Encodes`), with the
-  sender context `RequestCtxOk` and `ResponseCtxOk` fix from this state,
-  `Config`, `ApplicationFacts` and `SendFacts`. `Obligations.consumes` assumes
+  outstanding. `Offered` says which input the lower layer gives next in a
+  state, also mid-message after the engine stops decoding (`.discard`), and
+  `Fed` interleaves them with the other inputs. The engine writes through an
+  encoder (`Encodes`), with the sender context `RequestCtxOk` and
+  `ResponseCtxOk` fix from this state, `Config`, `ApplicationFacts` and
+  `SendFacts`. `Obligations.consumes` assumes
   `Http1Spec.Interface.CodecObligations`; `requestHeadTaken` and
   `responseHeadTaken` give that the encoder takes the head of every message
   the RFC lets the sender send.
@@ -1882,8 +1885,8 @@ def DecoderSide (s : State) : Option Http1Spec.Interface.Side :=
   else s.pending.head?.map (fun e => .response e.request.method e.request.headers)
 
 /-- The inputs the lower layer gives the engine for `bytes`, read from the first
-octet of the next message while the engine reads heads, with the stream's end
-`conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
+octet of a message on this side (`DecoderSide` when the message starts), with
+the stream's end `conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
 
 * `.blank` for empty lines the decoder skips before the start-line, at most as
   many as it ignores (RFC 9112 2.2, 9.2; `Move.serverBlank`, `Move.clientBlank`);
@@ -1895,11 +1898,12 @@ octet of the next message while the engine reads heads, with the stream's end
   (RFC 9112 6.3, 9.2; `Move.extra`), and an end with no octets is the end of
   the stream. -/
 def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
-    (s : State) (bytes : Bytes) (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
-  match DecoderSide s with
+    (server : Bool) (side : Option Http1Spec.Interface.Side) (bytes : Bytes)
+    (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
+  match side with
   | some side =>
     let rep := dec.read dcfg side bytes conn
-    ∃ blanks evs eof, blanks ≤ dcfg.choices.emptyLinesBefore s.server ∧
+    ∃ blanks evs eof, blanks ≤ dcfg.choices.emptyLinesBefore server ∧
       Http1Spec.Each2 (CodecInput side) rep.events evs ∧
       (if conn ≠ .open ∧ rep.stop = some .close then
         ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
@@ -1908,6 +1912,80 @@ def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Inter
   | none =>
     (bytes ≠ [] ∧ inputs = [.extra bytes]) ∨
     (bytes = [] ∧ conn ≠ .open ∧ ∃ i, EofInput conn false i ∧ inputs = [i])
+
+/-- The inputs only the lower layer gives: decoder events and the end of the
+stream. The others come from the application (`.app`), the clock (`.tick`), the
+transport's write side (`.deliveredAll`, `.transportFailed`) and the driver
+(`.drive` and the drains). -/
+def fromBelow : Input → Bool
+  | .requestHead _ _ | .rejectedRequest _ _ _ | .responseHead _ _ | .content _ | .endBody _
+  | .rejectedHead _ _ | .brokenBody _ | .blank | .extra _ | .eof _ _ => true
+  | _ => false
+
+/-- Where the lower layer is in the octet stream it reads for the engine. -/
+structure Wire where
+  /-- The octets received since the first octet of the current message. -/
+  input : Bytes
+  /-- How the stream has ended so far. -/
+  conn : Http1Spec.ConnEnd
+  /-- The current message's side, fixed when its first input is given. -/
+  side : Option Http1Spec.Interface.Side
+  /-- The inputs given to the engine since the current message started. -/
+  taken : List Input
+
+/-- The side the current message is read on: `DecoderSide` when it starts. -/
+def Wire.sideIn (w : Wire) (s : State) : Option Http1Spec.Interface.Side :=
+  if w.taken = [] then DecoderSide s else w.side
+
+/-- An input the lower layer may give next in state `s` (RFC 9112 6.3, 8, 9.3,
+9.6):
+
+* While the engine reads a head or a body: the next input of the decoder's
+  report on the octets so far (`CodecFeeds`), after those already given.
+* In `.discard` the engine drains without decoding, so the lower layer gives
+  the octets that arrive as `.content`, then the end of the stream (RFC 9112
+  9.3: read the whole body or close; 9.6: read on after closing). This holds
+  however the engine got there, also in the middle of a message: after a
+  closing early final response, a body error or a local close.
+* In `.paused` (a pending CONNECT or Upgrade) the octets wait for the
+  connection's next owner; only the end of the stream is given
+  (`Move.pausedEof`).
+* In `.ended`, nothing. -/
+def Offered (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    (s : State) (w : Wire) (i : Input) : Prop :=
+  match s.read with
+  | .head | .body _ => ∃ ins, CodecFeeds dcfg dec s.server (w.sideIn s) w.input w.conn ins ∧
+      w.taken ++ [i] <+: ins
+  | .discard => (∃ d, d ≠ [] ∧ d <:+: w.input ∧ i = .content d) ∨
+      (w.conn ≠ .open ∧ ∃ l, EofInput w.conn l i)
+  | .paused => w.conn ≠ .open ∧ ∃ l, EofInput w.conn l i
+  | .ended => False
+
+/-- The engine's state and the lower layer's position, from construction (RFC
+9112 9.1). Octets arrive; the lower layer gives an offered input; the
+application, the clock, the transport or the driver give any other input, in
+any order between them (RFC 9110 10.1.1: a 100 goes out before the content it
+asks for arrives); and once a message's report ends at a boundary with every
+input given, the next message starts at the octets after it. -/
+inductive Fed (cfg : Config) (facts : ApplicationFacts)
+    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder) :
+    State → Wire → Prop where
+  | start (server : Bool) (recovery : Option Recovery) :
+      Fed cfg facts dcfg dec (initial server recovery) ⟨[], .open, none, []⟩
+  | arrive {s : State} {w : Wire} (more : Bytes) (conn : Http1Spec.ConnEnd) :
+      Fed cfg facts dcfg dec s w → w.conn = .open →
+      Fed cfg facts dcfg dec s { w with input := w.input ++ more, conn }
+  | lower {s t : State} {w : Wire} {i : Input} {o : Observation} :
+      Fed cfg facts dcfg dec s w → Offered dcfg dec s w i → Transition cfg facts s i o t →
+      Fed cfg facts dcfg dec t { w with side := w.sideIn s, taken := w.taken ++ [i] }
+  | other {s t : State} {w : Wire} {i : Input} {o : Observation} :
+      Fed cfg facts dcfg dec s w → fromBelow i = false → Transition cfg facts s i o t →
+      Fed cfg facts dcfg dec t w
+  | next {s : State} {w : Wire} {side : Http1Spec.Interface.Side} {rest : Bytes} :
+      Fed cfg facts dcfg dec s w → w.side = some side → w.taken ≠ [] →
+      (dec.read dcfg side w.input w.conn).stop = some (.next rest) →
+      CodecFeeds dcfg dec s.server w.side w.input w.conn w.taken →
+      Fed cfg facts dcfg dec s { w with input := rest, taken := [] }
 
 /-- Whether the server closes after this response, as the encoder is told:
 the `Connection: close` option of an interim response, and `closesResponse`
@@ -1981,17 +2059,6 @@ structure Engine (σ ε : Type) where
   view : σ → State
   writing : σ → Option ε
 
-/-- Inputs taken in order while the connection is live; once the engine has
-closed or handed the connection over, the lower layer feeds it nothing more. -/
-def Engine.run {σ ε : Type} (impl : Engine σ ε) : σ → List Input → Option σ
-  | st, [] => some st
-  | st, i :: is =>
-    if (impl.view st).live then
-      match impl.step st i with
-      | some (st', _) => impl.run st' is
-      | none => none
-    else some st
-
 /-- A codec that meets its obligations does not refuse the head of a request a
 user agent may send, framed as its kind says. With `Obligations.accepts`, a
 valid application request gets through. -/
@@ -2057,12 +2124,13 @@ structure Obligations (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
       ∃ w, Encodes cfg facts sf enc (impl.view st) (commandWait i) (impl.writing st) outs w) →
     (impl.step st i).isSome = true
   /-- Above the decoder: given a codec that meets its obligations, every input
-  the lower layer gives for a message is taken, in order (RFC 9112 2.2, 6.3, 8,
-  9.2, 9.3). -/
-  consumes : ∀ st bytes conn inputs, Reachable cfg facts (impl.view st) →
-    (impl.view st).read = .head →
-    Http1Spec.Interface.CodecObligations dec dcfg (impl.view st).server enc →
-    CodecFeeds dcfg dec (impl.view st) bytes conn inputs → (impl.run st inputs).isSome = true
+  the lower layer offers is taken while the connection is live, at any point
+  of the stream and between any other inputs (RFC 9112 2.2, 6.3, 8, 9.2, 9.3,
+  9.6; RFC 9110 10.1.1). Once the engine has closed or handed the connection
+  over, the lower layer gives it nothing more. -/
+  consumes : ∀ st w i, Http1Spec.Interface.CodecObligations dec dcfg (impl.view st).server enc →
+    Fed cfg facts dcfg dec (impl.view st) w → (impl.view st).live = true →
+    Offered dcfg dec (impl.view st) w i → (impl.step st i).isSome = true
 
 end Interface
 
