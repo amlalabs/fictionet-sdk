@@ -12,7 +12,7 @@ full: prefixed integers (RFC 7541 Section 5.1) and string literals with the
 optional Huffman code (RFC 7541 Section 5.2 and Appendix B). The static table
 is RFC 9204 Appendix A, entry for entry.
 
-Scope: everything a QPACK encoder and decoder inside an HTTP/3 stack does.
+Scope: the mandatory QPACK wire and state rules inside an HTTP/3 stack.
 
 * Section 3: the static table, the dynamic table (size, capacity, eviction,
   absolute, relative and post-Base indexing).
@@ -40,10 +40,9 @@ Scope: everything a QPACK encoder and decoder inside an HTTP/3 stack does.
 * Section 6: the three error codes, and the stream or connection scope of
   each error where the RFC states one.
 * Sections 4.5.4 and 7.1.3: a never-indexed field line must stay a literal
-  with the N bit set, and an insert may not add it to the dynamic table
-  (`FieldLine.neverIndex`, `EncoderState.addsNeverIndexed`). The rule is tied
-  to the field lines that carry the N bit: a separate field line with the
-  same name and value without the N bit may be indexed (Section 2.1).
+  with the N bit set. Insertion of an application field line is checked
+  against that very line, separately from independent speculative inserts
+  (Section 2.1), not against a history of matching names and values.
 * Section 2.2.1: a stream stays blocked until the insert count reaches the
   Required Insert Count of every section started on it, so sections on one
   stream decode in order (`decodeSection`, `resumeSection`).
@@ -64,8 +63,8 @@ Left out, with the reason for each:
   marks both as encoder preference and examples, with no requirement in them.
 * Section 2.2.2.3 and 4.4.3, "the decoder should send an Increment value that
   increases the Known Received Count to the total number of ... insertions":
-  a SHOULD on timing and amount; what is required (non-zero, never past the
-  insert count) is stated.
+  lowercase guidance on timing and amount; what is required (non-zero,
+  never past the insert count) is stated.
 * Sections 7.1.1, 7.1.2, 7.2 and 7.3: security discussion with no wire rule.
 * Section 7.1.3, re-encoding with HPACK: that rule constrains an HPACK
   encoder and belongs to the HPACK spec.
@@ -73,8 +72,9 @@ Left out, with the reason for each:
   Section 4.2): QPACK carries any octets as names and values; HTTP/3 rejects
   malformed fields after QPACK decoding. That check belongs to the HTTP/3 spec.
 * The HTTP/3 frames that carry encoded field sections (HEADERS,
-  PUSH_PROMISE): framing is RFC 9114. Here an encoded field section is the
-  complete frame payload.
+  PUSH_PROMISE): framing is RFC 9114. The input here is just the encoded
+  field section: the HEADERS payload, or the PUSH_PROMISE payload after its
+  Push ID (RFC 9114 Sections 7.2.2 and 7.2.5).
 
 Choices the RFC leaves open are stated as choices:
 
@@ -84,6 +84,9 @@ Choices the RFC leaves open are stated as choices:
 * Whether a decoder rejects a Required Insert Count larger than needed
   (Section 2.2.1, MAY): `DecoderPolicy.rejectExcessRequiredInsertCount`.
 * Huffman or not, for every string an encoder sends: a free Boolean per string.
+* Zero extension of prefixed integers (RFC 7541 Section 5.1). The `encode`
+  functions provide shortest encodings; the `Octets` predicates allow every
+  encoding of the stated value, including nonminimal encodings.
 * The Base of a field section that references entries (any value that makes
   the references expressible), and any Base at all when there are none.
 * Which representation the encoder uses for a field line (any one that
@@ -91,11 +94,15 @@ Choices the RFC leaves open are stated as choices:
   a literal.
 * Stream versus connection scope where the RFC states neither: `Scope.either`.
 
-When one encoded field section holds several faults, the RFC does not say
-which is reported. All of them carry the same code,
-QPACK_DECOMPRESSION_FAILED, and only the scope can differ. This spec reports
-the first fault in wire order, which is the order in which Section 2.2
-requires field lines to be processed and emitted.
+The parsing functions choose a deterministic detection order. Section 2.2
+requires output field order, not an order for detecting competing faults.
+`SectionOutcomeAllowed` permits independently established faults in other
+orders. Error scope is interpreted by `QpackError.allows`, including HTTP/3's
+permission to escalate a stream error to a connection error.
+
+State update helpers are not permissions to change state. `EncoderStep`
+and `DecoderStep` bind them to the actual input and output bytes, and the
+trace predicates start with empty tables and no invented acknowledgments.
 -/
 
 namespace Qpack
@@ -151,10 +158,13 @@ structure QpackError where
   scope : Scope
   deriving DecidableEq, Repr
 
-/-- An implementation's error `e` is allowed where this spec requires `spec`:
-same code, and the same scope unless the RFC leaves the scope open. -/
+/-- Sections 6 and 7.4; RFC 9114 Section 8: an implementation reports a
+concrete stream or connection error, with the required code. HTTP/3 permits
+escalating a stream error to a connection error. -/
 def QpackError.allows (spec e : QpackError) : Prop :=
-  e.code = spec.code ∧ (spec.scope = .either ∨ e.scope = spec.scope)
+  e.code = spec.code ∧ e.scope ≠ .either ∧
+    (spec.scope = .either ∨ e.scope = spec.scope ∨
+      (spec.scope = .stream ∧ e.scope = .connection))
 
 /-- Section 5: SETTINGS_QPACK_MAX_TABLE_CAPACITY. -/
 def settingsQpackMaxTableCapacity : Nat := 0x01
@@ -496,8 +506,8 @@ def contBytes : List Nat → Bytes
 /-- RFC 7541 Section 5.1, the encoding pseudocode: integer `v` with an `n`-bit
 prefix, where `hi` holds the bits of the first octet above the prefix. If
 `v < 2^n - 1` it fits in the prefix; otherwise the prefix is all ones and
-`v - (2^n - 1)` follows in base-128 continuation octets. This is what an
-encoder emits. -/
+`v - (2^n - 1)` follows in base-128 continuation octets. This supplies a
+shortest encoding; Section 5.1 also permits zero extension. -/
 def intEncode (n hi v : Nat) : Bytes :=
   if v < 2 ^ n - 1 then [(hi + v).toUInt8]
   else (hi + (2 ^ n - 1)).toUInt8 :: contBytes (base128 (v - (2 ^ n - 1)))
@@ -670,10 +680,9 @@ inductive EncoderInstr where
   | duplicate (relative : Nat)
   deriving DecidableEq, Repr
 
-/-- The octets of an encoder instruction as an encoder sends it: integers in
-their shortest form (RFC 7541 Section 5.1 pseudocode), each string Huffman
-encoded or not at the encoder's choice (`h1` for the first string, `h2` for
-the second). -/
+/-- Sections 4.1 and 4.3: one encoding of an encoder instruction, using
+shortest integers and either Huffman choice (`h1` for the first string,
+`h2` for the second). `EncoderInstrOctets` describes every permitted form. -/
 def EncoderInstr.encode : EncoderInstr → Bool → Bool → Bytes
   | .setCapacity c, _, _ => intEncode 5 0x20 c
   | .insertNameRef (.static i) v, h, _ => intEncode 6 0xC0 i ++ strEncode 8 0 h v
@@ -783,7 +792,8 @@ inductive DecoderInstr where
   | insertCountIncrement (increment : Nat)
   deriving DecidableEq, Repr
 
-/-- The octets a decoder sends, integers in their shortest form. -/
+/-- Sections 4.1 and 4.4: a shortest encoding of decoder feedback;
+`DecoderInstrOctets` describes every permitted form. -/
 def DecoderInstr.encode : DecoderInstr → Bytes
   | .sectionAck s => intEncode 7 0x80 s
   | .streamCancel s => intEncode 6 0x40 s
@@ -842,8 +852,8 @@ inductive Rep where
 
 private def bit (b : Bool) (w : Nat) : Nat := if b then w else 0
 
-/-- The octets of a representation as an encoder sends it, integers shortest,
-Huffman per string at the encoder's choice. -/
+/-- Sections 4.1 and 4.5: a representation with shortest integers and either
+Huffman choice. `RepOctets` describes every permitted form. -/
 def Rep.encode : Rep → Bool → Bool → Bytes
   | .indexed (.static i), _, _ => intEncode 6 0xC0 i
   | .indexed (.relative i), _, _ => intEncode 6 0x80 i
@@ -999,10 +1009,12 @@ def dfEither : QpackError := ⟨.decompressionFailed, .either⟩
 
 /-- How a reading failure in a field section is reported. Section 7.4: a value
 past the limits on a request stream is a stream error of type
-QPACK_DECOMPRESSION_FAILED. Truncation and bad Huffman data are failures to
+QPACK_DECOMPRESSION_FAILED; that sentence does not prescribe the scope on a
+push stream. Truncation and bad Huffman data are failures to
 interpret the section (Section 6); the RFC gives no scope. -/
-def sectionFail : Fail → QpackError
-  | .overLimit => ⟨.decompressionFailed, .stream⟩
+def sectionFail (failure : Fail) (requestStream : Bool := true) : QpackError :=
+  match failure with
+  | .overLimit => ⟨.decompressionFailed, if requestStream then .stream else .either⟩
   | .truncated => dfEither
   | .badHuffman => dfEither
 
@@ -1050,7 +1062,8 @@ def resolveRep (t : DynTable) (ric base : Nat) : Rep → Except QpackError (Fiel
 section's octets are used up. Also returns one more than the largest dynamic
 absolute index referenced (0 if none): the lowest Required Insert Count that
 could decode the section (Section 2.1.2). -/
-def decodeLines (lim : Limits) (t : DynTable) (ric base : Nat) (bytes : Bytes) :
+def decodeLines (lim : Limits) (t : DynTable) (ric base : Nat) (bytes : Bytes)
+    (requestStream : Bool := true) :
     Except QpackError (List FieldLine × Nat) :=
   go (bytes.length + 1) [] 0 bytes
 where
@@ -1059,7 +1072,7 @@ where
     | f + 1, acc, need, rest =>
       if rest.isEmpty then .ok (acc.reverse, need) else
       match parseRep lim rest with
-      | .error e => .error (sectionFail e)
+      | .error e => .error (sectionFail e requestStream)
       | .ok (rep, rest') =>
         match resolveRep t ric base rep with
         | .error e => .error e
@@ -1086,15 +1099,21 @@ decoded against the table. A RIC smaller than needed cannot pass (Section
 2.2.3 rejects each reference at or past RIC). A RIC larger than needed is a
 connection error if the policy says so (Section 2.2.1, MAY). -/
 def decodeBody (lim : Limits) (pol : DecoderPolicy) (t : DynTable) (ric base : Nat)
-    (bytes : Bytes) : SectionOutcome :=
-  match decodeLines lim t ric base bytes with
+    (bytes : Bytes) (requestStream : Bool := true) : SectionOutcome :=
+  match decodeLines lim t ric base bytes requestStream with
   | .error e => .error e
   | .ok (lines, need) =>
     if ric > need ∧ pol.rejectExcessRequiredInsertCount then .error dfConnection
     else .decoded ric lines
 
-/-- Decoding one encoded field section that arrived on stream `sid` (the
-complete payload of the frame that carries it).
+/-- RFC 9114 Sections 6.1 and 6.2: request streams are client-initiated
+bidirectional streams, whose QUIC stream IDs are multiples of four. Push
+streams are server-initiated unidirectional streams. The enclosing HTTP/3
+layer checks that the stream can carry field sections. -/
+def isRequestStream (sid : Nat) : Bool := sid % 4 == 0
+
+/-- Decoding one extracted encoded field section that arrived on stream
+`sid` (excluding the Push ID in a PUSH_PROMISE frame, RFC 9114 Section 7.2.5).
 1. Required Insert Count (8+), reconstructed by Section 4.5.1.1.
 2. Sign and Delta Base (7+), giving Base by Section 4.5.1.2.
 3. The stream is blocked if the RIC is above the decoder's insert count, or if
@@ -1115,7 +1134,7 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
   | [] => .error dfEither
   | b0 :: r0 =>
     match readInt lim .requiredInsertCount 8 b0 r0 with
-    | .error e => .error (sectionFail e)
+    | .error e => .error (sectionFail e (isRequestStream sid))
     | .ok (enc, r1) =>
       match decodeRequiredInsertCount st.maxTableCapacity st.table.insertCount enc with
       | none => .error dfConnection
@@ -1124,7 +1143,7 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
         | [] => .error dfEither
         | b1 :: r2 =>
           match readInt lim .deltaBase 7 b1 r2 with
-          | .error e => .error (sectionFail e)
+          | .error e => .error (sectionFail e (isRequestStream sid))
           | .ok (delta, r3) =>
             match decodeBase ric (b1.toNat ≥ 0x80) delta with
             | none => .error dfEither
@@ -1135,7 +1154,7 @@ def decodeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid 
                 let ids := if ric > ic ∧ sid ∉ ids then sid :: ids else ids
                 if ids.length > st.blockedStreams then .error dfConnection
                 else .blocked ⟨sid, ric, base, r3⟩
-              else decodeBody lim pol st.table ric base r3
+              else decodeBody lim pol st.table ric base r3 (isRequestStream sid)
 
 /-- Section 2.2.1: stream `sid` is unblocked when the insert count is at least
 the Required Insert Count of every section the decoder has started reading on
@@ -1150,8 +1169,123 @@ section. -/
 def resumeSection (lim : Limits) (pol : DecoderPolicy) (st : DecoderState) (sid : Nat) :
     Option SectionOutcome :=
   if st.streamUnblocked sid then
-    (st.blocked.find? (·.streamId == sid)).map fun b => decodeBody lim pol st.table b.ric b.base b.rest
+    (st.blocked.find? (·.streamId == sid)).map fun b =>
+      decodeBody lim pol st.table b.ric b.base b.rest (isRequestStream sid)
   else none
+
+/-- Sections 4.5.2 through 4.5.6: read just a representation's reference,
+before reading any literal value. This permits detecting an invalid name
+reference even if the following literal is also malformed. -/
+def parseRepReference (lim : Limits) : Bytes → Except Fail (Option FieldRef)
+  | [] => .error .truncated
+  | b :: rest =>
+    let x := b.toNat
+    let read (n : Nat) (ref : Nat → FieldRef) :=
+      match readInt lim .fieldIndex n b rest with
+      | .error e => .error e
+      | .ok (i, _) => .ok (some (ref i))
+    if x ≥ 0x80 then read 6 (if (x / 0x40) % 2 == 1 then .static else .relative)
+    else if x ≥ 0x40 then read 4 (if (x / 0x10) % 2 == 1 then .static else .relative)
+    else if x ≥ 0x20 then .ok none
+    else if x ≥ 0x10 then read 4 .postBase
+    else read 3 .postBase
+
+/-- Sections 2.2.1, 2.2.3 and 3.1: independently detectable reference
+faults. While blocked, an insertion that has not arrived is not an invalid
+reference; an evicted entry or an index at or past RIC is invalid already.
+Static indices can be checked even when the section's prefix is invalid. -/
+def referenceFault (t : DynTable) (ricBase : Option (Nat × Nat)) : FieldRef → Option QpackError
+  | .static i => if (staticEntry i).isNone then some dfConnection else none
+  | .relative i => ricBase.bind fun (ric, base) =>
+      if i < base then dynamicFault ric (base - 1 - i) else some dfEither
+  | .postBase i => ricBase.bind fun (ric, base) => dynamicFault ric (base + i)
+where
+  dynamicFault (ric a : Nat) : Option QpackError :=
+    if a ≥ ric ∨ (a < t.insertCount ∧ (t.getAbs a).isNone) then some dfConnection else none
+
+/-- Sections 2.2.3, 4.1, 4.5 and 7.4: faults independently established in
+the representation sequence. Syntax locates the next representation even
+when a previous reference was invalid. No arbitrary byte suffix is treated
+as a representation. A malformed literal can prevent locating later fields,
+but cannot conceal a fault in its own already parsed name reference. -/
+def representationFaults (lim : Limits) (t : DynTable) (ricBase : Option (Nat × Nat))
+    (requestStream : Bool) (bytes : Bytes) : List QpackError :=
+  go (bytes.length + 1) bytes
+where
+  go : Nat → Bytes → List QpackError
+    | 0, _ => []
+    | fuel + 1, bytes =>
+      if bytes.isEmpty then [] else
+      let headFault := match parseRepReference lim bytes with
+        | .ok (some ref) => (referenceFault t ricBase ref).toList
+        | _ => []
+      match parseRep lim bytes with
+      | .error e => headFault ++ [sectionFail e requestStream]
+      | .ok (_, rest) => headFault ++ go fuel rest
+
+/-- Sections 2.2 and 4.5.1: independent prefix and representation faults.
+Parsing the Delta Base is possible even when the encoded RIC is invalid;
+checking its literal lengths does not require a valid Base. The ordinary
+decoder additionally detects blocked-stream overflow and an excessive RIC
+under the selected policy. Those faults are included separately by
+`SectionOutcomeAllowed`. -/
+def sectionFaults (lim : Limits) (st : DecoderState) (sid : Nat) : Bytes → List QpackError
+  | [] => [dfEither]
+  | b0 :: r0 =>
+    match readInt lim .requiredInsertCount 8 b0 r0 with
+    | .error e => [sectionFail e (isRequestStream sid)]
+    | .ok (enc, r1) =>
+      let ric := decodeRequiredInsertCount st.maxTableCapacity st.table.insertCount enc
+      let ricFault := if ric.isNone then [dfConnection] else []
+      match r1 with
+      | [] => ricFault ++ [dfEither]
+      | b1 :: r2 =>
+        match readInt lim .deltaBase 7 b1 r2 with
+        | .error e => ricFault ++ [sectionFail e (isRequestStream sid)]
+        | .ok (delta, rest) =>
+          let ricBase := ric.bind fun r =>
+            (decodeBase r (b1.toNat ≥ 0x80) delta).map fun base => (r, base)
+          let baseFault := if ric.isSome && ricBase.isNone then [dfEither] else []
+          ricFault ++ baseFault ++
+            representationFaults lim st.table ricBase (isRequestStream sid) rest
+
+/-- Sections 2.2, 6 and 7.4; RFC 9114 Section 8: decoder conformance permits
+any independently established fault, with that fault's required scope.
+Success still requires exactly the specified lines and their order. This
+does not infer error precedence from the required order of emitted fields,
+or weaken a sole invalid static index into an optional stream error. -/
+def SectionOutcomeAllowed (lim : Limits) (pol : DecoderPolicy) (st : DecoderState)
+    (sid : Nat) (bytes : Bytes) (result : SectionOutcome) : Prop :=
+  match result with
+  | .error actual =>
+    (∃ expected, decodeSection lim pol st sid bytes = .error expected ∧ expected.allows actual) ∨
+    (∃ expected ∈ sectionFaults lim st sid bytes, expected.allows actual)
+  | _ => decodeSection lim pol st sid bytes = result
+
+/-- Sections 2.2.1, 2.2.3 and 7.4: the same choice of independently
+established faults for a body whose RIC and Base have already been read. -/
+def BodyOutcomeAllowed (lim : Limits) (pol : DecoderPolicy) (t : DynTable)
+    (ric base : Nat) (bytes : Bytes) (requestStream : Bool) (result : SectionOutcome) : Prop :=
+  match result with
+  | .error actual =>
+    (∃ expected, decodeBody lim pol t ric base bytes requestStream = .error expected ∧
+      expected.allows actual) ∨
+    (∃ expected ∈ representationFaults lim t (some (ric, base)) requestStream bytes,
+      expected.allows actual)
+  | _ => decodeBody lim pol t ric base bytes requestStream = result
+
+/-- Section 2.2.1: resumption uses the earliest held section and the RIC
+and Base saved when its prefix arrived. Reconstructing its encoded RIC
+against the later insert count could select a different wrap. Competing
+fault choices and error escalation remain available after blocking. -/
+def ResumeOutcomeAllowed (lim : Limits) (pol : DecoderPolicy) (st : DecoderState)
+    (sid : Nat) (result : Option SectionOutcome) : Prop :=
+  if st.streamUnblocked sid then
+    match st.blocked.find? (·.streamId == sid) with
+    | none => result = none
+    | some b => ∃ outcome, result = some outcome ∧
+        BodyOutcomeAllowed lim pol st.table b.ric b.base b.rest (isRequestStream sid) outcome
+  else result = none
 
 /-- The decoder's state after a section outcome on stream `sid`. A blocked
 section is held. A decoded section (fresh, or the earliest held section of
@@ -1243,45 +1377,16 @@ structure Outstanding where
 * `knownReceived`: Known Received Count (Section 2.1.4).
 * `outstanding`: unacknowledged field sections with a non-zero Required
   Insert Count, oldest first.
-* `neverIndexed`: the name and value of every field line the encoder has been
-  given with `neverIndex` set (received as a literal with the N bit set, or
-  one it protects). Section 4.5.4: the N bit says whether "an intermediary is
-  permitted to add this field line to the dynamic table on subsequent hops";
-  Section 7.1.3: it "MUST NOT re-encode a value that uses a literal
-  representation with the 'N' bit set with another representation that would
-  index it".
-* `indexable`: the name and value of every field line the encoder has been
-  given without `neverIndex`. The N bit belongs to one field line
-  (Section 4.5.4), so a separate field line with the same name and value
-  that arrived without it may be added to the table (Section 2.1: "An
-  encoder MAY insert any entry in the dynamic table it chooses"). -/
+The N bit belongs to a field occurrence, not to all equal table entries.
+`EncoderMayInsertField` checks that occurrence at insertion time
+(Sections 4.5.4 and 7.1.3). -/
 structure EncoderState where
   maxTableCapacity : Nat
   blockedStreams : Nat
   table : DynTable := {}
   knownReceived : Nat := 0
   outstanding : List Outstanding := []
-  neverIndexed : List Entry := []
-  indexable : List Entry := []
   deriving DecidableEq, Repr
-
-/-- The encoder is given field lines to encode: each one is recorded with
-whether it carries `neverIndex` (Sections 2.1, 4.5.4, 7.1.3). -/
-def EncoderState.given (st : EncoderState) (lines : List FieldLine) : EncoderState :=
-  { st with
-    neverIndexed := st.neverIndexed ++
-      (lines.filter (·.neverIndex)).map fun l => ⟨l.name, l.value⟩
-    indexable := st.indexable ++
-      (lines.filter (!·.neverIndex)).map fun l => ⟨l.name, l.value⟩ }
-
-/-- Sections 2.1, 4.5.4, 7.1.3: an insert or duplicate that produces entry
-`e` would add a never-indexed field line to the dynamic table exactly when
-`e` is the name and value of a field line given with the N bit and of no
-field line given without it. Any other entry is the encoder's free choice
-(Section 2.1), including one it was never given: the restriction is tied to
-the field lines that carry the N bit and to nothing else. -/
-def EncoderState.addsNeverIndexed (st : EncoderState) (e : Entry) : Prop :=
-  e ∈ st.neverIndexed ∧ e ∉ st.indexable
 
 /-- Sections 2.1.1, 2.2.2.2: an entry is evictable once its insertion is
 acknowledged (absolute index below the Known Received Count) and no
@@ -1298,9 +1403,10 @@ def EncoderState.evictable (st : EncoderState) (a : Nat) : Prop :=
 * An insert or duplicate: its name or entry reference resolves (Sections 3.1,
   2.2.3), the new entry fits the capacity (Section 3.2.2), and every entry it
   evicts is evictable (Sections 2.1.1, 3.2.2: "the encoder MUST NOT insert
-  that entry ... (including duplicates of existing entries)"), and the new
-  entry does not add a never-indexed field line (`addsNeverIndexed`,
-  Sections 2.1, 4.5.4, 7.1.3). -/
+  that entry ... (including duplicates of existing entries)"). This is the
+  table rule; inserting an application field additionally requires
+  `EncoderMayInsertField`. Independent speculative insertions are permitted
+  by Section 2.1. -/
 def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
   st.maxTableCapacity ≠ 0 ∧
   match i with
@@ -1308,8 +1414,14 @@ def EncoderMaySend (st : EncoderState) (i : EncoderInstr) : Prop :=
     c ≤ st.maxTableCapacity ∧ ∀ a ∈ st.table.evictedFor c, st.evictable a
   | _ =>
     ∃ e, insertedEntry st.table i = some e ∧ e.size ≤ st.table.capacity ∧
-      ¬ st.addsNeverIndexed e ∧
       ∀ a ∈ st.table.evictedFor (st.table.capacity - e.size), st.evictable a
+
+/-- Sections 2.1, 4.5.4 and 7.1.3: inserting this particular input field
+requires its permission to index and must insert exactly its name and value.
+An equal, unprotected occurrence does not change this occurrence's N bit. -/
+def EncoderMayInsertField (st : EncoderState) (line : FieldLine) (i : EncoderInstr) : Prop :=
+  line.neverIndex = false ∧
+  insertedEntry st.table i = some ⟨line.name, line.value⟩ ∧ EncoderMaySend st i
 
 /-- The encoder's table after sending an allowed instruction: the same update
 the decoder makes. -/
@@ -1318,11 +1430,23 @@ def EncoderState.afterSend (st : EncoderState) (i : EncoderInstr) : EncoderState
   | some t => { st with table := t }
   | none => st
 
-/-- The octets an encoder may write for a list of encoder instructions:
-each instruction in order, shortest integers, any Huffman choice per string. -/
-def EncoderStreamOctets (instrs : List EncoderInstr) (bytes : Bytes) : Prop :=
-  ∃ hs : List (Bool × Bool), hs.length = instrs.length ∧
-    bytes = ((instrs.zip hs).map fun p => p.1.encode p.2.1 p.2.2).flatten
+/-- Sections 4.1 and 4.3: all complete wire encodings of one instruction.
+Existence of finite sufficient limits removes implementation resource
+policy, not syntax: every byte must parse to exactly this instruction.
+In particular, RFC 7541 Section 5.1 permits extra zero continuation groups. -/
+def EncoderInstrOctets (i : EncoderInstr) (bytes : Bytes) : Prop :=
+  ∃ lim, parseEncoderInstr lim bytes = .ok (i, [])
+
+/-- Sections 4.1 and 4.4: all complete wire encodings of decoder feedback. -/
+def DecoderInstrOctets (i : DecoderInstr) (bytes : Bytes) : Prop :=
+  ∃ lim, parseDecoderInstr lim bytes = .ok (i, [])
+
+/-- Sections 4.2 and 4.3: an unframed, ordered sequence of instructions,
+including every permitted integer and Huffman choice. -/
+inductive EncoderStreamOctets : List EncoderInstr → Bytes → Prop where
+  | nil : EncoderStreamOctets [] []
+  | cons : EncoderInstrOctets i bytes → EncoderStreamOctets is rest →
+      EncoderStreamOctets (i :: is) (bytes ++ rest)
 
 /-- Encoder side, Section 4.4: the effect of one decoder instruction. `none`
 is a connection error of type QPACK_DECODER_STREAM_ERROR, raised for: a
@@ -1429,27 +1553,50 @@ def EncoderState.blockingOk (st : EncoderState) (sid ric : Nat) : Prop :=
   let ids := if ric > st.knownReceived ∧ sid ∉ ids then sid :: ids else ids
   ids.length ≤ st.blockedStreams
 
+/-- Sections 4.1 and 4.5.2 through 4.5.6: exactly one representation, with
+either Huffman choice and any permitted prefixed integer encoding. -/
+def RepOctets (rep : Rep) (bytes : Bytes) : Prop :=
+  ∃ lim, parseRep lim bytes = .ok (rep, [])
+
+/-- Section 4.5.1: the complete prefix, including nonminimal integers.
+The first integer must encode the actual Required Insert Count; the sign
+and second integer must yield the chosen nonnegative Base. -/
+def PrefixOctets (maxTableCapacity ric base : Nat) (bytes : Bytes) : Prop :=
+  ∃ lim b0 r0 enc r1 b1 r2 delta,
+    bytes = b0 :: r0 ∧
+    readInt lim .requiredInsertCount 8 b0 r0 = .ok (enc, r1) ∧
+    enc = encodeRequiredInsertCount maxTableCapacity ric ∧
+    r1 = b1 :: r2 ∧
+    readInt lim .deltaBase 7 b1 r2 = .ok (delta, []) ∧
+    decodeBase ric (b1.toNat ≥ 0x80) delta = some base
+
 /-- What an encoder may send as the encoded field section for field lines
 `lines` on stream `sid`: some Base, one representation per line in the same
 order (Section 2.1: "MUST emit field representations in the order they
 appear in the input field section"), each one allowed by `RepFor`, the
 Required Insert Count exactly as Section 2.1.2 defines it (a decoder MUST
 reject a smaller one and MAY reject a larger one, Section 2.2.1), the
-blocked-stream limit kept, and the octets of the prefix and the
-representations with shortest integers and any Huffman choice. Every
-never-indexed line must already be recorded in the state (`given`), so no
-insert can add it to the dynamic table (Sections 4.5.4, 7.1.3). -/
-def EncoderMaySendSection (st : EncoderState) (sid : Nat) (lines : List FieldLine) (bytes : Bytes) :
-    Prop :=
-  (∀ l ∈ lines, l.neverIndex = true → (⟨l.name, l.value⟩ : Entry) ∈ st.neverIndexed) ∧
-  ∃ (base : Nat) (reps : List (Rep × Bool × Bool)),
+blocked-stream limit kept, and every permitted wire encoding. The same
+representation witnesses determine both the bytes and `refs`; these cannot
+be chosen independently for reference tracking (Section 2.1.1). -/
+def EncodedSection (st : EncoderState) (sid : Nat) (lines : List FieldLine)
+    (bytes : Bytes) (refs : List Nat) : Prop :=
+  ∃ (base : Nat) (reps : List Rep) (chunks : List Bytes) (prefixBytes : Bytes),
     reps.length = lines.length ∧
-    (∀ p ∈ reps.zip lines, RepFor st.table base p.1.1 p.2) ∧
-    let refs := reps.filterMap (fun r => repRef st.table base r.1)
+    chunks.length = reps.length ∧
+    (∀ p ∈ reps.zip lines, RepFor st.table base p.1 p.2) ∧
+    (∀ p ∈ reps.zip chunks, RepOctets p.1 p.2) ∧
+    refs = reps.filterMap (repRef st.table base) ∧
     let ric := requiredInsertCount refs
     st.blockingOk sid ric ∧
-    bytes = encodePrefix st.maxTableCapacity ric base ++
-      (reps.map fun r => r.1.encode r.2.1 r.2.2).flatten
+    PrefixOctets st.maxTableCapacity ric base prefixBytes ∧
+    bytes = prefixBytes ++ chunks.flatten
+
+/-- Sections 2.1 and 4.5: permission to send, projecting the reference
+witnesses of `EncodedSection`. State transitions must use those same
+witnesses, as `EncoderStep.section` does. -/
+def EncoderMaySendSection (st : EncoderState) (sid : Nat) (lines : List FieldLine)
+    (bytes : Bytes) : Prop := ∃ refs, EncodedSection st sid lines bytes refs
 
 /-- The encoder's state after sending a section with references `refs` on
 stream `sid`: a section with dynamic references is outstanding until
@@ -1457,6 +1604,129 @@ acknowledged or cancelled (Section 2.1.1). -/
 def EncoderState.afterSection (st : EncoderState) (sid : Nat) (refs : List Nat) : EncoderState :=
   let ric := requiredInsertCount refs
   if ric = 0 then st else { st with outstanding := st.outstanding ++ [{ streamId := sid, ric, refs }] }
+
+/-! ## Connection histories (Sections 2 through 5) -/
+
+/-- Sections 2.1 and 3.2: the initial encoder has an empty table and no
+feedback or outstanding references. `EncoderTrace` supplies zero capacity
+unless HTTP/3 accepted 0-RTT using a remembered setting. -/
+def EncoderState.initial (maxTableCapacity blockedStreams : Nat) : EncoderState :=
+  { maxTableCapacity, blockedStreams }
+
+/-- Sections 2.2 and 3.2: the initial decoder has an empty table and no
+pending sections or feedback. The settings are the values it advertises. -/
+def DecoderState.initial (maxTableCapacity blockedStreams : Nat) : DecoderState :=
+  { maxTableCapacity, blockedStreams }
+
+/-- Sections 2.1, 4.3 through 4.5, and 7.1.3: semantic encoder actions.
+`insertField` identifies the actual input occurrence being inserted;
+`instruction` covers capacity changes and independent speculative inserts,
+not insertion on behalf of an input occurrence. This distinction is input
+provenance, not a flag the encoder may change to clear a received N bit.
+The section event carries its actual ordered input field lines. -/
+inductive EncoderEvent where
+  | settings (capacity : Option Nat) (blockedStreams : Nat)
+  | instruction (i : EncoderInstr) (bytes : Bytes)
+  | insertField (line : FieldLine) (i : EncoderInstr) (bytes : Bytes)
+  | section (sid : Nat) (lines : List FieldLine) (bytes : Bytes)
+  | feedback (bytes : Bytes)
+
+/-- Sections 2.1, 3.2 and 4: successful encoder transitions. The sent
+section's bytes, source lines, and outstanding references share one witness.
+Received feedback is parsed with fixed implementation limits and applied
+only when valid. Errors are specified by `processDecoderStream`.
+Stream fragments are assembled by that function; a feedback event here is
+one complete instruction, preserving decoder-stream order. -/
+inductive EncoderStep (lim : Limits) : EncoderState → EncoderEvent → EncoderState → Prop where
+  /-- Section 3.2.3: receipt of SETTINGS must preserve a nonzero remembered
+  capacity; otherwise it raises `zeroRttSettingError`. SETTINGS framing,
+  duplicate settings and other 0-RTT setting restrictions are HTTP/3 rules. -/
+  | settings : zeroRttSettingOk st.maxTableCapacity capacity →
+      EncoderStep lim st (.settings capacity blockedStreams)
+        { st with maxTableCapacity := capacity.getD 0, blockedStreams }
+  | instruction : EncoderMaySend st i → EncoderInstrOctets i bytes →
+      EncoderStep lim st (.instruction i bytes) (st.afterSend i)
+  | insertField : EncoderMayInsertField st line i → EncoderInstrOctets i bytes →
+      EncoderStep lim st (.insertField line i bytes) (st.afterSend i)
+  | section : EncodedSection st sid lines bytes refs →
+      EncoderStep lim st (.section sid lines bytes) (st.afterSection sid refs)
+  | feedback : parseDecoderInstr lim bytes = .ok (i, []) →
+      applyDecoderInstr st i = some next →
+      EncoderStep lim st (.feedback bytes) next
+
+/-- Sections 2.2 and 4: decoder events expose the actual section result,
+including held sections. `abandon` is notification from the enclosing
+stream layer that the reset/abandonment condition in Section 2.2.2.2 occurred;
+it is not an arbitrary reason to cancel a stream still being read. -/
+inductive DecoderEvent where
+  | instruction (bytes : Bytes)
+  | section (sid : Nat) (bytes : Bytes) (result : SectionOutcome)
+  | resume (sid : Nat) (result : SectionOutcome)
+  | abandon (sid : Nat)
+  | feedback (i : DecoderInstr) (bytes : Bytes)
+
+/-- Sections 2.2, 3.2 and 4: successful decoder transitions bind decoded
+outcomes to their input and stream, then account for precisely those outcomes.
+Error outcomes cannot continue this successful history; `decodeSection`,
+`resumeSection`, and `processEncoderStream` specify their errors. -/
+inductive DecoderStep (lim : Limits) (pol : DecoderPolicy) :
+    DecoderState → DecoderEvent → DecoderState → Prop where
+  | instruction : parseEncoderInstr lim bytes = .ok (i, []) →
+      applyEncoderInstr st.maxTableCapacity st.table i = some table →
+      DecoderStep lim pol st (.instruction bytes) { st with table }
+  | section : decodeSection lim pol st sid bytes = result →
+      (∀ e, result ≠ .error e) →
+      DecoderStep lim pol st (.section sid bytes result) (st.afterSection sid result)
+  | resume : resumeSection lim pol st sid = some result →
+      (∀ e, result ≠ .error e) →
+      DecoderStep lim pol st (.resume sid result) (st.afterSection sid result)
+  | abandon : DecoderStep lim pol st (.abandon sid) (st.onAbandon sid)
+  | feedback : DecoderMaySend st i → DecoderInstrOctets i bytes →
+      DecoderStep lim pol st (.feedback i bytes) (st.afterSend i)
+
+/-- Sections 2 through 5: compose actual transitions; intermediate states
+are consequences of events, not arbitrary parameters of the history. -/
+inductive EncoderRun (lim : Limits) :
+    EncoderState → List EncoderEvent → EncoderState → Prop where
+  | nil : EncoderRun lim st [] st
+  | cons : EncoderStep lim st event next → EncoderRun lim next events final →
+      EncoderRun lim st (event :: events) final
+
+/-- Sections 2 through 5: decoder histories preserve stream order and all
+state changes of the decoder transitions. -/
+inductive DecoderRun (lim : Limits) (pol : DecoderPolicy) :
+    DecoderState → List DecoderEvent → DecoderState → Prop where
+  | nil : DecoderRun lim pol st [] st
+  | cons : DecoderStep lim pol st event next → DecoderRun lim pol next events final →
+      DecoderRun lim pol st (event :: events) final
+
+/-- Section 3.2.3; RFC 9114 Section 7.2.4: SETTINGS is processed once.
+This is the enclosing protocol's notification, not an encoder choice. -/
+def EncoderEvent.isSettings : EncoderEvent → Bool
+  | .settings _ _ => true
+  | _ => false
+
+/-- Sections 2.1 and 3.2.3: histories start with zero capacity, or the
+remembered setting for accepted 0-RTT. `blocked` is the effective initial
+blocked-stream setting supplied by HTTP/3. Receipt of SETTINGS is a checked
+event, and cannot silently change a remembered nonzero capacity. -/
+def EncoderTrace (lim : Limits) (zeroRttRemembered : Option Nat) (blocked : Nat) (events : List EncoderEvent)
+    (final : EncoderState) : Prop :=
+  (events.filter EncoderEvent.isSettings).length ≤ 1 ∧
+  EncoderRun lim (EncoderState.initial (initialMaxTableCapacity zeroRttRemembered) blocked) events final
+
+/-- Sections 2.2 and 3.2: decoder histories also start from the empty state.
+This is a finite prefix; required feedback may still be owed. -/
+def DecoderTrace (lim : Limits) (pol : DecoderPolicy) (capacity blocked : Nat)
+    (events : List DecoderEvent) (final : DecoderState) : Prop :=
+  DecoderRun lim pol (DecoderState.initial capacity blocked) events final
+
+/-- Sections 2.2.2.1 and 2.2.2.2: a completed successful history must also
+discharge every required acknowledgment and cancellation. Merely allowing
+feedback transitions does not discharge these obligations. -/
+def DecoderTraceComplete (lim : Limits) (pol : DecoderPolicy) (capacity blocked : Nat)
+    (events : List DecoderEvent) (final : DecoderState) : Prop :=
+  DecoderTrace lim pol capacity blocked events final ∧ final.blocked = [] ∧ final.settled
 
 /-! ## Checks against the RFC's own examples -/
 
@@ -1519,8 +1789,17 @@ example : processEncoderStream floorLimits 220 {} b2Encoder =
 example : b2Table.size = 106 := by decide +kernel
 example : EncoderStreamOctets
     [.setCapacity 220, .insertNameRef (.static 0) (ascii "www.example.com"),
-     .insertNameRef (.static 1) (ascii "/sample/path")] b2Encoder :=
-  ⟨[(false, false), (false, false), (false, false)], rfl, by decide⟩
+     .insertNameRef (.static 1) (ascii "/sample/path")] b2Encoder := by
+  apply EncoderStreamOctets.cons (bytes := [0x3f, 0xbd, 0x01])
+  · exact ⟨floorLimits, by decide +kernel⟩
+  · apply EncoderStreamOctets.cons
+      (bytes := (EncoderInstr.insertNameRef (.static 0) (ascii "www.example.com")).encode false false)
+    · exact ⟨floorLimits, by decide +kernel⟩
+    · apply EncoderStreamOctets.cons
+        (bytes := (EncoderInstr.insertNameRef (.static 1) (ascii "/sample/path")).encode false false)
+        (rest := [])
+      · exact ⟨floorLimits, by decide +kernel⟩
+      · exact EncoderStreamOctets.nil
 
 /-- Appendix B.2, stream 4: Required Insert Count 2, Base 0, two post-Base
 indexed lines. -/
@@ -1541,17 +1820,17 @@ example :
 raises the Known Received Count to 2. -/
 example : parseDecoderInstr floorLimits [0x84] = .ok (.sectionAck 4, []) := by decide +kernel
 example :
-    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ (.sectionAck 4) =
-    some ⟨220, 0, b2Table, 2, [], [], []⟩ := by decide +kernel
+    applyDecoderInstr ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩]⟩ (.sectionAck 4) =
+    some ⟨220, 0, b2Table, 2, []⟩ := by decide +kernel
 /-- A second acknowledgment for stream 4 is a decoder stream error. -/
 example :
-    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ [0x84, 0x84] =
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩]⟩ [0x84, 0x84] =
     .error decoderStreamError := by decide +kernel
 /-- A Stream Cancellation for stream 4 followed by a Section Acknowledgment
 for it is not an error: the cancelled section was never acknowledged. -/
 example :
-    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩], [], []⟩ [0x44, 0x84] =
-    .ok ⟨220, 0, b2Table, 2, [], [], []⟩ [.streamCancel 4, .sectionAck 4] [] := by decide +kernel
+    processDecoderStream floorLimits ⟨220, 0, b2Table, 0, [⟨4, 2, [0, 1], false⟩]⟩ [0x44, 0x84] =
+    .ok ⟨220, 0, b2Table, 2, []⟩ [.streamCancel 4, .sectionAck 4] [] := by decide +kernel
 /-- After the cancellation the section's references no longer hold its
 entries. -/
 example :
@@ -1619,29 +1898,25 @@ example : ¬ EndpointStreamActionsOk [.requestClose .decoder] := by
 
 /-- Sections 4.5.4, 7.1.3: a never-indexed field line may not be inserted. -/
 example :
-    ¬ EncoderMaySend
-      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table,
-         neverIndexed := [⟨ascii "custom-key", ascii "custom-value"⟩] } : EncoderState)
+    ¬ EncoderMayInsertField
+      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table } : EncoderState)
+      ⟨ascii "custom-key", ascii "custom-value", true⟩
       (.insertLiteral (ascii "custom-key") (ascii "custom-value")) := by
-  rintro ⟨_, e, h, _, hn, _⟩
-  simp only [insertedEntry, Option.some.injEq] at h
-  subst h
-  exact hn ⟨List.mem_singleton.mpr rfl, List.not_mem_nil⟩
+  intro h
+  exact Bool.noConfusion h.1
 /-- Section 2.1: the same name and value, also given as a separate field line
 without the N bit, may be inserted. -/
 example :
-    EncoderMaySend
-      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table,
-         neverIndexed := [⟨ascii "custom-key", ascii "custom-value"⟩],
-         indexable := [⟨ascii "custom-key", ascii "custom-value"⟩] } : EncoderState)
+    EncoderMayInsertField
+      ({ maxTableCapacity := 220, blockedStreams := 0, table := b2Table } : EncoderState)
+      ⟨ascii "custom-key", ascii "custom-value", false⟩
       (.insertLiteral (ascii "custom-key") (ascii "custom-value")) := by
-  refine ⟨by decide, ⟨ascii "custom-key", ascii "custom-value"⟩, rfl, by decide, ?_, ?_⟩
-  · rintro ⟨_, h⟩; exact h (List.mem_singleton.mpr rfl)
-  · intro a ha
-    have : b2Table.evictedFor
-        (b2Table.capacity - Entry.size ⟨ascii "custom-key", ascii "custom-value"⟩) = [] := by
-      decide +kernel
-    simp [this] at ha
+  refine ⟨rfl, rfl, by decide, ⟨ascii "custom-key", ascii "custom-value"⟩, rfl, by decide, ?_⟩
+  intro a ha
+  have : b2Table.evictedFor
+      (b2Table.capacity - Entry.size ⟨ascii "custom-key", ascii "custom-value"⟩) = [] := by
+    decide +kernel
+  simp [this] at ha
 
 /-- Appendix B.3: Insert with Literal Name `custom-key=custom-value`, then an
 Insert Count Increment of 1. -/
@@ -1656,10 +1931,10 @@ example : processEncoderStream floorLimits 220 b2Table
 example : b3Table.size = 160 := by decide +kernel
 example : parseDecoderInstr floorLimits [0x01] = .ok (.insertCountIncrement 1, []) := by decide +kernel
 /-- An increment past the encoder's insert count is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], [], []⟩ [0x02] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, []⟩ [0x02] =
     .error decoderStreamError := by decide +kernel
 /-- An increment of zero is a decoder stream error. -/
-example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, [], [], []⟩ [0x00] =
+example : processDecoderStream floorLimits ⟨220, 0, b3Table, 2, []⟩ [0x00] =
     .error decoderStreamError := by decide +kernel
 
 /-- Appendix B.4: Duplicate relative index 2 (absolute 0), then on stream 8 a
@@ -1714,5 +1989,95 @@ example : processEncoderStream floorLimits 220 {} [0x3f, 0xbd] = .ok {} [] [0x3f
 /-- Ten continuation octets exceed the nine-octet floor limit. -/
 example : readInt floorLimits .capacity 5 0x3f [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00] =
     .error .overLimit := by decide +kernel
+
+/-- Sections 4.1.1, 4.3 and 4.4; RFC 7541 Section 5.1: extra zero groups
+are valid encodings, subject to the receiving implementation's limits. -/
+example : EncoderInstrOctets (.setCapacity 31) [0x3f, 0x80, 0x00] :=
+  ⟨floorLimits, by decide +kernel⟩
+example : DecoderInstrOctets (.insertCountIncrement 63) [0x3f, 0x80, 0x00] :=
+  ⟨floorLimits, by decide +kernel⟩
+example : RepOctets (.indexed (.static 63)) [0xff, 0x80, 0x00] :=
+  ⟨floorLimits, by decide +kernel⟩
+example : RepOctets (.literalRef false (.static 15) []) [0x5f, 0x80, 0x00, 0x00] :=
+  ⟨floorLimits, by decide +kernel⟩
+
+/-- Section 4.5.1.2: an empty section may use Base 127, including a
+nonminimal encoding of Delta Base. No representation or reference is hidden. -/
+example : EncoderMaySendSection (EncoderState.initial 0 0) 0 [] [0, 0x7f, 0x80, 0] := by
+  refine ⟨[], 127, [], [], [0, 0x7f, 0x80, 0], rfl, rfl, ?_, ?_, rfl, ?_, ?_, rfl⟩
+  · simp
+  · simp
+  · simp [EncoderState.blockingOk, EncoderState.initial, requiredInsertCount]
+  · exact ⟨floorLimits, 0, [0x7f, 0x80, 0], 0, [0x7f, 0x80, 0], 0x7f,
+      [0x80, 0], 127, by decide +kernel⟩
+
+/-- Sections 2.1.1 and 4.5: the dynamic references used on the wire become
+outstanding even when their insertions were previously acknowledged. -/
+example : EncoderStep floorLimits ⟨220, 0, b2Table, 2, []⟩
+    (.section 4 [⟨ascii ":authority", ascii "www.example.com", false⟩,
+                 ⟨ascii ":path", ascii "/sample/path", false⟩] [0x03, 0x81, 0x10, 0x11])
+    ⟨220, 0, b2Table, 2, [⟨4, 2, [0, 1], false⟩]⟩ := by
+  apply EncoderStep.section (refs := [0, 1])
+  refine ⟨0, [.indexed (.postBase 0), .indexed (.postBase 1)],
+    [[0x10], [0x11]], [0x03, 0x81], rfl, rfl, ?_, ?_, rfl, ?_, ?_, rfl⟩
+  · simp [RepFor, lookupFieldRef, DynTable.getAbs, b2Table]
+  · intro p hp
+    have h : p = (.indexed (.postBase 0), [0x10]) ∨
+        p = (.indexed (.postBase 1), [0x11]) := by simpa using hp
+    rcases h with rfl | rfl <;> exact ⟨floorLimits, by decide +kernel⟩
+  · simp [EncoderState.blockingOk, requiredInsertCount]
+  · exact ⟨floorLimits, 3, [0x81], 3, [0x81], 0x81, [], 1, by decide +kernel⟩
+example : ¬ (EncoderState.afterSection ⟨220, 0, b2Table, 2, []⟩ 4 [0, 1]).evictable 0 := by
+  simp [EncoderState.afterSection, requiredInsertCount, EncoderState.evictable]
+
+/-- Sections 4.5.4 and 7.1.3: no encoder history can waive the N bit on the
+actual occurrence being inserted, even if equal unprotected lines exist. -/
+example (st : EncoderState) (name value : Bytes) (i : EncoderInstr) :
+    ¬ EncoderMayInsertField st ⟨name, value, true⟩ i := by
+  intro h
+  exact Bool.noConfusion h.1
+
+/-- Section 3.2.3: nonzero remembered capacity must be sent unchanged;
+omission is an error, while a previously zero value may increase. -/
+example : ¬ zeroRttSettingOk 220 none := by simp [zeroRttSettingOk]
+example : ¬ zeroRttSettingOk 220 (some 221) := by simp [zeroRttSettingOk]
+example : EncoderTrace floorLimits none 0 [.settings (some 220) 1]
+    (EncoderState.initial 220 1) := by
+  refine ⟨by decide, EncoderRun.cons (EncoderStep.settings ?_) EncoderRun.nil⟩
+  exact Or.inl rfl
+
+/-- Section 7.4 distinguishes a request stream from a push stream. -/
+example : decodeSection floorLimits strictPolicy (DecoderState.initial 0 0) 0
+    [0, 0, 0x50, 0x7f, 0x89, 0x26] = .error ⟨.decompressionFailed, .stream⟩ := by decide +kernel
+example : decodeSection floorLimits strictPolicy (DecoderState.initial 0 0) 3
+    [0, 0, 0x50, 0x7f, 0x89, 0x26] = .error dfEither := by decide +kernel
+
+/-- Sections 3.1 and 7.4: this section has both an invalid static name
+index and an over-limit value. Either fault may be detected first; the
+connection scope for the static-index fault is preserved. -/
+example : sectionFaults floorLimits (DecoderState.initial 0 0) 0
+    [0, 0, 0x5f, 0x54, 0x7f, 0x89, 0x26] =
+    [dfConnection, ⟨.decompressionFailed, .stream⟩] := by decide +kernel
+example : SectionOutcomeAllowed floorLimits strictPolicy (DecoderState.initial 0 0) 0
+    [0, 0, 0x5f, 0x54, 0x7f, 0x89, 0x26] (.error dfConnection) := by
+  exact Or.inr ⟨dfConnection, by decide +kernel, by simp [QpackError.allows, dfConnection]⟩
+example : SectionOutcomeAllowed floorLimits strictPolicy (DecoderState.initial 0 0) 0
+    [0, 0, 0x5f, 0x54, 0x7f, 0x89, 0x26] (.error ⟨.decompressionFailed, .stream⟩) := by
+  exact Or.inr ⟨⟨.decompressionFailed, .stream⟩, by decide +kernel, by simp [QpackError.allows]⟩
+/-- RFC 9114 Section 8 permits escalation, not downgrading a required
+connection error or reporting the abstract scope `either`. -/
+example : QpackError.allows ⟨.decompressionFailed, .stream⟩ dfConnection := by
+  simp [QpackError.allows, dfConnection]
+example : ¬ dfConnection.allows ⟨.decompressionFailed, .stream⟩ := by
+  simp [QpackError.allows, dfConnection]
+example : ¬ dfEither.allows dfEither := by simp [QpackError.allows, dfEither]
+
+/-- Sections 2.2.1, 3.1 and 7.4: competing faults remain independently
+reportable when a held section is resumed, using its saved prefix values. -/
+example : ResumeOutcomeAllowed floorLimits strictPolicy
+    ⟨220, 1, b2Table, 0, [⟨4, 2, 0, [0x5f, 0x54, 0x7f, 0x89, 0x26]⟩], [], []⟩ 4
+    (some (.error dfConnection)) := by
+  refine ⟨.error dfConnection, rfl, Or.inr ?_⟩
+  exact ⟨dfConnection, by decide +kernel, by simp [QpackError.allows, dfConnection]⟩
 
 end Qpack
