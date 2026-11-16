@@ -16,6 +16,14 @@ and ND wire validity, including option framing, checksum, hop limit, source
 scope, NS and NA flag checks. The receive action supplies its Message after
 those checks and retains every recognized option. This engine additionally
 checks state-dependent reception, particularly Redirect's current first hop.
+The adapter uses the protocol's ReceivesInEthernet composition with the actual
+IPv6 routing and security providers. Thus no Fragment header, including an
+atomic fragment, reaches an ND action (RFC 6980 section 5), and an AH/ESP
+authentication failure is silently discarded before any cache or address
+transition (RFC 4861 section 11.2). On send, the adapter uses EncodesInEthernet,
+including extension and security overhead in the actual MTU budget. The
+security association and replay state belongs to the IPsec provider, not the
+ND cache (RFC 4861 sections 3.3 and 11.2).
 IP selects outgoing interfaces and data-packet source addresses (RFC 4861
 section 5); it delivers ND multicast while listening is requested and observes
 address lifecycle events, accepts deprecated destinations, and discards invalid
@@ -115,12 +123,14 @@ structure Message where
   deriving DecidableEq, Repr
 
 /-- RFC 4861 section 4, matching protocol Link.Nd.IpFields. The protocol
-validates hop limit and consumes the extension and checksum metadata. -/
+composition derives the extension and security lengths and checksum
+destination from the actual IPv6 payload before delivery to this engine. -/
 structure IpFields where
   src : Ip6
   dst : Ip6
   hopLimit : Nat
   extensionHeaders : Bytes := []
+  securityOverhead : Nat := 0
   checksumDestination : Option Ip6 := none
   deriving DecidableEq, Repr
 
