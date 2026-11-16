@@ -1,4 +1,5 @@
 import Charsets.Iso2022
+import Charsets.Repertoire
 /-
 # Private key formats: the specification
 
@@ -462,8 +463,8 @@ def PrintableOctet (x : UInt8) : Prop :=
   AsciiDigit x ∨ (65 ≤ x.toNat ∧ x.toNat ≤ 90) ∨
   (97 ≤ x.toNat ∧ x.toNat ≤ 122) ∨ x.toNat ∈ [32,39,40,41,43,44,45,46,47,58,61,63]
 
-/-- X.690 8.21.7, 8.21.8 and 8.21.10: Unicode scalar values have no
-surrogate code points. UTF-8 uses the shortest encoding of each scalar.
+/-- UTF8String: Unicode scalar values have no surrogate code points.
+UTF-8 uses the shortest encoding of each scalar.
 Every scalar value is accepted, whichever version of Unicode assigned it
 (RFC 3629 section 3: U+0000 to U+10FFFF without the surrogates). -/
 def UnicodeScalar (n : Nat) : Prop := n ≤ 0x10ffff ∧ ¬ (0xd800 ≤ n ∧ n ≤ 0xdfff)
@@ -649,7 +650,12 @@ defines are read as `RegisterString` says:
 * 21, VideotexString; 25, GraphicString; 27, GeneralString; 7,
   ObjectDescriptor, which is "[UNIVERSAL 7] IMPLICIT GraphicString"
   (X.680 (2002) 44.3): with the register `reg`, since entries that
-  `Charsets.Iso2022.held` does not have define them. -/
+  `Charsets.Iso2022.held` does not have define them.
+
+UniversalString and BMPString use the allocated and private use positions
+of ISO/IEC 10646-1:2000, the edition X.680 (2002) 2.2 cites (37.6, 37.7,
+37.15; X.690 8.21.7 and 8.21.8). Its private use groups above 10FFFF are
+valid UCS-4 positions; the UTF8String scalar limit does not apply to them. -/
 def CharacterContent (r : Rules) (reg : Charsets.Iso2022.Register) (tag : Nat) (b : Bytes) :
     Prop :=
   match tag with
@@ -662,10 +668,10 @@ def CharacterContent (r : Rules) (reg : Charsets.Iso2022.Register) (tag : Nat) (
   | 19 => ∀ x ∈ b, PrintableOctet x
   | 22 => (∀ x ∈ b, x.toNat < 128) ∧ NoEscapeSequences (b.map UInt8.toNat)
   | 26 => ∀ x ∈ b, 32 ≤ x.toNat ∧ x.toNat ≤ 126
-  | 28 => ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n) ∧ NoCharsetSwitches chars ∧
+  | 28 => ∃ chars : List Nat, (∀ n ∈ chars, Charsets.IsUcs2000 n) ∧ NoCharsetSwitches chars ∧
       b = chars.flatMap (fun n => [((n / 16777216) % 256).toUInt8,
         ((n / 65536) % 256).toUInt8, ((n / 256) % 256).toUInt8, (n % 256).toUInt8])
-  | 30 => ∃ chars : List Nat, (∀ n ∈ chars, UnicodeScalar n ∧ n < 65534) ∧ NoCharsetSwitches chars ∧
+  | 30 => ∃ chars : List Nat, (∀ n ∈ chars, Charsets.IsBmp2000 n) ∧ NoCharsetSwitches chars ∧
       b = chars.flatMap (fun n => [(n / 256).toUInt8, (n % 256).toUInt8])
   | _ => True
 
