@@ -1651,11 +1651,16 @@ are `Observation`: `TransportOut` goes to the codec's encoder, `UserOut` to the
 application. Configuration is `Config` with `ApplicationFacts`, plus the
 codec's `Http1Spec.Interface.DecoderConfig`.
 
-* Below: the codec of `Http1ProtoSpec`. An implementation assumes it through
-  `Http1Spec.Interface.DecoderObligations` and `EncoderObligations`.
-  `CodecInput` turns its events into inputs and `EofInput` the end of the
-  stream. `RequestCtxOk` and `ResponseCtxOk` fix the sender context from this
-  state.
+* Below: the codec of `Http1ProtoSpec`. `CodecFeeds` gives the inputs for a
+  message from the decoder's report: `CodecInput` turns its events into
+  inputs, `EofInput` the end of the stream; `.blank` and `.extra` come from
+  skipped empty lines and from octets a client gets with no request
+  outstanding. The engine writes through an encoder (`Encodes`), with the
+  sender context `RequestCtxOk` and `ResponseCtxOk` fix from this state.
+  `Obligations.consumes` assumes `Http1Spec.Interface.DecoderObligations`;
+  `Http1Spec.Interface.EncoderObligations.requestHead` and `responseHead` give
+  that the encoder takes the head of every message the RFC lets the sender
+  send.
 * Above: the application's `Command`s and the `UserOut` FIFO, as `Transition`
   states them.
 
@@ -1666,7 +1671,11 @@ namespace Interface
 
 /-- The engine diagnosis for a protocol request error (RFC 9112 2.2-8; RFC 9110
 4.2, 5.4, 9.3.6, 10.1.1, 15). Whitespace before a colon and a rejected obs-fold
-are answered as RFC 9112 2.2 recommends: 400, then closure. -/
+are answered as RFC 9112 2.2 recommends: 400, then closure. No protocol error
+maps to `oldTransferEncoding`, `repeatedChunked` or `extensionsTooLarge`: the
+protocol delivers an HTTP/1.0 request with Transfer-Encoding and requires
+closing after it (`Http1Spec.closeRequired`, here `faultyReuse`), and has no
+error for chunked applied twice or for chunk extensions over a limit. -/
 inductive ErrorFor : Http1Spec.RequestError → Error → Prop where
   | wsBeforeColon : ErrorFor .wsBeforeColon .malformed
   | obsFold : ErrorFor .obsFold .malformed
@@ -1739,6 +1748,10 @@ inductive CodecInput : Http1Spec.Interface.Side → Http1Spec.Interface.Event �
         (.rejectedHead (responseError framing) method)
   | brokenResponse (method : Bytes) (fields : List Field) (e : Http1Spec.RequestError) :
       CodecInput (.response method fields) (.brokenBody e) (.brokenBody .brokenChunked)
+  /-- RFC 9110 5.5: the message is dropped after its head was delivered; the
+  server answers 400 and closes, the client records an error and closes. -/
+  | unsafeTrailers (side : Http1Spec.Interface.Side) :
+      CodecInput side .unsafeTrailers (.brokenBody .malformed)
   | content (side : Http1Spec.Interface.Side) (data : Bytes) :
       CodecInput side (.content data) (.content data)
   | endBody (side : Http1Spec.Interface.Side) (trailers : List Field) :
@@ -1781,29 +1794,159 @@ def ResponseCtxOk (cfg : Config) (s : State) (e : Exchange) (ctx : Http1Spec.Ser
   ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
   ctx.hasClock = (cfg.dateAt s.now).isSome
 
-/-- An engine implementation over its own state `σ`: construction on an
-established connection (RFC 9112 9.1), one step per input, which accepts it or
-refuses it with no effect, and the view of its state as `State`. -/
-structure Engine (σ : Type) where
+/-- The states a connection reaches from construction by transitions of this
+spec (RFC 9112 9.1). -/
+inductive Reachable (cfg : Config) (facts : ApplicationFacts) : State → Prop where
+  | start (server : Bool) (recovery : Option Recovery) :
+      Reachable cfg facts (initial server recovery)
+  | step {s t : State} {i : Input} {o : Observation} :
+      Reachable cfg facts s → Transition cfg facts s i o t → Reachable cfg facts t
+
+/-- The message the decoder reads next in this state (RFC 9112 9.2): a request
+for a server; for a client, the response to the oldest outstanding request,
+with that request's method and fields (`decoderMethod`). A client with no
+outstanding request has none. -/
+def DecoderSide (s : State) : Option Http1Spec.Interface.Side :=
+  if s.server then some .request
+  else s.pending.head?.map (fun e => .response e.request.method e.request.headers)
+
+/-- The inputs the lower layer gives the engine for `bytes`, read from the first
+octet of the next message while the engine reads heads, with the stream's end
+`conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
+
+* `.blank` for empty lines the decoder skips before the start-line, at most as
+  many as it ignores (RFC 9112 2.2, 9.2; `Move.serverBlank`, `Move.clientBlank`);
+* then the image under `CodecInput` of each event the decoder reports;
+* then, when the stream has ended and the report stops the connection, the end
+  of the stream (`EofInput`), with `leftover` when octets came but no event did.
+  A report that ends at a message boundary leaves the end to the next message.
+* A client with no outstanding request reads no message: octets are `.extra`
+  (RFC 9112 6.3, 9.2; `Move.extra`), and an end with no octets is the end of
+  the stream. -/
+def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    (s : State) (bytes : Bytes) (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
+  match DecoderSide s with
+  | some side =>
+    let rep := dec.read dcfg side bytes conn
+    ∃ blanks evs eof, blanks ≤ dcfg.choices.emptyLinesBefore s.server ∧
+      Http1Spec.Each2 (CodecInput side) rep.events evs ∧
+      (if conn ≠ .open ∧ rep.stop = some .close then
+        ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
+       else eof = []) ∧
+      inputs = List.replicate blanks .blank ++ evs ++ eof
+  | none =>
+    (bytes ≠ [] ∧ inputs = [.extra bytes]) ∨
+    (bytes = [] ∧ conn ≠ .open ∧ ∃ i, EofInput conn false i ∧ inputs = [i])
+
+/-- Whether the server closes after this response, as the encoder is told:
+the `Connection: close` option of an interim response, and `closesResponse`
+for a final one (RFC 9112 9.3, 9.6). -/
+def ResponseCloses (e : Exchange) (r : Response) (kind : BodyKind) : Bool :=
+  if informational r.status then option r.headers "close" else closesResponse e r kind
+
+/-- The `waitFor100` of a request command; no other input writes a request. -/
+def commandWait : Input → Bool
+  | .app (.request _ _ wait) | .app (.retry _ _ _ wait) => wait
+  | _ => false
+
+/-- The transport outputs a step from `s` to `t` queued: what follows the
+longest part of `t`'s FIFO kept, in order, from `s`'s, which a step only drains
+or cancels (`cancelRequests`). -/
+def NewWrites (s t : State) (outs : List TransportOut) : Prop :=
+  ∃ kept, t.transport = kept ++ outs ∧ kept.Sublist s.transport ∧
+    ∀ kept' outs', t.transport = kept' ++ outs' → kept'.Sublist s.transport →
+      kept'.length ≤ kept.length
+
+/-- The encoder calls behind transport outputs queued in state `s`, from the
+encoder state of the message being written (`none`: between messages). A head
+is encoded in the context `RequestCtxOk` or `ResponseCtxOk` gives from `s`, a
+response for the oldest pending request; content and the end of the body in the
+message's encoder state. No call is refused. Closing ends the message: a body
+that runs to the close has no end of its own (RFC 9112 2-7, 6.3 item 8, 9.6;
+RFC 9110 5-8). -/
+inductive Encodes {ε : Type} (cfg : Config) (enc : Http1Spec.Interface.Encoder ε) (s : State)
+    (wait : Bool) : Option ε → List TransportOut → Option ε → Prop where
+  | nil (w : Option ε) : Encodes cfg enc s wait w [] w
+  | request {r : Request} {kind : BodyKind} {ctx : Http1Spec.ClientSendCtx} {h : Bytes}
+      {w w' : Option ε} {outs : List TransportOut} :
+      RequestCtxOk cfg s wait ctx → enc.request ctx r kind = some (h, w) →
+      Encodes cfg enc s wait w outs w' →
+      Encodes cfg enc s wait none (.writeRequest r kind :: outs) w'
+  | response {e : Exchange} {rest : List Exchange} {r : Response} {kind : BodyKind}
+      {ctx : Http1Spec.ServerSendCtx} {h : Bytes} {w w' : Option ε} {outs : List TransportOut} :
+      s.pending = e :: rest → ResponseCtxOk cfg s e ctx →
+      enc.response ctx r kind (ResponseCloses e r kind) = some (h, w) →
+      Encodes cfg enc s wait w outs w' →
+      Encodes cfg enc s wait none (.writeResponse r kind :: outs) w'
+  | data {st st' : ε} {data out : Bytes} {w' : Option ε} {outs : List TransportOut} :
+      enc.content st data = some (out, st') → Encodes cfg enc s wait (some st') outs w' →
+      Encodes cfg enc s wait (some st) (.data data :: outs) w'
+  | finish {st : ε} {trailers : List Field} {out : Bytes} {w' : Option ε}
+      {outs : List TransportOut} :
+      enc.finish st trailers = some out → Encodes cfg enc s wait none outs w' →
+      Encodes cfg enc s wait (some st) (.finish trailers :: outs) w'
+  | halfClose {w w' : Option ε} {outs : List TransportOut} :
+      Encodes cfg enc s wait none outs w' → Encodes cfg enc s wait w (.halfClose :: outs) w'
+  | close {w w' : Option ε} {outs : List TransportOut} :
+      Encodes cfg enc s wait none outs w' → Encodes cfg enc s wait w (.close :: outs) w'
+
+/-- An engine implementation over its own state `σ`, writing through an encoder
+with state `ε`: construction on an established connection (RFC 9112 9.1), one
+step per input, which accepts it or refuses it with no effect, the view of its
+state as `State`, and the encoder state of the message it is writing. Rust: the
+engine calls the encoder when it takes an application message, so the encoder
+refusing a message refuses the command (INTERFACE: "Invalid application
+messages are rejected by that codec before submission"). -/
+structure Engine (σ ε : Type) where
   start : Bool → Option Recovery → σ
   step : σ → Input → Option (σ × Observation)
   view : σ → State
+  writing : σ → Option ε
 
-/-- The obligations of an engine implementation for a configuration and the
-application's facts. -/
-structure Obligations (cfg : Config) (facts : ApplicationFacts) {σ : Type}
-    (impl : Engine σ) : Prop where
+/-- Inputs taken in order while the connection is live; once the engine has
+closed or handed the connection over, the lower layer feeds it nothing more. -/
+def Engine.run {σ ε : Type} (impl : Engine σ ε) : σ → List Input → Option σ
+  | st, [] => some st
+  | st, i :: is =>
+    if (impl.view st).live then
+      match impl.step st i with
+      | some (st', _) => impl.run st' is
+      | none => none
+    else some st
+
+/-- The obligations of an engine implementation for a configuration, the
+application's facts, the decoder below with its configuration, and the encoder
+it writes through. -/
+structure Obligations (cfg : Config) (facts : ApplicationFacts)
+    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    {ε : Type} (enc : Http1Spec.Interface.Encoder ε) {σ : Type} (impl : Engine σ ε) : Prop where
   /-- RFC 9112 9.1: construction after establishment, for either side, with
-  any recovery the owner carries over. -/
-  start : ∀ server recovery, impl.view (impl.start server recovery) = initial server recovery
+  any recovery the owner carries over, between messages. -/
+  start : ∀ server recovery, impl.view (impl.start server recovery) = initial server recovery ∧
+    impl.writing (impl.start server recovery) = none
   /-- Every accepted input is a transition of this spec, with its observation. -/
   step : ∀ st i st' o, impl.step st i = some (st', o) →
     Transition cfg facts (impl.view st) i o (impl.view st')
-  /-- An input this spec allows is accepted: codec events are consumed, both
-  FIFOs drain, and enabled internal work happens on `drive` (RFC 9112 9;
+  /-- Above the encoder: every transport output a step queues is encoded, in
+  the context this state gives, and the encoder refuses none of them. -/
+  writes : ∀ st i st' o outs, Reachable cfg facts (impl.view st) →
+    impl.step st i = some (st', o) → NewWrites (impl.view st) (impl.view st') outs →
+    Encodes cfg enc (impl.view st) (commandWait i) (impl.writing st) outs (impl.writing st')
+  /-- An input this spec allows, whose writes the encoder takes, is accepted:
+  both FIFOs drain, and enabled internal work happens on `drive` (RFC 9112 9;
   RFC 9110 10.1.1). -/
-  accepts : ∀ st i, (∃ o t, Transition cfg facts (impl.view st) i o t) →
+  accepts : ∀ st i o t, Reachable cfg facts (impl.view st) →
+    Transition cfg facts (impl.view st) i o t →
+    (∀ outs, NewWrites (impl.view st) t outs →
+      ∃ w, Encodes cfg enc (impl.view st) (commandWait i) (impl.writing st) outs w) →
     (impl.step st i).isSome = true
+  /-- Above the decoder: given a decoder that meets its obligations, every input
+  the lower layer gives for a message is taken, in order (RFC 9112 2.2, 6.3, 8,
+  9.2, 9.3). -/
+  consumes : ∀ st bytes conn inputs, Reachable cfg facts (impl.view st) →
+    (impl.view st).read = .head →
+    Http1Spec.Interface.DecoderObligations dec dcfg (impl.view st).server →
+    CodecFeeds dcfg dec (impl.view st) bytes conn inputs → (impl.run st inputs).isSome = true
 
 end Interface
 
