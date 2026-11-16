@@ -131,12 +131,17 @@ theorem early_release_counterexample :
 
 /-- The actual scheduling predicates refine the direct server's two sides. -/
 theorem flight_gate (s : fictionet_engines.tls.state.State) :
-    flight_pending s = ok true ↔ Rfc8446.SendsHandshake (abstractState s) := by
-  cases s <;> simp [flight_pending, Rfc8446.SendsHandshake, abstractState]
+    flight_pending s = ok true ↔
+      abstractState s = .Negotiated ∨ abstractState s = .ServerHello ∨
+      abstractState s = .EncryptedExtensions ∨ abstractState s = .Certificate ∨
+      abstractState s = .CertificateVerify := by
+  cases s <;> simp [flight_pending, abstractState]
 
 theorem receive_gate (s : fictionet_engines.tls.state.State) :
-    receiving_allowed s = ok true ↔ Rfc8446.ReceivesNetwork (abstractState s) := by
-  cases s <;> simp [receiving_allowed, Rfc8446.ReceivesNetwork, abstractState]
+    receiving_allowed s = ok true ↔
+      abstractState s = .Start ∨ abstractState s = .WaitFinished ∨
+      abstractState s = .Connected := by
+  cases s <;> simp [receiving_allowed, abstractState]
 
 /-- Unpulled handshake output prevents further record processing. -/
 theorem flight_blocks_receive (s : fictionet_engines.tls.state.State)
@@ -153,6 +158,11 @@ theorem pulled_application_after_finished (run : Run .Start false t checked)
     (deliver : delivery_allowed t ready = ok true) : checked = true := by
   obtain ⟨connected, _⟩ := (delivery_gate t ready).mp deliver
   exact run_authentication run (by intro h; cases h) connected
+
+#print axioms transition_refines
+#print axioms run_refines
+#print axioms no_application_before_finished
+#print axioms pulled_application_after_finished
 
 end TlsProofs
 
