@@ -7,3 +7,5 @@ package protoDhcpSpec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
 @[default_target] lean_lib Spec
+
+lean_lib HostDefaults

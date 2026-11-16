@@ -1,0 +1,192 @@
+import FictionetCore
+import Table
+
+/-! # The fixed queue
+
+Theorems about the Aeneas translation of `core/src/queue.rs`, one per
+translated function, for every input. A queue `q` holds the list `xs` when
+`Holds q xs`: its count is `xs.length`, at most `N`, and item `k` of `xs`
+sits in slot `pos q.head k`, counting on from the head slot and wrapping at
+the end of the slots.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core
+open TableProofs (ok_of_spec)
+
+namespace QueueProofs
+
+variable {T : Type} {N : Usize}
+
+/-- The slot `k` places after `head`, wrapping once at `N`. -/
+def pos (N : Nat) (head k : Nat) : Nat := if head + k < N then head + k else head + k - N
+
+/-- The queue `q` holds `xs`, oldest first. -/
+def Holds (q : queue.Queue T N) (xs : List T) : Prop :=
+  q.len.val = xs.length ∧ xs.length ≤ N.val ∧ (0 < N.val → q.head.val < N.val) ∧
+    ∀ k (hk : k < xs.length), q.slots.val[pos N.val q.head.val k]? = some (some xs[k])
+
+theorem slots_length (q : queue.Queue T N) : q.slots.val.length = N.val := q.slots.property
+
+theorem new_spec (T : Type) (N : Usize) :
+    ∃ q, queue.Queue.new T N = ok q ∧ Holds q [] := by
+  unfold queue.Queue.new
+  have hs := core.array.from_fn.spec N
+    (queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption T N) ()
+    (fun _ _ => True) (fun _ (o : Option T) => o = none) trivial
+    (fun i g _ _ => by
+      simp [queue.Queue.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOption.call_mut])
+  obtain ⟨a, ha, _⟩ := ok_of_spec hs
+  refine ⟨{ slots := a, head := 0#usize, len := 0#usize }, by simp [ha], ?_⟩
+  refine ⟨rfl, by simp, fun h => by simpa using h, fun k hk => by simp at hk⟩
+
+theorem default_spec (T : Type) (N : Usize) :
+    ∃ q, queue.Queue.Insts.CoreDefaultDefault.default T N = ok q ∧ Holds q [] :=
+  new_spec T N
+
+theorem len_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ n, queue.Queue.impl.len q = ok n ∧ n.val = xs.length :=
+  ⟨q.len, rfl, h.1⟩
+
+theorem is_empty_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    queue.Queue.is_empty q = ok (decide (xs = [])) := by
+  unfold queue.Queue.is_empty
+  have hl := h.1
+  cases xs with
+  | nil =>
+    have hz : q.len = 0#usize := by simp at hl; scalar_tac
+    simp [hz]
+  | cons x rest =>
+    have hz : q.len ≠ 0#usize := by
+      intro he
+      have : q.len.val = 0 := by rw [he]; rfl
+      simp at hl
+      omega
+    simp [hz]
+
+/-- `push` puts the item after the newest, or, on a full queue, hands it back
+and leaves the queue as it was. -/
+theorem push_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (item : T) :
+    ∃ r q', queue.Queue.push q item = ok (r, q') ∧
+      ((xs.length < N.val ∧ r = .Ok () ∧ Holds q' (xs ++ [item])) ∨
+       (N.val ≤ xs.length ∧ r = .Err item ∧ q' = q)) := by
+  obtain ⟨hl, hle, hhead, hslots⟩ := h
+  unfold queue.Queue.push
+  by_cases hfull : N.val ≤ xs.length
+  · have hge : q.len ≥ N := (UScalar.le_equiv _ _).mpr (by omega)
+    simp only [hge, ↓reduceIte]
+    exact ⟨_, _, rfl, Or.inr ⟨hfull, rfl, rfl⟩⟩
+  · have hlt : xs.length < N.val := by omega
+    have hng : ¬ q.len ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+    have hN : 0 < N.val := by omega
+    have hh := hhead hN
+    simp only [hng, ↓reduceIte]
+    obtain ⟨room, hroom, hroomv⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := q.head) (by omega))
+    simp only [hroom, bind_ok]
+    -- The slot after the newest.
+    have hat : ∃ slot : Usize, (if q.len < room then q.head + q.len else q.len - room) = ok slot ∧
+        slot.val = pos N.val q.head.val xs.length := by
+      by_cases hr : q.len < room
+      · have hrv : q.len.val < room.val := (UScalar.lt_equiv _ _).mp hr
+        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.add_spec (x := q.head) (y := q.len) (by scalar_tac))
+        refine ⟨s, by simp [hr, hs], ?_⟩
+        rw [hsv]; unfold pos; split <;> omega
+      · have hrv : ¬ q.len.val < room.val := fun h' => hr ((UScalar.lt_equiv _ _).mpr h')
+        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := room) (by omega))
+        refine ⟨s, by simp [hr, hs], ?_⟩
+        rw [hsv.1]; unfold pos; split <;> omega
+    obtain ⟨slot, hat, hatv⟩ := hat
+    have hatN : slot.val < N.val := by rw [hatv, pos]; split <;> omega
+    have hatN' : slot < N := (UScalar.lt_equiv _ _).mpr hatN
+    have hatl : slot.val < q.slots.val.length := by rw [slots_length]; exact hatN
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+    have hidx : Array.index_usize q.slots slot = ok q.slots.val[slot.val] := by
+      simp [Array.index_usize, List.getElem?_eq_getElem hatl]
+    have hupd0 : ∀ a : Array (Option T) N, slot.val < a.val.length →
+        Array.update a slot (some item) = ok (a.set slot (some item)) := by
+      intro a ha
+      simp [Array.update, List.getElem?_eq_getElem ha]
+      rfl
+    have hupd : Array.update (q.slots.set slot q.slots.val[slot.val]) slot (some item) =
+        ok (q.slots.set slot (some item)) := by
+      rw [hupd0 _ (by simpa using hatl)]
+      congr 1
+      simp only [Array.eq_iff, Array.set_val_eq, List.set_set]
+    simp only [hat, bind_ok, massert, hatN', ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok]
+    refine ⟨.Ok (), { q with slots := q.slots.set slot (some item), len := i },
+      by simp [hupd, hi], Or.inl ⟨hlt, rfl, ?_⟩⟩
+    refine ⟨by simp [hiv, hl], by simp; omega, fun _ => hh, fun k hk => ?_⟩
+    simp only [List.length_append, List.length_singleton] at hk
+    simp only [Array.set_val_eq]
+    by_cases hkl : k = xs.length
+    · subst hkl
+      rw [← hatv, List.getElem?_set_self hatl]
+      simp
+    · have hk' : k < xs.length := by omega
+      have hne : slot.val ≠ pos N.val q.head.val k := by
+        rw [hatv]; unfold pos; split <;> split <;> omega
+      rw [List.getElem?_set_ne hne, hslots k hk', List.getElem_append_left hk']
+
+/-- `pop` takes out the oldest item, or nothing from an empty queue. -/
+theorem pop_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ q', queue.Queue.pop q = ok (xs.head?, q') ∧ Holds q' xs.tail := by
+  obtain ⟨hl, hle, hhead, hslots⟩ := h
+  unfold queue.Queue.pop
+  cases xs with
+  | nil =>
+    have hz : q.len = 0#usize := by scalar_tac
+    simp only [hz, ↓reduceIte]
+    exact ⟨q, rfl, ⟨by simpa using hl, by simp, hhead, fun k hk => by simp at hk⟩⟩
+  | cons x rest =>
+    simp only [List.length_cons] at hl hle
+    have hN : 0 < N.val := by omega
+    have hh := hhead hN
+    have hnz : ¬ q.len = 0#usize := by
+      intro hz
+      have : q.len.val = 0 := by rw [hz]; rfl
+      omega
+    have hng : ¬ q.head ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+    have hhl : q.head.val < q.slots.val.length := by rw [slots_length]; exact hh
+    have hidx : Array.index_usize q.slots q.head = ok q.slots.val[q.head.val] := by
+      simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+    have hfirst : q.slots.val[q.head.val] = some x := by
+      have := hslots 0 (by simp)
+      have hp0 : pos N.val q.head.val 0 = q.head.val := by unfold pos; split <;> omega
+      rw [hp0, List.getElem?_eq_getElem hhl] at this
+      simpa using this
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.head) (y := 1#usize) (by scalar_tac))
+    obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+    have h1v : (1#usize).val = 1 := rfl
+    rw [h1v] at hiv
+    have hdv' : d.val = q.len.val - 1 := by rw [hdv.1, h1v]
+    simp only [hnz, hng, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
+      core.option.Option.take, hfirst, hi, hd]
+    -- The new head: one on, wrapping at the end.
+    have hnew : ∃ h1 : Usize, (if i ≥ N then ok 0#usize else ok i) = ok h1 ∧
+        h1.val = pos N.val q.head.val 1 := by
+      by_cases hw : i ≥ N
+      · have hwv : N.val ≤ i.val := (UScalar.le_equiv _ _).mp hw
+        refine ⟨0#usize, by simp [hw], ?_⟩
+        have h0 : (0#usize).val = 0 := rfl
+        rw [h0]; unfold pos; split <;> omega
+      · have hwv : ¬ N.val ≤ i.val := fun h' => hw ((UScalar.le_equiv _ _).mpr h')
+        refine ⟨i, by simp [hw], ?_⟩
+        unfold pos; split <;> omega
+    obtain ⟨h1, hh1, hh1v⟩ := hnew
+    simp only [hh1, bind_ok, List.head?_cons, List.tail_cons]
+    refine ⟨_, rfl, by show d.val = rest.length; omega, by show rest.length ≤ N.val; omega, fun _ => ?_,
+      fun k hk => ?_⟩
+    · rw [hh1v]; unfold pos; split <;> omega
+    · simp only [Array.set_val_eq]
+      have hk' : k + 1 < (x :: rest).length := by simp; omega
+      have hp : pos N.val h1.val k = pos N.val q.head.val (k + 1) := by
+        rw [hh1v]; unfold pos; split <;> split <;> split <;> omega
+      have hne : q.head.val ≠ pos N.val q.head.val (k + 1) := by
+        unfold pos; split <;> omega
+      rw [hp, List.getElem?_set_ne hne, hslots (k + 1) hk']
+      simp
+
+#print axioms push_spec
+#print axioms pop_spec
+
+end QueueProofs
