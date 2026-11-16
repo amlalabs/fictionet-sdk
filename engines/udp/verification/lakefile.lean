@@ -18,3 +18,7 @@ package udpProofs where
 @[default_target] lean_lib Refines
 
 @[default_target] lean_lib Engine
+
+@[default_target] lean_lib Initial
+
+@[default_target] lean_lib Outputs
