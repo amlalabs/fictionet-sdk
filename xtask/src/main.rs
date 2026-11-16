@@ -99,8 +99,8 @@ fn target() -> io::Result<PathBuf> {
 fn help() -> io::Result<()> {
     writeln!(
         io::stdout().lock(),
-        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>]...\n\
-        Translate fictionet-core, fictionet-codec and every crate under protocols/ whole,\n\
+        "cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
+        Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
@@ -260,16 +260,21 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec and every crate under `protocols/`, each with the crates it
-/// uses, read from the manifests.
+/// Core, codec and every crate under `protocols/` and `engines/`, each with
+/// the crates it uses, read from the manifests.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
     let mut folders = vec![PathBuf::from("core"), PathBuf::from("codec")];
-    let mut protocols = Vec::new();
-    for entry in fs::read_dir(root.join("protocols"))? {
-        protocols.push(Path::new("protocols").join(entry?.file_name()));
+    for parent in ["protocols", "engines"] {
+        let mut children = Vec::new();
+        for entry in fs::read_dir(root.join(parent))? {
+            let child = Path::new(parent).join(entry?.file_name());
+            if root.join(&child).join("Cargo.toml").is_file() {
+                children.push(child);
+            }
+        }
+        children.sort();
+        folders.extend(children);
     }
-    protocols.sort();
-    folders.extend(protocols);
     let mut crates = Vec::new();
     for folder in folders {
         let manifest = fs::read_to_string(root.join(&folder).join("Cargo.toml"))?;
