@@ -67,8 +67,10 @@ Left out, with the reason:
   and iteration (RFC 1034 section 5.3.3, RFC 1035 sections 7.1 and 7.2).
   A stub hands that work to a recursive server (RFC 1034 section 5.3.1);
   its server list is the caller's "set of default servers" (RFC 1035
-  section 7.2). A referral answer from a server that does not recurse is
-  a lookup with no data. Response-time statistics per server (section 7.2)
+  section 7.2). The stub does not follow a referral from a server that
+  does not recurse: it may remove that server from its list and go on to
+  the next one, as it may after a server error (RFC 1035 sections 7.2 and
+  7.3; `ServerFault`). Response-time statistics per server (section 7.2)
   are the caller's: it chooses the timeouts in `ResolverConfig` and the
   order of the server list.
 * TCP (RFC 1035 section 4.2.2). A truncated reply ends the lookup with
@@ -528,12 +530,19 @@ structure Resolution where
 
 /-- The resolver for one lookup at a time; a caller with several lookups
 runs several resolvers. `lastSent` is the time of the latest transmission
-of the query, `none` before the first; `sentTo` lists the server of every
-transmission, the latest first. Idle, waiting and complete are this
-engine's own states, not states named by the RFC. -/
+of the query, or `none` when a transmission is due at once: before the
+first, and after a server was removed with an immediate transmission to
+the next one (RFC 1035 section 7.2). `sentTo` lists the server of every
+transmission, the latest first. `removed` lists the servers taken out of
+the lookup's server list after a server error or other bizarre response
+(RFC 1035 sections 7.2 and 7.3: "remove it from SLIST"); no transmission
+goes to them again. Every rule that removes a server leaves at least one
+server not removed. Idle, waiting and complete are this engine's own
+states, not states named by the RFC. -/
 inductive ResolverState where
   | idle
   | waiting (lookup : Lookup) (lastSent : Option Nat) (sentTo : List Endpoint)
+      (removed : List Endpoint)
   | complete (resolution : Resolution)
   deriving DecidableEq, Repr
 
@@ -556,11 +565,23 @@ response from any of the transmissions"). -/
 def QueryDatagram (l : Lookup) (e : Endpoint) (d : Datagram) : Prop :=
   d.source = l.client ∧ d.destination = e ∧ UdpMessage d.payload (queryMessage l)
 
-/-- The servers sent to in the current round: the latest
-`sentTo.length % l.servers.length` transmissions. A round sends to each
-server once. -/
-def Lookup.round (l : Lookup) (sentTo : List Endpoint) : List Endpoint :=
-  sentTo.take (sentTo.length % l.servers.length)
+/-- The servers of the lookup still in its server list: those not
+removed. -/
+def Lookup.live (l : Lookup) (removed : List Endpoint) : List Endpoint :=
+  l.servers.filter fun e => e ∉ removed
+
+/-- One transmission, to `x`, added to the round `acc`. Transmissions to
+removed servers do not count. When every server still in the list has
+been sent to, the round is over and the next one starts empty. -/
+def roundStep (live : List Endpoint) (acc : List Endpoint) (x : Endpoint) : List Endpoint :=
+  if x ∈ live then
+    if live.all (· ∈ acc ++ [x]) then [] else acc ++ [x]
+  else acc
+
+/-- The servers sent to in the current round, oldest first. A round sends
+to each server still in the list once. -/
+def Lookup.round (l : Lookup) (sentTo removed : List Endpoint) : List Endpoint :=
+  sentTo.reverse.foldl (roundStep (l.live removed)) []
 
 /-- The servers the next transmission may go to: those not yet sent to in
 this round. RFC 1035 section 4.2.1: "The client should try other servers
@@ -568,16 +589,18 @@ and server addresses before repeating a query to a specific address of a
 server." Section 7.2: "Each time an address is chosen ... the state should
 be altered to prevent its selection again until all other addresses have
 been tried." Which of them comes next is the resolver's choice. A caller
-that wants a query repeated to one server lists only that server. -/
-def Lookup.NextServer (l : Lookup) (sentTo : List Endpoint) (e : Endpoint) : Prop :=
-  e ∈ l.servers ∧ e ∉ l.round sentTo
+that wants a query repeated to one server lists only that server. A
+removed server is never chosen (RFC 1035 section 7.2: "remove it from
+SLIST"). -/
+def Lookup.NextServer (l : Lookup) (sentTo removed : List Endpoint) (e : Endpoint) : Prop :=
+  e ∈ l.servers ∧ e ∉ removed ∧ e ∉ l.round sentTo removed
 
 /-- A new lookup, accepted only by an idle resolver and only when well
 typed. A lookup with an invalid name, a type other than A, AAAA or PTR, or
 a deadline already passed completes at once and sends nothing. -/
 inductive ResolverCommand (now : Nat) (l : Lookup) : ResolverState → ResolverState → Prop
   | start : l.WellTyped → ValidName l.name → l.TypeOk → now < l.deadline →
-      ResolverCommand now l .idle (.waiting l none [])
+      ResolverCommand now l .idle (.waiting l none [] [])
   | badName : ¬ ValidName l.name →
       ResolverCommand now l .idle (.complete ⟨l, .failed .badName⟩)
   | unsupported : ValidName l.name → ¬ l.TypeOk →
@@ -587,31 +610,36 @@ inductive ResolverCommand (now : Nat) (l : Lookup) : ResolverState → ResolverS
 
 /-- A step of the clock: expiry, first transmission and retransmission.
 At or after the deadline the lookup times out and sends nothing. Before it,
-an unsent query must be sent; a sent query may be sent again once
-`minInterval` has passed and must be sent again once `cfg.gap` has
-(`firstInterval` after the first transmission, `maxInterval` after a later
-one). Each transmission goes to a server allowed by `Lookup.NextServer`. -/
+a query that is due at once (`lastSent` is `none`: the first transmission,
+or the immediate transmission after a server was removed) must be sent; a
+sent query may be sent again once `minInterval` has passed and must be
+sent again once `cfg.gap` has (`firstInterval` after the first
+transmission, `maxInterval` after a later one). Each transmission goes to
+a server allowed by `Lookup.NextServer`. -/
 inductive ResolverTick (cfg : ResolverConfig) (now : Nat) :
     ResolverState → Option Datagram → ResolverState → Prop
   | idle : ResolverTick cfg now .idle none .idle
   | complete (r : Resolution) : ResolverTick cfg now (.complete r) none (.complete r)
-  | expire (l : Lookup) (s : Option Nat) (sent : List Endpoint) : l.deadline ≤ now →
-      ResolverTick cfg now (.waiting l s sent) none (.complete ⟨l, .failed .timeout⟩)
-  | send (l : Lookup) (e : Endpoint) (d : Datagram) : now < l.deadline →
-      l.NextServer [] e → QueryDatagram l e d →
-      ResolverTick cfg now (.waiting l none []) (some d) (.waiting l (some now) [e])
-  | resend (l : Lookup) (t : Nat) (sent : List Endpoint) (e : Endpoint) (d : Datagram) :
-      now < l.deadline → t + cfg.minInterval ≤ now → l.NextServer sent e →
+  | expire (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : l.deadline ≤ now →
+      ResolverTick cfg now (.waiting l s sent removed) none (.complete ⟨l, .failed .timeout⟩)
+  | send (l : Lookup) (sent removed : List Endpoint) (e : Endpoint) (d : Datagram) :
+      now < l.deadline → l.NextServer sent removed e → QueryDatagram l e d →
+      ResolverTick cfg now (.waiting l none sent removed) (some d)
+        (.waiting l (some now) (e :: sent) removed)
+  | resend (l : Lookup) (t : Nat) (sent removed : List Endpoint) (e : Endpoint) (d : Datagram) :
+      now < l.deadline → t + cfg.minInterval ≤ now → l.NextServer sent removed e →
       QueryDatagram l e d →
-      ResolverTick cfg now (.waiting l (some t) sent) (some d) (.waiting l (some now) (e :: sent))
-  | hold (l : Lookup) (t : Nat) (sent : List Endpoint) : now < l.deadline →
+      ResolverTick cfg now (.waiting l (some t) sent removed) (some d)
+        (.waiting l (some now) (e :: sent) removed)
+  | hold (l : Lookup) (t : Nat) (sent removed : List Endpoint) : now < l.deadline →
       now < t + cfg.gap sent.length →
-      ResolverTick cfg now (.waiting l (some t) sent) none (.waiting l (some t) sent)
+      ResolverTick cfg now (.waiting l (some t) sent removed) none
+        (.waiting l (some t) sent removed)
 
 /-- The next time the resolver must be stepped. -/
 def resolverWake (cfg : ResolverConfig) : ResolverState → Option Nat
-  | .waiting _ none _ => some 0
-  | .waiting l (some t) sent => some (min l.deadline (t + cfg.gap sent.length))
+  | .waiting _ none _ _ => some 0
+  | .waiting l (some t) sent _ => some (min l.deadline (t + cfg.gap sent.length))
   | _ => none
 
 /-- RFC 2181 section 4.1 (servers "must cause the reply to be sent with
@@ -631,10 +659,11 @@ and then ... verify that the question section corresponds to the
 information currently desired". RFC 1035 section 4.1.1: OPCODE is "copied
 into the response". RFC 1034 section 3.7.1 example: "The question section
 of the response matches the question section of the query." Names compare
-without case (RFC 1035 section 2.3.3). AA, RA and Z are not read: a stub
+without case (RFC 1035 section 2.3.3). AA and Z are not read: a stub
 trusts its configured server (RFC 2181 section 5.2: "Clients that are
 configured to send all queries to one, or more, particular servers should
-treat those servers as authoritative"). -/
+treat those servers as authoritative"). RA is read only to tell a server
+that did not recurse (`ServerFault`). -/
 def Answers (l : Lookup) (msg : Message) : Prop :=
   msg.header.qr = true ∧ msg.header.opcode = 0 ∧ msg.header.id = l.id ∧
   ∃ q, msg.question = [q] ∧ sameName q.name l.name = true ∧ q.qtype = l.qtype ∧
@@ -721,9 +750,11 @@ inductive Chase (rs : List Record) (qtype : Nat) : Name → List Name → Outcom
       answerRecords rs qtype n = [] → (∀ r ∈ rs, aliasOf r n = Option.none) →
       Chase rs qtype n seen (.failed .noData)
 
-/-- The result of an accepted reply. TC set: RFC 2181 section 9, the data
-is ignored. RCODE other than 0: the server's error (RFC 1035 section
-4.1.1). RCODE 0: the answer section, with aliases followed. -/
+/-- The result of an accepted reply, when the resolver ends the lookup with
+it. TC set: RFC 2181 section 9, the data is ignored. RCODE other than 0:
+the server's error (RFC 1035 section 4.1.1). RCODE 0: the answer section,
+with aliases followed. A reply that is a `ServerFault` may instead have
+its server removed (`ResolverReceive.removeServer`). -/
 inductive ReplyOutcome (l : Lookup) (msg : Message) : Outcome → Prop
   | truncated : msg.header.tc = true → ReplyOutcome l msg (.failed .truncated)
   | rcode : msg.header.tc = false → msg.header.rcode ≠ 0 →
@@ -731,18 +762,54 @@ inductive ReplyOutcome (l : Lookup) (msg : Message) : Outcome → Prop
   | answer (o : Outcome) : msg.header.tc = false → msg.header.rcode = 0 →
       Chase msg.answer l.qtype l.name [] o → ReplyOutcome l msg o
 
+/-- A reply that does not answer the question, from a server the resolver
+may drop. RFC 1035 section 7.2: "If a resolver gets a server error or other
+bizarre response from a name server, it should remove it from SLIST, and
+may wish to schedule an immediate transmission to the next candidate
+server address."
+
+* A server error: TC clear and an RCODE other than 0 and other than Name
+  Error (3): Format error, Server failure, Not Implemented, Refused, or a
+  value RFC 1035 reserves (section 4.1.1). Name Error is an answer about
+  the name ("the domain name referenced in the query does not exist"), not
+  a fault of the server.
+* A server that did not recurse and did not answer: TC clear, RCODE 0, RA
+  clear ("denotes whether recursive query support is available"), and no
+  record of the type for the name after following aliases. RFC 1034
+  section 4.3.1: "the non-recursive response will be ... A referral to
+  name servers which have zones which are closer ancestors to the name
+  than the server sending the reply"; such a reply is not an answer that
+  the name has no data. RFC 1035 section 7.3: "A name server will
+  occasionally not have a current copy of a zone which it should have
+  according to some NS RRs. The resolver should simply remove the name
+  server from the current SLIST, and continue." -/
+def ServerFault (l : Lookup) (msg : Message) : Prop :=
+  msg.header.tc = false ∧
+    ((msg.header.rcode ≠ 0 ∧ msg.header.rcode ≠ 3) ∨
+      (msg.header.rcode = 0 ∧ msg.header.ra = false ∧
+        Chase msg.answer l.qtype l.name [] (.failed .noData)))
+
 /-- A datagram arriving at the resolver.
 
 A reply cannot answer a query not yet sent, so only a lookup with a
-transmission accepts, and only from the address of a server it has sent
-to. A reply to an earlier transmission is accepted after the resolver has
-moved on to another server (RFC 1035 section 7.3). Anything that is not an
-accepted reply leaves the lookup waiting: other destinations, other source
-addresses, octets that do not decode or exceed 512 octets (RFC 1035
-section 4.2.1), queries (RFC 1035 section 7.3), other OPCODEs, IDs or
-questions (RFC 5452 section 9.1: "A mismatch and the response MUST be
-considered invalid"). At or after the deadline every arrival ends the
-lookup with `timeout`.
+transmission accepts (`FromServer` needs a server in `sentTo`), and only
+from the address of a server it has sent to. A reply to an earlier
+transmission is accepted after the resolver has moved on to another server
+(RFC 1035 section 7.3). Anything that is not an accepted reply leaves the
+lookup waiting: other destinations, other source addresses, octets that do
+not decode or exceed 512 octets (RFC 1035 section 4.2.1), queries (RFC
+1035 section 7.3), other OPCODEs, IDs or questions (RFC 5452 section 9.1:
+"A mismatch and the response MUST be considered invalid"). At or after the
+deadline every arrival ends the lookup with `timeout`.
+
+An accepted reply ends the lookup (`accept`). An accepted reply that is a
+`ServerFault` may instead remove the server it came from and leave the
+lookup waiting (`removeServer`), when a server not removed remains: RFC
+1035 section 7.2, "it should remove it from SLIST, and may wish to
+schedule an immediate transmission to the next candidate server address".
+The resolver chooses whether the next transmission is due at once
+(`lastSent` becomes `none`) or keeps its schedule. With no other server
+left, the lookup ends with the reply's outcome.
 
 A reply from a server's address but a source port other than any port the
 query went to may be accepted or ignored (`otherPort`): RFC 2181 section
@@ -752,17 +819,24 @@ checks. -/
 inductive ResolverReceive (now : Nat) (d : Datagram) : ResolverState → ResolverState → Prop
   | idle : ResolverReceive now d .idle .idle
   | complete (r : Resolution) : ResolverReceive now d (.complete r) (.complete r)
-  | late (l : Lookup) (s : Option Nat) (sent : List Endpoint) : l.deadline ≤ now →
-      ResolverReceive now d (.waiting l s sent) (.complete ⟨l, .failed .timeout⟩)
-  | accept (l : Lookup) (t : Nat) (sent : List Endpoint) (msg : Message) (o : Outcome) :
+  | late (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : l.deadline ≤ now →
+      ResolverReceive now d (.waiting l s sent removed) (.complete ⟨l, .failed .timeout⟩)
+  | accept (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) (msg : Message)
+      (o : Outcome) :
       now < l.deadline → Accepts l sent d msg → ReplyOutcome l msg o →
-      ResolverReceive now d (.waiting l (some t) sent) (.complete ⟨l, o⟩)
-  | ignore (l : Lookup) (s : Option Nat) (sent : List Endpoint) : now < l.deadline →
-      (s = none ∨ ¬ ∃ msg, Accepts l sent d msg) →
-      ResolverReceive now d (.waiting l s sent) (.waiting l s sent)
-  | otherPort (l : Lookup) (s : Option Nat) (sent : List Endpoint) : now < l.deadline →
-      d.source ∉ sent →
-      ResolverReceive now d (.waiting l s sent) (.waiting l s sent)
+      ResolverReceive now d (.waiting l s sent removed) (.complete ⟨l, o⟩)
+  | removeServer (l : Lookup) (s s' : Option Nat) (sent removed : List Endpoint)
+      (msg : Message) (e : Endpoint) :
+      now < l.deadline → Accepts l sent d msg → ServerFault l msg →
+      e ∈ sent → e.address = d.source.address →
+      (∃ e' ∈ l.servers, e' ∉ e :: removed) → (s' = none ∨ s' = s) →
+      ResolverReceive now d (.waiting l s sent removed) (.waiting l s' sent (e :: removed))
+  | ignore (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) : now < l.deadline →
+      (¬ ∃ msg, Accepts l sent d msg) →
+      ResolverReceive now d (.waiting l s sent removed) (.waiting l s sent removed)
+  | otherPort (l : Lookup) (s : Option Nat) (sent removed : List Endpoint) :
+      now < l.deadline → d.source ∉ sent →
+      ResolverReceive now d (.waiting l s sent removed) (.waiting l s sent removed)
 
 /-- The caller takes the result; only a complete resolver has one. -/
 inductive ResolverPublish : ResolverState → Resolution → ResolverState → Prop
@@ -943,6 +1017,11 @@ structure RRData where
 
 def RRData.empty : RRData := ⟨[], []⟩
 
+/-- The names of `ns` in order, without a name that matches an earlier one
+without case (`sameName`); each kept name is its first copy. -/
+def distinctNames (ns : List Name) : List Name :=
+  ns.foldl (fun acc n => if acc.any (sameName · n) then acc else acc ++ [n]) []
+
 /-- Records that may answer a question of type `qtype`: each address is a
 real A or AAAA address whose type is the QTYPE, each name is a valid PTR
 value for QTYPE PTR, or QTYPE is * (RFC 1034 section 3.7.1: "matches all
@@ -954,10 +1033,14 @@ def RRData.Valid (qtype : Nat) (d : RRData) : Prop :=
 /-- The records of `d` owned by `owner`, in class IN, all with one TTL
 ("the TTLs of all RRs in an RRSet must be the same", RFC 2181 section 5.2),
 with duplicates sent once (RFC 2181 section 5: "servers should suppress
-such duplicates"). -/
+such duplicates"). Addresses are equal when their octets are. PTR names
+are equal when they match without case (RFC 1035 section 2.3.3: "all
+comparisons between character strings (e.g., labels, domain names, etc.)
+are done in a case-insensitive manner"); the first copy is sent, case
+kept (RFC 1034 section 3.1: "you should preserve its case"). -/
 def RRData.records (d : RRData) (owner : Name) (ttl : Nat) : List Record :=
   d.addresses.eraseDups.map (fun x => ⟨owner, x.rrType, classIN, ttl, .address x⟩) ++
-    d.names.eraseDups.map (fun x => ⟨owner, typePTR, classIN, ttl, .ptr x⟩)
+    (distinctNames d.names).map (fun x => ⟨owner, typePTR, classIN, ttl, .ptr x⟩)
 
 /-- The application's answer to one question. -/
 inductive Decision where
@@ -1100,6 +1183,30 @@ theorem RRData.records_fields (d : RRData) (owner : Name) (ttl : Nat) :
   simp only [RRData.records, List.mem_append, List.mem_map] at hr
   rcases hr with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
+/-- No two PTR names the authority sends for one RRset match without case
+(RFC 2181 section 5 with RFC 1035 section 2.3.3). -/
+theorem distinctNames_distinct (ns : List Name) :
+    (distinctNames ns).Pairwise (fun a b => sameName a b = false) := by
+  suffices h : ∀ (acc : List Name), acc.Pairwise (fun a b => sameName a b = false) →
+      (ns.foldl (fun acc n => if acc.any (sameName · n) then acc else acc ++ [n]) acc).Pairwise
+        (fun a b => sameName a b = false) from h [] List.Pairwise.nil
+  induction ns with
+  | nil => intro acc h; simpa using h
+  | cons n ns ih =>
+    intro acc h
+    simp only [List.foldl_cons]
+    apply ih
+    split
+    · exact h
+    · rename_i hany
+      rw [List.pairwise_append]
+      refine ⟨h, List.pairwise_singleton _ _, ?_⟩
+      intro a ha b hb
+      simp only [List.mem_singleton] at hb
+      subst hb
+      simp only [List.any_eq_true, not_exists, not_and] at hany
+      simpa using hany a ha
+
 theorem fullReply_ttl (a : Asked) (dec : Decision) (h : dec.Valid a.question) :
     ∀ r ∈ (fullReply a dec).answer, r.ttl ≤ maxTtl := by
   cases dec with
@@ -1155,23 +1262,25 @@ theorem query_fields (l : Lookup) :
 /-- Liveness of a lookup, first half: at or after its deadline, every clock
 step ends a waiting lookup with `timeout` and sends nothing. -/
 theorem tick_after_deadline (cfg : ResolverConfig) (now : Nat) (l : Lookup)
-    (s : Option Nat) (sent : List Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l s sent) o s') (late : l.deadline ≤ now) :
+    (s : Option Nat) (sent removed : List Endpoint) (o : Option Datagram)
+    (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l s sent removed) o s') (late : l.deadline ≤ now) :
     o = none ∧ s' = .complete ⟨l, .failed .timeout⟩ := by
   cases h with
   | expire => exact ⟨rfl, rfl⟩
-  | send _ _ hlt => omega
-  | resend _ _ _ hlt => omega
+  | send _ _ _ hlt => omega
+  | resend _ _ _ _ hlt => omega
   | hold hlt => omega
 
 /-- Liveness of a lookup, second half: so does every arrival. -/
 theorem receive_after_deadline (now : Nat) (d : Datagram) (l : Lookup)
-    (s : Option Nat) (sent : List Endpoint) (s' : ResolverState)
-    (h : ResolverReceive now d (.waiting l s sent) s') (late : l.deadline ≤ now) :
+    (s : Option Nat) (sent removed : List Endpoint) (s' : ResolverState)
+    (h : ResolverReceive now d (.waiting l s sent removed) s') (late : l.deadline ≤ now) :
     s' = .complete ⟨l, .failed .timeout⟩ := by
   cases h with
   | late => rfl
   | accept _ _ _ hlt => omega
+  | removeServer _ _ hlt => omega
   | ignore hlt => omega
   | otherPort hlt => omega
 
@@ -1179,8 +1288,8 @@ theorem receive_after_deadline (now : Nat) (d : Datagram) (l : Lookup)
 driver that steps at each wake time steps at the deadline at the latest,
 and the lemmas above then end the lookup. -/
 theorem wake_before_deadline (cfg : ResolverConfig) (l : Lookup) (s : Option Nat)
-    (sent : List Endpoint) :
-    ∃ t, resolverWake cfg (.waiting l s sent) = some t ∧ t ≤ l.deadline := by
+    (sent removed : List Endpoint) :
+    ∃ t, resolverWake cfg (.waiting l s sent removed) = some t ∧ t ≤ l.deadline := by
   cases s with
   | none => exact ⟨0, rfl, Nat.zero_le _⟩
   | some t => exact ⟨_, rfl, Nat.min_le_left _ _⟩
@@ -1188,23 +1297,24 @@ theorem wake_before_deadline (cfg : ResolverConfig) (l : Lookup) (s : Option Nat
 /-- The resolver's wake time after a transmission is never later than the
 time the next transmission is due, so a driver that steps at each wake
 time steps the resolver when `tick_must_resend` applies. -/
-theorem wake_before_resend (cfg : ResolverConfig) (l : Lookup) (t : Nat) (sent : List Endpoint) :
-    resolverWake cfg (.waiting l (some t) sent) =
+theorem wake_before_resend (cfg : ResolverConfig) (l : Lookup) (t : Nat)
+    (sent removed : List Endpoint) :
+    resolverWake cfg (.waiting l (some t) sent removed) =
       some (min l.deadline (t + cfg.gap sent.length)) := rfl
 
 /-- Retransmission is required (RFC 1035 section 4.2.1): a step at or after
 `cfg.gap` past the last transmission, before the deadline, sends the query
 again, to a server allowed by `Lookup.NextServer`. -/
 theorem tick_must_resend (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (sent : List Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent) o s')
+    (sent removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l (some t) sent removed) o s')
     (early : now < l.deadline) (due : t + cfg.gap sent.length ≤ now) :
-    ∃ e d, o = some d ∧ l.NextServer sent e ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) (e :: sent) := by
+    ∃ e d, o = some d ∧ l.NextServer sent removed e ∧ QueryDatagram l e d ∧
+      s' = .waiting l (some now) (e :: sent) removed := by
   cases h with
   | expire hle => omega
-  | resend _ _ _ e d _ _ hn hq => exact ⟨e, d, rfl, hn, hq, rfl⟩
-  | hold _ _ _ _ hlt => omega
+  | resend _ _ _ _ e d _ _ hn hq => exact ⟨e, d, rfl, hn, hq, rfl⟩
+  | hold _ _ _ _ _ hlt => omega
 
 /-- The first transmission's timeout is `firstInterval`: a step of a lookup
 that has sent once, at least `firstInterval` after that transmission and
@@ -1212,86 +1322,140 @@ before the deadline, sends again. So every lookup whose deadline is more
 than `firstInterval` after its first transmission, stepped at its wake
 times, sends its query at least twice. -/
 theorem first_retransmission_due (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (e0 : Endpoint) (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) [e0]) o s')
+    (e0 : Endpoint) (removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l (some t) [e0] removed) o s')
     (early : now < l.deadline) (due : t + cfg.firstInterval ≤ now) :
-    ∃ e d, o = some d ∧ l.NextServer [e0] e ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) [e, e0] :=
-  tick_must_resend cfg now t l [e0] o s' h early (by simpa [ResolverConfig.gap] using due)
+    ∃ e d, o = some d ∧ l.NextServer [e0] removed e ∧ QueryDatagram l e d ∧
+      s' = .waiting l (some now) [e, e0] removed :=
+  tick_must_resend cfg now t l [e0] removed o s' h early
+    (by simpa [ResolverConfig.gap] using due)
 
-/-- The first transmission is not optional: before the deadline, a step of
-a lookup that has not sent its query sends it. -/
+/-- A transmission that is due at once is not optional: before the
+deadline, a step of a lookup whose `lastSent` is `none` (no transmission
+yet, or a server just removed with an immediate transmission chosen)
+sends the query to a server allowed by `Lookup.NextServer`. -/
 theorem tick_must_send (cfg : ResolverConfig) (now : Nat) (l : Lookup)
-    (o : Option Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l none []) o s') (early : now < l.deadline) :
-    ∃ e d, o = some d ∧ e ∈ l.servers ∧ QueryDatagram l e d ∧
-      s' = .waiting l (some now) [e] := by
+    (sent removed : List Endpoint) (o : Option Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l none sent removed) o s')
+    (early : now < l.deadline) :
+    ∃ e d, o = some d ∧ l.NextServer sent removed e ∧ QueryDatagram l e d ∧
+      s' = .waiting l (some now) (e :: sent) removed := by
   cases h with
   | expire hle => omega
-  | send _ e d _ hn hq => exact ⟨e, d, rfl, hn.1, hq, rfl⟩
+  | send _ _ _ e d _ hn hq => exact ⟨e, d, rfl, hn, hq, rfl⟩
 
-/-- Retransmission is never too aggressive (RFC 1035 section 4.2.1): two
-transmissions of a lookup are at least `minInterval` apart. -/
-theorem resend_spacing (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (sent : List Endpoint)
-    (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent) (some d) s') :
+/-- Retransmission is never too aggressive (RFC 1035 section 4.2.1): a
+transmission after an earlier one is at least `minInterval` after it. The
+one exception is the immediate transmission RFC 1035 section 7.2 permits
+after a server is removed, which starts from `lastSent = none` and so is
+not a step from `some t`. -/
+theorem resend_spacing (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
+    (sent removed : List Endpoint) (d : Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l (some t) sent removed) (some d) s') :
     t + cfg.minInterval ≤ now := by
   cases h with
-  | resend _ _ _ _ _ _ hmin _ _ => exact hmin
+  | resend _ _ _ _ _ _ _ hmin _ _ => exact hmin
 
 /-- With the recommended configuration, two transmissions are at least 2
 seconds apart (RFC 1035 section 4.2.1: "the minimum retransmission
 interval should be 2-5 seconds"). -/
 theorem resend_spacing_recommended (cfg : ResolverConfig) (rec : cfg.Recommended)
-    (now t : Nat) (l : Lookup) (sent : List Endpoint)
+    (now t : Nat) (l : Lookup) (sent removed : List Endpoint)
     (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent) (some d) s') :
+    (h : ResolverTick cfg now (.waiting l (some t) sent removed) (some d) s') :
     t + 2000 ≤ now := by
-  have := resend_spacing cfg now t l sent d s' h
+  have := resend_spacing cfg now t l sent removed d s' h
   have := rec.1
   omega
 
-/-- Two transmissions in one round go to different servers: the server of
-a retransmission is not one already sent to in the current round (RFC 1035
-section 4.2.1, section 7.2). -/
-theorem resend_other_server (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
-    (sent : List Endpoint) (d : Datagram) (s' : ResolverState)
-    (h : ResolverTick cfg now (.waiting l (some t) sent) (some d) s') :
-    d.destination ∈ l.servers ∧ d.destination ∉ l.round sent := by
+/-- Every transmission goes to a listed server that has not been removed
+(RFC 1035 section 7.2: "remove it from SLIST") and that has not been sent
+to in the current round (RFC 1035 section 4.2.1, section 7.2). -/
+theorem send_other_server (cfg : ResolverConfig) (now : Nat) (l : Lookup) (s : Option Nat)
+    (sent removed : List Endpoint) (d : Datagram) (s' : ResolverState)
+    (h : ResolverTick cfg now (.waiting l s sent removed) (some d) s') :
+    d.destination ∈ l.servers ∧ d.destination ∉ removed ∧
+      d.destination ∉ l.round sent removed := by
   cases h with
-  | resend _ _ _ e _ _ _ hn hq => rw [hq.2.1]; exact hn
+  | send _ _ _ e _ _ hn hq => rw [hq.2.1]; exact hn
+  | resend _ _ _ _ e _ _ _ hn hq => rw [hq.2.1]; exact hn
 
-/-- A server for the next transmission always exists: a round is shorter
-than the server list, and the servers are distinct, so one of them is not
-in it. With `send_possible`, the transmission obligations can always be
-met. -/
-theorem next_server_exists (l : Lookup) (hl : l.WellTyped) (sent : List Endpoint) :
-    ∃ e, l.NextServer sent e := by
-  have hne := hl.2.2.1
-  have hnd := hl.2.2.2.2
-  have hpos : 0 < l.servers.length := List.length_pos_iff.mpr hne
-  have hlen : (l.round sent).length < l.servers.length := by
-    simp only [Lookup.round, List.length_take]
-    have := Nat.mod_lt sent.length hpos
-    omega
-  apply Classical.byContradiction
-  intro hno
-  have hsub : l.servers ⊆ l.round sent := by
-    intro e he
-    apply Classical.byContradiction
-    intro hnot
-    exact hno ⟨e, he, hnot⟩
-  have := List.Nodup.length_le_of_subset hnd hsub
-  omega
+/-- A round never holds every server still in the list: each time the
+last of them is sent to, the round starts again empty. -/
+theorem round_not_full (live : List Endpoint) (hne : live ≠ []) (xs acc : List Endpoint)
+    (h : live.all (· ∈ acc) = false) :
+    live.all (· ∈ xs.foldl (roundStep live) acc) = false := by
+  induction xs generalizing acc with
+  | nil => exact h
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    unfold roundStep
+    split
+    · split
+      · cases live with
+        | nil => exact absurd rfl hne
+        | cons y ys => simp
+      · rename_i hc
+        exact Bool.eq_false_iff.mpr hc
+    · exact h
+
+/-- A server for the next transmission always exists while a server is
+still in the list: the round does not hold all of them. Every rule that
+removes a server leaves one (`ResolverReceive.removeServer`), and a new
+lookup has at least one server and none removed. With `send_possible`,
+the transmission obligations can always be met. -/
+theorem next_server_exists (l : Lookup) (sent removed : List Endpoint)
+    (hlive : ∃ e ∈ l.servers, e ∉ removed) :
+    ∃ e, l.NextServer sent removed e := by
+  obtain ⟨e0, he0, hr0⟩ := hlive
+  have hmem : e0 ∈ l.live removed := by
+    simp [Lookup.live, List.mem_filter, he0, hr0]
+  have hne : l.live removed ≠ [] := List.ne_nil_of_mem hmem
+  have hfull := round_not_full (l.live removed) hne sent.reverse [] (by
+    cases h : l.live removed with
+    | nil => exact absurd h hne
+    | cons y ys => simp)
+  simp only [List.all_eq_false] at hfull
+  obtain ⟨e, he, hnot⟩ := hfull
+  simp only [Lookup.live, List.mem_filter] at he
+  refine ⟨e, he.1, by simpa using he.2, ?_⟩
+  simpa [Lookup.round, Lookup.live] using hnot
 
 /-- Holding without a transmission is allowed only before the next
 transmission is due, so a resolver that stays silent past it has no
 step. -/
-theorem hold_bounded (cfg : ResolverConfig) (now t : Nat) (l : Lookup) (sent : List Endpoint)
-    (h : ResolverTick cfg now (.waiting l (some t) sent) none (.waiting l (some t) sent)) :
+theorem hold_bounded (cfg : ResolverConfig) (now t : Nat) (l : Lookup)
+    (sent removed : List Endpoint)
+    (h : ResolverTick cfg now (.waiting l (some t) sent removed) none
+      (.waiting l (some t) sent removed)) :
     now < t + cfg.gap sent.length := by
   cases h with
-  | hold _ _ _ _ hlt => exact hlt
+  | hold _ _ _ _ _ hlt => exact hlt
+
+/-- An arrival that leaves the lookup waiting keeps a server in the list,
+so `next_server_exists` applies after it. -/
+theorem receive_keeps_server (now : Nat) (d : Datagram) (l : Lookup) (s s' : Option Nat)
+    (sent removed sent' removed' : List Endpoint)
+    (hlive : ∃ e ∈ l.servers, e ∉ removed)
+    (h : ResolverReceive now d (.waiting l s sent removed) (.waiting l s' sent' removed')) :
+    ∃ e ∈ l.servers, e ∉ removed' := by
+  cases h with
+  | removeServer _ _ _ _ _ _ _ _ _ _ _ _ hleft _ => exact hleft
+  | ignore => exact hlive
+  | otherPort => exact hlive
+
+/-- A server error or a reply without an answer from a server that did not
+recurse need not end the lookup: when another server is still in the
+list, the resolver may remove the replying server and send to the next
+one at once (RFC 1035 section 7.2). -/
+theorem fault_may_skip (now : Nat) (d : Datagram) (l : Lookup) (s : Option Nat)
+    (sent removed : List Endpoint) (msg : Message) (e : Endpoint)
+    (early : now < l.deadline) (acc : Accepts l sent d msg) (fault : ServerFault l msg)
+    (he : e ∈ sent) (ha : e.address = d.source.address)
+    (left : ∃ e' ∈ l.servers, e' ∉ e :: removed) :
+    ResolverReceive now d (.waiting l s sent removed) (.waiting l none sent (e :: removed)) :=
+  .removeServer l s none sent removed msg e early acc fault he ha left (Or.inl rfl)
 
 /-- A kept question is freed by its deadline: at or after it, a clock step
 empties the slot. -/
@@ -1506,11 +1670,13 @@ theorem query_encodable (l : Lookup) (hid : l.id < 65536) (hn : ValidName l.name
 /-- So a step of a lookup that has not sent its query always exists. -/
 theorem send_possible (cfg : ResolverConfig) (now : Nat) (l : Lookup) (hl : l.WellTyped)
     (hn : ValidName l.name) (ht : l.TypeOk) (early : now < l.deadline) :
-    ∃ e d, ResolverTick cfg now (.waiting l none []) (some d) (.waiting l (some now) [e]) := by
+    ∃ e d, ResolverTick cfg now (.waiting l none [] []) (some d)
+      (.waiting l (some now) [e] []) := by
   have hq : l.qtype < 65536 := by
     rcases ht with h | h | h <;> simp [h, typeA, typeAAAA, typePTR]
   obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil l.servers hl.2.2.1
   exact ⟨e, ⟨l.client, e, encodeQuery l⟩,
-    .send l e _ early ⟨he, by simp [Lookup.round]⟩ ⟨rfl, rfl, query_encodable l hl.1 hn hq⟩⟩
+    .send l [] [] e _ early ⟨he, by simp, by simp [Lookup.round]⟩
+      ⟨rfl, rfl, query_encodable l hl.1 hn hq⟩⟩
 
 end DnsSpec
