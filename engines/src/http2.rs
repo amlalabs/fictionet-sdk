@@ -1102,14 +1102,15 @@ impl<const N: usize> Http2<N> {
                 };
             } else if queued == 0 && slot.end_out {
                 slot.end_out = false;
+                let signal = if slot.trailers {
+                    Signal::Headers(true)
+                } else {
+                    Signal::Data(true)
+                };
                 slot = slot
                     .on(RowSignal::Protocol {
                         direction: Direction::Send,
-                        signal: if slot.trailers {
-                            Signal::Headers(true)
-                        } else {
-                            Signal::Data(true)
-                        },
+                        signal,
                     })
                     .0;
                 self.put(i, slot);
