@@ -21,9 +21,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_modbus
 /-- [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::Exception}::assert_fields_are_eq]:
     Source: 'protocols/modbus/src/modbus.rs'

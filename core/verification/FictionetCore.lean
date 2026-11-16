@@ -31,6 +31,8 @@ public import FictionetCore.Groups.rand_chacha_chacha_ChaCha20Rng_get_seed
 public import FictionetCore.Groups.rand_chacha_chacha_ChaCha20Rng_get_stream
 public import FictionetCore.Groups.rand_chacha_chacha_ChaCha20Rng_get_word_pos
 public import FictionetCore.Groups.rand_core_TryRng
+public import FictionetCore.Groups.domain_names_fold_case
+public import FictionetCore.Groups.domain_names_label_valid
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.heap_Before
 public import FictionetCore.Groups.heap_place

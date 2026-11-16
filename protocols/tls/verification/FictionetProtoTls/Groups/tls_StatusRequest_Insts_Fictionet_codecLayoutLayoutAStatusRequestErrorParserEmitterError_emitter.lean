@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTls.Groups.Shared0U8_Insts_CoreOpsBitBitAndU8U8_bitand
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_ResponderId
 @[expose] public section
@@ -47,9 +46,7 @@ def
       ok (core.result.Result.Ok (tls.StatusRequest.CODEC.Emitter.Ocsp s))
     | core.result.Result.Err error => ok (core.result.Result.Err error)
   | tls.StatusRequest.Other tag value1 =>
-    let i ←
-      Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand tag
-        tls.StatusRequest.CODEC.FLAG
+    let i ← lift (tag &&& tls.StatusRequest.CODEC.FLAG)
     if i != 0#u8
     then
       let e ←

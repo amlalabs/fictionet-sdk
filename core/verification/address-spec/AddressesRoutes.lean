@@ -8,7 +8,7 @@ import WirePrelude
 | RFC 791 3.1, Appendix B; RFC 4291 2 | Address widths and network bit order | `Address`, `decodeAddress`, imported `Wire.beNat` |
 | RFC 4632 3.1, 5; RFC 4291 2.3 | Explicit prefix length, leading significant bits | `Prefix`, `makePrefix`, `contains`, `network` |
 | RFC 4632 5.1 | Longest matching route wins, including default and host routes | `LongestMatch` |
-| RFC 4632 5.1 | Locally generated aggregate has a discard next hop | `AggregateSafe`, `Action.discard` |
+| RFC 4632 5.1 rule 2, 5.2 | Locally generated aggregates retain discard routes through configuration and updates | `AggregateSafe`, `AggregateObligations`, `ImplementationObligations.aggregates` |
 | RFC 1122 3.2.1.3 | This-network sources only during initialization; no broadcast or multicast source; own source otherwise | `MaySend4` |
 | RFC 1122 3.2.1.3 | Loopback never appears outside host; invalid sources and foreign destinations are discarded | `MaySend4`, `Receive4` |
 | RFC 1122 3.2.1.3, 3.3.6 | Recognize limited and connected directed broadcasts and joined multicast; link broadcast carries IP broadcast/multicast | `Destined4`, `MaySend4` |
@@ -21,7 +21,7 @@ import WirePrelude
 | RFC 4291 2.6.1, 2.8 | Routers recognize subnet-router anycast for their configured subnets | `Required6` |
 | RFC 4291 2.7 | Never use multicast source or routing-header address | `MaySend6`, `RoutingAddress6` |
 | RFC 4291 2.7 | Reserved high flag initialized zero; scope zero not originated and silently dropped; scope fifteen treated as global | `MulticastAssignment6`, `MaySend6`, `Destined6`, `effectiveScope6` |
-| RFC 4291 2.7 | Multicast forwarding never leaves destination scope | `MayForward6` |
+| RFC 4291 2.7; RFC 4007 5 | Multicast forwarding never leaves destination scope; global scope has no boundary | `MayForward6` |
 | RFC 4291 2.7.1 | Reserved zero group never assigned; predefined group scopes respected | `MulticastAssignment6` |
 | RFC 4291 2.7.1, 2.8 | Compute and join solicited-node group for every unicast/anycast address on its interface | `solicitedNode6`, `Interface6Valid`, `Required6` |
 | RFC 4291 2.8 | Recognize link-local, configured unicast/anycast, loopback, all-nodes, joined groups; routers also all-routers | `Node6Valid`, `Required6`, `Destined6` |
@@ -64,6 +64,8 @@ interface indices and scoped region numbers are deployment data. Region zero
 has no special meaning. Each scope's regions are equivalence classes of links;
 the network owner supplies their actual administrative boundaries. Interface
 and link-local scopes have explicit constraints independent of those numbers.
+Global scope, including reserved scope fifteen, ignores region labels because
+it has exactly one zone and no boundary (RFC 4007 5).
 
 `Operations` describes the implementation boundary. Its `rows` is an observation,
 not a second implementation. `Reachable` includes every sequence of insertions
@@ -73,6 +75,17 @@ and total, bounded table behavior. `Except.error ()` represents any translated
 failure, including panic; the obligations require `Except.ok` on every input.
 A code proof must instantiate these fields
 over translated functions; spec examples below are not code refinement proofs.
+
+`RouteObligations` is the raw table contract. A router that generates aggregates
+must additionally implement `AggregateOperations` and prove `AggregateObligations`,
+included in the final structure. Configuration takes the locally generated
+prefixes explicitly, not an inferred subset of installed rows. It accepts every
+bounded safe configuration and refuses unsafe configurations. Subsequent row
+updates retain that list and refuse any change that removes its last discard
+route or introduces a forwarding tie at an aggregate prefix. Withdrawing an
+aggregate requires explicit reconfiguration. Raw table mutators are internal
+to this wrapper, not router update entry points. The wrapper must be proved
+over its translation; the raw table proof alone does not discharge this rule.
 -/
 
 namespace AddressesRoutes
@@ -233,7 +246,8 @@ abbrev MulticastAssignment6 (a : BitVec 128) : Prop :=
   a.toNat % 2 ^ 112 ≠ 0 ∧
   (a.toNat / 2 ^ 116 % 2 = 0 →
     (a.toNat % 2 ^ 112 = 1 → allNodes6 a = true) ∧
-    (a.toNat % 2 ^ 112 = 2 → allRouters6 a = true))
+    (a.toNat % 2 ^ 112 = 2 → allRouters6 a = true) ∧
+    (a.toNat % 2 ^ 112 / 2 ^ 24 = 0x1ff → scope6 a = 2))
 
 /-- RFC 4291 2.5.2 and 2.7: neither unspecified nor multicast in Routing headers. -/
 abbrev RoutingAddress6 (a : BitVec 128) : Prop :=
@@ -321,12 +335,13 @@ abbrev MaySend6 (node : Node6) (outside : Bool) (source destination : BitVec 128
   (classify (.v6 destination) = .multicast → scope6 destination ≠ 0 ∧
     destination.toNat / 2 ^ 119 % 2 = 0 ∧ (scope6 destination = 1 → outside = false))
 
-/-- RFC 4291 2.7: configured multicast boundaries for each scope and link.
-This is topology data, not a proof that forwarding is allowed. -/
+/-- RFC 4291 2.7 and RFC 4007 5: configured non-global multicast boundaries.
+Global scope has a single zone, so its supplied labels are ignored. -/
 abbrev ScopeRegions := Nat → Nat → Nat
 
-/-- RFC 4291 2.5.2, 2.5.3, 2.5.6 and 2.7: address-only forwarding rules.
-Interface-local multicast never crosses a node; link-local never crosses a link. -/
+/-- RFC 4291 2.5.2, 2.5.3, 2.5.6, 2.7 and RFC 4007 5: address-only forwarding.
+Interface-local never crosses a node; link-local never crosses a link;
+effective global scope has no administrative boundary. -/
 abbrev MayForward6 (regions : ScopeRegions) (ingress egress : Nat)
     (source destination : BitVec 128) : Prop :=
   source.toNat ≠ 0 ∧ source.toNat ≠ 1 ∧ destination.toNat ≠ 0 ∧ destination.toNat ≠ 1 ∧
@@ -336,7 +351,8 @@ abbrev MayForward6 (regions : ScopeRegions) (ingress egress : Nat)
   (classify (.v6 destination) = .multicast →
     scope6 destination ≠ 0 ∧ scope6 destination ≠ 1 ∧
     (scope6 destination = 2 → ingress = egress) ∧
-    regions (effectiveScope6 destination) ingress = regions (effectiveScope6 destination) egress)
+    (effectiveScope6 destination ≠ 14 →
+      regions (effectiveScope6 destination) ingress = regions (effectiveScope6 destination) egress))
 
 /-- RFC 4632 5.1: a route can forward or intentionally discard. -/
 inductive Action (NextHop : Type) where
@@ -407,8 +423,61 @@ structure RouteObligations {S α : Type} (capacity : Nat) (ops : RouteOperations
   erase : ∀ s, Reachable ops s → ∀ index,
     ∃ next, ops.erase s index = .ok next ∧ ops.rows next = eraseRow (ops.rows s) index
 
+/-- RFC 4632 5.1 rule 2, 5.2 and Fictionet capacity policy: every locally
+generated aggregate has its discard route, including when more specifics vanish. -/
+def AggregateConfiguration {α : Type} (capacity : Nat) (generated : List Prefix)
+    (rows : List (Route α)) : Prop :=
+  rows.length ≤ capacity ∧ ∀ p ∈ generated, AggregateSafe p rows
+
+instance {α : Type} [DecidableEq α] (capacity : Nat) (generated : List Prefix)
+    (rows : List (Route α)) : Decidable (AggregateConfiguration capacity generated rows) := by
+  unfold AggregateConfiguration AggregateSafe
+  infer_instance
+
+/-- RFC 4632 5.1 rule 2, 5.2: router boundary around the raw table.
+Configuration explicitly declares local aggregates. Rows and lookup are those
+of the same raw table. Row replacement models any insertion or removal, without
+withdrawing those declarations. No raw mutator is exposed here. Refusal is a
+successful return, not a panic or an exception. -/
+structure AggregateOperations {S α : Type} (table : RouteOperations S α) where
+  configure : List Prefix → List (Route α) → Except Unit (Option S)
+  generated : S → List Prefix
+  replace : S → List (Route α) → Except Unit (Bool × S)
+
+/-- RFC 4632 5.1 rule 2, 5.2: all router states after configuration and every
+row update, including refused attempts to remove an aggregate discard. -/
+inductive AggregateReachable {S α : Type} {table : RouteOperations S α}
+    (ops : AggregateOperations table) : S → Prop where
+  | configure (generated rows s) : ops.configure generated rows = .ok (some s) →
+      AggregateReachable ops s
+  | replace (s rows success next) : AggregateReachable ops s →
+      ops.replace s rows = .ok (success, next) → AggregateReachable ops next
+
+/-- RFC 4632 5.1 rule 2, 5.2 and Fictionet update policy: safe bounded updates
+are accepted, others leave the state unchanged. Aggregate withdrawal is an
+explicit configuration change, never a side effect of removing a table row. -/
+structure AggregateObligations {S α : Type} {table : RouteOperations S α} (capacity : Nat)
+    (ops : AggregateOperations table) : Prop where
+  configure : ∀ generated rows, ∃ result,
+    ops.configure generated rows = .ok result ∧
+      match result with
+      | none => ¬ AggregateConfiguration capacity generated rows
+      | some s => AggregateConfiguration capacity generated rows ∧
+          ops.generated s = generated ∧ table.rows s = rows
+  safe : ∀ s, AggregateReachable ops s →
+    AggregateConfiguration capacity (ops.generated s) (table.rows s)
+  lookup : ∀ s, AggregateReachable ops s → ∀ destination,
+    ∃ result, table.lookup s destination = .ok result ∧ LongestMatch (table.rows s) destination result
+  replace : ∀ s, AggregateReachable ops s → ∀ rows,
+    ∃ success next, ops.replace s rows = .ok (success, next) ∧
+      ops.generated next = ops.generated s ∧
+      ((success = true ∧ AggregateConfiguration capacity (ops.generated s) rows ∧
+          table.rows next = rows) ∨
+        (success = false ∧ ¬ AggregateConfiguration capacity (ops.generated s) rows ∧ next = s))
+
 /-- RFC address helper interface, extending the independently usable route API. -/
 structure Operations (State NextHop : Type) extends RouteOperations State NextHop where
+  aggregateRoutes : AggregateOperations toRouteOperations
   decode : Bool → Wire.Bytes → Except Unit (Option Address)
   make : Address → Nat → Except Unit (Option Prefix)
   containment : Prefix → Address → Except Unit Bool
@@ -498,6 +567,28 @@ theorem safe_aggregate : AggregateSafe aggregate.destinationPrefix [parent, aggr
   unfold AggregateSafe
   decide
 
+/-- RFC 4632 5.2: losing a more-specific route retains aggregate protection. -/
+theorem aggregate_configuration : AggregateConfiguration 3 [aggregate.destinationPrefix]
+    [parent, aggregate, specific] := by decide
+
+theorem aggregate_after_specific_loss : AggregateConfiguration 3 [aggregate.destinationPrefix]
+    (eraseRow [parent, aggregate, specific] 2) := by decide
+
+theorem rejects_discard_removal : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
+    (eraseRow [parent, aggregate, specific] 1) := by decide
+
+theorem rejects_aggregate_hole : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
+    [parent] := by decide
+
+theorem rejects_aggregate_forwarding_tie : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
+    [parent, aggregate, { aggregate with action := .forward 3 }] := by decide
+
+/-- Explicitly withdrawing the generated aggregate removes its discard duty. -/
+theorem permits_aggregate_withdrawal : AggregateConfiguration 3 [] [parent] := by decide
+
+theorem rejects_aggregate_over_capacity : ¬ AggregateConfiguration 1 [aggregate.destinationPrefix]
+    [parent, aggregate] := by decide
+
 theorem more_specific : LongestMatch [parent, aggregate, specific] (.v4 0xc0a84101#32)
     (some specific) := by decide
 
@@ -575,6 +666,30 @@ theorem router_anycast_is_configured : ¬ Interface6Valid
   rcases h.2.2.2 _ List.mem_cons_self with ⟨a, ha, _⟩
   exact List.not_mem_nil ha
 
+/-- RFC 4291 2.7.1: the predefined solicited-node group IDs have scope two only. -/
+theorem rejects_solicited_site_scope : ¬ MulticastAssignment6
+    0xff0500000000000000000001ff000001#128 := by decide
+
+theorem rejects_solicited_interface : ¬ Interface6Valid
+    { iface with groups := iface.groups ++ [0xff0500000000000000000001ff000001#128] } := by
+  intro h
+  exact rejects_solicited_site_scope (h.2.2.1 _ (by simp [iface]))
+
+theorem solicited_scopes : ∀ scope ∈ List.range 16,
+    (MulticastAssignment6
+      (BitVec.ofNat 128 (0xff0000000000000000000001ff000000 + scope * 2 ^ 112)) ↔ scope = 2) ∧
+    (MulticastAssignment6
+      (BitVec.ofNat 128 (0xff0000000000000000000001ffffffff + scope * 2 ^ 112)) ↔ scope = 2) := by
+  decide
+
+/-- RFC 4291 2.7: transient group IDs do not inherit permanent assignments. -/
+theorem permits_transient_solicited_id : MulticastAssignment6
+    0xff1500000000000000000001ff000001#128 := by decide
+
+theorem permits_neighboring_group_ids :
+    MulticastAssignment6 0xff0500000000000000000001feffffff#128 ∧
+    MulticastAssignment6 0xff050000000000000000000200000000#128 := by decide
+
 theorem rejects_external_loopback : ¬ Destined6 node iface true 1#128 := by decide
 
 theorem rejects_scope_zero : ¬ MaySend6 node true 0xfe800000000000000000000000000001#128
@@ -593,6 +708,20 @@ theorem no_unspecified_forward : ¬ MayForward6 (fun _ _ => 0) 1 1 0#128
 theorem no_multicast_scope_escape : ¬ MayForward6 (fun _ link => link) 1 2
     0x20010db8000000000000000000000001#128 0xff050000000000000000000000000101#128 := by decide
 
+/-- RFC 4291 2.7; RFC 4007 5: global multicast ignores administrative labels. -/
+theorem global_multicast_forwarding (regions : ScopeRegions) (ingress egress : Nat) :
+    MayForward6 regions ingress egress 0x20010db8000000000000000000000001#128
+      0xff0e0000000000000000000000000101#128 := by
+  simp [MayForward6, classify, effectiveScope6, scope6]
+
+theorem scope_fifteen_forwarding (regions : ScopeRegions) (ingress egress : Nat) :
+    MayForward6 regions ingress egress 0x20010db8000000000000000000000001#128
+      0xff0f0000000000000000000000000101#128 := by
+  simp [MayForward6, classify, effectiveScope6, scope6]
+
+theorem no_link_multicast_escape : ¬ MayForward6 (fun _ _ => 0) 1 2
+    0x20010db8000000000000000000000001#128 0xff020000000000000000000000000101#128 := by decide
+
 theorem no_ipv4_link_local_forward : ¬ MayForward4 0xa9fe0101#32 0xc0000201#32 := by decide
 
 /-- Full and zero-capacity insertion refuse without evicting any route. -/
@@ -607,6 +736,13 @@ end Examples
 #print axioms Examples.aggregate_hole
 #print axioms Examples.aggregate_no_fallback
 #print axioms Examples.safe_aggregate
+#print axioms Examples.aggregate_configuration
+#print axioms Examples.aggregate_after_specific_loss
+#print axioms Examples.rejects_discard_removal
+#print axioms Examples.rejects_aggregate_hole
+#print axioms Examples.rejects_aggregate_forwarding_tie
+#print axioms Examples.permits_aggregate_withdrawal
+#print axioms Examples.rejects_aggregate_over_capacity
 #print axioms Examples.more_specific
 #print axioms Examples.no_match
 #print axioms Examples.ipv6_host_prefix
@@ -617,12 +753,20 @@ end Examples
 #print axioms Examples.accepts_all_nodes
 #print axioms Examples.virtual_link_requires_link_local
 #print axioms Examples.router_anycast_is_configured
+#print axioms Examples.rejects_solicited_site_scope
+#print axioms Examples.rejects_solicited_interface
+#print axioms Examples.solicited_scopes
+#print axioms Examples.permits_transient_solicited_id
+#print axioms Examples.permits_neighboring_group_ids
 #print axioms Examples.rejects_external_loopback
 #print axioms Examples.rejects_scope_zero
 #print axioms Examples.permits_scope_fifteen
 #print axioms Examples.no_cross_link
 #print axioms Examples.no_unspecified_forward
 #print axioms Examples.no_multicast_scope_escape
+#print axioms Examples.global_multicast_forwarding
+#print axioms Examples.scope_fifteen_forwarding
+#print axioms Examples.no_link_multicast_escape
 #print axioms Examples.no_ipv4_link_local_forward
 #print axioms Examples.full_table
 #print axioms Examples.zero_capacity
@@ -640,6 +784,7 @@ must return ok; error cannot be hidden in an observation or unreachable invarian
 Capacity applies to all reachable states, including capacity zero. -/
 structure ImplementationObligations {S α : Type} (capacity : Nat) (ops : Operations S α)
     : Prop extends RouteObligations capacity ops.toRouteOperations where
+  aggregates : AggregateObligations capacity ops.aggregateRoutes
   decode : ∀ ipv6 bytes, ops.decode ipv6 bytes = .ok (decodeAddress ipv6 bytes)
   prefixConstruction : ∀ address length, ops.make address length = .ok (makePrefix address length)
   containment : ∀ p address, ops.containment p address = .ok (contains p address)
