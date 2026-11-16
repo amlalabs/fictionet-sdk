@@ -1,4 +1,4 @@
-import ModbusProtoSpec
+import ModbusEngineSpec.Application
 
 /-!
 # Modbus TCP engine
@@ -70,11 +70,10 @@ its response is handed to TCP management. Different connections have separate
 transaction identifier spaces and fixed client/server roles. Server resources and
 application data are shared across the module's connections.
 
-The semantic messages mirror `Modbus.Request`, `Modbus.NormalResponse`,
-`Modbus.Response`, `Modbus.FileReadSub`, `Modbus.FileWriteSub`,
-`Modbus.ReadDevIdCode`, `Modbus.DevIdResponse`, and `Modbus.UnitTarget` in
-protocols/modbus/verification/spec/ModbusProtoSpec.lean. Only constructors usable on TCP
-are repeated here. `Envelope` is the semantic projection of `Modbus.Adu`:
+The semantic messages are imported from `ModbusProtoSpec`. File subrequests,
+identification codes and responses, and unit targets use its full wire types.
+The TCP request and response types retain their smaller constructor sets.
+`Envelope` is the semantic projection of `Modbus.Adu`:
 transaction identifier, protocol identifier, unit identifier, and decoded PDU.
 `RequestError` is the TCP-relevant subset of `Modbus.RequestError`.
 `ResponseError` abstracts `Modbus.ResponseError`; every codec rejection becomes
@@ -165,180 +164,9 @@ run obligation at the end, not a claimed theorem obtained by inventing a timer.
 
 namespace Spec
 
+open scoped Modbus
+
 /-! ## Semantic protocol boundary [APP 4, 6; TCP 3.1.3] -/
-
-/-- Protocol `Modbus.Byte` and `Modbus.Bytes` [APP 4.2]. -/
-abbrev Byte := UInt8
-abbrev Bytes := List Byte
-
-/-- Protocol `Modbus.FileReadSub` [APP 6.14]. -/
-structure FileReadSub where
-  refType : Byte
-  fileNumber : Nat
-  recordNumber : Nat
-  recordLength : Nat
-  deriving DecidableEq
-
-/-- Protocol `Modbus.FileWriteSub` [APP 6.15]. -/
-structure FileWriteSub where
-  refType : Byte
-  fileNumber : Nat
-  recordNumber : Nat
-  data : List Nat
-  deriving DecidableEq
-
-/-- Protocol `Modbus.ReadDevIdCode` [APP 6.21]. -/
-inductive ReadDevIdCode where
-  | basic | regular | extended | specific
-  deriving DecidableEq
-
-/-- The requested description category [APP 6.21]. -/
-def ReadDevIdCode.level : ReadDevIdCode → Nat
-  | .basic => 1 | .regular => 2 | .extended => 3 | .specific => 0
-
-/-- TCP constructors of protocol `Modbus.Request` [APP 6]. -/
-inductive Request where
-  | readCoils (start qty : Nat)
-  | readDiscreteInputs (start qty : Nat)
-  | readHoldingRegisters (start qty : Nat)
-  | readInputRegisters (start qty : Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start : Nat) (values : List Bool)
-  | writeMultipleRegisters (start : Nat) (values : List Nat)
-  | readFileRecord (subs : List FileReadSub)
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (readStart readQty writeStart : Nat) (writeValues : List Nat)
-  | readFifoQueue (pointer : Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Request.functionCode` [APP 5.1, 6]. -/
-def Request.functionCode : Request → Nat
-  | .readCoils .. => 1 | .readDiscreteInputs .. => 2
-  | .readHoldingRegisters .. => 3 | .readInputRegisters .. => 4
-  | .writeSingleCoil .. => 5 | .writeSingleRegister .. => 6
-  | .writeMultipleCoils .. => 15 | .writeMultipleRegisters .. => 16
-  | .readFileRecord .. => 20 | .writeFileRecord .. => 21
-  | .maskWriteRegister .. => 22 | .readWriteMultipleRegisters .. => 23
-  | .readFifoQueue .. => 24
-  | .canopenGeneralReference .. | .readDeviceIdentification .. => 43
-  | .other fc _ => fc
-
-/-- Fixed domain of semantic requests, supplied by protocol validation
-[APP 4.1, 6 request tables]. Address existence is deliberately not here.
-File reference type and file/record range are handled by the static domain
-below; device-map and individual-object existence are server checks.
-Size expressions describe the validity domain without defining wire encoding. -/
-def Request.FieldsValid : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 2000
-  | .readHoldingRegisters a n | .readInputRegisters a n => a < 65536 ∧ 1 ≤ n ∧ n ≤ 125
-  | .writeSingleCoil a _ => a < 65536
-  | .writeSingleRegister a v => a < 65536 ∧ v < 65536
-  | .writeMultipleCoils a vs => a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 1968
-  | .writeMultipleRegisters a vs =>
-      a < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 123 ∧ ∀ v ∈ vs, v < 65536
-  | .readFileRecord subs =>
-      7 ≤ 7 * subs.length ∧ 7 * subs.length ≤ 245 ∧
-      2 + (subs.map (fun s => 2 + 2 * s.recordLength)).sum ≤ 247 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧ s.recordLength < 65536
-  | .writeFileRecord subs =>
-      let size := (subs.map (fun s => 7 + 2 * s.data.length)).sum
-      9 ≤ size ∧ size ≤ 251 ∧
-      ∀ s ∈ subs, s.fileNumber < 65536 ∧ s.recordNumber < 65536 ∧
-        ∀ v ∈ s.data, v < 65536
-  | .maskWriteRegister a n o => a < 65536 ∧ n < 65536 ∧ o < 65536
-  | .readWriteMultipleRegisters a n w vs =>
-      a < 65536 ∧ 1 ≤ n ∧ n ≤ 125 ∧ w < 65536 ∧
-      1 ≤ vs.length ∧ vs.length ≤ 121 ∧ ∀ v ∈ vs, v < 65536
-  | .readFifoQueue a => a < 65536
-  | .readDeviceIdentification _ o => o < 256
-  | .canopenGeneralReference d => d.length ≤ 251
-  | .other fc d =>
-      ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110) ∨
-        fc ∈ [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]) ∧ d.length ≤ 252
-
-/-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
-[APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
-def Request.staticAddressOk : Request → Prop
-  | .readCoils a n | .readDiscreteInputs a n
-  | .readHoldingRegisters a n | .readInputRegisters a n => a + n ≤ 65536
-  | .writeMultipleCoils a vs => a + vs.length ≤ 65536
-  | .writeMultipleRegisters a vs => a + vs.length ≤ 65536
-  | .readWriteMultipleRegisters a n w vs => a + n ≤ 65536 ∧ w + vs.length ≤ 65536
-  | .readFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.recordLength ≤ 10000
-  | .writeFileRecord subs => ∀ sb ∈ subs,
-      sb.refType = 6 ∧ 1 ≤ sb.fileNumber ∧ sb.fileNumber < 65536 ∧
-      sb.recordNumber < 10000 ∧ sb.recordNumber + sb.data.length ≤ 10000
-  | _ => True
-
-/-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
-Unassigned public codes are reserved for future use, not private services.
-Client demands outside this domain fail locally; static address failures
-received from peers are `RequestError.addressOutOfRange`. -/
-def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
-
-/-- Protocol `Modbus.DevIdResponse` [APP 6.21]. -/
-structure DevIdResponse where
-  code : ReadDevIdCode
-  conformity : Nat
-  moreFollows : Bool
-  nextObjectId : Nat
-  objects : List (Nat × Bytes)
-  deriving DecidableEq
-
-/-- TCP constructors of protocol `Modbus.NormalResponse` [APP 6]. -/
-inductive NormalResponse where
-  | readCoils (bits : List Bool)
-  | readDiscreteInputs (bits : List Bool)
-  | readHoldingRegisters (values : List Nat)
-  | readInputRegisters (values : List Nat)
-  | writeSingleCoil (addr : Nat) (on : Bool)
-  | writeSingleRegister (addr value : Nat)
-  | writeMultipleCoils (start qty : Nat)
-  | writeMultipleRegisters (start qty : Nat)
-  | readFileRecord (groups : List (List Nat))
-  | writeFileRecord (subs : List FileWriteSub)
-  | maskWriteRegister (addr andMask orMask : Nat)
-  | readWriteMultipleRegisters (values : List Nat)
-  | readFifoQueue (values : List Nat)
-  | canopenGeneralReference (data : Bytes)
-  | readDeviceIdentification (r : DevIdResponse)
-  | other (fc : Nat) (data : Bytes)
-  deriving DecidableEq
-
-/-- Protocol `Modbus.Response`; exception `fc` is the response function
-(request function plus 128), matching that type [APP 7; TCP 4.4.1.3]. -/
-inductive Response where
-  | normal (r : NormalResponse)
-  | exception (fc : Nat) (code : Byte)
-  deriving DecidableEq
-
-/-- Semantic MBAP metadata, corresponding to protocol `Modbus.Adu`.
-Length is consumed by the codec [TCP 3.1.3]. -/
-structure Envelope (α : Type) where
-  transactionId : Fin 65536
-  protocolId : Fin 65536
-  unitId : Byte
-  pdu : α
-
-/-- Protocol `Modbus.UnitTarget` [TCP 4.4.1.2]. -/
-inductive UnitTarget where
-  | direct
-  | gateway (slave : Nat)
-  deriving DecidableEq
-
-/-- Direct destinations use FF or the expressly accepted zero; gateway
-destinations retain the slave address, including serial broadcast zero
-[TCP 4.4.1.2]. This does not implement gateway forwarding. -/
-def UnitIdOk : UnitTarget → Byte → Prop
-  | .direct, u => u = 0xFF ∨ u = 0
-  | .gateway sl, u => sl ≤ 247 ∧ u.toNat = sl
 
 /-! ## Application data and execution [APP 4.3-4.4, 6] -/
 
@@ -356,9 +184,7 @@ structure DataModel where
   individual : Bool
   objectOrder : List Nat
 
-/-- Identification category [APP 6.21]. Reserved objects are excluded by
-`WellFormed`, not treated as optional regular objects. -/
-def objectCategory (o : Nat) : Nat := if o ≤ 2 then 1 else if o < 128 then 2 else 3
+abbrev objectCategory := Modbus.objCategory
 
 /-- Shared model invariants [APP 4.3-4.4, 6.14-6.15, 6.18, 6.21].
 FIFO queues may contain more than 31 words: reading one must return 03.
@@ -376,7 +202,7 @@ def DataModel.WellFormed (m : DataModel) (identification : Bool) : Prop :=
     (∀ i, i ∈ m.objectOrder ↔ (m.deviceObjects i).isSome) ∧
     ∀ i v, m.deviceObjects i = some v →
       i < 256 ∧ (i ≤ 6 ∨ 128 ≤ i) ∧ objectCategory i ≤ m.level ∧
-      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.toNat < 128))
+      9 + v.length ≤ 253 ∧ (i ≤ 6 → ∀ b ∈ v, b.val < 128))
 
 /-- Protocol `Modbus.Item`, extended with file cells and FIFO queues for
 confinement of application data effects [APP 4.3, 6.14-6.18]. -/
@@ -441,9 +267,7 @@ def Confined (c : Capabilities) (q : Request) (m m' : DataModel) : Prop :=
   m'.individual = m.individual ∧ m'.objectOrder = m.objectOrder ∧
   (∀ i, (m'.item i).isSome = (m.item i).isSome)
 
-/-- Reads a contiguous block, failing on any unmapped item [APP 4.4, 6]. -/
-def readRange {α : Type} (table : Nat → Option α) (a n : Nat) : Option (List α) :=
-  (List.range n).mapM (fun i => table (a + i))
+abbrev readRange := @Modbus.readRange
 
 /-- Address and span checks include both the final address and holes
 [APP 4.4, 7 code 02, figures 11-16, 21-22, 26-27]. -/
@@ -485,13 +309,9 @@ def ValueOk (m : DataModel) : Request → Prop
   | .readDeviceIdentification .specific _ => m.individual = true
   | _ => True
 
-/-- Successful writes really store each value [APP 6.5-6.6, 6.11-6.12, 6.17]. -/
-def Written {α : Type} (table : Nat → Option α) (a : Nat) (vs : List α) : Prop :=
-  ∀ i, i < vs.length → table (a + i) = vs[i]?
+abbrev Written := @Modbus.Written
 
-/-- Size domain for whole identification objects [APP 6.21; APP 4.1]. -/
-def devIdSize (objects : List (Nat × Bytes)) : Nat :=
-  7 + (objects.map (fun o => 2 + o.2.length)).sum
+abbrev devIdSize := Modbus.devIdResponseSize
 
 /-- The selected device stream, respecting the configured object order and
 the actual conformity level [APP 6.21]. -/
@@ -1365,7 +1185,7 @@ private def exampleData : DataModel :=
 
 private theorem exampleDataValid (identification : Bool) :
     exampleData.WellFormed identification := by
-  simp [DataModel.WellFormed, exampleData, objectCategory]
+  simp [DataModel.WellFormed, exampleData, objectCategory, Modbus.objCategory]
   intro _
   refine ⟨?_, ?_, ?_⟩
   · intro i hi; omega
