@@ -104,8 +104,10 @@ comes from. Where an update changes RFC 2131, the update wins.
 * §4.3.2 says a server MUST set the broadcast bit in a DHCPNAK to an
   INIT-REBOOT request that came through a relay; Table 3 says 'flags' is
   copied. The §4.3.2 rule overrides the copy for that case only.
-* DHCPACK to DHCPINFORM through a relay: §4.1 says send to the relay,
-  §4.3.5 says send directly to 'ciaddr'. Both are allowed.
+* DHCPACK to DHCPINFORM: the message-specific rule in §4.3.5, reinforced
+  by §3.4, takes precedence over the general relay rule in §4.1. Send
+  directly to the request's 'ciaddr' on client port 68, even when 'giaddr'
+  is nonzero. The relay address is still copied into the reply (Table 3).
 * Table 3 gives server 'htype' and 'hlen' as "(From 'Assigned Numbers'
   RFC)" and "(Hardware address length in octets)" and copies 'chaddr'
   from the client: they describe the client's hardware address, so they
@@ -1516,7 +1518,9 @@ def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
   | .release a srv => d.dstIp = srv ∧ d.srcIp = some a
   | .inform a => (bcast ∨ toKnown) ∧ d.srcIp = some a
 
-/-- Server reply addressing (RFC 2131 §4.1, §3.2 step 2, §4.3.2, §4.3.5). -/
+/-- Server reply addressing (RFC 2131 §4.1, §3.2 step 2, §4.3.2, §4.3.5).
+The INFORM-specific direct unicast rule (§3.4, §4.3.5) overrides the
+general giaddr rule; the request's broadcast flag does not change it. -/
 def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
     (s : ServerSend) (reply : Message) (d : Dest) : Prop :=
   let req := s.req
@@ -1524,12 +1528,12 @@ def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
   let bcast := d.dstIp = limitedBroadcast ∧ d.linkBroadcast = true ∧ d.dstPort = clientPort
   let fallback := legalBroadcast none d.dstIp = true ∧
     d.linkBroadcast = true ∧ d.dstPort = clientPort
-  let toCiaddr := d.dstIp = req.ciaddr ∧ d.dstPort = clientPort
+  let toCiaddr := d.dstIp = req.ciaddr ∧ d.dstPort = clientPort ∧ d.linkBroadcast = false
   let toHw := d.dstIp = reply.yiaddr ∧ d.linkBroadcast = false ∧
     d.linkDst = some req.hwAddr ∧ d.dstPort = clientPort
   match s with
   | .nak _ => if req.giaddr ≠ 0 then toRelay else bcast
-  | .ackInform _ => (req.giaddr ≠ 0 ∧ toRelay) ∨ toCiaddr
+  | .ackInform _ => toCiaddr
   | _ =>
     if req.giaddr ≠ 0 then toRelay
     else if req.ciaddr ≠ 0 then toCiaddr

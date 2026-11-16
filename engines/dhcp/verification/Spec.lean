@@ -1223,9 +1223,10 @@ def replyBase (c : ServerConfig) (request : Message) (kind : MessageType)
     (server : IPv4) : Message :=
   { msgType := kind, htype := request.htype, hwAddr := request.hwAddr, xid := request.xid, broadcast := request.broadcast, giaddr := request.giaddr, ciaddr := if kind == .ack && request.msgType == .request then request.ciaddr else 0, serverId := some server, clientId := request.clientId, siaddr := if kind == .nak then 0 else c.bootServer, serverName := if kind == .nak then [] else c.serverName, bootFile := if kind == .nak then [] else c.bootFile, diagnostic := some (if kind == .nak then [78, 65, 75] else [79, 75]) }
 
-/-- RFC 2131 section 4.1 and 4.3.2: exact relay, broadcast and direct
-hardware delivery. A local NAK is always limited broadcast. INFORM uses
-the section 4.3.5 direct-ciaddr reading; relay delivery is an allowed alternative. -/
+/-- RFC 2131 sections 4.1, 4.3.2 and 4.3.5: exact relay, broadcast and
+direct hardware delivery. A local NAK is always limited broadcast. The
+INFORM-specific direct unicast rule in sections 3.4 and 4.3.5 overrides
+the general relay rule, including when giaddr is nonzero. -/
 def serverDestination (request reply : Message) : Dest :=
   if request.msgType == .inform then
     ⟨reply.serverId, request.ciaddr, 68, false, none⟩
@@ -1243,9 +1244,16 @@ def ReplyRoute (request reply : Message) (directUnicastPossible : Bool) (dest : 
       reply.msgType ≠ .nak → request.msgType ≠ .inform → directUnicastPossible = true)) ∨
   (directUnicastPossible = false ∧ request.giaddr = 0 ∧ request.ciaddr = 0 ∧
     request.broadcast = false ∧ reply.msgType ≠ .nak ∧ request.msgType ≠ .inform ∧
-    dest = ⟨reply.serverId, 0xffffffff, 68, true, none⟩) ∨
-  (request.msgType = .inform ∧ request.giaddr ≠ 0 ∧
-    dest = ⟨reply.serverId, request.giaddr, 67, false, none⟩)
+    dest = ⟨reply.serverId, 0xffffffff, 68, true, none⟩)
+
+/-- RFC 2131 section 4.3.5: even a relayed INFORM has exactly the direct
+client route, independently of the broadcast bit and unconfigured-unicast
+capability. -/
+theorem informRoute (request reply : Message) (capability : Bool) (dest : Dest)
+    (h : request.msgType = .inform) :
+    ReplyRoute request reply capability dest ↔
+      dest = ⟨reply.serverId, request.ciaddr, 68, false, none⟩ := by
+  simp [ReplyRoute, serverDestination, h]
 
 /-- RFC 2131 sections 3.1 and 4.3.1: emit an offer and hold its address
 without committing a lease, using the configured hold timeout. -/
