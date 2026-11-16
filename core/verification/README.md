@@ -32,4 +32,13 @@ and every Lean package that requires it.
   `core/src/stack/example.rs`, and `three_layers_hold_evens` about that
   translated stack.
 
-The timers and the entropy stream have no proofs yet.
+- `Entropy.lean`: one theorem per translated function of
+  `core/src/entropy.rs` (`Stream`), for every generator: a generator
+  instance that computes the spec generator (`Computes`) is all the proofs
+  assume about it. `stream_obligations`: the translated stream meets every
+  field of `EntropySpec.StreamObligations` (the spec package
+  `entropy-spec`). `EntropyFacts.lean` holds the spec-only lemmas it uses and
+  reads no translation.
+
+The timers have no proofs yet, and neither does the ChaCha20 block function
+of `entropy.rs`.
