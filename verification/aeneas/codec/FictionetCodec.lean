@@ -512,6 +512,14 @@ axiom core.slice.Slice.split_first
 @[rust_fun "core::slice::{[@T]}::last"]
 axiom core.slice.Slice.last {T : Type _} : Slice T → Result (Option T)
 
+/-- [core::slice::{[T]}::first_chunk]:
+    Source: '/rustc/library/core/src/slice/mod.rs', lines 329:4-329:70
+    Name pattern: [core::slice::{[@T]}::first_chunk]
+    Visibility: public -/
+@[rust_fun "core::slice::{[@T]}::first_chunk"]
+axiom core.slice.Slice.first_chunk
+  {T : Type _} (N : Std.Usize) : Slice T → Result (Option (Array T N))
+
 /-- [core::slice::{[T]}::as_chunks]:
     Source: '/rustc/library/core/src/slice/mod.rs', lines 1399:4-1399:96
     Name pattern: [core::slice::{[@T]}::as_chunks]
@@ -4612,7 +4620,7 @@ def checksum.Internet.new : Result checksum.Internet := do
   ok { sum := 0#u64, odd := none }
 
 /-- [fictionet_codec::checksum::fold_to_33]:
-    Source: 'codec/src/checksum.rs', lines 108:0-110:1 -/
+    Source: 'codec/src/checksum.rs', lines 104:0-106:1 -/
 def checksum.fold_to_33 (sum : Std.U64) : Result Std.U64 := do
   let i ← lift (sum &&& 4294967295#u64)
   let i1 ← sum >>> 32#i32
@@ -4664,8 +4672,27 @@ def checksum.Internet.Insts.CoreDefaultDefault : core.default.Default
   default := checksum.Internet.Insts.CoreDefaultDefault.default
 }
 
+/-- [fictionet_codec::checksum::word_at]:
+    Source: 'codec/src/checksum.rs', lines 232:0-234:1 -/
+def checksum.word_at
+  (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (Option (Array Std.U8 4#usize))
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice
+      Std.U8) bytes { start := «at» }
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← core.slice.Slice.first_chunk 4#usize val
+    core.option.OptionShared0T.copied (Array.Insts.CoreMarkerCopy 4#usize
+      core.marker.CopyU8) o1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      (Array Std.U8 4#usize) residual
+
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::byte]:
-    Source: 'codec/src/checksum.rs', lines 48:4-56:5
+    Source: 'codec/src/checksum.rs', lines 48:4-55:5
     Visibility: public -/
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
   (self : checksum.Internet) (byte : Std.U8) : Result checksum.Internet := do
@@ -4677,114 +4704,143 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
     let i1 ←
       lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ]))
     let i2 ← lift (core.convert.num.FromU64U16.from i1)
-    let i3 ← lift (core.num.U64.saturating_add i i2)
+    let i3 ← i + i2
     ok { sum := i3, odd := o1 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 69:8-82:9
+    Source: 'codec/src/checksum.rs', lines 70:8-78:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
-  (bytes : Slice Std.U8) («at» : Std.Usize) (sum : Std.U64)
-  (block : Std.Usize) :
+  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
+  (sum : Std.U64) :
   Result (Std.Usize × Std.U64)
   := do
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      «at»
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-  let i ← lift (core.num.Usize.saturating_add «at» 1#usize)
-  let o2 ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes i
-  let o3 ← core.option.OptionShared0T.copied core.marker.CopyU8 o2
-  let i1 ← lift (core.num.Usize.saturating_add «at» 2#usize)
-  let o4 ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      i1
-  let o5 ← core.option.OptionShared0T.copied core.marker.CopyU8 o4
-  let i2 ← lift (core.num.Usize.saturating_add «at» 3#usize)
-  let o6 ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-      i2
-  let o7 ← core.option.OptionShared0T.copied core.marker.CopyU8 o6
-  match o1 with
+  let o ← checksum.word_at bytes «at»
+  match o with
   | none => ok («at», sum)
-  | some a =>
-    match o3 with
-    | none => ok («at», sum)
-    | some b =>
-      match o5 with
-      | none => ok («at», sum)
-      | some c =>
-        match o7 with
-        | none => ok («at», sum)
-        | some d =>
-          let i3 ←
-            lift (core.num.U32.from_be_bytes
-              (Array.make 4#usize [ a, b, c, d ]))
-          let i4 ← lift (core.convert.num.FromU64U32.from i3)
-          let sum1 ← lift (core.num.U64.saturating_add sum i4)
-          let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
-          let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
-          let i5 ← checksum.BLOCK
-          if block1 >= i5
-          then
-            let sum2 ← checksum.fold_to_33 sum1
-            checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
-              bytes at1 sum2 0#usize
-          else
-            checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0
-              bytes at1 sum1 block1
+  | some word =>
+    let i ← lift (core.num.U32.from_be_bytes word)
+    let i1 ← lift (core.convert.num.FromU64U32.from i)
+    let sum1 ← lift (core.num.U64.saturating_add sum i1)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
+    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
+    let i2 ← checksum.BLOCK
+    if block1 >= i2
+    then
+      let sum2 ← checksum.fold_to_33 sum1
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
+        0#usize sum2
+    else
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 at1 bytes
+        block1 sum1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 84:8-87:9
+    Source: 'codec/src/checksum.rs', lines 80:8-83:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
-  (self : checksum.Internet) (bytes : Slice Std.U8) («at» : Std.Usize) :
-  Result (Std.Usize × checksum.Internet)
+  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result checksum.Internet
   := do
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
       «at»
-  let o1 ← core.option.OptionShared0T.copied core.marker.CopyU8 o
-  match o1 with
-  | none => ok («at», self)
+  match o with
+  | none => ok self
   | some byte =>
     let self1 ←
       checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
     let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 self1 bytes
-      at1
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 at1 self1
+      bytes
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 2:
+    Source: 'codec/src/checksum.rs', lines 70:8-78:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2
+  («at» : Std.Usize) (bytes : Slice Std.U8) (block : Std.Usize)
+  (sum : Std.U64) :
+  Result (Std.Usize × Std.U64)
+  := do
+  let o ← checksum.word_at bytes «at»
+  match o with
+  | none => ok («at», sum)
+  | some word =>
+    let i ← lift (core.num.U32.from_be_bytes word)
+    let i1 ← lift (core.convert.num.FromU64U32.from i)
+    let sum1 ← lift (core.num.U64.saturating_add sum i1)
+    let at1 ← lift (core.num.Usize.saturating_add «at» 4#usize)
+    let block1 ← lift (core.num.Usize.saturating_add block 4#usize)
+    let i2 ← checksum.BLOCK
+    if block1 >= i2
+    then
+      let sum2 ← checksum.fold_to_33 sum1
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
+        0#usize sum2
+    else
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 at1 bytes
+        block1 sum1
+partial_fixpoint
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]: loop 3:
+    Source: 'codec/src/checksum.rs', lines 80:8-83:9
+    Visibility: public -/
+@[rust_loop]
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3
+  («at» : Std.Usize) (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result checksum.Internet
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+      «at»
+  match o with
+  | none => ok self
+  | some byte =>
+    let self1 ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 at1 self1
+      bytes
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
-    Source: 'codec/src/checksum.rs', lines 59:4-89:5
+    Source: 'codec/src/checksum.rs', lines 58:4-85:5
     Visibility: public -/
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   Result (Std.Usize × checksum.Internet)
   := do
+  let count := Slice.len bytes
   let b := core.option.Option.is_some self.odd
-  let (self1, «at») ←
-    if b
-    then
-      do
-      let o ← core.slice.Slice.first bytes
-      match o with
-      | none => ok (self, 0#usize)
-      | some byte =>
-        let self2 ←
-          checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-        ok (self2, 1#usize)
-    else ok (self, 0#usize)
-  let sum ← checksum.fold_to_33 self1.sum
-  let (at1, sum1) ←
-    checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 bytes «at»
-      sum 0#usize
-  checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1
-    { self1 with sum := sum1 } bytes at1
+  if b
+  then
+    let o ← core.slice.Slice.first bytes
+    match o with
+    | none => ok (count, self)
+    | some byte =>
+      let self1 ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
+      let sum ← checksum.fold_to_33 self1.sum
+      let («at», sum1) ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop0 1#usize
+          bytes 0#usize sum
+      let self2 ←
+        checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop1 «at»
+          { self1 with sum := sum1 } bytes
+      ok (count, self2)
+  else
+    let sum ← checksum.fold_to_33 self.sum
+    let («at», sum1) ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop2 0#usize
+        bytes 0#usize sum
+    let self1 ←
+      checksum.Internet.Insts.Fictionet_codecParseBytewise.run_loop3 «at»
+        { self with sum := sum1 } bytes
+    ok (count, self1)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::full]:
     Source: 'codec/src/checksum.rs', lines 43:4-45:5
@@ -4794,7 +4850,7 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.full
   ok false
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}]
-    Source: 'codec/src/checksum.rs', lines 42:0-90:1 -/
+    Source: 'codec/src/checksum.rs', lines 42:0-86:1 -/
 @[reducible]
 def checksum.Internet.Insts.Fictionet_codecParseBytewise : parse.Bytewise
   checksum.Internet := {
@@ -4804,7 +4860,7 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise : parse.Bytewise
 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Internet}::step]:
-    Source: 'codec/src/checksum.rs', lines 94:4-96:5
+    Source: 'codec/src/checksum.rs', lines 90:4-92:5
     Visibility: public -/
 def checksum.Internet.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4815,7 +4871,7 @@ def checksum.Internet.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Internet}]
-    Source: 'codec/src/checksum.rs', lines 92:0-97:1 -/
+    Source: 'codec/src/checksum.rs', lines 88:0-93:1 -/
 @[reducible]
 def checksum.Internet.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   checksum.Internet Std.U8 := {
@@ -4825,7 +4881,7 @@ def checksum.Internet.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_codec::checksum::internet]:
-    Source: 'codec/src/checksum.rs', lines 101:0-105:1
+    Source: 'codec/src/checksum.rs', lines 97:0-101:1
     Visibility: public -/
 def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
   let state ← checksum.Internet.new
@@ -4840,13 +4896,13 @@ def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
   checksum.Internet.value state1
 
 /-- [fictionet_codec::checksum::Crc]
-    Source: 'codec/src/checksum.rs', lines 114:0-116:1
+    Source: 'codec/src/checksum.rs', lines 110:0-112:1
     Visibility: public -/
 structure checksum.Crc (POLY : Std.U32) where
   state : Std.U32
 
 /-- [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}::clone]:
-    Source: 'codec/src/checksum.rs', lines 113:9-113:14
+    Source: 'codec/src/checksum.rs', lines 109:9-109:14
     Visibility: public -/
 def checksum.Crc.Insts.CoreCloneClone.clone
   {POLY : Std.U32} (self : checksum.Crc POLY) :
@@ -4855,7 +4911,7 @@ def checksum.Crc.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::clone::Clone for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 113:9-113:14 -/
+    Source: 'codec/src/checksum.rs', lines 109:9-109:14 -/
 @[reducible]
 def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
   (checksum.Crc POLY) := {
@@ -4863,7 +4919,7 @@ def checksum.Crc.Insts.CoreCloneClone (POLY : Std.U32) : core.clone.Clone
 }
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::marker::Copy for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 113:16-113:20 -/
+    Source: 'codec/src/checksum.rs', lines 109:16-109:20 -/
 @[reducible]
 def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
   (checksum.Crc POLY) := {
@@ -4871,7 +4927,7 @@ def checksum.Crc.Insts.CoreMarkerCopy (POLY : Std.U32) : core.marker.Copy
 }
 
 /-- [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}::fmt]:
-    Source: 'codec/src/checksum.rs', lines 113:22-113:27
+    Source: 'codec/src/checksum.rs', lines 109:22-109:27
     Visibility: public -/
 def checksum.Crc.Insts.CoreFmtDebug.fmt
   {POLY : Std.U32} (self : checksum.Crc POLY) (f : core.fmt.Formatter) :
@@ -4882,7 +4938,7 @@ def checksum.Crc.Insts.CoreFmtDebug.fmt
     dyn
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::fmt::Debug for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 113:22-113:27 -/
+    Source: 'codec/src/checksum.rs', lines 109:22-109:27 -/
 @[reducible]
 def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
   (checksum.Crc POLY) := {
@@ -4890,7 +4946,7 @@ def checksum.Crc.Insts.CoreFmtDebug (POLY : Std.U32) : core.fmt.Debug
 }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 130:12-137:13 -/
+    Source: 'codec/src/checksum.rs', lines 126:12-133:13 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0_loop0
   (POLY : Std.U32) (check : Std.U32) (bit : Std.I32) : Result Std.U32 := do
@@ -4909,7 +4965,7 @@ def checksum.Crc.TABLES_loop0_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 127:8-140:9 -/
+    Source: 'codec/src/checksum.rs', lines 123:8-136:9 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop0
   (POLY : Std.U32) (tables : Array (Array Std.U32 256#usize) 8#usize)
@@ -4929,7 +4985,7 @@ def checksum.Crc.TABLES_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 3:
-    Source: 'codec/src/checksum.rs', lines 144:12-148:13 -/
+    Source: 'codec/src/checksum.rs', lines 140:12-144:13 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1_loop0
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize)
@@ -4956,7 +5012,7 @@ def checksum.Crc.TABLES_loop1_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]: loop 2:
-    Source: 'codec/src/checksum.rs', lines 142:8-150:9 -/
+    Source: 'codec/src/checksum.rs', lines 138:8-146:9 -/
 @[rust_loop]
 def checksum.Crc.TABLES_loop1
   (tables : Array (Array Std.U32 256#usize) 8#usize) (table : Std.Usize) :
@@ -4971,7 +5027,7 @@ def checksum.Crc.TABLES_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::TABLES]
-    Source: 'codec/src/checksum.rs', lines 124:4-152:6 -/
+    Source: 'codec/src/checksum.rs', lines 120:4-148:6 -/
 @[global_simps, irreducible]
 def checksum.Crc.TABLES (POLY : Std.U32)
   : Result (Array (Array Std.U32 256#usize) 8#usize) :=
@@ -4982,28 +5038,28 @@ def checksum.Crc.TABLES (POLY : Std.U32)
   checksum.Crc.TABLES_loop1 tables1 1#usize
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::new]:
-    Source: 'codec/src/checksum.rs', lines 154:4-156:5
+    Source: 'codec/src/checksum.rs', lines 150:4-152:5
     Visibility: public -/
 def checksum.Crc.new (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   let i ← lift (~~~ 0#u32)
   ok { state := i }
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Crc<POLY>}::value]:
-    Source: 'codec/src/checksum.rs', lines 158:4-160:5
+    Source: 'codec/src/checksum.rs', lines 154:4-156:5
     Visibility: public -/
 def checksum.Crc.value
   {POLY : Std.U32} (self : checksum.Crc POLY) : Result Std.U32 := do
   ok (~~~ self.state)
 
 /-- [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}::default]:
-    Source: 'codec/src/checksum.rs', lines 164:4-166:5
+    Source: 'codec/src/checksum.rs', lines 160:4-162:5
     Visibility: public -/
 def checksum.Crc.Insts.CoreDefaultDefault.default
   (POLY : Std.U32) : Result (checksum.Crc POLY) := do
   checksum.Crc.new POLY
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl core::default::Default for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 163:0-167:1 -/
+    Source: 'codec/src/checksum.rs', lines 159:0-163:1 -/
 @[reducible]
 def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
   core.default.Default (checksum.Crc POLY) := {
@@ -5011,7 +5067,7 @@ def checksum.Crc.Insts.CoreDefaultDefault (POLY : Std.U32) :
 }
 
 /-- [fictionet_codec::checksum::entry]:
-    Source: 'codec/src/checksum.rs', lines 213:0-218:1 -/
+    Source: 'codec/src/checksum.rs', lines 209:0-214:1 -/
 def checksum.entry
   (table : Array Std.U32 256#usize) (index : Std.U32) : Result Std.U32 := do
   let s ← lift (Array.to_slice table)
@@ -5024,7 +5080,7 @@ def checksum.entry
   | some value => ok value
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::byte]:
-    Source: 'codec/src/checksum.rs', lines 175:4-178:5
+    Source: 'codec/src/checksum.rs', lines 171:4-174:5
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
   {POLY : Std.U32} (self : checksum.Crc POLY) (byte : Std.U8) :
@@ -5040,7 +5096,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.byte
   ok { state := i4 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 0:
-    Source: 'codec/src/checksum.rs', lines 185:8-196:9
+    Source: 'codec/src/checksum.rs', lines 181:8-192:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
@@ -5095,7 +5151,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop0
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]: loop 1:
-    Source: 'codec/src/checksum.rs', lines 198:8-200:9
+    Source: 'codec/src/checksum.rs', lines 194:8-196:9
     Visibility: public -/
 @[rust_loop]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
@@ -5113,7 +5169,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run_loop1
 partial_fixpoint
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::run]:
-    Source: 'codec/src/checksum.rs', lines 181:4-202:5
+    Source: 'codec/src/checksum.rs', lines 177:4-198:5
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
   {POLY : Std.U32} (self : checksum.Crc POLY) (bytes : Slice Std.U8) :
@@ -5144,14 +5200,14 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise.run
   ok (i, self1)
 
 /-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}::full]:
-    Source: 'codec/src/checksum.rs', lines 170:4-172:5
+    Source: 'codec/src/checksum.rs', lines 166:4-168:5
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_codecParseBytewise.full
   {POLY : Std.U32} (self : checksum.Crc POLY) : Result Bool := do
   ok false
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 169:0-203:1 -/
+    Source: 'codec/src/checksum.rs', lines 165:0-199:1 -/
 @[reducible]
 def checksum.Crc.Insts.Fictionet_codecParseBytewise (POLY : Std.U32) :
   parse.Bytewise (checksum.Crc POLY) := {
@@ -5161,7 +5217,7 @@ def checksum.Crc.Insts.Fictionet_codecParseBytewise (POLY : Std.U32) :
 }
 
 /-- [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Crc<POLY>}::step]:
-    Source: 'codec/src/checksum.rs', lines 207:4-209:5
+    Source: 'codec/src/checksum.rs', lines 203:4-205:5
     Visibility: public -/
 def checksum.Crc.Insts.Fictionet_coreSMU8.step
   {I : Type _} {POLY : Std.U32} (fictionet_coreSourceIU8Inst :
@@ -5173,7 +5229,7 @@ def checksum.Crc.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_codec::checksum::{impl fictionet_core::SM<u8> for fictionet_codec::checksum::Crc<POLY>}]
-    Source: 'codec/src/checksum.rs', lines 205:0-210:1 -/
+    Source: 'codec/src/checksum.rs', lines 201:0-206:1 -/
 @[reducible]
 def checksum.Crc.Insts.Fictionet_coreSMU8 (POLY : Std.U32) : fictionet_core.SM
   (checksum.Crc POLY) Std.U8 := {
@@ -5183,7 +5239,7 @@ def checksum.Crc.Insts.Fictionet_coreSMU8 (POLY : Std.U32) : fictionet_core.SM
 }
 
 /-- [fictionet_codec::checksum::crc32]:
-    Source: 'codec/src/checksum.rs', lines 222:0-226:1
+    Source: 'codec/src/checksum.rs', lines 218:0-222:1
     Visibility: public -/
 def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 3988292384#u32
@@ -5198,7 +5254,7 @@ def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
   checksum.Crc.value state1
 
 /-- [fictionet_codec::checksum::crc32c]:
-    Source: 'codec/src/checksum.rs', lines 230:0-234:1
+    Source: 'codec/src/checksum.rs', lines 226:0-230:1
     Visibility: public -/
 def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
   let state ← checksum.Crc.new 2197175160#u32
