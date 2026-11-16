@@ -65,18 +65,18 @@ def earlySecret (H : HashFn) (psk : Option Bytes) : Bytes :=
 
 /-- RFC 8446 7.1: Derive-Secret(., "derived", ""), the salt of the next
 extraction. The empty transcript hashes to Hash(""). -/
-def derivedSecret (H : HashFn) (secret : Bytes) : Bytes :=
+def derivedSalt (H : HashFn) (secret : Bytes) : Bytes :=
   deriveSecret H secret (ascii "derived") (H.digest [])
 
 /-- RFC 8446 7.1: Handshake Secret = HKDF-Extract(Derive-Secret(Early Secret,
 "derived", ""), (EC)DHE). -/
 def handshakeSecret (H : HashFn) (early : Bytes) (dhe : Option Bytes) : Bytes :=
-  hkdfExtract H (some (derivedSecret H early)) (secretOrZero H dhe)
+  hkdfExtract H (some (derivedSalt H early)) (secretOrZero H dhe)
 
 /-- RFC 8446 7.1: Master Secret = HKDF-Extract(Derive-Secret(Handshake Secret,
 "derived", ""), 0). -/
 def masterSecret (H : HashFn) (handshake : Bytes) : Bytes :=
-  hkdfExtract H (some (derivedSecret H handshake)) (zeros H.outLen)
+  hkdfExtract H (some (derivedSalt H handshake)) (zeros H.outLen)
 
 /-- RFC 8446 7.1: the Derive-Secret labels of the key schedule, by the secret
 each one derives. -/

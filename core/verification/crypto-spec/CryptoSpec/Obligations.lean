@@ -22,8 +22,8 @@ namespace CryptoSpec
 open Wire
 
 /-- The incremental form of a hash: a state, `update` to absorb octets, and
-`finish`. This is the shape of the Rust `Hash` trait. -/
-structure HashState (σ : Type) where
+`finish`. This is the shape of the Rust `IncrementalHash` trait. -/
+structure IncrementalHash (σ : Type) where
   outLen : Nat
   blockLen : Nat
   init : σ
@@ -33,7 +33,7 @@ structure HashState (σ : Type) where
 /-- `I` computes `H`: absorbing any sequence of parts and finishing gives the
 hash of their concatenation, so the result does not depend on how the input
 is split; the lengths are `H`'s. -/
-def HashState.Computes {σ : Type} (I : HashState σ) (H : HashFn) : Prop :=
+def IncrementalHash.Computes {σ : Type} (I : IncrementalHash σ) (H : HashFn) : Prop :=
   I.outLen = H.outLen ∧ I.blockLen = H.blockLen ∧
     ∀ parts : List Bytes, I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
 
@@ -42,7 +42,7 @@ AEAD algorithm. -/
 def AeadAlg.reference : AeadAlg → Aead
   | .aes128Gcm => aes128GcmRef
   | .aes256Gcm => aes256GcmRef
-  | .chacha20Poly1305 => chachaPolyRef
+  | .chacha20Poly1305 => chacha20Poly1305Ref
   | .aes128Ccm => aes128CcmRef
   | .aes128Ccm8 => aes128Ccm8Ref
 
@@ -52,20 +52,20 @@ structure CryptoImpl where
   Sha256State : Type
   Sha384State : Type
   Sha512State : Type
-  sha1 : HashState Sha1State
-  sha256 : HashState Sha256State
-  sha384 : HashState Sha384State
-  sha512 : HashState Sha512State
+  sha1 : IncrementalHash Sha1State
+  sha256 : IncrementalHash Sha256State
+  sha384 : IncrementalHash Sha384State
+  sha512 : IncrementalHash Sha512State
   /-- HMAC over any hash state; every key and text is accepted. -/
-  hmac : {σ : Type} → HashState σ → (key text : Bytes) → Bytes
-  hkdfExtract : {σ : Type} → HashState σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
+  hmac : {σ : Type} → IncrementalHash σ → (key text : Bytes) → Bytes
+  hkdfExtract : {σ : Type} → IncrementalHash σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
   /-- `none` is the refusal of inputs outside RFC 5869 2.3. -/
-  hkdfExpand : {σ : Type} → HashState σ → (prk info : Bytes) → (length : Nat) → Option Bytes
+  hkdfExpand : {σ : Type} → IncrementalHash σ → (prk info : Bytes) → (length : Nat) → Option Bytes
   /-- `none` is the refusal of inputs outside RFC 8446 7.1 and RFC 5869 2.3. -/
-  expandLabel : {σ : Type} → HashState σ → (secret label context : Bytes) → (length : Nat) →
+  expandLabel : {σ : Type} → IncrementalHash σ → (secret label context : Bytes) → (length : Nat) →
     Option Bytes
   xorNonce : (iv : Bytes) → (n : Nat) → Bytes
-  sshKey : {σ : Type} → HashState σ → (k h : Bytes) → SshKeyUse → (sessionId : Bytes) →
+  sshKey : {σ : Type} → IncrementalHash σ → (k h : Bytes) → SshKeyUse → (sessionId : Bytes) →
     (need : Nat) → Bytes
   aead : AeadAlg → Aead
   aes128 : BlockCipher
@@ -88,20 +88,20 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   sha384_computes : c.sha384.Computes CryptoSpec.sha384
   sha512_computes : c.sha512.Computes CryptoSpec.sha512
   /-- RFC 2104 2: HMAC, for every hash state that computes a valid hash. -/
-  hmac_eq : ∀ {σ : Type} (I : HashState σ) (H : HashFn), H.Valid → I.Computes H →
+  hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
     ∀ key text, c.hmac I key text = CryptoSpec.hmac H key text
   /-- RFC 5869 2.2. -/
-  hkdfExtract_eq : ∀ {σ : Type} (I : HashState σ) (H : HashFn), H.Valid → I.Computes H →
+  hkdfExtract_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
     ∀ salt ikm, c.hkdfExtract I salt ikm = CryptoSpec.hkdfExtract H salt ikm
   /-- RFC 5869 2.3: for a PRK of at least HashLen octets, the output for
   L ≤ 255 * HashLen and refusal for a longer L. -/
-  hkdfExpand_eq : ∀ {σ : Type} (I : HashState σ) (H : HashFn), H.Valid → I.Computes H →
+  hkdfExpand_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
     ∀ prk info l, HkdfPrkOk H prk → c.hkdfExpand I prk info l =
       if HkdfExpandOk H l then some (CryptoSpec.hkdfExpand H prk info l) else none
   /-- RFC 8446 7.1: HKDF-Expand-Label inside its bounds, refusal outside, for a
   secret of at least Hash.length octets (every secret of RFC 8446 7.1 and
   RFC 9001 5 is one). -/
-  expandLabel_eq : ∀ {σ : Type} (I : HashState σ) (H : HashFn), H.Valid → I.Computes H →
+  expandLabel_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
     ∀ secret label context l, HkdfPrkOk H secret → c.expandLabel I secret label context l =
       if ExpandLabelOk H label context l then some (CryptoSpec.expandLabel H secret label context l)
       else none
@@ -109,12 +109,12 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   least 8 octets. -/
   xorNonce_eq : ∀ iv n, 8 ≤ iv.length → n < 2 ^ 64 → c.xorNonce iv n = CryptoSpec.xorNonce iv n
   /-- RFC 4253 7.2. -/
-  sshKey_eq : ∀ {σ : Type} (I : HashState σ) (H : HashFn), H.Valid → I.Computes H →
+  sshKey_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
     ∀ k h use sessionId need, c.sshKey I k h use sessionId need = CryptoSpec.sshKey H k h use sessionId need
   /-- RFC 5116 2 and 4 for each algorithm, with the parameters of RFC 5116 5,
   RFC 6655 3 and RFC 8439 2.8. -/
   aead_valid : ∀ alg, (c.aead alg).Valid
-  aead_is : ∀ alg, (c.aead alg).Is alg
+  aead_params : ∀ alg, (c.aead alg).HasParamsOf alg
   /-- RFC 5116 4 lets an implementation accept less than P_MAX and A_MAX
   (`Aead.pLimit`, `Aead.aLimit`). These limits cover every TLS 1.3 record
   (RFC 8446 5.2: at most 2^14 + 256 octets) and every QUIC packet in a UDP

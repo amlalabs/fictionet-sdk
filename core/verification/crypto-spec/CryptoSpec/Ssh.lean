@@ -50,7 +50,7 @@ K1); K3 = HASH(K || H || K1 || K2); key = K1 || K2 || K3 || ...; "Key data
 MUST be taken from the beginning of the hash output", `need` octets. -/
 def sshKey (H : HashFn) (k h : Bytes) (use : SshKeyUse) (sessionId : Bytes) (need : Nat) :
     Bytes :=
-  (sshExtend H k h (hkdfBlocks H need - 1) (H.digest (k ++ h ++ [use.letter] ++ sessionId))).take
+  (sshExtend H k h (hkdfBlockCount H need - 1) (H.digest (k ++ h ++ [use.letter] ++ sessionId))).take
     need
 
 theorem sshExtend_succ (H : HashFn) (k h : Bytes) (m : Nat) (key : Bytes) :
@@ -76,12 +76,12 @@ theorem sshExtend_prefix (H : HashFn) (k h : Bytes) (key : Bytes) {m m' : Nat} (
     · rw [hm]
 
 theorem need_le_sshRounds {H : HashFn} (hv : H.Valid) (need : Nat) :
-    need ≤ H.outLen + (hkdfBlocks H need - 1) * H.outLen := by
+    need ≤ H.outLen + (hkdfBlockCount H need - 1) * H.outLen := by
   have h := le_hkdfBlocks_mul hv need
   rw [Nat.sub_one_mul]
-  rcases Nat.eq_zero_or_pos (hkdfBlocks H need) with h0 | h0
+  rcases Nat.eq_zero_or_pos (hkdfBlockCount H need) with h0 | h0
   · rw [h0] at h ⊢; simp at h; omega
-  · have : H.outLen ≤ hkdfBlocks H need * H.outLen := Nat.le_mul_of_pos_left _ h0
+  · have : H.outLen ≤ hkdfBlockCount H need * H.outLen := Nat.le_mul_of_pos_left _ h0
     omega
 
 /-- Each derived key has exactly the requested length. -/
@@ -95,8 +95,8 @@ session_id) (RFC 4253 7.2). -/
 theorem sshKey_short (H : HashFn) (k h : Bytes) (use : SshKeyUse) (sessionId : Bytes)
     {need : Nat} (hn : need ≤ H.outLen) :
     sshKey H k h use sessionId need = (H.digest (k ++ h ++ [use.letter] ++ sessionId)).take need := by
-  have : hkdfBlocks H need - 1 = 0 := by
-    unfold hkdfBlocks
+  have : hkdfBlockCount H need - 1 = 0 := by
+    unfold hkdfBlockCount
     rcases Nat.eq_zero_or_pos H.outLen with h0 | h0
     · simp [h0]
     · have : (need + H.outLen - 1) / H.outLen < 2 :=
@@ -112,11 +112,11 @@ theorem sshKey_prefix {H : HashFn} (hv : H.Valid) (k h : Bytes) (use : SshKeyUse
   set key := H.digest (k ++ h ++ [use.letter] ++ sessionId)
   obtain ⟨t, ht⟩ := sshExtend_prefix H k h key
     (Nat.sub_le_sub_right (hkdfBlocks_mono H hn) 1)
-  have hlen : need ≤ (sshExtend H k h (hkdfBlocks H need - 1) key).length := by
+  have hlen : need ≤ (sshExtend H k h (hkdfBlockCount H need - 1) key).length := by
     rw [length_sshExtend hv, hv.length_digest]; exact need_le_sshRounds hv need
   simp only [sshKey, List.take_take, Nat.min_eq_left hn]
-  change (sshExtend H k h (hkdfBlocks H need - 1) key).take need =
-    (sshExtend H k h (hkdfBlocks H need' - 1) key).take need
+  change (sshExtend H k h (hkdfBlockCount H need - 1) key).take need =
+    (sshExtend H k h (hkdfBlockCount H need' - 1) key).take need
   rw [← ht, List.take_append_of_le_length hlen]
 
 end CryptoSpec

@@ -140,7 +140,7 @@ theorem AeadAlg.ctLen_eq (alg : AeadAlg) (n : Nat) : alg.params.ctLen n = n + al
 
 /-- An implementation of one named algorithm: its parameters are that
 algorithm's. -/
-def Aead.Is (a : Aead) (alg : AeadAlg) : Prop := a.params = alg.params
+def Aead.HasParamsOf (a : Aead) (alg : AeadAlg) : Prop := a.params = alg.params
 
 /-! ## TLS 1.3 and QUIC use of an AEAD -/
 

@@ -178,7 +178,7 @@ def rfc8448Shared : Bytes := hex "8bd4054fb55b9d63fdfbacf9f04b9f0d35e6d63f537563
 #guard hkdfLabel (ascii "derived") (sha256Digest []) 32 ==
   hex ("00200d746c733133206465726976656420e3b0c44298fc1c149afbf4c8996fb924" ++
     "27ae41e4649b934ca495991b7852b855")
-#guard derivedSecret sha256 (earlySecret sha256 none) ==
+#guard derivedSalt sha256 (earlySecret sha256 none) ==
   hex "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba"
 #guard handshakeSecret sha256 (earlySecret sha256 none) (some rfc8448Shared) ==
   hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac"
@@ -190,7 +190,7 @@ def rfc8448Shared : Bytes := hex "8bd4054fb55b9d63fdfbacf9f04b9f0d35e6d63f537563
 #guard scheduleSecret sha256 (hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac")
     .serverHandshakeTraffic (sha256Digest (rfc8448ClientHello ++ rfc8448ServerHello)) ==
   hex "b67b7d690cc16c4e75e54213cb2d37b4e9c912bcded9105d42befd59d391ad38"
-#guard derivedSecret sha256 (hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac") ==
+#guard derivedSalt sha256 (hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac") ==
   hex "43de77e0c77713859a944db9db2590b53190a65b3ee2e4f12dd7a0bb7ce254b4"
 #guard masterSecret sha256 (hex "1dc826e93606aa6fdc0aadc12f741b01046aa6b99f691ed221a9f0ca043fbeac") ==
   hex "18df06843d13a08bf2a449844c5f8a478001bc4d4c627984d5a41da8d0402919"
@@ -456,15 +456,15 @@ def chachaPolyExampleCiphertext : Bytes :=
     "3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58" ++
     "fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116" ++
     "1ae10b594f09e26a7e902ecbd0600691")
-#guard chachaPolyRef.encrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExamplePlaintext
+#guard chacha20Poly1305Ref.encrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExamplePlaintext
     chachaPolyExampleAad == some chachaPolyExampleCiphertext
-#guard chachaPolyRef.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
+#guard chacha20Poly1305Ref.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
     chachaPolyExampleAad == some chachaPolyExamplePlaintext
-#guard chachaPolyRef.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
+#guard chacha20Poly1305Ref.decrypt chachaPolyExampleKey chachaPolyExampleNonce chachaPolyExampleCiphertext
     chachaPolyExampleAad.tail == none
 -- RFC 9001 A.5: the protected payload of the short header packet, and the
 -- ChaCha20 header protection mask.
-#guard chachaPolyRef.encrypt (hex "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8")
+#guard chacha20Poly1305Ref.encrypt (hex "c6d98ff3441c3fe1b2182094f69caa2ed4b716b65488960a7a984979fb23e1c8")
     (hex "e0459b3474bdd0e46d417eb0") (hex "01") (hex "4200bff4") ==
   some (hex "655e5cd55c41f69080575d7999c25a5bfb")
 #guard hpMask aes128 aes256 chacha20 .chacha20
@@ -530,9 +530,9 @@ def ecdh521_girx : Nat := 0x01144C7D79AE6956BC8EDB8E7C787C4521CB086FA64407F97894
 def ecdh521_giry : Nat := 0x01B901E6B17DB2947AC017D853EF1C1674E5CFE59CDA18D078E05D1B5242ADAA9FFC3C63EA05EDB1E13CE5B3A8E50C3EB622E8DA1B38E0BDD1F88569D6C99BAFFA43
 
 -- The generators are on their curves.
-#guard secp256r1.OnCurve secp256r1.gx secp256r1.gy
-#guard secp384r1.OnCurve secp384r1.gx secp384r1.gy
-#guard secp521r1.OnCurve secp521r1.gx secp521r1.gy
+#guard secp256r1.onCurve secp256r1.gx secp256r1.gy
+#guard secp384r1.onCurve secp384r1.gx secp384r1.gy
+#guard secp521r1.onCurve secp521r1.gx secp521r1.gy
 
 /-- An RFC 5903 section 8 example: the initiator's private key i and public
 key g^i, the responder's r and g^r, and the shared x-coordinate. -/

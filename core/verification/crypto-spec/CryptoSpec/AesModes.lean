@@ -34,14 +34,14 @@ def pad16 (l : Bytes) : Bytes := l ++ zeros ((16 - l.length % 16) % 16)
 /-- SP 800-38D 6.3, Algorithm 1: the product of two blocks in GF(2^128), the
 blocks read as 128-bit big-endian numbers whose most significant bit is bit
 0; R = 11100001 || 0^120. -/
-def gfMul (x y : Nat) : Nat :=
+def gf128Mul (x y : Nat) : Nat :=
   ((List.range 128).foldl (fun (zv : Nat × Nat) i =>
     let z := if x / 2 ^ (127 - i) % 2 = 1 then zv.1 ^^^ zv.2 else zv.1
     let v := if zv.2 % 2 = 0 then zv.2 / 2 else (zv.2 / 2) ^^^ (0xe1 * 2 ^ 120)
     (z, v)) (0, y)).1
 
 /-- SP 800-38D 6.4, Algorithm 2: GHASH_H of a whole number of blocks. -/
-def ghash (h : Nat) (x : Bytes) : Nat := (blocks16 x).foldl (fun y b => gfMul (y ^^^ beNat b) h) 0
+def ghash (h : Nat) (x : Bytes) : Nat := (blocks16 x).foldl (fun y b => gf128Mul (y ^^^ beNat b) h) 0
 
 /-- SP 800-38D 6.2: inc_32, the low 32 bits of the block incremented modulo
 2^32. -/
@@ -77,7 +77,7 @@ def gcmRecover (E : BlockCipher) (key nonce ciphertext : Bytes) : Bytes :=
 /-- RFC 3610 2.2, SP 800-38C A.2.2: the encoding of l(a) before the
 associated data: two octets below 2^16 - 2^8, 0xff 0xfe and four octets
 below 2^32, else 0xff 0xff and eight octets. -/
-def ccmAadLen (n : Nat) : Bytes :=
+def ccmEncodeAadLen (n : Nat) : Bytes :=
   if n < 2 ^ 16 - 2 ^ 8 then beBytes 2 n
   else if n < 2 ^ 32 then [byte 0xff, byte 0xfe] ++ beBytes 4 n
   else [byte 0xff, byte 0xff] ++ beBytes 8 n
@@ -89,7 +89,7 @@ padded, when a is not empty; then m padded. -/
 def ccmBlocks (tagLen : Nat) (nonce aad plaintext : Bytes) : Bytes :=
   let l := 15 - nonce.length
   let flags := 64 * (if aad.isEmpty then 0 else 1) + 8 * ((tagLen - 2) / 2) + (l - 1)
-  let a := if aad.isEmpty then [] else pad16 (ccmAadLen aad.length ++ aad)
+  let a := if aad.isEmpty then [] else pad16 (ccmEncodeAadLen aad.length ++ aad)
   (byte flags :: nonce ++ beBytes l plaintext.length) ++ a ++ pad16 plaintext
 
 /-- RFC 3610 2.2: X_1 = E(K, B_0), X_(i+1) = E(K, X_i XOR B_i). -/
@@ -98,20 +98,20 @@ def cbcMac (E : BlockCipher) (key : Bytes) (x : Bytes) : Bytes :=
 
 /-- RFC 3610 2.3: A_i = Flags || Nonce || Counter i, Flags = L - 1, the
 counter in L octets. -/
-def ccmCounter (nonce : Bytes) (i : Nat) : Bytes :=
+def ccmCounterBlock (nonce : Bytes) (i : Nat) : Bytes :=
   byte (15 - nonce.length - 1) :: nonce ++ beBytes (15 - nonce.length) i
 
 /-- RFC 3610 2.3: message blocks XOR S_i = E(K, A_i) for i = 1, 2, ...; the
 last block takes the leftmost octets. -/
 def ccmCtr (E : BlockCipher) (key nonce : Bytes) : List Bytes → Nat → Bytes
   | [], _ => []
-  | b :: bs, i => xorBytes b (E.encryptBlock key (ccmCounter nonce i)) ++ ccmCtr E key nonce bs (i + 1)
+  | b :: bs, i => xorBytes b (E.encryptBlock key (ccmCounterBlock nonce i)) ++ ccmCtr E key nonce bs (i + 1)
 
 /-- RFC 3610 2.2, 2.3: T = the first M octets of the CBC-MAC; U = T XOR the
 first M octets of S_0; the output is the encrypted message followed by U. -/
 def ccmSeal (E : BlockCipher) (tagLen : Nat) (key nonce plaintext aad : Bytes) : Bytes :=
   let t := (cbcMac E key (ccmBlocks tagLen nonce aad plaintext)).take tagLen
-  ccmCtr E key nonce (blocks16 plaintext) 1 ++ xorBytes t (E.encryptBlock key (ccmCounter nonce 0))
+  ccmCtr E key nonce (blocks16 plaintext) 1 ++ xorBytes t (E.encryptBlock key (ccmCounterBlock nonce 0))
 
 /-- RFC 3610 2.5: the message from the encrypted message. -/
 def ccmRecover (E : BlockCipher) (key nonce ciphertext : Bytes) : Bytes :=

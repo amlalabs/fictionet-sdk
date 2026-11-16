@@ -94,7 +94,7 @@ def chachaPolySeal (key nonce plaintext aad : Bytes) : Bytes :=
     (pad16 aad ++ pad16 c ++ leBytes 8 aad.length ++ leBytes 8 c.length)
 
 /-- RFC 8439 2.8: AEAD_CHACHA20_POLY1305. -/
-def chachaPolyRef : Aead :=
+def chacha20Poly1305Ref : Aead :=
   aeadOf .chacha20Poly1305 chachaPolySeal (fun key nonce c => chacha20Encrypt key 1 nonce c)
 
 end CryptoSpec

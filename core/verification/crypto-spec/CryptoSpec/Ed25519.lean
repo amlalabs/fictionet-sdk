@@ -28,7 +28,7 @@ def edBx : Nat := 15112221349535400772501151409588531511454012693041857206046113
 def edBy : Nat := 46316835694926478169428394003475163141307993866256225615783033603165251855960
 
 /-- Subtraction modulo p25519 for residues. -/
-def edSub (a b : Nat) : Nat := (a % p25519 + (p25519 - b % p25519)) % p25519
+def edFieldSub (a b : Nat) : Nat := (a % p25519 + (p25519 - b % p25519)) % p25519
 
 /-- RFC 8032 5.1.4: a point in extended homogeneous coordinates (X, Y, Z, T),
 x = X/Z, y = Y/Z, x * y = T/Z. -/
@@ -51,12 +51,12 @@ def edBase : EdPoint := .ofAffine edBx edBy
 "one could just substitute equal points in the above"). -/
 def edAdd (P Q : EdPoint) : EdPoint :=
   let p := p25519
-  let a := edSub P.y P.x * edSub Q.y Q.x % p
+  let a := edFieldSub P.y P.x * edFieldSub Q.y Q.x % p
   let b := (P.y + P.x) * (Q.y + Q.x) % p
   let c := P.t * 2 * edD * Q.t % p
   let d := P.z * 2 * Q.z % p
-  let e := edSub b a
-  let f := edSub d c
+  let e := edFieldSub b a
+  let f := edFieldSub d c
   let g := (d + c) % p
   let h := (b + a) % p
   ⟨e * f % p, g * h % p, f * g % p, e * h % p⟩
@@ -73,12 +73,12 @@ def edEq (P Q : EdPoint) : Bool :=
   P.x * Q.z % p25519 == Q.x * P.z % p25519 && P.y * Q.z % p25519 == Q.y * P.z % p25519
 
 /-- RFC 8032 5.1.1: the inverse x^(p-2) modulo p. -/
-def edInv (x : Nat) : Nat := powMod p25519 255 x (p25519 - 2)
+def edFieldInv (x : Nat) : Nat := powMod p25519 255 x (p25519 - 2)
 
 /-- RFC 8032 5.1.2: the 32 octets of y, little-endian, with the least
 significant bit of x in the most significant bit of the last octet. -/
 def edEncode (P : EdPoint) : Bytes :=
-  let zi := edInv P.z
+  let zi := edFieldInv P.z
   let x := P.x * zi % p25519
   let y := P.y * zi % p25519
   leBytes 32 (y + 2 ^ 255 * (x % 2))
@@ -98,7 +98,7 @@ def edDecode (s : Bytes) : Option EdPoint :=
     let y := n % 2 ^ 255
     if p ≤ y then none
     else
-      let u := edSub (y * y) 1
+      let u := edFieldSub (y * y) 1
       let v := (edD * y % p * y + 1) % p
       let v3 := v * v % p * v % p
       let v7 := v3 * v3 % p * v % p
@@ -106,7 +106,7 @@ def edDecode (s : Bytes) : Option EdPoint :=
       let vx2 := v * (x * x % p) % p
       let root : Option Nat :=
         if vx2 = u then some x
-        else if vx2 = edSub 0 u then some (x * edSqrtM1 % p)
+        else if vx2 = edFieldSub 0 u then some (x * edSqrtM1 % p)
         else none
       match root with
       | none => none
