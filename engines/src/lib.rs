@@ -6,19 +6,23 @@
 
 extern crate alloc;
 
-pub mod ip;
-pub mod udp;
-pub mod tls;
+pub(crate) mod shape;
+
+pub mod dns;
+#[path = "dns/wire.rs"]
+mod dns_wire;
 pub mod http1;
 pub mod http2;
 pub mod http3;
-pub mod ssh;
-pub mod dns;
+pub mod ip;
 pub mod modbus;
-pub mod tcp;
 #[path = "quic-conn.rs"]
 pub mod quic_conn;
-#[path = "quic-streams.rs"]
-pub mod quic_streams;
 #[path = "quic-endpoint.rs"]
 pub mod quic_endpoint;
+#[path = "quic-streams.rs"]
+pub mod quic_streams;
+pub mod ssh;
+pub mod tcp;
+pub mod tls;
+pub mod udp;

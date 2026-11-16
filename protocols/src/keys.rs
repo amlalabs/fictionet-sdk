@@ -670,7 +670,7 @@ impl Parse for Get {
     type Out = Event;
     type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
-        self.der.end().map_err(Error::from)
+        self.der.end().map_err(|failure| Error::from(failure))
     }
     fn reset(&mut self) {
         *self = Self::new(self.root);

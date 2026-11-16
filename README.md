@@ -5,10 +5,8 @@ Fictionet is a network simulation framework. Think of it like a sandbox, but for
 This repository holds its crates:
 
 - `buf` provides seeded random streams.
-- `core` provides machines, `Over`, `Each`, `Either`, `Then`, the allocator,
-  and the driver.
+- `core` provides state machines, sources, pieces, and time.
 - `crypto` provides cryptographic traits and TLS and QUIC key schedules.
-- `derive` provides the `Fork` derive.
 - `codec` provides `Parse`, `Emit`, and `layout!`.
 - `protocols` provides protocol parsers and encoders.
 - `smoltcp` provides the network stack.

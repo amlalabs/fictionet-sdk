@@ -75,6 +75,32 @@ fn data(h: &mut Http3<Vec<u8>>, id: u64, bytes: Vec<u8>) {
 }
 
 #[test]
+fn zero_capacity_rejects_every_encoder_instruction_at_every_split() -> Result<(), u64> {
+    for instruction in [
+        alloc::vec![0x20],
+        alloc::vec![0x21],
+        alloc::vec![0x3f, 0],
+        alloc::vec![0x80, 0],
+    ] {
+        for cut in 0..=instruction.len() {
+            let mut h = machine(2)?;
+            open(&mut h, 2);
+            data(&mut h, 2, alloc::vec![2]);
+            let (first, second) = instruction.split_at(cut);
+            data(&mut h, 2, first.to_vec());
+            data(&mut h, 2, second.to_vec());
+            assert!(matches!(
+                Source::<Event<Vec<u8>>>::next(&mut h),
+                Some(Event::Error {
+                    error: code::QPACK_ENCODER_STREAM_ERROR
+                })
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn admission_refuses_without_changing_existing_requests_and_resets_keep_room() -> Result<(), u64> {
     for limit in 1..8usize {
         let mut h = machine(limit)?;

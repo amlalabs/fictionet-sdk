@@ -6,54 +6,49 @@ open fictionet_engines.tls.state
 
 namespace TlsProofs
 
+/-- Accepting closure changes the write direction immediately and owes its alert. -/
+theorem close_applies_immediately (crypto : Rfc8446.Crypto) (c : Rfc8446.Connection)
+    (i : Rfc8446.Input) (next : Rfc8446.State)
+    (close : i.event = .Close) (openWrite : c.writeClosed = false) :
+    (Rfc8446.accepted crypto c i next).1.writeClosed = true ∧
+      (Rfc8446.accepted crypto c i next).2 = [.SendClose] := by
+  simp [Rfc8446.accepted, close, openWrite, Rfc8446.closeDirection]
+  split <;> rfl
+
 def abstractState : fictionet_engines.tls.state.State → Rfc8446.State
-  | .Start => .start
-  | .Negotiated => .sendServerHello
-  | .ServerHello => .sendEncryptedExtensions
-  | .EncryptedExtensions => .sendCertificate
-  | .Certificate => .sendCertificateVerify
-  | .CertificateVerify => .sendFinished
-  | .WaitFinished => .waitClientFinished
-  | .Connected => .connected
-  | .Closed => .closed
-  | .Failed => .failed
+  | .Start => .Start
+  | .Negotiated => .Negotiated
+  | .ServerHello => .ServerHello
+  | .EncryptedExtensions => .EncryptedExtensions
+  | .Certificate => .Certificate
+  | .CertificateVerify => .CertificateVerify
+  | .WaitFinished => .WaitFinished
+  | .Connected => .Connected
+  | .Closed => .Closed
+  | .Failed => .Failed
 
-def abstractMessage (s : fictionet_engines.tls.state.State) : Event → Rfc8446.Message
-  | .ClientHello => .clientHello
-  | .ServerHello => .serverHello
-  | .EncryptedExtensions => .encryptedExtensions
-  | .Certificate => .serverCertificate
-  | .CertificateVerify => .serverCertificateVerify
-  | .Finished => match s with
-      | .CertificateVerify => .serverFinished
-      | _ => .clientFinished
-  | .KeyUpdate => .keyUpdate
-  | .ChangeCipherSpec => .changeCipherSpec
-  | .Close => .close
-  | .Invalid => .invalid
+def abstractMessage (_ : fictionet_engines.tls.state.State) : Event → Rfc8446.Event
+  | .ClientHello => .ClientHello
+  | .ServerHello => .ServerHello
+  | .EncryptedExtensions => .EncryptedExtensions
+  | .Certificate => .Certificate
+  | .CertificateVerify => .CertificateVerify
+  | .Finished => .Finished
+  | .KeyUpdate => .KeyUpdate
+  | .ChangeCipherSpec => .ChangeCipherSpec
+  | .Close => .Close
+  | .Invalid => .Invalid
 
-/-- Every translated Rust transition terminates without panic and is a
-permitted RFC server transition, including fatal rejection. -/
+/-- Every translated transition terminates and follows the RFC phase diagram,
+or returns a terminal rejection or closure. -/
 theorem transition_refines (s : fictionet_engines.tls.state.State) (e : Event) (v b : Bool) :
     ∃ t, transition s e v b = ok t ∧
-      Rfc8446.Step (abstractState s) (abstractMessage s e) v b (abstractState t) := by
+      (abstractState t = .Failed ∨
+        (e = .Close ∧ abstractState t = .Closed) ∨
+        Rfc8446.nextState (abstractState s) (abstractMessage s e) = some (abstractState t)) := by
   cases s <;> cases e <;> cases v <;> cases b <;>
     refine ⟨_, rfl, ?_⟩ <;>
-    simp only [abstractState, abstractMessage] <;>
-    first
-    | exact .abort
-    | exact .closed
-    | exact .close
-    | exact .clientHello
-    | exact .serverHello
-    | exact .encryptedExtensions
-    | exact .certificate
-    | exact .certificateVerify
-    | exact .finished
-    | exact .clientFinished
-    | exact .keyUpdate
-    | exact .application
-    | exact .changeCipherSpec (by simp)
+    simp [abstractState, abstractMessage, Rfc8446.nextState]
 
 /-- The translated application gate is total and opens exactly in Connected. -/
 theorem application_gate (s : fictionet_engines.tls.state.State) :
@@ -112,10 +107,12 @@ theorem no_application_before_finished (run : Run .Start false t checked)
   apply run_authentication run (by intro h; cases h)
   exact (application_gate t).mp deliver
 
-/-- Every complete translated transition history refines the RFC relation. -/
+/-- Complete translated histories follow the phase diagram with terminal outcomes. -/
 theorem run_refines (run : Run s seen t checked)
-    (reachableStart : Rfc8446.Reachable (abstractState s)) :
-    Rfc8446.Reachable (abstractState t) := by
+    (reachableStart : Relation.ReflTransGen (fun a b : Rfc8446.State =>
+      b = .Failed ∨ b = .Closed ∨ ∃ event, Rfc8446.nextState a event = some b) .Start (abstractState s)) :
+    Relation.ReflTransGen (fun a b : Rfc8446.State =>
+      b = .Failed ∨ b = .Closed ∨ ∃ event, Rfc8446.nextState a event = some b) .Start (abstractState t) := by
   induction run with
   | initial => exact reachableStart
   | next _ edge ih =>
@@ -123,7 +120,11 @@ theorem run_refines (run : Run s seen t checked)
     rw [edge] at h
     simp only [ok.injEq] at h
     rw [← h] at allowed
-    exact .next ih allowed
+    apply Relation.ReflTransGen.tail ih
+    rcases allowed with rejected | closed | ordered
+    · exact Or.inl rejected
+    · exact Or.inr (Or.inl closed.2)
+    · exact Or.inr (Or.inr ⟨_, ordered⟩)
 
 /-- The deliberately permissive early-release control has a counterexample
 before peer authentication, so the safety property distinguishes it. -/
@@ -139,12 +140,17 @@ theorem early_release_counterexample :
 
 /-- The actual scheduling predicates refine the direct server's two sides. -/
 theorem flight_gate (s : fictionet_engines.tls.state.State) :
-    flight_pending s = ok true ↔ Rfc8446.SendsHandshake (abstractState s) := by
-  cases s <;> simp [flight_pending, Rfc8446.SendsHandshake, abstractState]
+    flight_pending s = ok true ↔
+      abstractState s = .Negotiated ∨ abstractState s = .ServerHello ∨
+      abstractState s = .EncryptedExtensions ∨ abstractState s = .Certificate ∨
+      abstractState s = .CertificateVerify := by
+  cases s <;> simp [flight_pending, abstractState]
 
 theorem receive_gate (s : fictionet_engines.tls.state.State) :
-    receiving_allowed s = ok true ↔ Rfc8446.ReceivesNetwork (abstractState s) := by
-  cases s <;> simp [receiving_allowed, Rfc8446.ReceivesNetwork, abstractState]
+    receiving_allowed s = ok true ↔
+      abstractState s = .Start ∨ abstractState s = .WaitFinished ∨
+      abstractState s = .Connected := by
+  cases s <;> simp [receiving_allowed, abstractState]
 
 /-- Unpulled handshake output prevents further record processing. -/
 theorem flight_blocks_receive (s : fictionet_engines.tls.state.State)
@@ -161,5 +167,10 @@ theorem pulled_application_after_finished (run : Run .Start false t checked)
     (deliver : delivery_allowed t ready = ok true) : checked = true := by
   obtain ⟨connected, _⟩ := (delivery_gate t ready).mp deliver
   exact run_authentication run (by intro h; cases h) connected
+
+#print axioms transition_refines
+#print axioms run_refines
+#print axioms no_application_before_finished
+#print axioms pulled_application_after_finished
 
 end TlsProofs

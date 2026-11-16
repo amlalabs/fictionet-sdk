@@ -16,6 +16,15 @@ writes before transport closure; those are environmental obligations.
 -/
 namespace Rfc8446
 
+/-- The record interface applies Close when taken. Retained application
+records are delivered first; Closed reports that close_notify left the
+network output. SendClose below is the obligation to send that alert. -/
+def CloseApplied (closed closing unapplied : Bool) : Prop :=
+  closed = true ∧ closing = true ∧ unapplied = false
+
+def ClosedReport (application : Option Nat) (closing : Bool) : Prop :=
+  application = none ∧ closing = false
+
 /-- RFC 8446 section 3.1: an octet string. -/
 abbrev Bytes := List UInt8
 

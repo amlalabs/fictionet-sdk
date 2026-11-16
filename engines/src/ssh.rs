@@ -2,13 +2,19 @@
 //! Application event spans remain valid until the next mutating call.
 //! The transport is a single byte flow; channels have independent storage.
 
+mod front;
 mod state;
+#[cfg(test)]
+use fictionet_codec::Parse;
+use fictionet_codec::layout::Layout;
+use front::{contains_algorithm, first_algorithm, put, string};
+#[cfg(test)]
+use front::{emit, read};
 pub use state::State;
 
+use crate::shape::{Due, Gives, Row, Takes, Timed, drive, each, earliest, offer, sweep};
 use core::marker::PhantomData;
-use fictionet_codec::layout::Layout;
-use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::{Emit, Parse};
+use fictionet_codec::parse::Span;
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, KeyExchange, Random, Sign};
 use fictionet_protocols::ssh::{self as wire, authentication as auth, exchange};
@@ -23,6 +29,16 @@ const MAC: &[u8] = b"hmac-sha2-256";
 const WIRE: usize = wire::MAX_PACKET + 16;
 const BUFFER: usize = 4096;
 const RECEIVE: usize = 4096;
+/// The longest bind address a forwarding listener keeps (RFC 4254 section 7.1).
+const ADDRESS: usize = 255;
+/// The lowest unprivileged TCP port, the least a port-0 bind may report.
+const UNPRIVILEGED: u16 = 1024;
+/// Channel open failure reasons, RFC 4254 section 5.1.
+const PROHIBITED: u32 = 1;
+const UNKNOWN: u32 = 3;
+const RESOURCE: u32 = 4;
+/// Room for an exit-signal's name, message and language tag.
+const EXIT: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -59,6 +75,36 @@ pub enum Event {
     Opened {
         channel: u32,
     },
+    /// The peer asks to open a direct-tcpip channel (RFC 4254 section 7.2).
+    /// RequestResult accepts it (Opened follows) or refuses it.
+    Open {
+        pending: u64,
+        channel: u32,
+        request: channel::OpenKind,
+    },
+    /// A tcpip-forward or cancel-tcpip-forward request (RFC 4254 section
+    /// 7.1), answered with GlobalResult.
+    Global {
+        pending: u64,
+        request: channel::GlobalRequest,
+    },
+    /// A global request the application accepted that the engine refused
+    /// on the wire: the listener table was full, the address and port were
+    /// already bound, the port reported for a port-0 bind was privileged,
+    /// or a cancel named no bound listener.
+    GlobalRefused {
+        pending: u64,
+    },
+    /// A channel this side opened, named by the token its command gave.
+    Confirmed {
+        token: u64,
+        channel: u32,
+    },
+    /// A channel this side asked for was refused, by the peer or here.
+    Refused {
+        token: u64,
+        reason: u32,
+    },
     Writable {
         channel: u32,
         more: usize,
@@ -73,6 +119,13 @@ pub enum Event {
         channel: u32,
         request: channel::SessionRequest,
     },
+    /// A request that takes no decision and gets no reply: window-change,
+    /// xon-xoff, signal, exit-status, and exit-signal (RFC 4254 sections 6.7
+    /// to 6.10).
+    Notice {
+        channel: u32,
+        request: channel::SessionRequest,
+    },
     Eof {
         channel: u32,
     },
@@ -84,13 +137,66 @@ pub enum Event {
 
 /// All commands are consumed. Dead names do nothing. A write beyond
 /// Writable credit closes only its channel. Read credit is additive.
+/// RequestResult answers channel requests and direct-tcpip opens.
+/// GlobalResult's port is the port bound, sent back only when the request
+/// asked for port 0; for that request it must be an unprivileged port, 1024
+/// or above (RFC 4254 section 7.1). Forward opens a forwarded-tcpip channel
+/// for a listener the peer had bound; Confirmed or Refused answers its token.
+/// X11 opens an x11 channel while a session has X11 forwarding accepted.
+/// ExitStatus and ExitSignal report that the program ended; the notice
+/// leaves after the channel's queued data and before its EOF and CLOSE,
+/// and no data is taken after it. One exit per channel.
 pub enum Command<B> {
-    Authenticate { pending: u64, accepted: bool },
-    RequestResult { pending: u64, accepted: bool },
-    Read { channel: u32, more: usize },
-    Data { channel: u32, data: Piece<B> },
-    Eof { channel: u32 },
-    Close { channel: u32 },
+    Authenticate {
+        pending: u64,
+        accepted: bool,
+    },
+    RequestResult {
+        pending: u64,
+        accepted: bool,
+    },
+    GlobalResult {
+        pending: u64,
+        accepted: bool,
+        port: u16,
+    },
+    Forward {
+        token: u64,
+        address: Piece<B>,
+        port: u16,
+        originator: Piece<B>,
+        originator_port: u16,
+    },
+    X11 {
+        token: u64,
+        originator: Piece<B>,
+        originator_port: u16,
+    },
+    ExitStatus {
+        channel: u32,
+        status: u32,
+    },
+    ExitSignal {
+        channel: u32,
+        signal: Piece<B>,
+        core_dumped: bool,
+        message: Piece<B>,
+        language: Piece<B>,
+    },
+    Read {
+        channel: u32,
+        more: usize,
+    },
+    Data {
+        channel: u32,
+        data: Piece<B>,
+    },
+    Eof {
+        channel: u32,
+    },
+    Close {
+        channel: u32,
+    },
     Disconnect,
 }
 
@@ -99,9 +205,75 @@ enum Protection<A> {
     Encrypted { cipher: A, iv: [u8; 12] },
 }
 
+/// What a channel this side opens asks the peer for, RFC 4254 section 7.2.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opening {
+    Forwarded { port: u16, originator_port: u16 },
+    X11 { originator_port: u16 },
+}
+
+/// An exit notification the application reported, waiting to be sent
+/// before EOF and CLOSE (RFC 4254 section 6.10). Signal strings wait in
+/// the channel's exit buffer, one after another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exit {
+    None,
+    Status(u32),
+    Signal {
+        core_dumped: bool,
+        signal: usize,
+        message: usize,
+        language: usize,
+    },
+}
+
+/// X11 forwarding a session allowed, RFC 4254 section 6.3.1: for one
+/// connection or for many.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum X11Grant {
+    Off,
+    Single,
+    Many,
+}
+
+/// A channel this side opens: its CHANNEL_OPEN is queued (the address and
+/// originator strings wait at the front of its send buffer), sent, or
+/// refused. None once the peer confirms, and for channels the peer opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Local {
+    None,
+    Queued {
+        opening: Opening,
+        address: usize,
+        originator: usize,
+    },
+    Sent,
+    Refused(u32),
+}
+
+/// A forwarding listener the peer bound with tcpip-forward.
+#[derive(Clone, Copy)]
+struct Listener {
+    bound: bool,
+    port: u16,
+    length: usize,
+    address: [u8; ADDRESS],
+}
+impl Listener {
+    const EMPTY: Self = Self {
+        bound: false,
+        port: 0,
+        length: 0,
+        address: [0; ADDRESS],
+    };
+}
+
 #[derive(Clone, Copy)]
 struct Channel {
     open: bool,
+    deciding: bool,
+    local: Local,
+    token: Option<u64>,
     id: u32,
     peer: u32,
     send: u32,
@@ -123,10 +295,20 @@ struct Channel {
     peer_closed: bool,
     closed: bool,
     started: bool,
+    x11: X11Grant,
+    exit: Exit,
+    exited: bool,
+    /// A session channel (RFC 4254 section 6): the only kind that takes
+    /// channel requests, X11 grants, and exit notices.
+    session: bool,
 }
 impl Channel {
     const EMPTY: Self = Self {
+        session: false,
         open: false,
+        deciding: false,
+        local: Local::None,
+        token: None,
         id: 0,
         peer: 0,
         send: 0,
@@ -148,7 +330,309 @@ impl Channel {
         peer_closed: false,
         closed: false,
         started: false,
+        x11: X11Grant::Off,
+        exit: Exit::None,
+        exited: false,
     };
+}
+
+#[derive(Clone, Copy)]
+enum ChannelSignal {
+    Open {
+        id: u32,
+        peer: u32,
+        send: u32,
+        receive: u32,
+        packet: u32,
+    },
+    Propose {
+        id: u32,
+        peer: u32,
+        send: u32,
+        receive: u32,
+        packet: u32,
+    },
+    Accept,
+    Ask {
+        id: u32,
+        token: u64,
+        receive: u32,
+        local: Local,
+    },
+    Asked,
+    Confirm {
+        peer: u32,
+        send: u32,
+        packet: u32,
+    },
+    Refuse(u32),
+    Reset,
+    PeerEof,
+    PeerClose,
+    Adjust(u32),
+    Read(usize),
+    Write {
+        count: u32,
+        end: usize,
+    },
+    Close(bool),
+    Started,
+    Grant(X11Grant),
+    X11Used,
+    Exit(Exit),
+    SentExit,
+    Confirmed,
+    SentData(usize),
+    SentEof,
+    SentClose,
+    Adjusted,
+    Opened,
+    Writable(u32),
+    Received {
+        receive: u32,
+        end: usize,
+    },
+    Delivered(usize),
+    Eof,
+    Release,
+}
+
+impl Row<ChannelSignal> for Channel {
+    fn on(mut self, signal: ChannelSignal) -> (Self, bool) {
+        match signal {
+            ChannelSignal::Open {
+                id,
+                peer,
+                send,
+                receive,
+                packet,
+            } => {
+                if self.open {
+                    return (self, false);
+                }
+                self = Self {
+                    open: true,
+                    id,
+                    peer,
+                    send,
+                    receive,
+                    packet,
+                    confirm: true,
+                    opened: true,
+                    session: true,
+                    ..Self::EMPTY
+                };
+            }
+            ChannelSignal::Propose {
+                id,
+                peer,
+                send,
+                receive,
+                packet,
+            } => {
+                if self.open {
+                    return (self, false);
+                }
+                self = Self {
+                    open: true,
+                    deciding: true,
+                    id,
+                    peer,
+                    send,
+                    receive,
+                    packet,
+                    ..Self::EMPTY
+                };
+            }
+            ChannelSignal::Accept => {
+                if !self.deciding {
+                    return (self, false);
+                }
+                self.deciding = false;
+                self.confirm = true;
+                self.opened = true;
+            }
+            ChannelSignal::Ask {
+                id,
+                token,
+                receive,
+                local,
+            } => {
+                if self.open {
+                    return (self, false);
+                }
+                self = Self {
+                    open: true,
+                    local,
+                    token: Some(token),
+                    id,
+                    receive,
+                    ..Self::EMPTY
+                };
+            }
+            ChannelSignal::Asked => self.local = Local::Sent,
+            ChannelSignal::Confirm { peer, send, packet } => {
+                if self.local != Local::Sent {
+                    return (self, false);
+                }
+                self.local = Local::None;
+                self.peer = peer;
+                self.send = send;
+                self.packet = packet;
+                self.opened = true;
+            }
+            ChannelSignal::Refuse(reason) => {
+                if self.local != Local::Sent {
+                    return (self, false);
+                }
+                self.local = Local::Refused(reason);
+            }
+            ChannelSignal::Reset => {
+                self.exit = Exit::None;
+                self.sent_close = true;
+                self.emit_close = true;
+                self.outgoing = 0;
+                self.incoming = 0;
+                self.credit = 0;
+                self.adjust = 0;
+                self.emit_eof = false;
+                self.eof = false;
+                self.closed = true;
+            }
+            ChannelSignal::PeerEof => {
+                if self.received_eof {
+                    return (self, false);
+                }
+                self.received_eof = true;
+                self.eof = !self.sent_close;
+            }
+            ChannelSignal::PeerClose => {
+                self.exit = Exit::None;
+                if !self.sent_close {
+                    self.sent_close = true;
+                    self.emit_close = true;
+                }
+                self.peer_closed = true;
+                self.outgoing = 0;
+                self.emit_eof = false;
+                self.closed = true;
+                self.credit = 0;
+                self.adjust = 0;
+            }
+            ChannelSignal::Adjust(more) => {
+                if !self.sent_close {
+                    let Ok(reserved) = u32::try_from(self.outgoing) else {
+                        return (self, false);
+                    };
+                    if increase(self.send, reserved)
+                        .and_then(|sum| increase(sum, more))
+                        .is_none()
+                    {
+                        return (self, false);
+                    }
+                    let Some(send) = increase(self.send, more) else {
+                        return (self, false);
+                    };
+                    self.send = send;
+                }
+            }
+            ChannelSignal::Read(more) => {
+                if !self.sent_close || self.peer_closed {
+                    self.read = self.read.saturating_add(more);
+                }
+            }
+            ChannelSignal::Write { count, end } => {
+                let (Some(credit), Some(send)) =
+                    (self.credit.checked_sub(count), self.send.checked_sub(count))
+                else {
+                    return (self, false);
+                };
+                self.credit = credit;
+                self.send = send;
+                self.outgoing = end;
+            }
+            ChannelSignal::Close(close) => {
+                if !self.sent_close {
+                    self.credit = 0;
+                    if close {
+                        self.sent_close = true;
+                        self.emit_close = true;
+                    } else if !self.sent_eof {
+                        self.sent_eof = true;
+                        self.emit_eof = true;
+                    }
+                }
+            }
+            ChannelSignal::Started => self.started = true,
+            ChannelSignal::Grant(grant) => self.x11 = grant,
+            ChannelSignal::Exit(exit) => {
+                if self.sent_close || self.exited {
+                    return (self, false);
+                }
+                self.exit = exit;
+                self.exited = true;
+                self.credit = 0;
+            }
+            ChannelSignal::SentExit => self.exit = Exit::None,
+            ChannelSignal::X11Used => {
+                if self.x11 == X11Grant::Single {
+                    self.x11 = X11Grant::Off;
+                }
+            }
+            ChannelSignal::Confirmed => self.confirm = false,
+            ChannelSignal::SentData(count) => {
+                let Some(remaining) = self.outgoing.checked_sub(count) else {
+                    return (self, false);
+                };
+                self.outgoing = remaining;
+            }
+            ChannelSignal::SentEof => self.emit_eof = false,
+            ChannelSignal::SentClose => self.emit_close = false,
+            ChannelSignal::Adjusted => {
+                let Some(receive) = increase(self.receive, self.adjust) else {
+                    return (self, false);
+                };
+                self.receive = receive;
+                self.adjust = 0;
+            }
+            ChannelSignal::Opened => self.opened = false,
+            ChannelSignal::Writable(more) => {
+                let Some(credit) = increase(self.credit, more) else {
+                    return (self, false);
+                };
+                self.credit = credit;
+            }
+            ChannelSignal::Received { receive, end } => {
+                self.receive = receive;
+                self.incoming = end;
+            }
+            ChannelSignal::Delivered(count) => {
+                let (Some(incoming), Some(read)) = (
+                    self.incoming.checked_sub(count),
+                    self.read.checked_sub(count),
+                ) else {
+                    return (self, false);
+                };
+                let adjust = if self.sent_close {
+                    self.adjust
+                } else {
+                    let Ok(count) = u32::try_from(count) else {
+                        return (self, false);
+                    };
+                    let Some(adjust) = increase(self.adjust, count) else {
+                        return (self, false);
+                    };
+                    adjust
+                };
+                self.incoming = incoming;
+                self.read = read;
+                self.adjust = adjust;
+            }
+            ChannelSignal::Eof => self.eof = false,
+            ChannelSignal::Release => self = Self::EMPTY,
+        }
+        (self, true)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -164,6 +648,54 @@ enum Question {
         reply: bool,
         starts: bool,
     },
+    Open {
+        channel: u32,
+        request: channel::OpenKind,
+    },
+    Global {
+        request: channel::GlobalRequest,
+        reply: bool,
+    },
+}
+
+/// Whose turn a decision waits for: replies keep request order per owner
+/// (RFC 4254 sections 4 and 5.4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    None,
+    Password,
+    Global,
+    Channel(u32),
+}
+
+/// Which command answers a decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Password,
+    Channel,
+    Global,
+}
+
+impl Question {
+    fn decision(self) -> Option<Decision> {
+        match self {
+            Question::Empty => None,
+            Question::Password { .. } => Some(Decision::Password),
+            Question::Request { .. } | Question::Open { .. } => Some(Decision::Channel),
+            Question::Global { .. } => Some(Decision::Global),
+        }
+    }
+
+    fn owner(self) -> Owner {
+        match self {
+            Question::Empty => Owner::None,
+            Question::Password { .. } => Owner::Password,
+            Question::Global { .. } => Owner::Global,
+            Question::Request { channel, .. } | Question::Open { channel, .. } => {
+                Owner::Channel(channel)
+            }
+        }
+    }
 }
 #[derive(Clone, Copy)]
 struct Pending {
@@ -172,6 +704,10 @@ struct Pending {
     deadline: Time,
     reported: bool,
     answer: Option<bool>,
+    port: u16,
+    /// REQUEST_FAILUREs owed to global requests that arrived before this
+    /// reply-wanted one and took no decision; they leave before its reply.
+    before: u64,
     length: usize,
     offset: usize,
 }
@@ -182,9 +718,95 @@ impl Pending {
         deadline: Time(0),
         reported: false,
         answer: None,
+        port: 0,
+        before: 0,
         length: 0,
         offset: 0,
     };
+
+    /// A global request whose answer goes back to the peer.
+    fn replied_global(&self) -> bool {
+        matches!(self.question, Question::Global { reply: true, .. })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PendingSignal {
+    Shift {
+        end: usize,
+        length: usize,
+    },
+    Ask {
+        question: Question,
+        id: u64,
+        deadline: Time,
+        length: usize,
+        offset: usize,
+    },
+    Report,
+    Notice,
+    Answer {
+        accepted: bool,
+        port: u16,
+    },
+    Reject,
+    /// Owes this many earlier refusals before the reply.
+    Owe(u64),
+    /// One owed refusal was sent.
+    Refused,
+    Release,
+}
+
+impl Row<PendingSignal> for Pending {
+    fn on(mut self, signal: PendingSignal) -> (Self, bool) {
+        match signal {
+            PendingSignal::Shift { end, length } => {
+                if self.offset < end || matches!(self.question, Question::Empty) || length == 0 {
+                    return (self, false);
+                }
+                self.offset = self.offset.saturating_sub(length);
+            }
+            PendingSignal::Ask {
+                question,
+                id,
+                deadline,
+                length,
+                offset,
+            } => {
+                if !matches!(self.question, Question::Empty) {
+                    return (self, false);
+                }
+                self = Self {
+                    question,
+                    id,
+                    deadline,
+                    reported: false,
+                    answer: None,
+                    port: 0,
+                    before: 0,
+                    length,
+                    offset,
+                };
+            }
+            PendingSignal::Report => self.reported = true,
+            PendingSignal::Notice => self.answer = Some(true),
+            PendingSignal::Answer { accepted, port } => {
+                self.answer = Some(accepted);
+                self.port = port;
+            }
+            PendingSignal::Reject => {
+                self.reported = true;
+                self.answer = Some(false);
+            }
+            PendingSignal::Owe(count) => self.before = count,
+            PendingSignal::Refused => match self.before.checked_sub(1) {
+                Some(before) => self.before = before,
+                None => return (self, false),
+            },
+            PendingSignal::Release => self = Self::EMPTY,
+        }
+        (self, true)
+    }
 }
 
 // Transport replies are held by the single transport state, never appended.
@@ -197,7 +819,6 @@ enum Reply {
     NewKeys,
     Service,
     OpenFailure { peer: u32, reason: u32 },
-    GlobalFailure,
     Unimplemented(u32),
     Disconnect,
 }
@@ -243,7 +864,16 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     extended: [[u32; RECEIVE]; N],
     is_extended: [[bool; RECEIVE]; N],
     sending: [[u8; BUFFER]; N],
+    exits: [[u8; EXIT]; N],
     pending: [Pending; N],
+    listeners: [Listener; N],
+    refused: Option<(u64, u32)>,
+    /// REQUEST_FAILUREs owed after every pending reply-wanted global
+    /// request: unknown requests and requests that found no room.
+    refusals: u64,
+    /// A global request the application accepted that the engine refused,
+    /// until the application is told.
+    overruled: Option<u64>,
     questions: [u8; WIRE],
     question_used: usize,
     next_channel: u64,
@@ -259,55 +889,9 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     disconnected: bool,
     algorithms_type: PhantomData<(K, S)>,
 }
-fn limit<T>(_: T) -> Error {
-    Error::Limit
-}
-
-fn read<'wire, L: Layout<'wire, Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error> {
-    let mut parser = L::parser();
-    let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
-    if let Err(error) = parser.end() {
-        return Err(Error::Protocol(error.into()));
-    }
-    let found = match parser.next() {
-        Some(Ok(found)) => found,
-        Some(Err(error)) => return Err(Error::Protocol(error.into())),
-        None => return Err(Error::Limit),
-    };
-    if !piece.is_empty() {
-        Err(Error::State)
-    } else {
-        Ok(found.found())
-    }
-}
-
-fn emit<'wire, L: Layout<'wire, Error = wire::Error>>(
-    out: &mut [u8],
-    value: &L::Value,
-    bytes: &'wire [u8],
-) -> Result<usize, Error> {
-    let mut emitter = L::emitter(value, bytes)?;
-    let (used, done) = emitter.emit(out);
-    if done { Ok(used) } else { Err(Error::Limit) }
-}
-
-fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Error> {
-    let end = at.checked_add(bytes.len()).ok_or(Error::Limit)?;
-    out.get_mut(at..end)
-        .ok_or(Error::Limit)?
-        .copy_from_slice(bytes);
-    Ok(end)
-}
-
-fn string(out: &mut [u8], at: usize, bytes: &[u8]) -> Result<usize, Error> {
-    let length = u32::try_from(bytes.len()).map_err(limit)?;
-    let at = put(out, at, &length.to_be_bytes())?;
-    put(out, at, bytes)
-}
 
 fn hash_string<H: Hash>(hash: &mut H, bytes: &[u8]) -> Result<(), Error> {
-    let length = u32::try_from(bytes.len()).map_err(limit)?;
+    let length = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
     hash.update(&length.to_be_bytes());
     hash.update(bytes);
     Ok(())
@@ -323,15 +907,16 @@ fn hash_secret<H: Hash>(hash: &mut H, secret: &[u8; 32]) -> Result<(), Error> {
         }
     }
     let bytes = secret.get(start..).ok_or(Error::Limit)?;
-    let positive = match bytes.first() {
-        Some(byte) => byte & 0x80 != 0,
-        None => false,
-    };
+    let positive = bytes.first().is_some_and(|byte| byte & 0x80 != 0);
     let length = bytes
         .len()
         .checked_add(usize::from(positive))
         .ok_or(Error::Limit)?;
-    hash.update(&u32::try_from(length).map_err(limit)?.to_be_bytes());
+    hash.update(
+        &u32::try_from(length)
+            .map_err(|_| Error::Limit)?
+            .to_be_bytes(),
+    );
     if positive {
         hash.update(&[0]);
     }
@@ -354,33 +939,17 @@ fn derive<H: Hash<Out = [u8; 32]>>(
 }
 
 fn next_iv(iv: &mut [u8; 12]) -> Result<(), Error> {
-    let counter = u64::from_be_bytes(iv.get(4..).ok_or(Error::Limit)?.try_into().map_err(limit)?);
+    let counter = u64::from_be_bytes(
+        iv.get(4..)
+            .ok_or(Error::Limit)?
+            .try_into()
+            .map_err(|_| Error::Limit)?,
+    );
     let counter = counter.checked_add(1).ok_or(Error::Limit)?;
     iv.get_mut(4..)
         .ok_or(Error::Limit)?
         .copy_from_slice(&counter.to_be_bytes());
     Ok(())
-}
-
-fn named(list: &[u8], name: &[u8]) -> bool {
-    let mut start = 0;
-    let mut at = 0;
-    let mut found = false;
-    while at < list.len() {
-        if list.get(at) == Some(&b',') {
-            found |= list.get(start..at) == Some(name);
-            start = at.saturating_add(1);
-        }
-        at = at.saturating_add(1);
-    }
-    found || list.get(start..) == Some(name)
-}
-
-fn first_named(list: &[u8], name: &[u8]) -> bool {
-    match list.strip_prefix(name) {
-        Some(rest) => rest.is_empty() || rest.first() == Some(&b','),
-        None => false,
-    }
 }
 
 impl<K, S, H, A, R, const N: usize> Server<K, S, H, A, R, N>
@@ -442,7 +1011,12 @@ where
             extended: [[0; RECEIVE]; N],
             is_extended: [[false; RECEIVE]; N],
             sending: [[0; BUFFER]; N],
+            exits: [[0; EXIT]; N],
             pending: [Pending::EMPTY; N],
+            listeners: [Listener::EMPTY; N],
+            refused: None,
+            refusals: 0,
+            overruled: None,
             questions: [0; WIRE],
             question_used: 0,
             next_channel: 0,
@@ -451,7 +1025,7 @@ where
             now: Time(0),
             wire_cursor: 0,
             event_cursor: 0,
-            window: window.min(u32::try_from(RECEIVE).map_err(limit)?),
+            window: window.min(u32::try_from(RECEIVE).map_err(|_| Error::Limit)?),
             packet,
             sequence: 0,
             error: None,
@@ -487,147 +1061,19 @@ where
             .ok_or(Error::Limit)
     }
 
+    fn phase(&mut self, message: Message) -> Result<(), Error> {
+        self.state = transition(self.state, message, self.resume).ok_or(Error::State)?;
+        Ok(())
+    }
+
     fn fail(&mut self, error: Error) {
-        self.state = State::Closed;
+        let _ = self.phase(Message::Disconnect);
         self.reply = Reply::None;
         self.written = 0;
         self.sent = 0;
         self.error = Some(error);
-        self.pending = [Pending::EMPTY; N];
+        each(&mut self.pending, PendingSignal::Release);
         self.question_used = 0;
-    }
-
-    fn encode<'wire, L: Layout<'wire, Error = wire::Error>>(
-        &mut self,
-        value: &L::Value,
-        bytes: &'wire [u8],
-    ) -> Result<(), Error> {
-        let size = emit::<L>(self.tx.get_mut(5..).ok_or(Error::Limit)?, value, bytes)?;
-        if size == 0 || size > wire::MAX_PAYLOAD {
-            return Err(Error::Limit);
-        }
-        let encrypted = matches!(self.outgoing, Protection::Encrypted { .. });
-        let block = if encrypted { 16usize } else { 8usize };
-        let overhead = if encrypted { 1usize } else { 5usize };
-        let content = size.checked_add(overhead).ok_or(Error::Limit)?;
-        let mut padding = block.checked_sub(content % block).ok_or(Error::Limit)?;
-        if padding < 4 {
-            padding = padding.checked_add(block).ok_or(Error::Limit)?;
-        }
-        let length = size
-            .checked_add(padding)
-            .ok_or(Error::Limit)?
-            .checked_add(1)
-            .ok_or(Error::Limit)?;
-        let end = length.checked_add(4).ok_or(Error::Limit)?;
-        let pad_at = size.checked_add(5).ok_or(Error::Limit)?;
-        self.random
-            .fill(self.tx.get_mut(pad_at..end).ok_or(Error::Limit)?);
-        put(
-            &mut self.tx,
-            0,
-            &u32::try_from(length).map_err(limit)?.to_be_bytes(),
-        )?;
-        *self.tx.get_mut(4).ok_or(Error::Limit)? = u8::try_from(padding).map_err(limit)?;
-        match &mut self.outgoing {
-            Protection::Clear => self.written = end,
-            Protection::Encrypted { cipher, iv } => {
-                let aad: [u8; 4] = self
-                    .tx
-                    .get(..4)
-                    .ok_or(Error::Limit)?
-                    .try_into()
-                    .map_err(limit)?;
-                let mut tag = [0; 16];
-                cipher.seal(
-                    iv,
-                    &aad,
-                    self.tx.get_mut(4..end).ok_or(Error::Limit)?,
-                    &mut tag,
-                )?;
-                self.written = put(&mut self.tx, end, &tag)?;
-                next_iv(iv)?;
-            }
-        }
-        Ok(())
-    }
-    fn offer(&mut self) -> Result<(), Error> {
-        let mut cookie = [0; 16];
-        self.random.fill(&mut cookie);
-        let mut source = [0; 256];
-        let mut used = 0usize;
-        let mut spans = [Span::EMPTY; 10];
-        let mut result = Ok(());
-        let names: [&[u8]; 10] = [
-            KEX, HOST, CIPHER, CIPHER, MAC, MAC, b"none", b"none", b"", b"",
-        ];
-        for (slot, name) in spans.iter_mut().zip(names) {
-            let start = used;
-            if result.is_ok() {
-                match put(&mut source, used, name) {
-                    Ok(end) => {
-                        used = end;
-                        *slot = Span { start, end };
-                    }
-                    Err(error) => result = Err(error),
-                }
-            }
-        }
-        result?;
-        let [
-            kex_algorithms,
-            server_host_key_algorithms,
-            encryption_client_to_server,
-            encryption_server_to_client,
-            mac_client_to_server,
-            mac_server_to_client,
-            compression_client_to_server,
-            compression_server_to_client,
-            languages_client_to_server,
-            languages_server_to_client,
-        ] = spans;
-        let value = wire::Message::KexInit(wire::KexInit {
-            cookie,
-            kex_algorithms,
-            server_host_key_algorithms,
-            encryption_client_to_server,
-            encryption_server_to_client,
-            mac_client_to_server,
-            mac_server_to_client,
-            compression_client_to_server,
-            compression_server_to_client,
-            languages_client_to_server,
-            languages_server_to_client,
-            first_kex_packet_follows: wire::Boolean { value: 0 },
-            reserved: 0,
-        });
-        self.algorithms_len = emit::<wire::Message>(&mut self.algorithms, &value, &source)?;
-        self.reply = Reply::Offer;
-        Ok(())
-    }
-
-    fn version(&mut self, byte: u8) -> Result<(), Error> {
-        self.lines.byte(byte);
-        if let Some(line) = self.lines.next() {
-            match line?.found() {
-                wire::Line::Version(id) => {
-                    let bytes = self.rx.get(..self.used).ok_or(Error::Limit)?;
-                    if id.protocol.of(bytes) != Some(&b"2.0"[..]) {
-                        return Err(Error::State);
-                    }
-                    let text = match bytes.strip_suffix(b"\r\n") {
-                        Some(text) => text,
-                        None => bytes.strip_suffix(b"\n").ok_or(Error::State)?,
-                    };
-                    self.client_len = put(&mut self.client, 0, text)?;
-                    self.state = transition(self.state, Message::Version).ok_or(Error::State)?;
-                    self.offer()?;
-                    self.used = 0;
-                }
-                wire::Line::Banner(_) => return Err(Error::State),
-            }
-        }
-        Ok(())
     }
 
     fn algorithms(&mut self, value: wire::KexInit) -> Result<(), Error> {
@@ -642,24 +1088,20 @@ where
             (value.compression_client_to_server, &b"none"[..]),
             (value.compression_server_to_client, &b"none"[..]),
         ];
-        let mut agreed = true;
-        let mut failure = None;
+        let mut agreed = Ok(true);
         for (span, name) in supported {
-            if failure.is_none() {
-                match span.of(payload) {
-                    Some(list) => agreed &= named(list, name),
-                    None => failure = Some(Error::Limit),
-                }
+            if let Ok(prior) = agreed {
+                agreed = match span.of(payload) {
+                    Some(list) => Ok(prior && contains_algorithm(list, name)),
+                    None => Err(Error::Limit),
+                };
             }
         }
-        if let Some(error) = failure {
-            return Err(error);
-        }
-        if !agreed {
+        if !agreed? {
             return Err(Error::Algorithm);
         }
-        let guessed = first_named(value.kex_algorithms.of(payload).ok_or(Error::Limit)?, KEX)
-            && first_named(
+        let guessed = first_algorithm(value.kex_algorithms.of(payload).ok_or(Error::Limit)?, KEX)
+            && first_algorithm(
                 value
                     .server_host_key_algorithms
                     .of(payload)
@@ -686,13 +1128,9 @@ where
         hash_string(&mut self.transcript, host.get(..end).ok_or(Error::Limit)?)
     }
 
-    fn exchange(&mut self) -> Result<(), Error> {
-        let value = read::<exchange::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-        let exchange::Message::Init(init) = value else {
-            return Err(Error::State);
-        };
+    fn exchange_message(&mut self, init: exchange::Init) -> Result<(), Error> {
         let client = self.payload_bytes(init.public)?;
-        let client: [u8; 32] = client.try_into().map_err(limit)?;
+        let client: [u8; 32] = client.try_into().map_err(|_| Error::Limit)?;
         let (public, shared) = K::answer(&mut self.random, &client)?;
         hash_string(&mut self.transcript, &client)?;
         hash_string(&mut self.transcript, &public)?;
@@ -749,19 +1187,279 @@ where
         Ok(())
     }
 
+    fn channel_signal(&mut self, index: usize, signal: ChannelSignal) -> Result<(), Error> {
+        let end = index.checked_add(1).ok_or(Error::Channel)?;
+        let rows = self.channels.get_mut(index..end).ok_or(Error::Channel)?;
+        if offer(rows, signal) {
+            Ok(())
+        } else {
+            Err(Error::Window)
+        }
+    }
+
+    fn pending_signal(&mut self, index: usize, signal: PendingSignal) -> Result<(), Error> {
+        let end = index.checked_add(1).ok_or(Error::Limit)?;
+        let rows = self.pending.get_mut(index..end).ok_or(Error::Limit)?;
+        if offer(rows, signal) {
+            Ok(())
+        } else {
+            Err(Error::Limit)
+        }
+    }
+
+    /// A channel both sides know: not waiting for the application's or the
+    /// peer's answer to its open.
     fn channel(&self, id: u32) -> Option<usize> {
         let mut found = None;
-        for (i, &slot) in self.channels.iter().enumerate() {
-            if slot.open && slot.id == id {
+        for (i, slot) in self.channels.iter().enumerate() {
+            if slot.open && slot.id == id && !slot.deciding && slot.local == Local::None {
                 found = Some(i);
             }
         }
         found
     }
 
+    /// A channel the peer opened that waits for the application's answer.
+    fn proposed(&self, id: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if slot.open && slot.id == id && slot.deciding {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// A channel this side opened that waits for the peer's answer.
+    fn asked(&self, id: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if slot.open && slot.id == id && slot.local == Local::Sent {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// Whether a channel the peer knows already uses this peer number.
+    fn peer_used(&self, peer: u32) -> bool {
+        let mut used = false;
+        for slot in &self.channels {
+            if slot.open && slot.local == Local::None && slot.peer == peer {
+                used = true;
+            }
+        }
+        used
+    }
+
+    /// A session whose x11-req was accepted and that is still open.
+    fn x11(&self) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if found.is_none()
+                && slot.open
+                && slot.session
+                && !slot.deciding
+                && slot.local == Local::None
+                && !slot.sent_close
+                && slot.x11 != X11Grant::Off
+            {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// A session that can still report its program's exit: open, not
+    /// closing, and with no exit reported yet.
+    fn exiting(&self, id: u32) -> Result<Option<usize>, Error> {
+        let Some(index) = self.channel(id) else {
+            return Ok(None);
+        };
+        let slot = self.channels.get(index).ok_or(Error::Channel)?;
+        if !slot.session || slot.sent_close || slot.exited {
+            Ok(None)
+        } else {
+            Ok(Some(index))
+        }
+    }
+
+    /// Keeps an exit-signal's strings for sending. Strings that do not fit
+    /// or that RFC 4254 section 6.10 does not allow close the channel.
+    fn exit_signal(
+        &mut self,
+        index: usize,
+        core_dumped: bool,
+        signal: &[u8],
+        message: &[u8],
+        language: &[u8],
+    ) -> Result<(), Error> {
+        let fits = signal
+            .len()
+            .checked_add(message.len())
+            .and_then(|length| length.checked_add(language.len()))
+            .is_some_and(|length| length <= EXIT);
+        if !fits {
+            return self.reset(index);
+        }
+        let buffer = self.exits.get_mut(index).ok_or(Error::Channel)?;
+        let at = put(buffer, 0, signal)?;
+        let after = put(buffer, at, message)?;
+        put(buffer, after, language)?;
+        let value = exit_signal(core_dumped, signal.len(), message.len(), language.len())?;
+        // The codec checks the fields before writing anything: a signal
+        // name the RFC lists or name@domain, a UTF-8 message, and a
+        // language tag.
+        if <channel::ExitSignal as Layout>::emitter(&value, buffer).is_err() {
+            return self.reset(index);
+        }
+        self.channel_signal(
+            index,
+            ChannelSignal::Exit(Exit::Signal {
+                core_dumped,
+                signal: signal.len(),
+                message: message.len(),
+                language: language.len(),
+            }),
+        )
+    }
+
+    fn vacant(&self) -> Option<usize> {
+        let mut vacant = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if !slot.open && vacant.is_none() {
+                vacant = Some(i);
+            }
+        }
+        vacant
+    }
+
+    fn listener(&self, address: &[u8], port: u16) -> Option<usize> {
+        let mut found = None;
+        for (i, entry) in self.listeners.iter().enumerate() {
+            if entry.bound
+                && entry.port == port
+                && entry.address.get(..entry.length) == Some(address)
+            {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// Opens a channel toward the peer, or refuses it here when it is not
+    /// allowed or has no room. The strings wait in the slot's send buffer.
+    fn ask(
+        &mut self,
+        token: u64,
+        allowed: bool,
+        opening: Opening,
+        address: &[u8],
+        originator: &[u8],
+    ) -> Result<bool, Error> {
+        if !allowed || self.state != State::Connection {
+            self.refused = Some((token, PROHIBITED));
+            return Ok(false);
+        }
+        let length = address.len().checked_add(originator.len());
+        let (Some(index), Ok(id), Some(length)) =
+            (self.vacant(), u32::try_from(self.next_channel), length)
+        else {
+            self.refused = Some((token, RESOURCE));
+            return Ok(false);
+        };
+        if length > BUFFER {
+            self.refused = Some((token, RESOURCE));
+            return Ok(false);
+        }
+        let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
+        let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
+        let at = put(buffer, 0, address)?;
+        put(buffer, at, originator)?;
+        self.channel_signal(
+            index,
+            ChannelSignal::Ask {
+                id,
+                token,
+                receive: self.window,
+                local: Local::Queued {
+                    opening,
+                    address: address.len(),
+                    originator: originator.len(),
+                },
+            },
+        )?;
+        self.next_channel = after;
+        Ok(true)
+    }
+
+    /// Applies an answered tcpip-forward or cancel-tcpip-forward to the
+    /// listener table. Some holds the reply's bound port, when it has one.
+    fn forward(
+        &mut self,
+        slot: Pending,
+        request: channel::GlobalRequest,
+    ) -> Result<Option<Option<u16>>, Error> {
+        if slot.answer != Some(true) {
+            return Ok(None);
+        }
+        let (forward, cancel) = match request {
+            channel::GlobalRequest::TcpIpForward(forward) => (forward, false),
+            channel::GlobalRequest::CancelTcpIpForward(forward) => (forward, true),
+            channel::GlobalRequest::Other { .. } => return Ok(None),
+        };
+        let start = slot
+            .offset
+            .checked_add(forward.address.start)
+            .ok_or(Error::Limit)?;
+        let end = slot
+            .offset
+            .checked_add(forward.address.end)
+            .ok_or(Error::Limit)?;
+        // TCP ports are 16 bits; a port-0 request binds the unprivileged
+        // port the application chose (RFC 4254 section 7.1).
+        let Ok(asked) = u16::try_from(forward.port) else {
+            return Ok(None);
+        };
+        let port = if asked == 0 && !cancel {
+            slot.port
+        } else {
+            asked
+        };
+        let mut free = None;
+        for (i, entry) in self.listeners.iter().enumerate() {
+            if !entry.bound && free.is_none() {
+                free = Some(i);
+            }
+        }
+        let address = self.questions.get(start..end).ok_or(Error::Limit)?;
+        let existing = self.listener(address, port);
+        let target = if cancel { existing } else { free };
+        let Some(index) = target else {
+            return Ok(None);
+        };
+        if !cancel
+            && ((asked == 0 && port < UNPRIVILEGED)
+                || address.len() > ADDRESS
+                || existing.is_some())
+        {
+            return Ok(None);
+        }
+        let entry = self.listeners.get_mut(index).ok_or(Error::Limit)?;
+        if cancel {
+            *entry = Listener::EMPTY;
+            return Ok(Some(None));
+        }
+        put(&mut entry.address, 0, address)?;
+        entry.bound = true;
+        entry.port = port;
+        entry.length = address.len();
+        Ok(Some(if asked == 0 { Some(port) } else { None }))
+    }
+
     fn insert(&mut self, question: Question) -> Result<usize, Error> {
         let mut vacant = None;
-        for (i, &slot) in self.pending.iter().enumerate() {
+        for (i, slot) in self.pending.iter().enumerate() {
             if vacant.is_none() && matches!(slot.question, Question::Empty) {
                 vacant = Some(i);
             }
@@ -773,63 +1471,37 @@ where
         let offset = self.question_used;
         let length = payload.len();
         let end = put(&mut self.questions, offset, payload)?;
-        *self.pending.get_mut(index).ok_or(Error::Limit)? = Pending {
-            question,
-            id,
-            deadline,
-            reported: false,
-            answer: None,
-            length,
-            offset,
-        };
+        self.pending_signal(
+            index,
+            PendingSignal::Ask {
+                question,
+                id,
+                deadline,
+                length,
+                offset,
+            },
+        )?;
         self.question_used = end;
         self.next_pending = after;
         Ok(index)
     }
 
-    fn authentication(&mut self) -> Result<(), Error> {
-        let value = read::<auth::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-        let auth::Message::Request(request) = value else {
-            return Err(Error::State);
-        };
-        if self.payload_bytes(request.service)? != b"ssh-connection" {
-            return Err(Error::State);
+    fn password(&mut self, user: Span, password: Option<Span>) -> Result<(), Error> {
+        if let Some(password) = password {
+            self.insert(Question::Password { user, password })?;
+        } else {
+            let index = self.insert(Question::Password {
+                user: Span::EMPTY,
+                password: Span::EMPTY,
+            })?;
+            self.pending_signal(index, PendingSignal::Reject)?;
         }
-        if self.payload_bytes(request.method)? == b"password" {
-            let password = read::<auth::Password>(self.payload_bytes(request.data)?)?;
-            if password.change.value == 0 && password.extra.is_empty() {
-                let password = auth::Password::shifted(password, request.data.start)
-                    .map_err(wire::Error::from)?;
-                self.insert(Question::Password {
-                    user: request.user,
-                    password: password.password,
-                })?;
-                return Ok(());
-            }
-        }
-        // A protocol rejection still follows earlier authentication decisions.
-        let index = self.insert(Question::Password {
-            user: Span::EMPTY,
-            password: Span::EMPTY,
-        })?;
-        let slot = self.pending.get_mut(index).ok_or(Error::Limit)?;
-        slot.reported = true;
-        slot.answer = Some(false);
         Ok(())
     }
 
     fn reset(&mut self, index: usize) -> Result<(), Error> {
-        let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-        slot.sent_close = true;
-        slot.emit_close = true;
-        slot.outgoing = 0;
-        slot.incoming = 0;
-        slot.credit = 0;
-        slot.adjust = 0;
-        slot.emit_eof = false;
-        slot.eof = false;
-        slot.closed = true;
-        let id = slot.id;
+        let id = self.channels.get(index).ok_or(Error::Channel)?.id;
+        self.channel_signal(index, ChannelSignal::Reset)?;
         self.cancel(id)?;
         Ok(())
     }
@@ -837,94 +1509,107 @@ where
     fn remove_pending(&mut self, index: usize) -> Result<(), Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
         let end = slot.offset.checked_add(slot.length).ok_or(Error::Limit)?;
-        let remaining = self
+        let length = self
             .question_used
             .checked_sub(slot.offset)
             .ok_or(Error::Limit)?;
         shift(
-            self.questions.get_mut(slot.offset..).ok_or(Error::Limit)?,
+            self.questions
+                .get_mut(slot.offset..self.question_used)
+                .ok_or(Error::Limit)?,
             slot.length,
-            remaining,
+            length,
         )?;
-        let mut failure = None;
-        for other in &mut self.pending {
-            if failure.is_none()
-                && other.offset >= end
-                && !matches!(other.question, Question::Empty)
-            {
-                match other.offset.checked_sub(slot.length) {
-                    Some(offset) => other.offset = offset,
-                    None => failure = Some(Error::Limit),
-                }
-            }
-        }
-        if let Some(error) = failure {
-            return Err(error);
-        }
+        each(
+            &mut self.pending,
+            PendingSignal::Shift {
+                end,
+                length: slot.length,
+            },
+        );
         self.question_used = self
             .question_used
             .checked_sub(slot.length)
             .ok_or(Error::Limit)?;
-        *self.pending.get_mut(index).ok_or(Error::Limit)? = Pending::EMPTY;
+        self.pending_signal(index, PendingSignal::Release)?;
         Ok(())
     }
 
     fn cancel(&mut self, id: u32) -> Result<(), Error> {
-        let mut result = Ok(());
         for index in 0..N {
-            if result.is_ok() {
-                match self.pending.get(index) {
-                    Some(slot) => {
-                        if let Question::Request { channel, .. } = slot.question
-                            && channel == id
-                        {
-                            result = self.remove_pending(index);
-                        }
-                    }
-                    None => result = Err(Error::Limit),
-                }
+            let slot = *self.pending.get(index).ok_or(Error::Limit)?;
+            if let Question::Request { channel, .. } = slot.question
+                && channel == id
+            {
+                self.remove_pending(index)?;
             }
         }
-        result
+        Ok(())
     }
 
-    fn connection(&mut self) -> Result<(), Error> {
-        let message = read::<channel::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
+    fn connection_message(&mut self, message: channel::Message) -> Result<(), Error> {
         match message {
             channel::Message::ChannelOpen(open) => {
-                let mut vacant = None;
-                let mut duplicate = false;
-                for (i, &slot) in self.channels.iter().enumerate() {
-                    duplicate |= slot.open && slot.peer == open.head.sender;
-                    if !slot.open && vacant.is_none() {
-                        vacant = Some(i);
-                    }
-                }
-                if duplicate {
+                if self.peer_used(open.head.sender) {
                     return Err(Error::Channel);
                 }
-                if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
+                let session = matches!(open.request, channel::OpenKind::Session(_));
+                let direct = matches!(open.request, channel::OpenKind::DirectTcpIp(_));
+                if (session || direct)
+                    && let Some(index) = self.vacant()
                     && open.head.max_packet > 0
                     && let Ok(id) = u32::try_from(self.next_channel)
                 {
                     let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
-                    *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel {
-                        open: true,
-                        id,
-                        peer: open.head.sender,
-                        send: open.head.window,
-                        receive: self.window,
-                        packet: open.head.max_packet,
-                        confirm: true,
-                        opened: true,
-                        ..Channel::EMPTY
-                    };
-                    self.next_channel = after;
-                } else {
-                    let reason = if matches!(open.request, channel::OpenKind::Session(_)) {
-                        4
+                    let (peer, send, receive, packet) = (
+                        open.head.sender,
+                        open.head.window,
+                        self.window,
+                        open.head.max_packet,
+                    );
+                    let signal = if session {
+                        ChannelSignal::Open {
+                            id,
+                            peer,
+                            send,
+                            receive,
+                            packet,
+                        }
                     } else {
-                        3
+                        ChannelSignal::Propose {
+                            id,
+                            peer,
+                            send,
+                            receive,
+                            packet,
+                        }
+                    };
+                    self.channel_signal(index, signal)?;
+                    self.next_channel = after;
+                    if direct {
+                        let question = Question::Open {
+                            channel: id,
+                            request: open.request,
+                        };
+                        match self.insert(question) {
+                            Ok(_) => {}
+                            Err(Error::Limit) => {
+                                self.channel_signal(index, ChannelSignal::Release)?;
+                                self.reply = Reply::OpenFailure {
+                                    peer,
+                                    reason: RESOURCE,
+                                };
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    }
+                } else {
+                    let reason = match open.request {
+                        channel::OpenKind::Session(_) | channel::OpenKind::DirectTcpIp(_) => {
+                            RESOURCE
+                        }
+                        channel::OpenKind::Other { .. } => UNKNOWN,
+                        _ => PROHIBITED,
                     };
                     self.reply = Reply::OpenFailure {
                         peer: open.head.sender,
@@ -932,18 +1617,27 @@ where
                     };
                 }
             }
+            channel::Message::ChannelOpenConfirmation(value) => {
+                let index = self.asked(value.recipient).ok_or(Error::Channel)?;
+                if self.peer_used(value.sender) || value.max_packet == 0 {
+                    return Err(Error::Channel);
+                }
+                self.channel_signal(
+                    index,
+                    ChannelSignal::Confirm {
+                        peer: value.sender,
+                        send: value.window,
+                        packet: value.max_packet,
+                    },
+                )?;
+            }
+            channel::Message::ChannelOpenFailure(value) => {
+                let index = self.asked(value.recipient).ok_or(Error::Channel)?;
+                self.channel_signal(index, ChannelSignal::Refuse(value.reason))?;
+            }
             channel::Message::WindowAdjust(adjust) => {
                 let index = self.channel(adjust.recipient).ok_or(Error::Channel)?;
-                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                if !slot.sent_close {
-                    let reserved = u32::try_from(slot.outgoing).map_err(limit)?;
-                    increase(
-                        increase(slot.send, reserved).ok_or(Error::Window)?,
-                        adjust.bytes,
-                    )
-                    .ok_or(Error::Window)?;
-                    slot.send = increase(slot.send, adjust.bytes).ok_or(Error::Window)?;
-                }
+                self.channel_signal(index, ChannelSignal::Adjust(adjust.bytes))?;
             }
             channel::Message::Data(data) => self.data(data.recipient, data.data, None)?,
             channel::Message::ExtendedData(data) => {
@@ -951,35 +1645,17 @@ where
             }
             channel::Message::Eof(value) => {
                 let index = self.channel(value.recipient).ok_or(Error::Channel)?;
-                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                if slot.received_eof {
+                if self.channels.get(index).ok_or(Error::Channel)?.received_eof {
                     return Err(Error::Channel);
                 }
-                slot.received_eof = true;
-                slot.eof = !slot.sent_close;
+                self.channel_signal(index, ChannelSignal::PeerEof)?;
             }
             channel::Message::Close(value) => {
                 let index = self.channel(value.recipient).ok_or(Error::Channel)?;
-                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                if !slot.sent_close {
-                    slot.sent_close = true;
-                    slot.emit_close = true;
-                }
-                slot.peer_closed = true;
-                slot.outgoing = 0;
-                slot.emit_eof = false;
-                slot.closed = true;
-                slot.credit = 0;
-                slot.adjust = 0;
+                self.channel_signal(index, ChannelSignal::PeerClose)?;
                 self.cancel(value.recipient)?;
             }
             channel::Message::ChannelRequest(value) => {
-                if matches!(
-                    value.request.request,
-                    channel::SessionRequest::ExitStatus(_) | channel::SessionRequest::ExitSignal(_)
-                ) {
-                    return Err(Error::State);
-                }
                 let index = self.channel(value.recipient).ok_or(Error::Channel)?;
                 let slot = *self.channels.get(index).ok_or(Error::Channel)?;
                 if slot.sent_close {
@@ -999,10 +1675,14 @@ where
                 };
                 match self.insert(question) {
                     Ok(index) => {
-                        if starts && slot.started {
-                            let pending = self.pending.get_mut(index).ok_or(Error::Limit)?;
-                            pending.reported = true;
-                            pending.answer = Some(false);
+                        // RFC 4254 section 6 defines its requests for
+                        // session channels; other kinds refuse them.
+                        if !slot.session {
+                            self.pending_signal(index, PendingSignal::Reject)?;
+                        } else if notice(value.request.request) {
+                            self.pending_signal(index, PendingSignal::Notice)?;
+                        } else if starts && slot.started {
+                            self.pending_signal(index, PendingSignal::Reject)?;
                         }
                     }
                     Err(Error::Limit) => self.reset(index)?,
@@ -1010,8 +1690,40 @@ where
                 }
             }
             channel::Message::GlobalRequest(value) => {
-                if value.head.want_reply.value != 0 {
-                    self.reply = Reply::GlobalFailure;
+                // A known request takes a decision slot. An unknown one, or
+                // one with no room, owes a refusal that leaves after the
+                // replies to older reply-wanted requests (RFC 4254 section 4).
+                let reply = value.head.want_reply.value != 0;
+                let known = match value.request {
+                    channel::GlobalRequest::TcpIpForward(forward)
+                    | channel::GlobalRequest::CancelTcpIpForward(forward) => {
+                        forward.address.len() <= ADDRESS && u16::try_from(forward.port).is_ok()
+                    }
+                    channel::GlobalRequest::Other { .. } => false,
+                };
+                let mut inserted = None;
+                if known {
+                    let question = Question::Global {
+                        request: value.request,
+                        reply,
+                    };
+                    match self.insert(question) {
+                        Ok(index) => inserted = Some(index),
+                        Err(Error::Limit) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                match inserted {
+                    Some(index) if reply => {
+                        let owed = self.refusals;
+                        self.pending_signal(index, PendingSignal::Owe(owed))?;
+                        self.refusals = 0;
+                    }
+                    Some(_) => {}
+                    None if reply => {
+                        self.refusals = self.refusals.checked_add(1).ok_or(Error::Limit)?;
+                    }
+                    None => {}
                 }
             }
             _ => return Err(Error::State),
@@ -1029,7 +1741,7 @@ where
             return Err(Error::Channel);
         }
         let bytes = self.payload_bytes(data)?;
-        let count = u32::try_from(bytes.len()).map_err(limit)?;
+        let count = u32::try_from(bytes.len()).map_err(|_| Error::Limit)?;
         let receive = decrease(slot.receive, count, self.packet).ok_or(Error::Window)?;
         let end = slot.incoming.checked_add(bytes.len()).ok_or(Error::Limit)?;
         self.received
@@ -1056,194 +1768,32 @@ where
             .get_mut(slot.incoming..end)
             .ok_or(Error::Window)?
             .fill(extended.is_some());
-        let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-        slot.receive = receive;
-        slot.incoming = end;
-        Ok(())
-    }
-    fn packet(&mut self) -> Result<(), Error> {
-        let tag = self
-            .payload
-            .of(&self.rx)
-            .ok_or(Error::Limit)?
-            .first()
-            .copied()
-            .ok_or(Error::Limit)?;
-        if self.discard_guess {
-            self.discard_guess = false;
-        } else {
-            let kind = match tag {
-                1 => Message::Disconnect,
-                2..=4 => Message::Ignore,
-                5 => Message::Service,
-                20 => Message::Algorithms,
-                21 => Message::NewKeys,
-                30 => Message::Exchange,
-                50 => Message::Authentication,
-                80..=82 | 90..=100 => Message::Connection,
-                _ => Message::Ignore,
-            };
-            let next = transition(self.state, kind).ok_or(Error::State)?;
-            match kind {
-                Message::Algorithms => {
-                    let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-                    let wire::Message::KexInit(value) = value else {
-                        return Err(Error::State);
-                    };
-                    if self.state != State::Algorithms {
-                        self.resume = self.state;
-                        self.offer()?;
-                    }
-                    self.algorithms(value)?;
-                }
-                Message::Exchange => self.exchange()?,
-                Message::NewKeys => {
-                    let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-                    if !matches!(value, wire::Message::NewKeys(_)) {
-                        return Err(Error::State);
-                    }
-                    self.incoming = Protection::Encrypted {
-                        cipher: A::new(&self.receive_key)?,
-                        iv: self.receive_iv,
-                    };
-                }
-                Message::Service => {
-                    let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-                    let wire::Message::ServiceRequest(request) = value else {
-                        return Err(Error::State);
-                    };
-                    if self.payload_bytes(request.name)? != b"ssh-userauth" {
-                        return Err(Error::State);
-                    }
-                    self.reply = Reply::Service;
-                }
-                Message::Authentication => self.authentication()?,
-                Message::Connection => self.connection()?,
-                Message::Ignore | Message::Disconnect => {
-                    let value =
-                        read::<wire::Message>(self.payload.of(&self.rx).ok_or(Error::Limit)?)?;
-                    if matches!(value, wire::Message::Other(_, _)) {
-                        self.reply = Reply::Unimplemented(self.sequence);
-                    } else if !matches!(
-                        value,
-                        wire::Message::Ignore(_)
-                            | wire::Message::Debug(_)
-                            | wire::Message::Unimplemented(_)
-                            | wire::Message::Disconnect(_)
-                    ) {
-                        return Err(Error::State);
-                    }
-                    if kind == Message::Disconnect {
-                        self.disconnected = true;
-                        self.pending = [Pending::EMPTY; N];
-                        self.question_used = 0;
-                    }
-                }
-                Message::Version | Message::Authenticated => return Err(Error::State),
-            }
-            self.state = if kind == Message::NewKeys {
-                self.resume
-            } else {
-                next
-            };
-        }
-        self.sequence = self.sequence.wrapping_add(1);
-        Ok(())
-    }
-
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
-        *self.rx.get_mut(self.used).ok_or(Error::Limit)? = byte;
-        self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
-        if self.state == State::Version {
-            self.version(byte)?;
-        } else if self.used == 4 {
-            let length = u32::from_be_bytes(
-                self.rx
-                    .get(..4)
-                    .ok_or(Error::Limit)?
-                    .try_into()
-                    .map_err(limit)?,
-            );
-            let encrypted = matches!(self.incoming, Protection::Encrypted { .. });
-            let aligned = if encrypted {
-                length.is_multiple_of(16)
-            } else {
-                u64::from(length).saturating_add(4).is_multiple_of(8)
-            };
-            if !(12..=wire::MAX_PACKET_LENGTH).contains(&length) || !aligned {
-                return Err(Error::Limit);
-            }
-            self.needed = usize::try_from(length)
-                .map_err(limit)?
-                .checked_add(if encrypted { 20 } else { 4 })
-                .ok_or(Error::Limit)?;
-        } else if self.used == self.needed {
-            let encrypted = matches!(self.incoming, Protection::Encrypted { .. });
-            let end = self
-                .used
-                .checked_sub(if encrypted { 16 } else { 0 })
-                .ok_or(Error::Limit)?;
-            match &mut self.incoming {
-                Protection::Clear => {
-                    let mut parser = wire::Packet::parser();
-                    let mut input = Piece::new(self.rx.get(..end).ok_or(Error::Limit)?);
-                    parser.step(Time(0), &mut input);
-                    parser.end()?;
-                    self.payload = parser.next().ok_or(Error::Limit)??.found().payload;
-                }
-                Protection::Encrypted { cipher, iv } => {
-                    let tag: [u8; 16] = self
-                        .rx
-                        .get(end..self.used)
-                        .ok_or(Error::Limit)?
-                        .try_into()
-                        .map_err(limit)?;
-                    let aad: [u8; 4] = self
-                        .rx
-                        .get(..4)
-                        .ok_or(Error::Limit)?
-                        .try_into()
-                        .map_err(limit)?;
-                    cipher.open(iv, &aad, self.rx.get_mut(4..end).ok_or(Error::Limit)?, &tag)?;
-                    next_iv(iv)?;
-                    let padding = usize::from(*self.rx.get(4).ok_or(Error::Limit)?);
-                    let payload_end = end.checked_sub(padding).ok_or(Error::Limit)?;
-                    if padding < 4
-                        || payload_end <= 5
-                        || payload_end.saturating_sub(5) > wire::MAX_PAYLOAD
-                    {
-                        return Err(Error::Limit);
-                    }
-                    self.payload = Span {
-                        start: 5,
-                        end: payload_end,
-                    };
-                }
-            }
-            self.packet()?;
-            self.used = 0;
-            self.needed = 4;
-        }
+        self.channel_signal(index, ChannelSignal::Received { receive, end })?;
         Ok(())
     }
 
     fn command<B: AsRef<[u8]>>(&mut self, command: Command<B>) -> Result<(), Error> {
         match command {
             Command::Authenticate { pending, accepted }
-            | Command::RequestResult { pending, accepted } => {
-                let password = matches!(command, Command::Authenticate { .. });
+            | Command::RequestResult { pending, accepted }
+            | Command::GlobalResult {
+                pending, accepted, ..
+            } => {
+                let kind = match command {
+                    Command::Authenticate { .. } => Decision::Password,
+                    Command::GlobalResult { .. } => Decision::Global,
+                    _ => Decision::Channel,
+                };
+                let port = match command {
+                    Command::GlobalResult { port, .. } => port,
+                    _ => 0,
+                };
                 let mut found = None;
-                for (i, &slot) in self.pending.iter().enumerate() {
+                for (i, slot) in self.pending.iter().enumerate() {
                     if slot.id == pending
                         && slot.reported
                         && slot.answer.is_none()
-                        && matches!(
-                            (password, slot.question),
-                            (true, Question::Password { .. }) | (false, Question::Request { .. })
-                        )
+                        && slot.question.decision() == Some(kind)
                     {
                         found = Some(i);
                     }
@@ -1251,14 +1801,47 @@ where
                 let Some(index) = found else {
                     return Ok(());
                 };
-                self.pending.get_mut(index).ok_or(Error::Limit)?.answer = Some(accepted);
+                self.pending_signal(index, PendingSignal::Answer { accepted, port })?;
+            }
+            Command::Forward {
+                token,
+                address,
+                port,
+                originator,
+                originator_port,
+            } => {
+                let allowed = self.listener(address.as_ref(), port).is_some();
+                self.ask(
+                    token,
+                    allowed,
+                    Opening::Forwarded {
+                        port,
+                        originator_port,
+                    },
+                    address.as_ref(),
+                    originator.as_ref(),
+                )?;
+            }
+            Command::X11 {
+                token,
+                originator,
+                originator_port,
+            } => {
+                let granted = self.x11();
+                let opened = self.ask(
+                    token,
+                    granted.is_some(),
+                    Opening::X11 { originator_port },
+                    &[],
+                    originator.as_ref(),
+                )?;
+                if opened && let Some(index) = granted {
+                    self.channel_signal(index, ChannelSignal::X11Used)?;
+                }
             }
             Command::Read { channel: id, more } => {
                 if let Some(index) = self.channel(id) {
-                    let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                    if !slot.sent_close || slot.peer_closed {
-                        slot.read = slot.read.saturating_add(more);
-                    }
+                    self.channel_signal(index, ChannelSignal::Read(more))?;
                 }
             }
             Command::Data { channel: id, data } => {
@@ -1270,7 +1853,7 @@ where
                     return Ok(());
                 }
                 let count = match u32::try_from(data.len()) {
-                    Ok(count) if count <= slot.credit && !slot.sent_eof => count,
+                    Ok(count) if count <= slot.credit && !slot.sent_eof && !slot.exited => count,
                     _ => return self.reset(index),
                 };
                 let end = slot.outgoing.checked_add(data.len()).ok_or(Error::Limit)?;
@@ -1280,32 +1863,48 @@ where
                     .get_mut(slot.outgoing..end)
                     .ok_or(Error::Limit)?
                     .copy_from_slice(data.as_ref());
-                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                slot.credit = slot.credit.checked_sub(count).ok_or(Error::Window)?;
-                slot.send = slot.send.checked_sub(count).ok_or(Error::Window)?;
-                slot.outgoing = end;
+                self.channel_signal(index, ChannelSignal::Write { count, end })?;
+            }
+            Command::ExitStatus {
+                channel: id,
+                status,
+            } => {
+                if let Some(index) = self.exiting(id)? {
+                    self.channel_signal(index, ChannelSignal::Exit(Exit::Status(status)))?;
+                }
+            }
+            Command::ExitSignal {
+                channel: id,
+                signal,
+                core_dumped,
+                message,
+                language,
+            } => {
+                if let Some(index) = self.exiting(id)? {
+                    self.exit_signal(
+                        index,
+                        core_dumped,
+                        signal.as_ref(),
+                        message.as_ref(),
+                        language.as_ref(),
+                    )?;
+                }
             }
             Command::Eof { channel: id } | Command::Close { channel: id } => {
                 let close = matches!(command, Command::Close { .. });
                 let Some(index) = self.channel(id) else {
                     return Ok(());
                 };
-                let slot = self.channels.get_mut(index).ok_or(Error::Channel)?;
-                if slot.sent_close {
+                if self.channels.get(index).ok_or(Error::Channel)?.sent_close {
                     return Ok(());
                 }
-                slot.credit = 0;
+                self.channel_signal(index, ChannelSignal::Close(close))?;
                 if close {
-                    slot.sent_close = true;
-                    slot.emit_close = true;
                     self.cancel(id)?;
-                } else if !slot.sent_eof {
-                    slot.sent_eof = true;
-                    slot.emit_eof = true;
                 }
             }
             Command::Disconnect => {
-                self.state = State::Closed;
+                self.phase(Message::Disconnect)?;
                 self.reply = Reply::Disconnect;
                 self.pending = [Pending::EMPTY; N];
                 self.question_used = 0;
@@ -1317,72 +1916,87 @@ where
 
     fn expire(&mut self, index: usize) -> Result<bool, Error> {
         let slot = *self.pending.get(index).ok_or(Error::Limit)?;
-        if matches!(slot.question, Question::Empty)
-            || slot.answer.is_some()
-            || slot.deadline > self.now
+        if !matches!(slot.question, Question::Empty)
+            && slot.answer.is_none()
+            && slot.deadline <= self.now
         {
-            return Ok(false);
-        }
-        match slot.question {
-            Question::Password { .. } => return Err(Error::Timeout),
-            Question::Request { channel, .. } => {
-                if let Some(index) = self.channel(channel) {
-                    self.reset(index)?;
+            match slot.question {
+                Question::Password { .. } => return Err(Error::Timeout),
+                Question::Request { channel, .. } => {
+                    if let Some(index) = self.channel(channel) {
+                        self.reset(index)?;
+                    }
                 }
+                // An unanswered open or global request is refused, in its
+                // turn, like any other answer.
+                Question::Open { .. } | Question::Global { .. } => {
+                    self.pending_signal(index, PendingSignal::Reject)?;
+                    return Ok(true);
+                }
+                Question::Empty => {}
             }
-            Question::Empty => {}
-        }
-        if !matches!(
-            self.pending.get(index).ok_or(Error::Limit)?.question,
-            Question::Empty
-        ) {
-            self.remove_pending(index)?;
-        }
-        Ok(true)
-    }
+            if !matches!(
+                self.pending.get(index).ok_or(Error::Limit)?.question,
+                Question::Empty
+            ) {
+                self.remove_pending(index)?;
+            }
 
-    fn tick(&mut self, now: Time) -> Result<bool, Error> {
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    fn clock(&mut self, now: Time) -> Result<bool, Error> {
         self.now = self.now.max(now);
         let mut result = Ok(false);
         for index in 0..N {
             if let Ok(did) = result {
-                result = self.expire(index).map(|expired| did || expired);
+                result = self.expire(index).map(|more| did || more);
             }
         }
         result
     }
 
-    fn deadline(&self, did: bool, now: Time) -> Option<Time> {
-        if did {
-            return Some(now);
-        }
-        let mut deadline = None;
-        for &slot in self.pending.iter() {
-            if !matches!(slot.question, Question::Empty) && slot.answer.is_none() {
-                deadline = Some(match deadline {
-                    Some(old) => core::cmp::min(old, slot.deadline),
-                    None => slot.deadline,
-                });
+    /// Sends one owed REQUEST_FAILURE when its turn has come: after the
+    /// replies to every older reply-wanted global request. Global requests
+    /// that get no reply hold nothing back.
+    fn refuse(&mut self) -> Result<bool, Error> {
+        let mut first = None;
+        let mut oldest = u64::MAX;
+        for (i, slot) in self.pending.iter().enumerate() {
+            if slot.replied_global() && slot.id < oldest {
+                first = Some(i);
+                oldest = slot.id;
             }
         }
-        deadline
+        match first {
+            Some(index) => {
+                if self.pending.get(index).ok_or(Error::Limit)?.before == 0 {
+                    return Ok(false);
+                }
+                self.pending_signal(index, PendingSignal::Refused)?;
+            }
+            None => match self.refusals.checked_sub(1) {
+                Some(left) => self.refusals = left,
+                None => return Ok(false),
+            },
+        }
+        self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?;
+        Ok(true)
     }
 
     fn answer(&mut self) -> Result<bool, Error> {
+        if self.refuse()? {
+            return Ok(true);
+        }
         let mut ready = None;
-        for (i, &slot) in self.pending.iter().enumerate() {
-            if slot.answer.is_some() {
-                let mut blocked = false;
-                for &older in self.pending.iter() {
-                    let same = match (slot.question, older.question) {
-                        (Question::Password { .. }, Question::Password { .. }) => true,
-                        (
-                            Question::Request { channel: a, .. },
-                            Question::Request { channel: b, .. },
-                        ) => a == b,
-                        _ => false,
-                    };
-                    blocked |= same && older.id < slot.id;
+        for (i, slot) in self.pending.iter().enumerate() {
+            if slot.answer.is_some() && slot.reported && slot.before == 0 {
+                let owner = slot.question.owner();
+                // One overruled bind at a time waits for the application.
+                let mut blocked = owner == Owner::Global && self.overruled.is_some();
+                for older in &self.pending {
+                    blocked |= older.question.owner() == owner && older.id < slot.id;
                 }
                 if !blocked && ready.is_none() {
                     ready = Some(i);
@@ -1398,8 +2012,7 @@ where
             Question::Password { .. } => {
                 if accepted && self.state == State::Authentication {
                     self.encode::<auth::Message>(&auth::Message::Success([]), &[])?;
-                    self.state =
-                        transition(self.state, Message::Authenticated).ok_or(Error::State)?;
+                    self.phase(Message::Authenticated)?;
                 } else {
                     self.encode::<auth::Message>(
                         &auth::Message::Failure(auth::Failure {
@@ -1412,9 +2025,9 @@ where
             }
             Question::Request {
                 channel: id,
+                request,
                 reply,
                 starts,
-                ..
             } => {
                 if let Some(index) = self.channel(id) {
                     let channel = *self.channels.get(index).ok_or(Error::Channel)?;
@@ -1431,177 +2044,69 @@ where
                         self.encode::<channel::Message>(&message, &[])?;
                     }
                     if accepted && starts && !channel.sent_close {
-                        self.channels.get_mut(index).ok_or(Error::Channel)?.started = true;
+                        self.channel_signal(index, ChannelSignal::Started)?;
                     }
+                    if accepted
+                        && !channel.sent_close
+                        && let channel::SessionRequest::X11(x11) = request
+                    {
+                        let grant = if x11.single.value != 0 {
+                            X11Grant::Single
+                        } else {
+                            X11Grant::Many
+                        };
+                        self.channel_signal(index, ChannelSignal::Grant(grant))?;
+                    }
+                }
+            }
+            Question::Open { channel: id, .. } => {
+                if let Some(index) = self.proposed(id) {
+                    if accepted {
+                        self.channel_signal(index, ChannelSignal::Accept)?;
+                    } else {
+                        let peer = self.channels.get(index).ok_or(Error::Channel)?.peer;
+                        self.encode::<channel::Message>(
+                            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                                recipient: peer,
+                                reason: PROHIBITED,
+                                description: Span::EMPTY,
+                                language: Span::EMPTY,
+                            }),
+                            &[],
+                        )?;
+                        self.channel_signal(index, ChannelSignal::Release)?;
+                    }
+                }
+            }
+            Question::Global { request, reply } => {
+                let result = self.forward(slot, request)?;
+                if accepted && result.is_none() {
+                    self.overruled = Some(slot.id);
+                }
+                if reply {
+                    // The bound port goes back only for a request for port 0.
+                    let (message, port) = match result {
+                        Some(Some(port)) => (
+                            channel::Message::RequestSuccess(channel::Success {
+                                data: Span { start: 0, end: 4 },
+                            }),
+                            u32::from(port).to_be_bytes(),
+                        ),
+                        Some(None) => (
+                            channel::Message::RequestSuccess(channel::Success {
+                                data: Span::EMPTY,
+                            }),
+                            [0; 4],
+                        ),
+                        None => (channel::Message::RequestFailure([]), [0; 4]),
+                    };
+                    self.encode::<channel::Message>(&message, &port)?;
                 }
             }
             Question::Empty => return Err(Error::State),
         }
         self.remove_pending(index)?;
         Ok(true)
-    }
-
-    fn output(&mut self) -> Result<bool, Error> {
-        let reply = self.reply;
-        self.reply = Reply::None;
-        match reply {
-            Reply::Identification => {
-                let end = put(&mut self.tx, 0, IDENTIFICATION)?;
-                self.written = put(&mut self.tx, end, b"\r\n")?;
-            }
-            Reply::Offer => {
-                let bytes = self.algorithms;
-                let value =
-                    read::<wire::Message>(bytes.get(..self.algorithms_len).ok_or(Error::Limit)?)?;
-                self.encode::<wire::Message>(&value, &bytes)?;
-            }
-            Reply::Exchange => {
-                let value = self.exchange_reply.take().ok_or(Error::State)?;
-                let bytes = self.exchange_bytes;
-                self.encode::<exchange::Message>(&exchange::Message::Reply(value), &bytes)?;
-                self.reply = Reply::NewKeys;
-            }
-            Reply::NewKeys => {
-                self.encode::<wire::Message>(&wire::Message::NewKeys([]), &[])?;
-                self.outgoing = Protection::Encrypted {
-                    cipher: A::new(&self.send_key)?,
-                    iv: self.send_iv,
-                };
-            }
-            Reply::Service => self.encode::<wire::Message>(
-                &wire::Message::ServiceAccept(wire::ServiceAccept {
-                    name: Span { start: 0, end: 12 },
-                }),
-                b"ssh-userauth",
-            )?,
-            Reply::OpenFailure { peer, reason } => self.encode::<channel::Message>(
-                &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
-                    recipient: peer,
-                    reason,
-                    description: Span::EMPTY,
-                    language: Span::EMPTY,
-                }),
-                &[],
-            )?,
-            Reply::GlobalFailure => {
-                self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?
-            }
-            Reply::Unimplemented(sequence) => self.encode::<wire::Message>(
-                &wire::Message::Unimplemented(wire::Unimplemented { sequence }),
-                &[],
-            )?,
-            Reply::Disconnect => self.encode::<wire::Message>(
-                &wire::Message::Disconnect(wire::Disconnect {
-                    reason: wire::DisconnectReason::ByApplication([]),
-                    description: Span::EMPTY,
-                    language: Span::EMPTY,
-                }),
-                &[],
-            )?,
-            Reply::None => {
-                if !matches!(self.state, State::Authentication | State::Connection) {
-                    return Ok(false);
-                }
-                let mut attempts = 0;
-                let mut answering = true;
-                let mut result = Ok(());
-                while attempts < N && answering && self.written == 0 && result.is_ok() {
-                    match self.answer() {
-                        Ok(more) => answering = more,
-                        Err(error) => result = Err(error),
-                    }
-                    attempts = attempts.saturating_add(1);
-                }
-                result?;
-                if self.written != 0 {
-                    return Ok(true);
-                }
-                if self.state != State::Connection {
-                    return Ok(false);
-                }
-                let mut attempts = 0;
-                let mut result = Ok(());
-                while attempts < N && self.written == 0 && result.is_ok() {
-                    result = self.output_channel();
-                    attempts = attempts.saturating_add(1);
-                }
-                return result.map(|()| self.written != 0);
-            }
-        }
-        Ok(true)
-    }
-
-    fn output_channel(&mut self) -> Result<(), Error> {
-        let index = self.wire_cursor;
-        self.wire_cursor = advance(index, N);
-        let slot = *self.channels.get(index).ok_or(Error::Channel)?;
-        if !slot.open {
-            return Ok(());
-        }
-        if slot.confirm {
-            self.encode::<channel::Message>(
-                &channel::Message::ChannelOpenConfirmation(channel::ChannelOpenConfirmation {
-                    recipient: slot.peer,
-                    sender: slot.id,
-                    window: self.window,
-                    max_packet: self.packet,
-                    data: Span::EMPTY,
-                }),
-                &[],
-            )?;
-            self.channels.get_mut(index).ok_or(Error::Channel)?.confirm = false;
-        } else if slot.outgoing != 0 {
-            let count = slot
-                .outgoing
-                .min(usize::try_from(slot.packet).map_err(limit)?)
-                .min(BUFFER);
-            let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
-            self.encode::<channel::Message>(
-                &channel::Message::Data(channel::Data {
-                    recipient: slot.peer,
-                    data: Span {
-                        start: 0,
-                        end: count,
-                    },
-                }),
-                &bytes,
-            )?;
-            let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
-            shift(buffer, count, slot.outgoing)?;
-            self.channels.get_mut(index).ok_or(Error::Channel)?.outgoing =
-                slot.outgoing.checked_sub(count).ok_or(Error::Limit)?;
-        } else if slot.emit_eof {
-            self.encode::<channel::Message>(
-                &channel::Message::Eof(channel::Channel {
-                    recipient: slot.peer,
-                }),
-                &[],
-            )?;
-            self.channels.get_mut(index).ok_or(Error::Channel)?.emit_eof = false;
-        } else if slot.emit_close {
-            self.encode::<channel::Message>(
-                &channel::Message::Close(channel::Channel {
-                    recipient: slot.peer,
-                }),
-                &[],
-            )?;
-            self.channels
-                .get_mut(index)
-                .ok_or(Error::Channel)?
-                .emit_close = false;
-        } else if slot.adjust != 0 && !slot.sent_close {
-            self.encode::<channel::Message>(
-                &channel::Message::WindowAdjust(channel::WindowAdjust {
-                    recipient: slot.peer,
-                    bytes: slot.adjust,
-                }),
-                &[],
-            )?;
-            let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-            channel.receive = increase(channel.receive, slot.adjust).ok_or(Error::Window)?;
-            channel.adjust = 0;
-        }
-        Ok(())
     }
 
     fn event(&mut self) -> Result<Option<Event>, Error> {
@@ -1612,9 +2117,15 @@ where
         if self.state == State::Closed {
             return Ok(None);
         }
+        if let Some(pending) = self.overruled.take() {
+            return Ok(Some(Event::GlobalRefused { pending }));
+        }
+        if let Some((token, reason)) = self.refused.take() {
+            return Ok(Some(Event::Refused { token, reason }));
+        }
         let mut pending = None;
         let mut oldest = u64::MAX;
-        for (i, &slot) in self.pending.iter().enumerate() {
+        for (i, slot) in self.pending.iter().enumerate() {
             if !matches!(slot.question, Question::Empty) && !slot.reported && slot.id < oldest {
                 pending = Some(i);
                 oldest = slot.id;
@@ -1624,7 +2135,7 @@ where
             let slot = *self.pending.get(index).ok_or(Error::Limit)?;
             self.view_pending = Some(index);
             self.view_len = slot.length;
-            self.pending.get_mut(index).ok_or(Error::Limit)?.reported = true;
+            self.pending_signal(index, PendingSignal::Report)?;
             return Ok(Some(match slot.question {
                 Question::Password { user, password } => Event::Password {
                     pending: slot.id,
@@ -1633,50 +2144,74 @@ where
                 },
                 Question::Request {
                     channel, request, ..
-                } => Event::Request {
+                } => {
+                    if notice(request) {
+                        Event::Notice { channel, request }
+                    } else {
+                        Event::Request {
+                            pending: slot.id,
+                            channel,
+                            request,
+                        }
+                    }
+                }
+                Question::Open { channel, request } => Event::Open {
                     pending: slot.id,
                     channel,
+                    request,
+                },
+                Question::Global { request, .. } => Event::Global {
+                    pending: slot.id,
                     request,
                 },
                 Question::Empty => return Err(Error::State),
             }));
         }
-        let mut attempts = 0;
-        let mut searching = true;
-        let mut result = Ok(None);
-        while attempts < N && searching {
-            result = self.channel_event();
-            searching = matches!(result, Ok(None));
-            attempts = attempts.saturating_add(1);
+        match sweep::<Result<Event, Error>, _>(self, self.event_cursor) {
+            Some((index, result)) => {
+                self.event_cursor = advance(index, N);
+                result.map(Some)
+            }
+            None => Ok(None),
         }
-        result
     }
 
-    fn channel_event(&mut self) -> Result<Option<Event>, Error> {
-        let index = self.event_cursor;
-        self.event_cursor = advance(index, N);
+    fn channel_event(&mut self, index: usize) -> Result<Option<Event>, Error> {
         let slot = *self.channels.get(index).ok_or(Error::Channel)?;
         if !slot.open {
             return Ok(None);
         }
-        if slot.opened {
-            self.channels.get_mut(index).ok_or(Error::Channel)?.opened = false;
-            return Ok(Some(Event::Opened { channel: slot.id }));
+        if let Local::Refused(reason) = slot.local {
+            self.channel_signal(index, ChannelSignal::Release)?;
+            let token = slot.token.ok_or(Error::State)?;
+            return Ok(Some(Event::Refused { token, reason }));
         }
-        if !slot.sent_eof && !slot.sent_close {
+        if slot.deciding || slot.local != Local::None {
+            return Ok(None);
+        }
+        if slot.opened {
+            self.channel_signal(index, ChannelSignal::Opened)?;
+            return Ok(Some(match slot.token {
+                Some(token) => Event::Confirmed {
+                    token,
+                    channel: slot.id,
+                },
+                None => Event::Opened { channel: slot.id },
+            }));
+        }
+        if !slot.sent_eof && !slot.sent_close && !slot.exited {
             let more = grant(
                 slot.send,
-                u32::try_from(slot.outgoing).map_err(limit)?,
+                u32::try_from(slot.outgoing).map_err(|_| Error::Limit)?,
                 slot.credit,
-                u32::try_from(BUFFER).map_err(limit)?,
+                u32::try_from(BUFFER).map_err(|_| Error::Limit)?,
             )
             .ok_or(Error::Window)?;
             if more != 0 {
-                self.channels.get_mut(index).ok_or(Error::Channel)?.credit =
-                    increase(slot.credit, more).ok_or(Error::Window)?;
+                self.channel_signal(index, ChannelSignal::Writable(more))?;
                 return Ok(Some(Event::Writable {
                     channel: slot.id,
-                    more: usize::try_from(more).map_err(limit)?,
+                    more: usize::try_from(more).map_err(|_| Error::Limit)?,
                 }));
             }
         }
@@ -1692,7 +2227,7 @@ where
                 && flags.get(count) == Some(&flag)
                 && (!flag || kinds.get(count) == Some(&kind))
             {
-                count = count.saturating_add(1);
+                count = count.checked_add(1).ok_or(Error::Limit)?;
             }
             self.view_pending = None;
             self.view_len = put(
@@ -1719,16 +2254,7 @@ where
                 count,
                 slot.incoming,
             )?;
-            let channel = self.channels.get_mut(index).ok_or(Error::Channel)?;
-            channel.incoming = slot.incoming.checked_sub(count).ok_or(Error::Limit)?;
-            channel.read = slot.read.checked_sub(count).ok_or(Error::Limit)?;
-            if !slot.sent_close {
-                channel.adjust = increase(
-                    slot.adjust,
-                    u32::try_from(count).map_err(crate::ssh::limit)?,
-                )
-                .ok_or(Error::Window)?;
-            }
+            self.channel_signal(index, ChannelSignal::Delivered(count))?;
             return Ok(Some(Event::Data {
                 channel: slot.id,
                 data: Span {
@@ -1739,15 +2265,52 @@ where
             }));
         }
         if slot.incoming == 0 && slot.eof {
-            self.channels.get_mut(index).ok_or(Error::Channel)?.eof = false;
+            self.channel_signal(index, ChannelSignal::Eof)?;
             return Ok(Some(Event::Eof { channel: slot.id }));
         }
         if slot.incoming == 0 && !slot.eof && slot.closed && !slot.emit_close && !slot.confirm {
-            *self.channels.get_mut(index).ok_or(Error::Channel)? = Channel::EMPTY;
+            self.channel_signal(index, ChannelSignal::Release)?;
             return Ok(Some(Event::Closed { channel: slot.id }));
         }
         Ok(None)
     }
+}
+
+/// The exit-signal fields over strings kept one after another.
+fn exit_signal(
+    core_dumped: bool,
+    signal: usize,
+    message: usize,
+    language: usize,
+) -> Result<channel::ExitSignal, Error> {
+    let after = signal.checked_add(message).ok_or(Error::Limit)?;
+    let end = after.checked_add(language).ok_or(Error::Limit)?;
+    Ok(channel::ExitSignal {
+        signal: Span {
+            start: 0,
+            end: signal,
+        },
+        core_dumped: wire::Boolean {
+            value: u8::from(core_dumped),
+        },
+        message: Span {
+            start: signal,
+            end: after,
+        },
+        language: Span { start: after, end },
+    })
+}
+
+/// Requests that take no decision and get no reply.
+fn notice(request: channel::SessionRequest) -> bool {
+    matches!(
+        request,
+        channel::SessionRequest::WindowChange(_)
+            | channel::SessionRequest::XonXoff(_)
+            | channel::SessionRequest::Signal(_)
+            | channel::SessionRequest::ExitStatus(_)
+            | channel::SessionRequest::ExitSignal(_)
+    )
 }
 
 fn advance(index: usize, length: usize) -> usize {
@@ -1761,21 +2324,61 @@ fn shift<T: Copy>(buffer: &mut [T], count: usize, length: usize) -> Result<(), E
     if count > length || length > buffer.len() {
         return Err(Error::Limit);
     }
-    let mut from = count;
-    let mut result = Ok(());
-    while from < length && result.is_ok() {
-        match (buffer.get(from).copied(), from.checked_sub(count)) {
-            (Some(byte), Some(to)) => match buffer.get_mut(to) {
-                Some(slot) => *slot = byte,
-                None => result = Err(Error::Limit),
-            },
-            _ => result = Err(Error::Limit),
-        }
-        from = from.saturating_add(1);
+    for from in count..length {
+        let byte = *buffer.get(from).ok_or(Error::Limit)?;
+        let to = from.checked_sub(count).ok_or(Error::Limit)?;
+        *buffer.get_mut(to).ok_or(Error::Limit)? = byte;
     }
-    result
+    Ok(())
 }
 
+impl Due for Pending {
+    fn due(&self) -> Option<Time> {
+        if !matches!(self.question, Question::Empty) && self.answer.is_none() {
+            Some(self.deadline)
+        } else {
+            None
+        }
+    }
+}
+impl<K, S, H, A, R, const N: usize> Timed for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
+{
+    fn tick(&mut self, now: Time) -> bool {
+        match self.clock(now) {
+            Ok(did) => did,
+            Err(error) => {
+                self.fail(error);
+                true
+            }
+        }
+    }
+    fn wake(&self) -> Option<Time> {
+        earliest(&self.pending)
+    }
+}
+impl<K, S, H, A, R, const N: usize> Takes<u8> for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
+{
+    fn room(&self) -> bool {
+        self.state != State::Closed && self.reply == Reply::None
+    }
+    fn take(&mut self, _now: Time, byte: u8) {
+        if let Err(error) = self.byte(byte) {
+            self.fail(error);
+        }
+    }
+}
 impl<K, S, H, A, R, const N: usize> SM<u8> for Server<K, S, H, A, R, N>
 where
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
@@ -1785,29 +2388,31 @@ where
     R: Random,
 {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = match self.tick(now) {
-            Ok(did) => did,
-            Err(error) => {
-                self.fail(error);
-                true
-            }
-        };
-        while self.state != State::Closed && self.reply == Reply::None {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.fail(error);
-            }
-        }
-        self.deadline(did, now)
+        drive(self, now, inputs)
     }
 }
-
-impl<B, K, S, H, A, R, const N: usize> SM<Command<B>> for Server<K, S, H, A, R, N>
+impl<B: AsRef<[u8]>, K, S, H, A, R, const N: usize> Takes<Command<B>> for Server<K, S, H, A, R, N>
 where
-    B: AsRef<[u8]>,
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
+{
+    fn room(&self) -> bool {
+        // A refusal made here waits for the application to take it.
+        self.refused.is_none()
+    }
+    fn take(&mut self, _now: Time, command: Command<B>) {
+        if self.state != State::Closed
+            && let Err(error) = self.command(command)
+        {
+            self.fail(error);
+        }
+    }
+}
+impl<B: AsRef<[u8]>, K, S, H, A, R, const N: usize> SM<Command<B>> for Server<K, S, H, A, R, N>
+where
     K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
     S: Sign,
     H: Hash<Out = [u8; 32]>,
@@ -1815,22 +2420,7 @@ where
     R: Random,
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = match self.tick(now) {
-            Ok(did) => did,
-            Err(error) => {
-                self.fail(error);
-                true
-            }
-        };
-        while let Some(command) = inputs.next() {
-            did = true;
-            if self.state != State::Closed
-                && let Err(error) = self.command(command)
-            {
-                self.fail(error);
-            }
-        }
-        self.deadline(did, now)
+        drive(self, now, inputs)
     }
 }
 
@@ -1892,6 +2482,45 @@ where
                 self.fail(error);
                 self.error.take().map(Err)
             }
+        }
+    }
+}
+
+impl<K, S, H, A, R, const N: usize> Gives<Result<Event, Error>> for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
+{
+    fn rows(&self) -> usize {
+        N
+    }
+    fn give(&mut self, index: usize) -> Option<Result<Event, Error>> {
+        match self.channel_event(index) {
+            Ok(event) => event.map(Ok),
+            Err(error) => Some(Err(error)),
+        }
+    }
+}
+
+impl<K, S, H, A, R, const N: usize> Gives<Result<(), Error>> for Server<K, S, H, A, R, N>
+where
+    K: KeyExchange<Answer = [u8; 32], Shared = [u8; 32]>,
+    S: Sign,
+    H: Hash<Out = [u8; 32]>,
+    A: Aead,
+    R: Random,
+{
+    fn rows(&self) -> usize {
+        N
+    }
+    fn give(&mut self, index: usize) -> Option<Result<(), Error>> {
+        match self.channel_output(index) {
+            Ok(true) => Some(Ok(())),
+            Ok(false) => None,
+            Err(error) => Some(Err(error)),
         }
     }
 }

@@ -5,13 +5,22 @@ pub mod handshake;
 mod state;
 pub use state::State;
 
-use fictionet_codec::layout::Layout;
-use fictionet_codec::parse::{Fed, Parse};
+use crate::shape::{Takes, Timed, drive};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_crypto::{Aead, Hash, tls13};
-use fictionet_protocols::tls as wire;
 use handshake::{Input as HandshakeInput, Output as HandshakeOutput, Space};
 use state::{application_allowed, delivery_allowed};
+
+mod front;
+#[cfg(test)]
+use front::put;
+
+enum Record {
+    ChangeCipherSpec,
+    Alert { close: bool },
+    Handshake { length: usize },
+    Application { length: usize },
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -104,55 +113,6 @@ pub struct Tls<B, A: Aead, H: Hash> {
     handshake_writing: bool,
 }
 
-fn read<'wire, L: Layout<'wire>>(bytes: &[u8]) -> Result<L::Value, Error> {
-    let mut parser = L::parser();
-    let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
-    let mut value = match parser.next() {
-        Some(Ok(Fed::Last(value))) => Some(value),
-        Some(Err(_)) | Some(Ok(Fed::More(_))) => return Err(Error::DecodeError),
-        None => None,
-    };
-    parser.end().or(Err(Error::DecodeError))?;
-    if value.is_none() {
-        value = match parser.next() {
-            Some(Ok(Fed::Last(value))) => Some(value),
-            _ => None,
-        };
-    }
-    if !piece.is_empty() {
-        return Err(Error::DecodeError);
-    }
-    value.ok_or(Error::DecodeError)
-}
-
-fn put(bytes: &mut [u8], at: &mut usize, value: &[u8]) -> Result<(), Error> {
-    let end = at.checked_add(value.len()).ok_or(Error::Capacity)?;
-    bytes
-        .get_mut(*at..end)
-        .ok_or(Error::Capacity)?
-        .copy_from_slice(value);
-    *at = end;
-    Ok(())
-}
-
-fn length24(length: usize) -> Result<[u8; 3], Error> {
-    let value = u32::try_from(length).or(Err(Error::Capacity))?;
-    if value > 0xff_ffff {
-        return Err(Error::Capacity);
-    }
-    let [_, a, b, c] = value.to_be_bytes();
-    Ok([a, b, c])
-}
-
-fn equal(left: &[u8], right: &[u8]) -> bool {
-    let mut difference = 0u8;
-    for (a, b) in left.iter().zip(right) {
-        difference |= a ^ b;
-    }
-    left.len() == right.len() && difference == 0
-}
-
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
     pub fn new(record: B) -> Result<Self, Error> {
         if A::KEY != 16 || H::LEN != 32 || record.as_ref().len() < 5 {
@@ -214,114 +174,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         self.incoming = None;
     }
 
-    fn open_record(&mut self, bytes: &mut [u8]) -> Result<(u8, usize), Error> {
-        let header: [u8; 5] = bytes
-            .get(..5)
-            .ok_or(Error::DecodeError)?
-            .try_into()
-            .or(Err(Error::DecodeError))?;
-        let record = read::<wire::RecordHeader>(&header)?;
-        let length = usize::from(record.length);
-        if record.content_type == 20 {
-            if !self.read_boundary || length != 1 || bytes.get(5) != Some(&1) {
-                return Err(Error::UnexpectedMessage);
-            }
-            return Ok((20, 1));
-        }
-        match self.read_key.as_ref() {
-            None => {
-                if length > 16384 {
-                    return Err(Error::RecordOverflow);
-                }
-                if record.content_type != 22 && record.content_type != 21 {
-                    return Err(Error::UnexpectedMessage);
-                }
-                Ok((record.content_type, length))
-            }
-            Some(key) => {
-                if record.content_type != 23 || record.legacy_version != 0x0303 {
-                    return Err(Error::UnexpectedMessage);
-                }
-                if length > 16640 {
-                    return Err(Error::RecordOverflow);
-                }
-                if self.read_sequence >= 1 << 24 {
-                    return Err(Error::KeyExhausted);
-                }
-                let tag_at = bytes.len().checked_sub(16).ok_or(Error::DecodeError)?;
-                let tag: [u8; 16] = bytes
-                    .get(tag_at..)
-                    .ok_or(Error::DecodeError)?
-                    .try_into()
-                    .or(Err(Error::DecodeError))?;
-                let data = bytes.get_mut(5..tag_at).ok_or(Error::DecodeError)?;
-                key.open(
-                    &tls13::nonce(&self.read_iv, self.read_sequence),
-                    &header,
-                    data,
-                    &tag,
-                )
-                .or(Err(Error::BadRecordMac))?;
-                self.read_sequence = self
-                    .read_sequence
-                    .checked_add(1)
-                    .ok_or(Error::KeyExhausted)?;
-                let mut end = data.len();
-                let mut kind = 0;
-                let mut searching = true;
-                while searching {
-                    searching = false;
-                    if let Some(previous) = end.checked_sub(1) {
-                        end = previous;
-                        match data.get(end) {
-                            Some(0) => searching = true,
-                            Some(byte) => kind = *byte,
-                            None => {}
-                        }
-                    }
-                }
-                if !matches!(kind, 21..=23) || kind != 23 && end == 0 {
-                    return Err(Error::UnexpectedMessage);
-                }
-                if end > 16384 {
-                    return Err(Error::RecordOverflow);
-                }
-                Ok((kind, end))
-            }
-        }
-    }
-
-    fn receive_record(&mut self, mut buffer: B) -> Result<(), Error> {
-        let bytes = buffer
-            .as_mut()
-            .get_mut(..self.record_length)
-            .ok_or(Error::Capacity)?;
-        let (kind, length) = self.open_record(bytes)?;
-        let end = length.checked_add(5).ok_or(Error::Capacity)?;
-        let fragment = bytes.get(5..end).ok_or(Error::DecodeError)?;
-        if kind != 22 && kind != 20 && !self.read_boundary {
+    fn received_record(&mut self, buffer: B, record: Record) -> Result<(), Error> {
+        if !matches!(record, Record::Handshake { .. } | Record::ChangeCipherSpec)
+            && !self.read_boundary
+        {
             return Err(Error::UnexpectedMessage);
         }
-        match kind {
-            20 => {
+        match record {
+            Record::ChangeCipherSpec => {
                 self.handshake_command = Some(HandshakeInput::ChangeCipherSpec);
                 self.record = Some(buffer);
             }
-            21 => {
-                let alert = read::<wire::Alert>(fragment)?;
+            Record::Alert { close } => {
                 self.record = Some(buffer);
-                if alert.description == 0 {
+                if close {
                     self.closed = true;
                     self.closing = true;
                 } else {
                     self.fail(Error::HandshakeFailure);
                 }
             }
-            22 => {
+            Record::Handshake { length } => {
                 self.crypto = Some((buffer, length));
                 self.handshake_writing = true;
             }
-            23 => {
+            Record::Application { length } => {
                 let phase = if self.connected {
                     State::Connected
                 } else {
@@ -333,115 +210,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
                 self.application_length = Some(length);
                 self.record = Some(buffer);
             }
-            _ => return Err(Error::UnexpectedMessage),
         }
         self.record_used = 0;
         self.record_length = 5;
         Ok(())
-    }
-
-    fn receive(&mut self) -> Result<bool, Error> {
-        let mut piece = match self.incoming.take() {
-            Some(Input::Bytes(piece)) => piece,
-            other => {
-                self.incoming = other;
-                return Ok(false);
-            }
-        };
-        let Some(mut buffer) = self.record.take() else {
-            self.incoming = Some(Input::Bytes(piece));
-            return Ok(false);
-        };
-        let mut did = false;
-        let mut running = true;
-        let mut result = Ok(());
-        while running {
-            running = false;
-            if self.record_used < self.record_length
-                && result.is_ok()
-                && let Some(byte) = piece.next()
-            {
-                did = true;
-                result = put(buffer.as_mut(), &mut self.record_used, &[byte]);
-                if result.is_ok() && self.record_used == 5 {
-                    result = match buffer
-                        .as_ref()
-                        .get(..5)
-                        .ok_or(Error::Capacity)
-                        .and_then(|bytes| read::<wire::RecordHeader>(bytes))
-                    {
-                        Ok(header) => {
-                            self.record_length = usize::from(header.length).saturating_add(5);
-                            if self.record_length > buffer.as_ref().len() {
-                                Err(Error::Capacity)
-                            } else if header.length > 16640 {
-                                Err(Error::RecordOverflow)
-                            } else {
-                                Ok(())
-                            }
-                        }
-                        Err(error) => Err(error),
-                    };
-                }
-                running = result.is_ok() && self.record_used < self.record_length;
-            }
-        }
-        if !piece.is_empty() {
-            self.incoming = Some(Input::Bytes(piece));
-        }
-        result?;
-        if self.record_used == self.record_length {
-            self.receive_record(buffer)?;
-        } else {
-            self.record = Some(buffer);
-        }
-        Ok(did)
-    }
-
-    fn seal(&mut self, buffer: &mut B, kind: u8, content_end: usize) -> Result<usize, Error> {
-        let content_length = content_end.checked_sub(5).ok_or(Error::Capacity)?;
-        if content_length > 16384 {
-            return Err(Error::RecordOverflow);
-        }
-        let mut end = content_end;
-        let protected = self.write_key.is_some();
-        if protected {
-            put(buffer.as_mut(), &mut end, &[kind])?;
-        }
-        let data_end = end;
-        let length = end
-            .checked_sub(5)
-            .ok_or(Error::Capacity)?
-            .checked_add(if protected { 16 } else { 0 })
-            .ok_or(Error::Capacity)?;
-        let [a, b] = u16::try_from(length)
-            .or(Err(Error::Capacity))?
-            .to_be_bytes();
-        let header = [if protected { 23 } else { kind }, 3, 3, a, b];
-        put(buffer.as_mut(), &mut 0, &header)?;
-        if let Some(key) = self.write_key.as_ref() {
-            if self.write_sequence >= 1 << 24 {
-                return Err(Error::KeyExhausted);
-            }
-            let data = buffer
-                .as_mut()
-                .get_mut(5..data_end)
-                .ok_or(Error::Capacity)?;
-            let mut tag = [0; 16];
-            key.seal(
-                &tls13::nonce(&self.write_iv, self.write_sequence),
-                &header,
-                data,
-                &mut tag,
-            )
-            .or(Err(Error::InternalError))?;
-            put(buffer.as_mut(), &mut end, &tag)?;
-            self.write_sequence = self
-                .write_sequence
-                .checked_add(1)
-                .ok_or(Error::KeyExhausted)?;
-        }
-        Ok(end)
     }
 
     fn work(&mut self) -> Result<bool, Error> {
@@ -466,13 +238,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         }
         if self.handshake_command.is_none() {
             match self.command {
-                Some(Command::Close) if self.application_length.is_none() => {
-                    self.command = None;
-                    self.closed = true;
-                    self.closing = true;
-                    self.handshake_command = Some(HandshakeInput::Close);
-                    return Ok(true);
-                }
                 Some(Command::Application(_) | Command::KeyUpdate) if !self.connected => {
                     return Err(Error::UnexpectedMessage);
                 }
@@ -496,13 +261,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         Ok(did)
     }
 
-    fn drive(&mut self, now: Time, did: bool) -> Option<Time> {
+    fn progress(&mut self) -> bool {
         match self.work() {
-            Ok(more) if did || more => Some(now),
-            Ok(_) => None,
+            Ok(more) => more,
             Err(error) => {
                 self.fail(error);
-                Some(now)
+                true
             }
         }
     }
@@ -524,19 +288,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
             }
             HandshakeOutput::Write {
                 space: _,
-                bytes: mut buffer,
+                bytes: buffer,
                 length,
             } => {
-                let mut position = length;
-                while let Some(previous) = position.checked_sub(1) {
-                    let byte = *buffer.as_ref().get(previous).ok_or(Error::Capacity)?;
-                    let at = previous.checked_add(5).ok_or(Error::Capacity)?;
-                    *buffer.as_mut().get_mut(at).ok_or(Error::Capacity)? = byte;
-                    position = previous;
-                }
-                let end = length.checked_add(5).ok_or(Error::Capacity)?;
-                self.ready_length = Some(self.seal(&mut buffer, 22, end)?);
-                self.transmit = Some(buffer);
+                self.write_handshake(buffer, length)?;
                 self.write_grant = true;
             }
             HandshakeOutput::Buffer(buffer) => self.record = Some(buffer),
@@ -563,86 +318,64 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         }
         Ok(())
     }
-
-    fn network(&mut self) -> Result<Option<Network<B>>, Error> {
-        if let Some(length) = self.ready_length.take() {
-            return Ok(Some(Network::Bytes {
-                bytes: self.transmit.take().ok_or(Error::Capacity)?,
-                length,
-            }));
-        }
-        if self.transmit.is_none() {
-            return Ok(None);
-        }
-        let alert = if self.alert_pending {
-            self.alert_pending = false;
-            Some(self.failure.ok_or(Error::InternalError)?.alert())
-        } else if self.closing {
-            self.closing = false;
-            Some(0)
-        } else {
-            None
-        };
-        if let Some(description) = alert {
-            let mut buffer = self.transmit.take().ok_or(Error::Capacity)?;
-            let mut at = 5;
-            put(
-                buffer.as_mut(),
-                &mut at,
-                &[if description == 0 { 1 } else { 2 }, description],
-            )?;
-            let length = self.seal(&mut buffer, 21, at)?;
-            return Ok(Some(Network::Bytes {
-                bytes: buffer,
-                length,
-            }));
-        }
-        if self.connected
-            && self.handshake_command.is_none()
-            && let Some(Command::Application(_)) = self.command
-        {
-            let Some(Command::Application(bytes)) = self.command.take() else {
-                return Err(Error::InternalError);
-            };
-            let mut buffer = self.transmit.take().ok_or(Error::Capacity)?;
-            let mut at = 5;
-            put(buffer.as_mut(), &mut at, bytes.as_ref())?;
-            let length = self.seal(&mut buffer, 23, at)?;
-            return Ok(Some(Network::Bytes {
-                bytes: buffer,
-                length,
-            }));
-        }
-        Ok(None)
-    }
 }
 
-impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Input<B>> for Tls<B, A, H> {
-    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        if self.incoming.is_none()
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Timed for Tls<B, A, H> {
+    fn tick(&mut self, _now: Time) -> bool {
+        self.progress()
+    }
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, A, H> {
+    fn room(&self) -> bool {
+        self.incoming.is_none()
             && ((!self.closed && self.failure.is_none())
                 || self.transmit.is_none() && (self.closing || self.alert_pending))
-            && let Some(input) = inputs.next()
-        {
-            self.incoming = Some(input);
-            did = true;
+    }
+    fn take(&mut self, _now: Time, input: Input<B>) {
+        self.incoming = Some(input);
+        self.progress();
+    }
+}
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B, A, H> {
+    fn room(&self) -> bool {
+        self.command.is_none()
+            && self.handshake_command.is_none()
+            && !self.closed
+            && self.failure.is_none()
+    }
+    fn take(&mut self, _now: Time, command: Command<B>) {
+        if matches!(command, Command::Close) {
+            self.closed = true;
+            self.closing = true;
+            self.handshake_command = Some(HandshakeInput::Close);
+        } else {
+            self.command = Some(command);
         }
-        self.drive(now, did)
+        self.progress();
+    }
+}
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<HandshakeOutput<B, H>> for Tls<B, A, H> {
+    fn room(&self) -> bool {
+        self.ready_length.is_none() && self.failure.is_none()
+    }
+    fn take(&mut self, _now: Time, output: HandshakeOutput<B, H>) {
+        if let Err(error) = self.handshake(output) {
+            self.fail(error);
+        }
+        self.progress();
+    }
+}
+impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Input<B>> for Tls<B, A, H> {
+    fn step<I: Source<Input<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        drive(self, now, inputs)
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<Command<B>> for Tls<B, A, H> {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        if self.command.is_none()
-            && !self.closed
-            && self.failure.is_none()
-            && let Some(input) = inputs.next()
-        {
-            self.command = Some(input);
-            did = true;
-        }
-        self.drive(now, did)
+        drive(self, now, inputs)
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<HandshakeOutput<B, H>> for Tls<B, A, H> {
@@ -651,21 +384,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> SM<HandshakeOutput<B, H>> f
         now: Time,
         inputs: &mut I,
     ) -> Option<Time> {
-        let mut did = false;
-        let mut running = self.ready_length.is_none();
-        while running {
-            match inputs.next() {
-                Some(output) => {
-                    did = true;
-                    if let Err(error) = self.handshake(output) {
-                        self.fail(error);
-                    }
-                    running = self.ready_length.is_none() && self.failure.is_none();
-                }
-                None => running = false,
-            }
-        }
-        self.drive(now, did)
+        drive(self, now, inputs)
     }
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Source<HandshakeInput<B>> for Tls<B, A, H> {
@@ -723,10 +442,7 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
         } else {
             State::Start
         };
-        if delivery_allowed(phase, self.application_length.is_some())
-            && self.failure.is_none()
-            && !self.closed
-        {
+        if delivery_allowed(phase, self.application_length.is_some()) && self.failure.is_none() {
             return Some(Output::Application {
                 bytes: self.record.take()?,
                 start: 5,
@@ -745,5 +461,40 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
         };
         self.terminal_reported = true;
         Some(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet_crypto::{Aes128Gcm, Sha256};
+
+    #[test]
+    fn close_is_applied_before_delivery_and_reported_after_network_output() -> Result<(), Error> {
+        let mut tls = Tls::<_, Aes128Gcm, Sha256>::new([0u8; 128])?;
+        tls.connected = true;
+        tls.application_length = Some(7);
+        assert!(Takes::<Command<_>>::room(&tls));
+        Takes::<Command<_>>::take(&mut tls, Time(0), Command::Close);
+        assert!(tls.closed && tls.closing && tls.command.is_none());
+        assert!(!Takes::<Command<_>>::room(&tls));
+        assert!(matches!(
+            Source::<Output<_>>::next(&mut tls),
+            Some(Output::Application { .. })
+        ));
+        assert!(Source::<Output<_>>::next(&mut tls).is_none());
+        assert!(Source::<Network<_>>::next(&mut tls).is_none());
+        Takes::<Input<_>>::take(&mut tls, Time(0), Input::Buffer([0u8; 128]));
+        assert!(matches!(
+            Source::<Network<_>>::next(&mut tls),
+            Some(Network::Bytes { .. })
+        ));
+        assert!(matches!(
+            Source::<Output<_>>::next(&mut tls),
+            Some(Output::Closed)
+        ));
+        assert!(Source::<Output<_>>::next(&mut tls).is_none());
+        assert!(Source::<Network<_>>::next(&mut tls).is_none());
+        Ok(())
     }
 }

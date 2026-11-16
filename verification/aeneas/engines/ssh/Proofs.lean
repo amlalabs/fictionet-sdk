@@ -7,6 +7,12 @@ open Aeneas Aeneas.Std Result
 
 namespace SshProofs
 
+theorem extension_signal_has_one_complete_domain (name : String)
+    (valid : SshSpec.SignalName name) (extension : name ∉ SshSpec.signalNames) :
+    ∃ pre domain : List Char, name.toList = pre ++ '@' :: domain ∧
+      '@' ∉ pre ∧ '@' ∉ domain ∧ domain ≠ [] ∧ pre ≠ [] := by
+  exact valid.2.2.resolve_left extension
+
 def phase : fictionet_engines.ssh.state.State → SshSpec.Phase
   | .Version => .version
   | .Algorithms => .algorithms
@@ -17,52 +23,41 @@ def phase : fictionet_engines.ssh.state.State → SshSpec.Phase
   | .Connection => .connection
   | .Closed => .closed
 
-def message : fictionet_engines.ssh.state.Message → SshSpec.Message
-  | .Version => .version
-  | .Algorithms => .algorithms
-  | .Exchange => .exchange
-  | .NewKeys => .newKeys
-  | .Service => .service
-  | .Authentication => .authentication
-  | .Authenticated => .authenticated
-  | .Connection => .connection
-  | .Ignore => .ignore
-  | .Disconnect => .disconnect
+theorem transition_refines (resume : fictionet_engines.ssh.state.State)
+    (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) (next)
+    (h : fictionet_engines.ssh.state.transition s m resume = ok (some next)) :
+    match m with
+    | .Version => phase s = .version ∧ phase next = .algorithms
+    | .Algorithms =>
+        (phase s = .algorithms ∨ (phase s).Established) ∧ phase next = .exchange
+    | .Exchange => phase s = .exchange ∧ phase next = .newKeys
+    | .NewKeys =>
+        phase s = .newKeys ∧ phase next = phase resume ∧ (phase resume).Established
+    | .Service => phase s = .service ∧ phase next = .authentication
+    | .Authentication => phase s = .authentication ∧ phase next = .authentication
+    | .Authenticated => phase s = .authentication ∧ phase next = .connection
+    | .Connection => phase s = .connection ∧ phase next = .connection
+    | .Ignore => phase s ≠ .version ∧ phase s ≠ .closed ∧ phase next = phase s
+    | .Disconnect => phase s ≠ .closed ∧ phase next = .closed := by
+  cases s <;> cases m <;> cases resume <;>
+    simp_all [fictionet_engines.ssh.state.transition, phase, SshSpec.Phase.Established]
 
-theorem transition_refines (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) (next)
-    (h : fictionet_engines.ssh.state.transition s m = ok (some next)) :
-    SshSpec.PhaseStep (phase s) (message m) (phase next) := by
-  cases s <;> cases m <;> simp_all [fictionet_engines.ssh.state.transition]
-  all_goals subst next
-  all_goals simp only [phase, message]
-  all_goals first
-    | exact .version
-    | exact .algorithms
-    | exact .exchange
-    | exact .newKeys _ (Or.inl rfl)
-    | exact .service
-    | exact .authentication
-    | exact .authenticated
-    | exact .connection
-    | apply SshSpec.PhaseStep.rekey; simp
-    | apply SshSpec.PhaseStep.ignore <;> decide
-    | apply SshSpec.PhaseStep.disconnect; decide
+theorem transition_total (resume : fictionet_engines.ssh.state.State) (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) :
+    ∃ result, fictionet_engines.ssh.state.transition s m resume = ok result := by
+  cases s <;> cases m <;> cases resume <;> simp [fictionet_engines.ssh.state.transition]
 
-theorem transition_total (s : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) :
-    ∃ result, fictionet_engines.ssh.state.transition s m = ok result := by
-  cases s <;> cases m <;> simp [fictionet_engines.ssh.state.transition]
-
-theorem closed_has_no_transition (m : fictionet_engines.ssh.state.Message) :
-    fictionet_engines.ssh.state.transition .Closed m = ok none := by
+theorem closed_has_no_transition (resume : fictionet_engines.ssh.state.State) (m : fictionet_engines.ssh.state.Message) :
+    fictionet_engines.ssh.state.transition .Closed m resume = ok none := by
   simp [fictionet_engines.ssh.state.transition]
 
-theorem connection_requires_connection (s next : fictionet_engines.ssh.state.State)
-    (h : fictionet_engines.ssh.state.transition s .Connection = ok (some next)) :
+theorem connection_requires_connection (resume : fictionet_engines.ssh.state.State)
+    (s next : fictionet_engines.ssh.state.State)
+    (h : fictionet_engines.ssh.state.transition s .Connection resume = ok (some next)) :
     s = .Connection ∧ next = .Connection := by
   cases s <;> simp_all [fictionet_engines.ssh.state.transition]
 
-theorem authentication_requires_authentication (s next : fictionet_engines.ssh.state.State)
-    (h : fictionet_engines.ssh.state.transition s .Authenticated = ok (some next)) :
+theorem authentication_requires_authentication (resume : fictionet_engines.ssh.state.State) (s next : fictionet_engines.ssh.state.State)
+    (h : fictionet_engines.ssh.state.transition s .Authenticated resume = ok (some next)) :
     s = .Authentication ∧ next = .Connection := by
   cases s <;> simp_all [fictionet_engines.ssh.state.transition]
 
@@ -84,7 +79,7 @@ theorem increase_exact (window bytes result : U32)
   exact spec.2.1
 
 theorem increase_rejects_overflow (window bytes : U32)
-    (h : SshSpec.limit < window.val + bytes.val) :
+    (h : (SshSpec.modulus - 1) < window.val + bytes.val) :
     fictionet_engines.ssh.state.increase window bytes = ok none := by
   simp only [fictionet_engines.ssh.state.increase]
   have spec := U32.checked_add_bv_spec window bytes
@@ -92,7 +87,7 @@ theorem increase_rejects_overflow (window bytes : U32)
   | none => rfl
   | some value =>
     simp only [he] at spec
-    simp [SshSpec.limit] at h
+    simp [SshSpec.modulus] at h
     scalar_tac
 
 theorem decrease_exact (window bytes packet result : U32)
@@ -106,15 +101,16 @@ theorem decrease_exact (window bytes packet result : U32)
     simp only [h] at spec
     scalar_tac
 
-theorem channel_preserves_bounds (packet : Nat) (before after : SshSpec.Channel)
-    (input : SshSpec.ChannelMessage) (h : SshSpec.Bounded before)
-    (step : SshSpec.ChannelStep packet before input (some after)) :
-    SshSpec.Bounded after := by
-  cases step <;> simp_all [SshSpec.Bounded] <;> omega
+theorem channel_preserves_bounds (before after : SshSpec.Channel)
+    (input : SshSpec.ChannelMessage) (outputs deliveries)
+    (h : before.send < SshSpec.modulus ∧ before.receive < SshSpec.modulus)
+    (step : SshSpec.ChannelStep before input after outputs deliveries) :
+    after.send < SshSpec.modulus ∧ after.receive < SshSpec.modulus := by
+  cases step <;> simp_all <;> omega
 
 theorem wrapping_control_violates_credit :
-    (SshSpec.limit + 1) % (2 ^ 32) ≠ SshSpec.limit + 1 := by
-  norm_num [SshSpec.limit]
+    ((SshSpec.modulus - 1) + 1) % (2 ^ 32) ≠ (SshSpec.modulus - 1) + 1 := by
+  norm_num [SshSpec.modulus]
 
 
 theorem names_are_total (next : U64) :
@@ -194,58 +190,98 @@ theorem grant_succeeds (window buffered credit capacity : U32)
       | none => simp only [hs] at spec; omega
       | some more => exact ⟨more, by simp [fictionet_engines.ssh.state.grant, lift, hr, hc, hs]⟩
 
-theorem channel_preserves_credit (packet : Nat) (before after : SshSpec.Channel)
-    (input : SshSpec.ChannelMessage) (h : SshSpec.Credit before)
-    (step : SshSpec.ChannelStep packet before input (some after)) :
-    SshSpec.Credit after := by
-  cases step <;> simp_all [SshSpec.Credit] <;> omega
+theorem channel_preserves_credit (before after : SshSpec.Channel)
+    (input : SshSpec.ChannelMessage) (outputs deliveries)
+    (h : before.credit ≤ before.send ∧ before.queued + before.credit ≤ 4096 ∧
+      before.send + before.queued < SshSpec.modulus ∧
+      before.receive + SshSpec.bufferedBytes before + before.adjust ≤ 4096)
+    (step : SshSpec.ChannelStep before input after outputs deliveries) :
+    after.credit ≤ after.send ∧ after.queued + after.credit ≤ 4096 ∧
+      after.send + after.queued < SshSpec.modulus ∧
+      after.receive + SshSpec.bufferedBytes after + after.adjust ≤ 4096 := by
+  cases step <;> simp_all [SshSpec.bufferedBytes, List.map_append, List.sum_append] <;> try omega
+  split_ifs <;> simp_all <;> omega
 
-theorem delivered_data_requires_read_credit (packet : Nat) (before after : SshSpec.Channel)
-    (bytes : Nat)
-    (step : SshSpec.ChannelStep packet before (.delivered bytes) (some after)) :
-    bytes ≤ before.readCredit ∧ bytes ≤ before.buffered ∧
-    after.readCredit + bytes = before.readCredit := by
+theorem delivered_data_requires_read_credit (before after : SshSpec.Channel)
+    (bytes : Nat) (outputs deliveries)
+    (step : SshSpec.ChannelStep before (.delivered bytes) after outputs deliveries) :
+    bytes ≤ before.readCredit ∧ bytes ≤ SshSpec.bufferedBytes before ∧
+      after.readCredit + bytes = before.readCredit := by
+  cases step
+  simp_all [SshSpec.bufferedBytes]
+  omega
+
+theorem a_decision_has_only_one_answer (before middle after : SshSpec.State)
+    (kind : SshSpec.Decision) (id port : Nat) (first second : Bool) (o₁ a₁ o₂ a₂)
+    (one : SshSpec.Step before (.decision kind id first port) middle o₁ a₁)
+    (two : SshSpec.Step middle (.decision kind id second port) after o₂ a₂) :
+    after = middle := by
+  generalize hi : SshSpec.Input.decision kind id second port = input at two
+  cases one <;> cases two <;> simp_all
+  case decision.decision =>
+    rename_i hp hq hr ha ht ho
+    obtain ⟨old, member, equal⟩ := hq
+    split_ifs at equal with h
+    · have impossible : (some first : Option Bool) = none := by
+        simpa [ha] using congrArg SshSpec.Pending.answer equal
+      cases impossible
+    · exact (h (congrArg SshSpec.Pending.id equal)).elim
+  case staleDecision.decision =>
+    rename_i q kind₂ accepted₂ port₂ stale hp hq hr ha ht ho
+    have bad := stale q hq rfl
+    rcases bad with bad | bad | bad | bad
+    · exact (bad ho).elim
+    · simp_all
+    · exact (bad ha).elim
+    · omega
+
+theorem a_late_answer_does_nothing (before after : SshSpec.State)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (late : ∀ q ∈ before.pending, q.id = id → q.deadline ≤ before.now)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
+    after = before := by
+  cases step <;> simp_all
+  have bound := late _ (by assumption) rfl
+  omega
+
+theorem a_dead_name_does_nothing (before after : SshSpec.State)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (dead : ∀ q ∈ before.pending, q.id ≠ id)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
+    after = before := by
+  cases step <;> simp_all
+  have impossible := dead _ (by assumption)
+  exact (impossible rfl).elim
+
+theorem a_wrong_answer_kind_does_nothing (before after : SshSpec.State)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (wrong : ∀ q ∈ before.pending, q.id = id → q.question.decision ≠ kind)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
+    after = before := by
   cases step <;> simp_all
 
-theorem a_decision_has_only_one_answer (password : Bool) (now id : Nat) (first second : Bool) (q : SshSpec.Pending) :
-    SshSpec.decideQuestion password now id second (SshSpec.decideQuestion password now id first q) =
-      SshSpec.decideQuestion password now id first q := by
-  unfold SshSpec.decideQuestion
-  split <;> simp_all
+theorem decisions_do_not_grow_the_table (before after : SshSpec.State)
+    (kind : SshSpec.Decision) (id port : Nat) (accepted : Bool) (outputs deliveries)
+    (step : SshSpec.Step before (.decision kind id accepted port) after outputs deliveries) :
+    after.pending.length = before.pending.length := by
+  cases step <;> simp
 
-theorem a_late_answer_does_nothing (password : Bool) (now id : Nat) (accepted : Bool) (q : SshSpec.Pending)
-    (h : q.deadline ≤ now) :
-    SshSpec.decideQuestion password now id accepted q = q := by
-  simp [SshSpec.decideQuestion, show ¬now < q.deadline by omega]
-
-theorem a_dead_name_does_nothing (password : Bool) (now id : Nat) (accepted : Bool) (q : SshSpec.Pending)
-    (h : q.id ≠ id) :
-    SshSpec.decideQuestion password now id accepted q = q := by
-  simp [SshSpec.decideQuestion, h]
-
-theorem a_wrong_answer_kind_does_nothing (password : Bool) (now id : Nat) (accepted : Bool)
-    (q : SshSpec.Pending) (h : q.owner.isNone ≠ password) :
-    SshSpec.decideQuestion password now id accepted q = q := by
-  simp [SshSpec.decideQuestion, h]
-
-theorem decisions_do_not_grow_the_table (password : Bool) (now id : Nat) (accepted : Bool) (pending : List SshSpec.Pending) :
-    (SshSpec.answer password now id accepted pending).length = pending.length := by
-  simp [SshSpec.answer]
-
-theorem timeouts_do_not_grow_the_table (now : Nat) (pending : List SshSpec.Pending) :
-    (SshSpec.expire now pending).length ≤ pending.length := by
-  unfold SshSpec.expire
+theorem timeouts_do_not_grow_the_table (now : Nat) (before : SshSpec.State) :
+    (SshSpec.tickState before now).pending.length ≤ before.pending.length := by
+  unfold SshSpec.tickState
   split
-  · simp
-  · exact List.length_filter_le _ _
+  · simp [SshSpec.terminated]
+  · simpa only [List.length_map] using List.length_filter_le
+      (fun q => !SshSpec.ownerExpired before.pending now q.owner) before.pending
 
 theorem open_uses_a_fresh_name (before after : SshSpec.State) (c old : SshSpec.Channel)
-    (step : SshSpec.Open before c after) (member : old ∈ before.channels) :
+    (kind : SshSpec.OpenKind) (peer window packet bytes : Nat) (outputs deliveries)
+    (valid : SshSpec.Invariant before) (member : old ∈ before.channels)
+    (created : c ∈ after.channels) (fresh : c ∉ before.channels)
+    (step : SshSpec.Step before (.«open» kind peer window packet bytes) after outputs deliveries) :
     old.localId < c.localId ∧ c.localId < after.nextChannel := by
-  cases step with
-  | session hp ha hr hs hc hw hn hi hl hm he hz hf =>
-    have fresh := (hn old member).2
-    simp_all
-
+  cases step <;> simp_all [SshSpec.openedChannel]
+  have bound := (valid.2.2.2.2.2.2.1 old member).2
+  omega
 
 end SshProofs

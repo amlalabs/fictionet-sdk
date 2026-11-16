@@ -6,15 +6,7 @@ namespace QuicEndpointSpec
 theorem fresh_binding_preserves_owner (s : State) (b : Binding)
     (owners : UniqueOwner s.issued) (fresh : Fresh s b) :
     UniqueOwner (s.issued ++ [(b.id, b.conn)]) := by
-  intro identifier a c ha hc
-  simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at ha hc
-  rcases ha with ha | ha
-  · rcases hc with hc | hc
-    · exact owners identifier a c ha hc
-    · exact False.elim ((fresh.1 (identifier, a) ha).1 hc.1)
-  · rcases hc with hc | hc
-    · exact False.elim ((fresh.1 (identifier, c) hc).1 ha.1)
-    · exact ha.2.trans hc.2.symm
+  exact fresh_preserves_owner owners fresh
 
 end QuicEndpointSpec
 
@@ -43,47 +35,34 @@ def ReceiveRefinement {B A H R T O : Type}
 
 def abstractPhase : State → QuicEndpointSpec.Phase
   | .Vacant => .vacant
-  | .Retry => .retryReady
-  | .Retrying => .awaitingToken
-  | .Pending => .awaitingDecision
+  | .Retry => .retry
+  | .Retrying => .retrying
+  | .Pending => .pending
   | .Active => .active
   | .Draining => .draining
-  | .Negotiation => .negotiationReady
-  | .Reset => .resetReady
+  | .Negotiation => .negotiation
+  | .Reset => .reset
 
-def abstractMessage : Signal → QuicEndpointSpec.Message
+def abstractMessage : Signal → QuicEndpointSpec.Signal
+  | .Incoming => .incoming
+  | .Negotiate => .negotiate
+  | .StatelessReset => .statelessReset
+  | .Open => .open
   | .Challenge => .challenge
-  | .Sent => .controlPulled
-  | .Validated => .validToken
+  | .Sent => .sent
+  | .Validated => .validated
   | .Accept => .accept
   | .Reject => .reject
   | .PeerReset => .peerReset
-  | .Expire => .timeout
+  | .Expire => .expire
   | .Close => .close
 
 theorem phase_refines (before : State) (message : Signal) :
     ∃ after, transition before message = ok after ∧
-      QuicEndpointSpec.PhaseStep (abstractPhase before) (abstractMessage message) (abstractPhase after) := by
+      QuicEndpointSpec.transition (abstractPhase before) (abstractMessage message) =
+        abstractPhase after := by
   cases before <;> cases message <;> refine ⟨_, rfl, ?_⟩ <;>
-    simp only [abstractPhase, abstractMessage] <;>
-    solve
-    | exact .challenge
-    | exact .retrySent
-    | exact .validated
-    | exact .accepted
-    | exact .rejected
-    | exact .reset
-    | exact .timeoutRetry
-    | exact .timeoutToken
-    | exact .timeoutDecision
-    | exact .timeoutDraining
-    | exact .closed
-    | exact .drained
-    | exact .negotiationSent
-    | exact .resetSent
-    | exact .abandonNegotiation
-    | exact .abandonReset
-    | apply QuicEndpointSpec.PhaseStep.unchanged; simp
+    rfl
 
 theorem draining_never_reactivates (message : Signal) :
     ∃ after, transition .Draining message = ok after ∧ (after = .Draining ∨ after = .Vacant) := by
@@ -157,4 +136,8 @@ theorem reservation_history_no_reuse (run : Reservations first names last) :
   subst b
   omega
 
+#print axioms phase_refines
+#print axioms reservation_history_no_reuse
+
 end QuicEndpointProofs
+

@@ -1,11 +1,12 @@
+use super::{Message, Said};
+use crate::shape::{Due, Row};
 use fictionet_core::Time;
-use fictionet_core::{SM, Source};
 
 /// A canonical, uncompressed wire name. ASCII case is folded on input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name {
-    pub(super) bytes: [u8; 255],
-    pub(super) len: usize,
+    pub(crate) bytes: [u8; 255],
+    pub(crate) len: usize,
 }
 
 /// An Internet host address.
@@ -77,6 +78,67 @@ impl Query {
     }
 }
 
+impl State {
+    pub fn receive(self, now: Time, reply: Reply) -> Self {
+        match self {
+            Self::Waiting(query) => {
+                if now.0 >= query.deadline.0 {
+                    Self::Complete(Resolution {
+                        query,
+                        result: Err(Failure::Timeout),
+                    })
+                } else if query.matches(reply) {
+                    Self::Complete(Resolution {
+                        query,
+                        result: reply.result,
+                    })
+                } else {
+                    self
+                }
+            }
+            _ => self,
+        }
+    }
+
+    pub fn expire(self, now: Time) -> Self {
+        match self {
+            Self::Waiting(query) if now.0 >= query.deadline.0 => Self::Complete(Resolution {
+                query,
+                result: Err(Failure::Timeout),
+            }),
+            _ => self,
+        }
+    }
+
+    /// A new lookup. Only address lookups that are not already late wait.
+    pub fn start(self, now: Time, query: Query) -> Self {
+        if query.kind != 1 && query.kind != 28 {
+            Self::Complete(Resolution {
+                query,
+                result: Err(Failure::Unsupported),
+            })
+        } else if now.0 >= query.deadline.0 {
+            Self::Complete(Resolution {
+                query,
+                result: Err(Failure::Timeout),
+            })
+        } else {
+            Self::Waiting(query)
+        }
+    }
+
+    /// A waiting lookup whose query could not be written ends with the error.
+    pub fn fail(self, error: Failure) -> Self {
+        match self {
+            Self::Waiting(query) => Self::Complete(Resolution {
+                query,
+                result: Err(error),
+            }),
+            _ => self,
+        }
+    }
+}
+
 /// An application answer. A missing address refuses the question.
 pub enum AuthorityCommand {
     Answer {
@@ -129,6 +191,17 @@ pub(super) enum Slot {
 }
 
 impl Slot {
+    pub fn expire(self, now: Time) -> Self {
+        match self {
+            Self::Question { query, .. } | Self::Answer { query, .. }
+                if now.0 >= query.deadline.0 =>
+            {
+                Self::Empty
+            }
+            _ => self,
+        }
+    }
+
     pub fn deadline(self) -> Option<Time> {
         match self {
             Self::Empty => None,
@@ -155,76 +228,129 @@ impl Slot {
             _ => (self, None),
         }
     }
-}
-impl SM<Reply> for State {
-    fn step<I: Source<Reply>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        if let Self::Waiting(query) = *self
-            && now.0 >= query.deadline.0
-        {
-            *self = Self::Complete(Resolution {
-                query,
-                result: Err(Failure::Timeout),
-            });
-            did = true;
-        }
-        while let Self::Waiting(query) = *self {
-            let Some(reply) = inputs.next() else {
-                break;
-            };
-            if query.matches(reply) {
-                *self = Self::Complete(Resolution {
-                    query,
-                    result: reply.result,
-                });
-            }
-            did = true;
-        }
-        if did {
-            Some(now)
-        } else {
-            match *self {
-                Self::Waiting(query) => Some(query.deadline),
-                _ => None,
-            }
-        }
-    }
-}
-impl SM<(u64, Option<Address>, u32)> for Slot {
-    fn step<I: Source<(u64, Option<Address>, u32)>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        if let Self::Question { query, .. } | Self::Answer { query, .. } = *self
-            && now.0 >= query.deadline.0
-        {
-            *self = Self::Empty;
-            did = true;
-        }
-        while matches!(*self, Self::Question { .. }) {
-            let Some((name, address, ttl)) = inputs.next() else {
-                break;
-            };
-            if let Self::Question {
+
+    pub fn answer(self, name: u64, address: Option<Address>, ttl: u32) -> Self {
+        match self {
+            Self::Question {
                 question,
                 query,
                 recursion,
                 announced: true,
-            } = *self
-                && question == name
-                && address.is_none_or(|address| address.kind() == query.kind)
-            {
-                *self = Self::Answer {
+            } if question == name => {
+                if let Some(address) = address
+                    && address.kind() != query.kind
+                {
+                    return self;
+                }
+                Self::Answer {
                     query,
                     recursion,
                     address,
                     ttl,
-                };
+                }
             }
-            did = true;
+            _ => self,
         }
-        if did { Some(now) } else { self.deadline() }
+    }
+}
+
+/// What can happen to one row of the authority's table.
+#[derive(Clone, Copy)]
+pub(super) enum Signal {
+    Expire(Time),
+    Ask {
+        question: u64,
+        query: Query,
+        recursion: bool,
+    },
+    Answer {
+        question: u64,
+        address: Option<Address>,
+        ttl: u32,
+    },
+}
+
+impl Slot {
+    /// A free row keeps the question. A row in use does not.
+    pub fn ask(self, question: u64, query: Query, recursion: bool) -> (Self, bool) {
+        match self {
+            Self::Empty => (
+                Self::Question {
+                    question,
+                    query,
+                    recursion,
+                    announced: false,
+                },
+                true,
+            ),
+            _ => (self, false),
+        }
+    }
+
+    pub fn empty(self) -> bool {
+        matches!(self, Self::Empty)
+    }
+
+    pub fn answered(self) -> bool {
+        matches!(self, Self::Answer { .. })
+    }
+
+    /// An answered row gives its reply once and is free again.
+    pub fn reply(self, local: Endpoint) -> (Self, Option<Said>) {
+        match self {
+            Self::Answer {
+                query,
+                recursion,
+                address,
+                ttl,
+            } => (
+                Self::Empty,
+                Some(Said {
+                    source: local,
+                    destination: query.local,
+                    message: Message {
+                        id: query.id,
+                        flags: 0x8000
+                            | if recursion { 0x0100 } else { 0 }
+                            | if address.is_some() { 0x0400 } else { 5 },
+                        name: query.name,
+                        kind: query.kind,
+                        address,
+                    },
+                    ttl,
+                }),
+            ),
+            _ => (self, None),
+        }
+    }
+}
+
+impl Row<Signal> for Slot {
+    fn on(self, signal: Signal) -> (Self, bool) {
+        match signal {
+            Signal::Expire(now) => {
+                let next = self.expire(now);
+                (next, !self.empty() && next.empty())
+            }
+            Signal::Ask {
+                question,
+                query,
+                recursion,
+            } => self.ask(question, query, recursion),
+            Signal::Answer {
+                question,
+                address,
+                ttl,
+            } => {
+                let next = self.answer(question, address, ttl);
+                (next, !self.answered() && next.answered())
+            }
+        }
+    }
+}
+
+impl Due for Slot {
+    fn due(&self) -> Option<Time> {
+        self.deadline()
     }
 }
