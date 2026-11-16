@@ -42,18 +42,18 @@ it is not a proof of the security of its cryptographic primitives.
 | 9000 9, 9.1 | No client deliberate migration before confirmation; connection supplies actual validated paths | `Operation.path`, `ConnectionPort.pathValidated` |
 | 9000 9.5 | Fresh IDs for deliberate path changes; reuse only for authenticated NAT rebinding | `Operation.path`, `Operation.rebind`, `Binding.usedPeerPaths`, `Binding.authenticatedPaths` |
 | 9000 9.6.2 | Preferred address ID nonempty and unique; authenticated preferred paths remain connection-bound | `Operation.preferred`, `Operation.path`, `ConnectionPort.preferredPaths` |
-| 9000 9.7 | Flow labels minimize linkability with previously used labels | `Crypto.flowLabel`, `Crypto.flowLabelsUnlinkable`, `UdpSendOk` |
+| 9000 9.7 | Flow labels minimize linkability with previously used labels | Assumed external contract on the source `Crypto.flowLabel`, not stated in Lean; stated: any label applied is `Crypto.flowLabel` of the path and Destination Connection ID, by `UdpSendOk` (premise of `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
 | 9000 10.2.1 | Closing retains routing and output obligation; keyless or unvalidated output remains amplification limited | `closingWith`, `CanSend`, `Operation.closingPacket`, `Operation.network` |
 | 9000 10.2.2 | Draining emits no packets and does not resurrect ordinary traffic | `drained`, `Operation.peerClose`, `Operation.network`, `NoticeValid` |
 | 9000 10.2.3 | Early application close converts to transport close with empty reason | `ContainsCloseReason` |
 | 9000 10.3, 11 | Never reset an associated connection; stateful fatal errors request close | `unrouted`, `Operation.retainReset`, `Operation.resetOutput`, `closing`, `RefusalResponse` |
-| 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix` |
+| 9000 10.3 | Reset short header and below three times trigger | `Operation.resetPull`, `Operation.resetOutput`, `Crypto.resetPrefix`, `resetBytes` |
 | 9000 10.3.1 | Check reset when unmatched or first packet fails; match either header form and drain | `resetHit`, `resetAll`, `Operation.failedReset`, `Operation.reset` |
 | 9000 10.3.1 | Only used unretired IDs; constant-information token comparison | `resetHit`, `Crypto.equalToken`, `Crypto.equalLeakFree` |
 | 9000 10.3.2 | Unguessable tokens, state-free fixed CID length, persistent unique CID/key ownership and no duplicate token across IDs | `Crypto.resetToken`, `Fresh`, `record`, `ConfigValid`, `initialState` |
 | 9000 10.3.3 | Reset shrinks unless retained budget prevents loops | `Operation.resetPull`, `Operation.resetOutput` |
 | 9000 12.2 | Process all coalesced packets separately after failures; outgoing packets share destination ID | `Datagram.routedPackets`, `ResultOrder`, `Operation.receive`, `Operation.processed`, `ConnectionPort`, `SendAllowed` |
-| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `NetworkHandoff` |
+| 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | `UdpSend`, `UdpSendOk`, `DontFragmentPossible`, `Operation.network`, `Operation.networkControl`, `Operation.resetOutput` |
 | 9000 14.1 | Client Initial and ack-eliciting server Initial datagrams at least twelve hundred bytes; discard undersized server Initial | `AckInitial`, `SendAllowed`, `InitialRequest`, `acceptable` |
 | 9000 17.2.1 | VN zero version, both IDs echoed, unused bits ignored, at most one response | `Packet.versionNegotiation`, `NegotiationResponse`, `NegotiationValid`, `Operation.negotiate` |
 | 9000 17.2.2 | Server Initial token empty; use actual saved client token | `SendAllowed` |
@@ -70,7 +70,7 @@ it is not a proof of the security of its cryptographic primitives.
 | 9369 4 | Version-two endpoints send, process and validate version information | `SentVersionInfo`, `VersionInfoValid`, `LocalView` |
 | 9369 4.1 | Retry and token-bearing Initial keep original version; negotiated server CRYPTO waits for parameters | `RetryValid`, `Operation.retryClient`, `SendAllowed`, `Operation.compatibleVersion` |
 | 9369 4.1 | Retain original Initial keys until negotiated Handshake success; Handshake and one-RTT use negotiated version, zero-RTT stays original | `VersionAccept`, `Operation.processed`, `SendAllowed`, `ConnectionPort` |
-| 9369 5 | No token or ticket crosses versions; server validates the originating version of tokens and tickets | `Operation.open`, `tokenValid`, `Operation.issueToken`; connection `QuicSpec.TlsSendOk` for tickets |
+| 9369 5 | No token or ticket crosses versions; server validates the originating version of tokens and tickets | `Operation.open`, `tokenValid`, `Operation.issueToken`; connection `QuicSpec.TicketExecution` for tickets |
 
 RFC 9000 sections 5 to 10, 12.2, 14.1, 17.2 and 18.2; RFC 9001
 sections 4 and 5.8; RFC 9368 sections 2 to 4 and 8; RFC 9369 sections 3 to 5.
@@ -344,11 +344,12 @@ structure Crypto where
   ID. "The flow label generation MUST be designed to minimize the chances of
   linkability with a previously used flow label"; deriving it from the
   addresses and the Destination Connection ID keeps its changes synchronized
-  with the other observable identifiers. -/
+  with the other observable identifiers. That the derivation minimizes
+  linkability is an assumed external contract on this source, like the
+  computational security of the other sources here: no Lean predicate on a
+  function to 20-bit labels states it, so this structure claims none. -/
   flowLabel : Path → Bytes → Nat
   flowLabelSize : ∀ path dcid, flowLabel path dcid < 2 ^ 20
-  UnlinkableLabels : (Path → Bytes → Nat) → Prop
-  flowLabelsUnlinkable : UnlinkableLabels flowLabel
 
 /- RFC 9368 2.1 and 4: one consistent client selection policy, indexed by
 the Original Version across attempts. If that original version is supported
@@ -893,8 +894,8 @@ Handshake processing, accepts original-version 0-RTT with its original keys,
 and sends all CRYPTO in the negotiated version (RFC 9369 4.1).
 TLS session tickets are scoped to their originating QUIC version and discarded
 when an incompatible version restart changes it (RFC 9369 5).
-The UDP handoff of each network output is `NetworkHandoff`: no IP fragmentation, IPv4 DF
-where possible and the flow label of RFC 9000 9.7 (RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
+The UDP handoff of each network output is `UdpSendOk`, a premise of the operations that emit it: no IP fragmentation, DF
+on every IPv4 path (`DontFragmentPossible`) and the flow label of RFC 9000 9.7 (RFC 9000 14). This interface contains no policy verdict to waive a rule. -/
 structure ConnectionPort where
   decode : Path → Bytes → Header × List Packet
   payload : Packet → Option (List Frame)
@@ -1141,14 +1142,6 @@ inductive Action where
   | socketClosed
   deriving DecidableEq
 
-/- RFC 9000 5.3: network output is separate from connection notifications. -/
-inductive Output where
-  | consumed | ignored
-  | network (d : Datagram)
-  | notification (notice : Notice)
-  | statelessReset (path : Path) (resetPrefix token : Bytes)
-  deriving DecidableEq
-
 /- RFC 9000 14 and 9.7: what the endpoint hands UDP/IP for one datagram.
 `fragmentable` allows the IP layer to fragment it; `dontFragment` sets the
 IPv4 DF bit; `flowLabel` is the IPv6 flow label, if one is applied. -/
@@ -1160,26 +1153,45 @@ structure UdpSend where
   flowLabel : Option Nat
   deriving DecidableEq
 
+/- RFC 9000 5.3: network output is separate from connection notifications.
+A network datagram and a stateless reset each carry the `UdpSend` that hands
+them to UDP. -/
+inductive Output where
+  | consumed | ignored
+  | network (d : Datagram) (send : UdpSend)
+  | notification (notice : Notice)
+  | statelessReset (path : Path) (resetPrefix token : Bytes) (send : UdpSend)
+  deriving DecidableEq
+
+/- RFC 9000 14: "In IPv4, the DF bit MUST be set if possible". It is possible
+on every IPv4 path (four-byte addresses): the UDP send below this endpoint
+carries DF and passes it to IP as given (RFC 1122 3.4 SEND and 4.1.4; the
+UDP engine spec's `Send.dontFragment`), so no configuration can make it
+impossible. -/
+def DontFragmentPossible (path : Path) : Bool :=
+  path.localAddress.address.length == 4
+
 /- RFC 9000 14: "UDP datagrams MUST NOT be fragmented at the IP layer. In
-IPv4, the DF bit MUST be set if possible". `dfPossible` is true when the path
-is IPv4 and the socket can set DF. RFC 9000 9.7: an IPv6 flow label, which the
-endpoint SHOULD apply when the local API allows, comes from the endpoint's
-`Crypto.flowLabel` for the path and the datagram's Destination Connection ID. -/
-def UdpSendOk (crypto : Crypto) (dfPossible : Bool) (path : Path) (bytes dcid : Bytes)
+IPv4, the DF bit MUST be set if possible". RFC 9000 9.7: an IPv6 flow label,
+which the endpoint SHOULD apply when the local API allows, comes from the
+endpoint's `Crypto.flowLabel` for the path and the datagram's Destination
+Connection ID. A premise of every operation that hands UDP a datagram
+(`Operation.network`, `Operation.networkControl`, `Operation.resetOutput`). -/
+def UdpSendOk (crypto : Crypto) (path : Path) (bytes dcid : Bytes)
     (u : UdpSend) : Prop :=
   u.path = path ∧ u.bytes = bytes ∧ u.fragmentable = false ∧
-  (dfPossible = true → u.dontFragment = true) ∧
+  (DontFragmentPossible path = true → u.dontFragment = true) ∧
   ∀ label, u.flowLabel = some label → label = crypto.flowLabel path dcid
 
-/- RFC 9000 14 and 9.7: each UDP-bound output reaches UDP as one `UdpSend`.
-A network datagram keys its flow label by its Destination Connection ID. A
-stateless reset's bytes are formatted by the protocol codec; it carries no
-connection ID of this endpoint's choosing, so its label is keyed by the empty
-ID. Other outputs send nothing. -/
-def NetworkHandoff (crypto : Crypto) (dfPossible : Path → Bool) : Output → UdpSend → Prop
-  | .network d, u => UdpSendOk crypto (dfPossible d.path) d.path d.bytes d.header.dcid u
-  | .statelessReset path _ _, u => ∃ bytes, UdpSendOk crypto (dfPossible path) path bytes [] u
-  | _, _ => False
+/- RFC 9000 10.3, Figure 10: the Stateless Reset datagram built from the
+unpredictable bytes and the token: "Fixed Bits (2) = 1, Unpredictable Bits
+(38..), Stateless Reset Token (128)". The first two bits of the first byte are
+0 and 1 (a short header); its other six bits and every later byte before the
+token are the unpredictable bytes. This is protocol `StatelessResetEnc`. -/
+def resetBytes (resetPrefix token : Bytes) : Bytes :=
+  match resetPrefix with
+  | [] => token
+  | first :: rest => (first % 64 + 64) :: rest ++ token
 
 /- RFC 9000 10.2.1: only the connection's closing packet can be repeated.
 It is rate limited by at least one current PTO and still obeys amplification. -/
@@ -1784,15 +1796,17 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
   | cancelNotice (s notice rest) (held : s.notices = notice :: rest)
       (stale : ¬ NoticeValid s notice) :
       Operation crypto port s .noticePull .consumed { s with notices := rest }
-  | network (s pending rest b)
+  | network (s pending rest b send)
       (held : s.network = pending :: rest) (owner : pending.conn = some b.conn)
       (present : b ∈ s.connections)
       (phase : if pending.closing then
         b.phase = .closing ∧ (b.closeSent = false ∨ s.now < b.deadline)
         else b.phase = .active)
       (allowed : SendAllowed port b pending.datagram (AckInitial port pending.datagram))
-      (rate : pending.closing = true → b.closingNext ≤ s.now) :
-      Operation crypto port s .networkPull (.network pending.datagram)
+      (rate : pending.closing = true → b.closingNext ≤ s.now)
+      (handoff : UdpSendOk crypto pending.datagram.path pending.datagram.bytes
+        pending.datagram.header.dcid send) :
+      Operation crypto port s .networkPull (.network pending.datagram send)
         (replace { s with network := rest } { b with
           sent := add b.sent pending.datagram.path.remote pending.datagram.bytes.length,
           closeSent := b.closeSent || pending.closing,
@@ -1805,9 +1819,11 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
             (fun p => (p.dcid, pending.datagram.path)),
           resetAddresses := pending.datagram.path.remote :: b.resetAddresses,
           closingNext := if pending.closing then s.now + b.pto else b.closingNext })
-  | networkControl (s pending rest)
-      (held : s.network = pending :: rest) (unowned : pending.conn = none) :
-      Operation crypto port s .networkPull (.network pending.datagram)
+  | networkControl (s pending rest send)
+      (held : s.network = pending :: rest) (unowned : pending.conn = none)
+      (handoff : UdpSendOk crypto pending.datagram.path pending.datagram.bytes
+        pending.datagram.header.dcid send) :
+      Operation crypto port s .networkPull (.network pending.datagram send)
         { s with network := rest, retries := s.retries.map (fun r =>
             if pending.datagram.path = ⟨r.localAddress, r.peer⟩ ∧
                 pending.datagram.header.scid = r.retrySource then
@@ -1820,14 +1836,16 @@ inductive Operation (crypto : Crypto) (port : ConnectionPort) : State → Action
            else b.phase = .active) ∧
           SendAllowed port b pending.datagram (AckInitial port pending.datagram))) :
       Operation crypto port s .networkPull .consumed { s with network := rest }
-  | resetOutput (s pending rest)
+  | resetOutput (s pending rest send)
       (held : s.resetOutput = pending :: rest)
       (stillUnrouted : unrouted s pending.request.trigger)
       (owner : port.resetOwner pending.request.id = s.instanceId)
-      (budget : pending.budget = true → 0 < s.resetRemaining) :
+      (budget : pending.budget = true → 0 < s.resetRemaining)
+      (handoff : UdpSendOk crypto pending.request.trigger.path
+        (resetBytes pending.unpredictable (crypto.resetToken pending.request.id)) [] send) :
       Operation crypto port s .resetOutputPull
         (.statelessReset pending.request.trigger.path pending.unpredictable
-          (crypto.resetToken pending.request.id))
+          (crypto.resetToken pending.request.id) send)
         { s with
           resetOutput := rest,
           resetRemaining := if pending.budget then s.resetRemaining - 1 else s.resetRemaining }
@@ -2107,11 +2125,11 @@ theorem sending_checks
 /- RFC 9000 10.3: actual reset emission rechecks association even after a
 response has already been generated and queued. -/
 theorem reset_emission_unassociated
-    (edge : Operation crypto port s .resetOutputPull (.statelessReset path random token) after) :
+    (edge : Operation crypto port s .resetOutputPull (.statelessReset path random token send) after) :
     ∃ pending ∈ s.resetOutput, pending.request.trigger.path = path ∧
       unrouted s pending.request.trigger := by
   cases edge with
-  | resetOutput pending rest held unassociated _ _ =>
+  | resetOutput pending rest _ held unassociated _ _ _ =>
     exact ⟨pending, by simp [held], rfl, unassociated⟩
 
 #print axioms undecoded_no_credit
@@ -2168,5 +2186,29 @@ example (crypto : Crypto) (port : ConnectionPort) (s : State) :
     · cases closed
     · cases impossible
     · exact absent ⟨.consumed, closedSocket s, Operation.socketClosed (openSocket s)⟩
+
+/-- RFC 9000 section 10.3: five unpredictable bytes and a token make a
+21-byte reset whose first two bits are 0 and 1 and whose last 16 bytes are
+the token. -/
+example : resetBytes [0xff, 1, 2, 3, 4] (List.replicate 16 7) =
+    [0x7f, 1, 2, 3, 4] ++ List.replicate 16 7 := by decide
+
+/-- RFC 9000 section 14: on an IPv4 path, a send without DF, or one the IP
+layer may fragment, is not a valid handoff; on an IPv6 path DF is not
+required. -/
+private def ipv4Path : Path := ⟨⟨[192, 0, 2, 1], 443⟩, ⟨[192, 0, 2, 2], 50000⟩⟩
+
+private def ipv6Path : Path :=
+  ⟨⟨List.replicate 15 0 ++ [1], 443⟩, ⟨List.replicate 15 0 ++ [2], 50000⟩⟩
+
+example (crypto : Crypto) :
+    ¬ UdpSendOk crypto ipv4Path [1] [] ⟨ipv4Path, [1], false, false, none⟩ ∧
+    ¬ UdpSendOk crypto ipv4Path [1] [] ⟨ipv4Path, [1], true, true, none⟩ ∧
+    UdpSendOk crypto ipv6Path [1] [] ⟨ipv6Path, [1], false, false, none⟩ := by
+  refine ⟨fun ok => ?_, fun ok => ?_, ⟨rfl, rfl, rfl, fun h => ?_, fun _ h => nomatch h⟩⟩
+  · have := ok.2.2.2.1 (by simp [DontFragmentPossible, ipv4Path])
+    exact nomatch this
+  · exact nomatch ok.2.2.1
+  · simp [DontFragmentPossible, ipv6Path] at h
 
 end QuicEndpointSpec
