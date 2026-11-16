@@ -635,6 +635,19 @@ theorem complete_options_type_rejected (ctx : SendContext) :
       ⟨[⟨ascii "content-length", ascii "1"⟩], ascii "x", []⟩ := by
   intro h
   have required := h.2.2.2.2.2.2.2.1 rfl (by decide +kernel)
+  exact (by decide +kernel : ∀ b : Bool, (b && false) = true → False) _ required
+
+/-- RFC 9110 section 9.3.7: field-owner metadata cannot authorize an absent
+Content-Type on an actual OPTIONS request carrying content. -/
+theorem complete_options_type_absent (ctx : SendContext) :
+    ¬ SentMessageValid .http1 {ctx with contentTypeValid := fun _ => true}
+      (.request (ascii "OPTIONS")) none
+      ⟨[⟨ascii "content-length", ascii "1"⟩], ascii "x", []⟩ := by
+  intro h
+  have required := h.2.2.2.2.2.2.2.1 rfl (by decide +kernel)
+  have absent : evaluatedValues [⟨ascii "content-length", ascii "1"⟩]
+      (ascii "content-type") = [] := by decide +kernel
+  rw [absent] at required
   contradiction
 
 /-- RFC 9110 section 6.5.1: complete messages enforce the field definition's
@@ -794,6 +807,7 @@ theorem complete_http1_control_syntax (ctx : SendContext) :
   · intro h
     exact (by decide +kernel : statusValid 700 = true → False) h.2.2.2.2.2.2
 
+#print axioms complete_options_type_absent
 #print axioms complete_http1_control_syntax
 #print axioms complete_request_context_rejected
 #print axioms complete_response_sent
