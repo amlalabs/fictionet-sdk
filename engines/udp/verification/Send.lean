@@ -1,6 +1,7 @@
 import ChecksumSpec
 import Commands
 import UdpHeader
+import ProtoBridge
 
 /-! # Sending
 
@@ -120,24 +121,6 @@ theorem header_for_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     rw [hfv, octets_eq, octets_eq, octets_eq, octets_eq, port_mod, port_mod]
     rfl
 
-/-- A send the spec's `sendResult` accepts fits the 16-bit Length field. -/
-theorem accepted_fits (a : UdpSpec.State) (c : UdpSpec.Send) (x : UdpSpec.Address)
-    (h : UdpSpec.sendResult a c = .ok x) : c.payload.length + 8 ≤ 65535 := by
-  unfold UdpSpec.sendResult at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · split at h
-      · cases h
-      · split at h
-        · rename_i hf
-          simp only [UdpSpec.fits, Bool.and_eq_true, decide_eq_true_eq] at hf
-          have hll : UdpSpec.lengthLimit c.destination.isV4 c.options.length ≤ 65535 := by
-            unfold UdpSpec.lengthLimit; split <;> omega
-          omega
-        · cases h
-
 /-- A send, as the spec's `send` with the answer `sendResult` gives (RFC 768
 User Interface, RFC 1122 4.1.4): a refused send changes only the answer; an
 accepted one also leaves the datagram `datagramFor` builds, its addresses
@@ -158,7 +141,7 @@ theorem send_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     | Err err => cases hrv
     | Ok src =>
       have hx : addr src = x := Except.ok.inj hrv
-      have hfit := accepted_fits a _ x hres
+      have hfit := UdpBridge.accepted_fits a _ x hres
       obtain ⟨out, hout, hdg⟩ := header_for_spec (N := N) (M := M) bytes ipI asRef hasRef c src
         (by simpa [sendOf] using hfit)
       let o : Outgoing B :=
@@ -220,7 +203,42 @@ theorem user_step_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   exact ⟨s', a', by simp [Udp.Insts.Fictionet_coreSMCommand.step,
     UdpCommands.user_room_refines bytes ipI asRef s a h, room, hn, hs], hrel, ht⟩
 
+/-- Protocol and engine joined, for sending: a send the engine accepts
+leaves for IP a datagram that is an allowed encoding under the UDP protocol
+spec (`Udp.Encodes`, RFC 768 and RFC 8200 8.1) of the send's ports and
+data, from the source it chose to the destination, with the checksum the
+send asked for. `SourceSound` is the spec's environment law for IP's
+GET_SRCADDR. -/
+theorem send_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
+    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a)
+    (hip : IpLaw ipI s.ip a.addresses a.ip) (hs : UdpSpec.SourceSound a.ip a.addresses)
+    (c : Send B) (room : UdpSpec.userRoom a = true) (x : UdpSpec.Address)
+    (hres : UdpSpec.sendResult a (sendOf bytes c) = .ok x) :
+    ∃ s' o addrs, Udp.send ipI asRef s c = ok s' ∧ s'.pending = some (.Send o) ∧
+      UdpBridge.addrsOf x (addr c.destination) = some addrs ∧
+      Udp.Encodes { addrs, checksumOff := !c.checksum }
+        ⟨c.binding.port.val, c.destination_port.val, (bytes c.payload).map UdpBridge.toU⟩
+        ((outgoing bytes o).bytes.map UdpBridge.toU) := by
+  obtain ⟨s', hs', hrel⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
+  obtain ⟨addrs, ha, henc⟩ := UdpBridge.send_encodes a hs (sendOf bytes c) x hres
+  have hp := hrel.ip.1
+  rw [hres] at hp
+  simp only [UdpSpec.send] at hp
+  cases hq : s'.pending with
+  | none => rw [hq] at hp; cases hp
+  | some r =>
+    rw [hq] at hp
+    cases r with
+    | Advise adv => simp [request] at hp
+    | Send o =>
+      simp only [Option.map_some, request, Option.some.injEq, UdpSpec.Request.send.injEq] at hp
+      refine ⟨s', o, addrs, hs', hq, ha, ?_⟩
+      rw [hp]
+      exact henc
+
 #print axioms header_for_spec
+#print axioms send_wire
 #print axioms send_refines
 #print axioms command_refines
 #print axioms user_step_refines
