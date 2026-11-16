@@ -160,7 +160,7 @@ theorem until_reads (s : parse.Until D) (hs : parse.Until.new D = ok s) :
         simp only [he, ↓reduceIte, Parser.Ends, untilParser,
           parse.Until.Insts.Fictionet_codecParseParseSpanLineError.end, hg, h0,
           Bool.false_eq_true]
-        exact Or.inl ⟨t, rfl⟩
+        exact ⟨t, rfl⟩
   · -- More than `usize::MAX` bytes before any delimiter.
     have hl : Usize.max < tw.length := by omega
     have hlt : Usize.max < l.length := by omega
