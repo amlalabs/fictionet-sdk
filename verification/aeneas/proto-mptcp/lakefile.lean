@@ -1,0 +1,12 @@
+import Lake
+open Lake DSL
+
+require aeneas from "/home/souvik/tools/aeneas/backends/lean"
+require coreProofs from "../core"
+require codecProofs from "../codec"
+
+package protoMptcp where
+  packagesDir := "/home/souvik/tools/aeneas/backends/lean/.lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib FictionetProtoMptcp
