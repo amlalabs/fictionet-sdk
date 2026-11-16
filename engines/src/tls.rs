@@ -238,13 +238,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
         }
         if self.handshake_command.is_none() {
             match self.command {
-                Some(Command::Close) if self.application_length.is_none() => {
-                    self.command = None;
-                    self.closed = true;
-                    self.closing = true;
-                    self.handshake_command = Some(HandshakeInput::Close);
-                    return Ok(true);
-                }
                 Some(Command::Application(_) | Command::KeyUpdate) if !self.connected => {
                     return Err(Error::UnexpectedMessage);
                 }
@@ -348,10 +341,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Input<B>> for Tls<B, 
 }
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Takes<Command<B>> for Tls<B, A, H> {
     fn room(&self) -> bool {
-        self.command.is_none() && !self.closed && self.failure.is_none()
+        self.command.is_none()
+            && self.handshake_command.is_none()
+            && !self.closed
+            && self.failure.is_none()
     }
     fn take(&mut self, _now: Time, command: Command<B>) {
-        self.command = Some(command);
+        if matches!(command, Command::Close) {
+            self.closed = true;
+            self.closing = true;
+            self.handshake_command = Some(HandshakeInput::Close);
+        } else {
+            self.command = Some(command);
+        }
         self.progress();
     }
 }
@@ -440,10 +442,7 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
         } else {
             State::Start
         };
-        if delivery_allowed(phase, self.application_length.is_some())
-            && self.failure.is_none()
-            && !self.closed
-        {
+        if delivery_allowed(phase, self.application_length.is_some()) && self.failure.is_none() {
             return Some(Output::Application {
                 bytes: self.record.take()?,
                 start: 5,
@@ -462,5 +461,40 @@ impl<B, A: Aead, H: Hash> Source<Output<B>> for Tls<B, A, H> {
         };
         self.terminal_reported = true;
         Some(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet_crypto::{Aes128Gcm, Sha256};
+
+    #[test]
+    fn close_is_applied_before_delivery_and_reported_after_network_output() -> Result<(), Error> {
+        let mut tls = Tls::<_, Aes128Gcm, Sha256>::new([0u8; 128])?;
+        tls.connected = true;
+        tls.application_length = Some(7);
+        assert!(Takes::<Command<_>>::room(&tls));
+        Takes::<Command<_>>::take(&mut tls, Time(0), Command::Close);
+        assert!(tls.closed && tls.closing && tls.command.is_none());
+        assert!(!Takes::<Command<_>>::room(&tls));
+        assert!(matches!(
+            Source::<Output<_>>::next(&mut tls),
+            Some(Output::Application { .. })
+        ));
+        assert!(Source::<Output<_>>::next(&mut tls).is_none());
+        assert!(Source::<Network<_>>::next(&mut tls).is_none());
+        Takes::<Input<_>>::take(&mut tls, Time(0), Input::Buffer([0u8; 128]));
+        assert!(matches!(
+            Source::<Network<_>>::next(&mut tls),
+            Some(Network::Bytes { .. })
+        ));
+        assert!(matches!(
+            Source::<Output<_>>::next(&mut tls),
+            Some(Output::Closed)
+        ));
+        assert!(Source::<Output<_>>::next(&mut tls).is_none());
+        assert!(Source::<Network<_>>::next(&mut tls).is_none());
+        Ok(())
     }
 }

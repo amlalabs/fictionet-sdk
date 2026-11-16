@@ -2,14 +2,10 @@ import Aeneas
 
 namespace UdpSpec
 
-/- IP supplies reassembled IPv4 or IPv6 datagrams and permission to issue ICMP
-errors. UDP validates the wire header (RFC 768; RFC 8200 section 8.1 for the
-IPv6 pseudo-header and zero checksum), dispatches bound ports, binds and
-releases ports, and sends user datagrams. A received datagram is held until
-the application takes it; a send, or an ICMP request, until IP takes it; a
-bind's answer until the application takes it. While its place is full a
-neighbor's input is not consumed, so nothing held is ever overwritten. There
-are no timers. -/
+/- RFC 768 and RFC 8200 section 8.1. IP supplies reassembled datagrams
+and permission to issue ICMP errors. Each bound port retains unread datagrams
+within its receive byte budget. Full ports drop and count. Commands, reports
+and received datagrams have independent obligations. -/
 
 structure Datagram where
   source : List Nat
@@ -77,7 +73,6 @@ inductive Command where
 
 inductive Pending where
   | send (s : Send) (length : Nat)
-  | unreachable (packet : Datagram)
   deriving DecidableEq
 
 inductive Event where
@@ -90,49 +85,71 @@ inductive IpOutput where
   | portUnreachable (original : Datagram)
   deriving DecidableEq
 
-/-- RFC 6335 section 6: the dynamic, or ephemeral, ports. -/
 def ephemeral (port : Nat) : Prop := 49152 ≤ port ∧ port ≤ 65535
 
+structure Port where
+  number : Nat
+  received : List (Header × Datagram) := []
+  dropped : Nat := 0
+  deriving DecidableEq
+
+def used (p : Port) : Nat := (p.received.map (fun item => item.1.length)).sum
+
 structure State where
-  ports : List Nat
+  ports : List Port
+  receiveBuffer : Nat
   reportUnreachable : Bool
-  received : Option (Header × Datagram)
   answer : Option (Nat × Option Nat)
   pending : Option Pending
+  report : Option Datagram
   dropped : Nat
   deriving DecidableEq
 
 def discard (s : State) : State :=
   { s with dropped := min (2^64 - 1) (s.dropped + 1) }
 
-/-- Whether IP may give a datagram, and the application a command. -/
-def ipRoom (s : State) : Bool := s.received.isNone
+def ipRoom (_s : State) : Bool := true
 def userRoom (s : State) : Bool := s.pending.isNone && s.answer.isNone
 
+def port (s : State) (number : Nat) : Option Port :=
+  s.ports.find? (fun row => row.number == number)
+
+def put (s : State) (p : Port) : State :=
+  { s with ports := s.ports.map (fun row => if row.number = p.number then p else row) }
+
+/-- Receive capacity counts the UDP header as well as its payload, so
+empty datagrams also consume room. -/
+abbrev full (s : State) (p : Port) (h : Header) : Prop :=
+  s.receiveBuffer < used p + h.length
+
 def deliver (s : State) (packet : Datagram) (h : Header) : State :=
-  if h.destination ∈ s.ports then { s with received := some (h, packet) }
-  else if s.reportUnreachable && packet.replyAllowed && s.pending.isNone then
-    { s with pending := some (.unreachable packet) }
-  else discard s
+  match port s h.destination with
+  | some row =>
+    if full s row h then
+      discard (put s { row with dropped := min (2^64 - 1) (row.dropped + 1) })
+    else put s { row with received := row.received ++ [(h, packet)] }
+  | none =>
+    if s.reportUnreachable && packet.replyAllowed && s.report.isNone then
+      { s with report := some packet }
+    else discard s
 
 def receive (s : State) (packet : Datagram) : State :=
   match decode packet with
   | none => discard s
   | some h => deliver s packet h
 
-/-- Binding port 0 picks any free ephemeral port; which one is the engine's
-    choice. Any other port is bound if it is free. -/
-def BindAnswer (s : State) (asked : Nat) (port : Option Nat) : Prop :=
+def BindAnswer (s : State) (asked : Nat) (answer : Option Nat) : Prop :=
   if asked = 0 then
-    (∀ p, port = some p → ephemeral p ∧ p ∉ s.ports) ∧
-    (port = none → ∀ p, ephemeral p → p ∈ s.ports)
-  else port = (if asked ∈ s.ports then none else some asked)
+    (∀ p, answer = some p → ephemeral p ∧ port s p = none) ∧
+    (answer = none → ∀ p, ephemeral p → (port s p).isSome)
+  else answer = if (port s asked).isSome then none else some asked
 
-def bind (s : State) (asked : Nat) (port : Option Nat) : State :=
-  { s with ports := port.toList ++ s.ports, answer := some (asked, port) }
+def bind (s : State) (asked : Nat) (answer : Option Nat) : State :=
+  let fresh : List Port := answer.toList.map (fun number => ⟨number, [], 0⟩)
+  { s with ports := fresh ++ s.ports, answer := some (asked, answer) }
 
-def unbind (s : State) (port : Nat) : State :=
-  { s with ports := s.ports.filter (· ≠ port) }
+def unbind (s : State) (number : Nat) : State :=
+  { s with ports := s.ports.filter (fun p => p.number != number) }
 
 def send (s : State) (c : Send) : State :=
   if ¬sameFamily c.source c.destination ∨ c.payload.length + 8 > 65535 then discard s
@@ -145,26 +162,32 @@ def sendHeader (c : Send) (length : Nat) : List Nat :=
     c.sourcePort + c.destinationPort + length + words c.payload) % 65535
   octets c.sourcePort ++ octets c.destinationPort ++ octets length ++ octets checksum
 
-/-- A bind's answer comes before any received datagram. -/
-def userOutput (s : State) : Option Event × State :=
+/-- Ports may be polled in any order; each port delivers in arrival order. -/
+def userOutput (s : State) (number : Nat) : Option Event × State :=
   match s.answer with
-  | some (asked, port) => (some (.bound asked port), { s with answer := none })
+  | some (asked, answer) => (some (.bound asked answer), { s with answer := none })
   | none =>
-    match s.received with
-    | some (h, p) =>
-      (some (.received p.source p.destination h ((p.bytes.drop 8).take (h.length - 8))),
-        { s with received := none })
+    match port s number with
+    | some row =>
+      match row.received with
+      | (h, p) :: rest =>
+        (some (.received p.source p.destination h ((p.bytes.drop 8).take (h.length - 8))),
+          put s { row with received := rest })
+      | [] => (none, s)
     | none => (none, s)
 
-def ipOutput (s : State) : Option IpOutput := do
-  match ← s.pending with
-  | .unreachable p => some (.portUnreachable p)
-  | .send c length => some (.send c.source c.destination (sendHeader c length) c.payload)
+def ipOutput (s : State) : Option IpOutput × State :=
+  match s.pending with
+  | some (.send c length) =>
+      (some (.send c.source c.destination (sendHeader c length) c.payload),
+        { s with pending := none })
+  | none =>
+    (s.report.map IpOutput.portUnreachable, { s with report := none })
 
 inductive Action where
   | ipStep (input : Option Datagram)
   | userStep (input : Option Command)
-  | drainUser
+  | drainUser (number : Nat)
   | drainIp
 
 inductive Observation where
@@ -174,64 +197,66 @@ inductive Observation where
 
 inductive Transition : State → Action → Observation → State → Prop where
   | ipEmpty (s : State) : Transition s (.ipStep none) (.stepped false false) s
-  | ipFull (s : State) (p : Datagram) (full : ipRoom s = false) :
-      Transition s (.ipStep (some p)) (.stepped false false) s
-  | ipPacket (s : State) (p : Datagram) (room : ipRoom s = true) :
+  | ipPacket (s : State) (p : Datagram) :
       Transition s (.ipStep (some p)) (.stepped true true) (receive s p)
   | userEmpty (s : State) : Transition s (.userStep none) (.stepped false false) s
-  | userFull (s : State) (c : Command) (full : userRoom s = false) :
+  | userFull (s : State) (c : Command) (h : userRoom s = false) :
       Transition s (.userStep (some c)) (.stepped false false) s
-  | userBind (s : State) (asked : Nat) (port : Option Nat) (room : userRoom s = true)
-      (chosen : BindAnswer s asked port) :
-      Transition s (.userStep (some (.bind asked))) (.stepped true true) (bind s asked port)
-  | userUnbind (s : State) (port : Nat) (room : userRoom s = true) :
-      Transition s (.userStep (some (.unbind port))) (.stepped true true) (unbind s port)
+  | userBind (s : State) (asked : Nat) (answer : Option Nat)
+      (room : userRoom s = true) (chosen : BindAnswer s asked answer) :
+      Transition s (.userStep (some (.bind asked))) (.stepped true true) (bind s asked answer)
+  | userUnbind (s : State) (number : Nat) (room : userRoom s = true) :
+      Transition s (.userStep (some (.unbind number))) (.stepped true true) (unbind s number)
   | userSend (s : State) (c : Send) (room : userRoom s = true) :
       Transition s (.userStep (some (.send c))) (.stepped true true) (send s c)
-  | drainUser (s : State) :
-      Transition s .drainUser (.user (userOutput s).1) (userOutput s).2
+  | drainUser (s : State) (number : Nat) :
+      Transition s (.drainUser number) (.user (userOutput s number).1) (userOutput s number).2
   | drainIp (s : State) :
-      Transition s .drainIp (.ip (ipOutput s)) { s with pending := none }
+      Transition s .drainIp (.ip (ipOutput s).1) (ipOutput s).2
 
-/-- An unbound valid packet requests its original error if permitted and room exists. -/
+theorem network_preserves_command_room (s : State) (p : Datagram) :
+    userRoom (receive s p) = userRoom s := by
+  simp only [receive]
+  split
+  · rfl
+  · simp only [deliver]
+    split
+    · split <;> rfl
+    · split <;> rfl
+
+theorem full_port_drops_and_counts (s : State) (p : Datagram) (h : Header) (row : Port)
+    (valid : decode p = some h) (bound : port s h.destination = some row)
+    (blocked : full s row h) :
+    receive s p =
+      discard (put s { row with dropped := min (2^64 - 1) (row.dropped + 1) }) := by
+  simp [receive, valid, deliver, bound, blocked]
+
 theorem unbound_unreachable (s : State) (p : Datagram) (h : Header)
-    (valid : decode p = some h) (unbound : h.destination ∉ s.ports)
+    (valid : decode p = some h) (unbound : port s h.destination = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
-    (room : s.pending = none) :
-    receive s p = { s with pending := some (.unreachable p) } := by
+    (room : s.report = none) :
+    receive s p = { s with report := some p } := by
   simp [receive, valid, deliver, unbound, reports, allowed, room]
 
-/-- Silent policy drops and counts the packet without changing either place. -/
-theorem silent_control (s : State) (p : Datagram) (h : Header)
-    (valid : decode p = some h) (unbound : h.destination ∉ s.ports)
-    (silent : s.reportUnreachable = false) : receive s p = discard s := by
-  simp [receive, valid, deliver, unbound, silent]
-
-/-- An IP prohibition drops and counts the packet without requesting an error. -/
-theorem prohibited_reply (s : State) (p : Datagram) (h : Header)
-    (valid : decode p = some h) (unbound : h.destination ∉ s.ports)
-    (prohibited : p.replyAllowed = false) : receive s p = discard s := by
-  simp [receive, valid, deliver, unbound, prohibited]
-
-/-- Invalid wire data is dropped and counted. -/
 theorem invalid_discard (s : State) (p : Datagram) (invalid : decode p = none) :
     receive s p = discard s := by simp [receive, invalid]
 
-/-- A valid packet to a bound port is held for the application. -/
-theorem bound_delivery (s : State) (p : Datagram) (h : Header)
-    (valid : decode p = some h) (bound : h.destination ∈ s.ports) :
-    receive s p = { s with received := some (h, p) } := by
-  simp [receive, valid, deliver, bound]
+theorem silent_control (s : State) (p : Datagram) (h : Header)
+    (valid : decode p = some h) (unbound : port s h.destination = none)
+    (silent : s.reportUnreachable = false) : receive s p = discard s := by
+  simp [receive, valid, deliver, unbound, silent]
 
-/-- A held datagram is never overwritten: IP's input waits until it is taken. -/
-theorem held_datagram_waits (s : State) (p : Datagram) (s' : State) (o : Observation)
-    (full : s.received.isSome = true) (t : Transition s (.ipStep (some p)) o s') :
-    s' = s := by
-  cases t <;> first
-    | rfl
-    | (cases h : s.received <;> simp_all [ipRoom])
+theorem prohibited_reply (s : State) (p : Datagram) (h : Header)
+    (valid : decode p = some h) (unbound : port s h.destination = none)
+    (prohibited : p.replyAllowed = false) : receive s p = discard s := by
+  simp [receive, valid, deliver, unbound, prohibited]
 
-/-- A held send or error is never overwritten: commands wait until IP takes it. -/
+theorem bound_delivery (s : State) (p : Datagram) (h : Header) (row : Port)
+    (valid : decode p = some h) (bound : port s h.destination = some row)
+    (room : ¬full s row h) :
+    receive s p = put s { row with received := row.received ++ [(h, p)] } := by
+  simp [receive, valid, deliver, bound, room]
+
 theorem held_send_waits (s : State) (c : Command) (s' : State) (o : Observation)
     (full : s.pending.isSome = true) (t : Transition s (.userStep (some c)) o s') :
     s' = s := by
@@ -239,28 +264,23 @@ theorem held_send_waits (s : State) (c : Command) (s' : State) (o : Observation)
     | rfl
     | (cases h : s.pending <;> simp_all [userRoom])
 
-/-- A port already bound is not bound again. -/
-theorem bound_port_refused (s : State) (asked : Nat) (port : Option Nat)
-    (named : asked ≠ 0) (taken : asked ∈ s.ports) (chosen : BindAnswer s asked port) :
-    port = none := by
+theorem bound_port_refused (s : State) (asked : Nat) (answer : Option Nat)
+    (named : asked ≠ 0) (taken : (port s asked).isSome = true)
+    (chosen : BindAnswer s asked answer) : answer = none := by
   simp_all [BindAnswer]
 
-/-- An oversize user datagram is dropped and counted. -/
 theorem oversize_send (s : State) (c : Send) (large : c.payload.length + 8 > 65535) :
     send s c = discard s := by simp [send, large]
 
-/-- A send across address families is dropped and counted. -/
 theorem mixed_send (s : State) (c : Send) (mixed : sameFamily c.source c.destination = false) :
     send s c = discard s := by simp [send, mixed]
 
-/-- A legal send is retained until IP pulls it. -/
 theorem accepted_send (s : State) (c : Send)
     (family : sameFamily c.source c.destination = true)
     (fits : c.payload.length + 8 ≤ 65535) :
     send s c = { s with pending := some (.send c (c.payload.length + 8)) } := by
   simp [send, family, Nat.not_lt.mpr fits]
 
-/-- A zero checksum is refused over IPv6. -/
 theorem ipv6_zero_checksum (p : Datagram) (h : Header) (v6 : ipv4 p.source = false)
     (zero : h.checksum = 0) : ¬checksumValid p h := by
   simp [checksumValid, v6, zero]

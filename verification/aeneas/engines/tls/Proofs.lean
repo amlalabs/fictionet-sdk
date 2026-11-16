@@ -6,6 +6,15 @@ open fictionet_engines.tls.state
 
 namespace TlsProofs
 
+/-- Accepting closure changes the write direction immediately and owes its alert. -/
+theorem close_applies_immediately (crypto : Rfc8446.Crypto) (c : Rfc8446.Connection)
+    (i : Rfc8446.Input) (next : Rfc8446.State)
+    (close : i.event = .Close) (openWrite : c.writeClosed = false) :
+    (Rfc8446.accepted crypto c i next).1.writeClosed = true ∧
+      (Rfc8446.accepted crypto c i next).2 = [.SendClose] := by
+  simp [Rfc8446.accepted, close, openWrite, Rfc8446.closeDirection]
+  split <;> rfl
+
 def abstractState : fictionet_engines.tls.state.State → Rfc8446.State
   | .Start => .Start
   | .Negotiated => .Negotiated
@@ -165,4 +174,3 @@ theorem pulled_application_after_finished (run : Run .Start false t checked)
 #print axioms pulled_application_after_finished
 
 end TlsProofs
-

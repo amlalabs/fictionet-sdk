@@ -415,9 +415,6 @@ where
                 }),
                 &[],
             )?,
-            Reply::GlobalFailure => {
-                self.encode::<channel::Message>(&channel::Message::RequestFailure([]), &[])?
-            }
             Reply::Unimplemented(sequence) => self.encode::<wire::Message>(
                 &wire::Message::Unimplemented(wire::Unimplemented { sequence }),
                 &[],
@@ -491,7 +488,54 @@ where
 
     pub(super) fn channel_output(&mut self, index: usize) -> Result<bool, Error> {
         let slot = *self.channels.get(index).ok_or(Error::Channel)?;
-        if !slot.open {
+        if !slot.open || slot.deciding {
+            return Ok(false);
+        }
+        if let Local::Queued {
+            opening,
+            address,
+            originator,
+        } = slot.local
+        {
+            let bytes = *self.sending.get(index).ok_or(Error::Channel)?;
+            let first = Span {
+                start: 0,
+                end: address,
+            };
+            let second = Span {
+                start: address,
+                end: address.checked_add(originator).ok_or(Error::Limit)?,
+            };
+            let request = match opening {
+                Opening::Forwarded {
+                    port,
+                    originator_port,
+                } => channel::OpenKind::ForwardedTcpIp(channel::TcpIp {
+                    host: first,
+                    port: u32::from(port),
+                    originator: second,
+                    originator_port: u32::from(originator_port),
+                }),
+                Opening::X11 { originator_port } => channel::OpenKind::X11(channel::X11 {
+                    originator: second,
+                    originator_port: u32::from(originator_port),
+                }),
+            };
+            self.encode::<channel::Message>(
+                &channel::Message::ChannelOpen(channel::ChannelOpen {
+                    head: channel::OpenHead {
+                        sender: slot.id,
+                        window: self.window,
+                        max_packet: self.packet,
+                    },
+                    request,
+                }),
+                &bytes,
+            )?;
+            self.channel_signal(index, ChannelSignal::Asked)?;
+            return Ok(true);
+        }
+        if slot.local != Local::None {
             return Ok(false);
         }
         if slot.confirm {
@@ -525,6 +569,39 @@ where
             let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
             shift(buffer, count, slot.outgoing)?;
             self.channel_signal(index, ChannelSignal::SentData(count))?;
+        } else if slot.exit != Exit::None {
+            // RFC 4254 section 6.10: after the data, before EOF and CLOSE.
+            let bytes = *self.exits.get(index).ok_or(Error::Channel)?;
+            let request = match slot.exit {
+                Exit::Status(status) => {
+                    channel::SessionRequest::ExitStatus(channel::ExitStatus { status })
+                }
+                Exit::Signal {
+                    core_dumped,
+                    signal,
+                    message,
+                    language,
+                } => channel::SessionRequest::ExitSignal(exit_signal(
+                    core_dumped,
+                    signal,
+                    message,
+                    language,
+                )?),
+                Exit::None => return Err(Error::State),
+            };
+            self.encode::<channel::Message>(
+                &channel::Message::ChannelRequest(channel::ChannelRequest {
+                    recipient: slot.peer,
+                    request: channel::Request {
+                        head: channel::RequestHead {
+                            want_reply: wire::Boolean { value: 0 },
+                        },
+                        request,
+                    },
+                }),
+                &bytes,
+            )?;
+            self.channel_signal(index, ChannelSignal::SentExit)?;
         } else if slot.emit_eof {
             self.encode::<channel::Message>(
                 &channel::Message::Eof(channel::Channel {

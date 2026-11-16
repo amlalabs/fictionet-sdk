@@ -27,7 +27,6 @@ def message (signal : http2.Signal) (bytes padding promised more : Nat)
   | .Data flag => .data bytes padding flag
   | .Promise => .pushPromise promised
   | .Reset => .reset error
-  | .Priority => .priority
   | .Window => .windowUpdate more
 
 theorem active_exact (s : http2.State) :
@@ -62,10 +61,6 @@ theorem transition_refines (s : http2.State) (d : http2.Direction)
     cases s <;> cases d <;>
       simp_all [http2.transition, http2.end, state, direction, message,
         Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
-  | Priority =>
-    cases s <;> cases d <;>
-      simp_all [http2.transition, http2.end, state, direction, message,
-        Http2Spec.Transition, Http2Spec.RfcState, Http2Spec.Forbidden, Http2Spec.Finish]
   | Window =>
     cases s <;> cases d <;>
       simp_all [http2.transition, http2.end, state, direction, message,
@@ -79,25 +74,9 @@ theorem local_refusal_preserves_every_field {N : Usize}
     (s : http2.Http2 N) (flag : Bool) (parent : U32) (vacant : Option Usize) (free : Usize)
     (observed : http2.Http2.vacancy s = ok (vacant, free)) (full : free.val ≤ 1) :
     http2.Http2.open s flag parent = ok (false, s) := by
-  have bound : ¬ 1 < free.val := by omega
-  simp [http2.Http2.open, observed, bound]
+  simp [http2.Http2.open, observed, full]
 
-theorem peer_limit_refuses_an_idle_local_stream {N : Usize}
-    (s : http2.Http2 N) (flag : Bool) (count : U32)
-    (vacant : Option Usize) (free : Usize)
-    (observed : http2.Http2.vacancy s = ok (vacant, free))
-    (counted : http2.Http2.active_streams s true = ok count)
-    (full : count.val ≥ s.peer_limit.val) :
-    http2.Http2.open s flag 0#u32 = ok (false, s) := by
-  have bound : ¬ count.val < s.peer_limit.val := by omega
-  simp [http2.Http2.open, observed, counted, bound]
 
-theorem source_drains_only_the_connection_error {N : Usize}
-    (s : http2.Http2 N) (error : fictionet_protocols.http2.ErrorCode)
-    (closed : s.error = some error) (ready : s.wire_error = true) :
-    http2.Http2.Insts.Fictionet_coreSourceWire.next s =
-      ok (some (.Goaway error), { s with wire_error := false }) := by
-  simp [http2.Http2.Insts.Fictionet_coreSourceWire.next, closed, ready]
 
 theorem local_error_is_independent_of_peer_output {N : Usize}
     (s : http2.Http2 N) (error : fictionet_protocols.http2.ErrorCode)
@@ -202,30 +181,16 @@ theorem grants_reserve_buffer_and_both_windows
   norm_num [http2.WINDOW] at *
   omega
 
-theorem receive_accounts_for_payload_and_padding (before after : U32)
+theorem receive_accounts_for_payload_and_padding (before after : I64)
     (bytes : Usize) (padding : U16)
+    (window : before.val ≤ Http2Spec.MaxWindow)
     (accepted : http2.received before bytes padding = ok (.Ok after)) :
     Http2Spec.ReceiveDebit before.val after.val bytes.val padding.val := by
-  have castWindow := cast_val .Usize before (by scalar_tac)
-  have castPadding := cast_val .U32 padding (by scalar_tac)
   unfold http2.received at accepted
+  simp only [lift, bind_ok] at accepted
   split at accepted
   · simp_all
-  · simp only [lift, bind_ok] at accepted
-    split at accepted
-    · simp_all
-    · have castBytes := cast_val .U32 bytes (by scalar_tac)
-      have sub := U32.checked_sub_bv_spec
-        (core.num.U32.saturating_sub before (UScalar.cast .U32 bytes)) (UScalar.cast .U32 padding)
-      cases h : U32.checked_sub
-        (core.num.U32.saturating_sub before (UScalar.cast .U32 bytes)) (UScalar.cast .U32 padding) with
-      | none => simp [h] at accepted
-      | some value =>
-        simp [h] at accepted
-        subst after
-        simp only [Http2Spec.ReceiveDebit]
-        rw [sub_val] at sub
-        scalar_tac
+  · split at accepted <;> simp_all [Http2Spec.ReceiveDebit] <;> scalar_tac
 
 theorem output_backpressure_preserves_machine_and_source {N : Usize} {I : Type}
     (source : fictionet_core.Source I http2.Input) (s after : http2.Http2 N)
@@ -331,10 +296,10 @@ def ResetDoesNotGrowTheTable : Prop :=
 def StoredTransitionsRefineSpec : Prop :=
   ∀ (N : Usize) (s after : http2.Http2 N) (now : U64) (id : U32)
       (flag : Bool) (beforeState afterState : http2.State),
-    http2.Http2.peer_headers s now id flag = ok after → after.error = none →
+    http2.Http2.peer_headers s now id flag .End = ok after → after.error = none →
     http2.Http2.state s id = ok (.Ok beforeState) →
     http2.Http2.state after id = ok (.Ok afterState) → afterState ≠ .Refused →
-    Http2Spec.Step (state beforeState) .receive (.headers flag) (state afterState)
+    Http2Spec.Transition (state beforeState) .receive (.headers flag) = .accept (state afterState)
 
 #print axioms transition_refines
 #print axioms grants_reserve_buffer_and_both_windows

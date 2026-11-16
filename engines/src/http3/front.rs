@@ -473,16 +473,10 @@ impl<B: Bytes> Http3<B> {
                 };
             }
         } else if slot.kind == Kind::Encoder {
-            // With maximum capacity zero only Set Capacity zero is legal.
+            // A zero maximum capacity forbids every encoder instruction.
             slot.encoder.step(Time(0), &mut input);
-            if let Some(instruction) = slot.encoder.next() {
-                emitted = true;
-                match instruction {
-                    Ok(Fed::Last(qpack::EncoderInstruction::SetCapacity(0))) => {
-                        slot.encoder.reset()
-                    }
-                    _ => return Err(code::QPACK_ENCODER_STREAM_ERROR),
-                }
+            if slot.encoder.next().is_some() {
+                return Err(code::QPACK_ENCODER_STREAM_ERROR);
             }
         } else if slot.kind == Kind::Decoder {
             slot.decoder.step(Time(0), &mut input);
