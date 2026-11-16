@@ -8,7 +8,7 @@ import WirePrelude
 | RFC 791 3.1, Appendix B; RFC 4291 2 | Address widths and network bit order | `Address`, `decodeAddress`, imported `Wire.beNat` |
 | RFC 4632 3.1, 5; RFC 4291 2.3 | Explicit prefix length, leading significant bits | `Prefix`, `makePrefix`, `contains`, `network` |
 | RFC 4632 5.1 | Longest matching route wins, including default and host routes | `LongestMatch` |
-| RFC 4632 5.1 rule 2, 5.2 | Locally generated aggregates retain discard routes through configuration and updates | `AggregateSafe`, `AggregateObligations`, `ImplementationObligations.aggregates` |
+| RFC 4632 5.1 rule 2, 5.2 | Discard aggregate destinations without a more-specific match; explicit discard rows are optional | `AggregateSafe`, `AggregateSelection`, `AggregateObligations` |
 | RFC 1122 3.2.1.3 | This-network sources only during initialization; no broadcast or multicast source; own source otherwise | `MaySend4` |
 | RFC 1122 3.2.1.3 | Loopback never appears outside host; invalid sources and foreign destinations are discarded | `MaySend4`, `Receive4` |
 | RFC 1122 3.2.1.3, 3.3.6 | Recognize limited and connected directed broadcasts and joined multicast; link broadcast carries IP broadcast/multicast | `Destined4`, `MaySend4` |
@@ -22,9 +22,10 @@ import WirePrelude
 | RFC 4291 2.7 | Never use multicast source or routing-header address | `MaySend6`, `RoutingAddress6` |
 | RFC 4291 2.7 | Reserved high flag initialized zero; scope zero not originated and silently dropped; scope fifteen treated as global | `MulticastAssignment6`, `MaySend6`, `Destined6`, `effectiveScope6` |
 | RFC 4291 2.7; RFC 4007 5 | Multicast forwarding never leaves destination scope; global scope has no boundary | `MayForward6` |
-| RFC 4291 2.7.1 | Reserved zero group never assigned; predefined group scopes respected | `MulticastAssignment6` |
+| RFC 4291 2, 2.7.1 | Reserved permanent zero-group addresses never assigned; transient zero groups remain allowed | `MulticastAssignment6` |
 | RFC 4291 2.7.1, 2.8 | Compute and join solicited-node group for every unicast/anycast address on its interface | `solicitedNode6`, `Interface6Valid`, `Required6` |
 | RFC 4291 2.8 | Recognize link-local, configured unicast/anycast, loopback, all-nodes, joined groups; routers also all-routers | `Node6Valid`, `Required6`, `Destined6` |
+| RFC 4291 2.5.6; RFC 4007 5, 8, 9 | Link-local ownership is interpreted in the arrival link's zone | `Interface6.link`, `Required6` |
 | Fictionet table policy | Fixed capacity; full insertion fails unchanged; removal preserves other rows and order | `InsertResult`, `eraseRow`, `ImplementationObligations` |
 
 Scope: binary address values, prefix algebra, address-only host duties, and
@@ -66,6 +67,10 @@ the network owner supplies their actual administrative boundaries. Interface
 and link-local scopes have explicit constraints independent of those numbers.
 Global scope, including reserved scope fifteen, ignores region labels because
 it has exactly one zone and no boundary (RFC 4007 5).
+`Interface6.link` identifies that interface's link-local zone. Different
+interfaces on one link share a label; different links must have different
+labels. A link-local address assigned on another link is not a local destination
+in the arrival zone. Global unicast/anycast ownership remains node-wide.
 
 `Operations` describes the implementation boundary. Its `rows` is an observation,
 not a second implementation. `Reachable` includes every sequence of insertions
@@ -80,12 +85,16 @@ over translated functions; spec examples below are not code refinement proofs.
 must additionally implement `AggregateOperations` and prove `AggregateObligations`,
 included in the final structure. Configuration takes the locally generated
 prefixes explicitly, not an inferred subset of installed rows. It accepts every
-bounded safe configuration and refuses unsafe configurations. Subsequent row
-updates retain that list and refuse any change that removes its last discard
-route or introduces a forwarding tie at an aggregate prefix. Withdrawing an
-aggregate requires explicit reconfiguration. Raw table mutators are internal
-to this wrapper, not router update entry points. The wrapper must be proved
-over its translation; the raw table proof alone does not discharge this rule.
+bounded configuration. Subsequent row updates retain that list and accept every
+bounded replacement. Its lookup uses the raw table's actual longest-match
+selection, retaining that result when it is safe for every generated aggregate
+and discarding otherwise. `none` at this router boundary discards the packet;
+it must not trigger a fallback through the raw table. An explicit discard row
+is an optional way to make the raw selection safe. Full coverage by more-specific
+forwarding routes needs no discard row. Withdrawing an aggregate requires explicit
+reconfiguration. Raw table mutators and lookup are internal to this wrapper,
+not router entry points. The wrapper must be proved over its translation;
+the raw table proof alone does not discharge this rule.
 -/
 
 namespace AddressesRoutes
@@ -243,8 +252,8 @@ abbrev Assignable6 (physical : Bool) (a : BitVec 128) : Prop :=
 The R and P flag meanings are delegated to RFC 3956 and RFC 3306. -/
 abbrev MulticastAssignment6 (a : BitVec 128) : Prop :=
   classify (.v6 a) = .multicast ∧ a.toNat / 2 ^ 119 % 2 = 0 ∧
-  a.toNat % 2 ^ 112 ≠ 0 ∧
   (a.toNat / 2 ^ 116 % 2 = 0 →
+    a.toNat % 2 ^ 112 ≠ 0 ∧
     (a.toNat % 2 ^ 112 = 1 → allNodes6 a = true) ∧
     (a.toNat % 2 ^ 112 = 2 → allRouters6 a = true) ∧
     (a.toNat % 2 ^ 112 / 2 ^ 24 = 0x1ff → scope6 a = 2))
@@ -258,6 +267,8 @@ Anycast is explicit configuration, never guessed from an address's bits. -/
 structure Interface6 where
   physical : Bool
   loopback : Bool := false
+  /-- RFC 4007 5, 8: link-local zone, shared by interfaces on the same link. -/
+  link : Nat := 0
   unicast : List (BitVec 128)
   anycast : List (BitVec 128)
   groups : List (BitVec 128)
@@ -296,11 +307,14 @@ instance (node : Node6) : Decidable (Node6Valid node) := by
   unfold Node6Valid
   infer_instance
 
-/-- RFC 4291 2.6.1, 2.7.1 and 2.8: destinations recognized on an interface.
-Subnet-router anycast uses the subnet prefix with every following bit zero. -/
+/-- RFC 4291 2.5.6, 2.6.1, 2.7.1, 2.8; RFC 4007 5, 8, 9: destinations
+recognized in the arrival zone. Global ownership is node-wide; link-local
+ownership is restricted to interfaces on the arrival link. Subnet-router
+anycast uses the subnet prefix with every following bit zero. -/
 abbrev Required6 (node : Node6) (iface : Interface6) (a : BitVec 128) : Prop :=
   a ∈ iface.unicast ∨ a ∈ iface.anycast ∨ a.toNat = 1 ∨
-  (∃ owned ∈ node.interfaces, a ∈ owned.unicast ++ owned.anycast) ∨
+  (∃ owned ∈ node.interfaces, a ∈ owned.unicast ++ owned.anycast ∧
+    (classify (.v6 a) = .linkLocal → owned.link = iface.link)) ∨
   allNodes6 a = true ∨ a ∈ iface.groups ∨
   (∃ u ∈ iface.unicast ++ iface.anycast, a = solicitedNode6 u) ∨
   (node.router = true ∧ (allRouters6 a = true ∨
@@ -375,13 +389,45 @@ abbrev LongestMatch {α : Type} (rows : List (Route α)) (destination : Address)
       ∀ other ∈ rows, contains other.destinationPrefix destination = true →
         other.destinationPrefix.length.val ≤ r.destinationPrefix.length.val
 
-/-- RFC 4632 5.1: a router generating an aggregate installs a discard route
-at that prefix. More-specific routes may still forward reachable destinations. -/
-def AggregateSafe {α : Type} (aggregate : Prefix) (rows : List (Route α)) : Prop :=
-  (∃ r ∈ rows, network r.destinationPrefix = network aggregate ∧
-    r.destinationPrefix.length.val = aggregate.length.val ∧ r.action = .discard) ∧
-  ∀ r ∈ rows, network r.destinationPrefix = network aggregate →
-    r.destinationPrefix.length.val = aggregate.length.val → r.action = .discard
+/-- RFC 4632 5.1 rule 2: within a generated aggregate, forwarding requires
+a more-specific match. Both an absent route and an explicit discard drop the packet.
+This is a behavior requirement, independent of discard-row representation. -/
+abbrev AggregateSafe {α : Type} (aggregate : Prefix) (destination : Address)
+    (selected : Option (Route α)) : Prop :=
+  contains aggregate destination = true →
+    match selected with
+    | none => True
+    | some row => row.action = .discard ∨
+        aggregate.length.val < row.destinationPrefix.length.val
+
+instance {α : Type} [DecidableEq α] (aggregate : Prefix) (destination : Address)
+    (selected : Option (Route α)) : Decidable (AggregateSafe aggregate destination selected) := by
+  unfold AggregateSafe
+  cases selected <;> infer_instance
+
+/-- RFC 4632 5.1 rule 2, 5.2: preserve a safe longest-match selection;
+otherwise discard rather than fall back to a less-specific forwarding route.
+An explicit discard row and an implicit aggregate guard are permitted choices. -/
+def AggregateSelection {α : Type} (generated : List Prefix) (destination : Address)
+    (selected result : Option (Route α)) : Prop :=
+  ((∀ p ∈ generated, AggregateSafe p destination selected) ∧ result = selected) ∨
+  (¬ (∀ p ∈ generated, AggregateSafe p destination selected) ∧ result = none)
+
+instance {α : Type} [DecidableEq α] (generated : List Prefix) (destination : Address)
+    (selected result : Option (Route α)) :
+    Decidable (AggregateSelection generated destination selected result) := by
+  unfold AggregateSelection
+  infer_instance
+
+/-- RFC 4632 5.1 rule 2: every permitted aggregate result obeys the discard duty. -/
+theorem aggregate_selection_safe {α : Type} {generated : List Prefix}
+    {destination : Address} {selected result : Option (Route α)}
+    (h : AggregateSelection generated destination selected result) :
+    ∀ p ∈ generated, AggregateSafe p destination result := by
+  rcases h with ⟨safe, rfl⟩ | ⟨_, rfl⟩
+  · exact safe
+  · intro p _ _
+    trivial
 
 /-- Fictionet fixed table policy, not a new RFC restriction: insertion appends
 one row if capacity permits; a full table refuses without changing any row. -/
@@ -423,29 +469,20 @@ structure RouteObligations {S α : Type} (capacity : Nat) (ops : RouteOperations
   erase : ∀ s, Reachable ops s → ∀ index,
     ∃ next, ops.erase s index = .ok next ∧ ops.rows next = eraseRow (ops.rows s) index
 
-/-- RFC 4632 5.1 rule 2, 5.2 and Fictionet capacity policy: every locally
-generated aggregate has its discard route, including when more specifics vanish. -/
-def AggregateConfiguration {α : Type} (capacity : Nat) (generated : List Prefix)
-    (rows : List (Route α)) : Prop :=
-  rows.length ≤ capacity ∧ ∀ p ∈ generated, AggregateSafe p rows
-
-instance {α : Type} [DecidableEq α] (capacity : Nat) (generated : List Prefix)
-    (rows : List (Route α)) : Decidable (AggregateConfiguration capacity generated rows) := by
-  unfold AggregateConfiguration AggregateSafe
-  infer_instance
-
 /-- RFC 4632 5.1 rule 2, 5.2: router boundary around the raw table.
 Configuration explicitly declares local aggregates. Rows and lookup are those
-of the same raw table. Row replacement models any insertion or removal, without
-withdrawing those declarations. No raw mutator is exposed here. Refusal is a
-successful return, not a panic or an exception. -/
+of the same raw table, with aggregate protection applied to its actual lookup
+result. Row replacement models any insertion or removal, without withdrawing
+those declarations. No raw mutator is exposed here. Refusal is a successful
+return, not a panic or an exception. -/
 structure AggregateOperations {S α : Type} (table : RouteOperations S α) where
   configure : List Prefix → List (Route α) → Except Unit (Option S)
   generated : S → List Prefix
   replace : S → List (Route α) → Except Unit (Bool × S)
+  lookup : S → Address → Except Unit (Option (Route α))
 
 /-- RFC 4632 5.1 rule 2, 5.2: all router states after configuration and every
-row update, including refused attempts to remove an aggregate discard. -/
+row update, including removal of explicit discard rows or more-specific routes. -/
 inductive AggregateReachable {S α : Type} {table : RouteOperations S α}
     (ops : AggregateOperations table) : S → Prop where
   | configure (generated rows s) : ops.configure generated rows = .ok (some s) →
@@ -453,27 +490,55 @@ inductive AggregateReachable {S α : Type} {table : RouteOperations S α}
   | replace (s rows success next) : AggregateReachable ops s →
       ops.replace s rows = .ok (success, next) → AggregateReachable ops next
 
-/-- RFC 4632 5.1 rule 2, 5.2 and Fictionet update policy: safe bounded updates
-are accepted, others leave the state unchanged. Aggregate withdrawal is an
-explicit configuration change, never a side effect of removing a table row. -/
+/-- RFC 4632 5.1 rule 2, 5.2 and Fictionet update policy: bounded updates are
+accepted and over-capacity updates leave the state unchanged. Lookup enforces
+aggregate protection regardless of row representation. Aggregate withdrawal is
+an explicit configuration change, never a side effect of removing a table row. -/
 structure AggregateObligations {S α : Type} {table : RouteOperations S α} (capacity : Nat)
     (ops : AggregateOperations table) : Prop where
   configure : ∀ generated rows, ∃ result,
     ops.configure generated rows = .ok result ∧
       match result with
-      | none => ¬ AggregateConfiguration capacity generated rows
-      | some s => AggregateConfiguration capacity generated rows ∧
+      | none => ¬ rows.length ≤ capacity
+      | some s => rows.length ≤ capacity ∧
           ops.generated s = generated ∧ table.rows s = rows
-  safe : ∀ s, AggregateReachable ops s →
-    AggregateConfiguration capacity (ops.generated s) (table.rows s)
+  bounded : ∀ s, AggregateReachable ops s →
+    (table.rows s).length ≤ capacity
   lookup : ∀ s, AggregateReachable ops s → ∀ destination,
-    ∃ result, table.lookup s destination = .ok result ∧ LongestMatch (table.rows s) destination result
+    ∃ selected result, table.lookup s destination = .ok selected ∧
+      LongestMatch (table.rows s) destination selected ∧
+      ops.lookup s destination = .ok result ∧
+      AggregateSelection (ops.generated s) destination selected result
   replace : ∀ s, AggregateReachable ops s → ∀ rows,
     ∃ success next, ops.replace s rows = .ok (success, next) ∧
       ops.generated next = ops.generated s ∧
-      ((success = true ∧ AggregateConfiguration capacity (ops.generated s) rows ∧
+      ((success = true ∧ rows.length ≤ capacity ∧
           table.rows next = rows) ∨
-        (success = false ∧ ¬ AggregateConfiguration capacity (ops.generated s) rows ∧ next = s))
+        (success = false ∧ ¬ rows.length ≤ capacity ∧ next = s))
+
+/-- RFC 4632 5.1 rule 2: the actual router lookup result satisfies each
+generated aggregate's discard duty, including after any row replacement. -/
+theorem aggregate_lookup_safe {S α : Type} {table : RouteOperations S α}
+    {capacity : Nat} {ops : AggregateOperations table}
+    (obligations : AggregateObligations capacity ops) (s : S)
+    (reachable : AggregateReachable ops s) (destination : Address) :
+    ∃ result, ops.lookup s destination = .ok result ∧
+      ∀ p ∈ ops.generated s, AggregateSafe p destination result := by
+  obtain ⟨_, result, _, _, actual, selection⟩ := obligations.lookup s reachable destination
+  exact ⟨result, actual, aggregate_selection_safe selection⟩
+
+/-- Fictionet capacity policy: bounded input is accepted without requiring a
+discard row; aggregate protection is a lookup behavior, not a row invariant. -/
+theorem bounded_configuration_accepted {S α : Type} {table : RouteOperations S α}
+    {capacity : Nat} {ops : AggregateOperations table}
+    (obligations : AggregateObligations capacity ops) (generated : List Prefix)
+    (rows : List (Route α)) (bounded : rows.length ≤ capacity) :
+    ∃ s, ops.configure generated rows = .ok (some s) ∧
+      ops.generated s = generated ∧ table.rows s = rows := by
+  obtain ⟨result, actual, config⟩ := obligations.configure generated rows
+  cases result with
+  | none => exact False.elim (config bounded)
+  | some s => exact ⟨s, actual, config.2⟩
 
 /-- RFC address helper interface, extending the independently usable route API. -/
 structure Operations (State NextHop : Type) extends RouteOperations State NextHop where
@@ -563,31 +628,84 @@ theorem aggregate_hole : LongestMatch [parent, aggregate] (.v4 0xc0a84101#32)
 theorem aggregate_no_fallback : ¬ LongestMatch [parent, aggregate] (.v4 0xc0a84101#32)
     (some parent) := by decide
 
-theorem safe_aggregate : AggregateSafe aggregate.destinationPrefix [parent, aggregate] := by
-  unfold AggregateSafe
-  decide
+theorem safe_aggregate (destination : Address) :
+    AggregateSafe aggregate.destinationPrefix destination (some aggregate) := by
+  intro _
+  exact Or.inl rfl
 
-/-- RFC 4632 5.2: losing a more-specific route retains aggregate protection. -/
-theorem aggregate_configuration : AggregateConfiguration 3 [aggregate.destinationPrefix]
-    [parent, aggregate, specific] := by decide
+/-- RFC 4632 5.2: an explicit discard is retained after losing more specifics. -/
+theorem aggregate_after_specific_loss : AggregateSelection [aggregate.destinationPrefix]
+    (.v4 0xc0a84101#32) (some aggregate) (some aggregate) := by decide
 
-theorem aggregate_after_specific_loss : AggregateConfiguration 3 [aggregate.destinationPrefix]
-    (eraseRow [parent, aggregate, specific] 2) := by decide
+/-- RFC 4632 5.1 rule 2: without an explicit discard, a guard discards the hole. -/
+theorem aggregate_without_discard : AggregateSelection [aggregate.destinationPrefix]
+    (.v4 0xc0a84101#32) (some parent) none := by decide
 
-theorem rejects_discard_removal : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
-    (eraseRow [parent, aggregate, specific] 1) := by decide
+theorem rejects_aggregate_hole : ¬ AggregateSelection [aggregate.destinationPrefix]
+    (.v4 0xc0a84101#32) (some parent) (some parent) := by decide
 
-theorem rejects_aggregate_hole : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
-    [parent] := by decide
-
-theorem rejects_aggregate_forwarding_tie : ¬ AggregateConfiguration 3 [aggregate.destinationPrefix]
-    [parent, aggregate, { aggregate with action := .forward 3 }] := by decide
+theorem rejects_aggregate_forwarding_tie : ¬ AggregateSelection [aggregate.destinationPrefix]
+    (.v4 0xc0a84101#32) (some { aggregate with action := .forward 3 })
+    (some { aggregate with action := .forward 3 }) := by decide
 
 /-- Explicitly withdrawing the generated aggregate removes its discard duty. -/
-theorem permits_aggregate_withdrawal : AggregateConfiguration 3 [] [parent] := by decide
+theorem permits_aggregate_withdrawal : AggregateSelection []
+    (.v4 0xc0a84101#32) (some parent) (some parent) := by decide
 
-theorem rejects_aggregate_over_capacity : ¬ AggregateConfiguration 1 [aggregate.destinationPrefix]
-    [parent, aggregate] := by decide
+theorem outside_aggregate_keeps_parent : AggregateSelection [aggregate.destinationPrefix]
+    (.v4 0xc0a80101#32) (some parent) (some parent) := by decide
+
+/-- The aggregate wrapper still refuses configurations above its capacity. -/
+theorem rejects_aggregate_over_capacity {S : Type} {table : RouteOperations S Nat}
+    {ops : AggregateOperations table} (obligations : AggregateObligations 1 ops) :
+    ops.configure [aggregate.destinationPrefix] [parent, aggregate] = .ok none := by
+  obtain ⟨result, actual, config⟩ :=
+    obligations.configure [aggregate.destinationPrefix] [parent, aggregate]
+  cases result with
+  | none => exact actual
+  | some s => exact False.elim (by simpa using config.1)
+
+/-- RFC 4632 5.1: two forwarding /20 routes fully cover the generated /19. -/
+def lowerHalf : Route Nat := ⟨⟨.v4 0xc0a84000#32, ⟨20, by decide⟩⟩, .forward 2⟩
+def upperHalf : Route Nat := ⟨⟨.v4 0xc0a85000#32, ⟨20, by decide⟩⟩, .forward 3⟩
+
+theorem covered_aggregate_capacity : [lowerHalf, upperHalf].length ≤ 2 := by decide
+
+theorem covered_aggregate_lower :
+    LongestMatch [lowerHalf, upperHalf] (.v4 0xc0a84000#32) (some lowerHalf) ∧
+    AggregateSelection [aggregate.destinationPrefix] (.v4 0xc0a84000#32)
+      (some lowerHalf) (some lowerHalf) := by decide
+
+theorem covered_aggregate_upper :
+    LongestMatch [lowerHalf, upperHalf] (.v4 0xc0a85fff#32) (some upperHalf) ∧
+    AggregateSelection [aggregate.destinationPrefix] (.v4 0xc0a85fff#32)
+      (some upperHalf) (some upperHalf) := by decide
+
+/-- Losing half of the coverage still cannot expose the parent's route. -/
+theorem coverage_loss_discards :
+    LongestMatch [parent, lowerHalf] (.v4 0xc0a85001#32) (some parent) ∧
+    AggregateSelection [aggregate.destinationPrefix] (.v4 0xc0a85001#32)
+      (some parent) none := by decide
+
+theorem covered_specific_forwarding (destination : Address) :
+    AggregateSelection [aggregate.destinationPrefix] destination (some lowerHalf) (some lowerHalf) ∧
+    AggregateSelection [aggregate.destinationPrefix] destination (some upperHalf) (some upperHalf) := by
+  constructor <;> simp [AggregateSelection, AggregateSafe, aggregate, lowerHalf, upperHalf]
+
+/-- Every address in the /19 has a forwarding match in one of the two /20s. -/
+theorem covered_aggregate (destination : BitVec 32)
+    (inside : contains aggregate.destinationPrefix (.v4 destination) = true) :
+    ∃ result, LongestMatch [lowerHalf, upperHalf] (.v4 destination) result ∧
+      AggregateSelection [aggregate.destinationPrefix] (.v4 destination) result result := by
+  have coverage : contains lowerHalf.destinationPrefix (.v4 destination) = true ∨
+      contains upperHalf.destinationPrefix (.v4 destination) = true := by
+    simp [contains, aggregate, lowerHalf, upperHalf, Address.width, Address.value] at inside ⊢
+    omega
+  rcases coverage with lower | upper
+  · refine ⟨some lowerHalf, ?_, (covered_specific_forwarding _).1⟩
+    simpa [LongestMatch, lowerHalf, upperHalf] using lower
+  · refine ⟨some upperHalf, ?_, (covered_specific_forwarding _).2⟩
+    simpa [LongestMatch, lowerHalf, upperHalf] using upper
 
 theorem more_specific : LongestMatch [parent, aggregate, specific] (.v4 0xc0a84101#32)
     (some specific) := by decide
@@ -619,6 +737,79 @@ def iface : Interface6 := {
   routerSubnets := [] }
 
 def node : Node6 := ⟨false, [iface]⟩
+
+/-- RFC 4291 2.7.1 reserves FF00:: through FF0F::, preserving T equal to one. -/
+theorem zero_group_scopes : ∀ scope ∈ List.range 16,
+    ¬ MulticastAssignment6 (BitVec.ofNat 128 (0xff00 * 2 ^ 112 + scope * 2 ^ 112)) ∧
+    MulticastAssignment6 (BitVec.ofNat 128 (0xff10 * 2 ^ 112 + scope * 2 ^ 112)) := by decide
+
+theorem transient_zero_group_interface : Interface6Valid
+    { iface with groups := iface.groups ++ [0xff120000000000000000000000000000#128] } := by
+  simp [Interface6Valid, iface]
+  decide
+
+theorem transient_zero_group_delivery : Destined6
+    ⟨false, [{ iface with groups := iface.groups ++ [0xff120000000000000000000000000000#128] }]⟩
+    { iface with groups := iface.groups ++ [0xff120000000000000000000000000000#128] }
+    true 0xff120000000000000000000000000000#128 := by decide
+
+/-- RFC 4007 5, 8, 9: distinct arrival links give distinct link-local zones. -/
+def linkA : Interface6 := { iface with link := 1 }
+def linkB : Interface6 := { iface with
+  link := 2
+  unicast := [0xfe800000000000000000000000000002#128]
+  groups := [0xff0200000000000000000001ff000002#128] }
+def twoLinks : Node6 := ⟨false, [linkA, linkB]⟩
+
+theorem two_links_valid : Node6Valid twoLinks := by
+  simp [Node6Valid, twoLinks, linkA, linkB, iface, Interface6Valid]
+  decide
+
+theorem rejects_other_link_unicast : ¬ Required6 twoLinks linkB
+    0xfe800000000000000000000000000001#128 := by
+  simp [Required6, twoLinks, linkA, linkB, iface]
+  decide
+
+theorem rejects_other_link_delivery : ¬ Destined6 twoLinks linkB true
+    0xfe800000000000000000000000000001#128 := by
+  intro h
+  exact rejects_other_link_unicast h.2.2.2
+
+theorem drops_other_link_packet : Receive6 twoLinks linkB true
+    0xfe800000000000000000000000000099#128
+    0xfe800000000000000000000000000001#128 false := by
+  exact Or.inl rejects_other_link_delivery
+
+theorem cannot_deliver_other_link_packet : ¬ Receive6 twoLinks linkB true
+    0xfe800000000000000000000000000099#128
+    0xfe800000000000000000000000000001#128 true := by
+  exact rejects_other_link_delivery
+
+theorem accepts_own_link : Destined6 twoLinks linkA true
+    0xfe800000000000000000000000000001#128 := by decide
+
+theorem accepts_shared_link : Destined6 ⟨false, [linkA, { linkB with link := 1 }]⟩
+    { linkB with link := 1 } true
+    0xfe800000000000000000000000000001#128 := by decide
+
+def anycastLinkA : Interface6 := { linkA with
+  anycast := [0xfe800000000000000000000000000003#128]
+  groups := linkA.groups ++ [0xff0200000000000000000001ff000003#128] }
+
+def anycastNode : Node6 := ⟨false, [anycastLinkA, linkB]⟩
+
+theorem anycast_node_valid : Node6Valid anycastNode := by
+  simp [Node6Valid, anycastNode, anycastLinkA, linkA, linkB, iface, Interface6Valid]
+  decide
+
+theorem rejects_other_link_anycast : ¬ Required6
+    anycastNode linkB 0xfe800000000000000000000000000003#128 := by
+  simp [Required6, anycastNode, anycastLinkA, linkA, linkB, iface]
+  decide
+
+theorem accepts_global_other_interface : Destined6
+    ⟨false, [{ linkA with unicast := linkA.unicast ++ [0x20010db8000000000000000000000001#128] },
+      linkB]⟩ linkB true 0x20010db8000000000000000000000001#128 := by decide
 
 /-- A nonempty valid configuration witnesses that the host duties are consistent. -/
 theorem valid_host : Node6Valid node := by
@@ -733,16 +924,38 @@ theorem erase_outside : eraseRow [specific] 100 = [specific] := by decide
 end Examples
 
 #print axioms solicited_example
+#print axioms aggregate_selection_safe
+#print axioms aggregate_lookup_safe
+#print axioms bounded_configuration_accepted
 #print axioms Examples.aggregate_hole
 #print axioms Examples.aggregate_no_fallback
 #print axioms Examples.safe_aggregate
-#print axioms Examples.aggregate_configuration
 #print axioms Examples.aggregate_after_specific_loss
-#print axioms Examples.rejects_discard_removal
+#print axioms Examples.aggregate_without_discard
 #print axioms Examples.rejects_aggregate_hole
 #print axioms Examples.rejects_aggregate_forwarding_tie
 #print axioms Examples.permits_aggregate_withdrawal
+#print axioms Examples.outside_aggregate_keeps_parent
 #print axioms Examples.rejects_aggregate_over_capacity
+#print axioms Examples.covered_aggregate_capacity
+#print axioms Examples.covered_aggregate_lower
+#print axioms Examples.covered_aggregate_upper
+#print axioms Examples.coverage_loss_discards
+#print axioms Examples.covered_specific_forwarding
+#print axioms Examples.covered_aggregate
+#print axioms Examples.zero_group_scopes
+#print axioms Examples.transient_zero_group_interface
+#print axioms Examples.transient_zero_group_delivery
+#print axioms Examples.two_links_valid
+#print axioms Examples.rejects_other_link_unicast
+#print axioms Examples.rejects_other_link_delivery
+#print axioms Examples.drops_other_link_packet
+#print axioms Examples.cannot_deliver_other_link_packet
+#print axioms Examples.accepts_own_link
+#print axioms Examples.accepts_shared_link
+#print axioms Examples.rejects_other_link_anycast
+#print axioms Examples.anycast_node_valid
+#print axioms Examples.accepts_global_other_interface
 #print axioms Examples.more_specific
 #print axioms Examples.no_match
 #print axioms Examples.ipv6_host_prefix

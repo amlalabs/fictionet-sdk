@@ -77,20 +77,52 @@ inductive EmptyEndStream where
   | blocked
   deriving DecidableEq, Repr
 
-/-- An HTTP/2 DATA frame of `n` octets may be sent: the window is positive
-and the frame fits, or, under `EmptyEndStream.allowed`, the frame is empty
-and ends the stream. RFC 9113 section 6.9.1: "The sender MUST NOT send a
-flow-controlled frame with a length that exceeds the space available in either
-of the flow-control windows". RFC 9113 section 6.9.2: no new flow-controlled
-frames until the window is positive. A window that is exactly zero refuses
-every frame but the empty END_STREAM one, so a window that climbs back to zero
-from below stays blocked without the account remembering that it was
-negative. -/
-def MaySend (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool) : Prop :=
-  (0 < w.available ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)
+/-- Whether an HTTP/2 sender's window is held back by RFC 9113 section 6.9.2,
+after a change that leaves the account at `w`, given whether it was held back
+before the change: the window went negative and has not been positive since.
+"A sender MUST track the negative flow-control window and MUST NOT send new
+flow-controlled frames until it receives WINDOW_UPDATE frames that cause the
+flow-control window to become positive." A window starts not held back. A
+window that only reaches zero, from above, is not held back: section 6.9.2
+names the negative window. One that climbs back to exactly zero from below
+still is. The window leaves the state when it becomes positive; in HTTP/2
+only a WINDOW_UPDATE (`grant`) or a larger SETTINGS_INITIAL_WINDOW_SIZE
+(`shift`) can do that, and the section tracks the window, so both count. The
+caller recomputes it after every `charge`, `grant` and `shift`. -/
+def awaitsPositive (was : Bool) (w : Credit) : Bool :=
+  decide (w.available < 0) || (was && decide (w.available ≤ 0))
 
-instance (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool) : Decidable (w.MaySend c n last) :=
-  inferInstanceAs (Decidable ((0 < w.available ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)))
+/-- An HTTP/2 sender may send a DATA frame of `n` octets: the window is not
+held back (`awaitsPositive`) and the frame fits, or, under
+`EmptyEndStream.allowed`, the frame is empty and ends the stream. RFC 9113
+section 6.9.1: "The sender MUST NOT send a flow-controlled frame with a length
+that exceeds the space available in either of the flow-control windows"; a
+frame of length 0 never exceeds a window that is 0, so it may be sent there,
+with or without END_STREAM. RFC 9113 section 6.9.2: no new flow-controlled
+frames while held back. This is the sender's rule; the receiver's check is
+`ExceededBy`. -/
+def MaySend (c : EmptyEndStream) (w : Credit) (awaitsPositive : Bool) (n : Nat) (last : Bool) : Prop :=
+  (awaitsPositive = false ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)
+
+instance (c : EmptyEndStream) (w : Credit) (awaitsPositive : Bool) (n : Nat) (last : Bool) :
+    Decidable (w.MaySend c awaitsPositive n last) :=
+  inferInstanceAs (Decidable ((awaitsPositive = false ∧ w.Allows n) ∨ (c = .allowed ∧ n = 0 ∧ last = true)))
+
+/-- A DATA frame of `n` octets that a receiver may treat as a flow-control
+violation: longer than the space available in the window, unless it is the
+empty frame with END_STREAM. RFC 9113 section 6.9.1: the sender "MUST NOT
+send a flow-controlled frame with a length that exceeds the space available",
+and the empty DATA frame with END_STREAM "MAY be sent if there is no available
+space"; section 7: FLOW_CONTROL_ERROR, "The endpoint detected that its peer
+violated the flow-control protocol." It needs no history and no
+`EmptyEndStream` reading, and it never flags a frame a sender may send
+(`not_exceededBy_of_maySend`). Which window the receiver checks against, while
+a SETTINGS change is in flight, is HTTP/2's (section 6.9.3). -/
+def ExceededBy (w : Credit) (n : Nat) (last : Bool) : Prop :=
+  ¬ (n = 0 ∧ last = true) ∧ w.available < n
+
+instance (w : Credit) (n : Nat) (last : Bool) : Decidable (w.ExceededBy n last) :=
+  inferInstanceAs (Decidable (¬ (n = 0 ∧ last = true) ∧ w.available < n))
 
 /-- Count `n` octets. RFC 9113 section 6.9.1: "After sending a
 flow-controlled frame, the sender reduces the space available in both windows
@@ -251,40 +283,83 @@ theorem chargeStream_sum (conn : Credit) (streams : List Credit) (k : Nat) (hk :
   simp only
   omega
 
+/-- A negative window is held back, whatever came before. RFC 9113 section
+6.9.2. -/
+theorem awaitsPositive_of_neg (was : Bool) (w : Credit) (h : w.available < 0) : awaitsPositive was w = true := by
+  unfold awaitsPositive; simp [h]
+
+/-- A positive window is not held back. -/
+theorem not_awaitsPositive_of_pos (was : Bool) (w : Credit) (h : 0 < w.available) : awaitsPositive was w = false := by
+  unfold awaitsPositive; simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, Bool.and_eq_false_iff]
+  omega
+
+/-- A window at exactly zero keeps the state it had: one that came down to
+zero from above may send, one that came up to zero from below may not. -/
+theorem awaitsPositive_of_zero (was : Bool) (w : Credit) (h : w.available = 0) : awaitsPositive was w = was := by
+  unfold awaitsPositive; cases was <;> simp [h]
+
+/-- A window not held back is not negative. -/
+theorem nonneg_of_not_awaitsPositive {was : Bool} {w : Credit} (h : awaitsPositive was w = false) : 0 ≤ w.available := by
+  unfold awaitsPositive at h
+  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h
+  omega
+
 /-- A frame longer than zero is sent only if it fits. RFC 9113 section
 6.9.1. -/
-theorem allows_of_maySend {c : EmptyEndStream} {w : Credit} {n : Nat} {last : Bool}
-    (h : w.MaySend c n last) (pos : 0 < n) : w.Allows n := by
+theorem allows_of_maySend {c : EmptyEndStream} {w : Credit} {st : Bool} {n : Nat} {last : Bool}
+    (h : w.MaySend c st n last) (pos : 0 < n) : w.Allows n := by
   unfold MaySend at h
   rcases h with h | ⟨_, rfl, _⟩
   · exact h.2
   · exact absurd pos (Nat.lt_irrefl 0)
 
-/-- With the window zero or negative, only the empty DATA frame with
-END_STREAM may be sent, and only under `EmptyEndStream.allowed`. RFC 9113
-sections 6.9.1 and 6.9.2. -/
-theorem maySend_iff_of_nonpos (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool)
-    (h : w.available ≤ 0) : w.MaySend c n last ↔ c = .allowed ∧ n = 0 ∧ last = true := by
-  unfold MaySend; constructor
-  · intro hs; rcases hs with hs | hs
-    · omega
-    · exact hs
-  · intro hs; exact Or.inr hs
-
-/-- Under `EmptyEndStream.blocked` nothing is sent until the window is
-positive: RFC 9113 section 6.9.2's MUST NOT. -/
-theorem not_maySend_blocked_of_nonpos (w : Credit) (n : Nat) (last : Bool) (h : w.available ≤ 0) :
-    ¬ w.MaySend .blocked n last := by
-  rw [maySend_iff_of_nonpos _ w n last h]; intro hs; cases hs.1
-
-/-- With the window positive, a frame may be sent exactly when it fits. -/
-theorem maySend_iff_of_pos (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool)
-    (h : 0 < w.available) : w.MaySend c n last ↔ w.Allows n := by
+/-- A window not held back and not negative sends exactly the frames that
+fit, under either reading; with the window at zero that is every frame of
+length zero, END_STREAM or not. RFC 9113 section 6.9.1. -/
+theorem maySend_iff_of_not_awaitsPositive (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool)
+    (h : 0 ≤ w.available) : w.MaySend c false n last ↔ w.Allows n := by
   unfold MaySend; rw [allows_iff]; constructor
   · intro hs; rcases hs with hs | ⟨_, rfl, _⟩
     · exact hs.2
     · omega
-  · intro hs; exact Or.inl ⟨h, hs⟩
+  · intro hs; exact Or.inl ⟨rfl, hs⟩
+
+/-- A window held back sends only the empty DATA frame with END_STREAM, and
+only under `EmptyEndStream.allowed`. RFC 9113 sections 6.9.1 and 6.9.2. -/
+theorem maySend_iff_of_awaitsPositive (c : EmptyEndStream) (w : Credit) (n : Nat) (last : Bool) :
+    w.MaySend c true n last ↔ c = .allowed ∧ n = 0 ∧ last = true := by
+  unfold MaySend; constructor
+  · intro hs; rcases hs with hs | hs
+    · cases hs.1
+    · exact hs
+  · intro hs; exact Or.inr hs
+
+/-- Under `EmptyEndStream.blocked` a window held back sends nothing until it
+is positive: RFC 9113 section 6.9.2's MUST NOT. -/
+theorem not_maySend_blocked_of_awaitsPositive (w : Credit) (n : Nat) (last : Bool) :
+    ¬ w.MaySend .blocked true n last := by
+  rw [maySend_iff_of_awaitsPositive]; intro hs; cases hs.1
+
+theorem exceededBy_iff (w : Credit) (n : Nat) (last : Bool) :
+    w.ExceededBy n last ↔ ¬ (n = 0 ∧ last = true) ∧ ¬ w.Allows n := by
+  unfold ExceededBy; rw [allows_iff]; constructor
+  · intro h; exact ⟨h.1, by omega⟩
+  · intro h; exact ⟨h.1, by omega⟩
+
+/-- A receiver never flags a frame that a sender may send, under either
+reading and whatever the sender's `awaitsPositive` state. RFC 9113 sections 6.9.1
+and 6.9.2. -/
+theorem not_exceededBy_of_maySend {c : EmptyEndStream} {w : Credit} {st : Bool} {n : Nat} {last : Bool}
+    (h : w.MaySend c st n last) : ¬ w.ExceededBy n last := by
+  unfold MaySend at h; unfold ExceededBy
+  rcases h with ⟨_, h⟩ | ⟨_, rfl, rfl⟩
+  · rw [allows_iff] at h; omega
+  · intro hx; exact hx.1 ⟨rfl, rfl⟩
+
+/-- Counting `n` octets puts the account past its limit exactly when they do
+not fit. -/
+theorem violated_charge (w : Credit) (n : Nat) : (w.charge n).Violated ↔ ¬ w.Allows n := by
+  unfold charge Violated Allows; push_cast; omega
 
 theorem raise_limit (w : Credit) (limit : Nat) : (w.raise limit).limit = max w.limit limit := rfl
 
