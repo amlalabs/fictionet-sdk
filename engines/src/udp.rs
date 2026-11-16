@@ -99,7 +99,8 @@ fn decode(now: Time, source: [u8; 4], destination: [u8; 4], bytes: &[u8]) -> Opt
         sum.step(Time(0), &mut Piece::new(&source));
         sum.step(Time(0), &mut Piece::new(&destination));
         sum.step(Time(0), &mut Piece::new(&[0, 17]));
-        sum.step(Time(0), &mut Piece::new(&length.to_be_bytes()));
+        let length_bytes = length.to_be_bytes();
+        sum.step(Time(0), &mut Piece::new(&length_bytes));
         sum.step(Time(0), &mut Piece::new(wire));
         if sum.value() != 0 {
             return None;

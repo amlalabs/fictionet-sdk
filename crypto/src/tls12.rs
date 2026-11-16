@@ -88,7 +88,7 @@ pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
         [server_random, client_random],
         out,
     )?;
-    let mut bytes = out.iter().copied();
+    let mut bytes = out.iter();
     let mut block = KeyBlock {
         client_write_key: [0; KEY],
         server_write_key: [0; KEY],
@@ -102,7 +102,7 @@ pub fn key_block<H: Hash, const KEY: usize, const IV: usize>(
         .chain(&mut block.client_write_iv)
         .chain(&mut block.server_write_iv)
     {
-        *byte = bytes.next().ok_or(Error::Length)?;
+        *byte = *bytes.next().ok_or(Error::Length)?;
     }
     Ok(block)
 }

@@ -104,7 +104,7 @@ pub struct Tls<B, A: Aead, H: Hash> {
     handshake_writing: bool,
 }
 
-fn read<L: Layout>(bytes: &[u8]) -> Result<L::Value, Error> {
+fn read<'wire, L: Layout<'wire>>(bytes: &[u8]) -> Result<L::Value, Error> {
     let mut parser = L::parser();
     let mut piece = Piece::new(bytes);
     parser.step(Time(0), &mut piece);
@@ -368,7 +368,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, H: Hash> Tls<B, A, H> {
                         .as_ref()
                         .get(..5)
                         .ok_or(Error::Capacity)
-                        .and_then(read::<wire::RecordHeader>)
+                        .and_then(|bytes| read::<wire::RecordHeader>(bytes))
                     {
                         Ok(header) => {
                             self.record_length = usize::from(header.length).saturating_add(5);

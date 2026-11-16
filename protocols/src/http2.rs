@@ -5,7 +5,7 @@ use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::layout::{Layout, List, ListOf};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
-use fictionet_codec::view::{Moved, Name, Place, Value, View};
+use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
 
@@ -267,7 +267,7 @@ impl Parse for HeaderParser {
         *self = FrameHeader::parser();
     }
     fn show<V: View>(&self, found: &FrameHeader, place: Place<'_>, view: &mut V) {
-        show_header(*found, &mut Moved::new(view, place.fed));
+        show_header(*found, place.fed, view);
     }
 }
 
@@ -563,24 +563,26 @@ impl Parse for FrameParser {
     }
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         let bytes = rest(place.input, place.fed);
-        let mut view = Moved::new(view, place.fed);
-        show_header(self.seen, &mut view);
-        let at = HEADER_LEN.saturating_add(usize::from(matches!(
-            found.payload,
-            Payload::Data {
-                padding: Some(_),
-                ..
-            } | Payload::Headers {
-                padding: Some(_),
-                ..
-            } | Payload::PushPromise {
-                padding: Some(_),
-                ..
-            }
-        )));
+        show_header(self.seen, place.fed, view);
+        let at = place
+            .fed
+            .saturating_add(HEADER_LEN)
+            .saturating_add(usize::from(matches!(
+                found.payload,
+                Payload::Data {
+                    padding: Some(_),
+                    ..
+                } | Payload::Headers {
+                    padding: Some(_),
+                    ..
+                } | Payload::PushPromise {
+                    padding: Some(_),
+                    ..
+                }
+            )));
         let padding = match found.payload {
             Payload::Data { data, padding } => {
-                show_bytes("data", data, bytes, &mut view);
+                show_bytes("data", data, bytes, place.fed, view);
                 padding
             }
             Payload::Headers {
@@ -589,9 +591,9 @@ impl Parse for FrameParser {
                 padding,
             } => {
                 if let Some(priority) = priority {
-                    Dependency::show(&priority, Name::Is("priority"), at, bytes, &mut view);
+                    Dependency::show(&priority, Name::Is("priority"), at, bytes, view);
                 }
-                show_bytes("fragment", fragment, bytes, &mut view);
+                show_bytes("fragment", fragment, bytes, place.fed, view);
                 padding
             }
             Payload::PushPromise {
@@ -599,20 +601,20 @@ impl Parse for FrameParser {
                 fragment,
                 padding,
             } => {
-                show_number("promised stream", promised, at, 4, &mut view);
-                show_bytes("fragment", fragment, bytes, &mut view);
+                show_number("promised stream", promised, at, 4, view);
+                show_bytes("fragment", fragment, bytes, place.fed, view);
                 padding
             }
             Payload::Priority(p) => {
-                Dependency::show(&p, Name::Is("priority"), at, bytes, &mut view);
+                Dependency::show(&p, Name::Is("priority"), at, bytes, view);
                 None
             }
             Payload::Reset(code) => {
-                show_number("error code", code, at, 4, &mut view);
+                show_number("error code", code, at, 4, view);
                 None
             }
             Payload::Settings(list) => {
-                ListOf::<Setting>::show(&list, Name::Is("settings"), at, bytes, &mut view);
+                ListOf::<Setting>::show(&list, Name::Is("settings"), at, bytes, view);
                 None
             }
             Payload::Ping(opaque) => {
@@ -631,27 +633,33 @@ impl Parse for FrameParser {
                 code,
                 debug,
             } => {
-                show_number("last stream", last_stream, at, 4, &mut view);
-                show_number("error code", code, at.saturating_add(4), 4, &mut view);
-                show_bytes("debug", debug, bytes, &mut view);
+                show_number("last stream", last_stream, at, 4, view);
+                show_number("error code", code, at.saturating_add(4), 4, view);
+                show_bytes("debug", debug, bytes, place.fed, view);
                 None
             }
             Payload::WindowUpdate(n) => {
-                show_number("increment", n, at, 4, &mut view);
+                show_number("increment", n, at, 4, view);
                 None
             }
             Payload::Continuation(s) => {
-                show_bytes("fragment", s, bytes, &mut view);
+                show_bytes("fragment", s, bytes, place.fed, view);
                 None
             }
             Payload::Unknown { bytes: s, .. } => {
-                show_bytes("payload", s, bytes, &mut view);
+                show_bytes("payload", s, bytes, place.fed, view);
                 None
             }
         };
         if let Some(padding) = padding {
-            show_number("pad length", padding.len() as u32, HEADER_LEN, 1, &mut view);
-            show_bytes("padding", padding, bytes, &mut view);
+            show_number(
+                "pad length",
+                padding.len() as u32,
+                place.fed.saturating_add(HEADER_LEN),
+                1,
+                view,
+            );
+            show_bytes("padding", padding, bytes, place.fed, view);
         }
     }
 }
@@ -728,7 +736,11 @@ impl Frame {
             if let Some(span) = span {
                 padding = get(span)?;
                 let n = u8::try_from(padding.len()).map_err(|_| Error::Padding)?;
-                if padding.iter().any(|&b| b != 0) {
+                let mut nonzero = false;
+                for &byte in padding {
+                    nonzero |= byte != 0;
+                }
+                if nonzero {
                     return Err(Error::PaddingOctets);
                 }
                 put_fields(&mut fields, &mut len, &[n])?;
@@ -841,16 +853,31 @@ fn show_number<V: View>(name: &'static str, n: u32, start: usize, len: usize, vi
         Value::Number(n.into()),
     );
 }
-fn show_header<V: View>(header: FrameHeader, view: &mut V) {
-    show_number("length", header.length, 0, 3, view);
-    show_number("type", u32::from(header.kind), 3, 1, view);
-    show_number("flags", u32::from(header.flags), 4, 1, view);
-    show_number("stream", header.stream, 5, 4, view);
+fn show_header<V: View>(header: FrameHeader, base: usize, view: &mut V) {
+    show_number("length", header.length, base, 3, view);
+    show_number(
+        "type",
+        u32::from(header.kind),
+        base.saturating_add(3),
+        1,
+        view,
+    );
+    show_number(
+        "flags",
+        u32::from(header.flags),
+        base.saturating_add(4),
+        1,
+        view,
+    );
+    show_number("stream", header.stream, base.saturating_add(5), 4, view);
 }
-fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], view: &mut V) {
+fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], base: usize, view: &mut V) {
     view.field(
         Name::Is(name),
-        span,
+        Span {
+            start: span.start.saturating_add(base),
+            end: span.end.saturating_add(base),
+        },
         match span.of(bytes) {
             Some(b) => Value::Bytes(b),
             None => Value::Missing,

@@ -138,28 +138,64 @@ pub const STATIC_TABLE: [(&str, &str); 99] = [
     ("x-frame-options", "sameorigin"),
 ];
 
+const STATIC_ENTRIES: usize = STATIC_TABLE.len();
+
 /// The static entry at `index`, if there is one.
 pub fn static_entry(index: u64) -> Option<(&'static str, &'static str)> {
-    usize::try_from(index)
-        .ok()
-        .and_then(|index| STATIC_TABLE.get(index))
-        .copied()
+    let index = usize::try_from(index).ok()?;
+    STATIC_TABLE.get(index).copied()
 }
 
 /// The index of the static entry with this name and value.
 pub fn static_find(name: &[u8], value: &[u8]) -> Option<u64> {
-    STATIC_TABLE
-        .iter()
-        .position(|(n, v)| n.as_bytes() == name && v.as_bytes() == value)
-        .map(|index| index as u64)
+    let mut index = 0usize;
+    while index < STATIC_ENTRIES && !static_matches(index, name, value) {
+        index = index.saturating_add(1);
+    }
+    if index < STATIC_ENTRIES {
+        Some(index as u64)
+    } else {
+        None
+    }
 }
 
 /// The index of the first static entry with this name.
 pub fn static_find_name(name: &[u8]) -> Option<u64> {
-    STATIC_TABLE
-        .iter()
-        .position(|(n, _)| n.as_bytes() == name)
-        .map(|index| index as u64)
+    let mut index = 0usize;
+    while index < STATIC_ENTRIES && !static_name_matches(index, name) {
+        index = index.saturating_add(1);
+    }
+    if index < STATIC_ENTRIES {
+        Some(index as u64)
+    } else {
+        None
+    }
+}
+
+fn fixed(index: u64) -> Result<(&'static [u8], &'static [u8]), Error> {
+    let (name, value) = static_entry(index).ok_or(Error::StaticIndex(index))?;
+    Ok((name.as_bytes(), value.as_bytes()))
+}
+
+fn below(base: u64, index: u64) -> Option<u64> {
+    base.checked_sub(1)?.checked_sub(index)
+}
+
+fn static_matches(index: usize, name: &[u8], value: &[u8]) -> bool {
+    let Some(&(entry_name, entry_value)) = STATIC_TABLE.get(index) else {
+        return false;
+    };
+    if !(entry_name.as_bytes() == name) {
+        return false;
+    }
+    entry_value.as_bytes() == value
+}
+
+fn static_name_matches(index: usize, name: &[u8]) -> bool {
+    let Some(&(entry_name, _)) = STATIC_TABLE.get(index) else {
+        return false;
+    };
+    entry_name.as_bytes() == name
 }
 
 /// Why bytes are not what a QPACK reader reads, why an instruction cannot
@@ -289,9 +325,15 @@ impl Words {
         } else {
             if self.coded {
                 self.decode.byte(byte);
-                while let Some(found) = self.decode.next() {
-                    found?;
+                let mut valid = Ok(());
+                let mut reading = true;
+                while reading && valid.is_ok() {
+                    match self.decode.next() {
+                        Some(found) => valid = found.map(|_| ()),
+                        None => reading = false,
+                    }
                 }
+                valid?;
             }
             self.left = self.left.checked_sub(1).ok_or(Error::TooLong)?;
         }
@@ -1299,7 +1341,7 @@ fn text_in(text: Literal, bytes: &[u8]) -> Result<&[u8], Error> {
 }
 
 /// Writes one instruction or one part of a field section.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub enum Put<'a> {
     /// Nothing to write.
     Nothing,
@@ -1311,6 +1353,38 @@ pub enum Put<'a> {
     Named(Seq<PutInteger, PutText<'a>>),
     /// Two strings.
     Literal(Seq<PutText<'a>, PutText<'a>>),
+}
+
+impl core::fmt::Debug for Put<'_> {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        debug_put(*self, out)
+    }
+}
+
+fn debug_put(value: Put<'_>, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    match value {
+        Put::Nothing => out.write_str("Nothing"),
+        Put::Number(value) => {
+            out.write_str("Number(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Numbers(value) => {
+            out.write_str("Numbers(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Named(value) => {
+            out.write_str("Named(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+        Put::Literal(value) => {
+            out.write_str("Literal(")?;
+            core::fmt::Debug::fmt(&value, out)?;
+            out.write_str(")")
+        }
+    }
 }
 
 impl Emit for Put<'_> {
@@ -1513,6 +1587,48 @@ pub struct Table {
 }
 
 impl Table {
+    fn apply(&mut self, instruction: &EncoderInstruction, wire: &[u8]) -> Result<(), Error> {
+        match *instruction {
+            EncoderInstruction::SetCapacity(capacity) => {
+                if capacity > self.maximum {
+                    return Err(Error::Capacity(capacity));
+                }
+                self.capacity = capacity;
+                self.evict_to(capacity);
+                Ok(())
+            }
+            EncoderInstruction::Duplicate(index) => {
+                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                let slot = self.slot(absolute).ok_or(Error::DynamicIndex(index))?;
+                let slot = Slot::new(&slot.name, &slot.value, self.capacity)?;
+                self.place(slot).map(|_| ())
+            }
+            EncoderInstruction::InsertWithLiteralName { name, value } => {
+                let name = owned_text(name, wire, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
+            }
+            EncoderInstruction::InsertWithNameRef {
+                is_static,
+                index,
+                value,
+            } => {
+                let source = if is_static {
+                    static_entry(index)
+                        .ok_or(Error::StaticIndex(index))?
+                        .0
+                        .as_bytes()
+                } else {
+                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
+                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
+                };
+                let name = copy_text(source, self.capacity)?;
+                let value = owned_text(value, wire, self.capacity)?;
+                self.place_text(name, value)
+            }
+        }
+    }
+
     /// An empty table with capacity zero and the negotiated maximum.
     pub fn new(maximum: u64) -> Self {
         Self {
@@ -1604,16 +1720,31 @@ impl Table {
 
     fn place_text(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<(), Error> {
         let slot = Slot { name, value };
-        let size = u64::try_from(slot.name.len())
-            .ok()
-            .and_then(|n| n.checked_add(u64::try_from(slot.value.len()).ok()?))
-            .and_then(|n| n.checked_add(ENTRY_OVERHEAD))
+        let name_len = u64::try_from(slot.name.len()).map_err(|_| Error::EntryTooLarge)?;
+        let value_len = u64::try_from(slot.value.len()).map_err(|_| Error::EntryTooLarge)?;
+        let size = name_len
+            .checked_add(value_len)
+            .ok_or(Error::EntryTooLarge)?
+            .checked_add(ENTRY_OVERHEAD)
             .ok_or(Error::EntryTooLarge)?;
         if size > self.capacity {
             return Err(Error::EntryTooLarge);
         }
         self.place(slot).map(|_| ())
     }
+    fn dynamic(
+        &self,
+        required: u64,
+        absolute: Option<u64>,
+        index: u64,
+    ) -> Result<(&[u8], &[u8]), Error> {
+        let absolute = absolute.ok_or(Error::DynamicIndex(index))?;
+        if absolute >= required {
+            return Err(Error::DynamicIndex(index));
+        }
+        self.get(absolute).ok_or(Error::DynamicIndex(index))
+    }
+
     /// Indexed fields borrow decoded table storage. Literal fields borrow their
     /// wire spans; their Huffman flags remain on the supplied field line.
     pub fn field<'a>(
@@ -1622,21 +1753,6 @@ impl Table {
         line: &Section,
         held: &'a [u8],
     ) -> Result<Option<Field<'a>>, Error> {
-        let fixed = |index: u64| {
-            let (name, value) = static_entry(index).ok_or(Error::StaticIndex(index))?;
-            Ok::<_, Error>((name.as_bytes(), value.as_bytes()))
-        };
-        let dynamic = |absolute: Option<u64>, index: u64| {
-            absolute
-                .filter(|&absolute| absolute < at.required)
-                .and_then(|absolute| self.get(absolute))
-                .ok_or(Error::DynamicIndex(index))
-        };
-        let below = |index: u64| {
-            at.base
-                .checked_sub(1)
-                .and_then(|top| top.checked_sub(index))
-        };
         let (name, value, never_indexed) = match *line {
             Section::Prefix(_) | Section::End => return Ok(None),
             Section::Indexed {
@@ -1650,11 +1766,11 @@ impl Table {
                 is_static: false,
                 index,
             } => {
-                let (name, value) = dynamic(below(index), index)?;
+                let (name, value) = self.dynamic(at.required, below(at.base, index), index)?;
                 (name, value, false)
             }
             Section::IndexedPostBase(index) => {
-                let (name, value) = dynamic(at.base.checked_add(index), index)?;
+                let (name, value) = self.dynamic(at.required, at.base.checked_add(index), index)?;
                 (name, value, false)
             }
             Section::LiteralWithNameRef {
@@ -1666,7 +1782,7 @@ impl Table {
                 let (name, _) = if is_static {
                     fixed(index)?
                 } else {
-                    dynamic(below(index), index)?
+                    self.dynamic(at.required, below(at.base, index), index)?
                 };
                 (name, text_in(value, held)?, never_indexed)
             }
@@ -1675,7 +1791,7 @@ impl Table {
                 index,
                 value,
             } => {
-                let (name, _) = dynamic(at.base.checked_add(index), index)?;
+                let (name, _) = self.dynamic(at.required, at.base.checked_add(index), index)?;
                 (name, text_in(value, held)?, never_indexed)
             }
             Section::LiteralWithLiteralName {
@@ -1721,35 +1837,38 @@ fn show_index<V: View>(
 
 fn show_text<V: View>(name: &'static str, literal: Literal, place: Place<'_>, view: &mut V) {
     let span = literal.value.shifted(place.fed);
-    let decoded = if literal.huffman {
-        span.and_then(|span| {
-            owned_text(
-                Literal {
-                    value: span,
-                    ..literal
-                },
-                place.input,
-                u64::MAX,
-            )
-            .ok()
-        })
-    } else {
-        None
+    let decoded = match span {
+        Some(span) if literal.huffman => owned_text(
+            Literal {
+                value: span,
+                ..literal
+            },
+            place.input,
+            u64::MAX,
+        )
+        .ok(),
+        _ => None,
     };
-    let value = if literal.huffman {
+    let displayed = match span {
+        Some(span) => span,
+        None => place.at,
+    };
+    if literal.huffman {
         match decoded.as_deref() {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
+            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
+            None => view.field(Name::Is(name), displayed, Value::Missing),
         }
     } else {
-        match span.and_then(|span| span.of(place.input)) {
-            Some(bytes) => Value::Text(bytes),
-            None => Value::Missing,
+        let bytes = match span {
+            Some(span) => span.of(place.input),
+            None => None,
+        };
+        match bytes {
+            Some(bytes) => view.field(Name::Is(name), displayed, Value::Text(bytes)),
+            None => view.field(Name::Is(name), displayed, Value::Missing),
         }
-    };
-    let span = span.unwrap_or(place.at);
-    view.field(Name::Is(name), span, value);
-    view.field(Name::Is("Huffman"), span, Value::Flag(literal.huffman));
+    }
+    view.field(Name::Is("Huffman"), displayed, Value::Flag(literal.huffman));
 }
 fn copy_text(bytes: &[u8], capacity: u64) -> Result<Vec<u8>, Error> {
     if u64::try_from(bytes.len()).map_err(|_| Error::EntryTooLarge)? > capacity {
@@ -1769,22 +1888,30 @@ fn owned_text(literal: Literal, wire: &[u8], capacity: u64) -> Result<Vec<u8>, E
     let mut decoder = Decode::new();
     let mut input = fictionet_core::Piece::new(bytes);
     let mut out = Vec::new();
-    loop {
+    let mut failure = None;
+    let mut running = true;
+    while running && failure.is_none() {
         let progress = decoder.step(Time(0), &mut input).is_some();
-        let mut output = false;
-        while let Some(symbol) = decoder.next() {
-            output = true;
-            let byte = symbol?;
-            let length = out.len().checked_add(1).ok_or(Error::EntryTooLarge)?;
-            if u64::try_from(length).map_err(|_| Error::EntryTooLarge)? > capacity {
-                return Err(Error::EntryTooLarge);
+        match decoder.next() {
+            Some(Ok(byte)) => {
+                let length = out
+                    .len()
+                    .checked_add(1)
+                    .and_then(|length| u64::try_from(length).ok());
+                match length {
+                    Some(length) if length <= capacity => match out.try_reserve(1) {
+                        Ok(()) => out.push(byte),
+                        Err(_) => failure = Some(Error::Memory),
+                    },
+                    _ => failure = Some(Error::EntryTooLarge),
+                }
             }
-            out.try_reserve(1).map_err(|_| Error::Memory)?;
-            out.push(byte);
+            Some(Err(error)) => failure = Some(error.into()),
+            None => running = progress,
         }
-        if !progress && !output {
-            break;
-        }
+    }
+    if let Some(error) = failure {
+        return Err(error);
     }
     decoder.end()?;
     Ok(out)
@@ -1800,45 +1927,7 @@ impl<'a> SM<(&'a EncoderInstruction, &'a [u8])> for Table {
             return None;
         }
         let (instruction, wire) = inputs.next()?;
-        self.out = Some((|| match *instruction {
-            EncoderInstruction::SetCapacity(capacity) => {
-                if capacity > self.maximum {
-                    return Err(Error::Capacity(capacity));
-                }
-                self.capacity = capacity;
-                self.evict_to(capacity);
-                Ok(())
-            }
-            EncoderInstruction::Duplicate(index) => {
-                let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                let slot = self.slot(absolute).ok_or(Error::DynamicIndex(index))?;
-                let slot = Slot::new(&slot.name, &slot.value, self.capacity)?;
-                self.place(slot).map(|_| ())
-            }
-            EncoderInstruction::InsertWithLiteralName { name, value } => {
-                let name = owned_text(name, wire, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-            EncoderInstruction::InsertWithNameRef {
-                is_static,
-                index,
-                value,
-            } => {
-                let source = if is_static {
-                    static_entry(index)
-                        .ok_or(Error::StaticIndex(index))?
-                        .0
-                        .as_bytes()
-                } else {
-                    let absolute = self.back(index).ok_or(Error::DynamicIndex(index))?;
-                    self.get(absolute).ok_or(Error::DynamicIndex(index))?.0
-                };
-                let name = copy_text(source, self.capacity)?;
-                let value = owned_text(value, wire, self.capacity)?;
-                self.place_text(name, value)
-            }
-        })());
+        self.out = Some(self.apply(instruction, wire));
         Some(now)
     }
 }
@@ -1848,11 +1937,11 @@ impl<'a> SM<(&'a [u8], &'a [u8])> for Table {
             return None;
         }
         let (name, value) = inputs.next()?;
-        self.out = Some(
-            Slot::new(name, value, self.capacity)
-                .and_then(|slot| self.place(slot))
-                .map(|_| ()),
-        );
+        let result = match Slot::new(name, value, self.capacity) {
+            Ok(slot) => self.place(slot).map(|_| ()),
+            Err(error) => Err(error),
+        };
+        self.out = Some(result);
         Some(now)
     }
 }

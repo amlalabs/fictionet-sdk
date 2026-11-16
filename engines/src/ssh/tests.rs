@@ -101,9 +101,9 @@ fn clear_payload(bytes: &[u8]) -> Result<(Span, usize), Error> {
     Ok((value.payload, source.start()))
 }
 
-fn frame<L: Layout<Error = wire::Error>>(
+fn frame<'wire, L: Layout<'wire, Error = wire::Error>>(
     value: &L::Value,
-    bytes: &[u8],
+    bytes: &'wire [u8],
     protection: Option<(&Aes128Gcm, [u8; 12])>,
 ) -> Result<([u8; WIRE], usize), Error> {
     let mut out = [0; WIRE];
@@ -156,11 +156,11 @@ struct Peer {
 }
 
 impl Peer {
-    fn send<L: Layout<Error = wire::Error>, R: Random, const N: usize>(
+    fn send<'wire, L: Layout<'wire, Error = wire::Error>, R: Random, const N: usize>(
         &mut self,
         server: &mut TestServer<R, N>,
         message: &L::Value,
-        bytes: &[u8],
+        bytes: &'wire [u8],
     ) -> Result<(), Error> {
         let (out, end) = frame::<L>(message, bytes, Some((&self.send, self.send_iv)))?;
         next_iv(&mut self.send_iv)?;

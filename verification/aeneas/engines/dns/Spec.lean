@@ -1,6 +1,6 @@
-import FictionetDns
+import FictionetEngines
 
-open Aeneas Aeneas.Std fictionet_dns dns.state
+open Aeneas Aeneas.Std fictionet_engines dns.state
 
 namespace DnsSpec
 

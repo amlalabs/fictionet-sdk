@@ -1,7 +1,7 @@
-import TcpEngine
+import FictionetEngines
 import Spec
 
-open Aeneas Aeneas.Std Result tcp_engine tcp.state
+open Aeneas Aeneas.Std Result fictionet_engines tcp.state
 
 namespace TcpProofs
 

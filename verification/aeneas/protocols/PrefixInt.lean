@@ -1,7 +1,7 @@
-import HttpProtocols
+import FictionetProtocols
 
 open Aeneas Aeneas.Std Result
-open http_protocols http_protocols.prefix_int
+open fictionet_protocols fictionet_protocols.prefix_int
 
 namespace PrefixInt
 
@@ -189,6 +189,8 @@ theorem step_bounded {I : Type} (src : fictionet_core.Source I U8)
     split <;> rfl
 
 private def bytes : fictionet_core.Source (List U8) U8 := {
+  ready := fictionet_core.Source.ready.default U8
+  skip := fictionet_core.Source.skip.default U8
   next := fun l => match l with
     | [] => ok (none, [])
     | b :: rest => ok (some b, rest)

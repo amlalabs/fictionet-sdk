@@ -60,10 +60,13 @@ impl<B: AsRef<[u8]>> AsRef<[u8]> for Piece<B> {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>> AsMut<[u8]> for Piece<B> {
     fn as_mut(&mut self) -> &mut [u8] {
-        match self.bytes.as_mut().get_mut(self.start..self.end) {
-            Some(bytes) => bytes,
-            None => &mut [],
-        }
+        let bytes = self.bytes.as_mut();
+        let (start, end) = if self.start <= self.end && self.end <= bytes.len() {
+            (self.start, self.end)
+        } else {
+            (0, 0)
+        };
+        &mut bytes[start..end]
     }
 }
 

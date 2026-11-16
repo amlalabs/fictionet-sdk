@@ -1,7 +1,7 @@
 import Spec
 
 open Aeneas Aeneas.Std
-open http_engine
+open fictionet_engines
 
 namespace HttpProofs
 

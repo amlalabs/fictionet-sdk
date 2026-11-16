@@ -298,25 +298,29 @@ impl Emit for PutOctets<'_> {
 macro_rules! string_type {
     ($name:ident, $kind:ident, $limit:expr) => {
         pub struct $name;
-        impl Layout for $name {
+        impl<'a> Layout<'a> for $name {
             type Value = Span;
             type Error = Error;
             type Parser = ReadOctets;
-            type Emitter<'a> = PutOctets<'a>;
+            type Emitter = PutOctets<'a>;
             const EMPTY: Span = Span::EMPTY;
             fn parser() -> ReadOctets {
                 ReadOctets::new(Content::$kind, $limit)
             }
-            fn emitter<'a>(value: &Span, bytes: &'a [u8]) -> Result<PutOctets<'a>, Error> {
+            fn emitter(value: &Span, bytes: &'a [u8]) -> Result<PutOctets<'a>, Error> {
                 let data = value.of(bytes).ok_or(Flaw::Short)?;
                 if data.len() > $limit {
                     return Err(Error::Length);
                 }
                 let mut state = ContentState::new(Content::$kind);
+                let mut result = Ok(());
                 for &byte in data {
-                    state.step(Time(0), &mut Piece::new([byte]));
-                    state.result?;
+                    if result.is_ok() {
+                        state.step(Time(0), &mut Piece::new([byte]));
+                        result = state.result;
+                    }
                 }
+                result?;
                 state.finish()?;
                 let length = u32::try_from(data.len()).map_err(|_| Error::Length)?;
                 Ok(PutOctets {
@@ -435,11 +439,17 @@ layout! {
         languages_server_to_client: Languages,
         first_kex_packet_follows: Boolean,
         reserved: u32 be where (0, else Error::Reserved) where {
-            [kex_algorithms, server_host_key_algorithms, encryption_client_to_server,
-             encryption_server_to_client, mac_client_to_server, mac_server_to_client,
-             compression_client_to_server, compression_server_to_client,
-             languages_client_to_server, languages_server_to_client]
-                .iter().fold(KEXINIT_FIXED, |total, list| total.saturating_add(list.len())) <= MAX_PAYLOAD,
+            KEXINIT_FIXED
+                .saturating_add(kex_algorithms.len())
+                .saturating_add(server_host_key_algorithms.len())
+                .saturating_add(encryption_client_to_server.len())
+                .saturating_add(encryption_server_to_client.len())
+                .saturating_add(mac_client_to_server.len())
+                .saturating_add(mac_server_to_client.len())
+                .saturating_add(compression_client_to_server.len())
+                .saturating_add(compression_server_to_client.len())
+                .saturating_add(languages_client_to_server.len())
+                .saturating_add(languages_server_to_client.len()) <= MAX_PAYLOAD,
             else Error::Length
         },
     }
@@ -461,7 +471,7 @@ layout! {
 layout! {
     pub struct PacketHead else Error {
         length: u32 be where {
-            (12..=MAX_PACKET_LENGTH).contains(&length) && (u64::from(length) + 4).is_multiple_of(BLOCK as u64),
+            length >= 12 && length <= MAX_PACKET_LENGTH && u64::from(length).saturating_add(4).is_multiple_of(BLOCK as u64),
             else Error::Length
         },
         padding: u8 where {
@@ -480,7 +490,7 @@ pub struct Packet {
 }
 
 pub struct ReadPacket {
-    head: <PacketHead as Layout>::Parser,
+    head: <PacketHead as Layout<'static>>::Parser,
     value: Option<Packet>,
     used: usize,
     done: bool,
@@ -633,7 +643,7 @@ impl Parse for ReadPacket {
 }
 
 pub struct PutPacket<'a> {
-    head: <PacketHead as Layout>::Emitter<'a>,
+    head: <PacketHead as Layout<'a>>::Emitter,
     payload: PutBytes<'a>,
     padding: PutBytes<'a>,
 }
@@ -685,7 +695,7 @@ fn version_part(bytes: &[u8]) -> bool {
     !bytes.is_empty()
         && bytes
             .iter()
-            .all(|&byte| (0x21..=0x7e).contains(&byte) && byte != b'-')
+            .all(|&byte| byte >= 0x21 && byte <= 0x7e && byte != b'-')
 }
 
 impl Default for Lines {
@@ -759,7 +769,7 @@ impl Lines {
             }
         };
         Ok(PutLine {
-            parts: parts.map(PutBytes::new),
+            parts: parts.map(|bytes| PutBytes::new(bytes)),
             at: 0,
         })
     }
@@ -847,7 +857,7 @@ impl Lines {
                         start: self.used,
                         end: self.used,
                     });
-                } else if !(0x21..=0x7e).contains(&byte) || byte == b'-' {
+                } else if byte < 0x21 || byte > 0x7e || byte == b'-' {
                     return Err(Error::Version);
                 }
             }
@@ -925,15 +935,19 @@ pub struct PutLine<'a> {
 impl Emit for PutLine<'_> {
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
         let mut used = 0usize;
-        while let Some(part) = self.parts.get_mut(self.at) {
-            let (count, done) = part.emit(room(out, used));
-            used = used.saturating_add(count);
-            if !done {
-                return (used, false);
+        let mut stopped = false;
+        while self.at < self.parts.len() && !stopped {
+            if let Some(part) = self.parts.get_mut(self.at) {
+                let (count, done) = part.emit(room(out, used));
+                used = used.saturating_add(count);
+                if done {
+                    self.at = self.at.saturating_add(1);
+                } else {
+                    stopped = true;
+                }
             }
-            self.at = self.at.saturating_add(1);
         }
-        (used, true)
+        (used, self.at >= self.parts.len())
     }
 }
 
@@ -1101,9 +1115,12 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn property<L>(value: &L::Value, source: &[u8]) -> Result<Vec<u8>, L::Error>
+    pub(crate) fn property<'wire, L>(
+        value: &L::Value,
+        source: &'wire [u8],
+    ) -> Result<Vec<u8>, L::Error>
     where
-        L: Layout,
+        L: Layout<'wire>,
         L::Value: core::fmt::Debug + PartialEq,
         L::Error: core::fmt::Debug,
         <L::Parser as Parse>::Error: core::fmt::Debug + PartialEq,
@@ -1116,7 +1133,7 @@ pub(crate) mod tests {
                 "emission is independent of output room"
             );
         }
-        let whole = drive::run(L::parser(), &[&wire]).map_err(Into::into)?;
+        let whole = drive::run(L::parser(), &[&wire]).map_err(|error| Into::into(error))?;
         assert_eq!(
             whole,
             [Fed::Last(*value)],
@@ -1133,7 +1150,8 @@ pub(crate) mod tests {
         let chunks: Vec<&[u8]> = wire.chunks(1).collect();
         assert_eq!(drive::run(L::parser(), &chunks), Ok(whole));
         let mut tree = Tree::default();
-        fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree).map_err(Into::into)?;
+        fictionet_codec::view::read(&mut L::parser(), &wire, 0, &mut tree)
+            .map_err(|error| Into::into(error))?;
         tree.closed();
         assert!(
             tree.leaves
@@ -1250,7 +1268,7 @@ pub(crate) mod tests {
         all
     }
 
-    fn invalid_field<L: Layout<Error = Error>>(data: &[u8], error: Error)
+    fn invalid_field<'wire, L: Layout<'wire, Error = Error>>(data: &[u8], error: Error)
     where
         L::Value: core::fmt::Debug + PartialEq,
     {
@@ -1258,7 +1276,7 @@ pub(crate) mod tests {
         for cut in 0..=wire.len() {
             let (first, second) = wire.split_at(cut);
             assert_eq!(
-                drive::run(L::parser(), &[first, second]).map_err(Into::into),
+                drive::run(L::parser(), &[first, second]).map_err(|error| Into::into(error)),
                 Err::<Vec<Fed<L::Value>>, Error>(error),
                 "invalid content is rejected however it is cut"
             );
