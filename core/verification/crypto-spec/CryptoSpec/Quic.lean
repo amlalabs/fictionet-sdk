@@ -148,31 +148,44 @@ def twoPow21_5 : Nat := 2965820
 
 theorem twoPow21_5_floor : twoPow21_5 ^ 2 ≤ 2 ^ 43 ∧ 2 ^ 43 < (twoPow21_5 + 1) ^ 2 := by decide
 
+/-- ⌊2^26.5⌋, AEAD_AES_128_CCM's limits for small packets (RFC 9001 B.2). -/
+def twoPow26_5 : Nat := 94906265
+
+theorem twoPow26_5_floor : twoPow26_5 ^ 2 ≤ 2 ^ 53 ∧ 2 ^ 53 < (twoPow26_5 + 1) ^ 2 := by decide
+
 /-- RFC 9001 6.6: the confidentiality limit, the number of packets one key may
 encrypt. ChaCha20-Poly1305's "is greater than the number of possible packets
-(2^62)". `none` for AES-128-CCM-8, which QUIC does not use (5.3), and for
-which RFC 9001 defines no limit. -/
-def AeadAlg.confidentialityLimit : AeadAlg → Option Nat
-  | .aes128Gcm => some (2 ^ 23)
-  | .aes256Gcm => some (2 ^ 23)
+(2^62)". "Endpoints that limit the size of packets MAY use higher
+confidentiality and integrity limits" (a choice, `small`): for packets of at
+most 2^11 octets, 2^28 for AES-GCM (B.1.1) and 2^26.5 for AES-CCM (B.2).
+`none` for AES-128-CCM-8, which QUIC does not use (5.3), and for which
+RFC 9001 defines no limit. -/
+def AeadAlg.confidentialityLimit (small : Bool) : AeadAlg → Option Nat
+  | .aes128Gcm => some (if small then 2 ^ 28 else 2 ^ 23)
+  | .aes256Gcm => some (if small then 2 ^ 28 else 2 ^ 23)
   | .chacha20Poly1305 => some (2 ^ 62)
-  | .aes128Ccm => some twoPow21_5
+  | .aes128Ccm => some (if small then twoPow26_5 else twoPow21_5)
   | .aes128Ccm8 => none
 
 /-- RFC 9001 6.6: the integrity limit, the number of received packets that
-may fail authentication in one connection. -/
-def AeadAlg.integrityLimit : AeadAlg → Option Nat
-  | .aes128Gcm => some (2 ^ 52)
-  | .aes256Gcm => some (2 ^ 52)
+may fail authentication in one connection. With `small` (an endpoint that
+does not remove protection from packets larger than 2^11 octets): 2^57 for
+AES-GCM (B.1.2, which recommends the AES-128 value for AES-256 as well) and
+2^26.5 for AES-CCM (B.2). -/
+def AeadAlg.integrityLimit (small : Bool) : AeadAlg → Option Nat
+  | .aes128Gcm => some (if small then 2 ^ 57 else 2 ^ 52)
+  | .aes256Gcm => some (if small then 2 ^ 57 else 2 ^ 52)
   | .chacha20Poly1305 => some (2 ^ 36)
-  | .aes128Ccm => some twoPow21_5
+  | .aes128Ccm => some (if small then twoPow26_5 else twoPow21_5)
   | .aes128Ccm8 => none
 
 /-- RFC 9001 6.6: "Any TLS cipher suite that is specified for use with QUIC
 MUST define limits on the use of the associated AEAD function". -/
-theorem quicAeadOk_limits (alg : AeadAlg) :
-    QuicAeadOk alg ↔ (alg.confidentialityLimit.isSome ∧ alg.integrityLimit.isSome) := by
-  cases alg <;> decide
+theorem quicAeadOk_limits (small : Bool) (alg : AeadAlg) :
+    QuicAeadOk alg ↔
+      ((alg.confidentialityLimit small).isSome ∧ (alg.integrityLimit small).isSome) := by
+  cases alg <;> cases small <;> decide
+
 
 /-- RFC 9001 5.4.2: every header protection algorithm here samples 16 octets
 of ciphertext. -/
