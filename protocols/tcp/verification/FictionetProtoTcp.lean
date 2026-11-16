@@ -473,7 +473,7 @@ def tcp.Header.Insts.CoreCmpEq : core.cmp.Eq tcp.Header := {
 }
 
 /-- [fictionet_proto_tcp::tcp::TcpOption]
-    Source: 'protocols/tcp/src/tcp.rs', lines 345:0-352:1
+    Source: 'protocols/tcp/src/tcp.rs', lines 348:0-355:1
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.TcpOption where
@@ -485,7 +485,7 @@ inductive tcp.TcpOption where
 | Other : Std.U8 → fictionet_codec.parse.Span → tcp.TcpOption
 
 /-- [fictionet_proto_tcp::tcp::OptionEvent]
-    Source: 'protocols/tcp/src/tcp.rs', lines 535:0-538:1
+    Source: 'protocols/tcp/src/tcp.rs', lines 538:0-541:1
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.OptionEvent where
@@ -493,7 +493,7 @@ inductive tcp.OptionEvent where
 | End : tcp.OptionEvent
 
 /-- [fictionet_proto_tcp::tcp::OptionParser]
-    Source: 'protocols/tcp/src/tcp.rs', lines 425:0-431:1
+    Source: 'protocols/tcp/src/tcp.rs', lines 428:0-434:1
     Visibility: public -/
 structure tcp.OptionParser where
   «at» : Std.U8
@@ -504,7 +504,7 @@ structure tcp.OptionParser where
     tcp.Error)
 
 /-- [fictionet_proto_tcp::tcp::Options]
-    Source: 'protocols/tcp/src/tcp.rs', lines 544:0-552:1
+    Source: 'protocols/tcp/src/tcp.rs', lines 547:0-555:1
     Visibility: public -/
 structure tcp.Options where
   option : tcp.OptionParser
@@ -517,7 +517,7 @@ structure tcp.Options where
     tcp.Error)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::parser]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 356:4-364:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 359:4-367:5
     Visibility: public -/
 def tcp.TcpOption.parser : Result tcp.OptionParser := do
   ok
@@ -530,7 +530,7 @@ def tcp.TcpOption.parser : Result tcp.OptionParser := do
     }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::new]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 555:4-565:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 558:4-568:5
     Visibility: public -/
 def tcp.Options.new : Result tcp.Options := do
   let op ← tcp.TcpOption.parser
@@ -584,7 +584,7 @@ def tcp.Header.parser : Result tcp.HeaderParser := do
     }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 519:4-525:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 522:4-528:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.end
   (self : tcp.OptionParser) :
@@ -598,7 +598,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.end
     else ok (core.result.Result.Err tcp.Error.Cut, self)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 638:4-646:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 641:4-649:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.end
   (self : tcp.Options) :
@@ -622,7 +622,7 @@ def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.end
       ok (r1, { self with option := op })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::OptionEvent>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::Options}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 623:4-633:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 626:4-636:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError.next
   (self : tcp.Options) :
@@ -640,7 +640,7 @@ def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError.next
   | some _ => ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 603:4-605:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 606:4-608:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.Options) : Result Bool := do
@@ -649,12 +649,12 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 579:20-579:43 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
 @[reducible]
 def tcp.Options.advance_byte.closure := Unit
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}}::call_once]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 579:20-579:43 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
 def
   tcp.Options.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool.call_once
   (c : tcp.Options.advance_byte.closure) (tupled_args : Std.Usize) :
@@ -663,7 +663,7 @@ def
   ok (tupled_args <= tcp.MAX_OPTIONS)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{impl core::ops::function::FnOnce<(&'_0 usize,), bool> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte::{closure}}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 579:20-579:43 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 582:20-582:43 -/
 @[reducible]
 def
   tcp.Options.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleShared0UsizeBool
@@ -674,14 +674,14 @@ def
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 526:4-528:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 529:4-531:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.reset
   (self : tcp.OptionParser) : Result tcp.OptionParser := do
   tcp.TcpOption.parser
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::TcpOption>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::OptionParser}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 512:4-514:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 515:4-517:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError.next
   (self : tcp.OptionParser) :
@@ -692,7 +692,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError.next
   ok (o, { self with out := o1 })
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::OptionParser}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 434:4-489:5 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 437:4-492:5 -/
 def tcp.OptionParser.advance_byte
   (self : tcp.OptionParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.OptionParser)
@@ -934,7 +934,7 @@ def tcp.OptionParser.advance_byte
         ok (r1, self)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Options}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 575:4-600:5 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 578:4-603:5 -/
 def tcp.Options.advance_byte
   (self : tcp.Options) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.Options)
@@ -1111,7 +1111,7 @@ def tcp.Options.advance_byte
     ok (r1, self)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 607:4-615:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 610:4-618:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.Options) (byte : Std.U8) : Result tcp.Options := do
@@ -1128,7 +1128,7 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 602:0-616:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 605:0-619:1 -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.Options := {
@@ -1138,7 +1138,7 @@ def tcp.Options.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::Options}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 618:4-620:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 621:4-623:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -1407,7 +1407,7 @@ def tcp.HeaderParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.HeaderParser
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:22-344:27
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:22-347:27
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreFmtDebug.fmt
   (self : tcp.TcpOption) (f : core.fmt.Formatter) :
@@ -1438,14 +1438,14 @@ def tcp.TcpOption.Insts.CoreFmtDebug.fmt
       "kind") __self_01 (toStr "data") __self_11
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:22-344:27 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:22-347:27 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreFmtDebug : core.fmt.Debug tcp.TcpOption := {
   fmt := tcp.TcpOption.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:22-534:27
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:22-537:27
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreFmtDebug.fmt
   (self : tcp.OptionEvent) (f : core.fmt.Formatter) :
@@ -1459,14 +1459,14 @@ def tcp.OptionEvent.Insts.CoreFmtDebug.fmt
   | tcp.OptionEvent.End => core.fmt.Formatter.write_str f (toStr "End")
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:22-534:27 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:22-537:27 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionEvent := {
   fmt := tcp.OptionEvent.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 424:22-424:27
+    Source: 'protocols/tcp/src/tcp.rs', lines 427:22-427:27
     Visibility: public -/
 def tcp.OptionParser.Insts.CoreFmtDebug.fmt
   (self : tcp.OptionParser) (f : core.fmt.Formatter) :
@@ -1487,14 +1487,14 @@ def tcp.OptionParser.Insts.CoreFmtDebug.fmt
     (toStr "out") dyn4
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 424:22-424:27 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 427:22-427:27 -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.OptionParser := {
   fmt := tcp.OptionParser.Insts.CoreFmtDebug.fmt
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}::fmt]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 543:22-543:27
+    Source: 'protocols/tcp/src/tcp.rs', lines 546:22-546:27
     Visibility: public -/
 def tcp.Options.Insts.CoreFmtDebug.fmt
   (self : tcp.Options) (f : core.fmt.Formatter) :
@@ -1524,7 +1524,7 @@ def tcp.Options.Insts.CoreFmtDebug.fmt
   core.fmt.Formatter.debug_struct_fields_finish f (toStr "Options") s values
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::fmt::Debug for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 543:22-543:27 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 546:22-546:27 -/
 @[reducible]
 def tcp.Options.Insts.CoreFmtDebug : core.fmt.Debug tcp.Options := {
   fmt := tcp.Options.Insts.CoreFmtDebug.fmt
@@ -1567,2422 +1567,155 @@ def tcp.HeaderParser.Insts.CoreFmtDebug : core.fmt.Debug tcp.HeaderParser := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::HeaderParser}::fixed]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 187:4-212:5 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 190:4-215:5 -/
 def tcp.HeaderParser.fixed
   (self : tcp.HeaderParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.HeaderParser)
   := do
-  if 0#usize <= self.at
-  then
-    if self.at <= 1#usize
-    then
-      let i ← self.value.source <<< 8#i32
-      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-      let i2 ← lift (i ||| i1)
-      ok (core.result.Result.Ok (),
-        { self with value := { self.value with source := i2 } })
+  match self.at.val with
+  | 0 =>
+    let i ← self.value.source <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with source := i2 } })
+  | 1 =>
+    let i ← self.value.source <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with source := i2 } })
+  | 2 =>
+    let i ← self.value.destination <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with destination := i2 } })
+  | 3 =>
+    let i ← self.value.destination <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with destination := i2 } })
+  | 4 =>
+    let i ← self.value.sequence <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with sequence := i2 } })
+  | 5 =>
+    let i ← self.value.sequence <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with sequence := i2 } })
+  | 6 =>
+    let i ← self.value.sequence <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with sequence := i2 } })
+  | 7 =>
+    let i ← self.value.sequence <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with sequence := i2 } })
+  | 8 =>
+    let i ← self.value.acknowledgment <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with acknowledgment := i2 } })
+  | 9 =>
+    let i ← self.value.acknowledgment <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with acknowledgment := i2 } })
+  | 10 =>
+    let i ← self.value.acknowledgment <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with acknowledgment := i2 } })
+  | 11 =>
+    let i ← self.value.acknowledgment <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with acknowledgment := i2 } })
+  | 12 =>
+    let words ← byte >>> 4#i32
+    if words < 5#u8
+    then ok (core.result.Result.Err tcp.Error.Length, self)
     else
-      if 2#usize <= self.at
-      then
-        if self.at <= 3#usize
-        then
-          let i ← self.value.destination <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU16U8.from byte)
-          let i2 ← lift (i ||| i1)
-          ok (core.result.Result.Ok (),
-            { self with value := { self.value with destination := i2 } })
-        else
-          if 4#usize <= self.at
-          then
-            if self.at <= 7#usize
-            then
-              let i ← self.value.sequence <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with sequence := i2 } })
-            else
-              if 8#usize <= self.at
-              then
-                if self.at <= 11#usize
-                then
-                  let i ← self.value.acknowledgment <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value := { self.value with acknowledgment := i2 }
-                    })
-                else
-                  match self.at.val with
-                  | 12 =>
-                    let words ← byte >>> 4#i32
-                    if words < 5#u8
-                    then ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      let i ← lift (core.convert.num.FromUsizeU8.from words)
-                      let o ← lift (Usize.checked_mul i 4#usize)
-                      let r ← core.option.Option.ok_or o tcp.Error.Length
-                      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                      match cf with
-                      | core.ops.control_flow.ControlFlow.Continue val =>
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    options :=
-                                      { self.value.options with «end» := val
-                                      }
-                                },
-                              length := val
-                          })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r1 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            Unit (core.convert.FromSame tcp.Error) residual
-                        ok (r1, self)
-                  | 13 =>
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with flags := byte } })
-                  | _ =>
-                    if 14#usize <= self.at
-                    then
-                      if self.at <= 15#usize
-                      then
-                        let i ← self.value.window <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          { self with value := { self.value with window := i2 }
-                          })
-                      else
-                        if 16#usize <= self.at
-                        then
-                          if self.at <= 17#usize
-                          then
-                            let i ← self.value.checksum <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value := { self.value with checksum := i2 }
-                              })
-                          else
-                            if 18#usize <= self.at
-                            then
-                              if self.at <= 19#usize
-                              then
-                                let i ← self.value.urgent_pointer <<< 8#i32
-                                let i1 ←
-                                  lift (core.convert.num.FromU16U8.from byte)
-                                let i2 ← lift (i ||| i1)
-                                ok (core.result.Result.Ok (),
-                                  {
-                                    self
-                                      with
-                                      value :=
-                                        { self.value with urgent_pointer := i2
-                                        }
-                                  })
-                              else
-                                ok (core.result.Result.Err tcp.Error.Length,
-                                  self)
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 16#usize <= self.at
-                      then
-                        if self.at <= 17#usize
-                        then
-                          let i ← self.value.checksum <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value := { self.value with checksum := i2 }
-                            })
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                match self.at.val with
-                | 12 =>
-                  let words ← byte >>> 4#i32
-                  if words < 5#u8
-                  then ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    let i ← lift (core.convert.num.FromUsizeU8.from words)
-                    let o ← lift (Usize.checked_mul i 4#usize)
-                    let r ← core.option.Option.ok_or o tcp.Error.Length
-                    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                    match cf with
-                    | core.ops.control_flow.ControlFlow.Continue val =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  options :=
-                                    { self.value.options with «end» := val }
-                              },
-                            length := val
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r1 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame tcp.Error) residual
-                      ok (r1, self)
-                | 13 =>
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with flags := byte } })
-                | _ =>
-                  if 14#usize <= self.at
-                  then
-                    if self.at <= 15#usize
-                    then
-                      let i ← self.value.window <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with window := i2 } })
-                    else
-                      if 16#usize <= self.at
-                      then
-                        if self.at <= 17#usize
-                        then
-                          let i ← self.value.checksum <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value := { self.value with checksum := i2 }
-                            })
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-          else
-            if 8#usize <= self.at
-            then
-              if self.at <= 11#usize
-              then
-                let i ← self.value.acknowledgment <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                let i2 ← lift (i ||| i1)
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with acknowledgment := i2 }
-                  })
-              else
-                match self.at.val with
-                | 12 =>
-                  let words ← byte >>> 4#i32
-                  if words < 5#u8
-                  then ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    let i ← lift (core.convert.num.FromUsizeU8.from words)
-                    let o ← lift (Usize.checked_mul i 4#usize)
-                    let r ← core.option.Option.ok_or o tcp.Error.Length
-                    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                    match cf with
-                    | core.ops.control_flow.ControlFlow.Continue val =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  options :=
-                                    { self.value.options with «end» := val }
-                              },
-                            length := val
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r1 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame tcp.Error) residual
-                      ok (r1, self)
-                | 13 =>
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with flags := byte } })
-                | _ =>
-                  if 14#usize <= self.at
-                  then
-                    if self.at <= 15#usize
-                    then
-                      let i ← self.value.window <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with window := i2 } })
-                    else
-                      if 16#usize <= self.at
-                      then
-                        if self.at <= 17#usize
-                        then
-                          let i ← self.value.checksum <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value := { self.value with checksum := i2 }
-                            })
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-      else
-        if 4#usize <= self.at
-        then
-          if self.at <= 7#usize
-          then
-            let i ← self.value.sequence <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU32U8.from byte)
-            let i2 ← lift (i ||| i1)
-            ok (core.result.Result.Ok (),
-              { self with value := { self.value with sequence := i2 } })
-          else
-            if 8#usize <= self.at
-            then
-              if self.at <= 11#usize
-              then
-                let i ← self.value.acknowledgment <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                let i2 ← lift (i ||| i1)
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with acknowledgment := i2 }
-                  })
-              else
-                match self.at.val with
-                | 12 =>
-                  let words ← byte >>> 4#i32
-                  if words < 5#u8
-                  then ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    let i ← lift (core.convert.num.FromUsizeU8.from words)
-                    let o ← lift (Usize.checked_mul i 4#usize)
-                    let r ← core.option.Option.ok_or o tcp.Error.Length
-                    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                    match cf with
-                    | core.ops.control_flow.ControlFlow.Continue val =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  options :=
-                                    { self.value.options with «end» := val }
-                              },
-                            length := val
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r1 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame tcp.Error) residual
-                      ok (r1, self)
-                | 13 =>
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with flags := byte } })
-                | _ =>
-                  if 14#usize <= self.at
-                  then
-                    if self.at <= 15#usize
-                    then
-                      let i ← self.value.window <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with window := i2 } })
-                    else
-                      if 16#usize <= self.at
-                      then
-                        if self.at <= 17#usize
-                        then
-                          let i ← self.value.checksum <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value := { self.value with checksum := i2 }
-                            })
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-        else
-          if 8#usize <= self.at
-          then
-            if self.at <= 11#usize
-            then
-              let i ← self.value.acknowledgment <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with acknowledgment := i2 } })
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-          else
-            match self.at.val with
-            | 12 =>
-              let words ← byte >>> 4#i32
-              if words < 5#u8
-              then ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                let i ← lift (core.convert.num.FromUsizeU8.from words)
-                let o ← lift (Usize.checked_mul i 4#usize)
-                let r ← core.option.Option.ok_or o tcp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value :=
-                          {
-                            self.value
-                              with
-                              options :=
-                                { self.value.options with «end» := val }
-                          },
-                        length := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame tcp.Error) residual
-                  ok (r1, self)
-            | 13 =>
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with flags := byte } })
-            | _ =>
-              if 14#usize <= self.at
-              then
-                if self.at <= 15#usize
-                then
-                  let i ← self.value.window <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with window := i2 } })
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                if 16#usize <= self.at
-                then
-                  if self.at <= 17#usize
-                  then
-                    let i ← self.value.checksum <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with checksum := i2 } })
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-  else
-    if 2#usize <= self.at
-    then
-      if self.at <= 3#usize
-      then
-        let i ← self.value.destination <<< 8#i32
-        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-        let i2 ← lift (i ||| i1)
+      let i ← lift (core.convert.num.FromUsizeU8.from words)
+      let o ← lift (Usize.checked_mul i 4#usize)
+      let r ← core.option.Option.ok_or o tcp.Error.Length
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
         ok (core.result.Result.Ok (),
-          { self with value := { self.value with destination := i2 } })
-      else
-        if 4#usize <= self.at
-        then
-          if self.at <= 7#usize
-          then
-            let i ← self.value.sequence <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU32U8.from byte)
-            let i2 ← lift (i ||| i1)
-            ok (core.result.Result.Ok (),
-              { self with value := { self.value with sequence := i2 } })
-          else
-            if 8#usize <= self.at
-            then
-              if self.at <= 11#usize
-              then
-                let i ← self.value.acknowledgment <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU32U8.from byte)
-                let i2 ← lift (i ||| i1)
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with acknowledgment := i2 }
-                  })
-              else
-                match self.at.val with
-                | 12 =>
-                  let words ← byte >>> 4#i32
-                  if words < 5#u8
-                  then ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    let i ← lift (core.convert.num.FromUsizeU8.from words)
-                    let o ← lift (Usize.checked_mul i 4#usize)
-                    let r ← core.option.Option.ok_or o tcp.Error.Length
-                    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                    match cf with
-                    | core.ops.control_flow.ControlFlow.Continue val =>
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  options :=
-                                    { self.value.options with «end» := val }
-                              },
-                            length := val
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r1 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          Unit (core.convert.FromSame tcp.Error) residual
-                      ok (r1, self)
-                | 13 =>
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with flags := byte } })
-                | _ =>
-                  if 14#usize <= self.at
-                  then
-                    if self.at <= 15#usize
-                    then
-                      let i ← self.value.window <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with window := i2 } })
-                    else
-                      if 16#usize <= self.at
-                      then
-                        if self.at <= 17#usize
-                        then
-                          let i ← self.value.checksum <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value := { self.value with checksum := i2 }
-                            })
-                        else
-                          if 18#usize <= self.at
-                          then
-                            if self.at <= 19#usize
-                            then
-                              let i ← self.value.urgent_pointer <<< 8#i32
-                              let i1 ←
-                                lift (core.convert.num.FromU16U8.from byte)
-                              let i2 ← lift (i ||| i1)
-                              ok (core.result.Result.Ok (),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with urgent_pointer := i2 }
-                                })
-                            else
-                              ok (core.result.Result.Err tcp.Error.Length,
-                                self)
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-        else
-          if 8#usize <= self.at
-          then
-            if self.at <= 11#usize
-            then
-              let i ← self.value.acknowledgment <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with acknowledgment := i2 } })
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-          else
-            match self.at.val with
-            | 12 =>
-              let words ← byte >>> 4#i32
-              if words < 5#u8
-              then ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                let i ← lift (core.convert.num.FromUsizeU8.from words)
-                let o ← lift (Usize.checked_mul i 4#usize)
-                let r ← core.option.Option.ok_or o tcp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value :=
-                          {
-                            self.value
-                              with
-                              options :=
-                                { self.value.options with «end» := val }
-                          },
-                        length := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame tcp.Error) residual
-                  ok (r1, self)
-            | 13 =>
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with flags := byte } })
-            | _ =>
-              if 14#usize <= self.at
-              then
-                if self.at <= 15#usize
-                then
-                  let i ← self.value.window <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with window := i2 } })
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                if 16#usize <= self.at
-                then
-                  if self.at <= 17#usize
-                  then
-                    let i ← self.value.checksum <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with checksum := i2 } })
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-    else
-      if 4#usize <= self.at
-      then
-        if self.at <= 7#usize
-        then
-          let i ← self.value.sequence <<< 8#i32
-          let i1 ← lift (core.convert.num.FromU32U8.from byte)
-          let i2 ← lift (i ||| i1)
-          ok (core.result.Result.Ok (),
-            { self with value := { self.value with sequence := i2 } })
-        else
-          if 8#usize <= self.at
-          then
-            if self.at <= 11#usize
-            then
-              let i ← self.value.acknowledgment <<< 8#i32
-              let i1 ← lift (core.convert.num.FromU32U8.from byte)
-              let i2 ← lift (i ||| i1)
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with acknowledgment := i2 } })
-            else
-              match self.at.val with
-              | 12 =>
-                let words ← byte >>> 4#i32
-                if words < 5#u8
-                then ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  let i ← lift (core.convert.num.FromUsizeU8.from words)
-                  let o ← lift (Usize.checked_mul i 4#usize)
-                  let r ← core.option.Option.ok_or o tcp.Error.Length
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                options :=
-                                  { self.value.options with «end» := val }
-                            },
-                          length := val
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        Unit (core.convert.FromSame tcp.Error) residual
-                    ok (r1, self)
-              | 13 =>
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with flags := byte } })
-              | _ =>
-                if 14#usize <= self.at
-                then
-                  if self.at <= 15#usize
-                  then
-                    let i ← self.value.window <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with window := i2 } })
-                  else
-                    if 16#usize <= self.at
-                    then
-                      if self.at <= 17#usize
-                      then
-                        let i ← self.value.checksum <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with checksum := i2 }
-                          })
-                      else
-                        if 18#usize <= self.at
-                        then
-                          if self.at <= 19#usize
-                          then
-                            let i ← self.value.urgent_pointer <<< 8#i32
-                            let i1 ←
-                              lift (core.convert.num.FromU16U8.from byte)
-                            let i2 ← lift (i ||| i1)
-                            ok (core.result.Result.Ok (),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    { self.value with urgent_pointer := i2 }
-                              })
-                          else
-                            ok (core.result.Result.Err tcp.Error.Length, self)
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-          else
-            match self.at.val with
-            | 12 =>
-              let words ← byte >>> 4#i32
-              if words < 5#u8
-              then ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                let i ← lift (core.convert.num.FromUsizeU8.from words)
-                let o ← lift (Usize.checked_mul i 4#usize)
-                let r ← core.option.Option.ok_or o tcp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value :=
-                          {
-                            self.value
-                              with
-                              options :=
-                                { self.value.options with «end» := val }
-                          },
-                        length := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame tcp.Error) residual
-                  ok (r1, self)
-            | 13 =>
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with flags := byte } })
-            | _ =>
-              if 14#usize <= self.at
-              then
-                if self.at <= 15#usize
-                then
-                  let i ← self.value.window <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with window := i2 } })
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                if 16#usize <= self.at
-                then
-                  if self.at <= 17#usize
-                  then
-                    let i ← self.value.checksum <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with checksum := i2 } })
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-      else
-        if 8#usize <= self.at
-        then
-          if self.at <= 11#usize
-          then
-            let i ← self.value.acknowledgment <<< 8#i32
-            let i1 ← lift (core.convert.num.FromU32U8.from byte)
-            let i2 ← lift (i ||| i1)
-            ok (core.result.Result.Ok (),
-              { self with value := { self.value with acknowledgment := i2 } })
-          else
-            match self.at.val with
-            | 12 =>
-              let words ← byte >>> 4#i32
-              if words < 5#u8
-              then ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                let i ← lift (core.convert.num.FromUsizeU8.from words)
-                let o ← lift (Usize.checked_mul i 4#usize)
-                let r ← core.option.Option.ok_or o tcp.Error.Length
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        value :=
-                          {
-                            self.value
-                              with
-                              options :=
-                                { self.value.options with «end» := val }
-                          },
-                        length := val
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      Unit (core.convert.FromSame tcp.Error) residual
-                  ok (r1, self)
-            | 13 =>
-              ok (core.result.Result.Ok (),
-                { self with value := { self.value with flags := byte } })
-            | _ =>
-              if 14#usize <= self.at
-              then
-                if self.at <= 15#usize
-                then
-                  let i ← self.value.window <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with window := i2 } })
-                else
-                  if 16#usize <= self.at
-                  then
-                    if self.at <= 17#usize
-                    then
-                      let i ← self.value.checksum <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        { self with value := { self.value with checksum := i2 }
-                        })
-                    else
-                      if 18#usize <= self.at
-                      then
-                        if self.at <= 19#usize
-                        then
-                          let i ← self.value.urgent_pointer <<< 8#i32
-                          let i1 ←
-                            lift (core.convert.num.FromU16U8.from byte)
-                          let i2 ← lift (i ||| i1)
-                          ok (core.result.Result.Ok (),
-                            {
-                              self
-                                with
-                                value :=
-                                  { self.value with urgent_pointer := i2 }
-                            })
-                        else ok (core.result.Result.Err tcp.Error.Length, self)
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                if 16#usize <= self.at
-                then
-                  if self.at <= 17#usize
-                  then
-                    let i ← self.value.checksum <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with checksum := i2 } })
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-        else
-          match self.at.val with
-          | 12 =>
-            let words ← byte >>> 4#i32
-            if words < 5#u8
-            then ok (core.result.Result.Err tcp.Error.Length, self)
-            else
-              let i ← lift (core.convert.num.FromUsizeU8.from words)
-              let o ← lift (Usize.checked_mul i 4#usize)
-              let r ← core.option.Option.ok_or o tcp.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (),
-                  {
-                    self
-                      with
-                      value :=
-                        {
-                          self.value
-                            with
-                            options :=
-                              { self.value.options with «end» := val }
-                        },
-                      length := val
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame tcp.Error) residual
-                ok (r1, self)
-          | 13 =>
-            ok (core.result.Result.Ok (),
-              { self with value := { self.value with flags := byte } })
-          | _ =>
-            if 14#usize <= self.at
-            then
-              if self.at <= 15#usize
-              then
-                let i ← self.value.window <<< 8#i32
-                let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                let i2 ← lift (i ||| i1)
-                ok (core.result.Result.Ok (),
-                  { self with value := { self.value with window := i2 } })
-              else
-                if 16#usize <= self.at
-                then
-                  if self.at <= 17#usize
-                  then
-                    let i ← self.value.checksum <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      { self with value := { self.value with checksum := i2 } })
-                  else
-                    if 18#usize <= self.at
-                    then
-                      if self.at <= 19#usize
-                      then
-                        let i ← self.value.urgent_pointer <<< 8#i32
-                        let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                        let i2 ← lift (i ||| i1)
-                        ok (core.result.Result.Ok (),
-                          {
-                            self
-                              with
-                              value := { self.value with urgent_pointer := i2 }
-                          })
-                      else ok (core.result.Result.Err tcp.Error.Length, self)
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-            else
-              if 16#usize <= self.at
-              then
-                if self.at <= 17#usize
-                then
-                  let i ← self.value.checksum <<< 8#i32
-                  let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                  let i2 ← lift (i ||| i1)
-                  ok (core.result.Result.Ok (),
-                    { self with value := { self.value with checksum := i2 } })
-                else
-                  if 18#usize <= self.at
-                  then
-                    if self.at <= 19#usize
-                    then
-                      let i ← self.value.urgent_pointer <<< 8#i32
-                      let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                      let i2 ← lift (i ||| i1)
-                      ok (core.result.Result.Ok (),
-                        {
-                          self
-                            with
-                            value := { self.value with urgent_pointer := i2 }
-                        })
-                    else ok (core.result.Result.Err tcp.Error.Length, self)
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-              else
-                if 18#usize <= self.at
-                then
-                  if self.at <= 19#usize
-                  then
-                    let i ← self.value.urgent_pointer <<< 8#i32
-                    let i1 ← lift (core.convert.num.FromU16U8.from byte)
-                    let i2 ← lift (i ||| i1)
-                    ok (core.result.Result.Ok (),
-                      {
-                        self
-                          with
-                          value := { self.value with urgent_pointer := i2 }
-                      })
-                  else ok (core.result.Result.Err tcp.Error.Length, self)
-                else ok (core.result.Result.Err tcp.Error.Length, self)
+          {
+            self
+              with
+              value :=
+                {
+                  self.value
+                    with
+                    options := { self.value.options with «end» := val }
+                },
+              length := val
+          })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame tcp.Error) residual
+        ok (r1, self)
+  | 13 =>
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with flags := byte } })
+  | 14 =>
+    let i ← self.value.window <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with window := i2 } })
+  | 15 =>
+    let i ← self.value.window <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with window := i2 } })
+  | 16 =>
+    let i ← self.value.checksum <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with checksum := i2 } })
+  | 17 =>
+    let i ← self.value.checksum <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with checksum := i2 } })
+  | 18 =>
+    let i ← self.value.urgent_pointer <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with urgent_pointer := i2 } })
+  | 19 =>
+    let i ← self.value.urgent_pointer <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU16U8.from byte)
+    let i2 ← lift (i ||| i1)
+    ok (core.result.Result.Ok (),
+      { self with value := { self.value with urgent_pointer := i2 } })
+  | _ => ok (core.result.Result.Err tcp.Error.Length, self)
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::HeaderParser}::advance_byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 216:4-232:5 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 219:4-235:5 -/
 def tcp.HeaderParser.advance_byte
   (self : tcp.HeaderParser) (byte : Std.U8) :
   Result ((core.result.Result Unit tcp.Error) × tcp.HeaderParser)
@@ -4138,7 +1871,7 @@ def tcp.HeaderParser.advance_byte
       ok (r1, { self with options := o })
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 235:4-237:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 238:4-240:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.HeaderParser) : Result Bool := do
@@ -4147,7 +1880,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 239:4-247:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 242:4-250:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.HeaderParser) (byte : Std.U8) : Result tcp.HeaderParser := do
@@ -4164,7 +1897,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 234:0-248:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 237:0-251:1 -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.HeaderParser := {
@@ -4174,7 +1907,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::HeaderParser}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 250:4-252:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 253:4-255:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4186,7 +1919,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 249:0-253:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 252:0-256:1 -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   tcp.HeaderParser Std.U8 := {
@@ -4196,7 +1929,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::Header>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::HeaderParser}::next]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 255:4-257:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 258:4-260:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
   (self : tcp.HeaderParser) :
@@ -4207,7 +1940,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
   ok (o, { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::Header>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 254:0-258:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 257:0-261:1 -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError :
   fictionet_core.Source tcp.HeaderParser (core.result.Result
@@ -4220,7 +1953,7 @@ def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::show]: loop 0:
-    Source: 'protocols/tcp/src/tcp.rs', lines 275:8-289:9
+    Source: 'protocols/tcp/src/tcp.rs', lines 278:8-292:9
     Visibility: public -/
 @[rust_loop]
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show_loop
@@ -4246,7 +1979,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show_loop
 partial_fixpoint
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 272:4-339:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 275:4-342:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -4330,14 +2063,14 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.show
   fictionet_codecviewViewInst.close view9
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 269:4-271:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 272:4-274:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.reset
   (self : tcp.HeaderParser) : Result tcp.HeaderParser := do
   tcp.Header.parser
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}::end]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 262:4-268:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 265:4-271:5
     Visibility: public -/
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
   (self : tcp.HeaderParser) :
@@ -4351,7 +2084,7 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError.end
     else ok (core.result.Result.Err tcp.Error.Cut, self)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::Header, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::HeaderParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 259:0-340:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 262:0-343:1 -/
 @[reducible]
 def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError :
   fictionet_codec.parse.Parse tcp.HeaderParser tcp.Header tcp.Error := {
@@ -4367,35 +2100,35 @@ def tcp.HeaderParser.Insts.Fictionet_codecParseParseHeaderError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:9-344:14
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:9-347:14
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCloneClone.clone
   (self : tcp.TcpOption) : Result tcp.TcpOption := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:9-344:14 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:9-347:14 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCloneClone : core.clone.Clone tcp.TcpOption := {
   clone := tcp.TcpOption.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:16-344:20 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:16-347:20 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreMarkerCopy : core.marker.Copy tcp.TcpOption := {
   cloneInst := tcp.TcpOption.Insts.CoreCloneClone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:29-344:38 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.TcpOption := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:29-344:38
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   (self : tcp.TcpOption) (other : tcp.TcpOption) : Result Bool := do
@@ -4453,7 +2186,7 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::TcpOption> for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:29-344:38 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:29-347:38 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
   tcp.TcpOption tcp.TcpOption := {
@@ -4461,14 +2194,14 @@ def tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:40-344:42
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:40-347:42
     Visibility: public -/
 def tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpOption) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 344:40-344:42 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 347:40-347:42 -/
 @[reducible]
 def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
   partialEqInst := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption
@@ -4476,7 +2209,7 @@ def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
 }
 
 /-- [fictionet_proto_tcp::tcp::OptionEncoder]
-    Source: 'protocols/tcp/src/tcp.rs', lines 403:0-409:1
+    Source: 'protocols/tcp/src/tcp.rs', lines 406:0-412:1
     Visibility: public -/
 @[discriminant isize]
 inductive tcp.OptionEncoder where
@@ -4492,12 +2225,12 @@ inductive tcp.OptionEncoder where
   tcp.OptionEncoder
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 395:58-395:75 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
 @[reducible]
 def tcp.TcpOption.emitter.closure := Unit
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}}::call_once]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 395:58-395:75 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
 def
   tcp.TcpOption.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
   (c : tcp.TcpOption.emitter.closure)
@@ -4507,7 +2240,7 @@ def
   ok tcp.Error.Length
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter::{closure}}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 395:58-395:75 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 398:58-398:75 -/
 @[reducible]
 def
   tcp.TcpOption.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
@@ -4518,7 +2251,7 @@ def
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::emitter]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 367:4-399:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 370:4-402:5
     Visibility: public -/
 def tcp.TcpOption.emitter
   (self : tcp.TcpOption) (bytes : Slice Std.U8) :
@@ -4617,7 +2350,7 @@ def tcp.TcpOption.emitter
           tcp.OptionEncoder (core.convert.FromSame tcp.Error) residual
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}::emit]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 412:4-420:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 415:4-423:5
     Visibility: public -/
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
   (self : tcp.OptionEncoder) (out : Slice Std.U8) :
@@ -4648,7 +2381,7 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
     ok (p, tcp.OptionEncoder.Other s1, out1)
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 411:0-421:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 414:0-424:1 -/
 @[reducible]
 def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   tcp.OptionEncoder := {
@@ -4656,14 +2389,14 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionParser}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 424:9-424:14
+    Source: 'protocols/tcp/src/tcp.rs', lines 427:9-427:14
     Visibility: public -/
 def tcp.OptionParser.Insts.CoreCloneClone.clone
   (self : tcp.OptionParser) : Result tcp.OptionParser := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 424:9-424:14 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 427:9-427:14 -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreCloneClone : core.clone.Clone tcp.OptionParser
   := {
@@ -4671,7 +2404,7 @@ def tcp.OptionParser.Insts.CoreCloneClone : core.clone.Clone tcp.OptionParser
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 424:16-424:20 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 427:16-427:20 -/
 @[reducible]
 def tcp.OptionParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionParser
   := {
@@ -4679,7 +2412,7 @@ def tcp.OptionParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionParser
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}::full]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 492:4-494:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 495:4-497:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.full
   (self : tcp.OptionParser) : Result Bool := do
@@ -4688,7 +2421,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.full
   else ok (core.option.Option.is_some self.out)
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}::byte]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 496:4-504:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 499:4-507:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.byte
   (self : tcp.OptionParser) (byte : Std.U8) : Result tcp.OptionParser := do
@@ -4705,7 +2438,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise.byte
         }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 491:0-505:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 494:0-508:1 -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_codecParseBytewise :
   fictionet_codec.parse.Bytewise tcp.OptionParser := {
@@ -4715,7 +2448,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseBytewise :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::OptionParser}::step]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 507:4-509:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 510:4-512:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_coreSMU8.step
   {I : Type _} (fictionet_coreSourceIU8Inst : fictionet_core.Source I Std.U8)
@@ -4727,7 +2460,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSMU8.step
     fictionet_coreSourceIU8Inst self now inputs
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 506:0-510:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 509:0-513:1 -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
   tcp.OptionParser Std.U8 := {
@@ -4737,7 +2470,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSMU8 : fictionet_core.SM
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::TcpOption>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 511:0-515:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 514:0-518:1 -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError :
   fictionet_core.Source tcp.OptionParser (core.result.Result
@@ -4751,7 +2484,7 @@ def tcp.OptionParser.Insts.Fictionet_coreSourceResultFedTcpOptionError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::TcpOption}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 658:4-717:5 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 661:4-720:5 -/
 def tcp.TcpOption.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (self : tcp.TcpOption) (place : fictionet_codec.view.Place) (view : V) :
@@ -4841,7 +2574,7 @@ def tcp.TcpOption.show
   fictionet_codecviewViewInst.close view4
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 529:4-531:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 532:4-534:5
     Visibility: public -/
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -4852,7 +2585,7 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.show
   tcp.TcpOption.show fictionet_codecviewViewInst found place view
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 516:0-532:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 519:0-535:1 -/
 @[reducible]
 def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError :
   fictionet_codec.parse.Parse tcp.OptionParser tcp.TcpOption tcp.Error := {
@@ -4868,14 +2601,14 @@ def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionEvent}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:9-534:14
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:9-537:14
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCloneClone.clone
   (self : tcp.OptionEvent) : Result tcp.OptionEvent := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:9-534:14 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:9-537:14 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCloneClone : core.clone.Clone tcp.OptionEvent
   := {
@@ -4883,7 +2616,7 @@ def tcp.OptionEvent.Insts.CoreCloneClone : core.clone.Clone tcp.OptionEvent
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:16-534:20 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:16-537:20 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionEvent
   := {
@@ -4891,14 +2624,14 @@ def tcp.OptionEvent.Insts.CoreMarkerCopy : core.marker.Copy tcp.OptionEvent
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:29-534:38 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq tcp.OptionEvent := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::OptionEvent> for fictionet_proto_tcp::tcp::OptionEvent}::eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:29-534:38
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent.eq
   (self : tcp.OptionEvent) (other : tcp.OptionEvent) : Result Bool := do
@@ -4916,7 +2649,7 @@ def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent.eq
   else ok false
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::OptionEvent> for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:29-534:38 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:29-537:38 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent : core.cmp.PartialEq
   tcp.OptionEvent tcp.OptionEvent := {
@@ -4924,14 +2657,14 @@ def tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent : core.cmp.PartialEq
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::OptionEvent}::assert_fields_are_eq]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:40-534:42
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:40-537:42
     Visibility: public -/
 def tcp.OptionEvent.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.OptionEvent) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::OptionEvent}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 534:40-534:42 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 537:40-537:42 -/
 @[reducible]
 def tcp.OptionEvent.Insts.CoreCmpEq : core.cmp.Eq tcp.OptionEvent := {
   partialEqInst := tcp.OptionEvent.Insts.CoreCmpPartialEqOptionEvent
@@ -4939,34 +2672,34 @@ def tcp.OptionEvent.Insts.CoreCmpEq : core.cmp.Eq tcp.OptionEvent := {
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Options}::clone]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 543:9-543:14
+    Source: 'protocols/tcp/src/tcp.rs', lines 546:9-546:14
     Visibility: public -/
 def tcp.Options.Insts.CoreCloneClone.clone
   (self : tcp.Options) : Result tcp.Options := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 543:9-543:14 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 546:9-546:14 -/
 @[reducible]
 def tcp.Options.Insts.CoreCloneClone : core.clone.Clone tcp.Options := {
   clone := tcp.Options.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 543:16-543:20 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 546:16-546:20 -/
 @[reducible]
 def tcp.Options.Insts.CoreMarkerCopy : core.marker.Copy tcp.Options := {
   cloneInst := tcp.Options.Insts.CoreCloneClone
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl core::default::Default for fictionet_proto_tcp::tcp::Options}::default]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 569:4-571:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 572:4-574:5
     Visibility: public -/
 def tcp.Options.Insts.CoreDefaultDefault.default : Result tcp.Options := do
   tcp.Options.new
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::default::Default for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 568:0-572:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 571:0-575:1 -/
 @[reducible]
 def tcp.Options.Insts.CoreDefaultDefault : core.default.Default tcp.Options
   := {
@@ -4974,7 +2707,7 @@ def tcp.Options.Insts.CoreDefaultDefault : core.default.Default tcp.Options
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::SM<u8> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 617:0-621:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 620:0-624:1 -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_coreSMU8 : fictionet_core.SM tcp.Options Std.U8
   := {
@@ -4984,7 +2717,7 @@ def tcp.Options.Insts.Fictionet_coreSMU8 : fictionet_core.SM tcp.Options Std.U8
 }
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::OptionEvent>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 622:0-634:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 625:0-637:1 -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError :
   fictionet_core.Source tcp.Options (core.result.Result
@@ -4997,7 +2730,7 @@ def tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError :
 }
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::show]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 650:4-655:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 653:4-658:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
@@ -5014,14 +2747,14 @@ def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.show
       "padding")) place.at v
 
 /-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}::reset]:
-    Source: 'protocols/tcp/src/tcp.rs', lines 647:4-649:5
+    Source: 'protocols/tcp/src/tcp.rs', lines 650:4-652:5
     Visibility: public -/
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.reset
   (self : tcp.Options) : Result tcp.Options := do
   tcp.Options.new
 
 /-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}]
-    Source: 'protocols/tcp/src/tcp.rs', lines 635:0-656:1 -/
+    Source: 'protocols/tcp/src/tcp.rs', lines 638:0-659:1 -/
 @[reducible]
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError :
   fictionet_codec.parse.Parse tcp.Options tcp.OptionEvent tcp.Error := {
