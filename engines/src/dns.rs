@@ -6,7 +6,8 @@
 //! calls no parser. `dns/wire.rs` reads and writes the UDP payloads.
 
 mod state;
-pub use crate::dns_wire::Datagram;
+mod wire;
+pub use wire::Datagram;
 pub use state::{
     Address, AuthorityCommand, AuthorityEvent, Endpoint, Failure, Name, Query, Resolution,
     ResolverCommand, ResolverEvent,
@@ -17,7 +18,7 @@ use crate::shape::{Gives, Takes, Timed, drive, each, earliest, offer, sweep};
 use fictionet_core::{SM, Source, Time};
 
 #[cfg(test)]
-use crate::dns_wire::{encode, parse};
+use wire::{encode, parse};
 #[cfg(test)]
 use fictionet_core::Piece;
 
