@@ -41,30 +41,31 @@ def value (s : Seen) : arp.Header :=
   ⟨s.hardware, s.protocol, s.hardware_len, s.protocol_len, s.operation⟩
 
 theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) :
-    f.Laws error.Flaw.Cut := by
+    f.Laws Refusals.flaw := by
   have hl : ∀ {P : Type} (get : Parts → P) put, (∀ pt p, get (put pt p) = p) →
       (∀ pt, put pt (get pt) = pt) → (∀ pt p q, put (put pt p) q = put pt q) → Lens get put :=
     fun _ _ a b c => ⟨a, b, c⟩
   rcases i with _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u8_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
-  · exact u16_laws _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u8_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
+  · exact u16_laws _ _ _ _ _ (hl _ _ (fun _ _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl))
 
 theorem settle_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (R : layout.Record arp.Header error.Flaw Seen Parts) (ending : Bool) (ha : R.at.val = i) :
-    (HeaderFields).settle_field R ending = settleAt f R ending := by
+    (HeaderFields).settle_field R ending = settleAt f Refusals.flaw R ending := by
   obtain ⟨a, u, b, lf, sn, pt, o⟩ := R
   simp only at ha
   rcases i with _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;>
     simp [arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field, settleAt,
-      hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field, lift, ha,
+      hardware, protocol, hardwareLen, protocolLen, operation, u16Field, u8Field,
+      Role.boundary, moved, lift, ha,
       at_place a 0#isize 0 (by simp) (by omega), at_place a 1#isize 1 (by simp) (by omega),
       at_place a 2#isize 2 (by simp) (by omega), at_place a 3#isize 3 (by simp) (by omega),
       at_place a 4#isize 4 (by simp) (by omega)] <;>
     apply congrArg (Std.bind _) <;> funext x <;> obtain ⟨r, p⟩ := x <;>
-    rcases r with (_ | v) | e <;> rfl
+    rcases r with (_ | v) | e <;> simp [uintOf_self]
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (pt : Parts) (a : Usize) (ha : a.val = i) :
@@ -140,12 +141,14 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
   simp
 
 theorem header_shape :
-    Shape HeaderWrites fields value error.Flaw.Cut error.Flaw.Long nothing where
+    Shape HeaderWrites fields value Refusals.flaw nothing where
   fields := laws_eq
   nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
   first_nothing := first_nothing
   done := ⟨5#usize, header_done, rfl⟩
-  covered := header_covered
+  covered := ⟨0#u64, header_covered, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
   nothing := rfl
   parts := ⟨_, header_parts, fun i f hf => by
     rcases i with _ | _ | _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
@@ -169,7 +172,7 @@ def headerReads (l : Bytes) : Verdict arp.Header error.Flaw :=
 
 set_option linter.unusedSimpArgs false in
 theorem reads_eq (l : Bytes) :
-    recordReads value error.Flaw.Cut error.Flaw.Long fields nothing l = headerReads l := by
+    recordReads value Refusals.flaw fields nothing l = headerReads l := by
   have hmax : 8 ≤ Usize.max := by scalar_tac
   have bounds : ∀ i n, n ≤ 2 → beNat ((l.drop i).take n) < 256 ^ n := by
     intro i n _
@@ -182,7 +185,8 @@ theorem reads_eq (l : Bytes) :
   have hm : ∀ k, k ≤ 8 → k ≤ Usize.max := fun _ _ => by omega
   unfold recordReads headerReads
   by_cases h8 : 8 ≤ l.length
-  · simp [fields, readFields, hardware, protocol, hardwareLen, protocolLen, operation,
+  · simp [fields, readFields_nil, readFields_plain, Field.settle_plain, Role.covered,
+      hardware, protocol, hardwareLen, protocolLen, operation,
       u16Field, u8Field, uintReads, after, capped, h8, hm, m0, m2, m4, m5, m6,
       show 2 ≤ l.length by omega, show 2 ≤ l.length - 2 by omega,
       show 1 ≤ l.length - 4 by omega, show 1 ≤ l.length - 5 by omega,
@@ -190,11 +194,13 @@ theorem reads_eq (l : Bytes) :
   · have hlen : l.length ≤ Usize.max := by omega
     by_cases he : l = []
     · subst he
-      simp [fields, readFields, hardware, u16Field, uintReads, capped, endWith]
+      simp [fields, readFields_nil, readFields_plain, Field.settle_plain, Role.covered,
+        hardware, u16Field, uintReads, capped, endWith]
     by_cases h2 : 2 ≤ l.length <;> by_cases h4 : 4 ≤ l.length <;>
       by_cases h5 : 5 ≤ l.length <;> by_cases h6 : 6 ≤ l.length <;>
       try omega
-    all_goals simp [fields, readFields, hardware, protocol, hardwareLen, protocolLen,
+    all_goals simp [fields, readFields_nil, readFields_plain, Field.settle_plain, Role.covered,
+      hardware, protocol, hardwareLen, protocolLen,
       operation, u16Field, u8Field, uintReads, after, capped, endWith, endRest,
       uintFlaw, he, h8, h2, h4, h5, h6, hlen, hm, m0, m2, m4, m5, m6,
       show (2 ≤ l.length - 2 ↔ 4 ≤ l.length) by omega,
@@ -206,9 +212,9 @@ theorem reads_eq (l : Bytes) :
 theorem header_reads (s : layout.Record arp.Header error.Flaw Seen Parts)
     (hs : (HeaderLayout).parser = ok s) :
     (layoutParser HeaderLayout).ReadsFrom s headerReads := by
-  have h := record_reads HeaderWrites fields value error.Flaw.Cut error.Flaw.Long nothing
+  have h := record_reads HeaderWrites fields value Refusals.flaw nothing
     header_shape s hs
-  have he : recordReads value error.Flaw.Cut error.Flaw.Long fields nothing = headerReads :=
+  have he : recordReads value Refusals.flaw fields nothing = headerReads :=
     funext reads_eq
   rw [he] at h
   exact h
