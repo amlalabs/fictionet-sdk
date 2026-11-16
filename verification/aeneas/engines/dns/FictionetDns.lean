@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_dns
 
 /-- Trait implementation: [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T; N]}]
@@ -30,6 +33,17 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
   eq := core.array.equality.PartialEqArray.eq cmpPartialEqInst
 }
 
+/-- [core::result::{impl core::cmp::PartialEq<core::result::Result<T, E>> for core::result::Result<T, E>}::eq]:
+    Source: '/rustc/library/core/src/result.rs', lines 554:15-554:24
+    Name pattern: [core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "core::result::{core::cmp::PartialEq<core::result::Result<@T, @E>, core::result::Result<@T, @E>>}::eq"]
+axiom core.result.Result.Insts.CoreCmpPartialEqResult.eq
+  {T : Type _} {E : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T)
+  (cmpPartialEqInst1 : core.cmp.PartialEq E E) :
+  core.result.Result T E → core.result.Result T E → Result Bool
+
 /-- [fictionet_core::Time]
     Source: 'core/src/lib.rs', lines 16:0-16:15
     Name pattern: [fictionet_core::Time]
@@ -37,15 +51,73 @@ def Array.Insts.CoreCmpPartialEqArray {T : Type _} {U : Type _} (N : Std.Usize)
 @[reducible, rust_type "fictionet_core::Time"]
 def fictionet_core.Time := Std.U64
 
+/-- [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}::eq]:
+    Source: 'core/src/lib.rs', lines 15:29-15:38
+    Name pattern: [fictionet_core::{core::cmp::PartialEq<fictionet_core::Time, fictionet_core::Time>}::eq]
+    Visibility: public -/
+@[rust_fun
+  "fictionet_core::{core::cmp::PartialEq<fictionet_core::Time, fictionet_core::Time>}::eq"]
+def fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq
+  (self : fictionet_core.Time) (other : fictionet_core.Time) :
+  Result Bool
+  := do
+  ok (self = other)
+
+/-- Trait declaration: [fictionet_core::Source]
+    Source: 'core/src/lib.rs', lines 19:0-19:19
+    Name pattern: [fictionet_core::Source]
+    Visibility: public -/
+@[rust_trait "fictionet_core::Source"]
+structure fictionet_core.Source (Self : Type _) (T : Type _) where
+  next : Self → Result ((Option T) × Self)
+
+/-- Trait declaration: [fictionet_core::SM]
+    Source: 'core/src/lib.rs', lines 24:0-24:15
+    Name pattern: [fictionet_core::SM]
+    Visibility: public -/
+@[rust_trait "fictionet_core::SM"]
+structure fictionet_core.SM (Self : Type _) (T : Type _) where
+  step : forall {I : Type} (SourceInst : fictionet_core.Source I T), Self →
+    fictionet_core.Time → I → Result ((Option fictionet_core.Time) × Self
+    × I)
+
 /-- [fictionet_dns::dns::state::Name]
-    Source: 'engines/src/dns/state.rs', lines 5:0-8:1
+    Source: 'engines/src/dns/state.rs', lines 7:0-10:1
     Visibility: public -/
 structure dns.state.Name where
   bytes : Array Std.U8 255#usize
   len : Std.Usize
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Name}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 6:9-6:14
+    Visibility: public -/
+def dns.state.Name.Insts.CoreCloneClone.clone
+  (self : dns.state.Name) : Result dns.state.Name := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Name}]
+    Source: 'engines/src/dns/state.rs', lines 6:9-6:14 -/
+@[reducible]
+def dns.state.Name.Insts.CoreCloneClone : core.clone.Clone dns.state.Name := {
+  clone := dns.state.Name.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Name}]
+    Source: 'engines/src/dns/state.rs', lines 6:16-6:20 -/
+@[reducible]
+def dns.state.Name.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Name := {
+  cloneInst := dns.state.Name.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Name}]
+    Source: 'engines/src/dns/state.rs', lines 6:29-6:38 -/
+@[reducible]
+def dns.state.Name.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Name := {
+}
+
 /-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Name> for fictionet_dns::dns::state::Name}::eq]:
-    Source: 'engines/src/dns/state.rs', lines 4:29-4:38
+    Source: 'engines/src/dns/state.rs', lines 6:29-6:38
     Visibility: public -/
 def dns.state.Name.Insts.CoreCmpPartialEqName.eq
   (self : dns.state.Name) (other : dns.state.Name) : Result Bool := do
@@ -56,16 +128,69 @@ def dns.state.Name.Insts.CoreCmpPartialEqName.eq
   then ok (self.len = other.len)
   else ok false
 
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Name> for fictionet_dns::dns::state::Name}]
+    Source: 'engines/src/dns/state.rs', lines 6:29-6:38 -/
+@[reducible]
+def dns.state.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq
+  dns.state.Name dns.state.Name := {
+  eq := dns.state.Name.Insts.CoreCmpPartialEqName.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Name}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 6:40-6:42
+    Visibility: public -/
+def dns.state.Name.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Name) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Name}]
+    Source: 'engines/src/dns/state.rs', lines 6:40-6:42 -/
+@[reducible]
+def dns.state.Name.Insts.CoreCmpEq : core.cmp.Eq dns.state.Name := {
+  partialEqInst := dns.state.Name.Insts.CoreCmpPartialEqName
+  assert_fields_are_eq := dns.state.Name.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Address]
-    Source: 'engines/src/dns/state.rs', lines 12:0-15:1
+    Source: 'engines/src/dns/state.rs', lines 14:0-17:1
     Visibility: public -/
 @[discriminant isize]
 inductive dns.state.Address where
 | V4 : Array Std.U8 4#usize → dns.state.Address
 | V6 : Array Std.U8 16#usize → dns.state.Address
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Address}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 13:9-13:14
+    Visibility: public -/
+def dns.state.Address.Insts.CoreCloneClone.clone
+  (self : dns.state.Address) : Result dns.state.Address := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Address}]
+    Source: 'engines/src/dns/state.rs', lines 13:9-13:14 -/
+@[reducible]
+def dns.state.Address.Insts.CoreCloneClone : core.clone.Clone dns.state.Address
+  := {
+  clone := dns.state.Address.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Address}]
+    Source: 'engines/src/dns/state.rs', lines 13:16-13:20 -/
+@[reducible]
+def dns.state.Address.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Address
+  := {
+  cloneInst := dns.state.Address.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Address}]
+    Source: 'engines/src/dns/state.rs', lines 13:29-13:38 -/
+@[reducible]
+def dns.state.Address.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Address := {
+}
+
 /-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Address> for fictionet_dns::dns::state::Address}::eq]:
-    Source: 'engines/src/dns/state.rs', lines 11:29-11:38
+    Source: 'engines/src/dns/state.rs', lines 13:29-13:38
     Visibility: public -/
 def dns.state.Address.Insts.CoreCmpPartialEqAddress.eq
   (self : dns.state.Address) (other : dns.state.Address) : Result Bool := do
@@ -88,15 +213,69 @@ def dns.state.Address.Insts.CoreCmpPartialEqAddress.eq
           __arg1_0
   else ok false
 
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Address> for fictionet_dns::dns::state::Address}]
+    Source: 'engines/src/dns/state.rs', lines 13:29-13:38 -/
+@[reducible]
+def dns.state.Address.Insts.CoreCmpPartialEqAddress : core.cmp.PartialEq
+  dns.state.Address dns.state.Address := {
+  eq := dns.state.Address.Insts.CoreCmpPartialEqAddress.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Address}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 13:40-13:42
+    Visibility: public -/
+def dns.state.Address.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Address) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Address}]
+    Source: 'engines/src/dns/state.rs', lines 13:40-13:42 -/
+@[reducible]
+def dns.state.Address.Insts.CoreCmpEq : core.cmp.Eq dns.state.Address := {
+  partialEqInst := dns.state.Address.Insts.CoreCmpPartialEqAddress
+  assert_fields_are_eq :=
+    dns.state.Address.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Endpoint]
-    Source: 'engines/src/dns/state.rs', lines 19:0-22:1
+    Source: 'engines/src/dns/state.rs', lines 21:0-24:1
     Visibility: public -/
 structure dns.state.Endpoint where
   address : dns.state.Address
   port : Std.U16
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Endpoint}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 20:9-20:14
+    Visibility: public -/
+def dns.state.Endpoint.Insts.CoreCloneClone.clone
+  (self : dns.state.Endpoint) : Result dns.state.Endpoint := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Endpoint}]
+    Source: 'engines/src/dns/state.rs', lines 20:9-20:14 -/
+@[reducible]
+def dns.state.Endpoint.Insts.CoreCloneClone : core.clone.Clone
+  dns.state.Endpoint := {
+  clone := dns.state.Endpoint.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Endpoint}]
+    Source: 'engines/src/dns/state.rs', lines 20:16-20:20 -/
+@[reducible]
+def dns.state.Endpoint.Insts.CoreMarkerCopy : core.marker.Copy
+  dns.state.Endpoint := {
+  cloneInst := dns.state.Endpoint.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Endpoint}]
+    Source: 'engines/src/dns/state.rs', lines 20:29-20:38 -/
+@[reducible]
+def dns.state.Endpoint.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Endpoint := {
+}
+
 /-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Endpoint> for fictionet_dns::dns::state::Endpoint}::eq]:
-    Source: 'engines/src/dns/state.rs', lines 18:29-18:38
+    Source: 'engines/src/dns/state.rs', lines 20:29-20:38
     Visibility: public -/
 def dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
   (self : dns.state.Endpoint) (other : dns.state.Endpoint) : Result Bool := do
@@ -106,8 +285,32 @@ def dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
       other.address
   else ok false
 
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Endpoint> for fictionet_dns::dns::state::Endpoint}]
+    Source: 'engines/src/dns/state.rs', lines 20:29-20:38 -/
+@[reducible]
+def dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint : core.cmp.PartialEq
+  dns.state.Endpoint dns.state.Endpoint := {
+  eq := dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Endpoint}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 20:40-20:42
+    Visibility: public -/
+def dns.state.Endpoint.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Endpoint) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Endpoint}]
+    Source: 'engines/src/dns/state.rs', lines 20:40-20:42 -/
+@[reducible]
+def dns.state.Endpoint.Insts.CoreCmpEq : core.cmp.Eq dns.state.Endpoint := {
+  partialEqInst := dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint
+  assert_fields_are_eq :=
+    dns.state.Endpoint.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Query]
-    Source: 'engines/src/dns/state.rs', lines 26:0-33:1
+    Source: 'engines/src/dns/state.rs', lines 28:0-35:1
     Visibility: public -/
 structure dns.state.Query where
   id : Std.U16
@@ -117,8 +320,92 @@ structure dns.state.Query where
   server : dns.state.Endpoint
   deadline : fictionet_core.Time
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Query}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 27:9-27:14
+    Visibility: public -/
+def dns.state.Query.Insts.CoreCloneClone.clone
+  (self : dns.state.Query) : Result dns.state.Query := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Query}]
+    Source: 'engines/src/dns/state.rs', lines 27:9-27:14 -/
+@[reducible]
+def dns.state.Query.Insts.CoreCloneClone : core.clone.Clone dns.state.Query
+  := {
+  clone := dns.state.Query.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Query}]
+    Source: 'engines/src/dns/state.rs', lines 27:16-27:20 -/
+@[reducible]
+def dns.state.Query.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Query
+  := {
+  cloneInst := dns.state.Query.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Query}]
+    Source: 'engines/src/dns/state.rs', lines 27:29-27:38 -/
+@[reducible]
+def dns.state.Query.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Query := {
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Query> for fictionet_dns::dns::state::Query}::eq]:
+    Source: 'engines/src/dns/state.rs', lines 27:29-27:38
+    Visibility: public -/
+def dns.state.Query.Insts.CoreCmpPartialEqQuery.eq
+  (self : dns.state.Query) (other : dns.state.Query) : Result Bool := do
+  if self.id = other.id
+  then
+    if self.kind = other.kind
+    then
+      let b ←
+        dns.state.Name.Insts.CoreCmpPartialEqName.eq self.name other.name
+      if b
+      then
+        let b1 ←
+          dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq self.local
+            other.local
+        if b1
+        then
+          let b2 ←
+            dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq self.server
+              other.server
+          if b2
+          then
+            fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq self.deadline
+              other.deadline
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Query> for fictionet_dns::dns::state::Query}]
+    Source: 'engines/src/dns/state.rs', lines 27:29-27:38 -/
+@[reducible]
+def dns.state.Query.Insts.CoreCmpPartialEqQuery : core.cmp.PartialEq
+  dns.state.Query dns.state.Query := {
+  eq := dns.state.Query.Insts.CoreCmpPartialEqQuery.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Query}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 27:40-27:42
+    Visibility: public -/
+def dns.state.Query.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Query) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Query}]
+    Source: 'engines/src/dns/state.rs', lines 27:40-27:42 -/
+@[reducible]
+def dns.state.Query.Insts.CoreCmpEq : core.cmp.Eq dns.state.Query := {
+  partialEqInst := dns.state.Query.Insts.CoreCmpPartialEqQuery
+  assert_fields_are_eq := dns.state.Query.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Failure]
-    Source: 'engines/src/dns/state.rs', lines 36:0-43:1
+    Source: 'engines/src/dns/state.rs', lines 38:0-45:1
     Visibility: public -/
 @[discriminant isize]
 inductive dns.state.Failure where
@@ -129,15 +416,166 @@ inductive dns.state.Failure where
 | Response : Std.U8 → dns.state.Failure
 | NoAddress : dns.state.Failure
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Failure}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 37:9-37:14
+    Visibility: public -/
+def dns.state.Failure.Insts.CoreCloneClone.clone
+  (self : dns.state.Failure) : Result dns.state.Failure := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Failure}]
+    Source: 'engines/src/dns/state.rs', lines 37:9-37:14 -/
+@[reducible]
+def dns.state.Failure.Insts.CoreCloneClone : core.clone.Clone dns.state.Failure
+  := {
+  clone := dns.state.Failure.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Failure}]
+    Source: 'engines/src/dns/state.rs', lines 37:16-37:20 -/
+@[reducible]
+def dns.state.Failure.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Failure
+  := {
+  cloneInst := dns.state.Failure.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Failure}]
+    Source: 'engines/src/dns/state.rs', lines 37:29-37:38 -/
+@[reducible]
+def dns.state.Failure.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Failure := {
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Failure> for fictionet_dns::dns::state::Failure}::eq]:
+    Source: 'engines/src/dns/state.rs', lines 37:29-37:38
+    Visibility: public -/
+def dns.state.Failure.Insts.CoreCmpPartialEqFailure.eq
+  (self : dns.state.Failure) (other : dns.state.Failure) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | dns.state.Failure.Name => ok true
+    | dns.state.Failure.Message => ok true
+    | dns.state.Failure.Unsupported => ok true
+    | dns.state.Failure.Timeout => ok true
+    | dns.state.Failure.Response __self_0 =>
+      match other with
+      | dns.state.Failure.Name => ok true
+      | dns.state.Failure.Message => ok true
+      | dns.state.Failure.Unsupported => ok true
+      | dns.state.Failure.Timeout => ok true
+      | dns.state.Failure.Response __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+      | dns.state.Failure.NoAddress => ok true
+    | dns.state.Failure.NoAddress => ok true
+  else ok false
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Failure> for fictionet_dns::dns::state::Failure}]
+    Source: 'engines/src/dns/state.rs', lines 37:29-37:38 -/
+@[reducible]
+def dns.state.Failure.Insts.CoreCmpPartialEqFailure : core.cmp.PartialEq
+  dns.state.Failure dns.state.Failure := {
+  eq := dns.state.Failure.Insts.CoreCmpPartialEqFailure.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Failure}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 37:40-37:42
+    Visibility: public -/
+def dns.state.Failure.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Failure) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Failure}]
+    Source: 'engines/src/dns/state.rs', lines 37:40-37:42 -/
+@[reducible]
+def dns.state.Failure.Insts.CoreCmpEq : core.cmp.Eq dns.state.Failure := {
+  partialEqInst := dns.state.Failure.Insts.CoreCmpPartialEqFailure
+  assert_fields_are_eq :=
+    dns.state.Failure.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Resolution]
-    Source: 'engines/src/dns/state.rs', lines 47:0-50:1
+    Source: 'engines/src/dns/state.rs', lines 49:0-52:1
     Visibility: public -/
 structure dns.state.Resolution where
   query : dns.state.Query
   result : core.result.Result dns.state.Address dns.state.Failure
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Resolution}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 48:9-48:14
+    Visibility: public -/
+def dns.state.Resolution.Insts.CoreCloneClone.clone
+  (self : dns.state.Resolution) : Result dns.state.Resolution := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Resolution}]
+    Source: 'engines/src/dns/state.rs', lines 48:9-48:14 -/
+@[reducible]
+def dns.state.Resolution.Insts.CoreCloneClone : core.clone.Clone
+  dns.state.Resolution := {
+  clone := dns.state.Resolution.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Resolution}]
+    Source: 'engines/src/dns/state.rs', lines 48:16-48:20 -/
+@[reducible]
+def dns.state.Resolution.Insts.CoreMarkerCopy : core.marker.Copy
+  dns.state.Resolution := {
+  cloneInst := dns.state.Resolution.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::Resolution}]
+    Source: 'engines/src/dns/state.rs', lines 48:29-48:38 -/
+@[reducible]
+def dns.state.Resolution.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.Resolution := {
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Resolution> for fictionet_dns::dns::state::Resolution}::eq]:
+    Source: 'engines/src/dns/state.rs', lines 48:29-48:38
+    Visibility: public -/
+def dns.state.Resolution.Insts.CoreCmpPartialEqResolution.eq
+  (self : dns.state.Resolution) (other : dns.state.Resolution) :
+  Result Bool
+  := do
+  let b ←
+    dns.state.Query.Insts.CoreCmpPartialEqQuery.eq self.query other.query
+  if b
+  then
+    core.result.Result.Insts.CoreCmpPartialEqResult.eq
+      dns.state.Address.Insts.CoreCmpPartialEqAddress
+      dns.state.Failure.Insts.CoreCmpPartialEqFailure self.result other.result
+  else ok false
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::Resolution> for fictionet_dns::dns::state::Resolution}]
+    Source: 'engines/src/dns/state.rs', lines 48:29-48:38 -/
+@[reducible]
+def dns.state.Resolution.Insts.CoreCmpPartialEqResolution : core.cmp.PartialEq
+  dns.state.Resolution dns.state.Resolution := {
+  eq := dns.state.Resolution.Insts.CoreCmpPartialEqResolution.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Resolution}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 48:40-48:42
+    Visibility: public -/
+def dns.state.Resolution.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.Resolution) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::Resolution}]
+    Source: 'engines/src/dns/state.rs', lines 48:40-48:42 -/
+@[reducible]
+def dns.state.Resolution.Insts.CoreCmpEq : core.cmp.Eq dns.state.Resolution
+  := {
+  partialEqInst := dns.state.Resolution.Insts.CoreCmpPartialEqResolution
+  assert_fields_are_eq :=
+    dns.state.Resolution.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [fictionet_dns::dns::state::Reply]
-    Source: 'engines/src/dns/state.rs', lines 53:0-60:1 -/
+    Source: 'engines/src/dns/state.rs', lines 55:0-62:1 -/
 structure dns.state.Reply where
   id : Std.U16
   «name» : dns.state.Name
@@ -146,16 +584,62 @@ structure dns.state.Reply where
   destination : dns.state.Endpoint
   result : core.result.Result dns.state.Address dns.state.Failure
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Reply}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 54:9-54:14
+    Visibility: public -/
+def dns.state.Reply.Insts.CoreCloneClone.clone
+  (self : dns.state.Reply) : Result dns.state.Reply := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Reply}]
+    Source: 'engines/src/dns/state.rs', lines 54:9-54:14 -/
+@[reducible]
+def dns.state.Reply.Insts.CoreCloneClone : core.clone.Clone dns.state.Reply
+  := {
+  clone := dns.state.Reply.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Reply}]
+    Source: 'engines/src/dns/state.rs', lines 54:16-54:20 -/
+@[reducible]
+def dns.state.Reply.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Reply
+  := {
+  cloneInst := dns.state.Reply.Insts.CoreCloneClone
+}
+
 /-- [fictionet_dns::dns::state::State]
-    Source: 'engines/src/dns/state.rs', lines 63:0-67:1 -/
+    Source: 'engines/src/dns/state.rs', lines 65:0-69:1 -/
 @[discriminant isize]
 inductive dns.state.State where
 | Idle : dns.state.State
 | Waiting : dns.state.Query → dns.state.State
 | Complete : dns.state.Resolution → dns.state.State
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::State}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 64:9-64:14
+    Visibility: public -/
+def dns.state.State.Insts.CoreCloneClone.clone
+  (self : dns.state.State) : Result dns.state.State := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::State}]
+    Source: 'engines/src/dns/state.rs', lines 64:9-64:14 -/
+@[reducible]
+def dns.state.State.Insts.CoreCloneClone : core.clone.Clone dns.state.State
+  := {
+  clone := dns.state.State.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::State}]
+    Source: 'engines/src/dns/state.rs', lines 64:16-64:20 -/
+@[reducible]
+def dns.state.State.Insts.CoreMarkerCopy : core.marker.Copy dns.state.State
+  := {
+  cloneInst := dns.state.State.Insts.CoreCloneClone
+}
+
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Query}::matches]:
-    Source: 'engines/src/dns/state.rs', lines 70:4-76:5 -/
+    Source: 'engines/src/dns/state.rs', lines 72:4-78:5 -/
 def dns.state.Query.matches
   (self : dns.state.Query) (reply : dns.state.Reply) : Result Bool := do
   if self.id = reply.id
@@ -178,7 +662,7 @@ def dns.state.Query.matches
   else ok false
 
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::State}::receive]:
-    Source: 'engines/src/dns/state.rs', lines 80:4-99:5
+    Source: 'engines/src/dns/state.rs', lines 82:4-101:5
     Visibility: public -/
 def dns.state.State.receive
   (self : dns.state.State) (now : fictionet_core.Time)
@@ -201,7 +685,7 @@ def dns.state.State.receive
   | dns.state.State.Complete _ => ok self
 
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::State}::expire]:
-    Source: 'engines/src/dns/state.rs', lines 101:4-109:5
+    Source: 'engines/src/dns/state.rs', lines 103:4-111:5
     Visibility: public -/
 def dns.state.State.expire
   (self : dns.state.State) (now : fictionet_core.Time) :
@@ -218,15 +702,157 @@ def dns.state.State.expire
     else ok self
   | dns.state.State.Complete _ => ok self
 
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::State}::start]:
+    Source: 'engines/src/dns/state.rs', lines 114:4-128:5
+    Visibility: public -/
+def dns.state.State.start
+  (self : dns.state.State) (now : fictionet_core.Time)
+  (query : dns.state.Query) :
+  Result dns.state.State
+  := do
+  if query.kind != 1#u16
+  then
+    if query.kind != 28#u16
+    then
+      ok (dns.state.State.Complete
+        {
+          query,
+          result := (core.result.Result.Err dns.state.Failure.Unsupported)
+        })
+    else
+      let i := query.deadline
+      if now >= i
+      then
+        ok (dns.state.State.Complete
+          { query, result := (core.result.Result.Err dns.state.Failure.Timeout)
+          })
+      else ok (dns.state.State.Waiting query)
+  else
+    let i := query.deadline
+    if now >= i
+    then
+      ok (dns.state.State.Complete
+        { query, result := (core.result.Result.Err dns.state.Failure.Timeout) })
+    else ok (dns.state.State.Waiting query)
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::State}::fail]:
+    Source: 'engines/src/dns/state.rs', lines 131:4-139:5
+    Visibility: public -/
+def dns.state.State.fail
+  (self : dns.state.State) (error : dns.state.Failure) :
+  Result dns.state.State
+  := do
+  match self with
+  | dns.state.State.Idle => ok dns.state.State.Idle
+  | dns.state.State.Waiting query =>
+    ok (dns.state.State.Complete
+      { query, result := (core.result.Result.Err error) })
+  | dns.state.State.Complete _ => ok self
+
+/-- [fictionet_dns::dns::state::AuthorityCommand]
+    Source: 'engines/src/dns/state.rs', lines 143:0-149:1
+    Visibility: public -/
+@[discriminant isize]
+inductive dns.state.AuthorityCommand where
+| Answer :
+  Std.U64 →
+  Option dns.state.Address →
+  Std.U32 →
+  dns.state.AuthorityCommand
+
 /-- [fictionet_dns::dns::state::AuthorityEvent]
-    Source: 'engines/src/dns/state.rs', lines 123:0-125:1
+    Source: 'engines/src/dns/state.rs', lines 153:0-155:1
     Visibility: public -/
 @[discriminant isize]
 inductive dns.state.AuthorityEvent where
 | Question : Std.U64 → dns.state.Query → dns.state.AuthorityEvent
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::AuthorityEvent}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 152:9-152:14
+    Visibility: public -/
+def dns.state.AuthorityEvent.Insts.CoreCloneClone.clone
+  (self : dns.state.AuthorityEvent) : Result dns.state.AuthorityEvent := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::AuthorityEvent}]
+    Source: 'engines/src/dns/state.rs', lines 152:9-152:14 -/
+@[reducible]
+def dns.state.AuthorityEvent.Insts.CoreCloneClone : core.clone.Clone
+  dns.state.AuthorityEvent := {
+  clone := dns.state.AuthorityEvent.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::AuthorityEvent}]
+    Source: 'engines/src/dns/state.rs', lines 152:16-152:20 -/
+@[reducible]
+def dns.state.AuthorityEvent.Insts.CoreMarkerCopy : core.marker.Copy
+  dns.state.AuthorityEvent := {
+  cloneInst := dns.state.AuthorityEvent.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::StructuralPartialEq for fictionet_dns::dns::state::AuthorityEvent}]
+    Source: 'engines/src/dns/state.rs', lines 152:29-152:38 -/
+@[reducible]
+def dns.state.AuthorityEvent.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dns.state.AuthorityEvent := {
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::state::AuthorityEvent}::eq]:
+    Source: 'engines/src/dns/state.rs', lines 152:29-152:38
+    Visibility: public -/
+def dns.state.AuthorityEvent.Insts.CoreCmpPartialEqAuthorityEvent.eq
+  (self : dns.state.AuthorityEvent) (other : dns.state.AuthorityEvent) :
+  Result Bool
+  := do
+  let ⟨ __self_0, __self_1 ⟩ := self
+  let ⟨ __arg1_0, __arg1_1 ⟩ := other
+  let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+  if b
+  then dns.state.Query.Insts.CoreCmpPartialEqQuery.eq __self_1 __arg1_1
+  else ok false
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::PartialEq<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::state::AuthorityEvent}]
+    Source: 'engines/src/dns/state.rs', lines 152:29-152:38 -/
+@[reducible]
+def dns.state.AuthorityEvent.Insts.CoreCmpPartialEqAuthorityEvent :
+  core.cmp.PartialEq dns.state.AuthorityEvent dns.state.AuthorityEvent := {
+  eq := dns.state.AuthorityEvent.Insts.CoreCmpPartialEqAuthorityEvent.eq
+}
+
+/-- [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::AuthorityEvent}::assert_fields_are_eq]:
+    Source: 'engines/src/dns/state.rs', lines 152:40-152:42
+    Visibility: public -/
+def dns.state.AuthorityEvent.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dns.state.AuthorityEvent) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::cmp::Eq for fictionet_dns::dns::state::AuthorityEvent}]
+    Source: 'engines/src/dns/state.rs', lines 152:40-152:42 -/
+@[reducible]
+def dns.state.AuthorityEvent.Insts.CoreCmpEq : core.cmp.Eq
+  dns.state.AuthorityEvent := {
+  partialEqInst :=
+    dns.state.AuthorityEvent.Insts.CoreCmpPartialEqAuthorityEvent
+  assert_fields_are_eq :=
+    dns.state.AuthorityEvent.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_dns::dns::state::ResolverCommand]
+    Source: 'engines/src/dns/state.rs', lines 158:0-160:1
+    Visibility: public -/
+@[discriminant isize]
+inductive dns.state.ResolverCommand where
+| Query : dns.state.Query → dns.state.ResolverCommand
+
+/-- [fictionet_dns::dns::state::ResolverEvent]
+    Source: 'engines/src/dns/state.rs', lines 163:0-165:1
+    Visibility: public -/
+@[discriminant isize]
+inductive dns.state.ResolverEvent where
+| Resolution : dns.state.Resolution → dns.state.ResolverEvent
+
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Address}::kind]:
-    Source: 'engines/src/dns/state.rs', lines 138:4-143:5
+    Source: 'engines/src/dns/state.rs', lines 168:4-173:5
     Visibility: public -/
 def dns.state.Address.kind (self : dns.state.Address) : Result Std.U16 := do
   match self with
@@ -234,7 +860,7 @@ def dns.state.Address.kind (self : dns.state.Address) : Result Std.U16 := do
   | dns.state.Address.V6 _ => ok 28#u16
 
 /-- [fictionet_dns::dns::state::Slot]
-    Source: 'engines/src/dns/state.rs', lines 147:0-161:1 -/
+    Source: 'engines/src/dns/state.rs', lines 177:0-191:1 -/
 @[discriminant isize]
 inductive dns.state.Slot where
 | Empty : dns.state.Slot
@@ -246,8 +872,29 @@ inductive dns.state.Slot where
   Std.U32 →
   dns.state.Slot
 
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Slot}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 176:9-176:14
+    Visibility: public -/
+def dns.state.Slot.Insts.CoreCloneClone.clone
+  (self : dns.state.Slot) : Result dns.state.Slot := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Slot}]
+    Source: 'engines/src/dns/state.rs', lines 176:9-176:14 -/
+@[reducible]
+def dns.state.Slot.Insts.CoreCloneClone : core.clone.Clone dns.state.Slot := {
+  clone := dns.state.Slot.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Slot}]
+    Source: 'engines/src/dns/state.rs', lines 176:16-176:20 -/
+@[reducible]
+def dns.state.Slot.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Slot := {
+  cloneInst := dns.state.Slot.Insts.CoreCloneClone
+}
+
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::expire]:
-    Source: 'engines/src/dns/state.rs', lines 164:4-173:5
+    Source: 'engines/src/dns/state.rs', lines 194:4-203:5
     Visibility: public -/
 def dns.state.Slot.expire
   (self : dns.state.Slot) (now : fictionet_core.Time) :
@@ -267,7 +914,7 @@ def dns.state.Slot.expire
     else ok self
 
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::deadline]:
-    Source: 'engines/src/dns/state.rs', lines 175:4-180:5
+    Source: 'engines/src/dns/state.rs', lines 205:4-210:5
     Visibility: public -/
 def dns.state.Slot.deadline
   (self : dns.state.Slot) : Result (Option fictionet_core.Time) := do
@@ -277,7 +924,7 @@ def dns.state.Slot.deadline
   | dns.state.Slot.Answer query _ _ _ => ok (some query.deadline)
 
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::announce]:
-    Source: 'engines/src/dns/state.rs', lines 182:4-200:5
+    Source: 'engines/src/dns/state.rs', lines 212:4-230:5
     Visibility: public -/
 def dns.state.Slot.announce
   (self : dns.state.Slot) :
@@ -294,7 +941,7 @@ def dns.state.Slot.announce
   | dns.state.Slot.Answer _ _ _ _ => ok (self, none)
 
 /-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::answer]:
-    Source: 'engines/src/dns/state.rs', lines 202:4-224:5
+    Source: 'engines/src/dns/state.rs', lines 232:4-254:5
     Visibility: public -/
 def dns.state.Slot.answer
   (self : dns.state.Slot) («name» : Std.U64)
@@ -319,8 +966,218 @@ def dns.state.Slot.answer
     else ok self
   | dns.state.Slot.Answer _ _ _ _ => ok self
 
+/-- [fictionet_dns::dns::state::Signal]
+    Source: 'engines/src/dns/state.rs', lines 259:0-271:1 -/
+@[discriminant isize]
+inductive dns.state.Signal where
+| Expire : fictionet_core.Time → dns.state.Signal
+| Ask : Std.U64 → dns.state.Query → Bool → dns.state.Signal
+| Answer :
+  Std.U64 →
+  Option dns.state.Address →
+  Std.U32 →
+  dns.state.Signal
+
+/-- [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Signal}::clone]:
+    Source: 'engines/src/dns/state.rs', lines 258:9-258:14
+    Visibility: public -/
+def dns.state.Signal.Insts.CoreCloneClone.clone
+  (self : dns.state.Signal) : Result dns.state.Signal := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::clone::Clone for fictionet_dns::dns::state::Signal}]
+    Source: 'engines/src/dns/state.rs', lines 258:9-258:14 -/
+@[reducible]
+def dns.state.Signal.Insts.CoreCloneClone : core.clone.Clone dns.state.Signal
+  := {
+  clone := dns.state.Signal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl core::marker::Copy for fictionet_dns::dns::state::Signal}]
+    Source: 'engines/src/dns/state.rs', lines 258:16-258:20 -/
+@[reducible]
+def dns.state.Signal.Insts.CoreMarkerCopy : core.marker.Copy dns.state.Signal
+  := {
+  cloneInst := dns.state.Signal.Insts.CoreCloneClone
+}
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::ask]:
+    Source: 'engines/src/dns/state.rs', lines 275:4-288:5
+    Visibility: public -/
+def dns.state.Slot.ask
+  (self : dns.state.Slot) (question : Std.U64) (query : dns.state.Query)
+  (recursion : Bool) :
+  Result (dns.state.Slot × Bool)
+  := do
+  match self with
+  | dns.state.Slot.Empty =>
+    ok (dns.state.Slot.Question question query recursion false, true)
+  | dns.state.Slot.Question _ _ _ _ => ok (self, false)
+  | dns.state.Slot.Answer _ _ _ _ => ok (self, false)
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::empty]:
+    Source: 'engines/src/dns/state.rs', lines 290:4-292:5
+    Visibility: public -/
+def dns.state.Slot.empty (self : dns.state.Slot) : Result Bool := do
+  match self with
+  | dns.state.Slot.Empty => ok true
+  | dns.state.Slot.Question _ _ _ _ => ok false
+  | dns.state.Slot.Answer _ _ _ _ => ok false
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::answered]:
+    Source: 'engines/src/dns/state.rs', lines 294:4-296:5
+    Visibility: public -/
+def dns.state.Slot.answered (self : dns.state.Slot) : Result Bool := do
+  match self with
+  | dns.state.Slot.Empty => ok false
+  | dns.state.Slot.Question _ _ _ _ => ok false
+  | dns.state.Slot.Answer _ _ _ _ => ok true
+
+/-- [fictionet_dns::dns::Message]
+    Source: 'engines/src/dns.rs', lines 26:0-32:1 -/
+structure dns.Message where
+  id : Std.U16
+  flags : Std.U16
+  «name» : dns.state.Name
+  kind : Std.U16
+  address : Option dns.state.Address
+
+/-- [fictionet_dns::dns::Said]
+    Source: 'engines/src/dns.rs', lines 46:0-51:1 -/
+structure dns.Said where
+  source : dns.state.Endpoint
+  destination : dns.state.Endpoint
+  message : dns.Message
+  ttl : Std.U32
+
+/-- [fictionet_dns::dns::state::{fictionet_dns::dns::state::Slot}::reply]:
+    Source: 'engines/src/dns/state.rs', lines 299:4-325:5
+    Visibility: public -/
+def dns.state.Slot.reply
+  (self : dns.state.Slot) («local» : dns.state.Endpoint) :
+  Result (dns.state.Slot × (Option dns.Said))
+  := do
+  match self with
+  | dns.state.Slot.Empty => ok (dns.state.Slot.Empty, none)
+  | dns.state.Slot.Question _ _ _ _ => ok (self, none)
+  | dns.state.Slot.Answer query recursion address ttl =>
+    let i ← if recursion
+              then ok 256#u16
+              else ok 0#u16
+    let i1 ← lift (32768#u16 ||| i)
+    let b := core.option.Option.is_some address
+    let i2 ← if b
+               then ok 1024#u16
+               else ok 5#u16
+    let i3 ← lift (i1 ||| i2)
+    ok (dns.state.Slot.Empty, some
+      {
+        source := «local»,
+        destination := query.local,
+        message :=
+          {
+            id := query.id,
+            flags := i3,
+            «name» := query.name,
+            kind := query.kind,
+            address
+          },
+        ttl
+      })
+
+/-- Trait declaration: [fictionet_dns::shape::Row]
+    Source: 'engines/src/shape.rs', lines 52:0-54:1
+    Visibility: public -/
+structure shape.Row (Self : Type _) (S : Type _) where
+  on : Self → S → Result (Self × Bool)
+
+/-- [fictionet_dns::dns::state::{impl fictionet_dns::shape::Row<fictionet_dns::dns::state::Signal> for fictionet_dns::dns::state::Slot}::on]:
+    Source: 'engines/src/dns/state.rs', lines 329:4-349:5
+    Visibility: public -/
+def dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal.on
+  (self : dns.state.Slot) (signal : dns.state.Signal) :
+  Result (dns.state.Slot × Bool)
+  := do
+  match signal with
+  | dns.state.Signal.Expire now =>
+    let next ← dns.state.Slot.expire self now
+    let b ← dns.state.Slot.empty self
+    if b
+    then ok (next, false)
+    else let b1 ← dns.state.Slot.empty next
+         ok (next, b1)
+  | dns.state.Signal.Ask question query recursion =>
+    dns.state.Slot.ask self question query recursion
+  | dns.state.Signal.Answer question address ttl =>
+    let next ← dns.state.Slot.answer self question address ttl
+    let b ← dns.state.Slot.answered self
+    if b
+    then ok (next, false)
+    else let b1 ← dns.state.Slot.answered next
+         ok (next, b1)
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl fictionet_dns::shape::Row<fictionet_dns::dns::state::Signal> for fictionet_dns::dns::state::Slot}]
+    Source: 'engines/src/dns/state.rs', lines 328:0-350:1 -/
+@[reducible]
+def dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal : shape.Row dns.state.Slot
+  dns.state.Signal := {
+  on := dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal.on
+}
+
+/-- Trait declaration: [fictionet_dns::shape::Due]
+    Source: 'engines/src/shape.rs', lines 92:0-94:1
+    Visibility: public -/
+structure shape.Due (Self : Type _) where
+  due : Self → Result (Option fictionet_core.Time)
+
+/-- [fictionet_dns::dns::state::{impl fictionet_dns::shape::Due for fictionet_dns::dns::state::Slot}::due]:
+    Source: 'engines/src/dns/state.rs', lines 353:4-355:5
+    Visibility: public -/
+def dns.state.Slot.Insts.Fictionet_dnsShapeDue.due
+  (self : dns.state.Slot) : Result (Option fictionet_core.Time) := do
+  dns.state.Slot.deadline self
+
+/-- Trait implementation: [fictionet_dns::dns::state::{impl fictionet_dns::shape::Due for fictionet_dns::dns::state::Slot}]
+    Source: 'engines/src/dns/state.rs', lines 352:0-356:1 -/
+@[reducible]
+def dns.state.Slot.Insts.Fictionet_dnsShapeDue : shape.Due dns.state.Slot := {
+  due := dns.state.Slot.Insts.Fictionet_dnsShapeDue.due
+}
+
+/-- [fictionet_dns::dns::{impl core::clone::Clone for fictionet_dns::dns::Message}::clone]:
+    Source: 'engines/src/dns.rs', lines 25:9-25:14
+    Visibility: public -/
+def dns.Message.Insts.CoreCloneClone.clone
+  (self : dns.Message) : Result dns.Message := do
+  ok self
+
+/-- Trait implementation: [fictionet_dns::dns::{impl core::clone::Clone for fictionet_dns::dns::Message}]
+    Source: 'engines/src/dns.rs', lines 25:9-25:14 -/
+@[reducible]
+def dns.Message.Insts.CoreCloneClone : core.clone.Clone dns.Message := {
+  clone := dns.Message.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_dns::dns::{impl core::marker::Copy for fictionet_dns::dns::Message}]
+    Source: 'engines/src/dns.rs', lines 25:16-25:20 -/
+@[reducible]
+def dns.Message.Insts.CoreMarkerCopy : core.marker.Copy dns.Message := {
+  cloneInst := dns.Message.Insts.CoreCloneClone
+}
+
+/-- [fictionet_dns::dns::Heard]
+    Source: 'engines/src/dns.rs', lines 35:0-43:1 -/
+@[discriminant isize]
+inductive dns.Heard where
+| Message :
+  dns.state.Endpoint →
+  dns.state.Endpoint →
+  dns.Message →
+  dns.Heard
+| Junk : dns.Heard
+
 /-- [fictionet_dns::dns::Authority]
-    Source: 'engines/src/dns.rs', lines 228:0-234:1
+    Source: 'engines/src/dns.rs', lines 55:0-61:1
     Visibility: public -/
 structure dns.Authority (N : Std.Usize) where
   «local» : dns.state.Endpoint
@@ -328,5 +1185,942 @@ structure dns.Authority (N : Std.Usize) where
   serial : Option Std.U64
   slots : Array dns.state.Slot N
   dropped : Std.U64
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Authority<N>}::new]:
+    Source: 'engines/src/dns.rs', lines 64:4-72:5
+    Visibility: public -/
+def dns.Authority.new
+  (N : Std.Usize) («local» : dns.state.Endpoint) (timeout : Std.U64) :
+  Result (dns.Authority N)
+  := do
+  let a := Array.repeat N dns.state.Slot.Empty
+  ok
+    { «local», timeout, serial := (some 0#u64), slots := a, dropped := 0#u64
+    }
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Authority<N>}::dropped]:
+    Source: 'engines/src/dns.rs', lines 74:4-76:5
+    Visibility: public -/
+def dns.Authority.impl.dropped
+  {N : Std.Usize} (self : dns.Authority N) : Result Std.U64 := do
+  ok self.dropped
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Authority<N>}::drop_one]:
+    Source: 'engines/src/dns.rs', lines 78:4-80:5 -/
+def dns.Authority.drop_one
+  {N : Std.Usize} (self : dns.Authority N) : Result (dns.Authority N) := do
+  let i ← lift (core.num.U64.saturating_add self.dropped 1#u64)
+  ok { self with dropped := i }
+
+/-- [fictionet_dns::shape::turn]:
+    Source: 'engines/src/shape.rs', lines 80:0-89:1 -/
+def shape.turn
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (i : Std.Usize) (signal : S) :
+  Result (Bool × (Slice R))
+  := do
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice R) rows i
+  match o with
+  | none => let rows1 := get_mut_back none
+            ok (false, rows1)
+  | some place =>
+    let (next, did) ← RowInst.on place signal
+    let rows1 := get_mut_back (some next)
+    ok (did, rows1)
+
+/-- [fictionet_dns::shape::offer]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 73:4-76:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.offer_loop.body
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (signal : S) (rows : Slice R) (taken : Bool)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Slice R) × Bool × Std.Usize) (Bool × (Slice R)))
+  := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    if taken
+    then ok (done (taken, rows))
+    else
+      let (taken1, rows1) ←
+        shape.turn RowInst coremarkerCopyInst rows i signal
+      let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+      ok (cont (rows1, taken1, i2))
+  else ok (done (taken, rows))
+
+/-- [fictionet_dns::shape::offer]: loop 0:
+    Source: 'engines/src/shape.rs', lines 73:4-76:5
+    Visibility: public -/
+@[rust_loop]
+def shape.offer_loop
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (signal : S) (taken : Bool)
+  (i : Std.Usize) :
+  Result (Bool × (Slice R))
+  := do
+  loop
+    (fun (rows1, taken1, i1) => shape.offer_loop.body RowInst
+      coremarkerCopyInst signal rows1 taken1 i1)
+    (rows, taken, i)
+
+/-- [fictionet_dns::shape::offer]:
+    Source: 'engines/src/shape.rs', lines 70:0-78:1
+    Visibility: public -/
+@[reducible]
+def shape.offer
+  {S : Type _} {R : Type _} (coremarkerCopyInst : core.marker.Copy S) (RowInst
+  : shape.Row R S) (coremarkerCopyInst1 : core.marker.Copy R) (rows : Slice R)
+  (signal : S) :
+  Result (Bool × (Slice R))
+  := do
+  shape.offer_loop RowInst coremarkerCopyInst1 rows signal false 0#usize
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Authority<N>}::ask]:
+    Source: 'engines/src/dns.rs', lines 83:4-112:5 -/
+def dns.Authority.ask
+  {N : Std.Usize} (self : dns.Authority N) (now : fictionet_core.Time)
+  (source : dns.state.Endpoint) (message : dns.Message) :
+  Result (Bool × (dns.Authority N))
+  := do
+  let o ← lift (U64.checked_add now self.timeout)
+  match self.serial with
+  | none => ok (false, self)
+  | some question =>
+    match o with
+    | none => ok (false, self)
+    | some deadline =>
+      if deadline <= now
+      then ok (false, self)
+      else
+        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.slots)
+        let i ← lift (message.flags &&& 256#u16)
+        let (kept, s1) ←
+          shape.offer dns.state.Signal.Insts.CoreMarkerCopy
+            dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal
+            dns.state.Slot.Insts.CoreMarkerCopy s (dns.state.Signal.Ask
+            question
+            {
+              id := message.id,
+              «name» := message.name,
+              kind := message.kind,
+              «local» := source,
+              server := self.local,
+              deadline := deadline
+            } (i != 0#u16))
+        if kept
+        then
+          let o1 ← lift (U64.checked_add question 1#u64)
+          let a := to_slice_mut_back s1
+          ok (kept, { self with serial := o1, slots := a })
+        else let a := to_slice_mut_back s1
+             ok (kept, { self with slots := a })
+
+/-- Trait declaration: [fictionet_dns::shape::Timed]
+    Source: 'engines/src/shape.rs', lines 11:0-17:1
+    Visibility: public -/
+structure shape.Timed (Self : Type _) where
+  tick : Self → fictionet_core.Time → Result (Bool × Self)
+  wake : Self → Result (Option fictionet_core.Time)
+
+/-- [fictionet_dns::shape::sooner]:
+    Source: 'engines/src/shape.rs', lines 114:0-126:1 -/
+def shape.sooner
+  (a : Option fictionet_core.Time) (b : Option fictionet_core.Time) :
+  Result (Option fictionet_core.Time)
+  := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok (some x)
+                else ok (some y)
+
+/-- [fictionet_dns::shape::due_at]:
+    Source: 'engines/src/shape.rs', lines 107:0-112:1 -/
+def shape.due_at
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R) (i : Std.Usize) :
+  Result (Option fictionet_core.Time)
+  := do
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice R) rows i
+  match o with
+  | none => ok none
+  | some row => DueInst.due row
+
+/-- [fictionet_dns::shape::earliest]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 100:4-103:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.earliest_loop.body
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R)
+  (first : Option fictionet_core.Time) (i : Std.Usize) :
+  Result (ControlFlow ((Option fictionet_core.Time) × Std.Usize) (Option
+    fictionet_core.Time))
+  := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    let o ← shape.due_at DueInst rows i
+    let first1 ← shape.sooner first o
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    ok (cont (first1, i2))
+  else ok (done first)
+
+/-- [fictionet_dns::shape::earliest]: loop 0:
+    Source: 'engines/src/shape.rs', lines 100:4-103:5
+    Visibility: public -/
+@[rust_loop]
+def shape.earliest_loop
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R)
+  (first : Option fictionet_core.Time) (i : Std.Usize) :
+  Result (Option fictionet_core.Time)
+  := do
+  loop
+    (fun (first1, i1) => shape.earliest_loop.body DueInst rows first1 i1)
+    (first, i)
+
+/-- [fictionet_dns::shape::earliest]:
+    Source: 'engines/src/shape.rs', lines 97:0-105:1
+    Visibility: public -/
+@[reducible]
+def shape.earliest
+  {R : Type _} (DueInst : shape.Due R) (rows : Slice R) :
+  Result (Option fictionet_core.Time)
+  := do
+  shape.earliest_loop DueInst rows none 0#usize
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Authority<N>}::wake]:
+    Source: 'engines/src/dns.rs', lines 122:4-124:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTimed.wake
+  {N : Std.Usize} (self : dns.Authority N) :
+  Result (Option fictionet_core.Time)
+  := do
+  let s ← lift (Array.to_slice self.slots)
+  shape.earliest dns.state.Slot.Insts.Fictionet_dnsShapeDue s
+
+/-- [fictionet_dns::shape::each]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 60:4-65:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.each_loop.body
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (signal : S) (rows : Slice R) (changed : Std.Usize)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Slice R) × Std.Usize × Std.Usize) (Std.Usize ×
+    (Slice R)))
+  := do
+  let i1 := Slice.len rows
+  if i < i1
+  then
+    let (b, rows1) ← shape.turn RowInst coremarkerCopyInst rows i signal
+    let changed1 ←
+      if b
+      then ok (core.num.Usize.saturating_add changed 1#usize)
+      else ok changed
+    let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
+    ok (cont (rows1, changed1, i2))
+  else ok (done (changed, rows))
+
+/-- [fictionet_dns::shape::each]: loop 0:
+    Source: 'engines/src/shape.rs', lines 60:4-65:5
+    Visibility: public -/
+@[rust_loop]
+def shape.each_loop
+  {S : Type _} {R : Type _} (RowInst : shape.Row R S) (coremarkerCopyInst :
+  core.marker.Copy R) (rows : Slice R) (signal : S) (changed : Std.Usize)
+  (i : Std.Usize) :
+  Result (Std.Usize × (Slice R))
+  := do
+  loop
+    (fun (rows1, changed1, i1) => shape.each_loop.body RowInst
+      coremarkerCopyInst signal rows1 changed1 i1)
+    (rows, changed, i)
+
+/-- [fictionet_dns::shape::each]:
+    Source: 'engines/src/shape.rs', lines 57:0-67:1
+    Visibility: public -/
+@[reducible]
+def shape.each
+  {S : Type _} {R : Type _} (coremarkerCopyInst : core.marker.Copy S) (RowInst
+  : shape.Row R S) (coremarkerCopyInst1 : core.marker.Copy R) (rows : Slice R)
+  (signal : S) :
+  Result (Std.Usize × (Slice R))
+  := do
+  shape.each_loop RowInst coremarkerCopyInst1 rows signal 0#usize 0#usize
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Authority<N>}::tick]:
+    Source: 'engines/src/dns.rs', lines 116:4-120:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTimed.tick
+  {N : Std.Usize} (self : dns.Authority N) (now : fictionet_core.Time) :
+  Result (Bool × (dns.Authority N))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.slots)
+  let (expired, s1) ←
+    shape.each dns.state.Signal.Insts.CoreMarkerCopy
+      dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal
+      dns.state.Slot.Insts.CoreMarkerCopy s (dns.state.Signal.Expire now)
+  let i ← lift (UScalar.cast .U64 expired)
+  let i1 ← lift (core.num.U64.saturating_add self.dropped i)
+  let a := to_slice_mut_back s1
+  ok (false, { self with slots := a, dropped := i1 })
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 115:0-125:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_dnsShapeTimed (N : Std.Usize) : shape.Timed
+  (dns.Authority N) := {
+  tick := dns.Authority.Insts.Fictionet_dnsShapeTimed.tick
+  wake := dns.Authority.Insts.Fictionet_dnsShapeTimed.wake
+}
+
+/-- Trait declaration: [fictionet_dns::shape::Takes]
+    Source: 'engines/src/shape.rs', lines 21:0-26:1
+    Visibility: public -/
+structure shape.Takes (Self : Type _) (T : Type _) where
+  TimedInst : shape.Timed Self
+  room : Self → Result Bool
+  take : Self → fictionet_core.Time → T → Result Self
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Authority<N>}::take]:
+    Source: 'engines/src/dns.rs', lines 132:4-148:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take
+  {N : Std.Usize} (self : dns.Authority N) (now : fictionet_core.Time)
+  (item : dns.Heard) :
+  Result (dns.Authority N)
+  := do
+  let (self1, kept) ←
+    match item with
+    | dns.Heard.Message source destination message =>
+      do
+      let b ←
+        dns.state.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq destination
+          self.local
+      if b
+      then
+        let i ← lift (message.flags &&& 33280#u16)
+        if i = 0#u16
+        then
+          let (kept1, self2) ← dns.Authority.ask self now source message
+          ok (self2, kept1)
+        else ok (self, false)
+      else ok (self, false)
+    | dns.Heard.Junk => ok (self, false)
+  if kept
+  then ok self1
+  else dns.Authority.drop_one self1
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Authority<N>}::room]:
+    Source: 'engines/src/dns.rs', lines 128:4-130:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.room
+  {N : Std.Usize} (self : dns.Authority N) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 127:0-149:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_dnsShapeTakesHeard (N : Std.Usize) :
+  shape.Takes (dns.Authority N) dns.Heard := {
+  TimedInst := dns.Authority.Insts.Fictionet_dnsShapeTimed N
+  room := dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.room
+  take := dns.Authority.Insts.Fictionet_dnsShapeTakesHeard.take
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::AuthorityCommand> for fictionet_dns::dns::Authority<N>}::take]:
+    Source: 'engines/src/dns.rs', lines 156:4-173:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand.take
+  {N : Std.Usize} (self : dns.Authority N) (_now : fictionet_core.Time)
+  (item : dns.state.AuthorityCommand) :
+  Result (dns.Authority N)
+  := do
+  let ⟨ question, address, ttl ⟩ := item
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.slots)
+  let (_, s1) ←
+    shape.each dns.state.Signal.Insts.CoreMarkerCopy
+      dns.state.Slot.Insts.Fictionet_dnsShapeRowSignal
+      dns.state.Slot.Insts.CoreMarkerCopy s (dns.state.Signal.Answer question
+      address ttl)
+  let a := to_slice_mut_back s1
+  ok { self with slots := a }
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::AuthorityCommand> for fictionet_dns::dns::Authority<N>}::room]:
+    Source: 'engines/src/dns.rs', lines 152:4-154:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand.room
+  {N : Std.Usize} (self : dns.Authority N) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::AuthorityCommand> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 151:0-174:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand (N : Std.Usize)
+  : shape.Takes (dns.Authority N) dns.state.AuthorityCommand := {
+  TimedInst := dns.Authority.Insts.Fictionet_dnsShapeTimed N
+  room := dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand.room
+  take := dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand.take
+}
+
+/-- [fictionet_dns::shape::drive]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 37:4-46:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.drive_loop.body
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T)
+  (now : fictionet_core.Time) (machine : M) (inputs : I) (did : Bool)
+  (going : Bool) :
+  Result (ControlFlow (M × I × Bool × Bool) (M × I × Bool))
+  := do
+  if going
+  then
+    let (o, inputs1) ← fictionet_coreSourceInst.next inputs
+    match o with
+    | none => ok (cont (machine, inputs1, did, false))
+    | some item =>
+      let machine1 ← TakesInst.take machine now item
+      let going1 ← TakesInst.room machine1
+      ok (cont (machine1, inputs1, true, going1))
+  else ok (done (machine, inputs, did))
+
+/-- [fictionet_dns::shape::drive]: loop 0:
+    Source: 'engines/src/shape.rs', lines 37:4-46:5
+    Visibility: public -/
+@[rust_loop]
+def shape.drive_loop
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T) (machine : M)
+  (now : fictionet_core.Time) (inputs : I) (did : Bool) (going : Bool) :
+  Result (M × I × Bool)
+  := do
+  loop
+    (fun (machine1, inputs1, did1, going1) => shape.drive_loop.body TakesInst
+      fictionet_coreSourceInst now machine1 inputs1 did1 going1)
+    (machine, inputs, did, going)
+
+/-- [fictionet_dns::shape::drive]:
+    Source: 'engines/src/shape.rs', lines 30:0-48:1
+    Visibility: public -/
+def shape.drive
+  {T : Type _} {M : Type _} {I : Type _} (TakesInst : shape.Takes M T)
+  (fictionet_coreSourceInst : fictionet_core.Source I T) (machine : M)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × M × I)
+  := do
+  let (did, machine1) ← TakesInst.TimedInst.tick machine now
+  let going ← TakesInst.room machine1
+  let (machine2, inputs1, did1) ←
+    shape.drive_loop TakesInst fictionet_coreSourceInst machine1 now inputs did
+      going
+  if did1
+  then ok (some now, machine2, inputs1)
+  else let o ← TakesInst.TimedInst.wake machine2
+       ok (o, machine2, inputs1)
+
+/-- [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::Heard> for fictionet_dns::dns::Authority<N>}::step]:
+    Source: 'engines/src/dns.rs', lines 177:4-179:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_coreSMHeard.step
+  {I : Type _} {N : Std.Usize} (fictionet_coreSourceIHeardInst :
+  fictionet_core.Source I dns.Heard) (self : dns.Authority N)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (dns.Authority N) × I)
+  := do
+  shape.drive (dns.Authority.Insts.Fictionet_dnsShapeTakesHeard N)
+    fictionet_coreSourceIHeardInst self now inputs
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::Heard> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 176:0-180:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_coreSMHeard (N : Std.Usize) :
+  fictionet_core.SM (dns.Authority N) dns.Heard := {
+  step := fun {I : Type} (fictionet_coreSourcePHeardInst :
+    fictionet_core.Source I dns.Heard) =>
+    dns.Authority.Insts.Fictionet_coreSMHeard.step
+    fictionet_coreSourcePHeardInst
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::state::AuthorityCommand> for fictionet_dns::dns::Authority<N>}::step]:
+    Source: 'engines/src/dns.rs', lines 183:4-185:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_coreSMAuthorityCommand.step
+  {I : Type _} {N : Std.Usize} (fictionet_coreSourceIAuthorityCommandInst :
+  fictionet_core.Source I dns.state.AuthorityCommand) (self : dns.Authority N)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (dns.Authority N) × I)
+  := do
+  shape.drive (dns.Authority.Insts.Fictionet_dnsShapeTakesAuthorityCommand N)
+    fictionet_coreSourceIAuthorityCommandInst self now inputs
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::state::AuthorityCommand> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 182:0-186:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_coreSMAuthorityCommand (N : Std.Usize) :
+  fictionet_core.SM (dns.Authority N) dns.state.AuthorityCommand := {
+  step := fun {I : Type} (fictionet_coreSourcePAuthorityCommandInst :
+    fictionet_core.Source I dns.state.AuthorityCommand) =>
+    dns.Authority.Insts.Fictionet_coreSMAuthorityCommand.step
+    fictionet_coreSourcePAuthorityCommandInst
+}
+
+/-- Trait declaration: [fictionet_dns::shape::Gives]
+    Source: 'engines/src/shape.rs', lines 129:0-134:1
+    Visibility: public -/
+structure shape.Gives (Self : Type _) (O : Type _) where
+  rows : Self → Result Std.Usize
+  give : Self → Std.Usize → Result ((Option O) × Self)
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::Authority<N>}::give]:
+    Source: 'engines/src/dns.rs', lines 193:4-202:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.give
+  {N : Std.Usize} (self : dns.Authority N) (row : Std.Usize) :
+  Result ((Option dns.state.AuthorityEvent) × (dns.Authority N))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.slots)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+      dns.state.Slot) s row
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let a := to_slice_mut_back s1
+    ok (none, { self with slots := a })
+  | some place =>
+    let (next, event) ← dns.state.Slot.announce place
+    let s1 := get_mut_back (some next)
+    let a := to_slice_mut_back s1
+    ok (event, { self with slots := a })
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::Authority<N>}::rows]:
+    Source: 'engines/src/dns.rs', lines 189:4-191:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.rows
+  {N : Std.Usize} (self : dns.Authority N) : Result Std.Usize := do
+  let s ← lift (Array.to_slice self.slots)
+  ok (Slice.len s)
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 188:0-203:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent (N : Std.Usize) :
+  shape.Gives (dns.Authority N) dns.state.AuthorityEvent := {
+  rows := dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.rows
+  give := dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent.give
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::Said> for fictionet_dns::dns::Authority<N>}::give]:
+    Source: 'engines/src/dns.rs', lines 210:4-220:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.give
+  {N : Std.Usize} (self : dns.Authority N) (row : Std.Usize) :
+  Result ((Option dns.Said) × (dns.Authority N))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.slots)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+      dns.state.Slot) s row
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let a := to_slice_mut_back s1
+    ok (none, { self with slots := a })
+  | some place =>
+    let (next, reply) ← dns.state.Slot.reply place self.local
+    let s1 := get_mut_back (some next)
+    let a := to_slice_mut_back s1
+    ok (reply, { self with slots := a })
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::Said> for fictionet_dns::dns::Authority<N>}::rows]:
+    Source: 'engines/src/dns.rs', lines 206:4-208:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.rows
+  {N : Std.Usize} (self : dns.Authority N) : Result Std.Usize := do
+  let s ← lift (Array.to_slice self.slots)
+  ok (Slice.len s)
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Gives<fictionet_dns::dns::Said> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 205:0-221:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_dnsShapeGivesSaid (N : Std.Usize) :
+  shape.Gives (dns.Authority N) dns.Said := {
+  rows := dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.rows
+  give := dns.Authority.Insts.Fictionet_dnsShapeGivesSaid.give
+}
+
+/-- [fictionet_dns::shape::sweep]: loop body 0:
+    Source: 'engines/src/shape.rs', lines 143:4-152:5
+    Visibility: public -/
+@[rust_loop_body]
+def shape.sweep_loop.body
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (rows : Std.Usize)
+  (machine : M) (found : Option (Std.Usize × O)) (asked : Std.Usize)
+  (row : Std.Usize) :
+  Result (ControlFlow (M × (Option (Std.Usize × O)) × Std.Usize ×
+    Std.Usize) ((Option (Std.Usize × O)) × M))
+  := do
+  if asked < rows
+  then
+    let b := core.option.Option.is_none found
+    if b
+    then
+      let (o, machine1) ← GivesInst.give machine row
+      let found1 ←
+        match o with
+        | none => ok found
+        | some output => ok (some (row, output))
+      let asked1 ← lift (core.num.Usize.saturating_add asked 1#usize)
+      let row1 ← lift (core.num.Usize.saturating_add row 1#usize)
+      if row1 >= rows
+      then ok (cont (machine1, found1, asked1, 0#usize))
+      else ok (cont (machine1, found1, asked1, row1))
+    else ok (done (found, machine))
+  else ok (done (found, machine))
+
+/-- [fictionet_dns::shape::sweep]: loop 0:
+    Source: 'engines/src/shape.rs', lines 143:4-152:5
+    Visibility: public -/
+@[rust_loop]
+def shape.sweep_loop
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (machine : M)
+  (rows : Std.Usize) (found : Option (Std.Usize × O)) (asked : Std.Usize)
+  (row : Std.Usize) :
+  Result ((Option (Std.Usize × O)) × M)
+  := do
+  loop
+    (fun (machine1, found1, asked1, row1) => shape.sweep_loop.body GivesInst
+      rows machine1 found1 asked1 row1)
+    (machine, found, asked, row)
+
+/-- [fictionet_dns::shape::sweep]:
+    Source: 'engines/src/shape.rs', lines 138:0-154:1
+    Visibility: public -/
+def shape.sweep
+  {O : Type _} {M : Type _} (GivesInst : shape.Gives M O) (machine : M)
+  («from» : Std.Usize) :
+  Result ((Option (Std.Usize × O)) × M)
+  := do
+  let rows ← GivesInst.rows machine
+  let row ← if «from» < rows
+              then ok «from»
+              else ok 0#usize
+  shape.sweep_loop GivesInst machine rows none 0#usize row
+
+/-- [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::Authority<N>}::next]:
+    Source: 'engines/src/dns.rs', lines 224:4-229:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_coreSourceAuthorityEvent.next
+  {N : Std.Usize} (self : dns.Authority N) :
+  Result ((Option dns.state.AuthorityEvent) × (dns.Authority N))
+  := do
+  let (o, self1) ←
+    shape.sweep (dns.Authority.Insts.Fictionet_dnsShapeGivesAuthorityEvent N)
+      self 0#usize
+  match o with
+  | none => ok (none, self1)
+  | some p => let (_, event) := p
+              ok (some event, self1)
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::state::AuthorityEvent> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 223:0-230:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_coreSourceAuthorityEvent (N : Std.Usize) :
+  fictionet_core.Source (dns.Authority N) dns.state.AuthorityEvent := {
+  next := dns.Authority.Insts.Fictionet_coreSourceAuthorityEvent.next
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::Said> for fictionet_dns::dns::Authority<N>}::next]:
+    Source: 'engines/src/dns.rs', lines 233:4-238:5
+    Visibility: public -/
+def dns.Authority.Insts.Fictionet_coreSourceSaid.next
+  {N : Std.Usize} (self : dns.Authority N) :
+  Result ((Option dns.Said) × (dns.Authority N))
+  := do
+  let (o, self1) ←
+    shape.sweep (dns.Authority.Insts.Fictionet_dnsShapeGivesSaid N) self
+      0#usize
+  match o with
+  | none => ok (none, self1)
+  | some p => let (_, said) := p
+              ok (some said, self1)
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::Said> for fictionet_dns::dns::Authority<N>}]
+    Source: 'engines/src/dns.rs', lines 232:0-239:1 -/
+@[reducible]
+def dns.Authority.Insts.Fictionet_coreSourceSaid (N : Std.Usize) :
+  fictionet_core.Source (dns.Authority N) dns.Said := {
+  next := dns.Authority.Insts.Fictionet_coreSourceSaid.next
+}
+
+/-- [fictionet_dns::dns::Resolver]
+    Source: 'engines/src/dns.rs', lines 242:0-245:1
+    Visibility: public -/
+structure dns.Resolver where
+  state : dns.state.State
+  sent : Bool
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Resolver}::new]:
+    Source: 'engines/src/dns.rs', lines 254:4-259:5
+    Visibility: public -/
+def dns.Resolver.new : Result dns.Resolver := do
+  ok { state := dns.state.State.Idle, sent := false }
+
+/-- [fictionet_dns::dns::{impl core::default::Default for fictionet_dns::dns::Resolver}::default]:
+    Source: 'engines/src/dns.rs', lines 248:4-250:5
+    Visibility: public -/
+def dns.Resolver.Insts.CoreDefaultDefault.default : Result dns.Resolver := do
+  dns.Resolver.new
+
+/-- Trait implementation: [fictionet_dns::dns::{impl core::default::Default for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 247:0-251:1 -/
+@[reducible]
+def dns.Resolver.Insts.CoreDefaultDefault : core.default.Default dns.Resolver
+  := {
+  default := dns.Resolver.Insts.CoreDefaultDefault.default
+}
+
+/-- [fictionet_dns::dns::{fictionet_dns::dns::Resolver}::fail]:
+    Source: 'engines/src/dns.rs', lines 262:4-264:5 -/
+def dns.Resolver.fail
+  (self : dns.Resolver) (error : dns.state.Failure) : Result dns.Resolver := do
+  let s ← dns.state.State.fail self.state error
+  ok { self with state := s }
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Resolver}::wake]:
+    Source: 'engines/src/dns.rs', lines 274:4-279:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTimed.wake
+  (self : dns.Resolver) : Result (Option fictionet_core.Time) := do
+  match self.state with
+  | dns.state.State.Idle => ok none
+  | dns.state.State.Waiting query => ok (some query.deadline)
+  | dns.state.State.Complete _ => ok none
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Resolver}::tick]:
+    Source: 'engines/src/dns.rs', lines 268:4-272:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick
+  (self : dns.Resolver) (now : fictionet_core.Time) :
+  Result (Bool × dns.Resolver)
+  := do
+  let (s, waiting) ←
+    match self.state with
+    | dns.state.State.Idle => ok (dns.state.State.Idle, false)
+    | dns.state.State.Waiting _ => ok (self.state, true)
+    | dns.state.State.Complete _ => ok (self.state, false)
+  let s1 ← dns.state.State.expire s now
+  if waiting
+  then
+    match s1 with
+    | dns.state.State.Idle =>
+      ok (false, { self with state := dns.state.State.Idle })
+    | dns.state.State.Waiting _ => ok (false, { self with state := s1 })
+    | dns.state.State.Complete _ => ok (true, { self with state := s1 })
+  else ok (false, { self with state := s1 })
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Timed for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 267:0-280:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_dnsShapeTimed : shape.Timed dns.Resolver := {
+  tick := dns.Resolver.Insts.Fictionet_dnsShapeTimed.tick
+  wake := dns.Resolver.Insts.Fictionet_dnsShapeTimed.wake
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::ResolverCommand> for fictionet_dns::dns::Resolver}::take]:
+    Source: 'engines/src/dns.rs', lines 287:4-294:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand.take
+  (self : dns.Resolver) (now : fictionet_core.Time)
+  (item : dns.state.ResolverCommand) :
+  Result dns.Resolver
+  := do
+  let ⟨ query ⟩ := item
+  let s ← dns.state.State.start self.state now query
+  ok { state := s, sent := false }
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::ResolverCommand> for fictionet_dns::dns::Resolver}::room]:
+    Source: 'engines/src/dns.rs', lines 283:4-285:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand.room
+  (self : dns.Resolver) : Result Bool := do
+  match self.state with
+  | dns.state.State.Idle => ok true
+  | dns.state.State.Waiting _ => ok false
+  | dns.state.State.Complete _ => ok false
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::state::ResolverCommand> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 282:0-295:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand : shape.Takes
+  dns.Resolver dns.state.ResolverCommand := {
+  TimedInst := dns.Resolver.Insts.Fictionet_dnsShapeTimed
+  room := dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand.room
+  take := dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand.take
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Resolver}::take]:
+    Source: 'engines/src/dns.rs', lines 302:4-334:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard.take
+  (self : dns.Resolver) (now : fictionet_core.Time) (item : dns.Heard) :
+  Result dns.Resolver
+  := do
+  match item with
+  | dns.Heard.Message source destination message =>
+    let i ← lift (message.flags &&& 64000#u16)
+    if i = 32768#u16
+    then
+      let i1 ← lift (message.flags &&& 15#u16)
+      let code ← lift (UScalar.cast .U8 i1)
+      let result ←
+        if code != 0#u8
+        then ok (core.result.Result.Err (dns.state.Failure.Response code))
+        else
+          match message.address with
+          | none => ok (core.result.Result.Err dns.state.Failure.NoAddress)
+          | some address => ok (core.result.Result.Ok address)
+      let s ←
+        dns.state.State.receive self.state now
+          {
+            id := message.id,
+            «name» := message.name,
+            kind := message.kind,
+            source,
+            destination,
+            result
+          }
+      ok { self with state := s }
+    else ok self
+  | dns.Heard.Junk => ok self
+
+/-- [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Resolver}::room]:
+    Source: 'engines/src/dns.rs', lines 298:4-300:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard.room
+  (self : dns.Resolver) : Result Bool := do
+  match self.state with
+  | dns.state.State.Idle => ok false
+  | dns.state.State.Waiting _ => ok true
+  | dns.state.State.Complete _ => ok false
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_dns::shape::Takes<fictionet_dns::dns::Heard> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 297:0-335:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard : shape.Takes dns.Resolver
+  dns.Heard := {
+  TimedInst := dns.Resolver.Insts.Fictionet_dnsShapeTimed
+  room := dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard.room
+  take := dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard.take
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::state::ResolverCommand> for fictionet_dns::dns::Resolver}::step]:
+    Source: 'engines/src/dns.rs', lines 338:4-340:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_coreSMResolverCommand.step
+  {I : Type _} (fictionet_coreSourceIResolverCommandInst :
+  fictionet_core.Source I dns.state.ResolverCommand) (self : dns.Resolver)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × dns.Resolver × I)
+  := do
+  shape.drive dns.Resolver.Insts.Fictionet_dnsShapeTakesResolverCommand
+    fictionet_coreSourceIResolverCommandInst self now inputs
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::state::ResolverCommand> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 337:0-341:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_coreSMResolverCommand : fictionet_core.SM
+  dns.Resolver dns.state.ResolverCommand := {
+  step := fun {I : Type} (fictionet_coreSourcePResolverCommandInst :
+    fictionet_core.Source I dns.state.ResolverCommand) =>
+    dns.Resolver.Insts.Fictionet_coreSMResolverCommand.step
+    fictionet_coreSourcePResolverCommandInst
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::Heard> for fictionet_dns::dns::Resolver}::step]:
+    Source: 'engines/src/dns.rs', lines 344:4-346:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_coreSMHeard.step
+  {I : Type _} (fictionet_coreSourceIHeardInst : fictionet_core.Source I
+  dns.Heard) (self : dns.Resolver) (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × dns.Resolver × I)
+  := do
+  shape.drive dns.Resolver.Insts.Fictionet_dnsShapeTakesHeard
+    fictionet_coreSourceIHeardInst self now inputs
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::SM<fictionet_dns::dns::Heard> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 343:0-347:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_coreSMHeard : fictionet_core.SM dns.Resolver
+  dns.Heard := {
+  step := fun {I : Type} (fictionet_coreSourcePHeardInst :
+    fictionet_core.Source I dns.Heard) =>
+    dns.Resolver.Insts.Fictionet_coreSMHeard.step
+    fictionet_coreSourcePHeardInst
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::Said> for fictionet_dns::dns::Resolver}::next]:
+    Source: 'engines/src/dns.rs', lines 350:4-373:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_coreSourceSaid.next
+  (self : dns.Resolver) : Result ((Option dns.Said) × dns.Resolver) := do
+  match self.state with
+  | dns.state.State.Idle => ok (none, self)
+  | dns.state.State.Waiting query =>
+    if self.sent
+    then ok (none, self)
+    else
+      ok (some
+        {
+          source := query.local,
+          destination := query.server,
+          message :=
+            {
+              id := query.id,
+              flags := 256#u16,
+              «name» := query.name,
+              kind := query.kind,
+              address := none
+            },
+          ttl := 0#u32
+        }, { state := self.state, sent := true })
+  | dns.state.State.Complete _ => ok (none, self)
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::Said> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 349:0-374:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_coreSourceSaid : fictionet_core.Source
+  dns.Resolver dns.Said := {
+  next := dns.Resolver.Insts.Fictionet_coreSourceSaid.next
+}
+
+/-- [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::state::ResolverEvent> for fictionet_dns::dns::Resolver}::next]:
+    Source: 'engines/src/dns.rs', lines 377:4-385:5
+    Visibility: public -/
+def dns.Resolver.Insts.Fictionet_coreSourceResolverEvent.next
+  (self : dns.Resolver) :
+  Result ((Option dns.state.ResolverEvent) × dns.Resolver)
+  := do
+  match self.state with
+  | dns.state.State.Idle => ok (none, self)
+  | dns.state.State.Waiting _ => ok (none, self)
+  | dns.state.State.Complete result =>
+    ok (some (dns.state.ResolverEvent.Resolution result),
+      { self with state := dns.state.State.Idle })
+
+/-- Trait implementation: [fictionet_dns::dns::{impl fictionet_core::Source<fictionet_dns::dns::state::ResolverEvent> for fictionet_dns::dns::Resolver}]
+    Source: 'engines/src/dns.rs', lines 376:0-386:1 -/
+@[reducible]
+def dns.Resolver.Insts.Fictionet_coreSourceResolverEvent :
+  fictionet_core.Source dns.Resolver dns.state.ResolverEvent := {
+  next := dns.Resolver.Insts.Fictionet_coreSourceResolverEvent.next
+}
 
 end fictionet_dns

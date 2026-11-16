@@ -9,4 +9,7 @@ package dnsProofs where
 
 lean_lib FictionetDns
 lean_lib Spec
+lean_lib Slots
+lean_lib Shape
+lean_lib Authority
 @[default_target] lean_lib Proofs
