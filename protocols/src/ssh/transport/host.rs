@@ -5,10 +5,11 @@
 
 use crate::ssh::{Error, MAX_PAYLOAD, Mpint, Octets};
 use fictionet_codec::layout::Layout;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{SM, Source, Time};
 
 pub struct Positive;
 pub struct ReadPositive {
@@ -19,32 +20,36 @@ pub struct ReadPositive {
     out: Option<Result<Fed<Span>, Error>>,
 }
 
+impl Bytewise for ReadPositive {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if self.used == 4 {
+            self.first = Some(byte);
+        }
+        self.used = self.used.saturating_add(1);
+        self.mpint.byte(byte);
+        if let Some(found) = self.mpint.next() {
+            self.done = true;
+            self.out = Some(found.and_then(|found| {
+                let value = found.found();
+                if !matches!(self.first, Some(0..=0x7f)) {
+                    Err(Error::Mpint)
+                } else {
+                    Ok(Fed::Last(value))
+                }
+            }));
+        }
+    }
+}
 impl SM<u8> for ReadPositive {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            did = true;
-            if self.used == 4 {
-                self.first = Some(byte);
-            }
-            self.used = self.used.saturating_add(1);
-            self.mpint.step(now, &mut Piece::new([byte]));
-            if let Some(found) = self.mpint.next() {
-                self.done = true;
-                self.out = Some(found.and_then(|found| {
-                    let value = found.found();
-                    if !matches!(self.first, Some(0..=0x7f)) {
-                        Err(Error::Mpint)
-                    } else {
-                        Ok(Fed::Last(value))
-                    }
-                }));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Span>, Error>> for ReadPositive {

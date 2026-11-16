@@ -22,7 +22,6 @@ pub(crate) enum Event {
     CertificateVerify,
     Finished,
     KeyUpdate,
-    Application,
     ChangeCipherSpec,
     Close,
     Invalid,
@@ -44,7 +43,6 @@ pub(crate) fn transition(state: State, event: Event, verified: bool, boundary: b
         (State::Certificate, Event::CertificateVerify) => State::CertificateVerify,
         (State::CertificateVerify, Event::Finished) if boundary => State::WaitFinished,
         (State::WaitFinished, Event::Finished) if verified && boundary => State::Connected,
-        (State::Connected, Event::Application) => State::Connected,
         (State::Connected, Event::KeyUpdate) if verified && boundary => State::Connected,
         (
             State::Negotiated

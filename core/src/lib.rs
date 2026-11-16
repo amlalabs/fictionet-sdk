@@ -18,6 +18,16 @@ pub struct Time(pub u64);
 /// Something a `T` can be pulled from. `None` means nothing now.
 pub trait Source<T> {
     fn next(&mut self) -> Option<T>;
+
+    /// The next items in order, when held contiguously.
+    fn ready(&self) -> &[T] {
+        &[]
+    }
+
+    /// Takes the first `n` items of `ready`.
+    fn skip(&mut self, n: usize) {
+        let _ = n;
+    }
 }
 
 /// Something that takes `T`s.

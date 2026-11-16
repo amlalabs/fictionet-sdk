@@ -1,5 +1,6 @@
 //! UDP headers after RFC 768. Payload and pseudo-header checksums belong to the caller.
 use fictionet_codec::emit::PutArray;
+use fictionet_codec::parse::Bytewise;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse};
 use fictionet_core::{SM, Source, Time};
@@ -50,7 +51,7 @@ pub struct ReadHeader {
     out: Option<Result<Fed<Header>, Error>>,
 }
 impl ReadHeader {
-    fn byte(&mut self, byte: u8) -> Result<(), Error> {
+    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0..=1 => self.value.source = (self.value.source << 8) | u16::from(byte),
             2..=3 => self.value.destination = (self.value.destination << 8) | u16::from(byte),
@@ -71,18 +72,24 @@ impl ReadHeader {
         Ok(())
     }
 }
+impl Bytewise for ReadHeader {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+        if let Err(error) = self.advance_byte(byte) {
+            self.done = true;
+            self.out = Some(Err(error));
+        }
+    }
+}
 impl SM<u8> for ReadHeader {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while !self.done {
-            let Some(byte) = inputs.next() else { break };
-            did = true;
-            if let Err(error) = self.byte(byte) {
-                self.done = true;
-                self.out = Some(Err(error));
-            }
-        }
-        if did { Some(now) } else { None }
+        fictionet_codec::parse::pull(self, now, inputs)
     }
 }
 impl Source<Result<Fed<Header>, Error>> for ReadHeader {

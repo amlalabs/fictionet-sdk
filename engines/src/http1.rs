@@ -9,7 +9,9 @@
 //! CONNECT are refused.
 
 use fictionet_codec::{Fed, Parse};
-use fictionet_core::{FromIter, Piece, SM, Source, Time, take};
+#[cfg(test)]
+use fictionet_core::FromIter;
+use fictionet_core::{Piece, SM, Source, Time, take};
 use fictionet_protocols::http1::{Event as Parsed, Framing, Message, Method};
 
 /// Transport input. End means a clean end of the byte stream.
@@ -260,11 +262,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
     fn discard(&mut self, count: usize) -> Result<(), Error> {
         match &mut self.held {
             Some(piece) if count <= piece.len() => {
-                let mut remaining = count;
-                while remaining != 0 {
-                    piece.next();
-                    remaining = remaining.saturating_sub(1);
-                }
+                piece.skip(count);
                 Ok(())
             }
             None if count == 0 => Ok(()),
@@ -316,34 +314,34 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         let before = self.position;
         let used;
         let progress;
-        if self.read == Phase::Head {
-            let byte = match &mut self.held {
-                Some(piece) => piece.next(),
-                None => None,
-            };
-            if let Some(byte) = byte {
-                let slot = self.head.get_mut(self.head_len).ok_or(Error::HeadTooLong)?;
-                *slot = byte;
-                self.head_len = self.head_len.checked_add(1).ok_or(Error::HeadTooLong)?;
-            }
-            used = usize::from(byte.is_some());
-            progress = self
-                .reader
-                .step(now, &mut FromIter(byte.into_iter()))
-                .is_some();
-        } else {
+        let head = self.read == Phase::Head;
+        {
             let bytes = match &self.held {
                 Some(piece) => piece.as_ref(),
                 None => &[],
             };
-            let mut source = FromIter(bytes.iter().copied());
+            let mut source = Piece::new(bytes);
             progress = self.reader.step(now, &mut source).is_some();
-            used = bytes.len().saturating_sub(source.0.len());
+            used = source.start();
+            if head {
+                let end = self.head_len.checked_add(used).ok_or(Error::HeadTooLong)?;
+                let target = self
+                    .head
+                    .get_mut(self.head_len..end)
+                    .ok_or(Error::HeadTooLong)?;
+                target.copy_from_slice(bytes.get(..used).ok_or(Error::Sequence)?);
+                self.head_len = end;
+            }
         }
+        if head {
+            self.discard(used)?;
+        }
+        let mut emitted = false;
         self.position = self.position.checked_add(used).ok_or(Error::Sequence)?;
         match self.reader.next() {
             Some(Ok(Fed::More(event) | Fed::Last(event))) => {
-                if self.read != Phase::Head && !matches!(event, Parsed::Body(_)) {
+                emitted = true;
+                if !head && !matches!(event, Parsed::Body(_)) {
                     self.discard(used)?;
                 }
                 self.parsed(event, before, used)?;
@@ -352,7 +350,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
             None if self.read != Phase::Head => self.discard(used)?,
             None => {}
         }
-        Ok(progress || used != 0)
+        Ok(progress || used != 0 || emitted)
     }
 
     fn send_head(&mut self, now: Time, bytes: Piece<B>) -> Result<(), Error> {
@@ -366,7 +364,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
             Role::Server => Message::response(self.method),
             Role::Client => Message::request(),
         };
-        let mut source = FromIter(bytes.as_ref().iter().copied());
+        let mut source = Piece::new(bytes.as_ref());
         let mut running = true;
         let mut found = false;
         let mut request_method = self.method;
@@ -403,7 +401,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         if let Some(error) = error {
             return Err(error);
         }
-        if !found || source.0.len() != 0 {
+        if !found || !source.is_empty() {
             return Err(Error::Sequence);
         }
         if status == 101 {
@@ -423,7 +421,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
     }
 
     fn drain_write(&mut self, now: Time) -> Result<(), Error> {
-        self.writer.step(now, &mut FromIter(core::iter::empty()));
+        self.writer.step(now, &mut Piece::new(&[][..]));
         match self.writer.next() {
             Some(Ok(Fed::Last(Parsed::End))) => self.finish_write(),
             Some(Err(error)) => Err(Error::Protocol(error)),
@@ -439,7 +437,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         if self.write != Phase::Body {
             return Err(Error::Sequence);
         }
-        let mut source = FromIter(bytes.as_ref().iter().copied());
+        let mut source = Piece::new(bytes.as_ref());
         let mut running = true;
         let mut ended = false;
         let mut error = None;
@@ -461,7 +459,7 @@ impl<B: AsRef<[u8]> + Clone, const HEAD: usize> Http1<B, HEAD> {
         if let Some(error) = error {
             return Err(error);
         }
-        if source.0.len() != 0 {
+        if !source.is_empty() {
             return Err(Error::Sequence);
         }
         self.wire = Some(bytes);
