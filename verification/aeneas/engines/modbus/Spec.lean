@@ -2,8 +2,8 @@
 documents state it:
 
 * [APP] MODBUS Application Protocol Specification V1.1b3 (April 26, 2012),
-  sections 4.1, 4.2, 4.3, 4.4, 4.5, 6.1 to 6.6, 6.11, 6.12, 6.16, 6.17
-  and 7.
+  sections 4.1, 4.2, 4.3, 4.4, 4.5, 6.1 to 6.6, 6.11, 6.12, 6.16, 6.17,
+  6.19, 6.21 and 7.
   https://www.modbus.org/file/secure/modbusprotocolspecification.pdf
 * [TCP] MODBUS Messaging on TCP/IP Implementation Guide V1.0b (October 24,
   2006), sections 3.1.2, 3.1.3, 4.2.1 and 4.4.
@@ -16,13 +16,27 @@ What this file states:
 
 * Bytes on the wire: big-endian fields [APP 4.2], the 7-byte MBAP header
   [TCP 3.1.3], request and response PDUs byte for byte for function codes
-  1, 2, 3, 4, 5, 6, 15, 16, 22 and 23 [APP 6.1-6.6, 6.11, 6.12, 6.16,
-  6.17], exception PDUs [APP 4.1, 7], and the response ADU a server builds
-  [TCP 4.4.2.5].
-* Stream delimiting by the MBAP length [TCP 3.1.2], and the tie between a
-  delimited frame and the receive events of the client and the server: a
-  receive event carries a PDU of exactly the length its header gives
-  (`Delimited`, proved of every frame by `framing_delimited`).
+  1, 2, 3, 4, 5, 6, 15, 16, 22, 23 and 43/14 [APP 6.1-6.6, 6.11, 6.12,
+  6.16, 6.17, 6.21], exception PDUs [APP 4.1, 7], and the response ADU a
+  server builds [TCP 4.4.2.5].
+* Read Device Identification, 43/14 [APP 6.21]: the device's objects
+  (VendorName, ProductCode and MajorMinorRevision mandatory), its
+  conformity level, stream access with More Follows and Next Object Id,
+  individual access, and the exceptions 02 and 03 (`DeviceIdentity`,
+  `DeviceIdAnswer`, `StreamReads`).
+* Stream delimiting by the MBAP length [TCP 3.1.2], and the connection
+  that joins the framing machine to the client or the server
+  (`ConnTransition`): the machine sees a receive event only when the framing
+  machine delivers its next frame, in stream order and exactly once, and
+  the two close together. `conn_deliver_delimited` proves that every
+  delivered PDU has exactly the length its header gives.
+* The effect of processing on the holding registers [APP 4.3, 6.3, 6.6,
+  6.12, 6.16, 6.17], including the mask write of function 22 and "the
+  write operation is performed before the read" of function 23
+  (`HoldingRegisterRule`). It binds whoever processes the request, the
+  server itself or the user application [TCP 4.4.2.3 Figure 17], and is
+  stated as `ProcessingObligation`. The transitions of the server carry no
+  register data, so no transition carries this rule.
 * Which exception a refused request gets. 01 always comes first
   [TCP 4.4.2.2; APP 4.5 Figure 9]. For the rest the APP document gives two
   orders: the generic Figure 9 validates the data address (02) before the
@@ -35,8 +49,8 @@ What this file states:
   unique transaction identifiers, the response timer with retries, discard
   of responses that match no transaction already sent, and positive and
   negative confirmations to the user application (Figures 11, 12 and 13).
-* The server [TCP 4.4.2]: discard of indications with an MBAP error
-  (Figure 16), a table of 1 to 16 transactions, exception 06 when it is
+* The server [TCP 4.4.2]: discard of indications whose protocol
+  identifier is not Modbus (Figure 16), a table of 1 to 16 transactions, exception 06 when it is
   full, the service handed to the user application with the answers the
   figures allow (Figure 15, 17), and release of the transaction once the
   response is sent [TCP 4.4.2.5].
@@ -54,7 +68,10 @@ What this file states:
   released with its response sent (or the connection closed), and
   `client_ends_every_transaction` proves that every pending client
   transaction eventually leaves the table, each time with a confirmation
-  for its demand (`client_leave_confirms`), retries included.
+  for its demand (`client_leave_confirms`), retries included. Both hold of
+  whole connections too (`server_connection_answers`,
+  `client_connection_ends`), where byte and delivery steps interleave
+  with the machine's own.
 
 Allowed choices are relations, not schedules. The order in which a server
 sends ready responses, the transaction identifiers a client picks, the
@@ -65,17 +82,20 @@ Left out, with the reason:
 
 * Serial-line-only functions 7, 8, 11, 12 and 17 [APP 6.7-6.10, 6.13]:
   they are defined for serial line only. A server answers them 01.
-* Functions 20, 21, 24 and 43 [APP 6.14, 6.15, 6.18-6.21]. This is a
-  scoping decision, not a rule of the documents: all four are public codes
-  that work over TCP. 20 and 21 address file records and 24 a FIFO queue,
-  and 43 carries encapsulated interfaces, among them 43/14 Read Device
-  Identification with its object tables. The engine's data model is the
-  four primary tables of APP 4.3 (discrete inputs, coils, input registers,
-  holding registers), and it keeps no file records, FIFO queues or device
-  identification objects. A server answers these codes 01, which APP 7
-  defines for exactly this case ("The function code received in the query
-  is not an allowable action for the server"; TCP 4.4.2.2); a client never
-  sends them.
+* Functions 20, 21 and 24 [APP 6.14, 6.15, 6.18]. This is a scoping
+  decision, not a rule of the documents: all three are public codes that
+  work over TCP. 20 and 21 address file records and 24 a FIFO queue. They
+  are rare in the clients and scanners this engine must serve, which read
+  and write the four primary tables of APP 4.3 and identify devices with
+  43/14. A server answers these codes 01, which APP 7 defines for exactly
+  this case ("The function code received in the query is not an allowable
+  action for the server"; TCP 4.4.2.2); a client never sends them.
+* MEI type 13, CANopen General Reference [APP 6.20]: its PDUs are defined
+  in a CiA document, not in APP. A server answers 43 with any MEI type but
+  14 with 01: MEI types 0-12 and 15-255 are reserved ("shall not be part of
+  this published Specification", APP 6.19), and 13 is outside this engine.
+  The documents give no exception for an unknown MEI type; 01 is APP 7's
+  "not an allowable action for the server".
 * Gateways [TCP 3.1.3, 4.4.1.2]: forwarding by unit identifier and
   exceptions 0A and 0B belong to a gateway, which this engine is not.
 * Exceptions 05 and 08 [APP 7]: 05 is for programming commands and 08 for
@@ -95,6 +115,35 @@ Choices the documents leave open, and how this file states them:
 * An MBAP length of 0 cannot be delimited (the header promises fewer bytes
   than the header itself carries). The documents say nothing; the receiver
   closes the connection.
+* A delimited frame with protocol identifier 0 whose PDU is empty (length
+  1) or longer than the 253 bytes of APP 4.1 (length above 254). Figure 16
+  of TCP 4.4.2.2 checks only the protocol identifier before instantiating a
+  transaction, and the documents give no rule for these lengths. So a
+  server may discard the frame, close the connection, or go on as Figure 16
+  does: 06 when the table is full, else refuse the request with the
+  exception `Refuses` gives (01 or 03, since every data field of an
+  over-long PDU has the wrong size). An empty PDU has no function code to
+  answer, so only discard and close apply to it (`ServerTransition`
+  `lengthDiscard`, `lengthClose`, `busy`, `refuse`). A client reads such a
+  response as one whose "format ... is incorrect" [TCP 4.4.1.3] and sends
+  a negative confirmation (`confirm`).
+* Which objects "match a known object" in a stream read of 43/14
+  [APP 6.21]. This file reads it as the objects of the stream asked for
+  (the categories up to the code asked for, capped at the device's
+  conformity level, "It must respond in accordance with its actual
+  conformity level"); any other Object Id restarts the stream at its first
+  object. APP does not say how the objects of a stream are ordered; this
+  file streams them by increasing Object Id, the order its examples use.
+  A stream response carries as many whole objects as fit: the documents
+  segment only when "the identification data doesn't fit into a single
+  response".
+* A 43/14 request with individual access (code 04) to a device whose
+  conformity level allows stream access only. The documents give no rule;
+  this file answers 03, the exception APP 6.21 gives when "the Read device
+  ID code is illegal".
+* A 43/14 request with an illegal Read Device ID code. The text gives 03;
+  Figure 30 checks "Object Id OK" (02) before "Read deviceId Code OK" (03).
+  Both are allowed (`Refuses`).
 * The padding bits in the last byte of an FC15 request or an FC1/FC2
   response "should be zero-filled" [APP 6.11] and "will be padded with
   zeros" [APP 6.1, 6.2]. Senders here zero-fill; receivers ignore them.
@@ -178,16 +227,24 @@ address (1 byte) - CRC (2 bytes) = 253 bytes", and the TCP ADU is that PDU
 plus the 7-byte MBAP: 260 bytes. -/
 def maxPdu : Nat := 253
 
-/-- "MBAP OK" in [TCP 4.4.2.2] Figure 16 and [TCP 4.4.1.3]: the protocol is
-Modbus, and the length counts the unit identifier plus a PDU of 1 to 253
-bytes ([TCP 3.1.3] "a byte count of the following fields, including the
-Unit Identifier and data fields"; [APP 4.1] a PDU has a one-byte function
-code and at most 253 bytes). -/
-def Header.Ok (h : Header) : Prop :=
-  h.protocol = modbusProtocol ∧ 2 ≤ h.length ∧ h.length ≤ maxPdu + 1
+/-- "MBAP OK" in [TCP 4.4.2.2] Figure 16: "The Protocol Identifier field
+has to be checked : If it is different from MODBUS protocol type, the
+indication is simply discarded." This is the only MBAP check the figure
+names. -/
+def Header.Ok (h : Header) : Prop := h.protocol = modbusProtocol
 
 instance (h : Header) : Decidable h.Ok := by
   unfold Header.Ok; infer_instance
+
+/-- The length counts the unit identifier plus a PDU of 1 to 253 bytes
+([TCP 3.1.3] "a byte count of the following fields, including the Unit
+Identifier and data fields"; [APP 4.1] a PDU has a one-byte function code
+and at most 253 bytes). The documents give no rule for a frame outside it;
+the header lists the outcomes this file allows. -/
+def Header.LengthOk (h : Header) : Prop := 2 ≤ h.length ∧ h.length ≤ maxPdu + 1
+
+instance (h : Header) : Decidable h.LengthOk := by
+  unfold Header.LengthOk; infer_instance
 
 /-! ## Delimiting the byte stream [TCP 3.1.2] -/
 
@@ -235,16 +292,36 @@ inductive ReceiveTransition : ReceiveState → ReceiveEvent → ReceiveState →
 
 /-- A header and PDU as a delivered frame carries them: the length field is
 "a byte count of the following fields, including the Unit Identifier and
-data fields" [TCP 3.1.3], so the PDU is `length - 1` bytes. The receive
-events of the client and the server carry the header and PDU of a frame
-that `ReceiveTransition.deliver` hands over, and every receive transition
-requires this; `framing_delimited` proves it of every frame. With
-`Header.Ok` it bounds the PDU by 253 bytes [APP 4.1]. -/
+data fields" [TCP 3.1.3], so the PDU is `length - 1` bytes. In a
+connection (`ConnTransition`) the receive events of the client and the
+server carry exactly the header and PDU of the frame the framing machine
+delivers, and `conn_deliver_delimited` proves this of each of them. With
+`Header.LengthOk` it bounds the PDU by 253 bytes [APP 4.1]. -/
 def Delimited (h : Header) (pdu : List Nat) : Prop := pdu.length + 1 = h.length
 
-/-! ## Requests [APP 6.1-6.6, 6.11, 6.12, 6.16, 6.17] -/
+def ReceiveState.isClosed : ReceiveState → Bool
+  | .closed => true
+  | _ => false
 
-/-- The ten requests in scope, decoded. In the PDU, data items are
+/-- A frame the receiver holds is delimited. -/
+def ReceiveState.Delimits : ReceiveState → Prop
+  | .frame h pdu _ => Delimited h pdu
+  | _ => True
+
+/-! ## Requests [APP 6.1-6.6, 6.11, 6.12, 6.16, 6.17, 6.21] -/
+
+/-- A device identification object [APP 6.21]: "Object ID", "Object
+length", "Object Value". The length is the value's length. -/
+structure DevObject where
+  id : Nat
+  value : List Nat
+  deriving DecidableEq
+
+/-- [APP 6.21] "Read Device ID code": 01 basic, 02 regular, 03 extended
+(stream access), 04 one specific object (individual access). -/
+def isStreamCode (code : Nat) : Prop := code = 1 ∨ code = 2 ∨ code = 3
+
+/-- The eleven requests in scope, decoded. In the PDU, data items are
 addressed from 0 [APP 4.4: "In a MODBUS PDU each data is addressed from 0 to
 65535"]. -/
 inductive Request where
@@ -271,11 +348,15 @@ inductive Request where
   `writeAddress`, then `readQuantity` registers are read from `readAddress`;
   "The write operation is performed before the read." -/
   | readWriteMultipleRegisters (readAddress readQuantity writeAddress : Nat) (values : List Nat)
+  /-- [APP 6.21] 43/14 Read Device Identification: Read Device ID code
+  `code`, starting (stream) or requested (individual) Object Id
+  `objectId`. -/
+  | readDeviceId (code objectId : Nat)
   deriving DecidableEq
 
 /-- [APP 6.16] "Result = (Current Contents AND And_Mask) OR (Or_Mask AND
-(NOT And_Mask))", on 16-bit registers. The user application applies it to
-its register; the protocol carries only the masks. -/
+(NOT And_Mask))", on 16-bit registers. The protocol carries only the
+masks; `HoldingRegisterRule.maskWrite` applies it to the register. -/
 def maskWrite (current andMask orMask : Nat) : Nat :=
   (current &&& andMask) ||| (orMask &&& (0xFFFF ^^^ andMask))
 
@@ -291,6 +372,11 @@ def Request.function : Request → Nat
   | .writeMultipleRegisters .. => 16
   | .maskWriteRegister .. => 22
   | .readWriteMultipleRegisters .. => 23
+  | .readDeviceId .. => 43
+
+/-- [APP 6.19, 6.21] "MEI Type ... 0x0E": the MEI type of Read Device
+Identification. -/
+def meiDeviceId : Nat := 0x0E
 
 /-- The field ranges of each request table:
 [APP 6.1] Starting Address 0x0000 to 0xFFFF, Quantity of coils 1 to 2000;
@@ -304,7 +390,8 @@ def Request.function : Request → Nat
 [APP 6.16] Reference Address, And_Mask and Or_Mask 0x0000 to 0xFFFF;
 [APP 6.17] Read Starting Address 0x0000 to 0xFFFF, Quantity to Read 0x0001
 to 0x007D, Write Starting Address 0x0000 to 0xFFFF, Quantity to Write
-0x0001 to 0x0079.
+0x0001 to 0x0079;
+[APP 6.21] Read Device ID code 01 / 02 / 03 / 04, Object Id 0x00 to 0xFF.
 A client must not send a request outside them. The sum of address and
 quantity is not a field; checking it is the server's job (02). -/
 def Request.WellFormed : Request → Prop
@@ -319,6 +406,7 @@ def Request.WellFormed : Request → Prop
   | .readWriteMultipleRegisters ra rn wa vs =>
       ra < 65536 ∧ 1 ≤ rn ∧ rn ≤ 0x7D ∧ wa < 65536 ∧ 1 ≤ vs.length ∧ vs.length ≤ 0x79 ∧
         ∀ v ∈ vs, v < 65536
+  | .readDeviceId code oid => 1 ≤ code ∧ code ≤ 4 ∧ oid < 256
 
 /-- [APP 6.5] "A value of FF 00 hex requests the output to be ON. A value of
 00 00 requests it to be OFF." -/
@@ -328,7 +416,8 @@ def coilValue (on : Bool) : List Nat := if on then [0xFF, 0x00] else [0x00, 0x00
 [APP 6.11] Byte Count N = byteCount quantity; [APP 6.12] Byte Count
 2 x N; [APP 6.16] address, And_Mask, Or_Mask; [APP 6.17] read address,
 quantity to read, write address, quantity to write, Write Byte Count 2 x N,
-then the values. -/
+then the values; [APP 6.21] function, MEI Type 0x0E, Read Device ID code,
+Object Id. -/
 def Request.encode : Request → List Nat
   | .readCoils a n => [1] ++ be16 a ++ be16 n
   | .readDiscreteInputs a n => [2] ++ be16 a ++ be16 n
@@ -344,6 +433,7 @@ def Request.encode : Request → List Nat
   | .readWriteMultipleRegisters ra rn wa vs =>
       [23] ++ be16 ra ++ be16 rn ++ be16 wa ++ be16 vs.length ++ [2 * vs.length] ++
         vs.flatMap be16
+  | .readDeviceId code oid => [43, meiDeviceId, code, oid]
 
 /-! ## Exception codes [APP 7, TCP 4.4.2.5] -/
 
@@ -381,7 +471,7 @@ inductive Check where
   | accept (q : Request)
   | refuse (code : ExceptionCode)
 
-def supported (f : Nat) : Bool := f ∈ [1, 2, 3, 4, 5, 6, 15, 16, 22, 23]
+def supported (f : Nat) : Bool := f ∈ [1, 2, 3, 4, 5, 6, 15, 16, 22, 23, 43]
 
 /-- APP Figures 11 to 14: "0x0001 ≤ Quantity ≤ limit" fails with 03; then
 "Starting Address + Quantity == OK" fails with 02. The protocol part of the
@@ -418,6 +508,11 @@ adds the order of Figure 9).
   Quantity of Write ≤ 0x0079 AND Byte Count == Quantity of Write x 2" else
   03; then "Read Starting Address + Quantity of Read == OK AND Write
   Starting Address + Quantity of Write == OK" else 02.
+* [APP 6.21, Figure 30] 43/14: "An exception code 03 is sent back in the
+  response if the Read device ID code is illegal"; a request of the wrong
+  size is 03 too [APP 7]. Whether the Object Id is known depends on the
+  device (`DeviceIdAnswer`). 43 with another MEI type is 01 (see the
+  header).
 -/
 def check (f : Nat) (data : List Nat) : Check :=
   if !supported f then .refuse .illegalFunction else
@@ -451,6 +546,13 @@ def check (f : Nat) (data : List Nat) : Check :=
         .refuse .illegalDataAddress
       else .accept (.readWriteMultipleRegisters (word r1 r0) (word rq1 rq0) (word w1 w0)
         (words values))
+  | 43, mei :: rest =>
+      if mei ≠ meiDeviceId then .refuse .illegalFunction
+      else match rest with
+        | [code, oid] =>
+          if 1 ≤ code ∧ code ≤ 4 then .accept (.readDeviceId code oid)
+          else .refuse .illegalDataValue
+        | _ => .refuse .illegalDataValue
   | _, _ => .refuse .illegalDataValue
 
 /-- The request carries every fixed field of its function, so its data
@@ -462,6 +564,7 @@ def addressParses : Nat → List Nat → Bool
   | 15, _ :: _ :: _ :: _ :: _ :: _ | 16, _ :: _ :: _ :: _ :: _ :: _ => true
   | 22, [_, _, _, _, _, _] => true
   | 23, _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ => true
+  | 43, [_, _, _] => true
   | _, _ => false
 
 /-- The exceptions a server may refuse a request with.
@@ -476,7 +579,11 @@ def addressParses : Nat → List Nat → Bool
   allows 02 for any accepted request). So 02 is allowed for every request
   that fails the value check and carries a readable address. 01 has no
   alternative: the function code is checked first in both orders
-  [TCP 4.4.2.2; Figure 9]. -/
+  [TCP 4.4.2.2; Figure 9].
+
+For 43/14 Figure 30 likewise checks "Object Id OK" (else 02) before "Read
+deviceId Code OK" (else 03), while the text of APP 6.21 gives 03 for an
+illegal code; a request with an illegal code may get either. -/
 inductive Refuses : Nat → List Nat → ExceptionCode → Prop where
   | ordered (f data code) (checked : check f data = .refuse code) : Refuses f data code
   | addressFirst (f data) (isSupported : supported f = true)
@@ -510,6 +617,10 @@ inductive Reply where
   /-- [APP 6.17] "The normal response contains the data from the group of
   registers that were read." -/
   | readWriteRegisters (values : List Nat)
+  /-- [APP 6.21] "Read Device ID code", "Conformity level", "More Follows",
+  "Next Object Id", then the objects ("Number of objects" is their
+  count). -/
+  | deviceIdentification (code conformity moreFollows nextObject : Nat) (objects : List DevObject)
   /-- [APP 4.1, 7] An exception response to a request with function code
   `function`, carrying `code`. -/
   | exception (function code : Nat)
@@ -526,6 +637,9 @@ def Reply.isException : Reply → Bool
 [APP 6.11, 6.12] function, starting address and quantity;
 [APP 6.16] function, address and masks, echoed;
 [APP 6.17] Byte Count 2 x N', then two bytes per register read;
+[APP 6.21] function, MEI Type, Read Device ID code, Conformity level, More
+Follows, Next Object Id, Number of objects, then for each object its id,
+length and value;
 [APP 4.1] exception: function code + 0x80, then the exception code. -/
 def Reply.encode : Reply → List Nat
   | .coils vs => [1, byteCount vs.length] ++ packBits vs
@@ -538,7 +652,18 @@ def Reply.encode : Reply → List Nat
   | .wroteRegisters a n => [16] ++ be16 a ++ be16 n
   | .maskedRegister a andMask orMask => [22] ++ be16 a ++ be16 andMask ++ be16 orMask
   | .readWriteRegisters vs => [23, 2 * vs.length] ++ vs.flatMap be16
+  | .deviceIdentification code conf more next objs =>
+      [43, meiDeviceId, code, conf, more, next, objs.length] ++
+        objs.flatMap fun o => o.id :: o.value.length :: o.value
   | .exception f code => [exceptionFunction f, code]
+
+/-- [APP 6.21] Conformity level: "0x01 or 0x02 or 0x03 or 0x81 or 0x82 or
+0x83". -/
+def conformityLevels : List Nat := [0x01, 0x02, 0x03, 0x81, 0x82, 0x83]
+
+/-- [APP 6.21] More Follows: "0x00 : no more Object are available", "0xFF
+: other identification Object are available". -/
+def moreFollowsFF : Nat := 0xFF
 
 /-- `r` is a correct normal response to `q`: the function code is echoed
 [APP 4.5: "the response function code = the request function code"], the
@@ -556,7 +681,28 @@ def Reply.answers : Request → Reply → Bool
   | .maskWriteRegister a m o, .maskedRegister a' m' o' => a == a' && m == m' && o == o'
   | .readWriteMultipleRegisters _ n _ _, .readWriteRegisters vs =>
       vs.length == n && vs.all (· < 65536)
+  /- [APP 6.21] "ReadDevId code : Same as request ReadDevId code"; the
+  conformity level is one of the six; "If "MoreFollows = 00", [Next Object
+  Id] must be set to 00"; in individual access More Follows "must be set to
+  00", "Number Of Objects = 1", and the object is "the requested Object";
+  every field is one byte. -/
+  | .readDeviceId code oid, .deviceIdentification code' conf more next objs =>
+      code == code' && conformityLevels.contains conf &&
+        (more == 0 && next == 0 || more == moreFollowsFF && next < 256) &&
+        objs.length < 256 &&
+        objs.all (fun o => o.id < 256 && o.value.length < 256 && o.value.all (· < 256)) &&
+        (code != 4 || (more == 0 && objs.map (·.id) == [oid]))
   | _, _ => false
+
+/-- The objects of a 43/14 response: `n` times an Object Id, an Object
+length and that many value bytes, and nothing after [APP 6.21]. -/
+def decodeObjects : Nat → List Nat → Option (List DevObject)
+  | 0, [] => some []
+  | n + 1, id :: len :: rest =>
+      if len ≤ rest.length then
+        (decodeObjects n (rest.drop len)).map (⟨id, rest.take len⟩ :: ·)
+      else none
+  | _, _ => none
 
 /-- The data of a normal response PDU (the bytes after the function code),
 read as a response to `q` [APP 6.1-6.6, 6.11, 6.12, 6.16, 6.17]. -/
@@ -581,6 +727,10 @@ def decodeNormal : Request → List Nat → Option Reply
       some (.maskedRegister (word a1 a0) (word m1 m0) (word o1 o0))
   | .readWriteMultipleRegisters _ n _ _, count :: bytes =>
       if count = 2 * n ∧ bytes.length = count then some (.readWriteRegisters (words bytes))
+      else none
+  | .readDeviceId .., mei :: code :: conf :: more :: next :: n :: objects =>
+      if mei = meiDeviceId then
+        (decodeObjects n objects).map (.deviceIdentification code conf more next ·)
       else none
   | _, _ => none
 
@@ -688,8 +838,8 @@ inductive ClientEvent where
   /-- The TCP management refused the send ("[Send Not OK]"). -/
   | sendFailed (transaction : Nat)
   /-- A delimited frame [TCP 4.4.1.3: "When a response frame is received on
-  a TCP connection"], as `ReceiveTransition.deliver` hands it over
-  (`Delimited`). -/
+  a TCP connection"]. In a connection it occurs only as the delivery of the
+  framing machine's next frame (`ConnTransition.deliver`). -/
   | receive (h : Header) (pdu : List Nat)
   | tick (now : Nat)
   /-- The user application takes its next confirmation. -/
@@ -701,6 +851,8 @@ inductive ClientEvent where
 * "After the verification of the Protocol Identifier that must be 0x0000,
   the length gives the size of the MODBUS response"; Figure 13 sends a
   negative confirmation for "[Other_protocol]".
+* A PDU that is empty or longer than 253 bytes [APP 4.1] has no correct
+  response format, so it is an incorrect response (see the header).
 * The unit identifier is not checked. From a server directly on TCP/IP it
   "is not significant (value 0xFF) and must be discarded"; from a gateway it
   "identifies the remote MODBUS server which has originally sent the
@@ -716,7 +868,7 @@ inductive ClientEvent where
   Negative Confirmation." -/
 def confirm (p : Pending) (h : Header) (pdu : List Nat) : Confirmation :=
   if h.protocol ≠ modbusProtocol then .negative p.demand .otherProtocol
-  else if ¬(2 ≤ h.length ∧ h.length ≤ maxPdu + 1) then
+  else if ¬h.LengthOk then
     .negative p.demand .incorrectResponse
   else match pdu with
     | f :: _ =>
@@ -824,7 +976,195 @@ inductive ClientTransition (c : ClientConfig) : ClientState → ClientEvent → 
           confirmations := s.confirmations ++ s.pending.map fun p =>
             .negative p.demand .connectionClosed }
 
+/-- The user application's obligation for a 43/14 stream read spread over
+several transactions [APP 6.21]: "For the first transaction, the client
+must set the Object Id to 0 to obtain the beginning of the device
+identification data. For the following transactions, the client must set
+the Object Id to the value returned by the server in its previous
+response." `reads` lists, in order, the Object Id of each request of one
+stream read with Read Device ID code `code` and the reply it got. Every
+reply but the last says More Follows FF. The client engine sends what the
+application demands, so this binds the application, not the engine. -/
+def StreamReads (code : Nat) (reads : List (Nat × Reply)) : Prop :=
+  (∀ first ∈ reads.head?, first.1 = 0) ∧
+  ∀ pair ∈ reads.zip reads.tail,
+    ∃ conf next objs, pair.1.2 = .deviceIdentification code conf moreFollowsFF next objs ∧
+      pair.2.1 = next
+
 /-! ## Server [TCP 4.4.2] -/
+
+/-! ### Device identification [APP 6.21] -/
+
+/-- [APP 6.21] The category of an object: 0x00-0x02 Basic, 0x03-0x7F
+Regular (0x07-0x7F "Reserved"), 0x80-0xFF Extended. The category numbers
+match the Read Device ID codes 01, 02 and 03 and the conformity levels. -/
+def objectCategory (id : Nat) : Nat := if id ≤ 2 then 1 else if id < 0x80 then 2 else 3
+
+/-- The bytes an object takes in a response: Object ID, Object length and
+the value [APP 6.21]. -/
+def DevObject.size (o : DevObject) : Nat := 2 + o.value.length
+
+def objectsSize (objects : List DevObject) : Nat := (objects.map DevObject.size).sum
+
+/-- The fixed part of a 43/14 response: Function code, MEI Type, Read Device
+ID code, Conformity level, More Follows, Next Object Id, Number of objects
+[APP 6.21]. -/
+def deviceIdFixed : Nat := 7
+
+/-- The identification of the device, part of the server's configuration.
+`level` is 1, 2 or 3 (basic, regular, extended) and `individual` says
+whether individual access is supported [APP 6.21 Conformity level]. -/
+structure DeviceIdentity where
+  level : Nat
+  individual : Bool
+  objects : List DevObject
+
+/-- [APP 6.21]
+* "Basic Device Identification. All objects of this category are
+  mandatory : VendorName, Product code, and revision number" (0x00, 0x01,
+  0x02);
+* an object of a category above the conformity level is not served, so the
+  device has none;
+* objects are ASCII strings or device dependent bytes; an Object length is
+  one byte;
+* "An object is indivisible, therefore any object must have a size
+  consistent with the size of transaction response": each object fits one
+  response of at most 253 bytes [APP 4.1];
+* objects are kept in increasing Object Id order (see the header). -/
+def DeviceIdentity.WellFormed (d : DeviceIdentity) : Prop :=
+  (d.level = 1 ∨ d.level = 2 ∨ d.level = 3) ∧
+  d.objects.Pairwise (fun a b => a.id < b.id) ∧
+  (∀ i, i ≤ 2 → ∃ o ∈ d.objects, o.id = i) ∧
+  ∀ o ∈ d.objects, o.id < 256 ∧ objectCategory o.id ≤ d.level ∧ Octets o.value ∧
+    deviceIdFixed + o.size ≤ maxPdu
+
+/-- [APP 6.21] "0x01: basic identification (stream access only) ... 0x81:
+basic identification (stream access and individual access)", and so on. -/
+def DeviceIdentity.conformity (d : DeviceIdentity) : Nat :=
+  d.level + if d.individual then 0x80 else 0
+
+/-- The objects a stream read with code `code` returns, in order: "In
+addition to Basic data objects, the device provides additional ...
+objects", so each category includes the ones below it; "If the server
+device is asked for a description level ( readDevice Code ) higher that its
+conformity level, It must respond in accordance with its actual conformity
+level" [APP 6.21]. -/
+def DeviceIdentity.stream (d : DeviceIdentity) (code : Nat) : List DevObject :=
+  d.objects.filter fun o => decide (objectCategory o.id ≤ min code d.level)
+
+/-- [APP 6.21] "The Object Id byte gives the identification of the first
+object to obtain"; "If the Object Id does not match any known object, the
+server responds as if object 0 were pointed out (restart at the
+beginning)." -/
+def streamFrom (objects : List DevObject) (oid : Nat) : List DevObject :=
+  if objects.any (·.id == oid) then objects.dropWhile (·.id != oid) else objects
+
+/-- The answers [APP 6.21] allows to a 43/14 request with Read Device ID
+code `code` and Object Id `oid`, for a device `d`:
+
+* `last`: the rest of the stream fits; "MoreFollows = 00", and Next Object
+  Id "must be set to 00".
+* `segment`: "If the identification data doesn't fit into a single
+  response, several request/response transactions may be required": as
+  many whole objects as fit, then "0xFF : other identification Object are
+  available", and Next Object Id is the "identification of the next Object
+  to be asked for".
+* `individual`: "In case of an individual access: ReadDevId code 04, the
+  Object Id in the request gives the identification of the object to
+  obtain"; More Follows 00, Number Of Objects 1.
+* `unknownObject`: "if the Object Id doesn't match to any known object, the
+  server returns an exception response with exception code = 02".
+* `noIndividual`: individual access on a device that supports stream
+  access only (see the header).
+
+The Read Device ID code is echoed ("Same as request ReadDevId code") and
+the conformity level is the device's. -/
+inductive DeviceIdAnswer (d : DeviceIdentity) : Nat → Nat → Reply → Prop where
+  | last (code oid : Nat) (sent : List DevObject) (stream : isStreamCode code)
+      (whole : streamFrom (d.stream code) oid = sent)
+      (fits : deviceIdFixed + objectsSize sent ≤ maxPdu) :
+      DeviceIdAnswer d code oid (.deviceIdentification code d.conformity 0 0 sent)
+  | segment (code oid : Nat) (sent : List DevObject) (next : DevObject) (rest : List DevObject)
+      (stream : isStreamCode code) (split : streamFrom (d.stream code) oid = sent ++ next :: rest)
+      (nonempty : sent ≠ []) (fits : deviceIdFixed + objectsSize sent ≤ maxPdu)
+      (full : maxPdu < deviceIdFixed + objectsSize sent + next.size) :
+      DeviceIdAnswer d code oid (.deviceIdentification code d.conformity moreFollowsFF next.id sent)
+  | individual (oid : Nat) (o : DevObject) (supported : d.individual = true)
+      (member : o ∈ d.objects) (named : o.id = oid) :
+      DeviceIdAnswer d 4 oid (.deviceIdentification 4 d.conformity 0 0 [o])
+  | unknownObject (oid : Nat) (supported : d.individual = true)
+      (unknown : ∀ o ∈ d.objects, o.id ≠ oid) :
+      DeviceIdAnswer d 4 oid (.exception 43 ExceptionCode.illegalDataAddress.code)
+  | noIndividual (oid : Nat) (unsupported : d.individual = false) :
+      DeviceIdAnswer d 4 oid (.exception 43 ExceptionCode.illegalDataValue.code)
+
+/-! ### Holding registers [APP 4.3, 6.3, 6.6, 6.12, 6.16, 6.17] -/
+
+/-- The holding register table, 16-bit words addressed from 0 [APP 4.3,
+4.4]. -/
+abbrev Registers := Nat → Nat
+
+/-- `values` written from `address` on, the rest unchanged. -/
+def writeRegisters (regs : Registers) (address : Nat) (values : List Nat) : Registers :=
+  fun x => if address ≤ x ∧ x < address + values.length then values.getD (x - address) 0 else regs x
+
+/-- `quantity` registers from `address`. -/
+def readRegisters (regs : Registers) (address quantity : Nat) : List Nat :=
+  (List.range quantity).map fun i => regs (address + i)
+
+/-- The effect a normal response to a holding register request stands for,
+from the table `before` to the table `after`:
+
+* [APP 6.3] 03 reads "the contents of a contiguous block of holding
+  registers";
+* [APP 6.6] 06 writes "a single holding register";
+* [APP 6.12] 16 writes "a block of contiguous registers";
+* [APP 6.16] 22: "Result = (Current Contents AND And_Mask) OR (Or_Mask AND
+  (NOT And_Mask))";
+* [APP 6.17] 23: "The write operation is performed before the read", so the
+  registers read are those of the table after the write.
+
+[APP 4.3] lets the four tables overlay one another, so writes of coils may
+change holding registers too; this rule constrains only the functions
+above. -/
+inductive HoldingRegisterRule : Registers → Request → Reply → Registers → Prop where
+  | read (regs : Registers) (a n : Nat) :
+      HoldingRegisterRule regs (.readHoldingRegisters a n)
+        (.holdingRegisters (readRegisters regs a n)) regs
+  | writeOne (regs : Registers) (a v : Nat) :
+      HoldingRegisterRule regs (.writeSingleRegister a v) (.wroteRegister a v)
+        (writeRegisters regs a [v])
+  | writeMany (regs : Registers) (a : Nat) (vs : List Nat) :
+      HoldingRegisterRule regs (.writeMultipleRegisters a vs) (.wroteRegisters a vs.length)
+        (writeRegisters regs a vs)
+  | maskWrite (regs : Registers) (a andMask orMask : Nat) :
+      HoldingRegisterRule regs (.maskWriteRegister a andMask orMask)
+        (.maskedRegister a andMask orMask)
+        (writeRegisters regs a [maskWrite (regs a) andMask orMask])
+  | readWrite (regs : Registers) (ra rn wa : Nat) (vs : List Nat) :
+      HoldingRegisterRule regs (.readWriteMultipleRegisters ra rn wa vs)
+        (.readWriteRegisters (readRegisters (writeRegisters regs wa vs) ra rn))
+        (writeRegisters regs wa vs)
+
+/-- The holding register functions. -/
+def Request.holding : Request → Bool
+  | .readHoldingRegisters .. | .writeSingleRegister .. | .writeMultipleRegisters ..
+  | .maskWriteRegister .. | .readWriteMultipleRegisters .. => true
+  | _ => false
+
+/-- The obligation of whatever processes requests, the server itself
+("Local Service processing") or the user application ("Send an invocation
+to User Application through MB Backend interface") [TCP 4.4.2.3 Figure 17;
+"The processing is done according to the MODBUS Application Protocol
+Specification"]. `regs` reads its holding register table and `serve` is a
+processing step that answers `q` with `r`. A normal response to a holding
+register request has exactly the effect `HoldingRegisterRule` gives. The
+server's transitions carry no register data; an engine that processes
+requests itself must meet this as well as refine `ServerTransition`. -/
+def ProcessingObligation {Processor : Type} (regs : Processor → Registers)
+    (serve : Processor → Request → Reply → Processor → Prop) : Prop :=
+  ∀ before q r after, serve before q r after → q.holding = true → r.isException = false →
+    HoldingRegisterRule (regs before) q r (regs after)
 
 /-- The server's configuration. -/
 structure ServerConfig where
@@ -834,6 +1174,9 @@ structure ServerConfig where
   /-- How long the user application has to answer (see the header). -/
   timeout : Nat
   limitRange : 1 ≤ limit ∧ limit ≤ 16
+  /-- The objects 43/14 reads [APP 6.21]. -/
+  identity : DeviceIdentity
+  identityOk : identity.WellFormed
 
 /-- Where an accepted transaction stands [TCP 4.4.2.1 Figure 15]. -/
 inductive SlotPhase where
@@ -878,7 +1221,12 @@ def Slot.adu? (slot : Slot) : Option (List Nat) :=
 
 def Outgoing.adu (o : Outgoing) : List Nat := Spec.adu o.transaction o.unit o.reply.encode
 
-/-- What the user application may answer to an accepted request:
+/-- What the user application (or the server's own processing, TCP 4.4.2.3)
+may answer to an accepted request, for a device with identification `d`.
+
+For 43/14: an answer `DeviceIdAnswer` allows, 01 or 04 [APP 6.21 Error:
+"Exception code ... 01 or 02 or 03 or 04"; 02 and 03 only as
+`DeviceIdAnswer` gives them]. For every other request:
 
 * a correct normal response [APP 4.5, 6];
 * 01 when the device is in no state to serve it [APP 7, 01: "It could also
@@ -895,20 +1243,26 @@ def Outgoing.adu (o : Outgoing) : List Nat := Spec.adu o.transaction o.unit o.re
   "Read/WriteMultipleRegisters == OK" and the like, else
   "ExceptionCode = 04"].
 
-For function 23 the application writes before it reads [APP 6.17: "The
-write operation is performed before the read"], and for function 22 it
-sets the register to `maskWrite` of its current contents [APP 6.16].
+What the answer does to the device's data (function 22's mask, function
+23's write before read) is not visible here: `ProcessingObligation`
+states it.
 
 03 is not among them: by the time the application sees a request every 03
 check has passed, and [APP 7, 03] "specifically does NOT mean that a data
 item submitted for storage in a register has a value outside the
 expectation of the application program". The error tables of every
 function list "01 or 02 or 03 or 04" only. -/
-def AppAnswer (q : Request) (r : Reply) : Prop :=
-  Reply.answers q r = true ∨
-  r = .exception q.function ExceptionCode.illegalFunction.code ∨
-  r = .exception q.function ExceptionCode.illegalDataAddress.code ∨
-  r = .exception q.function ExceptionCode.serverDeviceFailure.code
+def AppAnswer (d : DeviceIdentity) (q : Request) (r : Reply) : Prop :=
+  match q with
+  | .readDeviceId code oid =>
+    DeviceIdAnswer d code oid r ∨
+    r = .exception 43 ExceptionCode.illegalFunction.code ∨
+    r = .exception 43 ExceptionCode.serverDeviceFailure.code
+  | q =>
+    Reply.answers q r = true ∨
+    r = .exception q.function ExceptionCode.illegalFunction.code ∨
+    r = .exception q.function ExceptionCode.illegalDataAddress.code ∨
+    r = .exception q.function ExceptionCode.serverDeviceFailure.code
 
 /-- [APP 7, 04; TCP 4.4.2.5] An application that has not answered by its
 deadline is a server failure. -/
@@ -922,7 +1276,8 @@ def expire (now : Nat) (slot : Slot) : Slot :=
 
 inductive ServerEvent where
   /-- A delimited frame [TCP 4.4.2.1: "Reception of a MODBUS indication from
-  TCP Mgt"], as `ReceiveTransition.deliver` hands it over (`Delimited`). -/
+  TCP Mgt"]. In a connection it occurs only as the delivery of the framing
+  machine's next frame (`ConnTransition.deliver`). -/
   | receive (now : Nat) (h : Header) (pdu : List Nat)
   /-- The user application takes a request. -/
   | offer (key : Nat)
@@ -954,13 +1309,26 @@ inductive ServerTransition (c : ServerConfig) : ServerState → ServerEvent → 
   | discard (s now h pdu) (live : s.closed = false) (delimited : Delimited h pdu)
       (error : ¬h.Ok) :
       ServerTransition c s (.receive now h pdu) s
+  /-- A Modbus frame with an empty or over-long PDU (`Header.LengthOk`
+  fails): the documents give no rule, and the server may discard it (see
+  the header). -/
+  | lengthDiscard (s now h pdu) (live : s.closed = false) (delimited : Delimited h pdu)
+      (ok : h.Ok) (bad : ¬h.LengthOk) :
+      ServerTransition c s (.receive now h pdu) s
+  /-- The same frame, answered by closing the connection [TCP 4.2.1.1: the
+  connection may be "decided locally on the device"]. -/
+  | lengthClose (s now h pdu) (live : s.closed = false) (delimited : Delimited h pdu)
+      (ok : h.Ok) (bad : ¬h.LengthOk) :
+      ServerTransition c s (.receive now h pdu) { s with slots := [], busy := [], closed := true }
   /-- A request function code of 128 or more has no defined response
   [APP 4.1]; the server may discard it (see the header). -/
   | discardUndefined (s now h f data) (live : s.closed = false)
       (delimited : Delimited h (f :: data)) (ok : h.Ok) (reserved : 128 ≤ f) :
       ServerTransition c s (.receive now h (f :: data)) s
   /-- [TCP 4.4.2.2] "In case of no more transactions available, the server
-  builds a MODBUS exception response (Exception code 6 : Server Busy)." -/
+  builds a MODBUS exception response (Exception code 6 : Server Busy)."
+  Figure 16 checks only the protocol identifier before this, so it applies
+  whatever the length (see the header). -/
   | busy (s now h f data) (live : s.closed = false) (delimited : Delimited h (f :: data))
       (ok : h.Ok) (full : c.limit ≤ s.slots.length) :
       ServerTransition c s (.receive now h (f :: data))
@@ -969,7 +1337,8 @@ inductive ServerTransition (c : ServerConfig) : ServerState → ServerEvent → 
                  nextKey := s.nextKey + 1 }
   /-- [TCP 4.4.2.2] "If a MODBUS transaction is available ... Then the MODBUS
   PDU is parsed"; Figure 15 "[MB transaction refused]" → "Build a MODBUS
-  Exception", with an exception code `Refuses` allows. -/
+  Exception", with an exception code `Refuses` allows. This also applies
+  to an over-long PDU (see the header). -/
   | refuse (s now h f data code) (live : s.closed = false) (delimited : Delimited h (f :: data))
       (ok : h.Ok) (room : s.slots.length < c.limit) (refused : Refuses f data code) :
       ServerTransition c s (.receive now h (f :: data))
@@ -978,7 +1347,8 @@ inductive ServerTransition (c : ServerConfig) : ServerState → ServerEvent → 
                  nextKey := s.nextKey + 1 }
   /-- [TCP 4.4.2.2] Figure 16 "MB Transaction accepted". -/
   | accept (s now h f data q) (live : s.closed = false) (delimited : Delimited h (f :: data))
-      (ok : h.Ok) (room : s.slots.length < c.limit) (accepted : check f data = .accept q) :
+      (ok : h.Ok) (fits : h.LengthOk) (room : s.slots.length < c.limit)
+      (accepted : check f data = .accept q) :
       ServerTransition c s (.receive now h (f :: data))
         { s with slots := s.slots ++ [⟨s.nextKey, h.transaction, h.unit, f, now + c.timeout,
                    .offered q⟩],
@@ -989,7 +1359,7 @@ inductive ServerTransition (c : ServerConfig) : ServerState → ServerEvent → 
   /-- [TCP 4.4.2.3] "Response_from_user_App" → "Build Modbus Response" or
   "Build Modbus Exception Response". -/
   | answer (s key now r q) (live : s.closed = false)
-      (pending : ∃ slot ∈ s.slots, slot.waitingFor key now = some q) (allowed : AppAnswer q r) :
+      (pending : ∃ slot ∈ s.slots, slot.waitingFor key now = some q) (allowed : AppAnswer c.identity q r) :
       ServerTransition c s (.answer key now r)
         { s with slots := s.slots.map (Slot.answerWith key now q r) }
   /-- An answer for no waiting transaction (after its deadline, or never
@@ -1015,21 +1385,101 @@ inductive ServerTransition (c : ServerConfig) : ServerState → ServerEvent → 
   | close (s) :
       ServerTransition c s .close { s with slots := [], busy := [], closed := true }
 
-/-! ## Refinement obligations for an engine written from this spec -/
+/-! ## Connections [TCP 3.1.2, 4.2.1.1, 4.4.1.3, 4.4.2.1]
 
-def ClientRefinement {Implementation : Type} (c : ClientConfig) (rep : Implementation → ClientState)
-    (step : Implementation → ClientEvent → Implementation → Prop) : Prop :=
+A connection is the framing machine and a client or a server on one TCP
+connection. Bytes from the TCP management go to the framing machine. The
+machine gets a receive event only when the framing machine delivers the
+frame it holds, so each indication or response is the next frame of the
+stream, delivered once, in order. The two close together: a close event
+closes both, a stream that cannot be delimited closes the machine, and a
+machine that closes on a frame (`ServerTransition.lengthClose`) closes the
+framing. -/
+
+/-- A client or a server, as a connection sees it. -/
+structure Machine (S E : Type) where
+  step : S → E → S → Prop
+  /-- The receive event for a delivered frame, at clock reading `now`. -/
+  receive : Nat → Header → List Nat → E
+  close : E
+  /-- The machine's own events: neither a receive nor a close. -/
+  isLocal : E → Bool
+  closed : S → Bool
+
+inductive ConnEvent (E : Type) where
+  /-- Bytes from the TCP management. -/
+  | bytes (chunk : List Nat)
+  /-- The framing machine hands its frame to the machine. -/
+  | deliver (now : Nat)
+  /-- One of the machine's own events. -/
+  | own (e : E)
+  | close
+
+inductive ConnTransition {S E : Type} (m : Machine S E) :
+    ReceiveState × S → ConnEvent E → ReceiveState × S → Prop where
+  /-- [TCP 3.1.2] Bytes that complete no frame, or complete one. -/
+  | bytes (held chunk : List Nat) (r : ReceiveState) (s : S)
+      (framing : ReceiveTransition (.collecting held) (.bytes chunk) r) (stillOpen : r.isClosed = false) :
+      ConnTransition m (.collecting held, s) (.bytes chunk) (r, s)
+  /-- Bytes that cannot be delimited close the connection (see the header). -/
+  | undelimitable (held chunk : List Nat) (s s' : S)
+      (framing : ReceiveTransition (.collecting held) (.bytes chunk) .closed)
+      (closes : m.step s m.close s') :
+      ConnTransition m (.collecting held, s) (.bytes chunk) (.closed, s')
+  /-- The held frame becomes the machine's receive event; the framing machine
+  goes on with the bytes after it, unless the machine closed. -/
+  | deliver (h : Header) (pdu rest : List Nat) (now : Nat) (s s' : S)
+      (machine : m.step s (m.receive now h pdu) s') :
+      ConnTransition m (.frame h pdu rest, s) (.deliver now)
+        (if m.closed s' then .closed else .collecting rest, s')
+  | own (r : ReceiveState) (s s' : S) (e : E) (isOwn : m.isLocal e = true)
+      (machine : m.step s e s') :
+      ConnTransition m (r, s) (.own e) (r, s')
+  /-- [TCP 4.2.1.1] Closed by the peer or locally: both parts close. -/
+  | close (r : ReceiveState) (s s' : S) (machine : m.step s m.close s') :
+      ConnTransition m (r, s) .close (.closed, s')
+
+def ClientEvent.isLocal : ClientEvent → Bool
+  | .receive .. | .close => false
+  | _ => true
+
+def ServerEvent.isLocal : ServerEvent → Bool
+  | .receive .. | .close => false
+  | _ => true
+
+def clientMachine (c : ClientConfig) : Machine ClientState ClientEvent where
+  step := ClientTransition c
+  receive _ h pdu := .receive h pdu
+  close := .close
+  isLocal := ClientEvent.isLocal
+  closed s := s.closed
+
+def serverMachine (c : ServerConfig) : Machine ServerState ServerEvent where
+  step := ServerTransition c
+  receive now h pdu := .receive now h pdu
+  close := .close
+  isLocal := ServerEvent.isLocal
+  closed s := s.closed
+
+/-- The state a connection starts in. -/
+def connInit {S : Type} (s : S) : ReceiveState × S := (.collecting [], s)
+
+/-! ## Refinement obligations for an engine written from this spec
+
+An engine refines the whole connection: its framing and its client or
+server together. -/
+
+def ClientRefinement {Implementation : Type} (c : ClientConfig)
+    (rep : Implementation → ReceiveState × ClientState)
+    (step : Implementation → ConnEvent ClientEvent → Implementation → Prop) : Prop :=
   ∀ before event after, step before event after →
-    ClientTransition c (rep before) event (rep after)
+    ConnTransition (clientMachine c) (rep before) event (rep after)
 
-def ServerRefinement {Implementation : Type} (c : ServerConfig) (rep : Implementation → ServerState)
-    (step : Implementation → ServerEvent → Implementation → Prop) : Prop :=
+def ServerRefinement {Implementation : Type} (c : ServerConfig)
+    (rep : Implementation → ReceiveState × ServerState)
+    (step : Implementation → ConnEvent ServerEvent → Implementation → Prop) : Prop :=
   ∀ before event after, step before event after →
-    ServerTransition c (rep before) event (rep after)
-
-def FramingRefinement {Implementation : Type} (rep : Implementation → ReceiveState)
-    (step : Implementation → ReceiveEvent → Implementation → Prop) : Prop :=
-  ∀ before event after, step before event after → ReceiveTransition (rep before) event (rep after)
+    ConnTransition (serverMachine c) (rep before) event (rep after)
 
 /-! ## Facts about the spec -/
 
@@ -1137,6 +1587,70 @@ theorem framing_delimited {bytes : List Nat} {h : Header} {pdu rest : List Nat}
   cases framed with
   | complete _ _ _ _ _ _ _ body => exact body
 
+/-- The framing machine holds only delimited frames. -/
+theorem receive_delimits {r r' : ReceiveState} {e : ReceiveEvent}
+    (step : ReceiveTransition r e r') : r'.Delimits := by
+  cases step with
+  | complete _ _ _ _ _ _ framed => exact framing_delimited framed
+  | incomplete => trivial
+  | undelimitable => trivial
+  | deliver => trivial
+  | close => trivial
+
+theorem conn_delimits {S E : Type} {m : Machine S E} {x y : ReceiveState × S} {e : ConnEvent E}
+    (step : ConnTransition m x e y) (inv : x.1.Delimits) : y.1.Delimits := by
+  cases step with
+  | bytes _ _ _ _ framing => exact receive_delimits framing
+  | undelimitable => trivial
+  | deliver => dsimp only; split <;> trivial
+  | own => exact inv
+  | close => trivial
+
+/-- Every receive event a machine gets in a connection is the frame the
+framing machine held, and that frame is delimited [TCP 3.1.2, 3.1.3]. -/
+theorem conn_deliver_delimited {S E : Type} {m : Machine S E} {x y : ReceiveState × S} {now : Nat}
+    (step : ConnTransition m x (.deliver now) y) (inv : x.1.Delimits) :
+    ∃ h pdu rest, x.1 = .frame h pdu rest ∧ Delimited h pdu ∧ m.step x.2 (m.receive now h pdu) y.2 := by
+  cases step with
+  | deliver h pdu rest _ _ _ machine => exact ⟨h, pdu, rest, rfl, inv, machine⟩
+
+/-- In a run of a connection from `connInit`, every frame held is
+delimited. -/
+theorem conn_run_delimits {S E : Type} (m : Machine S E) (st : Nat → ReceiveState × S)
+    (ev : Nat → ConnEvent E) (run : ∀ i, ConnTransition m (st i) (ev i) (st (i + 1)))
+    (start : (st 0).1 = .collecting []) : ∀ i, (st i).1.Delimits := by
+  intro i
+  induction i with
+  | zero => rw [start]; trivial
+  | succ i ih => exact conn_delimits (run i) ih
+
+/-- A machine step, or no step (`none`): what a connection step does to
+the machine. -/
+def MachineStep {S E : Type} (m : Machine S E) (s : S) : Option E → S → Prop
+  | none, s' => s' = s
+  | some e, s' => m.step s e s'
+
+/-- The machine event of a connection step from framing state `r` to `r'`. -/
+def Machine.project {S E : Type} (m : Machine S E) (r r' : ReceiveState) : ConnEvent E → Option E
+  | .bytes _ => if r'.isClosed then some m.close else none
+  | .deliver now =>
+    match r with
+    | .frame h pdu _ => some (m.receive now h pdu)
+    | _ => none
+  | .own e => some e
+  | .close => some m.close
+
+/-- Every connection step is a machine step or leaves the machine as it
+is. -/
+theorem conn_project {S E : Type} {m : Machine S E} {x y : ReceiveState × S} {e : ConnEvent E}
+    (step : ConnTransition m x e y) : MachineStep m x.2 (m.project x.1 y.1 e) y.2 := by
+  cases step with
+  | bytes _ _ _ _ _ stillOpen => simp [Machine.project, stillOpen, MachineStep]
+  | undelimitable _ _ _ _ _ closes => exact closes
+  | deliver _ _ _ _ _ _ machine => exact machine
+  | own _ _ _ _ _ machine => exact machine
+  | close _ _ _ machine => exact machine
+
 /-- Both orders of the APP document are allowed: FC3 at address 0xFFFF
 with a quantity of 200 fails the quantity check (Figure 13: 03) and the
 address check (Figure 9: 02). -/
@@ -1145,10 +1659,45 @@ theorem refuses_both_orders :
       Refuses 3 [0xFF, 0xFF, 0, 200] .illegalDataAddress :=
   ⟨.ordered _ _ _ rfl, .addressFirst _ _ rfl rfl rfl⟩
 
+/-- [APP 6.21] A basic stream read from object 0 is accepted. -/
+theorem check_device_id : check 43 [0x0E, 1, 0] = .accept (.readDeviceId 1 0) := rfl
+
+/-- [APP 6.21, Figure 30] An illegal Read Device ID code may get 03 (the
+text) or 02 (the figure's order). -/
+theorem refuses_device_id_code :
+    Refuses 43 [0x0E, 5, 0] .illegalDataValue ∧ Refuses 43 [0x0E, 5, 0] .illegalDataAddress :=
+  ⟨.ordered _ _ _ rfl, .addressFirst _ _ rfl rfl rfl⟩
+
+/-- 43 with MEI type 13 (CANopen) is refused with 01 (see the header). -/
+theorem check_canopen : check 43 [0x0D, 0, 0] = .refuse .illegalFunction := rfl
+
+/-- [APP 6.17] Function 23 reads after it writes: a register in both
+blocks reads back the value just written. -/
+theorem readWrite_reads_written (regs : Registers) (wa : Nat) (vs : List Nat) (i : Nat)
+    (inside : i < vs.length) : writeRegisters regs wa vs (wa + i) = vs.getD i 0 := by
+  simp [writeRegisters, inside]
+
+/-- [APP 6.21] Every well-formed device has a nonempty basic stream: the
+three mandatory objects are in it. -/
+theorem basic_stream_nonempty (d : DeviceIdentity) (ok : d.WellFormed) : d.stream 1 ≠ [] := by
+  obtain ⟨level, _, mandatory, _⟩ := ok
+  obtain ⟨o, member, named⟩ := mandatory 0 (Nat.zero_le _)
+  intro empty
+  have : o ∈ d.stream 1 := by
+    unfold DeviceIdentity.stream
+    refine List.mem_filter.mpr ⟨member, ?_⟩
+    simp only [objectCategory, named, decide_eq_true_eq, Nat.zero_le, ite_true]
+    omega
+  rw [empty] at this
+  exact nomatch this
+
 /-! ## Runs and progress
 
 A run is an infinite sequence of states and events, each step a
-transition. Progress is stated over runs. Two kinds of premise appear:
+transition or a step that leaves the machine as it is (`none`: in a
+connection, bytes that complete no frame). Progress is stated over runs of
+the machine and then over runs of whole connections. Two kinds of premise
+appear:
 
 * `ClockFair` is about the environment: time passes, so for every clock
   reading a tick at or past it comes. Both machines have timers (the
@@ -1169,15 +1718,16 @@ confirms each one negatively. -/
 
 /-! ### Server -/
 
-def ServerRun (c : ServerConfig) (st : Nat → ServerState) (ev : Nat → ServerEvent) : Prop :=
-  ∀ i, ServerTransition c (st i) (ev i) (st (i + 1))
+def ServerRun (c : ServerConfig) (st : Nat → ServerState) (ev : Nat → Option ServerEvent) :
+    Prop :=
+  ∀ i, MachineStep (serverMachine c) (st i) (ev i) (st (i + 1))
 
 /-- The state a server starts in. -/
 def ServerState.init : ServerState := ⟨[], [], 0, false⟩
 
 /-- Time passes [environment]. -/
-def ServerClockFair (ev : Nat → ServerEvent) : Prop :=
-  ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = .tick now
+def ServerClockFair (ev : Nat → Option ServerEvent) : Prop :=
+  ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = some (.tick now)
 
 /-- A transaction with key `k` is in the table. -/
 def ServerState.holds (s : ServerState) (k : Nat) : Prop := ∃ slot ∈ s.slots, slot.key = k
@@ -1268,6 +1818,8 @@ theorem server_step_keys {c : ServerConfig} {s s' : ServerState} {e : ServerEven
     s'.keysBelow ∧ s.nextKey ≤ s'.nextKey := by
   cases step with
   | discard => exact ⟨inv, Nat.le_refl _⟩
+  | lengthDiscard => exact ⟨inv, Nat.le_refl _⟩
+  | lengthClose => exact ⟨fun _ m => (nomatch m), Nat.le_refl _⟩
   | discardUndefined => exact ⟨inv, Nat.le_refl _⟩
   | busy => exact ⟨fun slot m => Nat.lt_succ_of_lt (inv slot m), Nat.le_succ _⟩
   | refuse =>
@@ -1301,6 +1853,8 @@ theorem server_step_origin {c : ServerConfig} {s s' : ServerState} {e : ServerEv
     (step : ServerTransition c s e s') (fresh : k < s.nextKey) : ServerState.origin k s s' := by
   cases step with
   | discard => exact origin_same k _
+  | lengthDiscard => exact origin_same k _
+  | lengthClose => intro _ m; exact nomatch m
   | discardUndefined => exact origin_same k _
   | busy => exact origin_same k _
   | refuse => exact origin_append fresh _ _ rfl
@@ -1314,6 +1868,24 @@ theorem server_step_origin {c : ServerConfig} {s s' : ServerState} {e : ServerEv
   | transmitBusy => exact origin_same k _
   | tick now => exact origin_map (slotMap_expire now) k _
   | close => intro _ m; exact nomatch m
+
+theorem server_mstep_keys {c : ServerConfig} {s s' : ServerState} {e : Option ServerEvent}
+    (step : MachineStep (serverMachine c) s e s') (inv : s.keysBelow) :
+    s'.keysBelow ∧ s.nextKey ≤ s'.nextKey := by
+  cases e with
+  | none =>
+    have same : s' = s := step
+    subst same; exact ⟨inv, Nat.le_refl _⟩
+  | some e => exact server_step_keys step inv
+
+theorem server_mstep_origin {c : ServerConfig} {s s' : ServerState} {e : Option ServerEvent}
+    {k : Nat} (step : MachineStep (serverMachine c) s e s') (fresh : k < s.nextKey) :
+    ServerState.origin k s s' := by
+  cases e with
+  | none =>
+    have same : s' = s := step
+    subst same; exact origin_same k _
+  | some e => exact server_step_origin step fresh
 
 /-- Induction from `i` upwards. -/
 theorem le_ind {i : Nat} {motive : (j : Nat) → i ≤ j → Prop} (base : motive i (Nat.le_refl i))
@@ -1339,19 +1911,19 @@ transaction in the table is eventually released: its response sent, or
 the connection closed. A transaction the user application never answers
 gets 04 at its deadline (`expire`), and is then sent. -/
 theorem server_answers_every_transaction (c : ServerConfig) (st : Nat → ServerState)
-    (ev : Nat → ServerEvent) (run : ServerRun c st ev) (start : (st 0).keysBelow)
+    (ev : Nat → Option ServerEvent) (run : ServerRun c st ev) (start : (st 0).keysBelow)
     (clock : ServerClockFair ev) (live : ServerLiveness st) (i k : Nat) (held : (st i).holds k) :
     ∃ j, i ≤ j ∧ ¬(st j).holds k := by
   have inv : ∀ j, (st j).keysBelow := by
     intro j
     induction j with
     | zero => exact start
-    | succ j ih => exact (server_step_keys (run j) ih).1
+    | succ j ih => exact (server_mstep_keys (run j) ih).1
   have mono : ∀ j, i ≤ j → (st i).nextKey ≤ (st j).nextKey := by
     intro j hj
     induction j, hj using le_ind with
     | base => exact Nat.le_refl _
-    | succ j _ ih => exact Nat.le_trans ih (server_step_keys (run j) (inv j)).2
+    | succ j _ ih => exact Nat.le_trans ih (server_mstep_keys (run j) (inv j)).2
   obtain ⟨slot0, m0, hk0⟩ := held
   have fresh : ∀ j, i ≤ j → k < (st j).nextKey := fun j hj =>
     Nat.lt_of_lt_of_le (hk0 ▸ inv i slot0 m0) (mono j hj)
@@ -1363,11 +1935,13 @@ theorem server_answers_every_transaction (c : ServerConfig) (st : Nat → Server
     | base => exact fun slot m _ => hD slot m
     | succ j hj ih =>
       intro slot m hk
-      obtain ⟨x, hx, xk, xd, _⟩ := server_step_origin (run j) (fresh j hj) slot m hk
+      obtain ⟨x, hx, xk, xd, _⟩ := server_mstep_origin (run j) (fresh j hj) slot m hk
       exact xd ▸ ih x hx xk
   obtain ⟨j0, hj0, now, late, tickAt⟩ := clock i D
-  have step0 := run j0
-  rw [tickAt] at step0
+  have step0 : ServerTransition c (st j0) (.tick now) (st (j0 + 1)) := by
+    have h := run j0
+    rw [tickAt] at h
+    exact h
   have readyAfter : (st (j0 + 1)).ready k := fun slot m hk =>
     server_tick_answers c _ _ now step0 slot m
       (Nat.le_trans (bounded (j0 + 1) (Nat.le_succ_of_le hj0) slot m hk) late)
@@ -1378,7 +1952,7 @@ theorem server_answers_every_transaction (c : ServerConfig) (st : Nat → Server
     | succ j hj ih =>
       intro slot m hk
       obtain ⟨x, hx, xk, _, xa⟩ :=
-        server_step_origin (run j) (fresh j (by omega)) slot m hk
+        server_mstep_origin (run j) (fresh j (by omega)) slot m hk
       exact xa (ih x hx xk)
   by_cases still : (st (j0 + 1)).holds k
   · obtain ⟨j, hj, gone⟩ := live.1 (j0 + 1) k still (fun j hj _ => stays j hj)
@@ -1387,15 +1961,16 @@ theorem server_answers_every_transaction (c : ServerConfig) (st : Nat → Server
 
 /-! ### Client -/
 
-def ClientRun (c : ClientConfig) (st : Nat → ClientState) (ev : Nat → ClientEvent) : Prop :=
-  ∀ i, ClientTransition c (st i) (ev i) (st (i + 1))
+def ClientRun (c : ClientConfig) (st : Nat → ClientState) (ev : Nat → Option ClientEvent) :
+    Prop :=
+  ∀ i, MachineStep (clientMachine c) (st i) (ev i) (st (i + 1))
 
 /-- The state a client starts in. -/
 def ClientState.init : ClientState := ⟨[], [], false⟩
 
 /-- Time passes [environment]. -/
-def ClientClockFair (ev : Nat → ClientEvent) : Prop :=
-  ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = .tick now
+def ClientClockFair (ev : Nat → Option ClientEvent) : Prop :=
+  ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = some (.tick now)
 
 /-- `p` is the pending transaction with identifier `t`. -/
 def ClientState.entry (s : ClientState) (t : Nat) (p : Pending) : Prop :=
@@ -1561,6 +2136,24 @@ theorem client_step_entry {c : ClientConfig} {s s' : ClientState} {e : ClientEve
   | deliver => exact .inl (same after.1)
   | close => exact nomatch after.1
 
+theorem client_mstep_ids {c : ClientConfig} {s s' : ClientState} {e : Option ClientEvent}
+    (step : MachineStep (clientMachine c) s e s') (ids : s.uniqueIds) : s'.uniqueIds := by
+  cases e with
+  | none =>
+    have same : s' = s := step
+    subst same; exact ids
+  | some e => exact client_step_ids step ids
+
+theorem client_mstep_entry {c : ClientConfig} {s s' : ClientState} {e : Option ClientEvent}
+    {t : Nat} {p p' : Pending} (step : MachineStep (clientMachine c) s e s') (ids : s.uniqueIds)
+    (before : s.entry t p) (after : s'.entry t p') : p' = p ∨ p'.measure < p.measure := by
+  cases e with
+  | none =>
+    have same : s' = s := step
+    subst same
+    exact .inl (unique_of_nodup ids after.1 before.1 (after.2.trans before.2.symm))
+  | some e => exact client_step_entry step ids before after
+
 /-- A tick at or past the response timer of a sent transaction retries it
 or ends it [TCP 4.4.1.1 Figure 11]. -/
 theorem client_tick_entry {c : ClientConfig} {s s' : ClientState} {now t : Nat} {p p' : Pending}
@@ -1632,7 +2225,7 @@ a passing clock, by an engine that meets its sending obligation, every
 pending transaction eventually leaves the table, after at most its retries
 (and with a confirmation for its demand, `client_leave_confirms`). -/
 theorem client_ends_every_transaction (c : ClientConfig) (st : Nat → ClientState)
-    (ev : Nat → ClientEvent) (run : ClientRun c st ev) (start : (st 0).uniqueIds)
+    (ev : Nat → Option ClientEvent) (run : ClientRun c st ev) (start : (st 0).uniqueIds)
     (clock : ClientClockFair ev) (live : ClientLiveness st) (i t : Nat) (p : Pending)
     (held : (st i).entry t p) :
     ∃ j, i ≤ j ∧ ∀ p', ¬(st j).entry t p' := by
@@ -1640,7 +2233,7 @@ theorem client_ends_every_transaction (c : ClientConfig) (st : Nat → ClientSta
     intro j
     induction j with
     | zero => exact start
-    | succ j ih => exact client_step_ids (run j) ih
+    | succ j ih => exact client_mstep_ids (run j) ih
   refine Classical.byContradiction fun never => ?_
   have always : ∀ j, i ≤ j → ∃ p', (st j).entry t p' := fun j hj =>
     Classical.byContradiction fun none => never ⟨j, hj, fun p' e => none ⟨p', e⟩⟩
@@ -1655,7 +2248,7 @@ theorem client_ends_every_transaction (c : ClientConfig) (st : Nat → ClientSta
       rcases ih with drop | same
       · exact .inl drop
       · obtain ⟨p', hp'⟩ := always (j + n + 1) (by omega)
-        rcases client_step_entry (run (j + n)) (ids _) same hp' with rfl | lt
+        rcases client_mstep_entry (run (j + n)) (ids _) same hp' with rfl | lt
         · exact .inr hp'
         · exact .inl ⟨j + n + 1, by omega, p', hp', lt⟩
   have progress : ∀ j p, i ≤ j → (st j).entry t p →
@@ -1674,8 +2267,10 @@ theorem client_ends_every_transaction (c : ClientConfig) (st : Nat → ClientSta
       · exact ⟨j', by omega, drop⟩
       · rw [show j + (j1 - j) = j1 by omega] at same
         obtain ⟨p', hp'⟩ := always (j1 + 1) (by omega)
-        have step := run j1
-        rw [tickAt] at step
+        have step : ClientTransition c (st j1) (.tick now) (st (j1 + 1)) := by
+          have h := run j1
+          rw [tickAt] at h
+          exact h
         exact ⟨j1 + 1, by omega, p', hp', client_tick_entry step (ids j1) same hp' hs late⟩
   have bottom : ∀ m j p, i ≤ j → (st j).entry t p → p.measure ≤ m → False := by
     intro m
@@ -1689,5 +2284,43 @@ theorem client_ends_every_transaction (c : ClientConfig) (st : Nat → ClientSta
       obtain ⟨j', hj', p', hp', lt⟩ := progress j p hj hp
       exact ih j' p' hj' hp' (by omega)
   exact bottom p.measure i p (Nat.le_refl _) held (Nat.le_refl _)
+
+/-! ### Whole connections -/
+
+/-- Progress for a server connection: the framing machine and the server
+together, with byte and delivery steps between the server's own. The
+clock premise names ticks of the server; everything else is as in
+`server_answers_every_transaction`. -/
+theorem server_connection_answers (c : ServerConfig) (st : Nat → ReceiveState × ServerState)
+    (ev : Nat → ConnEvent ServerEvent)
+    (run : ∀ i, ConnTransition (serverMachine c) (st i) (ev i) (st (i + 1)))
+    (start : (st 0).2.keysBelow)
+    (clock : ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = .own (.tick now))
+    (live : ServerLiveness fun i => (st i).2) (i k : Nat) (held : (st i).2.holds k) :
+    ∃ j, i ≤ j ∧ ¬(st j).2.holds k :=
+  server_answers_every_transaction c (fun i => (st i).2)
+    (fun i => (serverMachine c).project (st i).1 (st (i + 1)).1 (ev i))
+    (fun i => conn_project (run i)) start
+    (fun i T => by
+      obtain ⟨j, hj, now, late, tickAt⟩ := clock i T
+      exact ⟨j, hj, now, late, by simp only [tickAt, Machine.project]⟩)
+    live i k held
+
+/-- Progress for a client connection, as `client_ends_every_transaction`. -/
+theorem client_connection_ends (c : ClientConfig) (st : Nat → ReceiveState × ClientState)
+    (ev : Nat → ConnEvent ClientEvent)
+    (run : ∀ i, ConnTransition (clientMachine c) (st i) (ev i) (st (i + 1)))
+    (start : (st 0).2.uniqueIds)
+    (clock : ∀ i T, ∃ j, i ≤ j ∧ ∃ now, T ≤ now ∧ ev j = .own (.tick now))
+    (live : ClientLiveness fun i => (st i).2) (i t : Nat) (p : Pending)
+    (held : (st i).2.entry t p) :
+    ∃ j, i ≤ j ∧ ∀ p', ¬(st j).2.entry t p' :=
+  client_ends_every_transaction c (fun i => (st i).2)
+    (fun i => (clientMachine c).project (st i).1 (st (i + 1)).1 (ev i))
+    (fun i => conn_project (run i)) start
+    (fun i T => by
+      obtain ⟨j, hj, now, late, tickAt⟩ := clock i T
+      exact ⟨j, hj, now, late, by simp only [tickAt, Machine.project]⟩)
+    live i t p held
 
 end Spec
