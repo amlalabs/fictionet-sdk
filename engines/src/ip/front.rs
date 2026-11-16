@@ -232,20 +232,9 @@ fn deliver<B: AsRef<[u8]>, const F: usize>(datagram: Datagram<B, F>, fragmented:
         });
         let mut valid = true;
         while at < F && valid {
-            let mut fragment_index = 0usize;
-            while fragment_index < F {
-                let fragment = datagram.fragments.get(fragment_index).ok_or(Error::Capacity)?;
-                if let Fragment::Held { offset, bytes } = fragment
-                    && *offset == cursor
-                {
-                    sum.add(bytes.as_ref());
-                    parser.step(Time(0), &mut Piece::new(bytes.as_ref()));
-                    match cursor.checked_add(bytes.len()) {
-                        Some(end) => cursor = end,
-                        None => valid = false,
-                    }
-                }
-                fragment_index = fragment_index.saturating_add(1);
+            match checksum_fragments(&datagram.fragments, &mut sum, &mut parser, cursor) {
+                Ok(end) => cursor = end,
+                Err(_) => valid = false,
             }
             at = at.saturating_add(1);
         }
@@ -281,16 +270,11 @@ fn deliver<B: AsRef<[u8]>, const F: usize>(datagram: Datagram<B, F>, fragmented:
             let mut failure = false;
             let mut fragment_index = 0usize;
             while fragment_index < F {
-                let fragment = datagram.fragments.get(fragment_index).ok_or(Error::Capacity)?;
-                if let Fragment::Held { bytes, .. } = fragment {
-                    let mut piece = Piece::new(bytes.as_ref());
-                    while !piece.is_empty() && !failure {
-                        message.step(Time(0), &mut piece);
-                        match message.next() {
-                            Some(Ok(Fed::More(ndp::Event::Header(value)))) => header = Some(value),
-                            Some(Err(_)) | None => failure = true,
-                            _ => {}
-                        }
+                if let Some(Fragment::Held { bytes, .. }) = datagram.fragments.get(fragment_index) {
+                    match neighbor_piece(&mut message, bytes.as_ref()) {
+                        Ok(Some(value)) => header = Some(value),
+                        Ok(None) => {},
+                        Err(_) => failure = true,
                     }
                 }
                 fragment_index = fragment_index.saturating_add(1);
@@ -457,4 +441,35 @@ impl<B: AsRef<[u8]>, T, const D: usize, const F: usize> Source<Result<Event<B, F
             Err(error) => Err(error),
         })
     }
+}
+
+fn checksum_fragments<B: AsRef<[u8]>, P: Parse>(
+    fragments: &[Fragment<B>], sum: &mut wire::checksum::Checksum, parser: &mut P, mut cursor: usize,
+) -> Result<usize, Error> {
+    let mut index = 0usize;
+    while index < fragments.len() {
+        if let Some(Fragment::Held { offset, bytes }) = fragments.get(index)
+            && *offset == cursor
+        {
+            sum.add(bytes.as_ref());
+            parser.step(Time(0), &mut Piece::new(bytes.as_ref()));
+            cursor = cursor.checked_add(bytes.len()).ok_or(Error::Length)?;
+        }
+        index = index.saturating_add(1);
+    }
+    Ok(cursor)
+}
+fn neighbor_piece(message: &mut ndp::Message, bytes: &[u8]) -> Result<Option<ndp::Header>, Error> {
+    let mut piece = Piece::new(bytes);
+    let mut header = None;
+    let mut failure = false;
+    while !piece.is_empty() && !failure {
+        message.step(Time(0), &mut piece);
+        match message.next() {
+            Some(Ok(Fed::More(ndp::Event::Header(value)))) => header = Some(value),
+            Some(Err(_)) | None => failure = true,
+            _ => {},
+        }
+    }
+    if failure { Err(Error::Header) } else { Ok(header) }
 }
