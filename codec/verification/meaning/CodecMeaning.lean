@@ -134,6 +134,13 @@ theorem feed_reach {s t : P} (ht : m.Reach s t) (l : Bytes) : m.Reach s (m.feed 
     · have := ih (ht.byte b)
       simpa [Parser.feed, CodecInputProofs.feed, hf] using this
 
+/-- The state that feeding a reached state leaves is reached. -/
+theorem reach_of_feed {s0 s s1 : P} {l rest : Bytes} (hr : m.Reach s0 s)
+    (h : m.feed s l = (s1, rest)) : m.Reach s0 s1 := by
+  have := m.feed_reach hr l
+  rw [h] at this
+  exact this
+
 /-- A first piece taken whole leaves the rest to the state it left. -/
 theorem feed_append_eq {s s1 : P} (a b : Bytes) (h : m.feed s a = (s1, [])) :
     m.feed s (a ++ b) = m.feed s1 b :=

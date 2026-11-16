@@ -803,12 +803,13 @@ example (a0 : layout.Counted (parse.Uint parse.Be U8 1#usize)) (ha : (P8).parser
     (b0 : layout.Counted (parse.Uint parse.Be U16 2#usize)) (hb : (P16).parser = ok b0)
     (s : parse.Seq _ _) (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
-      (P16).parseBytewiseInst).Reads s
+      (P16).parseBytewiseInst).ReadsFrom s
       (seqReads
         (countedReads (uintReads 1#usize beNat 255 (uintOf .U8)) 1 (fun v => v.val) uintFlaw)
         (countedReads (uintReads 2#usize beNat 65535 (uintOf .U16)) 2 (fun v => v.val) uintFlaw)) :=
   seq_reads (P8).parseParseInst (P8).parseBytewiseInst (P16).parseParseInst
-    (P16).parseBytewiseInst a0 b0 _ _ (prefixed_u8_reads a0 ha) (prefixed_u16_be_reads b0 hb)
+    (P16).parseBytewiseInst a0 b0 _ _ (prefixed_u8_reads a0 ha).reads_from
+    (prefixed_u16_be_reads b0 hb).reads_from
     (counted_no_end_value _ _ _ _)
     (counted_ends_again _ _ (uint_ends_again 2#usize parse.Be.Insts.Fictionet_codecParseEndian
       U16.Insts.Fictionet_codecParseNumber)) s hs
