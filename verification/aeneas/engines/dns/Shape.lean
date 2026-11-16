@@ -226,9 +226,8 @@ theorem drive_refines (hM : Lawful TI good view tick wake room take)
     · simp [hroom, hloop, hl, hwake]
   · simp [hroom, hloop]
 
-/-- Batches given in separate steps at one time, with nothing else between
-them, leave what one step with all the items leaves, when a second `tick`
-at that time changes nothing. -/
+/-- After time has passed once, items given in any batches leave what one
+step with all the items leaves. -/
 theorem stepped_any_batches (now : fictionet_core.Time) (v : V) (batches : List (List T)) :
     feedBatches room (take · now) (tick v now).2 batches =
       stepped tick room take now v batches.flatten := by
