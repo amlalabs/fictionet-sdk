@@ -81,138 +81,153 @@ def seqParser : Parser (parse.Seq A B) (parse.Part OA OB) (parse.SeqError EA EB)
   Parser.ofParse (parse.Seq.Insts.Fictionet_codecParseParsePartSeqError PA BA PB BB)
     (parse.Seq.Insts.Fictionet_codecParseBytewise PA BA PB BB)
 
-theorem seq_full_first (lawA : Lawful BA (Parser.ofParse PA BA).full (Parser.ofParse PA BA).byte)
-    (s : parse.Seq A B) (hg : s.given = false) (he : s.ended = false)
-    (ho : s.on_second = false) :
+theorem seq_full_first {a0 : A} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (s : parse.Seq A B) (hr : (Parser.ofParse PA BA).Reach a0 s.first) (hg : s.given = false)
+    (he : s.ended = false) (ho : s.on_second = false) :
     (seqParser PA BA PB BB).full s = (Parser.ofParse PA BA).full s.first := by
+  have h := hA.full_eq _ hr
+  simp only [Parser.ofParse] at h
   apply fullMeaning_of_eq
   simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he,
-    ho, lawA.full_eq]
+    ho, h]
 
-theorem seq_full_second (lawB : Lawful BB (Parser.ofParse PB BB).full (Parser.ofParse PB BB).byte)
-    (s : parse.Seq A B) (hg : s.given = false) (he : s.ended = false)
-    (ho : s.on_second = true) :
+theorem seq_full_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
+    (s : parse.Seq A B) (hr : (Parser.ofParse PB BB).Reach b0 s.second) (hg : s.given = false)
+    (he : s.ended = false) (ho : s.on_second = true) :
     (seqParser PA BA PB BB).full s = (Parser.ofParse PB BB).full s.second := by
+  have h := hB.full_eq _ hr
+  simp only [Parser.ofParse] at h
   apply fullMeaning_of_eq
   simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he,
-    ho, lawB.full_eq]
+    ho, h]
 
-theorem seq_byte_first (lawA : Lawful BA (Parser.ofParse PA BA).full (Parser.ofParse PA BA).byte)
-    (s : parse.Seq A B) (b : U8) (hg : s.given = false) (he : s.ended = false)
-    (ho : s.on_second = false) (hf : (Parser.ofParse PA BA).full s.first = false) :
+theorem seq_byte_first {a0 : A} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (s : parse.Seq A B) (hr : (Parser.ofParse PA BA).Reach a0 s.first) (b : U8)
+    (hg : s.given = false) (he : s.ended = false) (ho : s.on_second = false)
+    (hf : (Parser.ofParse PA BA).full s.first = false) :
     (seqParser PA BA PB BB).byte s b = { s with first := (Parser.ofParse PA BA).byte s.first b } := by
+  have h1 := hA.full_eq _ hr
+  have h2 := hA.byte_eq _ hr b
+  simp only [Parser.ofParse] at h1 h2 hf
   apply byteMeaning_of_eq
   show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB s b = ok _
   simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
-    parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, lawA.full_eq, lawA.byte_eq,
-    hf]
+    parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, h2, hf, Parser.ofParse]
 
-theorem seq_byte_second (lawB : Lawful BB (Parser.ofParse PB BB).full (Parser.ofParse PB BB).byte)
-    (s : parse.Seq A B) (b : U8) (hg : s.given = false) (he : s.ended = false)
-    (ho : s.on_second = true) (hf : (Parser.ofParse PB BB).full s.second = false) :
+theorem seq_byte_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
+    (s : parse.Seq A B) (hr : (Parser.ofParse PB BB).Reach b0 s.second) (b : U8)
+    (hg : s.given = false) (he : s.ended = false) (ho : s.on_second = true)
+    (hf : (Parser.ofParse PB BB).full s.second = false) :
     (seqParser PA BA PB BB).byte s b =
       { s with second := (Parser.ofParse PB BB).byte s.second b } := by
+  have h1 := hB.full_eq _ hr
+  have h2 := hB.byte_eq _ hr b
+  simp only [Parser.ofParse] at h1 h2 hf
   apply byteMeaning_of_eq
   show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB s b = ok _
   simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
-    parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, lawB.full_eq, lawB.byte_eq,
-    hf]
+    parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, h2, hf, Parser.ofParse]
 
 /-- While the first part reads, `Seq` takes bytes as the first part does. -/
-theorem seq_feed_first (lawA : Lawful BA (Parser.ofParse PA BA).full (Parser.ofParse PA BA).byte)
-    (l : Bytes) : ∀ (s : parse.Seq A B), s.given = false → s.ended = false →
-      s.on_second = false →
+theorem seq_feed_first {a0 : A} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (l : Bytes) : ∀ (s : parse.Seq A B), (Parser.ofParse PA BA).Reach a0 s.first →
+      s.given = false → s.ended = false → s.on_second = false →
       (seqParser PA BA PB BB).feed s l =
         ({ s with first := ((Parser.ofParse PA BA).feed s.first l).1 },
           ((Parser.ofParse PA BA).feed s.first l).2) := by
   induction l with
-  | nil => intro s _ _ _; simp [Parser.feed, feed]
+  | nil => intro s _ _ _ _; simp [Parser.feed, feed]
   | cons b l ih =>
-    intro s hg he ho
+    intro s hr hg he ho
     by_cases hf : (Parser.ofParse PA BA).full s.first = true
     · have hs : (seqParser PA BA PB BB).full s = true := by
-        rw [seq_full_first PA BA PB BB lawA s hg he ho, hf]
+        rw [seq_full_first PA BA PB BB hA s hr hg he ho, hf]
       simp [Parser.feed, feed, hs, hf]
     · have hf' : (Parser.ofParse PA BA).full s.first = false := by simpa using hf
       have hs : (seqParser PA BA PB BB).full s = false := by
-        rw [seq_full_first PA BA PB BB lawA s hg he ho]; exact hf'
+        rw [seq_full_first PA BA PB BB hA s hr hg he ho]; exact hf'
       simp only [Parser.feed, feed, hs, hf', Bool.false_eq_true, ↓reduceIte]
-      rw [seq_byte_first PA BA PB BB lawA s b hg he ho hf']
-      exact ih _ hg he ho
+      rw [seq_byte_first PA BA PB BB hA s hr b hg he ho hf']
+      exact ih _ (hr.byte b) hg he ho
 
 /-- While the second part reads, `Seq` takes bytes as the second part does. -/
-theorem seq_feed_second (lawB : Lawful BB (Parser.ofParse PB BB).full (Parser.ofParse PB BB).byte)
-    (l : Bytes) : ∀ (s : parse.Seq A B), s.given = false → s.ended = false →
-      s.on_second = true →
+theorem seq_feed_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
+    (l : Bytes) : ∀ (s : parse.Seq A B), (Parser.ofParse PB BB).Reach b0 s.second →
+      s.given = false → s.ended = false → s.on_second = true →
       (seqParser PA BA PB BB).feed s l =
         ({ s with second := ((Parser.ofParse PB BB).feed s.second l).1 },
           ((Parser.ofParse PB BB).feed s.second l).2) := by
   induction l with
-  | nil => intro s _ _ _; simp [Parser.feed, feed]
+  | nil => intro s _ _ _ _; simp [Parser.feed, feed]
   | cons b l ih =>
-    intro s hg he ho
+    intro s hr hg he ho
     by_cases hf : (Parser.ofParse PB BB).full s.second = true
     · have hs : (seqParser PA BA PB BB).full s = true := by
-        rw [seq_full_second PA BA PB BB lawB s hg he ho, hf]
+        rw [seq_full_second PA BA PB BB hB s hr hg he ho, hf]
       simp [Parser.feed, feed, hs, hf]
     · have hf' : (Parser.ofParse PB BB).full s.second = false := by simpa using hf
       have hs : (seqParser PA BA PB BB).full s = false := by
-        rw [seq_full_second PA BA PB BB lawB s hg he ho]; exact hf'
+        rw [seq_full_second PA BA PB BB hB s hr hg he ho]; exact hf'
       simp only [Parser.feed, feed, hs, hf', Bool.false_eq_true, ↓reduceIte]
-      rw [seq_byte_second PA BA PB BB lawB s b hg he ho hf']
-      exact ih _ hg he ho
+      rw [seq_byte_second PA BA PB BB hB s hr b hg he ho hf']
+      exact ih _ (hr.byte b) hg he ho
 
 /-- While the second part reads, `Seq` does what the second part's verdict
 says, with its values as `Part::Second`. -/
-theorem seq_meets_second
-    (lawB : Lawful BB (Parser.ofParse PB BB).full (Parser.ofParse PB BB).byte)
+theorem seq_meets_second {b0 : B} (hB : (Parser.ofParse PB BB).LawfulFrom b0)
     (again : (Parser.ofParse PB BB).EndsAgain) :
-    ∀ (vb : Verdict OB EB) (s : parse.Seq A B) (l : Bytes), s.given = false →
+    ∀ (vb : Verdict OB EB) (s : parse.Seq A B) (l : Bytes),
+      (Parser.ofParse PB BB).Reach b0 s.second → s.given = false →
       s.ended = false → s.on_second = true → (Parser.ofParse PB BB).MeetsAt s.second l vb →
       (seqParser PA BA PB BB).MeetsAt s l (vb.second (α := OA) (ε := EA)) := by
   intro vb
   induction vb with
   | last w n =>
-    intro s l hg he ho h
+    intro s l hr hg he ho h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.second, Parser.MeetsAt]
     refine ⟨hn, { s with second := s1 }, { s with second := s2, given := true }, ?_, ?_, ?_⟩
-    · rw [seq_feed_second PA BA PB BB lawB l s hg he ho, hfeed]
-    · rw [seq_full_second PA BA PB BB lawB { s with second := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
+    · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, he, ho, hnext, parse.Fed.is_last, parse.Fed.map,
         P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once, parse.Part.Second.constructor]
   | more w n rest ih =>
-    intro s l hg he ho h
+    intro s l hr hg he ho h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext, hrest⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
+    have hr2 := hr1.more hnext
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.second, Parser.MeetsAt]
     refine ⟨hn, { s with second := s1 }, { s with second := s2, given := false }, ?_, ?_, ?_,
-      ih _ _ rfl he ho hrest⟩
-    · rw [seq_feed_second PA BA PB BB lawB l s hg he ho, hfeed]
-    · rw [seq_full_second PA BA PB BB lawB { s with second := s1 } hg he ho]; exact hfull
+      ih _ _ hr2 rfl he ho hrest⟩
+    · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
+    · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, he, ho, hnext, parse.Fed.is_last, parse.Fed.map,
         P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once, parse.Part.Second.constructor]
   | refuse e n =>
-    intro s l hg he ho h
+    intro s l hr hg he ho h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.second, Parser.MeetsAt]
     refine ⟨hn, { s with second := s1 }, { s with second := s2, given := true }, ?_, ?_, ?_⟩
-    · rw [seq_feed_second PA BA PB BB lawB l s hg he ho, hfeed]
-    · rw [seq_full_second PA BA PB BB lawB { s with second := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
+    · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, he, ho, hnext]
   | short e =>
-    intro s l hg he ho h
+    intro s l hr hg he ho h
     obtain ⟨s1, hfeed, hfull, hnext, hends⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.second, Parser.MeetsAt]
     refine ⟨{ s with second := s1 }, ?_, ?_, ?_, ?_⟩
-    · rw [seq_feed_second PA BA PB BB lawB l s hg he ho, hfeed]
-    · rw [seq_full_second PA BA PB BB lawB { s with second := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_second PA BA PB BB hB l s hr hg he ho, hfeed]
+    · rw [seq_full_second PA BA PB BB hB { s with second := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, he, ho, hnext]
     · cases e with
@@ -260,60 +275,69 @@ theorem seq_meets_second
 
 /-- While the first part reads, with the second part at `b0`, `Seq` does
 what `Verdict.seq` says. -/
-theorem seq_meets_first
-    (lawA : Lawful BA (Parser.ofParse PA BA).full (Parser.ofParse PA BA).byte)
-    (lawB : Lawful BB (Parser.ofParse PB BB).full (Parser.ofParse PB BB).byte)
-    (again : (Parser.ofParse PB BB).EndsAgain) (b0 : B) (DB : Bytes → Verdict OB EB)
+theorem seq_meets_first {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (hB : (Parser.ofParse PB BB).LawfulFrom b0)
+    (again : (Parser.ofParse PB BB).EndsAgain) (DB : Bytes → Verdict OB EB)
     (hb : ∀ l, (Parser.ofParse PB BB).MeetsAt b0 l (DB l)) :
-    ∀ (va : Verdict OA EA) (s : parse.Seq A B) (l : Bytes), s.given = false →
+    ∀ (va : Verdict OA EA) (s : parse.Seq A B) (l : Bytes),
+      (Parser.ofParse PA BA).Reach a0 s.first → s.given = false →
       s.ended = false → s.on_second = false → s.second = b0 → va.NoEndValue →
       (Parser.ofParse PA BA).MeetsAt s.first l va →
       (seqParser PA BA PB BB).MeetsAt s l (va.seq DB l) := by
   intro va
   induction va with
   | last v n =>
-    intro s l hg he ho hs _ h
+    intro s l hr hg he ho hs _ h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.seq, Parser.MeetsAt]
     refine ⟨hn, { s with first := s1 }, { s with first := s2, on_second := true }, ?_, ?_, ?_, ?_⟩
-    · rw [seq_feed_first PA BA PB BB lawA l s hg he ho, hfeed]
-    · rw [seq_full_first PA BA PB BB lawA { s with first := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
+    · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, ho, hnext, parse.Fed.is_last, parse.Fed.found]
-    · apply seq_meets_second PA BA PB BB lawB again (DB (l.drop n))
-        { s with first := s2, on_second := true } (l.drop n) hg he rfl
+    · have hb0 : (Parser.ofParse PB BB).Reach b0
+          ({ s with first := s2, on_second := true } : parse.Seq A B).second := by
+        show (Parser.ofParse PB BB).Reach b0 s.second
+        rw [hs]; exact .start
+      apply seq_meets_second PA BA PB BB hB again (DB (l.drop n))
+        { s with first := s2, on_second := true } (l.drop n) hb0 hg he rfl
       rw [show ({ s with first := s2, on_second := true } : parse.Seq A B).second = b0 from hs]
       exact hb _
   | more v n rest ih =>
-    intro s l hg he ho hs hv h
+    intro s l hr hg he ho hs hv h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext, hrest⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
+    have hr2 := hr1.more hnext
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.seq, Parser.MeetsAt]
     refine ⟨hn, { s with first := s1 }, { s with first := s2, on_second := false }, ?_, ?_, ?_,
-      ih _ _ hg he rfl hs hv hrest⟩
-    · rw [seq_feed_first PA BA PB BB lawA l s hg he ho, hfeed]
-    · rw [seq_full_first PA BA PB BB lawA { s with first := s1 } hg he ho]; exact hfull
+      ih _ _ hr2 hg he rfl hs hv hrest⟩
+    · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
+    · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, ho, hnext, parse.Fed.is_last, parse.Fed.found]
   | refuse e n =>
-    intro s l hg he ho _ _ h
+    intro s l hr hg he ho _ _ h
     obtain ⟨hn, s1, s2, hfeed, hfull, hnext⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.seq, Parser.MeetsAt]
     refine ⟨hn, { s with first := s1 }, { s with first := s2, given := true }, ?_, ?_, ?_⟩
-    · rw [seq_feed_first PA BA PB BB lawA l s hg he ho, hfeed]
-    · rw [seq_full_first PA BA PB BB lawA { s with first := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
+    · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, ho, hnext]
   | short e =>
-    intro s l hg he ho _ hv h
+    intro s l hr hg he ho _ hv h
     obtain ⟨s1, hfeed, hfull, hnext, hends⟩ := h
+    have hr1 := Parser.reach_of_feed _ hr hfeed
     simp only [Parser.ofParse] at hnext
     simp only [Verdict.seq, Parser.MeetsAt]
     refine ⟨{ s with first := s1 }, ?_, ?_, ?_, ?_⟩
-    · rw [seq_feed_first PA BA PB BB lawA l s hg he ho, hfeed]
-    · rw [seq_full_first PA BA PB BB lawA { s with first := s1 } hg he ho]; exact hfull
+    · rw [seq_feed_first PA BA PB BB hA l s hr hg he ho, hfeed]
+    · rw [seq_full_first PA BA PB BB hA { s with first := s1 } hr1 hg he ho]; exact hfull
     · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
         hg, ho, hnext]
     · cases e with
@@ -343,21 +367,177 @@ theorem seq_meets_first
         · simp [seqParser, Parser.ofParse,
             parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, hnext2]
 
+/-- The states `Seq` reaches from `Seq::new(a0, b0)`: nothing has ended,
+and either a value or refusal was given, or the first part reads from a
+state it reaches with the second part still at `b0`, or the second part
+reads from a state it reaches. -/
+def SeqReached (a0 : A) (b0 : B) (t : parse.Seq A B) : Prop :=
+  t.ended = false ∧ (t.given = true ∨
+    (t.given = false ∧ t.on_second = false ∧ (Parser.ofParse PA BA).Reach a0 t.first ∧
+      t.second = b0) ∨
+    (t.given = false ∧ t.on_second = true ∧ (Parser.ofParse PB BB).Reach b0 t.second))
+
+/-- On the states it reaches, `Seq`'s `full` is total and its `byte` is
+total and stays among them. -/
+theorem seq_reached_byte {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (hB : (Parser.ofParse PB BB).LawfulFrom b0) (t : parse.Seq A B)
+    (ht : SeqReached PA BA PB BB a0 b0 t) :
+    (∃ v, (seqParser PA BA PB BB).bytes.full t = ok v) ∧
+      ∀ b, ∃ t', (seqParser PA BA PB BB).bytes.byte t b = ok t' ∧
+        SeqReached PA BA PB BB a0 b0 t' := by
+  obtain ⟨he, hg | ⟨hg, ho, hr, hs⟩ | ⟨hg, ho, hr⟩⟩ := ht
+  · have hf : (seqParser PA BA PB BB).bytes.full t = ok true := by
+      simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg]
+    refine ⟨⟨true, hf⟩, fun b => ⟨t, ?_, he, Or.inl hg⟩⟩
+    show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB t b = ok t
+    simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
+      parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg]
+  · have h1 := hA.full_eq _ hr
+    simp only [Parser.ofParse] at h1
+    have hf : (seqParser PA BA PB BB).bytes.full t =
+        ok (Parser.full (Parser.ofParse PA BA) t.first) := by
+      simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he,
+        ho, h1]
+    refine ⟨⟨_, hf⟩, fun b => ?_⟩
+    cases hfa : (Parser.ofParse PA BA).full t.first
+    · refine ⟨{ t with first := (Parser.ofParse PA BA).byte t.first b }, ?_,
+        he, Or.inr (Or.inl ⟨hg, ho, hr.byte b, hs⟩)⟩
+      have h2 := hA.byte_eq _ hr b
+      simp only [Parser.ofParse] at h2 hfa
+      show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB t b = ok _
+      simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
+        parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, h2, hfa, Parser.ofParse]
+    · refine ⟨t, ?_, he, Or.inr (Or.inl ⟨hg, ho, hr, hs⟩)⟩
+      simp only [Parser.ofParse] at hfa
+      show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB t b = ok t
+      simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
+        parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, hfa]
+  · have h1 := hB.full_eq _ hr
+    simp only [Parser.ofParse] at h1
+    have hf : (seqParser PA BA PB BB).bytes.full t =
+        ok (Parser.full (Parser.ofParse PB BB) t.second) := by
+      simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he,
+        ho, h1]
+    refine ⟨⟨_, hf⟩, fun b => ?_⟩
+    cases hfb : (Parser.ofParse PB BB).full t.second
+    · refine ⟨{ t with second := (Parser.ofParse PB BB).byte t.second b }, ?_,
+        he, Or.inr (Or.inr ⟨hg, ho, hr.byte b⟩)⟩
+      have h2 := hB.byte_eq _ hr b
+      simp only [Parser.ofParse] at h2 hfb
+      show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB t b = ok _
+      simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
+        parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, h2, hfb, Parser.ofParse]
+    · refine ⟨t, ?_, he, Or.inr (Or.inr ⟨hg, ho, hr⟩)⟩
+      simp only [Parser.ofParse] at hfb
+      show parse.Seq.Insts.Fictionet_codecParseBytewise.byte PA BA PB BB t b = ok t
+      simp [parse.Seq.Insts.Fictionet_codecParseBytewise.byte,
+        parse.Seq.Insts.Fictionet_codecParseBytewise.full, hg, he, ho, h1, hfb]
+
+/-- A part `Seq` gives with more to follow leaves it among the states it
+reaches. -/
+theorem seq_reached_more {a0 : A} {b0 : B} (t t' : parse.Seq A B) (v : parse.Part OA OB)
+    (ht : SeqReached PA BA PB BB a0 b0 t)
+    (hn : (seqParser PA BA PB BB).next t = ok (some (.Ok (.More v)), t')) :
+    SeqReached PA BA PB BB a0 b0 t' := by
+  obtain ⟨he, hg | ⟨hg, ho, hr, hs⟩ | ⟨hg, ho, hr⟩⟩ := ht
+  · simp [seqParser, Parser.ofParse, parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next,
+      hg] at hn
+  · simp only [seqParser, Parser.ofParse,
+      parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho,
+      Bool.false_eq_true, ↓reduceIte] at hn
+    cases hA : PA.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next t.first with
+    | vis i k => simp [hA, vis_not_ok] at hn
+    | div => simp [hA] at hn
+    | ret p =>
+      obtain ⟨o, t1⟩ := p
+      rw [hA] at hn
+      cases o with
+      | none => simp at hn
+      | some r =>
+        cases r with
+        | Err e => simp at hn
+        | Ok fed =>
+          cases fed with
+          | More w =>
+            simp [parse.Fed.is_last, parse.Fed.found] at hn
+            obtain ⟨_, rfl⟩ := hn
+            exact ⟨he, Or.inr (Or.inl ⟨rfl, rfl, hr.more hA, hs⟩)⟩
+          | Last w =>
+            simp [parse.Fed.is_last, parse.Fed.found] at hn
+            obtain ⟨_, rfl⟩ := hn
+            refine ⟨he, Or.inr (Or.inr ⟨rfl, rfl, ?_⟩)⟩
+            show (Parser.ofParse PB BB).Reach b0 t.second
+            rw [hs]; exact .start
+  · simp only [seqParser, Parser.ofParse,
+      parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError.next, hg, ho, he,
+      Bool.false_eq_true, ↓reduceIte] at hn
+    cases hB : PB.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next t.second with
+    | vis i k => simp [hB, vis_not_ok] at hn
+    | div => simp [hB] at hn
+    | ret p =>
+      obtain ⟨o, t1⟩ := p
+      rw [hB] at hn
+      cases o with
+      | none => simp at hn
+      | some r =>
+        cases r with
+        | Err e => simp at hn
+        | Ok fed =>
+          cases fed with
+          | More w =>
+            simp [parse.Fed.is_last, parse.Fed.map,
+              P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once,
+              parse.Part.Second.constructor] at hn
+            obtain ⟨_, rfl⟩ := hn
+            exact ⟨rfl, Or.inr (Or.inr ⟨rfl, rfl, hr.more hB⟩)⟩
+          | Last w =>
+            simp [parse.Fed.is_last, parse.Fed.map,
+              P.Insts.CoreOpsFunctionFnOnceTupleYPart.call_once,
+              parse.Part.Second.constructor] at hn
+
+/-- `Seq` keeps the laws on every state it reaches from `Seq::new(a0, b0)`
+when each part keeps them on the states it reaches from its start. -/
+theorem seq_lawful_from {a0 : A} {b0 : B} (hA : (Parser.ofParse PA BA).LawfulFrom a0)
+    (hB : (Parser.ofParse PB BB).LawfulFrom b0) :
+    (seqParser PA BA PB BB).LawfulFrom
+      { first := a0, second := b0, on_second := false, given := false, ended := false } := by
+  apply Parser.lawfulFrom_of_inv _ (SeqReached PA BA PB BB a0 b0)
+    ⟨rfl, Or.inr (Or.inl ⟨rfl, rfl, .start, rfl⟩)⟩
+  · intro t b ht
+    obtain ⟨t', hb, ht'⟩ := (seq_reached_byte PA BA PB BB hA hB t ht).2 b
+    change SeqReached PA BA PB BB a0 b0 (byteMeaning (seqParser PA BA PB BB).bytes t b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact ht'
+  · intro t t' v ht hn
+    exact seq_reached_more PA BA PB BB t t' v ht hn
+  · intro t ht
+    obtain ⟨v, hv⟩ := (seq_reached_byte PA BA PB BB hA hB t ht).1
+    change _ = ok (fullMeaning (seqParser PA BA PB BB).bytes t)
+    rw [fullMeaning_of_eq _ _ _ hv]
+    exact hv
+  · intro t ht b
+    obtain ⟨t', hb, _⟩ := (seq_reached_byte PA BA PB BB hA hB t ht).2 b
+    change _ = ok (byteMeaning (seqParser PA BA PB BB).bytes t b)
+    rw [byteMeaning_of_eq _ _ _ _ hb]
+    exact hb
+  · intro t _ _ r
+    exact default_run_eq_byte _ _ t r
+
 /-- `Seq<A, B>`, from `Seq::new(a0, b0)` with `A` reading `DA` from `a0` and
 `B` reading `DB` from `b0`, reads `seqReads DA DB`: `A`'s values as
 `Part::First` (never last), then `B`'s verdict on the bytes after `A`'s last
 value, as `Part::Second`. `A` must never complete a value when the input
 ends, and `B` must keep `EndsAgain`. -/
 theorem seq_reads (a0 : A) (b0 : B) (DA : Bytes → Verdict OA EA) (DB : Bytes → Verdict OB EB)
-    (ha : (Parser.ofParse PA BA).Reads a0 DA) (hb : (Parser.ofParse PB BB).Reads b0 DB)
+    (ha : (Parser.ofParse PA BA).ReadsFrom a0 DA) (hb : (Parser.ofParse PB BB).ReadsFrom b0 DB)
     (hva : ∀ l, (DA l).NoEndValue) (again : (Parser.ofParse PB BB).EndsAgain)
     (s : parse.Seq A B) (hs : parse.Seq.new a0 b0 = ok s) :
-    (seqParser PA BA PB BB).Reads s (seqReads DA DB) := by
+    (seqParser PA BA PB BB).ReadsFrom s (seqReads DA DB) := by
   simp only [parse.Seq.new, ok.injEq] at hs
   subst hs
-  refine ⟨seq_lawful PA BA PB BB _ _ _ _ ha.lawful hb.lawful, fun l => ?_⟩
-  exact seq_meets_first PA BA PB BB ha.lawful hb.lawful again b0 DB hb.meets (DA l) _ l rfl rfl
-    rfl rfl (hva l) (ha.meets l)
+  refine ⟨seq_lawful_from PA BA PB BB ha.lawful hb.lawful, fun l => ?_⟩
+  exact seq_meets_first PA BA PB BB ha.lawful hb.lawful again DB hb.meets (DA l) _ l .start rfl
+    rfl rfl rfl (hva l) (ha.meets l)
 
 /-- `Seq` keeps `EndsAgain` when both parts do. -/
 theorem seq_ends_again (againA : (Parser.ofParse PA BA).EndsAgain)
@@ -419,10 +599,10 @@ example (N M : Usize) (a0 : parse.ReadArray N) (b0 : parse.ReadArray M)
     (seqParser (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N)
       (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)
       (parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut M)
-      (parse.ReadArray.Insts.Fictionet_codecParseBytewise M)).Reads s
+      (parse.ReadArray.Insts.Fictionet_codecParseBytewise M)).ReadsFrom s
       (seqReads (arrayReads N) (arrayReads M)) :=
-  seq_reads _ _ _ _ a0 b0 _ _ (array_of_parse N ▸ array_reads N a0 ha)
-    (array_of_parse M ▸ array_reads M b0 hb)
+  seq_reads _ _ _ _ a0 b0 _ _ (array_of_parse N ▸ (array_reads N a0 ha).reads_from)
+    (array_of_parse M ▸ (array_reads M b0 hb).reads_from)
     (array_no_end_value N) (array_of_parse M ▸ array_ends_again M) s hs
 
 /-- A line, then a big-endian `u16`. -/
@@ -438,11 +618,12 @@ example (D : U8) (a0 : parse.Until D) (ha : parse.Until.new D = ok a0)
         parse.Be.Insts.Fictionet_codecParseEndian
         U16.Insts.Fictionet_codecParseNumber)
       (parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
-        parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber)).Reads s
+        parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (untilReads D) (uintReads 2#usize beNat 65535 (uintOf .U16))) :=
   seq_reads (parse.Until.Insts.Fictionet_codecParseParseSpanLineError D)
-    (parse.Until.Insts.Fictionet_codecParseBytewise D) _ _ a0 b0 _ _ (until_reads D a0 ha)
-    (u16_be_reads b0 hb)
+    (parse.Until.Insts.Fictionet_codecParseBytewise D) _ _ a0 b0 _ _
+    (until_reads D a0 ha).reads_from
+    (u16_be_reads b0 hb).reads_from
     (until_no_end_value D) (uint_ends_again _ _ _) s hs
 
 section UintSecond
@@ -463,9 +644,10 @@ example (b0 : parse.Uint parse.Be U8 1#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U8 1#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 1#usize BE U8.Insts.Fictionet_codecParseNumber)
-      (UB 1#usize BE U8.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 1#usize BE U8.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 1#usize beNat 255 (uintOf .U8))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u8_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u8_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U16 2#usize)
@@ -474,9 +656,10 @@ example (b0 : parse.Uint parse.Le U16 2#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U16 2#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 2#usize LE U16.Insts.Fictionet_codecParseNumber)
-      (UB 2#usize LE U16.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 2#usize LE U16.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 2#usize leNat 65535 (uintOf .U16))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u16_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u16_le_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Be U32 4#usize)
@@ -485,9 +668,10 @@ example (b0 : parse.Uint parse.Be U32 4#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U32 4#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 4#usize BE U32.Insts.Fictionet_codecParseNumber)
-      (UB 4#usize BE U32.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 4#usize BE U32.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 4#usize beNat 4294967295 (uintOf .U32))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u32_be_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u32_be_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U32 4#usize)
@@ -496,9 +680,10 @@ example (b0 : parse.Uint parse.Le U32 4#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U32 4#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 4#usize LE U32.Insts.Fictionet_codecParseNumber)
-      (UB 4#usize LE U32.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 4#usize LE U32.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 4#usize leNat 4294967295 (uintOf .U32))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u32_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u32_le_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Be U64 8#usize)
@@ -507,9 +692,10 @@ example (b0 : parse.Uint parse.Be U64 8#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U64 8#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 8#usize BE U64.Insts.Fictionet_codecParseNumber)
-      (UB 8#usize BE U64.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 8#usize BE U64.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 8#usize beNat 18446744073709551615 (uintOf .U64))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u64_be_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u64_be_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U64 8#usize)
@@ -518,9 +704,10 @@ example (b0 : parse.Uint parse.Le U64 8#usize)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U64 8#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 8#usize LE U64.Insts.Fictionet_codecParseNumber)
-      (UB 8#usize LE U64.Insts.Fictionet_codecParseNumber)).Reads s
+      (UB 8#usize LE U64.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 8#usize leNat 18446744073709551615 (uintOf .U64))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha) (u64_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (u64_le_reads b0 hb).reads_from
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 /-- `N` bytes, then the rest of the input. -/
@@ -528,14 +715,15 @@ example (b0 : layout.Tail)
     (hb : layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser = ok b0)
     (s : parse.Seq (parse.ReadArray N) layout.Tail) (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
-      layout.Tail.Insts.Fictionet_codecParseBytewise).Reads s
+      layout.Tail.Insts.Fictionet_codecParseBytewise).ReadsFrom s
       (seqReads (arrayReads N) tailReads) :=
   seq_reads (RAP N) (RAB N) layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
-    layout.Tail.Insts.Fictionet_codecParseBytewise a0 b0 _ _ (array_reads N a0 ha)
-    (tail_reads b0 hb) (array_no_end_value N) tail_ends_again s hs
+    layout.Tail.Insts.Fictionet_codecParseBytewise a0 b0 _ _ (array_reads N a0 ha).reads_from
+    (tail_reads b0 hb).reads_from (array_no_end_value N) tail_ends_again s hs
 
 end UintSecond
 
+#print axioms seq_lawful_from
 #print axioms seq_reads
 #print axioms seq_ends_again
 #print axioms seq_reset

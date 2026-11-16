@@ -59,7 +59,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 8659 4.1 | CAA tag has nonzero length and only ASCII letters/digits | `decodeExtension` |
 | 9460 2.2 | SVCB/HTTPS target is uncompressed; parameter envelopes fit and keys strictly increase | `decodeExtension`, `decodeRDataNames`, `svcParams` |
 | 8945 4.2 | TSIG algorithm name is uncompressed; MAC and other-data lengths delimit their fields | `decodeExtension`, `decodeRDataNames`, `expectEnd` |
-| 6891 5 | Never generate or pass binary labels: a received label with a reserved tag (0x40-0xBF) fails decoding, so no decoded message carries one on; an encoded message must decode | `readLabels` (receive and pass), `Encodes` (generate) |
+| 6891 5 | Never generate or pass binary labels: a received extended label (0x40-0x7F) fails decoding, so no decoded message carries one on; a byte-level forwarder passes no message whose decoding reaches one; an encoded message must decode | `readLabels` (agents that decode), `ForwarderNoBinaryLabels` (byte-level forwarders), `Encodes` (generate) |
 | 6891 6.1.1 | OPT only in additional, at most one, root owner; TSIG/SIG(0) last | `decodeRecord`, `plainRRs`, `optCount`, `decodeWith`, `SenderRules` |
 | 6891 6.1.1 | Query OPT requires response OPT; duplicate query OPT requires FORMERR | `ResponseTo`, `MustReplyFormErr`, `FormErrReply` |
 | 6891 6.1.1, 6.2.1 | Never cache, forward, load or store OPT as ordinary DNS data | `Storable`, `CacheEntry`, `OptNotForwarded`, `ZoneStructure` |
@@ -587,9 +587,12 @@ inductive DecodeError where
   /-- A label or pointer runs past the end of the message, or past the end of
   the RDATA the name sits in (RFC 1035 3.1, 4.1.4). -/
   | nameOutOfBounds
-  /-- A length octet whose top two bits are 01 or 10 (RFC 1035 4.1.4:
-  reserved; RFC 6891 section 5: binary labels deprecated, no extended label
-  type is defined for use). -/
+  /-- A length octet whose top two bits are 01, 0x40-0x7F: an extended
+  label, such as a binary label (RFC 6891 section 5: binary labels are
+  deprecated and no extended label type is defined for use). -/
+  | extendedLabelType
+  /-- A length octet whose top two bits are 10, 0x80-0xBF (RFC 1035 4.1.4:
+  reserved for future use). -/
   | reservedLabelType
   /-- A pointer whose offset is not the start of a prior occurrence of a name
   (RFC 1035 4.1.4). -/
@@ -655,6 +658,7 @@ def readLabels (msg : Bytes) (tbl : Table) (limit pos : Nat) :
         | some tail => .ok ([], pos, tail, pos + 2)
         | none => .error .pointerNotPrior
       else .error .nameOutOfBounds
+    else if b < 128 then .error .extendedLabelType
     else .error .reservedLabelType
   else .error .nameOutOfBounds
 termination_by limit - pos
@@ -2090,6 +2094,19 @@ discusses sizes), but it is above 512. -/
 def MiddleboxUdpLimit (passes : Bytes → Prop) (limit : Nat) : Prop :=
   512 < limit ∧ ∀ b, Valid b → b.length ≤ limit → passes b
 
+/-- RFC 6891 section 5: implementations "MUST NOT generate or pass Binary
+Labels in their communications." This is the rule for an agent that passes
+DNS messages on as octets without decoding them, such as a middlebox that
+only forwards queries to a recursive resolver: `passes b` says it passes
+`b` on. It passes no message in which decoding, with or without the RFC
+3597 section 4 legacy layouts, reaches an extended label (first octet
+0x40-0x7F), the label type binary labels use. Decoding stops at the first
+structural fault, and after one no later octet is placed as a label, so
+this covers every label the message structure identifies. Agents that
+decode never pass one on, since `readLabels` rejects it. -/
+def ForwarderNoBinaryLabels (passes : Bytes → Prop) : Prop :=
+  ∀ b, passes b → ∀ opq, decodeWith opq b ≠ .error .extendedLabelType
+
 /-- RFC 3597 3: "name servers and resolvers MUST handle RRs of unknown type
 transparently. That is, they must treat the RDATA section of such RRs as
 unstructured binary data, storing and transmitting it without change", and
@@ -2829,8 +2846,37 @@ example : ([readLabels [192, 0] [] 2 0,
 (RFC 1035 section 3.1 and RFC 6891 section 5). -/
 example : (match readLabels [64, 0] [] 2 0, readLabels [128, 0] [] 2 0,
     readLabels [3, 65] [] 2 0 with
-    | .error .reservedLabelType, .error .reservedLabelType, .error .nameOutOfBounds => true
+    | .error .extendedLabelType, .error .reservedLabelType, .error .nameOutOfBounds => true
     | _, _, _ => false) = true := by decide +kernel
+
+/-- A query whose QNAME starts with the extended label octet 0x41
+(RFC 6891 section 5). -/
+private def binaryLabelQuery : Bytes :=
+  [0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 65, 0, 0, 1, 0, 1]
+
+/-- Both decoding profiles stop at the extended label. -/
+example : ([decodeWith false binaryLabelQuery, decodeWith true binaryLabelQuery].all
+      fun r => match r with
+        | .error .extendedLabelType => true
+        | _ => false) = true := by decide +kernel
+
+/-- A forwarder that passes every octet string passes binary labels; one
+that passes only decodable messages does not (RFC 6891 section 5). -/
+example : ¬ ForwarderNoBinaryLabels (fun _ => True) ∧
+    ForwarderNoBinaryLabels (fun b => ∀ opq, ∃ m, decodeWith opq b = .ok m) := by
+  constructor
+  · intro h
+    apply h binaryLabelQuery trivial false
+    have stops : (match decodeWith false binaryLabelQuery with
+        | .error .extendedLabelType => true
+        | _ => false) = true := by decide +kernel
+    split at stops
+    · assumption
+    · cases stops
+  · intro b ok opq bad
+    obtain ⟨m, good⟩ := ok opq
+    rw [bad] at good
+    cases good
 
 /-- Four maximum labels exceed the 255-octet name limit. -/
 example : (match decodeName ((List.replicate 4 (63 :: List.replicate 63 97)).flatten ++ [0])
