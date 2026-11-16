@@ -4,6 +4,7 @@ open Lake DSL
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 require entropySpec from "entropy-spec"
 require domainNamesSpec from "../../specs/domain-names"
+require serialArithmeticSpec from "serial-spec"
 
 package coreProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
@@ -27,3 +28,7 @@ package coreProofs where
 @[default_target] lean_lib Entropy
 
 @[default_target] lean_lib EntropyFacts
+
+@[default_target] lean_lib Serial
+
+@[default_target] lean_lib SerialFacts

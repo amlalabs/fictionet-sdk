@@ -23,25 +23,52 @@ connection establishment and the server sets the initial window size to be
 example : (((⟨65535, 0⟩ : Credit).charge (60 * 1024)).shift 65535 (16 * 1024) (2 ^ 31 - 1)).map
     Credit.available = some (-(44 * 1024)) := by decide
 
+/-- The client's stream account after the SETTINGS frame of that example. -/
+def minus44 : Credit := ⟨16 * 1024, 60 * 1024⟩
+
 /-- RFC 9113 section 6.9.2, the same example: the client "retains a negative
 flow-control window until WINDOW_UPDATE frames restore the window to being
-positive". Nothing fits until then. The empty DATA frame with END_STREAM
-may be sent under the section 6.9.1 reading and not under the section 6.9.2
-one. -/
-example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).Allows 1 := by decide
-example : (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .allowed 0 true := by decide
-example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .blocked 0 true := by decide
-example : ¬ (⟨16 * 1024, 60 * 1024⟩ : Credit).MaySend .allowed 0 false := by decide
+positive". The window is held back and nothing fits. The empty DATA frame
+with END_STREAM may be sent under the section 6.9.1 reading and not under the
+section 6.9.2 one. -/
+example : awaitsPositive false minus44 = true := by decide
+example : ¬ minus44.Allows 1 := by decide
+example : minus44.MaySend .allowed true 0 true := by decide
+example : ¬ minus44.MaySend .blocked true 0 true := by decide
+example : ¬ minus44.MaySend .allowed true 0 false := by decide
 
 /-- A WINDOW_UPDATE of exactly 44 KB brings the window back to zero, not
-positive: still no new frame under either reading but the empty END_STREAM
-one under section 6.9.1. One more octet makes it positive. -/
-example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024) (2 ^ 31 - 1)).map
-    (fun v => decide (v.MaySend .allowed 0 false))) = some false := by decide
-example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024) (2 ^ 31 - 1)).map
-    (fun v => decide (v.MaySend .blocked 0 true))) = some false := by decide
-example : (((⟨16 * 1024, 60 * 1024⟩ : Credit).grant (44 * 1024 + 1) (2 ^ 31 - 1)).map
-    (fun v => decide (v.MaySend .blocked 1 false))) = some true := by decide
+positive: it is still held back, so no frame under either reading but the
+empty END_STREAM one under section 6.9.1. One more octet makes it positive and
+releases it. -/
+example : (minus44.grant (44 * 1024) (2 ^ 31 - 1)).map (awaitsPositive true) = some true := by decide
+example : (minus44.grant (44 * 1024) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .allowed true 0 false)) = some false := by decide
+example : (minus44.grant (44 * 1024) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .allowed true 0 true)) = some true := by decide
+example : (minus44.grant (44 * 1024) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .blocked true 0 true)) = some false := by decide
+example : (minus44.grant (44 * 1024 + 1) (2 ^ 31 - 1)).map (awaitsPositive true) = some false := by decide
+example : (minus44.grant (44 * 1024 + 1) (2 ^ 31 - 1)).map
+    (fun v => decide (v.MaySend .blocked false 1 false)) = some true := by decide
+
+/-- RFC 9113 section 6.9.1: a window that is zero and was never negative,
+here one that a sender used up, holds no space, and a frame of length 0 does
+not exceed it. A zero-length DATA frame may be sent, with or without
+END_STREAM, under either reading; one octet may not. -/
+example : awaitsPositive false ((⟨100, 0⟩ : Credit).charge 100) = false := by decide
+example : (⟨0, 0⟩ : Credit).MaySend .blocked false 0 false := by decide
+example : (⟨0, 0⟩ : Credit).MaySend .blocked false 0 true := by decide
+example : ¬ (⟨0, 0⟩ : Credit).MaySend .allowed false 1 false := by decide
+
+/-- The receiver's check: a zero-length frame in a zero window is fine, one
+octet more than the window is not, and the empty END_STREAM frame is fine in a
+negative window (RFC 9113 section 6.9.1); a zero-length frame without
+END_STREAM in a negative window breaks section 6.9.2. -/
+example : ¬ (⟨0, 0⟩ : Credit).ExceededBy 0 false := by decide
+example : (⟨0, 0⟩ : Credit).ExceededBy 1 false := by decide
+example : ¬ minus44.ExceededBy 0 true := by decide
+example : minus44.ExceededBy 0 false := by decide
 
 /-- RFC 9113 section 6.9.1: a window may not pass 2^31-1. -/
 example : (⟨2 ^ 31 - 1, 0⟩ : Credit).grant 1 (2 ^ 31 - 1) = none := by decide
@@ -88,8 +115,8 @@ example : ((⟨5000, 4000⟩ : Credit).setLimit 3000).available = -1000 := by de
 example : ((⟨5000, 4000⟩ : Credit).setLimit 3000).usable = 0 := by decide
 
 /-- RFC 9000 section 7.5: at least 4096 bytes of out-of-order CRYPTO data.
-A buffer of `cryptoMinimum` slots holds a byte at offset 4095 above a gap, and
-under this spec's span reading refuses a lone byte at offset 4096 (see
+A buffer of `cryptoMinimum` slots holds a byte at offset 4095 above a gap and
+refuses a lone byte at offset 4096, which only the count reading requires (see
 "Choices the RFCs leave open" in `ByteStream`). -/
 theorem crypto_fits : ¬ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflows ⟨4095, [1]⟩ := by
   rw [ReceiveBuffer.Overflows, rightEdge_empty, cryptoMinimum]; decide
@@ -100,6 +127,26 @@ theorem crypto_overflows : (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflo
 example : ¬ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).Overflows ⟨1, List.replicate 4095 0⟩ :=
   not_overflows_of_caught_up _ _ cryptoMinimum (by decide) (by rw [capacity_empty]; exact Nat.le_refl _)
     (by unfold OffsetData.stop; rw [List.length_replicate]; decide)
+
+/-- The span reading requires the byte at offset 4095 and not the one at
+4096; the count reading requires both, since each is one byte held. -/
+example : CryptoReading.Requires .span (empty cryptoMinimum 0 : ReceiveBuffer UInt8) ⟨4095, [1]⟩ := by
+  show 4095 + 1 ≤ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).frontier + cryptoMinimum
+  rw [frontier_empty]; decide
+example : ¬ CryptoReading.Requires .span (empty cryptoMinimum 0 : ReceiveBuffer UInt8) ⟨4096, [1]⟩ := by
+  show ¬ 4096 + 1 ≤ (empty cryptoMinimum 0 : ReceiveBuffer UInt8).frontier + cryptoMinimum
+  rw [frontier_empty]; decide
+
+/-- Under the count reading a lone byte just past the right edge of a small
+buffer is required, and the buffer cannot hold it: `not_meetsCrypto_count`. -/
+example : CryptoReading.Requires .count (empty 8 0 : ReceiveBuffer UInt8) ⟨8, [1]⟩ := by decide
+example : (empty 8 0 : ReceiveBuffer UInt8).Overflows ⟨8, [1]⟩ := by decide
+
+/-- A buffer of `cryptoMinimum` slots meets the span reading; one slot fewer
+does not. -/
+example : MeetsCrypto UInt8 .span cryptoMinimum := meetsCrypto_span _ (Nat.le_refl _)
+example : ¬ MeetsCrypto UInt8 .span (cryptoMinimum - 1) := fun h =>
+  absurd (le_of_meetsCrypto_span _ h) (by decide)
 
 /-- The refusal of an insert, if any. -/
 def refusal {β : Type} : Except Refusal β → Option Refusal

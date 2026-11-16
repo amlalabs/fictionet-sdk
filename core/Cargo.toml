@@ -19,3 +19,7 @@ harness = false
 [[bench]]
 name = "entropy"
 harness = false
+
+[[bench]]
+name = "serial"
+harness = false
