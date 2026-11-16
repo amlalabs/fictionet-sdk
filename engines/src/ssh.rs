@@ -111,8 +111,9 @@ pub enum Event {
         channel: u32,
         request: channel::SessionRequest,
     },
-    /// A request that takes no decision and gets no reply: xon-xoff (RFC
-    /// 4254 section 6.8), exit-status and exit-signal (section 6.10).
+    /// A request that takes no decision and gets no reply: window-change,
+    /// xon-xoff, signal, exit-status, and exit-signal (RFC 4254 sections 6.7
+    /// to 6.10).
     Notice {
         channel: u32,
         request: channel::SessionRequest,
@@ -2198,7 +2199,9 @@ fn exit_signal(
 fn notice(request: channel::SessionRequest) -> bool {
     matches!(
         request,
-        channel::SessionRequest::XonXoff(_)
+        channel::SessionRequest::WindowChange(_)
+            | channel::SessionRequest::XonXoff(_)
+            | channel::SessionRequest::Signal(_)
             | channel::SessionRequest::ExitStatus(_)
             | channel::SessionRequest::ExitSignal(_)
     )
