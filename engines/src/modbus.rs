@@ -89,9 +89,13 @@ struct Heard {
 #[derive(Clone, Copy)]
 enum Body {
     Exception,
-    Bits { count: usize, last: u8 },
+    Bits {
+        count: usize,
+        last: u8,
+    },
     Registers(usize),
-    Written { address: u16, value: u16 },
+    /// The address, then the value or the quantity written.
+    Written(u16, u16),
 }
 
 fn matches_header(pending: Pending, transaction: u16, unit: u8, function: u8) -> bool {
@@ -117,7 +121,7 @@ fn fits(pending: Pending, heard: Heard) -> bool {
             Body::Exception => true,
             Body::Bits { count, last } => matches_bits(pending.quantity, count, last),
             Body::Registers(count) => count == usize::from(pending.quantity),
-            Body::Written { address, value } => matches_write(pending, address, value),
+            Body::Written(address, value) => matches_write(pending, address, value),
         }
 }
 
