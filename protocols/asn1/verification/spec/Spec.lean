@@ -1044,11 +1044,19 @@ inductive UcsControlContent : List Nat → Prop where
 
 /-- Contents of each restricted string type and the characters they carry.
 All are primitive in DER (X.690 10.2). The repertoires are those of the
-`Charsets` package: the tables of X.680 41, and for the ISO/IEC 10646 types
-the code positions ISO/IEC 10646:2003 allocates (`Charsets.IsUcs`; X.680
-41.6, 41.7 and ISO/IEC 10646:2003 7 b)). An allocated position is a scalar
-value and is not one of the permanently reserved positions
-(`Charsets.IsUcs.scalar`). -/
+`Charsets` package: the tables of X.680 41, and for UniversalString and
+BMPString the code positions ISO/IEC 10646:2003 allocates (`Charsets.IsUcs`;
+X.680 41.6, 41.7 and ISO/IEC 10646:2003 7 b)). An allocated position is a
+scalar value and is not one of the permanently reserved positions
+(`Charsets.IsUcs.scalar`).
+
+UTF8String follows the formats this spec serves, not the dated reference:
+RFC 5280 defines the UTF8String of DirectoryString (4.1.2.4) with "The
+content of this type conforms to RFC 3629" (Appendix A.1), and RFC 3629
+section 3 defines UTF-8 for every Unicode scalar
+value, U+0000 to U+10FFFF without the surrogates D800 to DFFF. So a
+UTF8String holds any scalar value (`Charsets.IsScalar`), whichever version
+of Unicode assigned it. -/
 def StringContent : StringKind → Bytes → List Nat → Prop
   -- X.690 8.23.10: ISO/IEC 10646 Annex D in the fewest octets, with no
   -- announcers or escape sequences. Unlike 8.23.9, this clause does not
@@ -1057,7 +1065,7 @@ def StringContent : StringKind → Bytes → List Nat → Prop
   -- select the meaning or grammar of such control functions.
   | .utf8, c, chars =>
     c.map UInt8.toNat = chars.flatMap utf8Encode ∧
-    (∀ ch, ch ∈ chars → Charsets.IsUcs ch) ∧ NoEscapeSequence chars
+    (∀ ch, ch ∈ chars → Charsets.IsScalar ch) ∧ NoEscapeSequence chars
   -- X.680 41.2 Table 9: digits and SPACE; X.690 8.23.4: coded as in
   -- VisibleString; Table 3: no escape sequences.
   | .numeric, c, chars =>
