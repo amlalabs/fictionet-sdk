@@ -1,4 +1,5 @@
 use super::*;
+use alloc::vec::Vec;
 use fictionet_core::{FromIter, Stream};
 use fictionet_crypto::{Aes128Gcm, Ed25519, Sha256, Signature, X25519};
 
@@ -77,7 +78,7 @@ fn feed<R: Random, const N: usize>(
 
 fn command<R: Random, const N: usize>(
     server: &mut TestServer<R, N>,
-    command: Command<[u8; WIRE]>,
+    command: Command<Vec<u8>>,
 ) -> Result<(), Error> {
     let mut source = FromIter(core::iter::once(command));
     server.step(Time(0), &mut source);
@@ -542,18 +543,8 @@ fn key_exchange_authentication_and_channels_preserve_credit() -> Result<(), Erro
         .ok_or(Error::Channel)?
         .receive;
     assert!(u64::from(replenished) == u64::from(remaining).saturating_add(u64::from(adjust.bytes)));
-    let mut outgoing = [0; WIRE];
-    let end = put(&mut outgoing, 0, data)?;
-    let mut outgoing = Piece::new(outgoing);
-    outgoing.truncate(end);
-    assert!(more >= end);
-    command(
-        &mut server,
-        Command::Data {
-            channel: id,
-            data: outgoing,
-        },
-    )?;
+    assert!(more >= data.len());
+    command(&mut server, data_command(id, data)?)?;
     let (reply, payload) = peer.receive(&mut server)?;
     let payload = payload.of(&reply).ok_or(Error::Limit)?;
     let channel::Message::Data(sent) = read::<channel::Message>(payload)? else {
@@ -776,12 +767,11 @@ fn request<R: Random>(
     Ok(pending)
 }
 
-fn data_command(id: u32, bytes: &[u8]) -> Result<Command<[u8; WIRE]>, Error> {
-    let mut buffer = [0; WIRE];
-    let end = put(&mut buffer, 0, bytes)?;
-    let mut data = Piece::new(buffer);
-    data.truncate(end);
-    Ok(Command::Data { channel: id, data })
+fn data_command(id: u32, bytes: &[u8]) -> Result<Command<Vec<u8>>, Error> {
+    Ok(Command::Data {
+        channel: id,
+        data: piece(bytes)?,
+    })
 }
 
 #[test]
@@ -854,7 +844,7 @@ fn authentication_requires_the_pending_name_and_timeout_defeats_late_answers() -
     )?;
     assert!(matches!(server.state(), State::Authentication));
     assert!(Source::<u8>::next(&mut server).is_none());
-    let mut empty = FromIter(core::iter::empty::<Command<[u8; WIRE]>>());
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
     let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
     assert!(deadline > Time(1));
     server.step(deadline, &mut empty);
@@ -878,7 +868,7 @@ fn expired_requests_free_their_table_and_channel_names_never_return() -> Result<
     let (mut server, mut peer) = connected()?;
     let (old, _) = open(&mut server, &mut peer, 17, 64)?;
     let pending = request(&mut server, &mut peer, old)?;
-    let mut empty = FromIter(core::iter::empty::<Command<[u8; WIRE]>>());
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
     let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
     server.step(deadline, &mut empty);
     let (bytes, payload) = peer.receive(&mut server)?;
@@ -1111,5 +1101,340 @@ fn exhausted_channel_names_fail_without_wrapping() -> Result<(), Error> {
     ));
     assert!(server.channel(last).is_some());
     assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+fn message<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+) -> Result<([u8; WIRE], Span, channel::Message), Error> {
+    let (bytes, payload) = peer.receive(server)?;
+    let message = read::<channel::Message>(payload.of(&bytes).ok_or(Error::Limit)?)?;
+    Ok((bytes, payload, message))
+}
+
+fn field(bytes: &[u8; WIRE], payload: Span, span: Span) -> Result<&[u8], Error> {
+    span.of(payload.of(bytes).ok_or(Error::Limit)?)
+        .ok_or(Error::Limit)
+}
+
+fn piece(bytes: &[u8]) -> Result<Piece<Vec<u8>>, Error> {
+    Ok(Piece::new(bytes.to_vec()))
+}
+
+fn global<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    cancel: bool,
+    address: &[u8],
+    port: u32,
+) -> Result<(), Error> {
+    let forward = channel::Forward {
+        address: Span {
+            start: 0,
+            end: address.len(),
+        },
+        port,
+    };
+    let request = if cancel {
+        channel::GlobalRequest::CancelTcpIpForward(forward)
+    } else {
+        channel::GlobalRequest::TcpIpForward(forward)
+    };
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::GlobalRequest(channel::Global {
+            head: channel::GlobalHead {
+                want_reply: wire::Boolean { value: 1 },
+            },
+            request,
+        }),
+        address,
+    )
+}
+
+fn forward(token: u64, port: u32) -> Result<Command<Vec<u8>>, Error> {
+    Ok(Command::Forward {
+        token,
+        address: piece(b"localhost")?,
+        port,
+        originator: piece(b"192.0.2.7")?,
+        originator_port: 5555,
+    })
+}
+
+fn bind<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    cancel: bool,
+    port: u32,
+    bound: u32,
+) -> Result<channel::Message, Error> {
+    global(server, peer, cancel, b"localhost", port)?;
+    let Event::Global { pending, request } = event(server)? else {
+        return Err(Error::State);
+    };
+    let (channel::GlobalRequest::TcpIpForward(asked)
+    | channel::GlobalRequest::CancelTcpIpForward(asked)) = request
+    else {
+        return Err(Error::State);
+    };
+    assert!(server.bytes(asked.address)? == b"localhost" && asked.port == port);
+    command(
+        server,
+        Command::GlobalResult {
+            pending,
+            accepted: true,
+            port: bound,
+        },
+    )?;
+    Ok(message(server, peer)?.2)
+}
+
+#[test]
+fn a_listener_bound_on_port_zero_replies_with_its_port_and_forwards_to_the_peer()
+-> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let channel::Message::RequestSuccess(success) = bind(&mut server, &mut peer, false, 0, 40000)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(success.data.len() == 4);
+    command(&mut server, forward(9, 40000)?)?;
+    let (bytes, payload, opened) = message(&mut server, &mut peer)?;
+    let channel::Message::ChannelOpen(open) = opened else {
+        return Err(Error::State);
+    };
+    let channel::OpenKind::ForwardedTcpIp(tcp) = open.request else {
+        return Err(Error::State);
+    };
+    assert!(field(&bytes, payload, tcp.host)? == b"localhost" && tcp.port == 40000);
+    assert!(field(&bytes, payload, tcp.originator)? == b"192.0.2.7" && tcp.originator_port == 5555);
+    // Nothing is usable before the peer confirms.
+    command(&mut server, data_command(open.head.sender, b"early")?)?;
+    assert!(Source::<u8>::next(&mut server).is_none());
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::ChannelOpenConfirmation(channel::ChannelOpenConfirmation {
+            recipient: open.head.sender,
+            sender: 33,
+            window: 64,
+            max_packet: 512,
+            data: Span::EMPTY,
+        }),
+        &[],
+    )?;
+    let Event::Confirmed { token, channel } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(token == 9 && channel == open.head.sender);
+    assert!(matches!(event(&mut server)?, Event::Writable { channel: id, .. } if id == channel));
+    command(&mut server, data_command(channel, b"hi")?)?;
+    let (bytes, payload, sent) = message(&mut server, &mut peer)?;
+    let channel::Message::Data(data) = sent else {
+        return Err(Error::State);
+    };
+    assert!(data.recipient == 33 && field(&bytes, payload, data.data)? == b"hi");
+    Ok(())
+}
+
+#[test]
+fn forwarding_needs_a_bound_listener_and_cancel_unbinds_it() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    command(&mut server, forward(1, 2222)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused {
+            token: 1,
+            reason: PROHIBITED
+        }
+    ));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    let channel::Message::RequestSuccess(success) = bind(&mut server, &mut peer, false, 2222, 0)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(success.data.is_empty());
+    assert!(matches!(
+        bind(&mut server, &mut peer, false, 2222, 0)?,
+        channel::Message::RequestFailure(_)
+    ));
+    assert!(matches!(
+        bind(&mut server, &mut peer, true, 2222, 0)?,
+        channel::Message::RequestSuccess(_)
+    ));
+    assert!(matches!(
+        bind(&mut server, &mut peer, true, 2222, 0)?,
+        channel::Message::RequestFailure(_)
+    ));
+    command(&mut server, forward(2, 2222)?)?;
+    assert!(matches!(
+        event(&mut server)?,
+        Event::Refused { token: 2, .. }
+    ));
+    assert!(Source::<u8>::next(&mut server).is_none());
+    Ok(())
+}
+
+#[test]
+fn global_replies_keep_request_order_and_unanswered_requests_fail() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    global(&mut server, &mut peer, false, b"localhost", 2222)?;
+    peer.send::<channel::Message, _, 2>(
+        &mut server,
+        &channel::Message::GlobalRequest(channel::Global {
+            head: channel::GlobalHead {
+                want_reply: wire::Boolean { value: 1 },
+            },
+            request: channel::GlobalRequest::Other {
+                name: Span { start: 0, end: 7 },
+                data: Span { start: 7, end: 7 },
+            },
+        }),
+        b"unknown",
+    )?;
+    let Event::Global { pending, .. } = event(&mut server)? else {
+        return Err(Error::State);
+    };
+    assert!(Source::<Result<Event, Error>>::next(&mut server).is_none());
+    // The unknown request's failure waits for the older forward's answer.
+    assert!(Source::<u8>::next(&mut server).is_none());
+    command(
+        &mut server,
+        Command::GlobalResult {
+            pending,
+            accepted: true,
+            port: 0,
+        },
+    )?;
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::RequestSuccess(_)
+    ));
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::RequestFailure(_)
+    ));
+    global(&mut server, &mut peer, false, b"localhost", 3333)?;
+    assert!(matches!(event(&mut server)?, Event::Global { .. }));
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
+    let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
+    server.step(deadline, &mut empty);
+    assert!(matches!(
+        message(&mut server, &mut peer)?.2,
+        channel::Message::RequestFailure(_)
+    ));
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+fn direct<R: Random>(
+    server: &mut TestServer<R, 2>,
+    peer: &mut Peer,
+    sender: u32,
+) -> Result<(u64, u32), Error> {
+    let mut source = [0; 32];
+    let at = string(&mut source, 0, b"example.org")?;
+    let originator = string(&mut source, at.saturating_add(4), b"192.0.2.1")?;
+    peer.send::<channel::Message, _, 2>(
+        server,
+        &channel::Message::ChannelOpen(channel::ChannelOpen {
+            head: channel::OpenHead {
+                sender,
+                window: 64,
+                max_packet: 512,
+            },
+            request: channel::OpenKind::DirectTcpIp(channel::TcpIp {
+                host: Span { start: 4, end: at },
+                port: 80,
+                originator: Span {
+                    start: at.saturating_add(8),
+                    end: originator,
+                },
+                originator_port: 4000,
+            }),
+        }),
+        &source,
+    )?;
+    let Event::Open {
+        pending,
+        channel,
+        request: channel::OpenKind::DirectTcpIp(tcp),
+    } = event(server)?
+    else {
+        return Err(Error::State);
+    };
+    assert!(server.bytes(tcp.host)? == b"example.org" && tcp.port == 80);
+    assert!(server.bytes(tcp.originator)? == b"192.0.2.1" && tcp.originator_port == 4000);
+    // The peer learns nothing until the application decides.
+    assert!(Source::<u8>::next(server).is_none());
+    Ok((pending, channel))
+}
+
+#[test]
+fn direct_tcpip_opens_wait_for_the_application_and_expire_as_refusals() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    let (pending, id) = direct(&mut server, &mut peer, 5)?;
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending,
+            accepted: true,
+        },
+    )?;
+    let channel::Message::ChannelOpenConfirmation(confirmed) = message(&mut server, &mut peer)?.2
+    else {
+        return Err(Error::State);
+    };
+    assert!(confirmed.recipient == 5 && confirmed.sender == id);
+    assert!(matches!(event(&mut server)?, Event::Opened { channel } if channel == id));
+    let (pending, _) = direct(&mut server, &mut peer, 6)?;
+    command(
+        &mut server,
+        Command::RequestResult {
+            pending,
+            accepted: false,
+        },
+    )?;
+    let channel::Message::ChannelOpenFailure(refused) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(refused.recipient == 6 && refused.reason == PROHIBITED);
+    direct(&mut server, &mut peer, 7)?;
+    let mut empty = FromIter(core::iter::empty::<Command<Vec<u8>>>());
+    let deadline = server.step(Time(1), &mut empty).ok_or(Error::State)?;
+    server.step(deadline, &mut empty);
+    let channel::Message::ChannelOpenFailure(expired) = message(&mut server, &mut peer)?.2 else {
+        return Err(Error::State);
+    };
+    assert!(expired.recipient == 7);
+    assert!(matches!(server.state(), State::Connection));
+    Ok(())
+}
+
+#[test]
+fn a_peer_refusal_names_the_token_and_frees_the_channel() -> Result<(), Error> {
+    let (mut server, mut peer) = connected()?;
+    bind(&mut server, &mut peer, false, 2222, 0)?;
+    for token in 0..3u64 {
+        command(&mut server, forward(token, 2222)?)?;
+        let channel::Message::ChannelOpen(open) = message(&mut server, &mut peer)?.2 else {
+            return Err(Error::State);
+        };
+        peer.send::<channel::Message, _, 2>(
+            &mut server,
+            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                recipient: open.head.sender,
+                reason: 2,
+                description: Span::EMPTY,
+                language: Span::EMPTY,
+            }),
+            &[],
+        )?;
+        assert!(matches!(
+            event(&mut server)?,
+            Event::Refused { token: refused, reason: 2 } if refused == token
+        ));
+    }
     Ok(())
 }

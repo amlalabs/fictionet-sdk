@@ -30,6 +30,12 @@ const MAC: &[u8] = b"hmac-sha2-256";
 const WIRE: usize = wire::MAX_PACKET + 16;
 const BUFFER: usize = 4096;
 const RECEIVE: usize = 4096;
+/// The longest bind address a forwarding listener keeps (RFC 4254 section 7.1).
+const ADDRESS: usize = 255;
+/// Channel open failure reasons, RFC 4254 section 5.1.
+const PROHIBITED: u32 = 1;
+const UNKNOWN: u32 = 3;
+const RESOURCE: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -66,6 +72,29 @@ pub enum Event {
     Opened {
         channel: u32,
     },
+    /// The peer asks to open a direct-tcpip channel (RFC 4254 section 7.2).
+    /// RequestResult accepts it (Opened follows) or refuses it.
+    Open {
+        pending: u64,
+        channel: u32,
+        request: channel::OpenKind,
+    },
+    /// A tcpip-forward or cancel-tcpip-forward request (RFC 4254 section
+    /// 7.1), answered with GlobalResult.
+    Global {
+        pending: u64,
+        request: channel::GlobalRequest,
+    },
+    /// A channel this side opened, named by the token its command gave.
+    Confirmed {
+        token: u64,
+        channel: u32,
+    },
+    /// A channel this side asked for was refused, by the peer or here.
+    Refused {
+        token: u64,
+        reason: u32,
+    },
     Writable {
         channel: u32,
         more: usize,
@@ -91,13 +120,45 @@ pub enum Event {
 
 /// All commands are consumed. Dead names do nothing. A write beyond
 /// Writable credit closes only its channel. Read credit is additive.
+/// RequestResult answers channel requests and direct-tcpip opens.
+/// GlobalResult's port is the port bound, sent back only when the request
+/// asked for port 0. Forward opens a forwarded-tcpip channel for a
+/// listener the peer had bound; Confirmed or Refused answers its token.
 pub enum Command<B> {
-    Authenticate { pending: u64, accepted: bool },
-    RequestResult { pending: u64, accepted: bool },
-    Read { channel: u32, more: usize },
-    Data { channel: u32, data: Piece<B> },
-    Eof { channel: u32 },
-    Close { channel: u32 },
+    Authenticate {
+        pending: u64,
+        accepted: bool,
+    },
+    RequestResult {
+        pending: u64,
+        accepted: bool,
+    },
+    GlobalResult {
+        pending: u64,
+        accepted: bool,
+        port: u32,
+    },
+    Forward {
+        token: u64,
+        address: Piece<B>,
+        port: u32,
+        originator: Piece<B>,
+        originator_port: u32,
+    },
+    Read {
+        channel: u32,
+        more: usize,
+    },
+    Data {
+        channel: u32,
+        data: Piece<B>,
+    },
+    Eof {
+        channel: u32,
+    },
+    Close {
+        channel: u32,
+    },
     Disconnect,
 }
 
@@ -106,9 +167,50 @@ enum Protection<A> {
     Encrypted { cipher: A, iv: [u8; 12] },
 }
 
+/// What a channel this side opens asks the peer for, RFC 4254 section 7.2.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opening {
+    Forwarded { port: u32, originator_port: u32 },
+}
+
+/// A channel this side opens: its CHANNEL_OPEN is queued (the address and
+/// originator strings wait at the front of its send buffer), sent, or
+/// refused. None once the peer confirms, and for channels the peer opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Local {
+    None,
+    Queued {
+        opening: Opening,
+        address: usize,
+        originator: usize,
+    },
+    Sent,
+    Refused(u32),
+}
+
+/// A forwarding listener the peer bound with tcpip-forward.
+#[derive(Clone, Copy)]
+struct Listener {
+    bound: bool,
+    port: u32,
+    length: usize,
+    address: [u8; ADDRESS],
+}
+impl Listener {
+    const EMPTY: Self = Self {
+        bound: false,
+        port: 0,
+        length: 0,
+        address: [0; ADDRESS],
+    };
+}
+
 #[derive(Clone, Copy)]
 struct Channel {
     open: bool,
+    deciding: bool,
+    local: Local,
+    token: Option<u64>,
     id: u32,
     peer: u32,
     send: u32,
@@ -134,6 +236,9 @@ struct Channel {
 impl Channel {
     const EMPTY: Self = Self {
         open: false,
+        deciding: false,
+        local: Local::None,
+        token: None,
         id: 0,
         peer: 0,
         send: 0,
@@ -167,6 +272,27 @@ enum ChannelSignal {
         receive: u32,
         packet: u32,
     },
+    Propose {
+        id: u32,
+        peer: u32,
+        send: u32,
+        receive: u32,
+        packet: u32,
+    },
+    Accept,
+    Ask {
+        id: u32,
+        token: u64,
+        receive: u32,
+        local: Local,
+    },
+    Asked,
+    Confirm {
+        peer: u32,
+        send: u32,
+        packet: u32,
+    },
+    Refuse(u32),
     Reset,
     PeerEof,
     PeerClose,
@@ -218,6 +344,70 @@ impl Row<ChannelSignal> for Channel {
                     opened: true,
                     ..Self::EMPTY
                 };
+            }
+            ChannelSignal::Propose {
+                id,
+                peer,
+                send,
+                receive,
+                packet,
+            } => {
+                if self.open {
+                    return (self, false);
+                }
+                self = Self {
+                    open: true,
+                    deciding: true,
+                    id,
+                    peer,
+                    send,
+                    receive,
+                    packet,
+                    ..Self::EMPTY
+                };
+            }
+            ChannelSignal::Accept => {
+                if !self.deciding {
+                    return (self, false);
+                }
+                self.deciding = false;
+                self.confirm = true;
+                self.opened = true;
+            }
+            ChannelSignal::Ask {
+                id,
+                token,
+                receive,
+                local,
+            } => {
+                if self.open {
+                    return (self, false);
+                }
+                self = Self {
+                    open: true,
+                    local,
+                    token: Some(token),
+                    id,
+                    receive,
+                    ..Self::EMPTY
+                };
+            }
+            ChannelSignal::Asked => self.local = Local::Sent,
+            ChannelSignal::Confirm { peer, send, packet } => {
+                if self.local != Local::Sent {
+                    return (self, false);
+                }
+                self.local = Local::None;
+                self.peer = peer;
+                self.send = send;
+                self.packet = packet;
+                self.opened = true;
+            }
+            ChannelSignal::Refuse(reason) => {
+                if self.local != Local::Sent {
+                    return (self, false);
+                }
+                self.local = Local::Refused(reason);
             }
             ChannelSignal::Reset => {
                 self.sent_close = true;
@@ -363,6 +553,54 @@ enum Question {
         reply: bool,
         starts: bool,
     },
+    Open {
+        channel: u32,
+        request: channel::OpenKind,
+    },
+    Global {
+        request: channel::GlobalRequest,
+        reply: bool,
+    },
+}
+
+/// Whose turn a decision waits for: replies keep request order per owner
+/// (RFC 4254 sections 4 and 5.4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    None,
+    Password,
+    Global,
+    Channel(u32),
+}
+
+/// Which command answers a decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Password,
+    Channel,
+    Global,
+}
+
+impl Question {
+    fn decision(self) -> Option<Decision> {
+        match self {
+            Question::Empty => None,
+            Question::Password { .. } => Some(Decision::Password),
+            Question::Request { .. } | Question::Open { .. } => Some(Decision::Channel),
+            Question::Global { .. } => Some(Decision::Global),
+        }
+    }
+
+    fn owner(self) -> Owner {
+        match self {
+            Question::Empty => Owner::None,
+            Question::Password { .. } => Owner::Password,
+            Question::Global { .. } => Owner::Global,
+            Question::Request { channel, .. } | Question::Open { channel, .. } => {
+                Owner::Channel(channel)
+            }
+        }
+    }
 }
 #[derive(Clone, Copy)]
 struct Pending {
@@ -371,6 +609,7 @@ struct Pending {
     deadline: Time,
     reported: bool,
     answer: Option<bool>,
+    port: u32,
     length: usize,
     offset: usize,
 }
@@ -381,6 +620,7 @@ impl Pending {
         deadline: Time(0),
         reported: false,
         answer: None,
+        port: 0,
         length: 0,
         offset: 0,
     };
@@ -400,7 +640,10 @@ enum PendingSignal {
         offset: usize,
     },
     Report,
-    Answer(bool),
+    Answer {
+        accepted: bool,
+        port: u32,
+    },
     Reject,
     Release,
 }
@@ -430,12 +673,16 @@ impl Row<PendingSignal> for Pending {
                     deadline,
                     reported: false,
                     answer: None,
+                    port: 0,
                     length,
                     offset,
                 };
             }
             PendingSignal::Report => self.reported = true,
-            PendingSignal::Answer(accepted) => self.answer = Some(accepted),
+            PendingSignal::Answer { accepted, port } => {
+                self.answer = Some(accepted);
+                self.port = port;
+            }
             PendingSignal::Reject => {
                 self.reported = true;
                 self.answer = Some(false);
@@ -456,7 +703,6 @@ enum Reply {
     NewKeys,
     Service,
     OpenFailure { peer: u32, reason: u32 },
-    GlobalFailure,
     Unimplemented(u32),
     Disconnect,
 }
@@ -503,6 +749,8 @@ pub struct Server<K: KeyExchange, S: Sign, H: Hash, A, R, const N: usize> {
     is_extended: [[bool; RECEIVE]; N],
     sending: [[u8; BUFFER]; N],
     pending: [Pending; N],
+    listeners: [Listener; N],
+    refused: Option<(u64, u32)>,
     questions: [u8; WIRE],
     question_used: usize,
     next_channel: u64,
@@ -644,6 +892,8 @@ where
             is_extended: [[false; RECEIVE]; N],
             sending: [[0; BUFFER]; N],
             pending: [Pending::EMPTY; N],
+            listeners: [Listener::EMPTY; N],
+            refused: None,
             questions: [0; WIRE],
             question_used: 0,
             next_channel: 0,
@@ -834,14 +1084,173 @@ where
         }
     }
 
+    /// A channel both sides know: not waiting for the application's or the
+    /// peer's answer to its open.
     fn channel(&self, id: u32) -> Option<usize> {
         let mut found = None;
         for (i, slot) in self.channels.iter().enumerate() {
-            if slot.open && slot.id == id {
+            if slot.open && slot.id == id && !slot.deciding && slot.local == Local::None {
                 found = Some(i);
             }
         }
         found
+    }
+
+    /// A channel the peer opened that waits for the application's answer.
+    fn proposed(&self, id: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if slot.open && slot.id == id && slot.deciding {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// A channel this side opened that waits for the peer's answer.
+    fn asked(&self, id: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if slot.open && slot.id == id && slot.local == Local::Sent {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// Whether a channel the peer knows already uses this peer number.
+    fn peer_used(&self, peer: u32) -> bool {
+        let mut used = false;
+        for slot in &self.channels {
+            if slot.open && slot.local == Local::None && slot.peer == peer {
+                used = true;
+            }
+        }
+        used
+    }
+
+    fn vacant(&self) -> Option<usize> {
+        let mut vacant = None;
+        for (i, slot) in self.channels.iter().enumerate() {
+            if !slot.open && vacant.is_none() {
+                vacant = Some(i);
+            }
+        }
+        vacant
+    }
+
+    fn listener(&self, address: &[u8], port: u32) -> Option<usize> {
+        let mut found = None;
+        for (i, entry) in self.listeners.iter().enumerate() {
+            if entry.bound
+                && entry.port == port
+                && entry.address.get(..entry.length) == Some(address)
+            {
+                found = Some(i);
+            }
+        }
+        found
+    }
+
+    /// Opens a channel toward the peer, or refuses it here when it is not
+    /// allowed or has no room. The strings wait in the slot's send buffer.
+    fn ask(
+        &mut self,
+        token: u64,
+        allowed: bool,
+        opening: Opening,
+        address: &[u8],
+        originator: &[u8],
+    ) -> Result<(), Error> {
+        if !allowed || self.state != State::Connection {
+            self.refused = Some((token, PROHIBITED));
+            return Ok(());
+        }
+        let length = address.len().checked_add(originator.len());
+        let (Some(index), Ok(id), Some(length)) =
+            (self.vacant(), u32::try_from(self.next_channel), length)
+        else {
+            self.refused = Some((token, RESOURCE));
+            return Ok(());
+        };
+        if length > BUFFER {
+            self.refused = Some((token, RESOURCE));
+            return Ok(());
+        }
+        let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
+        let buffer = self.sending.get_mut(index).ok_or(Error::Channel)?;
+        let at = put(buffer, 0, address)?;
+        put(buffer, at, originator)?;
+        self.channel_signal(
+            index,
+            ChannelSignal::Ask {
+                id,
+                token,
+                receive: self.window,
+                local: Local::Queued {
+                    opening,
+                    address: address.len(),
+                    originator: originator.len(),
+                },
+            },
+        )?;
+        self.next_channel = after;
+        Ok(())
+    }
+
+    /// Applies an answered tcpip-forward or cancel-tcpip-forward to the
+    /// listener table. Some holds the reply's bound port, when it has one.
+    fn forward(
+        &mut self,
+        slot: Pending,
+        request: channel::GlobalRequest,
+    ) -> Result<Option<Option<u32>>, Error> {
+        if slot.answer != Some(true) {
+            return Ok(None);
+        }
+        let (forward, cancel) = match request {
+            channel::GlobalRequest::TcpIpForward(forward) => (forward, false),
+            channel::GlobalRequest::CancelTcpIpForward(forward) => (forward, true),
+            channel::GlobalRequest::Other { .. } => return Ok(None),
+        };
+        let start = slot
+            .offset
+            .checked_add(forward.address.start)
+            .ok_or(Error::Limit)?;
+        let end = slot
+            .offset
+            .checked_add(forward.address.end)
+            .ok_or(Error::Limit)?;
+        let port = if forward.port == 0 && !cancel {
+            slot.port
+        } else {
+            forward.port
+        };
+        let mut free = None;
+        for (i, entry) in self.listeners.iter().enumerate() {
+            if !entry.bound && free.is_none() {
+                free = Some(i);
+            }
+        }
+        let address = self.questions.get(start..end).ok_or(Error::Limit)?;
+        let existing = self.listener(address, port);
+        let target = if cancel { existing } else { free };
+        let Some(index) = target else {
+            return Ok(None);
+        };
+        if !cancel && (port == 0 || address.len() > ADDRESS || existing.is_some()) {
+            return Ok(None);
+        }
+        let entry = self.listeners.get_mut(index).ok_or(Error::Limit)?;
+        if cancel {
+            *entry = Listener::EMPTY;
+            return Ok(Some(None));
+        }
+        put(&mut entry.address, 0, address)?;
+        entry.bound = true;
+        entry.port = port;
+        entry.length = address.len();
+        Ok(Some(if forward.port == 0 { Some(port) } else { None }))
     }
 
     fn insert(&mut self, question: Question) -> Result<usize, Error> {
@@ -937,46 +1346,90 @@ where
     fn connection_message(&mut self, message: channel::Message) -> Result<(), Error> {
         match message {
             channel::Message::ChannelOpen(open) => {
-                let mut vacant = None;
-                let mut duplicate = false;
-                for (i, slot) in self.channels.iter().enumerate() {
-                    if slot.open && slot.peer == open.head.sender {
-                        duplicate = true;
-                    }
-                    if !slot.open && vacant.is_none() {
-                        vacant = Some(i);
-                    }
-                }
-                if duplicate {
+                if self.peer_used(open.head.sender) {
                     return Err(Error::Channel);
                 }
-                if let (channel::OpenKind::Session(_), Some(index)) = (open.request, vacant)
+                let session = matches!(open.request, channel::OpenKind::Session(_));
+                let direct = matches!(open.request, channel::OpenKind::DirectTcpIp(_));
+                if (session || direct)
+                    && let Some(index) = self.vacant()
                     && open.head.max_packet > 0
                     && let Ok(id) = u32::try_from(self.next_channel)
                 {
                     let (_, after) = name(self.next_channel).ok_or(Error::Limit)?;
-                    self.channel_signal(
-                        index,
+                    let (peer, send, receive, packet) = (
+                        open.head.sender,
+                        open.head.window,
+                        self.window,
+                        open.head.max_packet,
+                    );
+                    let signal = if session {
                         ChannelSignal::Open {
                             id,
-                            peer: open.head.sender,
-                            send: open.head.window,
-                            receive: self.window,
-                            packet: open.head.max_packet,
-                        },
-                    )?;
-                    self.next_channel = after;
-                } else {
-                    let reason = if matches!(open.request, channel::OpenKind::Session(_)) {
-                        4
+                            peer,
+                            send,
+                            receive,
+                            packet,
+                        }
                     } else {
-                        3
+                        ChannelSignal::Propose {
+                            id,
+                            peer,
+                            send,
+                            receive,
+                            packet,
+                        }
+                    };
+                    self.channel_signal(index, signal)?;
+                    self.next_channel = after;
+                    if direct {
+                        let question = Question::Open {
+                            channel: id,
+                            request: open.request,
+                        };
+                        match self.insert(question) {
+                            Ok(_) => {}
+                            Err(Error::Limit) => {
+                                self.channel_signal(index, ChannelSignal::Release)?;
+                                self.reply = Reply::OpenFailure {
+                                    peer,
+                                    reason: RESOURCE,
+                                };
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    }
+                } else {
+                    let reason = match open.request {
+                        channel::OpenKind::Session(_) | channel::OpenKind::DirectTcpIp(_) => {
+                            RESOURCE
+                        }
+                        channel::OpenKind::Other { .. } => UNKNOWN,
+                        _ => PROHIBITED,
                     };
                     self.reply = Reply::OpenFailure {
                         peer: open.head.sender,
                         reason,
                     };
                 }
+            }
+            channel::Message::ChannelOpenConfirmation(value) => {
+                let index = self.asked(value.recipient).ok_or(Error::Channel)?;
+                if self.peer_used(value.sender) || value.max_packet == 0 {
+                    return Err(Error::Channel);
+                }
+                self.channel_signal(
+                    index,
+                    ChannelSignal::Confirm {
+                        peer: value.sender,
+                        send: value.window,
+                        packet: value.max_packet,
+                    },
+                )?;
+            }
+            channel::Message::ChannelOpenFailure(value) => {
+                let index = self.asked(value.recipient).ok_or(Error::Channel)?;
+                self.channel_signal(index, ChannelSignal::Refuse(value.reason))?;
             }
             channel::Message::WindowAdjust(adjust) => {
                 let index = self.channel(adjust.recipient).ok_or(Error::Channel)?;
@@ -1033,8 +1486,24 @@ where
                 }
             }
             channel::Message::GlobalRequest(value) => {
-                if value.head.want_reply.value != 0 {
-                    self.reply = Reply::GlobalFailure;
+                // Every reply-wanted request takes a decision slot, so the
+                // replies leave in request order (RFC 4254 section 4).
+                let reply = value.head.want_reply.value != 0;
+                let known = match value.request {
+                    channel::GlobalRequest::TcpIpForward(forward)
+                    | channel::GlobalRequest::CancelTcpIpForward(forward) => {
+                        forward.address.len() <= ADDRESS
+                    }
+                    channel::GlobalRequest::Other { .. } => false,
+                };
+                if known || reply {
+                    let index = self.insert(Question::Global {
+                        request: value.request,
+                        reply,
+                    })?;
+                    if !known {
+                        self.pending_signal(index, PendingSignal::Reject)?;
+                    }
                 }
             }
             _ => return Err(Error::State),
@@ -1086,17 +1555,25 @@ where
     fn command<B: AsRef<[u8]>>(&mut self, command: Command<B>) -> Result<(), Error> {
         match command {
             Command::Authenticate { pending, accepted }
-            | Command::RequestResult { pending, accepted } => {
-                let password = matches!(command, Command::Authenticate { .. });
+            | Command::RequestResult { pending, accepted }
+            | Command::GlobalResult {
+                pending, accepted, ..
+            } => {
+                let kind = match command {
+                    Command::Authenticate { .. } => Decision::Password,
+                    Command::GlobalResult { .. } => Decision::Global,
+                    _ => Decision::Channel,
+                };
+                let port = match command {
+                    Command::GlobalResult { port, .. } => port,
+                    _ => 0,
+                };
                 let mut found = None;
                 for (i, slot) in self.pending.iter().enumerate() {
                     if slot.id == pending
                         && slot.reported
                         && slot.answer.is_none()
-                        && matches!(
-                            (password, slot.question),
-                            (true, Question::Password { .. }) | (false, Question::Request { .. })
-                        )
+                        && slot.question.decision() == Some(kind)
                     {
                         found = Some(i);
                     }
@@ -1104,7 +1581,26 @@ where
                 let Some(index) = found else {
                     return Ok(());
                 };
-                self.pending_signal(index, PendingSignal::Answer(accepted))?;
+                self.pending_signal(index, PendingSignal::Answer { accepted, port })?;
+            }
+            Command::Forward {
+                token,
+                address,
+                port,
+                originator,
+                originator_port,
+            } => {
+                let allowed = self.listener(address.as_ref(), port).is_some();
+                self.ask(
+                    token,
+                    allowed,
+                    Opening::Forwarded {
+                        port,
+                        originator_port,
+                    },
+                    address.as_ref(),
+                    originator.as_ref(),
+                )?;
             }
             Command::Read { channel: id, more } => {
                 if let Some(index) = self.channel(id) {
@@ -1169,6 +1665,12 @@ where
                         self.reset(index)?;
                     }
                 }
+                // An unanswered open or global request is refused, in its
+                // turn, like any other answer.
+                Question::Open { .. } | Question::Global { .. } => {
+                    self.pending_signal(index, PendingSignal::Reject)?;
+                    return Ok(true);
+                }
                 Question::Empty => {}
             }
             if !matches!(
@@ -1196,18 +1698,11 @@ where
     fn answer(&mut self) -> Result<bool, Error> {
         let mut ready = None;
         for (i, slot) in self.pending.iter().enumerate() {
-            if slot.answer.is_some() {
+            if slot.answer.is_some() && slot.reported {
+                let owner = slot.question.owner();
                 let mut blocked = false;
                 for older in &self.pending {
-                    let same = match (slot.question, older.question) {
-                        (Question::Password { .. }, Question::Password { .. }) => true,
-                        (
-                            Question::Request { channel: a, .. },
-                            Question::Request { channel: b, .. },
-                        ) => a == b,
-                        _ => false,
-                    };
-                    blocked |= same && older.id < slot.id;
+                    blocked |= older.question.owner() == owner && older.id < slot.id;
                 }
                 if !blocked && ready.is_none() {
                     ready = Some(i);
@@ -1259,6 +1754,47 @@ where
                     }
                 }
             }
+            Question::Open { channel: id, .. } => {
+                if let Some(index) = self.proposed(id) {
+                    if accepted {
+                        self.channel_signal(index, ChannelSignal::Accept)?;
+                    } else {
+                        let peer = self.channels.get(index).ok_or(Error::Channel)?.peer;
+                        self.encode::<channel::Message>(
+                            &channel::Message::ChannelOpenFailure(channel::ChannelOpenFailure {
+                                recipient: peer,
+                                reason: PROHIBITED,
+                                description: Span::EMPTY,
+                                language: Span::EMPTY,
+                            }),
+                            &[],
+                        )?;
+                        self.channel_signal(index, ChannelSignal::Release)?;
+                    }
+                }
+            }
+            Question::Global { request, reply } => {
+                let result = self.forward(slot, request)?;
+                if reply {
+                    // The bound port goes back only for a request for port 0.
+                    let (message, port) = match result {
+                        Some(Some(port)) => (
+                            channel::Message::RequestSuccess(channel::Success {
+                                data: Span { start: 0, end: 4 },
+                            }),
+                            port.to_be_bytes(),
+                        ),
+                        Some(None) => (
+                            channel::Message::RequestSuccess(channel::Success {
+                                data: Span::EMPTY,
+                            }),
+                            [0; 4],
+                        ),
+                        None => (channel::Message::RequestFailure([]), [0; 4]),
+                    };
+                    self.encode::<channel::Message>(&message, &port)?;
+                }
+            }
             Question::Empty => return Err(Error::State),
         }
         self.remove_pending(index)?;
@@ -1272,6 +1808,9 @@ where
         }
         if self.state == State::Closed {
             return Ok(None);
+        }
+        if let Some((token, reason)) = self.refused.take() {
+            return Ok(Some(Event::Refused { token, reason }));
         }
         let mut pending = None;
         let mut oldest = u64::MAX;
@@ -1299,6 +1838,15 @@ where
                     channel,
                     request,
                 },
+                Question::Open { channel, request } => Event::Open {
+                    pending: slot.id,
+                    channel,
+                    request,
+                },
+                Question::Global { request, .. } => Event::Global {
+                    pending: slot.id,
+                    request,
+                },
                 Question::Empty => return Err(Error::State),
             }));
         }
@@ -1316,9 +1864,23 @@ where
         if !slot.open {
             return Ok(None);
         }
+        if let Local::Refused(reason) = slot.local {
+            self.channel_signal(index, ChannelSignal::Release)?;
+            let token = slot.token.ok_or(Error::State)?;
+            return Ok(Some(Event::Refused { token, reason }));
+        }
+        if slot.deciding || slot.local != Local::None {
+            return Ok(None);
+        }
         if slot.opened {
             self.channel_signal(index, ChannelSignal::Opened)?;
-            return Ok(Some(Event::Opened { channel: slot.id }));
+            return Ok(Some(match slot.token {
+                Some(token) => Event::Confirmed {
+                    token,
+                    channel: slot.id,
+                },
+                None => Event::Opened { channel: slot.id },
+            }));
         }
         if !slot.sent_eof && !slot.sent_close {
             let more = grant(
