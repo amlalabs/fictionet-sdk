@@ -775,9 +775,10 @@ impl<'a> Put<'a> {
         let mut result = Ok(());
         let mut index = 0usize;
         for part in parts {
-            if index < count && result.is_ok() {
-                result = parser.validate(part);
+            if index >= count || result.is_err() {
+                break;
             }
+            result = parser.validate(part);
             index = index.saturating_add(1);
         }
         result?;
