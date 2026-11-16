@@ -1,5 +1,7 @@
+use super::front::emit;
 use super::*;
 use alloc::vec::Vec;
+use fictionet_codec::Parse;
 use fictionet_core::{FromIter, Stream};
 use fictionet_crypto::{Aes128Gcm, Ed25519, Sha256, Signature, X25519};
 
@@ -91,6 +93,14 @@ fn command<R: Random, const N: usize>(
 
 fn event<R: Random, const N: usize>(server: &mut TestServer<R, N>) -> Result<Event, Error> {
     Source::<Result<Event, Error>>::next(server).ok_or(Error::State)?
+}
+
+/// Reads one message at the time every test feeds its bytes.
+fn read<L: Layout<'static, Error = wire::Error>>(bytes: &[u8]) -> Result<L::Value, Error>
+where
+    L::Parser: Parse<Error = wire::Error>,
+{
+    front::read::<L>(Time(0), bytes)
 }
 
 fn clear_payload(bytes: &[u8]) -> Result<(Span, usize), Error> {
