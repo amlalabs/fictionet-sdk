@@ -259,6 +259,13 @@ fn classify(status: Option<i32>, text: &str, machine: Machine) -> Verification {
     }
     let lower = text.to_ascii_lowercase();
     let infrastructure = [
+        "verification infrastructure:",
+        "failed to connect to bus",
+        "failed to start transient scope",
+        "failed to create bus connection",
+        "no medium found",
+        "transport endpoint is not connected",
+        "broken pipe",
         "no space left",
         "resource exhausted",
         "command not found",
@@ -401,6 +408,7 @@ fn mac(
         ],
         log,
     )?;
+    checked_ssh(&["rm".into(), path(&remote_bundle)?.into()], log)?;
     if ssh(
         &["test".into(), "-f".into(), path(&sdk.join(".git"))?.into()],
         log,
@@ -498,7 +506,12 @@ fn mac(
     Ok(status)
 }
 
-fn disk(root: &Path) -> Result<bool> {
+struct Disk {
+    free: u64,
+    used: u64,
+}
+
+fn disk(root: &Path) -> Result<Disk> {
     let free = Command::new("df").args(["-Pk", "/"]).output()?;
     let used = Command::new("du").arg("-skx").arg(root).output()?;
     if !free.status.success() || !used.status.success() {
@@ -514,9 +527,47 @@ fn disk(root: &Path) -> Result<bool> {
         .next()
         .and_then(|value| value.parse::<u64>().ok());
     match (free, used) {
-        (Some(free), Some(used)) => Ok(free >= 17 * 1024 * 1024 && used < 24 * 1024 * 1024),
+        (Some(free), Some(used)) => {
+            println!("Mac disk: {free} KiB free, {used} KiB installed");
+            Ok(Disk { free, used })
+        }
         _ => Err(Error::other("invalid Mac disk measurement")),
     }
+}
+
+impl Disk {
+    fn available(&self) -> bool {
+        self.free >= 17 * 1024 * 1024 && self.used < 24 * 1024 * 1024
+    }
+}
+
+fn compact(root: &Path) -> Result<()> {
+    if disk(root)?.used < 22 * 1024 * 1024 {
+        return Ok(());
+    }
+    let workspace = root.join("workspace");
+    let detached = Command::new("hdiutil")
+        .arg("detach")
+        .arg(&workspace)
+        .status()?;
+    if !detached.success() {
+        return Err(Error::other("cannot detach Mac build image"));
+    }
+    let compacted = Command::new("hdiutil")
+        .arg("compact")
+        .arg(root.join("workspace.sparsebundle"))
+        .status();
+    let attached = Command::new("hdiutil")
+        .arg("attach")
+        .arg(root.join("workspace.sparsebundle"))
+        .arg("-mountpoint")
+        .arg(&workspace)
+        .arg("-nobrowse")
+        .status()?;
+    if !compacted?.success() || !attached.success() {
+        return Err(Error::other("cannot compact or attach Mac build image"));
+    }
+    Ok(())
 }
 
 pub(super) fn mac_verify() -> Result<u8> {
@@ -531,7 +582,8 @@ pub(super) fn mac_verify() -> Result<u8> {
     {
         return Err(Error::other("Miri sysroot is unavailable"));
     }
-    if !disk(&root)? {
+    compact(&root)?;
+    if !disk(&root)?.available() {
         return Err(Error::other("Mac disk reserve reached"));
     }
     let sdk = root.join("workspace/sdk");
@@ -542,6 +594,16 @@ pub(super) fn mac_verify() -> Result<u8> {
     let candidate: Commit = arguments.remove(1).try_into().map_err(Error::other)?;
     git(&sdk, &["reset", "--hard", &candidate.0])?;
     git(&sdk, &["clean", "-fd", "-e", ".lake", "-e", "target"])?;
+    if disk(&root)?.used >= 22 * 1024 * 1024 {
+        let status = Command::new("cargo")
+            .args(["clean", "--release"])
+            .env("CARGO_TARGET_DIR", root.join("target"))
+            .current_dir(&sdk)
+            .status()?;
+        if !status.success() {
+            return Err(Error::other("cannot clean Mac release artifacts"));
+        }
+    }
     let child = Command::new("cargo")
         .args(["xtask", "verify", "--since"])
         .args(arguments)
@@ -557,7 +619,8 @@ pub(super) fn mac_verify() -> Result<u8> {
     loop {
         if let Some(status) = running.child.try_wait()? {
             running.finished = true;
-            if !disk(&root)? {
+            compact(&root)?;
+            if !disk(&root)?.available() {
                 return Err(Error::other("Mac disk reserve reached"));
             }
             git(&sdk, &["diff", "--exit-code"])?;
@@ -569,7 +632,7 @@ pub(super) fn mac_verify() -> Result<u8> {
             println!("mac: xtask exited {code}");
             return Ok(code);
         }
-        if !disk(&root)? {
+        if !disk(&root)?.available() {
             return Err(Error::other("Mac disk reserve reached"));
         }
         thread::sleep(Duration::from_secs(2));
@@ -684,5 +747,34 @@ mod tests {
                 matches!(classify(Some(1), text, machine), Verification::Failed(packages) if packages.contains(&Package(PathBuf::from("protocols/udp/verification"))))
             );
         }
+    }
+
+    #[test]
+    fn a_lake_launch_failure_keeps_the_request_for_another_backend() -> Result<()> {
+        for diagnostic in [
+            "Failed to connect to bus: No medium found",
+            "verification infrastructure: Lake did not complete its protocol",
+            "Failed to start transient scope unit: Connection reset by peer",
+        ] {
+            let text = format!(
+                "protocols/udp/verification: Lake failed; {diagnostic}\nverification failed\n"
+            );
+            let receipt = Receipt {
+                candidate: Some(commit(30)),
+                result: classify(Some(1), &text, Machine::Local),
+                seconds: 1.0,
+            };
+            assert!(matches!(receipt.result, Verification::Infrastructure(_)));
+            let mut state = state(1);
+            let BatchState::Running(attempt) = &mut state.batches[0].state else {
+                panic!("running");
+            };
+            attempt.machine = Machine::Local;
+            complete(&mut state, 0, receipt, now())?;
+            assert!(matches!(state.requests[0].state, RequestState::Running(_)));
+            assert!(matches!(state.batches[0].state, BatchState::Waiting));
+            assert!(state.batches[0].avoid.contains(&Machine::Local));
+        }
+        Ok(())
     }
 }
