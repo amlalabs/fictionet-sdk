@@ -77,6 +77,46 @@ fn measure<W: Write>(
     )
 }
 
+/// Reads the chunk lines in `bytes`, back to back, through the shared driver
+/// from `input`; gives the sum of their sizes.
+fn chunk_lines_from<I: Source<u8>>(input: &mut I) -> usize {
+    let mut total = 0usize;
+    loop {
+        let mut line = http1::ChunkLine::new(u64::MAX, false);
+        line.step(Time(0), input);
+        match line.next() {
+            Some(Ok(Fed::Last(http1::ChunkSize::Exact(n)))) => {
+                total = total.wrapping_add(n as usize);
+            }
+            Some(Ok(Fed::Last(http1::ChunkSize::TooLarge))) => total = total.wrapping_add(1),
+            _ => return total,
+        }
+    }
+}
+
+/// Chunk lines from an input that shows its runs.
+#[inline(never)]
+fn chunk_lines(bytes: &[u8]) -> usize {
+    chunk_lines_from(&mut Piece::new(bytes))
+}
+
+/// The same chunk lines from an input that shows no run: one byte at a time.
+#[inline(never)]
+fn chunk_lines_bytewise(bytes: &[u8]) -> usize {
+    chunk_lines_from(&mut fictionet_core::FromIter(bytes.iter().copied()))
+}
+
+/// A reader under test: it takes the bytes and gives a count that depends on them.
+type Reader = fn(&[u8]) -> usize;
+
+/// One workload: its name, its bytes, how many rounds, and the readers.
+struct Workload<'a> {
+    name: &'static str,
+    bytes: &'a [u8],
+    rounds: u32,
+    readers: &'a [(&'static str, Reader)],
+}
+
 fn main() -> io::Result<()> {
     let mut long = b"GET /search?q=parsers HTTP/1.1\r\nHost: www.example.com\r\nCookie: ".to_vec();
     long.extend(std::iter::repeat_n(b"session=abcdef0123456789; ".iter().copied(), 150).flatten());
@@ -84,16 +124,79 @@ fn main() -> io::Result<()> {
     let mut post =
         b"POST /upload HTTP/1.1\r\nHost: www.example.com\r\nContent-Length: 65536\r\n\r\n".to_vec();
     post.extend(std::iter::repeat_n(b'x', 65536));
+    let sizes: Vec<u8> = std::iter::repeat_n(b"1a2b\r\n".iter().copied(), 1000)
+        .flatten()
+        .collect();
+    let extensions: Vec<u8> = std::iter::repeat_n(
+        b"1a;name=\"a quoted value that runs for some sixty-odd bytes, give or take\" ; other = token\r\n"
+            .iter()
+            .copied(),
+        200,
+    )
+    .flatten()
+    .collect();
+    let mut zeros = Vec::new();
+    for _ in 0..8 {
+        zeros.extend(std::iter::repeat_n(b'0', 4096));
+        zeros.extend_from_slice(b"1\r\n");
+    }
+    let message: &[(&str, Reader)] = &[("SM reader", reader), ("httparse", httparse_head)];
+    let body: &[(&str, Reader)] = &[("SM reader", reader)];
+    let chunk: &[(&str, Reader)] = &[("runs", chunk_lines), ("bytewise", chunk_lines_bytewise)];
+    let workloads = [
+        Workload {
+            name: "browser head",
+            bytes: HEAD,
+            rounds: 1_000_000,
+            readers: message,
+        },
+        Workload {
+            name: "long cookie head",
+            bytes: &long,
+            rounds: 200_000,
+            readers: message,
+        },
+        Workload {
+            name: "head and body",
+            bytes: &post,
+            rounds: 20_000,
+            readers: body,
+        },
+        Workload {
+            name: "chunk sizes",
+            bytes: &sizes,
+            rounds: 2_000,
+            readers: chunk,
+        },
+        Workload {
+            name: "chunk extensions",
+            bytes: &extensions,
+            rounds: 2_000,
+            readers: chunk,
+        },
+        Workload {
+            name: "chunk zeros",
+            bytes: &zeros,
+            rounds: 2_000,
+            readers: chunk,
+        },
+    ];
+    // `input <workload> [<reader>]` runs only the named ones, for counting
+    // instructions; cargo's own flags start with "--".
+    let mut picks = std::env::args().skip(1).filter(|a| !a.starts_with("--"));
+    let workload = picks.next();
+    let only = picks.next();
     let mut output = io::stdout().lock();
-    for (name, bytes, rounds) in [
-        ("browser head", HEAD, 1_000_000),
-        ("long cookie head", long.as_slice(), 200_000),
-        ("head and body", post.as_slice(), 20_000),
-    ] {
-        writeln!(output, "{name}: {} bytes", bytes.len())?;
-        measure(&mut output, "SM reader", bytes, rounds, reader)?;
-        if bytes.len() < post.len() {
-            measure(&mut output, "httparse", bytes, rounds, httparse_head)?;
+    for w in workloads {
+        if workload.as_deref().is_some_and(|p| p != w.name) {
+            continue;
+        }
+        writeln!(output, "{}: {} bytes", w.name, w.bytes.len())?;
+        for (name, read) in w.readers {
+            if only.as_deref().is_some_and(|p| p != *name) {
+                continue;
+            }
+            measure(&mut output, name, w.bytes, w.rounds, *read)?;
         }
     }
     Ok(())
