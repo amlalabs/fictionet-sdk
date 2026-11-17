@@ -16,7 +16,7 @@ The IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed` (F() is `EntropySpec.isnHash`, `prf` of `SocketPair.isnInput`, under the key `TcpProtoSpec.IsnKeyDrawn` fixes: the engine's `Secret.isnKey` draw from its secret creation seed, apart from every other draw by `EntropySpec.Separate`), required by `Conforms` and `HostConforms` |
+| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every creation seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over the fixed generator `TcpProtoSpec.isnGenerator` (ChaCha20), under the key `TcpProtoSpec.IsnKeyDrawn` names: the engine's `Secret.isnKey` draw from that seed, apart from every other draw (`EntropySpec.Separate`). An F() fixed in advance fails it. The secrecy itself rests on ChaCha20 being a PRF and on the world keeping the seed secret; neither is proved here |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -68,7 +68,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.9.2.2 | Ignore SYNs with invalid sources or group destinations | `validEnvelope`, `Host.receive` |
 | 9293 §3.10.7.4 | Aggregate reception and finish queued arrivals before ACKs | `holdAcks`, `finishEffects`, `EngineStep`, `HostStep` |
 | 9293 §3.10.7.4; 5961 §3.2 | Exact reset terminates; in-window nonexact reset challenges then stops | `receiveSynchronized`, `receiveReset`, `challenge` |
-| 9293 §3.10.7.4; 5961 §3.2 | Silently discard out-of-window resets | `receiveSynchronized` (outside `honoredWindow`, RFC 7323 §2.4 rule 1) |
+| 9293 §3.10.7.4; 5961 §3.2 | Silently discard out-of-window resets | `receiveSynchronized` (outside RCV.WND; an RST beyond RCV.WND but inside an earlier advertised window is an open question, see `honoredWindow`) |
 | 9293 §3.10.7.4 | A SYN reaching the fourth check in passive SYN-RECEIVED returns the connection to LISTEN | `receiveSynchronized`, `returnToListen` |
 | 5961 §3.2 | In SYN-SENT, discard resets that do not acknowledge the SYN | `receiveSegment` |
 | 9293 §3.10.7.4; 5961 §4.2 | Outside passive SYN-RECEIVED, challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
@@ -102,7 +102,7 @@ The IP discovery services still require separate implementations.
 | 5681 §4.2 | Send delayed ACKs within five hundred milliseconds | `Allowed`, `acknowledge`, `poll`, `TimerAdvance` |
 | 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `deliver` |
 | 7323 §§2.2–2.3 | Bilateral scaling offers, SYN exception, shift selection and clamping | `negotiate`, `offeredWindow`, `advertised`, `render`, `ValidConfig` |
-| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `receiveSynchronized` (RST and SYN checks), `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
+| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `receiveSynchronized` (passive SYN check), `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
 | 7323 §2.4 | Initial transmissions fit the current peer window | `mayDispatch`, `dispatch` |
 | 7323 §3.2 | Echo recent timestamps with ACK and ignore echoes without ACK | `decorate`, `takeTimestampSample` |
 | 7323 §3.2 | Keep negotiated timestamps on non-reset segments | `decorate`, `finishEffects` |
@@ -176,12 +176,14 @@ supplies its smallest effective receive MTU for MSS advertisement (section
 
 The endpoint supplies the fixed ISS service: a four-microsecond clock plus
 a secret keyed pseudorandom function of the socket pair (section 3.4.1).
-`IssSource.Keyed` names that function: the shared entropy spec's
-`EntropySpec.isnHash` (`prf` under a 32-byte key) of the socket pair, under
-the key `TcpProtoSpec.IsnKeyDrawn` fixes: the bytes of the engine's secret
-creation seed's keystream at its `Secret.isnKey` window, a window no other
-draw uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and
-`HostConforms` require it.
+`IssSource.Keyed` names that function: for every seed the world may create
+the engine from, the shared entropy spec's `EntropySpec.isnHash` (`prf`
+over ChaCha20 under a 32-byte key) of the socket pair, under the key
+`TcpProtoSpec.IsnKeyDrawn` names: the bytes of that seed's keystream at the
+engine's `Secret.isnKey` window, a window no other draw uses (the key
+clauses of `EntropySpec.IsnObligations`). `Conforms` and `HostConforms`
+require it. Secrecy itself rests on ChaCha20 being a pseudorandom function
+and on the world keeping the seed secret.
 
 Coverage includes connection establishment and simultaneous open, SYN data,
 ordered full-duplex text and urgent data, both directions of closing,
@@ -823,12 +825,17 @@ abbrev inWindow (next : Int) (window : Nat) (position : Int) : Prop :=
 /-- RFC 7323 section 2.4, rule 1: "The receiver MUST honor, as in window, any
     segment that would have been in window for any <ACK> sent by the receiver."
     The window honored on arrival reaches the largest right edge any ACK sent
-    (`maxRcvRight`), even after RCV.WND shrank. Every window test on arrival
-    reads it: `acceptable`, the RST check (RFC 5961 section 3.2) and the
-    passive SYN-RECEIVED SYN check (RFC 9293 section 3.10.7.4, fourth check)
-    in `receiveSynchronized`, `retainText`, `receiveText` and the FIN tests.
-    The rule makes no exception for RST or SYN, and the protocol spec's
-    `InWindowOk` reads every advertised window the same way. -/
+    (`maxRcvRight`), even after RCV.WND shrank. `acceptable`, the passive
+    SYN-RECEIVED SYN check of `receiveSynchronized` (RFC 9293 section
+    3.10.7.4, fourth check, which has no window test of its own, so a SYN
+    `acceptable` admits returns to LISTEN), `retainText`, `receiveText` and
+    the FIN tests read it. The RST check of `receiveSynchronized` keeps
+    RCV.WND: RFC 5961 section 3.2 drops an RST with SEG.SEQ > RCV.NXT +
+    RCV.WND, and RFC 9293 section 3.10.7.4 adopts that check. For an RST
+    between the two right edges, RFC 7323 section 2.4 rule 1 and RFC 5961
+    section 3.2 disagree; that is an open question for the owner. The
+    protocol spec's `InWindowOk` reads every advertised window for the RST
+    too, so the two TCP specs give that RST different verdicts. -/
 def honoredWindow (t : Tcb) : Nat := max t.rcvWindow (t.maxRcvRight - t.rcvNext).toNat
 
 /-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases,
@@ -1617,17 +1624,17 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     challenge ACK (RFC 5961 sections 3 and 4). In a passive SYN-RECEIVED an
     acceptable segment whose SYN lies in the window returns the connection to
     LISTEN (fourth check); a SYN before the window is trimmed off by the first
-    check and the rest is processed. "The window" is the honored window
-    (`honoredWindow`, RFC 7323 section 2.4 rule 1) in every sequence-window test here, the
-    RST check included, so a segment `acceptable` admits reaches the same
-    window verdict in the later checks. -/
+    check and the rest is processed. The SYN check reads the same honored
+    window (`honoredWindow`, RFC 7323 section 2.4 rule 1) as `acceptable`,
+    so an admitted SYN is never trimmed and processed as text. The RST check
+    keeps RCV.WND (RFC 5961 section 3.2; see `honoredWindow`). -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
   if missingTimestamp t p then (t, [], false)
   else if pawsReject t p then (t, [acknowledgment t], false)
   else
   if p.rst then
     if liftSeq t.rcvNext p.seq = t.rcvNext then quiet (receiveReset t)
-    else if inWindow t.rcvNext (honoredWindow t) (liftSeq t.rcvNext p.seq) then quiet (challenge t)
+    else if inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then quiet (challenge t)
     else (t, [], false)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if t.state = .timeWait ∧ p.fin ∧ liftSeq t.rcvNext p.seq + segmentLength p = t.rcvNext then
@@ -2348,19 +2355,22 @@ def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
     remoteAddress := p.remoteSocket.address.octets, remotePort := p.remoteSocket.port.toNat }
 
 /-- RFC 9293 section 3.4.1 (MUST-9: "F() MUST NOT be computable from the
-    outside") and RFC 6528 section 3: F() is the shared entropy
-    specification's keyed PRF of the socket pair, under the key the engine
-    draws (`TcpProtoSpec.IsnKeyDrawn`): `E` is the engine's randomness as
-    the entropy spec presents it, `seed` the secret seed the world created
-    it with, and the key is that seed's keystream at the engine's
-    `Secret.isnKey` window, which no other draw uses. The source may
-    represent that key by its existing `key` field. As in
-    `EntropySpec.IsnObligations`, security assumes `G` is pseudorandom; the
-    equality does not prove cryptographic secrecy. -/
-def IssSource.Keyed (G : EntropySpec.Generator) (E : EntropySpec.Engine)
-    (seed : EntropySpec.Seed) (src : IssSource) : Prop :=
-  ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn G E seed key ∧ ∀ pair : SocketPair,
-    src.keyed src.key pair.key = EntropySpec.isnHash G key pair.isnInput
+    outside") and RFC 6528 section 3: `srcOf seed` is the ISS source of the
+    engine the world created from the secret seed `seed`, and `E` is that
+    engine's randomness as the shared entropy spec presents it. For every
+    seed, F() is the entropy spec's keyed PRF of the socket pair over ChaCha20
+    (`EntropySpec.isnHash` over `TcpProtoSpec.isnGenerator`), under the key
+    the engine drew from that seed (`TcpProtoSpec.IsnKeyDrawn`): the seed's
+    keystream at the engine's `Secret.isnKey` window, which no other draw
+    uses. This is `EntropySpec.IsnObligations.iss_spec`, which holds for
+    every seed. An F() fixed in advance fails it. The source may represent
+    the key by its existing `key` field. That an observer cannot compute
+    F() rests on ChaCha20 being a pseudorandom function and on the world
+    keeping the seed from the observer; neither is proved here. -/
+def IssSource.Keyed (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource) : Prop :=
+  ∀ seed, ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn E seed key ∧ ∀ pair : SocketPair,
+    (srcOf seed).keyed (srcOf seed).key pair.key =
+      EntropySpec.isnHash TcpProtoSpec.isnGenerator key pair.isnInput
 
 /-- RFC 9293 section 3.9.2, RFC 7323 section 5.7 and RFC 3168 section 6.1:
     the codec receives a semantic Segment and the ultimate socket pair for
@@ -2553,12 +2563,13 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     to the actual public trace. ISS drawing, timer servicing and batch
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
-    environment assumptions needed for wall-clock progress. The ISS source
-    is the keyed pseudorandom function over `G` under the key the engine `E`
-    created from the secret `seed` draws (MUST-9, `IssSource.Keyed`). -/
-def Conforms (G : EntropySpec.Generator) (E : EntropySpec.Engine) (seed : EntropySpec.Seed)
-    {src : IssSource} (r : Run src) : Prop :=
-  src.Keyed G E seed ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+    environment assumptions needed for wall-clock progress. The run is of
+    the engine created from `seed`, so its ISS source is `srcOf seed`; for
+    every seed that source is the keyed pseudorandom function under the key
+    the engine `E` draws from it (MUST-9, `IssSource.Keyed`). -/
+def Conforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
+    (seed : EntropySpec.Seed) (r : Run (srcOf seed)) : Prop :=
+  IssSource.Keyed E srcOf ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2885,12 +2896,13 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
            (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
 
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
-    duties, and the host's ISS source is the keyed pseudorandom function over
-    `G` under the key the engine `E` created from the secret `seed` draws
-    (MUST-9, `IssSource.Keyed`). -/
-def HostConforms (G : EntropySpec.Generator) (E : EntropySpec.Engine)
-    (seed : EntropySpec.Seed) {src : IssSource} (r : HostRun src) : Prop :=
-  src.Keyed G E seed ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+    duties. The host was created from `seed`, so its ISS source is
+    `srcOf seed`; for every seed that source is the keyed pseudorandom
+    function under the key the engine `E` draws from it (MUST-9,
+    `IssSource.Keyed`). -/
+def HostConforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
+    (seed : EntropySpec.Seed) (r : HostRun (srcOf seed)) : Prop :=
+  IssSource.Keyed E srcOf ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -3116,16 +3128,6 @@ example :
       receiveSynchronized t {} p = (returnToListen t, [], false) := by
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   rfl
-
-/-- RFC 7323 section 2.4 rule 1 and RFC 5961 section 3.2: a nonexact RST
-    in an earlier advertised window is challenged and never processed.
-    The old right edge itself is outside; an exact RST still resets. -/
-example :
-    let t : Tcb := { state := .established, rcvNext := 100, rcvWindow := 10, maxRcvRight := 120 }
-    receiveSynchronized t {} (message (seq := 115) (rst := true)) = quiet (challenge t) ∧
-      receiveSynchronized t {} (message (seq := 120) (rst := true)) = (t, [], false) ∧
-      receiveSynchronized t {} (message (seq := 100) (rst := true)) = quiet (receiveReset t) := by
-  exact ⟨rfl, rfl, rfl⟩
 
 /-- Default settings satisfy all stated configuration bounds. -/
 example : ValidConfig {} := by
