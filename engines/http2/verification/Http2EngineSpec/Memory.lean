@@ -164,7 +164,8 @@ noncomputable def kernel (c : Connection) : Input → Option (Output × Connecti
   | .rttEstimate ms => some ({}, { c with rtt := ms })
   | .settingsTimeout => some (Advance {} c .settingsTimeout)
   | .transportLost => some (Advance {} c .transportLost)
-  | .decoderError e => some (Advance {} c (.connectionError e))
+  | .decoderError e => some (Advance {} c
+      (.connectionError (if codeValid e then e else .internalError)))
   | .compressionFailure => some (Advance {} c (.connectionError .compressionError))
   | _ => none
 
