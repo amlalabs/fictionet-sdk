@@ -169,8 +169,8 @@ theorem modelDeliver_delivers (route : Route) (b : Bytes) :
 
 /-- One reserved TCP poll consumes one complete frame; its suffix remains
 with the provider for another poll after capacity has been checked. -/
-def modelRead (key : Nat) (s : Bytes) : List Input × Bytes :=
-  readOne modelDeliver key s
+def modelRead (key slots : Nat) (s : Bytes) : List Input × Bytes :=
+  streamRead modelDeliver key slots s
 
 /-- The model writer: octets `Writes` allows, whenever there are any, on the
 output's own route. -/
@@ -194,7 +194,7 @@ theorem model_obligations : Obligations modelEngine modelHost := by
     change Transition cfg st.2 i (modelStep st.1 st.2 i).1 (modelStep st.1 st.2 i).2
     rw [heq]
     exact modelStep_transition hc hinv hi
-  · exact readOne_delivers modelDeliver_delivers
+  · exact streamRead_sound modelDeliver_delivers
   · intro o w hw
     change modelWrite o = some w at hw
     simp only [modelWrite] at hw
@@ -830,7 +830,7 @@ theorem wwwAnswer_packetized : Packetized (availableAddresses [zone]) wwwAnswer 
   · intro r hr
     exact ⟨r, hr, sameRR_refl r⟩
   · intro r hr
-    exact ⟨r, hr, sameRR_refl r⟩
+    exact ⟨r, hr, rfl, rfl, rfl, rfl⟩
   · intro r hr
     simp at hr
   · intro r hr
@@ -2181,18 +2181,16 @@ theorem deliver_cut (h : Obligations impl host) :
     · rw [hopt]; decide +kernel
   | _ => exact hd.elim
 
-/-- A TCP read holding one whole framed query and the first octet of the
-next prefix: every host that meets the obligations hands over the query
-and a partial read, and keeps the octet. -/
+/-- A reserved TCP read consumes one complete query and leaves the first
+octet of the next prefix for another provider poll. -/
 theorem read_stream (h : Obligations impl host) (key : Nat) :
-    host.read key (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+    host.read key 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
       ([.message (.tcp key) wwwQuery 24], [0]) := by
-  have hdef : nextFrame (Dns.tcpFrame wwwQueryBytes ++ [0]) = some (wwwQueryBytes, [0]) := by
+  have hdef : Dns.Interface.readFrame (Dns.tcpFrame wwwQueryBytes ++ [0]) = some (wwwQueryBytes, [0]) := by
     decide +kernel
-  obtain ⟨hin, hrest⟩ := h.read key (Dns.tcpFrame wwwQueryBytes ++ [0])
-  simp only [StreamDelivers, hdef] at hin
-  simp only [streamRest, hdef] at hrest
-  obtain ⟨i, hi, hdel⟩ := hin
+  have hr := h.read key 1 (Dns.tcpFrame wwwQueryBytes ++ [0])
+  simp only [StreamDelivers, Nat.one_ne_zero, ↓reduceIte, hdef] at hr
+  obtain ⟨⟨i, hdel, hi⟩, hrest⟩ := hr
   rw [delivers_decoded wwwQueryBytes_decode hdel] at hi
   exact Prod.ext hi hrest
 
@@ -2200,24 +2198,44 @@ theorem read_stream (h : Obligations impl host) (key : Nat) :
 the first reserved poll. A later poll consumes it; the partial suffix is
 reported only on its own poll and is never consumed as a query. -/
 theorem read_pipeline (h : Obligations impl host) (key : Nat) :
-    host.read key (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
+    host.read key 1 (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
       ([.message (.tcp key) wwwQuery 24], Dns.tcpFrame wwwQueryBytes ++ [0]) ∧
-    host.read key (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+    host.read key 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
       ([.message (.tcp key) wwwQuery 24], [0]) ∧
-    host.read key [0] = ([.partialRead key], [0]) := by
+    host.read key 1 [0] = ([.partialRead key], [0]) := by
   refine ⟨?_, read_stream h key, ?_⟩
-  · have hdef : nextFrame (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
+  · have hdef : Dns.Interface.readFrame (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
         some (wwwQueryBytes, Dns.tcpFrame wwwQueryBytes ++ [0]) := by decide +kernel
-    obtain ⟨hin, hrest⟩ := h.read key
+    have hr := h.read key 1
       (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0])
-    simp only [StreamDelivers, hdef] at hin
-    simp only [streamRest, hdef] at hrest
-    obtain ⟨i, hi, hdel⟩ := hin
+    simp only [StreamDelivers, Nat.one_ne_zero, ↓reduceIte, hdef] at hr
+    obtain ⟨⟨i, hdel, hi⟩, hrest⟩ := hr
     rw [delivers_decoded wwwQueryBytes_decode hdel] at hi
     exact Prod.ext hi hrest
-  · obtain ⟨hin, hrest⟩ := h.read key [0]
-    simp only [StreamDelivers, nextFrame, streamRest] at hin hrest
-    exact Prod.ext hin hrest
+  · have hr := h.read key 1 [0]
+    simp only [StreamDelivers, Nat.one_ne_zero, ↓reduceIte, Dns.Interface.readFrame] at hr
+    exact Prod.ext hr.1 hr.2
+
+/-- No reservation means no consumption, even when complete pipelined
+messages are already waiting with the TCP provider. -/
+theorem read_zero_slots (h : Obligations impl host) (key : Nat) (b : Bytes) :
+    host.read key 0 b = ([], b) := by
+  have hr := h.read key 0 b
+  simp only [StreamDelivers, ↓reduceIte] at hr
+  exact Prod.ext hr.1 hr.2
+
+/-- A real saturated run pauses TCP reads before the next complete frame.
+The already consumed query and its refusal remain bounded in DNS state. -/
+theorem capacity_read_paused (h : Obligations impl host) (key : Nat) :
+    host.readAvailable modelConfig
+      (impl.view (impl.run (impl.start modelConfig) (capacityInputs.take 3)).2) key
+      (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
+        ([], Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) := by
+  rw [(capacitySaturation h).1]
+  have hs : readSlots modelConfig (floodState 1) = 0 := by decide
+  unfold Host.readAvailable
+  rw [hs]
+  exact read_zero_slots h key _
 
 /-- The codec decodes the query, encodes and packetizes the response,
 frames and deframes, as every host that meets the obligations must. -/
@@ -2991,11 +3009,15 @@ def ModelExample : Prop :=
     (modelEngine.run (modelEngine.start modelConfig) idleInputs).1 =
       [none, none, some (.close 1)] ∧
     modelHost.deliver serverRoute wwwQueryBytes = .message serverRoute wwwQuery 24 ∧
-    modelHost.read 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
+    modelHost.read 1 1 (Dns.tcpFrame wwwQueryBytes ++ [0]) =
       ([.message (.tcp 1) wwwQuery 24], [0]) ∧
-    modelHost.read 1 (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
+    modelHost.read 1 1 (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
       ([.message (.tcp 1) wwwQuery 24], Dns.tcpFrame wwwQueryBytes ++ [0]) ∧
-    modelHost.read 1 [0] = ([.partialRead 1], [0]) ∧
+    modelHost.read 1 1 [0] = ([.partialRead 1], [0]) ∧
+    modelHost.readAvailable modelConfig
+      (modelEngine.view (modelEngine.run (modelEngine.start modelConfig) (capacityInputs.take 3)).2) 1
+      (Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) =
+        ([], Dns.tcpFrame wwwQueryBytes ++ Dns.tcpFrame wwwQueryBytes ++ [0]) ∧
     (modelEngine.run (modelEngine.start modelConfig) expiryInputs).1 =
       [none, none, some expiredOut] ∧
     (modelHost.write expiredOut).isSome ∧
@@ -3040,7 +3062,7 @@ theorem model_witness : ModelExample :=
   have h := model_obligations
   ⟨h, serverRun h, (server_write h).1, clientRun h, (client_write h).1, capacityRun h,
     (closeRun h).2, (idleRun h).1, deliver_query h, read_stream h 1,
-    (read_pipeline h 1).1, (read_pipeline h 1).2.2, expiryRun h,
+    (read_pipeline h 1).1, (read_pipeline h 1).2.2, capacity_read_paused h 1, expiryRun h,
     (expiry_write h).1, (busy_write h).1, (notImpRun h).1, (notImpRun h).2.1, timeoutRun h,
     retryRun h, exhaustRun h, tcRun h, (tcp_query_write h).1, (malformedRun h).1,
     (malformedRun h).2.1, wwwAnswer_aa, wwwAnswer_complete, wwwAnswer_recursion,
@@ -3090,6 +3112,8 @@ Each final theorem depends on `propext`, `Classical.choice` and
 #print axioms deliver_cut
 #print axioms read_stream
 #print axioms read_pipeline
+#print axioms read_zero_slots
+#print axioms capacity_read_paused
 #print axioms codec_works
 #print axioms expiryRun
 #print axioms expiry_write

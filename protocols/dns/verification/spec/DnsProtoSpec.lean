@@ -3672,6 +3672,24 @@ rule: each obligation names a definition above. -/
 
 namespace Interface
 
+/-- Read at most one complete TCP frame. The rest includes every following
+frame, so the driver can recheck capacity before reading again. -/
+def readFrame (s : Bytes) : Option (Bytes × Bytes) :=
+  if 2 ≤ s.length ∧ 2 + be16 s 0 ≤ s.length then
+    some (slice s 2 (be16 s 0), s.drop (2 + be16 s 0))
+  else none
+
+/-- A single-frame read is the first step of the protocol deframer
+(RFC 1035 section 4.2.2, RFC 7766 section 8). -/
+theorem readFrame_deframe (s : Bytes) :
+    deframe s = match readFrame s with
+      | none => ([], s)
+      | some (b, rest) => (b :: (deframe rest).1, (deframe rest).2) := by
+  rw [deframe, readFrame]
+  split <;> rfl
+
+#print axioms readFrame_deframe
+
 /-- The codec calls a DNS endpoint makes.
 * `decode`: read one whole received message (a UDP payload, or one TCP
   frame's body).
@@ -3691,11 +3709,21 @@ structure Codec where
   frame : Bytes → Option Bytes
   deframe : Bytes → List Bytes × Bytes
 
+/-- Retain a decoded additional OPT even if a subsequent record fails.
+An undecodable record terminates recovery; its octets cannot supply OPT
+fields. Multiplicity is checked separately by `optScan`. -/
+def recoverAdditionalOpt (msg : Bytes) (opq : Bool) : Nat → Table → Nat → Option Opt
+  | 0, _, _ => none
+  | k + 1, tbl, pos =>
+    match decodeRecord msg opq tbl pos with
+    | .error _ => none
+    | .ok (.opt o, _, _) => some o
+    | .ok (.rr _, pos', tbl') => recoverAdditionalOpt msg opq k tbl' pos'
+
 /-- The OPT recoverable from octets that fail message decoding (RFC 6891
-sections 6.1.1 and 7, RFC 3225 section 3). Recover the unique additional OPT
-only when the header, questions and every record section decode and the
-OPT scan confirms exactly one OPT. Otherwise return none, rather than
-inventing a DO bit or advertised payload size for a FORMERR response. -/
+sections 6.1.1 and 7, RFC 3225 section 3). The preceding sections must
+decode and the OPT scan must identify exactly one OPT. A later record's
+failure cannot erase that OPT's safely decoded DO bit or payload size. -/
 def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
   if b.length < 12 then none else
   match decodeQuestions b (be16 b 4) [] 12 with
@@ -3707,12 +3735,9 @@ def recoveredOpt (opq : Bool) (b : Bytes) : Option Opt :=
       match decodeRecords b opq (be16 b 8) tbl p with
       | .error _ => none
       | .ok (_, p, tbl) =>
-        match decodeRecords b opq (be16 b 10) tbl p with
-        | .error _ => none
-        | .ok (ar, _, _) =>
-          match ar.filterMap (fun | .opt o => some o | .rr _ => none) with
-          | [o] => if (optScan opq b).count = 1 then some o else none
-          | _ => none
+        if (optScan opq b).count = 1 then
+          recoverAdditionalOpt b opq (be16 b 10) tbl p
+        else none
 
 /-- RFC 1035 4.2.2 and RFC 7766 8: the frame of `b`, when its length fits
 the two-octet length field. -/
@@ -3845,6 +3870,8 @@ theorem obligations_satisfiable (opq : Bool) : ∃ c, Obligations opq c := by
     simp [this]
   · intro b; rfl
   · intro s; rfl
+
+#print axioms obligations_satisfiable
 
 /-- RFC 1035 4.2.2: two pipelined frames and a split third prefix. -/
 example : deframe (tcpFrame [7] ++ tcpFrame [8, 9] ++ [0]) = ([[7], [8, 9]], [0]) := by
