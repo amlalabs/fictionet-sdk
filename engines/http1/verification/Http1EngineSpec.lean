@@ -262,21 +262,50 @@ def Persists (v : Version) (fs : List Field) (keep : Bool) : Prop :=
 
 /-! ## Time, errors, and local exchanges -/
 
-/-- Local descriptor capacity, fixed before establishing HTTP. The minimum
-reserves allow one exchange, its head and end, and a closing write sequence.
-RFC 9112 9.5 permits flow control under temporary overload; it does not permit
-inventing a syntax error when an output queue is full. The old interface had
-no admission rule and required every pipelined head to grow these queues. -/
+/-- Local capacity, fixed before establishing HTTP: how many descriptors the
+engine holds (pending exchanges, queued application events, queued transport
+commands) and how many content octets its two queues hold (`UserOut.octets`,
+`TransportOut.octets`, `QueueFits`). RFC 9112 9.5 permits flow control under
+temporary overload; it does not permit inventing a syntax error when an output
+queue is full. The old interface had no admission rule and required every
+pipelined head to grow these queues, and its limits counted descriptors only,
+so one content event could hold any number of octets
+(`Http1Satisfiable.Octets`: `descriptor_only_holds_any_octets`).
+
+The room conditions are what a usable configuration needs, so that an engine
+with empty queues and a free pending slot takes every head the lower layer can
+give, and some piece of any content (`Http1Satisfiable.Octets`: `head_room`,
+`content_cut_has_room`):
+
+* `pendingRoom`: one exchange.
+* `userRoom`: a head queues at most six application events (`head_room_of`).
+  Six are reached: a client that is still sending a body gets a closing final
+  417 with no content (`stoppedBody`, `responseHead`, `repeatWithoutExpect`,
+  `endMessage`, `recovery`, `closed`; RFC 9112 9.5, 9.6; RFC 9110 10.1.1;
+  `closing_417_queues_six`). The old bound, `pending + 4`, let `pending = 1`
+  and `user = 5`, and with it that 417 never fit, also in an empty queue. The
+  `pending` term is for the end of the stream under a client's pipeline, which
+  queues one error for each pending exchange, the recovery record and the
+  closure (`Move.clientEof`; RFC 9112 8, 9.3.1).
+* `transportRoom`: a closing write sequence.
+* `userOctetsRoom`, `transportOctetsRoom`: one octet of content, the smallest
+  piece `CanTakeData` takes. -/
 structure QueueLimits where
   pending : Nat
   user : Nat
   transport : Nat
+  /-- Content octets held in the application queue. -/
+  userOctets : Nat
+  /-- Content octets held in the transport queue. -/
+  transportOctets : Nat
   pendingRoom : 1 ≤ pending
-  userRoom : pending + 4 ≤ user
+  userRoom : pending + 5 ≤ user
   transportRoom : 4 ≤ transport
+  userOctetsRoom : 1 ≤ userOctets
+  transportOctetsRoom : 1 ≤ transportOctets
 
 instance : Inhabited QueueLimits where
-  default := ⟨64, 128, 128, by decide, by decide, by decide⟩
+  default := ⟨64, 128, 128, 65536, 65536, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- RFC 9110 5.6.7, 6.6.1: a UTC service returns a semantically valid date,
 not arbitrary rendered bytes. The old byte-valued service could supply an
@@ -476,12 +505,58 @@ structure State where
   pipelined : Bool := false
   deriving DecidableEq, Repr
 
-/-- Descriptor occupancy only. Retained byte limits and the runtime relation
-to ghost body histories are separate obligations. RFC 9112 9.5: queues do not
-grow merely because the peer keeps presenting another legal message. -/
+/-- The content octets a queued application event holds: received content, and
+the surplus octets a client may inspect (RFC 9112 6.3). Heads, trailer sections
+and the other events count as descriptors, not octets: the decoder bounds each
+(see `QueueFits`). -/
+def UserOut.octets : UserOut → Nat
+  | .content _ data => data.length
+  | .extraData data => data.length
+  | _ => 0
+
+/-- The content octets a queued transport command holds: content the
+application submitted. Heads and trailer sections count as descriptors. -/
+def TransportOut.octets : TransportOut → Nat
+  | .data content => content.length
+  | _ => 0
+
+/-- Content octets held in the application queue. -/
+def State.userOctets (s : State) : Nat := (s.user.map UserOut.octets).sum
+
+/-- Content octets held in the transport queue. -/
+def State.transportOctets (s : State) : Nat := (s.transport.map TransportOut.octets).sum
+
+/-- The state fits its configured capacity: the descriptor counts, and the
+content octets held in each queue. RFC 9112 9.5: queues do not grow merely
+because the peer keeps presenting another legal message, or more content.
+
+Everything in `State` that holds octets or lists, who can make it grow, and
+what bounds it (the owner's rule: bound what an untrusted peer can grow, at the
+protocol's own refusals; our own side gets busy; configuration is unlimited):
+
+| Field | Holds | Grown by | Bound |
+| --- | --- | --- | --- |
+| `pending` | one `Exchange` per unanswered request: its head, and its trailer fields once received | server: the peer; client: the application | count: `queues.pending` (the peer's next head stays below; the application gets busy). Each head and trailer section: the decoder (`Http1Spec.Limits`, RFC 9112 3; RFC 9110 5.4). No content: `Move.receiveData` passes content on and keeps none. |
+| `user` | application events | the peer's messages, and the engine's own notices | count: `queues.user`. Content octets (`content`, `extraData`): `queues.userOctets`. Heads and trailer sections in events: the decoder, as above. A `recovery` event lists a client's own requests, at most `pending + 2`. |
+| `transport` | transport commands | the application; the engine's 100 and error responses, one per request | count: `queues.transport`. Content octets (`data`): `queues.transportOctets`. Heads and trailers: the application's own. |
+| `read` (`Receiving`) | one exchange; on a client the response head being read | the peer | one message; its head: the decoder. `count` is a number. |
+| `write` (`Sending`) | one exchange | the application | one message. |
+| `handoff`, `pendingHandoff` | one request head and the selected protocols | one exchange | one each; the protocols are members of one head's Upgrade field. |
+| `abandoned` | a client's own request whose response it stopped reading | the application's local close, never the peer | the application's own request heads. `abandonResponse` adds an exchange only while a response body is being read, and the local close that calls it ends reading. No count is proved here. |
+| `sourceRecovery` | the owner's recovery record | configuration at construction | only shrinks (`Move.clientRetry`). |
+| `Exchange.error` | a diagnosis; `redirect` carries a Location | the decoder | no decoder event maps to `redirect` (`Interface.ErrorFor`). A rejected head keeps only its method, which the decoder bounds. |
+| the counters and flags | numbers and Booleans | | no octets. |
+
+So the octets a peer makes the engine hold are: content in `user`, bounded by
+`queues.userOctets`; and heads and trailer sections, one for each pending
+exchange and each queued event, and one each in `read`, `write` and the
+handoff, each bounded by the decoder. For a request that is the decoder's
+`Http1Spec.Limits`. For a response the decoder has RFC 9112 9.5 (close) and
+RFC 9110 5.4 (discard or truncate field lines it will not process). -/
 def QueueFits (cfg : Config) (s : State) : Prop :=
   s.pending.length ≤ cfg.queues.pending ∧ s.user.length ≤ cfg.queues.user ∧
-    s.transport.length ≤ cfg.queues.transport
+    s.transport.length ≤ cfg.queues.transport ∧
+    s.userOctets ≤ cfg.queues.userOctets ∧ s.transportOctets ≤ cfg.queues.transportOctets
 
 /-- RFC 9112 9.1: construction after establishment; recoveryGate comes only
 from Recovery.failedPipeline, not an application-selected bypass. -/
@@ -1253,21 +1328,25 @@ inductive Transition (cfg : Config) (facts : ApplicationFacts) :
       Transition cfg facts s .drainUser (.user s.user.head?) { s with user := s.user.drop 1 }
 
 /-- RFC 9112 9.5: a bounded call is an ordinary HTTP transition with storage
-for all its effects. The reference transition relation retains its RFC
-meanings; this relation controls which calls transfer ownership now. -/
+for all its effects, in descriptors and in content octets (`QueueFits`). The
+reference transition relation retains its RFC meanings; this relation controls
+which calls transfer ownership now. -/
 def Admitted (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input)
     (o : Observation) (t : State) : Prop := Transition cfg facts s i o t ∧ QueueFits cfg t
 
-/-- Reserve enough descriptors for every permitted effect of a lower input
-before taking it. The universal form intentionally remains true when a
-transition is missing: it cannot excuse an engine that fails to handle a
-legal decoder event. RFC 9112 9.5 allows delaying a pull, not dropping it. -/
+/-- Reserve enough descriptors and content octets for every permitted effect
+of a lower input before taking it. The universal form intentionally remains
+true when a transition is missing: it cannot excuse an engine that fails to
+handle a legal decoder event. RFC 9112 9.5 allows delaying a pull, not dropping
+it. A content input with more octets than the application queue has room for
+has no room; it is not the cut the engine takes. The lower layer also offers
+every shorter piece (`Offered`, `Recut`), and a piece that fits has room
+(`Http1Satisfiable.Octets`: `content_cut_has_room`). -/
 def InputRoom (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input) : Prop :=
   ∀ o t, Transition cfg facts s i o t → QueueFits cfg t
 
-/-- Finite schedules after descriptor admission. The implementation must
-refine these runs; an unbounded reference history is not a runtime queue.
-RFC 9112 9.5. -/
+/-- Finite schedules after admission. The implementation must refine these
+runs; an unbounded reference history is not a runtime queue. RFC 9112 9.5. -/
 inductive AdmittedRun (cfg : Config) (facts : ApplicationFacts) :
     State → List (Input × Observation) → State → Prop where
   | nil (s : State) : AdmittedRun cfg facts s [] s
@@ -2196,7 +2275,12 @@ def applicationInput : Input → Bool
   | _ => false
 
 /-- RFC 9112 9.5: busy and blocked require capacity pressure on an otherwise
-permitted transition. Encoder validation may wait until there is room.
+permitted transition: no transition for the input fits, in descriptors or in
+content octets. Pressure is never an HTTP error. Content the application
+submits with more octets than the transport queue has room for is busy; the
+application submits a shorter piece or drains. Peer content with more octets
+than the application queue has room for is blocked and stays below.
+Encoder validation may wait until there is room.
 Invalid and closed do not take a command or publish bytes. The acceptance
 obligation below still requires every encodable admitted call to succeed. -/
 def RefusalOk {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
@@ -2277,7 +2361,8 @@ structure Obligations (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     impl.writing (impl.start server recovery) = none ∧
     QueueFits cfg (impl.view (impl.start server recovery))
   /-- Every call has its specified outcome, including local busy refusal;
-  accepted inputs preserve bounded queues. RFC 9112 9.5. -/
+  accepted inputs preserve bounded queues, in descriptors and in content
+  octets. RFC 9112 9.5. -/
   step : ∀ st i, match impl.step st i with
     | .accepted st' o => Admitted cfg facts (impl.view st) i o (impl.view st')
     | refused => RefusalOk cfg facts sf enc (impl.writing st) (impl.view st) i refused
