@@ -45,7 +45,7 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
 | TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
-| TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.Engine.Driver` |
+| TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.RecvBuffer.Incomplete`, `Interface.Engine.Driver` |
 | TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
@@ -2031,13 +2031,23 @@ inductive Engine.Read (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
       (h : readStream (buf ++ more) = (adus, .error fe hd)) (hi : FrameErrorInput conn hd role i) :
       e.Read c role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
 
+/-- A receive buffer as a driver keeps it: stopped, or bytes that hold no
+complete ADU. A read consumes from TCP only the ADUs it admits, so every
+complete ADU it buffers has been fed and only an incomplete tail is kept
+[TCP 3.1.2, 4.1, 4.3.2] (`Engine.Read.incomplete`). -/
+def RecvBuffer.Incomplete : RecvBuffer → Prop
+  | .bytes b => Modbus.decodeFrame b = .needMore
+  | .stopped => True
+
 /-- A driver consumes an admitted prefix and leaves the suffix in TCP,
 outside engine storage. It stops only at backpressure or a frame error,
 and resumes buffered work without another network arrival [TCP 3.1.2,
-4.1, 4.3.2]. The result is state, incomplete buffer, unconsumed bytes. -/
+4.1, 4.3.2]. It starts from an incomplete buffer, the only kind a read
+leaves (`Engine.Read.incomplete`). The result is state, incomplete
+buffer, unconsumed bytes. -/
 def Engine.Driver (c : Config) (e : Engine σ) (role : Role) (conn : Nat)
     (read : σ → RecvBuffer → Bytes → σ × RecvBuffer × Bytes) : Prop :=
-  ∀ s buf more, let result := read s buf more
+  ∀ s buf more, buf.Incomplete → let result := read s buf more
     ∃ taken, more = taken ++ result.2.2 ∧
       e.Read c role conn s buf taken result.1 result.2.1 ∧
       (result.2.2 = [] ∨ ¬ReadRoom c role (e.view result.1) ∨ result.2.1 = .stopped)
@@ -2144,6 +2154,21 @@ theorem Engine.Read.append {c : Config} {e : Engine σ} {role : Role} {conn : Na
     cases h2 with
     | stopped => simpa using original
     | blocked => simpa using original
+
+/-- An empty buffer, a connection's first, is incomplete. -/
+theorem RecvBuffer.incomplete_nil : (RecvBuffer.bytes []).Incomplete := rfl
+
+/-- A read leaves an incomplete buffer: every complete ADU it consumed has
+been fed ([TCP] 3.1.2), so `Engine.Driver` covers every buffer a driver
+keeps. -/
+theorem Engine.Read.incomplete {c : Config} {e : Engine σ} {role : Role} {conn : Nat}
+    {s s' : σ} {b b' : RecvBuffer} {more : Bytes} (hr : e.Read c role conn s b more s' b')
+    (hb : b.Incomplete) : b'.Incomplete := by
+  cases hr with
+  | stopped => trivial
+  | blocked => exact hb
+  | needMore _ _ _ _ _ _ _ h => exact Modbus.Interface.readStream_needMore (by rw [h])
+  | error => trivial
 
 /-- The fact `indication_enabled` needs, open in the report: a rejected
 static address error carries an operand that fails on every device
