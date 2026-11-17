@@ -79,14 +79,16 @@ private theorem body_data (n : Nat) :
     receiveRequest, exchange, initial, h100]
 
 private theorem fits (cfg : Config) (n : Nat) : QueueFits cfg (bodyState n) := by
-  change 1 ≤ cfg.queues.pending ∧ 0 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport
-  exact ⟨cfg.queues.pendingRoom, Nat.zero_le _, Nat.zero_le _⟩
+  change 1 ≤ cfg.queues.pending ∧ 0 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport ∧
+    0 ≤ cfg.queues.userOctets ∧ 0 ≤ cfg.queues.transportOctets
+  exact ⟨cfg.queues.pendingRoom, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
 
 private theorem fits_event (cfg : Config) (n : Nat) :
     QueueFits cfg { bodyState n with user := [.content 0 [97]] } := by
-  change 1 ≤ cfg.queues.pending ∧ 1 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport
+  change 1 ≤ cfg.queues.pending ∧ 1 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport ∧
+    1 ≤ cfg.queues.userOctets ∧ 0 ≤ cfg.queues.transportOctets
   have hu := cfg.queues.userRoom
-  exact ⟨cfg.queues.pendingRoom, by omega, Nat.zero_le _⟩
+  exact ⟨cfg.queues.pendingRoom, by omega, Nat.zero_le _, cfg.queues.userOctetsRoom, Nat.zero_le _⟩
 
 private theorem calls_reachable
     {σ ε : Type} {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
@@ -156,9 +158,10 @@ theorem streaming_request_releases_content
       (.serverHead _ _ _ true rfl rfl rfl rfl rfl persists_chunked
         (by decide) (by decide) rfl)
     have hf : QueueFits cfg first := by
-      change 1 ≤ cfg.queues.pending ∧ 1 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport
+      change 1 ≤ cfg.queues.pending ∧ 1 ≤ cfg.queues.user ∧ 0 ≤ cfg.queues.transport ∧
+        0 ≤ cfg.queues.userOctets ∧ 0 ≤ cfg.queues.transportOctets
       have hu := cfg.queues.userRoom
-      exact ⟨cfg.queues.pendingRoom, by omega, Nat.zero_le _⟩
+      exact ⟨cfg.queues.pendingRoom, by omega, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
     apply realizes h hc (fun _ _ hs => .head hc hs) (hv ▸ ht) hf (by rw [hv]; rfl)
     intro o t ht'
     obtain ⟨_, _, hm⟩ := transition_move (hv ▸ ht') (by decide) (by decide)
