@@ -23,7 +23,6 @@ pub const MAX_ANY_CID_LEN: usize = 255;
 pub const MAX_DATAGRAM: usize = 65_527;
 pub const MAX_PAYLOAD: usize = MAX_DATAGRAM;
 pub const MAX_FRAMES: usize = 1024;
-pub const MAX_ACK_RANGES: usize = 1024;
 pub const MAX_COALESCED: usize = 16;
 pub const MAX_STREAM_COUNT: u64 = 1 << 60;
 pub const RESET_TOKEN_LEN: usize = 16;
@@ -565,7 +564,7 @@ layout! {
     pub struct AckHead else Error {
         largest: VarInt,
         delay: VarInt,
-        count: VarInt where { count.value <= MAX_ACK_RANGES as u64, else Error::Range },
+        count: VarInt,
         first_range: VarInt where { first_range.value <= largest.value, else Error::Range },
     }
 }
@@ -2761,6 +2760,32 @@ mod tests {
         assert!(read(Ack::parser(), &[0, 0, 1, 0, 0, 0], 2).is_err());
         Ok(())
     }
+    #[test]
+    fn acknowledgments_accept_ranges_within_the_packet_extent() -> Result<(), Error> {
+        let mut wire = vec![2, 0x48, 0x02, 0, 0x44, 0x01, 0];
+        wire.resize(2057, 0);
+        let found = read(Frame::parser(), &wire, 7)?.ok_or(Flaw::Short)?;
+        match found {
+            Frame::Ack(ack) => {
+                assert_eq!(ack.head.largest.value, 2050);
+                assert_eq!(ack.head.count.value, 1025);
+                assert_eq!(
+                    ack.ranges.span,
+                    Span {
+                        start: 7,
+                        end: 2057
+                    }
+                );
+                check_frame(Frame::Ack(ack), &wire)?;
+            }
+            _ => panic!("expected acknowledgment"),
+        }
+        assert!(read(Frame::parser(), &wire[..2056], 7).is_err());
+        wire[2] = 1;
+        assert!(read(Frame::parser(), &wire, 7).is_err());
+        Ok(())
+    }
+
     #[test]
     fn frame_tags_are_minimal_known_values() -> Result<(), Error> {
         for value in [0, 1, 2, 8, 30] {
