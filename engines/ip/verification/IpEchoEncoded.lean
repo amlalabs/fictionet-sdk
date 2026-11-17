@@ -558,9 +558,50 @@ theorem duplicate_record_reflected_once :
   unfold WellFormed4 Addressed4 Clean4 ValidIcmp ValidChecksum ChecksumVerifies
   decide +kernel
 
+def zeroGatewayRequest : List UInt8 :=
+  withChecksum
+    [71, 0, 0, 36, 0, 0, 0, 0, 64, 1, 0, 0, 198, 51, 100, 1,
+      198, 51, 100, 2, 131, 7, 8, 0, 0, 0, 0, 0] 10 ++
+    withChecksum [8, 0, 0, 0, 0, 1, 0, 2] 2
+
+/-- An untrusted completed source route can record an unusable return hop.
+Receiving it and forming the return route do not authorize sending to an
+address in this network. -/
+theorem zero_return_gateway_received :
+    WellFormed4 zeroGatewayRequest ∧
+    Addressed4 IpSpec.RfcExamples.config zeroGatewayRequest false ∧
+    Clean4 zeroGatewayRequest ∧
+    let c := control4 (header4 zeroGatewayRequest) (payload4 zeroGatewayRequest)
+      false (some [198, 51, 100, 2])
+    ValidIcmp c ∧
+    (echoReply4 IpSpec.RfcExamples.config (start IpSpec.RfcExamples.config 0)
+      c [198, 51, 100, 2] 1 2 []).destination = [0, 0, 0, 0] := by
+  unfold WellFormed4 Addressed4 Clean4 ValidIcmp ValidChecksum ChecksumVerifies
+  decide +kernel
+
+/-- A reflected unusable IPv4 hop fails through the ordinary observable
+send refusal, releasing the pending response instead of sending an illegal
+destination or leaving the queue stuck. -/
+theorem invalid_icmp4_route_refused (cfg : Config) (s : Machine) (o : IcmpOutgoing)
+    (rest : List IcmpOutgoing) (body : List UInt8) (packets : List (List UInt8))
+    (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+    (invalid : thisNetwork4 o.destination = true ∨ loopback4 o.destination = true) :
+    Transition cfg s (.emitIcmp body packets)
+      ({ s with icmpTransmitted := rest }.emit (.refused (o.request body))) := by
+  apply Transition.emitIcmpNoRoute s o rest body packets head
+  rintro ⟨hop, routes, route⟩
+  obtain ⟨specified, notLoopback⟩ := route.2.2 family
+  rcases invalid with invalid | invalid
+  · rw [invalid] at specified
+    cases specified
+  · rw [invalid] at notLoopback
+    cases notLoopback
+
 #print axioms dual_zero_verifies
 #print axioms timestamp_request_accepted
 #print axioms duplicate_record_reflected_once
+#print axioms zero_return_gateway_received
+#print axioms invalid_icmp4_route_refused
 #print axioms encodeIcmp4_contract
 #print axioms encodeIcmp6_contract
 #print axioms return_route_bytes_sound

@@ -1205,8 +1205,12 @@ def requestBytes : List UInt8 :=
     198, 51, 100, 2, 198, 51, 100, 7] 10 ++ [1, 2, 3, 4]
 
 theorem request_sendable : IpSpec.Sendable4 config s0 request := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun v h => by cases h), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, Or.inl (by decide +kernel)⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, (fun v h => by cases h), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, Or.inl (by decide +kernel)⟩ <;> first
+  | decide +kernel
+  | simp [IpSpec.SendOptions4, IpSpec.wireOptions4, IpSpec.originOptions4,
+        request, IpSpec.stampArea, FictionetSpec.Ip.Ipv4OptionsError,
+        FictionetSpec.Ip.frameIpv4Options]
 
 theorem request_emits : IpSpec.Emits4 s0 request requestBytes := by
   unfold IpSpec.Emits4 ChecksumVerifies

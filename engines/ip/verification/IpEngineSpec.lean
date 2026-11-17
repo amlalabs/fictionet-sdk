@@ -712,7 +712,10 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
       else if nh = 0 ∧ first = false then .problem 1 field false
       else if nh = 44 then
         if payloadLength6 p > 65535 then .problem 0 position false
-        else if limit < position + 8 then .truncated else .fragment position field
+        else if limit < position + 8 then .truncated
+        else if be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0 then
+          .problem 1 position false
+        else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
         let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
@@ -1753,15 +1756,8 @@ def firstHeaderEnd (cfg : Config) (p : List UInt8) (limit : Nat) : Nat → Nat �
       else if nh = 51 ∧ (size < 12 ∨ size % 8 ≠ 0) then none
       else firstHeaderEnd cfg p limit fuel (byteAt p position) (position + size)
     else
-      let size := if nh = 6 then max 20 (4 * (byteAt p (position + 12) / 16))
-        else if nh = 17 ∨ nh = 50 then 8
-        else if nh = 58 then
-          if byteAt p position = 1 ∨ byteAt p position = 2 ∨ byteAt p position = 3 ∨
-              byteAt p position = 4 ∨ byteAt p position = 128 ∨ byteAt p position = 129 then 8
-          else max 4 (cfg.upperHeader 58)
-        else if nh = 4 then max 20 (4 * (byteAt p position % 16))
-        else if nh = 41 then 40
-        else max 1 (cfg.upperHeader nh)
+      let size := FictionetSpec.Ip.upperHeaderSize (Interface.protocolConfig6 cfg) nh
+        (slice p position (limit - position))
       if position + size ≤ limit then some (position + size) else none
 
 def headersIncluded (cfg : Config) (p : List UInt8) (limit position : Nat) : Bool :=
@@ -2337,6 +2333,30 @@ def SourceChoice (cfg : Config) (ipv6 : Bool) : Option (List UInt8) → Prop
   | some a => Assignable cfg ipv6 a
   | none => ∀ a, ¬ Assignable cfg ipv6 a
 
+/-- RFC 1122 3.2.1.8(e): record the originating host's timestamp when the
+requested option has an empty first slot. Already stamped reflected options
+are sent as they stand. -/
+def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  stampArea s.now (some req.source) true req.options.length req.options
+
+/-- The option area actually emitted, including the padding required by IHL. -/
+def wireOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  originOptions4 s req ++ List.replicate (4 * ((req.options.length + 3) / 4) - req.options.length) 0
+
+/-- RFC 791 3.1: originate structurally valid options, with the assigned
+Security levels and at most one instance of each unique option. Timestamp
+overflow is checked in sender mode, because a full received option is still
+valid to reflect (RFC 1122 3.2.1.8(e)). -/
+def SendOptions4 (s : Machine) (req : Send) : Prop :=
+  (wireOptions4 s req).length = 4 * ((req.options.length + 3) / 4) ∧
+  (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError (wireOptions4 s req) e true) ∧
+  ∀ o ∈ (FictionetSpec.Ip.frameIpv4Options 20 (wireOptions4 s req)).items.map
+      (fun item => FictionetSpec.Ip.decodeIpv4Option item.2),
+    match o with
+    | .security level _ _ _ => FictionetSpec.Ip.Ipv4SecurityLevel level
+    | .other 130 _ => False
+    | _ => True
+
 /-- RFC 1122 3.2.1.3: "When a host sends any datagram, the IP source address
 MUST be one of its own IP addresses (but not a broadcast or multicast
 address)". While it learns its address (DHCP, for one) the source may be
@@ -2357,8 +2377,7 @@ def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   (req.protocol = 1 → icmpError4 (byteAt req.payload 0) = false) ∧
   thisNetwork4 req.destination = false ∧ loopback4 req.destination = false ∧
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
-  req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
-  ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
+  req.options.length ≤ 40 ∧ SendOptions4 s req ∧
   ((optionList 40 req.options).any (fun o => byteAt o 0 == 137) = true →
     connected4 cfg req.source req.destination = true) ∧
   (optionList 40 req.options).all (fun o => byteAt o 0 != 136) = true ∧
@@ -2394,18 +2413,6 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
   Routable cfg s true req.source req.destination req.tos ∧
   scopeZero6 req.destination = false
-
-/-- The options an IPv4 datagram this host originates carries: the requested
-ones, with this host's timestamp recorded in every Timestamp option in which
-nothing is recorded yet (pointer 5). RFC 1122 3.2.1.8(e): "The originating
-host MUST record a timestamp in a Timestamp option whose Internet address
-fields are not pre-specified or whose first pre-specified address is the host's
-interface address." `reflectOption4` records with flags 0 and 1, and with flag
-3 only when the address at the pointer, the first pre-specified one, is the
-source. An option already stamped, such as one reflected in an Echo Reply
-(`echoOptions4`), is sent as it stands. -/
-def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
-  stampArea s.now (some req.source) true req.options.length req.options
 
 /-- The IPv4 datagram on the wire (RFC 791 3.1). Version 4; IHL counts the
 options padded with zeros to a 32-bit boundary; TOS, TTL (the request's, else the
@@ -2787,7 +2794,8 @@ def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     (hop : List UInt8) (routes : List Route) : Prop :=
   NextHop cfg s o.ipv6 o.source o.destination o.tos hop routes ∧
   (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => byteAt p 0 == 137) = true →
-    connected4 cfg o.source o.destination = true)
+    connected4 cfg o.source o.destination = true) ∧
+  (o.ipv6 = false → thisNetwork4 o.destination = false ∧ loopback4 o.destination = false)
 
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
   { ipv6 := o.ipv6, source := o.source, destination := o.destination

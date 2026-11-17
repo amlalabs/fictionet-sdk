@@ -3031,7 +3031,9 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
       let more := be16 l 2 % 2 = 1
       let entry : Ipv6ExtEntry :=
         ⟨pos, .fragment offset more (BitVec.ofNat 32 (be32 l 4)), n⟩
-      if offset = 0 ∧ ¬ more then
+      if offset = 0 ∧ n = nhHopByHop then
+        { exts := [], soft := [], result := .error [.hopByHopMisplaced pos] }
+      else if offset = 0 ∧ ¬ more then
         -- atomic fragment: "processed as a fully reassembled packet" (RFC 8200 4.5)
         let next := walkChain cfg pl n pos false (pos + 8) (l.drop 8) basePayloadLength
         { next with exts := entry :: next.exts }
