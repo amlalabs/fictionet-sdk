@@ -1,5 +1,9 @@
-import FictionetCore
-import NetBasic
+module
+
+public import FictionetCore
+public import NetBasic
+
+@[expose] public section
 
 /-! # Ranked heaps
 
