@@ -301,9 +301,10 @@ theorem parameters_start_streams {s t s' t' : QuicConnSpec.Machine} {ev ev' : Qu
     {out out' : List QuicConnSpec.Effect} (peerStep : QuicConnSpec.Step s ev out t)
     (localStep : QuicConnSpec.Step s' ev' out' t') (pp lp : QuicConnSpec.Parameters)
     (peer : QuicConnSpec.Effect.streamParameters pp ∈ out)
-    (own : QuicConnSpec.Effect.tlsParameters lp ∈ out') (server : Bool) :
-    Reachable (init server (streamParameters lp) (streamParameters pp)) :=
-  .start ⟨server, streamParameters lp, streamParameters pp, 1000,
+    (own : QuicConnSpec.Effect.tlsParameters lp ∈ out') (server : Bool)
+    (window : UInt64 := 65536) :
+    Reachable (init server (streamParameters lp) (streamParameters pp) 1000 window) :=
+  .start ⟨server, streamParameters lp, streamParameters pp, 1000, window,
     local_parameters_valid localStep lp own, peer_parameters_valid peerStep pp peer,
     by decide, rfl⟩
 
