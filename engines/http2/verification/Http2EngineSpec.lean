@@ -5270,7 +5270,10 @@ direction (RFC 9113 §4.3; RFC 7541 §2.2), and uses the representation codec
 The driver around it:
 * on a server, reads the client magic first with `prefaceRead` (§3.4);
 * hands the received octets to `read` and steps the input it gives, until
-  `read` asks for more octets (§5.2.2, `Layers.PromptReads`);
+  `read` asks for more octets (§5.2.2, `Layers.PromptReads`); after each
+  input it drops the number of octets `read` gave, the whole frame, and when
+  that is more than it holds (a frame rejected from its header, §4.2), it also
+  drops the rest of the frame as it arrives;
 * while the wire queue is not empty, writes the octets `write` gives for its
   head to the transport, then steps `drainWire`; on a client, the first
   octets are the client magic (`opening`, §3.4);
@@ -5386,8 +5389,10 @@ def TransmissionOctets (s : State) (ctx : Hpack.Ctx) (t : Transmission) (bs : By
   total).
 * `view`: the spec state the implementation's state stands for.
 * `decoder`, `encoder`: the HPACK contexts the engine keeps.
-* `read s bs`: the next input the received octets `bs` give, and the octets
-  after the frame it read; `none` while no complete frame is buffered.
+* `read s bs`: the next input the received octets `bs` give, and the number
+  of octets of the frame it came from (9 plus its length, which may be more
+  than `bs` holds when the frame was rejected from its header); `none` while
+  it waits for more octets.
 * `write s`: the octets of the transmission at the head of the wire queue. -/
 structure Engine (σ : Type) where
   start : Config → Option σ
@@ -5395,7 +5400,7 @@ structure Engine (σ : Type) where
   view : σ → State
   decoder : σ → Hpack.Ctx
   encoder : σ → Hpack.Ctx
-  read : σ → Bytes → Option (Input × Bytes)
+  read : σ → Bytes → Option (Input × Nat)
   write : σ → Bytes
 
 /-- The states an engine reaches from a configuration. -/
@@ -5455,7 +5460,9 @@ every state reachable from a configuration.
 * `readMore`: `read` waits only while no complete frame is buffered (§4.1).
 * `read`: an input `read` gives comes from one frame off the front of the
   octets, as the frame codec may read it under the receive limit
-  (`ReceiveLimits`, §4.2, §6.5.3), turned into an input by `FrameInput`. The
+  (`ReceiveLimits`, §4.2, §6.5.3): complete, or rejected from its header alone
+  (`Http2.Interface.headerViolations`); turned into an input by `FrameInput`.
+  The count `read` gives is the frame's 9 header octets plus its length. The
   decoding context after the step is the one `FrameInput` leaves, with the
   table size changes of the notices the step queued (§4.3.1).
 * `decoder`: any other step changes the decoding context only by the table
@@ -5474,10 +5481,13 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
   step : ∀ cfg s input, e.Reachable cfg s → Step (e.view s) input (e.view (e.step s input))
   readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none → Http2.splitFrame bs = none
-  read : ∀ cfg s bs input rest, e.Reachable cfg s → e.read s bs = some (input, rest) →
-    ∃ h p d ctx,
-      Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
-        (.frame h p d rest) ∧
+  read : ∀ cfg s bs input n, e.Reachable cfg s → e.read s bs = some (input, n) →
+    ∃ h d ctx, n = 9 + h.length ∧
+      ((∃ p, Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
+          (.frame h p d (bs.drop n))) ∨
+        ∃ v, d = .error v ∧
+          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
+            (.early h v)) ∧
       FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx ∧
       e.decoder (e.step s input) =
         (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter ctx
