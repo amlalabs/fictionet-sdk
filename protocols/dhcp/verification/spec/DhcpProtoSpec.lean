@@ -1844,17 +1844,176 @@ theorem datagramSize_of_conforms {b : Bytes} {m : Message} (d : Dest)
   unfold DatagramSizeOk
   omega
 
+/-- RFC 2132 §2: the octets after the options field's 'end' are pads (the
+first clause of `EncodingShould`). -/
+def PadsAfterEnd (b : Bytes) : Prop :=
+  ∀ rest, (optScan b).stop = .ended rest → rest.all (· == 0)
+
+/-- RFC 2132 §2: "Options containing NVT ASCII data SHOULD NOT include a
+trailing NULL" (the second clause of `EncodingShould`). This is a
+property of the message alone: every conforming encoding of `m` carries
+the same values, so the codec can neither meet it nor break it. The
+engine side meets it when it builds the wire message (`ClientWire` and
+`ReplyWire` in the engine spec). -/
+def TextNulFree (m : Message) : Prop :=
+  ∀ c v, kindOf c = some (.text true) → m.opts c = some v → v.getLast? ≠ some 0
+
+/-- `b` holds option `c` in at most one instance. -/
+def Whole (b : Bytes) (c : UInt8) : Prop :=
+  ∀ rd, decode b = .ok rd → (rd.instances.filter (fun p => p.1 == c)).length ≤ 1
+
+/-- RFC 3396 §4, for each option on its own: "SHOULD NOT split an option
+... unless it has no choice, or it knows that its peer can properly
+handle split options". Unless the peer handles splits, `b` splits an
+option `c` only when no encoding in `ok` keeps `c` whole along with every
+option `b` keeps whole. Asking instead that `c` stay whole whenever some
+encoding keeps it whole cannot always be met: when two long options can
+each fit unsplit but not both, every encoding splits one of them. -/
+def SplitsOnlyForced (ok : Bytes → Prop) (peerSplits : Bool) (b : Bytes) : Prop :=
+  peerSplits = false → ∀ c, ¬ Whole b c →
+    ¬ ∃ b', ok b' ∧ Whole b' c ∧ ∀ d, Whole b d → Whole b' d
+
+/-- The encodings of a send of `m` within `limit`: conforming and fitting. -/
+def EncodeOk (limit : Nat) (m : Message) (b : Bytes) : Prop :=
+  Conforms b m ∧ b.length ≤ limit
+
+/-- The encodings of a reply `m` of kind `s`: conforming and meeting every
+reply MUST. -/
+def ReplyOk (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
+  Conforms b m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
+
+/-- The number of option codes `b` keeps whole. -/
+private noncomputable def wholeCount (b : Bytes) : Nat :=
+  ((List.range 256).filter
+    (fun n => @decide (Whole b (UInt8.ofNat n)) (Classical.propDecidable _))).length
+
+private theorem filter_length_le {α : Type} (l : List α) (p q : α → Bool)
+    (hpq : ∀ x, p x = true → q x = true) : (l.filter p).length ≤ (l.filter q).length := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    by_cases hp : p x = true
+    · simp [hp, hpq x hp]
+      omega
+    · by_cases hq : q x = true
+      · simp [hp, hq]
+        omega
+      · simp [hp, hq]
+        omega
+
+private theorem filter_length_lt {α : Type} (l : List α) (p q : α → Bool)
+    (hpq : ∀ x, p x = true → q x = true) (a : α) (ha : a ∈ l) (hq : q a = true)
+    (hp : p a = false) : (l.filter p).length < (l.filter q).length := by
+  induction l with
+  | nil => cases ha
+  | cons x xs ih =>
+    rcases List.mem_cons.1 ha with rfl | hx
+    · have := filter_length_le xs p q hpq
+      simp [hp, hq]
+      omega
+    · have := ih hx
+      by_cases hpx : p x = true
+      · simp [hpx, hpq x hpx]
+        omega
+      · by_cases hqx : q x = true
+        · simp [hpx, hqx]
+          omega
+        · simp [hpx, hqx]
+          omega
+
+/-- The split recommendation can always be met: whenever some encoding is
+in `ok`, one of them splits only what it must (one that keeps a largest
+set of options whole). So `SplitsOnlyForced` never conflicts with
+`encodeComplete` or `replyComplete`. -/
+theorem exists_splitsOnlyForced (ok : Bytes → Prop) (peer : Bool) (h : ∃ b, ok b) :
+    ∃ b, ok b ∧ SplitsOnlyForced ok peer b := by
+  classical
+  apply Classical.byContradiction
+  intro hno
+  have step : ∀ b, ok b → ∃ b', ok b' ∧ wholeCount b < wholeCount b' := by
+    intro b hb
+    apply Classical.byContradiction
+    intro hn
+    refine hno ⟨b, hb, fun _ c hc ⟨b', hb', hc', hd⟩ => hn ⟨b', hb', ?_⟩⟩
+    unfold wholeCount
+    refine filter_length_lt _ _ _ (fun x hx => ?_) c.toNat
+      (List.mem_range.2 c.toNat_lt) ?_ ?_
+    · exact decide_eq_true (hd _ (of_decide_eq_true hx))
+    · exact decide_eq_true (by rw [UInt8.ofNat_toNat]; exact hc')
+    · exact decide_eq_false (by rw [UInt8.ofNat_toNat]; exact hc)
+  have grow : ∀ n, ∃ b, ok b ∧ n ≤ wholeCount b := by
+    intro n
+    induction n with
+    | zero =>
+      obtain ⟨b, hb⟩ := h
+      exact ⟨b, hb, Nat.zero_le _⟩
+    | succ n ih =>
+      obtain ⟨b, hb, hn⟩ := ih
+      obtain ⟨b', hb', hlt⟩ := step b hb
+      exact ⟨b', hb', by omega⟩
+  obtain ⟨b, _, hle⟩ := grow 257
+  have : wholeCount b ≤ 256 := by
+    unfold wholeCount
+    exact (List.length_filter_le _ _).trans (by simp)
+  omega
+
+/-- The recommendations stated one by one imply the combined form: when
+some allowed encoding meets all of `EncodingShould`, so does the one
+written. Here `ok` is any set of encodings within `limit`. -/
+theorem encodingShould_of {ok : Bytes → Prop} {peer : Bool} {limit : Nat} {m : Message}
+    {b : Bytes} (hok : ∀ x, ok x → EncodeOk limit m x) (hb : ok b)
+    (hpads : (∃ b', ok b' ∧ PadsAfterEnd b') → PadsAfterEnd b)
+    (hsplit : SplitsOnlyForced ok peer b)
+    (h' : ∃ b', ok b' ∧ EncodingShould peer limit b') : EncodingShould peer limit b := by
+  obtain ⟨b', hb', hp', hrest'⟩ := h'
+  obtain ⟨⟨rd', hdec', hmsg', _⟩, _⟩ := hok b' hb'
+  obtain ⟨⟨rd0, hdec0, hmsg0, _⟩, _⟩ := hok b hb
+  -- `b'` keeps whole every option some encoding within the limit keeps whole.
+  have keep : ∀ x d, EncodeOk limit m x → Whole x d → peer = false → Whole b' d := by
+    intro x d hx hxd hpeer rd hrd
+    rw [hdec'] at hrd
+    cases hrd
+    apply Classical.byContradiction
+    intro hgt
+    obtain ⟨⟨rdx, hdecx, hmsgx, hdevx⟩, hlenx⟩ := hx
+    exact (hrest' rd' hdec').2 d (by omega) hpeer
+      ⟨x, rdx, hlenx, hdecx, by rw [hmsgx, hmsg'], hdevx, hxd rdx hdecx⟩
+  refine ⟨hpads ⟨b', hb', hp'⟩, fun rd hrd => ?_⟩
+  rw [hdec0] at hrd
+  cases hrd
+  refine ⟨?_, ?_⟩
+  · have := (hrest' rd' hdec').1
+    rw [hmsg0, ← hmsg']
+    exact this
+  · intro c hc hpeer ⟨x, rdx, hlenx, hdecx, hmsgx, hdevx, hwx⟩
+    have hwhole : Whole x c := fun r hr => by
+      rw [hdecx] at hr
+      cases hr
+      exact hwx
+    refine hsplit hpeer c (fun hw => by have := hw rd0 hdec0; omega)
+      ⟨b', hb', keep x c ⟨⟨rdx, hdecx, hmsgx.trans hmsg0, hdevx⟩, hlenx⟩ hwhole hpeer,
+        fun d hd => keep b d (hok b hb) hd hpeer⟩
+
+/-- An encoding that meets every reply MUST fits `replyLimit`. -/
+theorem ReplyOk.encodeOk {s : ServerSend} {m : Message} {b : Bytes} (h : ReplyOk s m b) :
+    EncodeOk (replyLimit s) m b := by
+  refine ⟨h.1, ?_⟩
+  have h2 := h.2.1.2
+  unfold replyLimit
+  cases hq : s.req.u16Opt 57 <;> simp only [hq] at h2 <;> simp <;> omega
+
 /-- What a codec implementation proves.
 
 The `encode` and `reply` fields pair a sound direction (what is written
 conforms and meets the byte MUSTs) with a complete one (a message that
 has such an encoding gets one), so refusing everything does not meet
-them. The recommendations of `EncodingShould` are stated as "if any
-encoding that meets the MUSTs also meets them, so does the one written":
-its split clause is per option, so two long options may each fit unsplit
-while no encoding fits both unsplit; and for a reply, `ServerOrderMust`
-or the subnet mask rule of `ServerBytesMust` may leave no encoding
-without a split. -/
+them. The recommendations are stated one by one, each against the
+encodings that meet the MUSTs (`EncodeOk`, `ReplyOk`): pads after 'end'
+whenever some such encoding has them, and each option split only when
+the encoder has no choice for it (`SplitsOnlyForced`). No clause depends
+on another, so one that cannot be met leaves the others in force. The
+NUL clause of `EncodingShould` is a property of the message
+(`TextNulFree`), met by the engine side. -/
 structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
   /-- Part 1: accept with the RFC reading, reject naming a rule broken. -/
   decoder : DecoderCorrect dec
@@ -1864,10 +2023,14 @@ structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
   /-- A message with a conforming encoding within the limit gets one. -/
   encodeComplete : ∀ limit peer m, (∃ b, Conforms b m ∧ b.length ≤ limit) →
     (enc.encode limit peer m).isSome
-  /-- RFC 2132 §2, §3.2 and RFC 3396 §4 (SHOULD), when they can be met. -/
-  encodeRecommended : ∀ limit peer m b, enc.encode limit peer m = some b →
-    (∃ b', Conforms b' m ∧ b'.length ≤ limit ∧ EncodingShould peer limit b') →
-    EncodingShould peer limit b
+  /-- RFC 2132 §2 (SHOULD): pads after 'end' when some encoding within the
+  limit has them. -/
+  encodePads : ∀ limit peer m b, enc.encode limit peer m = some b →
+    (∃ b', EncodeOk limit m b' ∧ PadsAfterEnd b') → PadsAfterEnd b
+  /-- RFC 3396 §4 (SHOULD NOT), per option: a split only when the encoder
+  has no choice for that option. -/
+  encodeSplits : ∀ limit peer m b, enc.encode limit peer m = some b →
+    SplitsOnlyForced (EncodeOk limit m) peer b
   /-- A reply conforms, fits the client's limit with the subnet mask before
   the router, and tries the requested order. -/
   replySound : ∀ s peer m b, enc.reply s peer m = some b →
@@ -1876,12 +2039,34 @@ structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
   one. -/
   replyComplete : ∀ s peer m, (∃ b, Conforms b m ∧ ServerBytesMust s b) →
     (enc.reply s peer m).isSome
-  /-- RFC 2132 §2, §3.2 and RFC 3396 §4 on a reply, when an encoding that
-  meets every reply MUST also meets them. -/
-  replyRecommended : ∀ s peer m b, enc.reply s peer m = some b →
-    (∃ b', Conforms b' m ∧ ServerBytesMust s b' ∧ ServerOrderMust s m b' ∧
-      EncodingShould peer (replyLimit s) b') →
-    EncodingShould peer (replyLimit s) b
+  /-- RFC 2132 §2 on a reply: pads after 'end' when some encoding that
+  meets every reply MUST has them. -/
+  replyPads : ∀ s peer m b, enc.reply s peer m = some b →
+    (∃ b', ReplyOk s m b' ∧ PadsAfterEnd b') → PadsAfterEnd b
+  /-- RFC 3396 §4 on a reply, per option, among the encodings that meet
+  every reply MUST. -/
+  replySplits : ∀ s peer m b, enc.reply s peer m = some b →
+    SplitsOnlyForced (ReplyOk s m) peer b
+
+/-- The combined form for a send: if an encoding within the limit meets
+all of `EncodingShould`, so does the one written. -/
+theorem CodecObligations.encodeRecommended {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {limit : Nat} {peer : Bool} {m : Message} {b : Bytes}
+    (he : enc.encode limit peer m = some b)
+    (h' : ∃ b', EncodeOk limit m b' ∧ EncodingShould peer limit b') :
+    EncodingShould peer limit b :=
+  encodingShould_of (fun _ hx => hx) (h.encodeSound _ _ _ _ he) (h.encodePads _ _ _ _ he)
+    (h.encodeSplits _ _ _ _ he) h'
+
+/-- The combined form for a reply: if an encoding that meets every reply
+MUST meets all of `EncodingShould`, so does the one written. -/
+theorem CodecObligations.replyRecommended {dec : Decoder} {enc : Encoder}
+    (h : CodecObligations dec enc) {s : ServerSend} {peer : Bool} {m : Message} {b : Bytes}
+    (he : enc.reply s peer m = some b)
+    (h' : ∃ b', ReplyOk s m b' ∧ EncodingShould peer (replyLimit s) b') :
+    EncodingShould peer (replyLimit s) b :=
+  encodingShould_of (fun _ hx => ReplyOk.encodeOk hx) (h.replySound _ _ _ _ he)
+    (h.replyPads _ _ _ _ he) (h.replySplits _ _ _ _ he) h'
 
 /-- With the largest limit, the encoder meets the Part 1 contract
 `EncoderCorrect`. -/

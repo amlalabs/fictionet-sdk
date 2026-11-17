@@ -339,6 +339,138 @@ def domain_names.label_valid (label : Slice Std.U8) : Result Bool := do
   else let i := Slice.len label
        ok (i <= 63#usize)
 
+/-- [fictionet_core::domain_names::Label]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.Label where
+  octets : Slice Std.U8
+
+/-- Trait declaration: [fictionet_core::domain_names::LabelBytes]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.LabelBytes (Self : Type _) where
+  bytes : Self → Result (Slice Std.U8)
+
+/-- [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}::bytes]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+  (self : domain_names.Label) : Result (Slice Std.U8) := do
+  ok self.octets
+
+/-- Trait implementation: [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}]
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes :
+  domain_names.LabelBytes domain_names.Label := {
+  bytes := domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+}
+
+/-- [fictionet_core::domain_names::name_valid]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.name_valid_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Bool)
+  := do
+  let i := Slice.len labels
+  if position < i
+  then
+    let t ← Slice.index_usize labels position
+    let label ← LabelBytesInst.bytes t
+    let b ← domain_names.label_valid label
+    if b
+    then
+      let length := Slice.len label
+      let i1 ← 255#usize - size
+      if length >= i1
+      then ok (done false)
+      else
+        let i2 ← length + 1#usize
+        let size1 ← size + i2
+        let position1 ← position + 1#usize
+        ok (cont (position1, size1))
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::name_valid]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.name_valid_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (position1, size1) => domain_names.name_valid_loop.body LabelBytesInst
+      labels position1 size1)
+    (position, size)
+
+/-- [fictionet_core::domain_names::name_valid]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[reducible]
+def domain_names.name_valid
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  :
+  Result Bool
+  := do
+  domain_names.name_valid_loop LabelBytesInst labels 0#usize 1#usize
+
+/-- [fictionet_core::domain_names::same_name]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.same_name_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len left
+  if position < i
+  then
+    let t ← Slice.index_usize left position
+    let s ← LabelBytesInst.bytes t
+    let t1 ← Slice.index_usize right position
+    let s1 ← LabelBytesInst.bytes t1
+    let b ← domain_names.case_equal s s1
+    if b
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::same_name]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.same_name_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => domain_names.same_name_loop.body LabelBytesInst left
+      right position1)
+    position
+
+/-- [fictionet_core::domain_names::same_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.same_name
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) :
+  Result Bool
+  := do
+  let i := Slice.len left
+  let i1 := Slice.len right
+  if i != i1
+  then ok false
+  else domain_names.same_name_loop LabelBytesInst left right 0#usize
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
