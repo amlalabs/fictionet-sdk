@@ -17,6 +17,7 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
 | 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes` |
 | 1035 4.1.1 | Send zero reserved Z bits and defined response codes | `SenderRules`, `QuerySenderRules` |
+| 9619 4 | Standard messages carry at most one question; malformed multiple-question requests receive FORMERR before version negotiation | `SenderRules`, `StandardQuestionError`, `ResponseTo` |
 | 1035 4.1.1 | Copy transaction ID, OPCODE and RD; report QR, AA, RA, TC and errors according to their meanings | `ResponseTo`, `RecursionResponseRules`, `FormErrReply`, `NotImpResponse`, `Truncation` |
 | 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections | `decodeHeader`, `decodeWith` |
 | 1035 4.1.4 | Decode pointers only to prior name occurrences; count compressed wire length in RDLENGTH | `readLabels`, `decodeName`, `decodeRecord`, `Encodes` |
@@ -1662,6 +1663,19 @@ def ResponseQuestions (opcode : Fin 16) (received sent : List Question) : Prop :
   sent = received ∨
     (opcode.val = 0 ∧ 1 < received.length ∧ sent.Sublist received)
 
+/-- RFC 9619 section 4: a standard query with multiple questions is an
+incorrectly formatted DNS message, before its EDNS version is negotiated. -/
+def StandardQuestionOverflow (q : Message) : Prop :=
+  q.header.opcode.val = 0 ∧ 1 < q.question.length
+
+instance (q : Message) : Decidable (StandardQuestionOverflow q) :=
+  inferInstanceAs (Decidable (q.header.opcode.val = 0 ∧ 1 < q.question.length))
+
+/-- RFC 9619 section 4 requires FORMERR for every standard query with
+multiple questions, whether or not it carries OPT. -/
+def StandardQuestionError (q r : Message) : Prop :=
+  StandardQuestionOverflow q → r.rcode = Rcode.formErr
+
 /-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7: a response `r` to a
 decoded query `q` from a responder that implements EDNS version 0. -/
 def ResponseTo (q r : Message) : Prop :=
@@ -1678,7 +1692,10 @@ def ResponseTo (q r : Message) : Prop :=
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
     ResponseQuestions q.header.opcode q.question r.question ∧
-    (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers)) ∧
+    -- RFC 9619 section 4's format error precedes EDNS version negotiation:
+    -- an incorrectly formatted standard query cannot also receive BADVERS.
+    (if StandardQuestionOverflow q then r.rcode = Rcode.formErr
+      else (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers))) ∧
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
   SenderRules r

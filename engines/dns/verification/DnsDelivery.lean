@@ -356,6 +356,113 @@ theorem overfull_answer_truncated :
     apply Or.inl
     simp [overfullSent, overfullAnswer, Dns.Message.records, Dns.Message.additionalRRs]
 
+def versionedMultiQuery : Dns.Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩,
+    [⟨[[97]], 1, 1⟩, ⟨[[98]], 1, 1⟩], [], [],
+    [.opt ⟨512, 0, 1, false, 0, []⟩]⟩
+
+def versionedMultiBytes : Dns.Bytes :=
+  [0, 42, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1,
+   1, 97, 0, 0, 1, 0, 1, 1, 98, 0, 0, 1, 0, 1,
+   0, 0, 41, 2, 0, 0, 1, 0, 0, 0, 0]
+
+theorem versioned_multi_receivable : MessageBelow versionedMultiQuery 37 := by
+  refine ⟨versionedMultiBytes, by decide, by decide, ?_⟩
+  have h : (match Dns.decodeWith receiverProfile versionedMultiBytes with
+      | .ok actual => decide (actual = versionedMultiQuery)
+      | .error _ => false) = true := by decide +kernel
+  split at h
+  · rename_i actual hd
+    rw [hd, of_decide_eq_true h]
+  · cases h
+
+theorem standard_question_error_precedes_version {q : Dns.Message}
+    (h : Dns.StandardQuestionOverflow q) : immediateError q = some Dns.Rcode.formErr := by
+  simp only [immediateError]
+  split
+  · rfl
+  · simp [h.1, h.2, Dns.Rcode.formErr]
+
+theorem formerr_response_code (cfg : Config) (q : Dns.Message) :
+    (responseMessage cfg q ⟨false, 1, [], []⟩).rcode = Dns.Rcode.formErr := by
+  cases hopt : q.opt? <;> unfold responseMessage responseOpt <;> rw [hopt] <;>
+    simp [Dns.Message.rcode, Dns.Message.opt?, Dns.Rcode.formErr]
+
+theorem standard_question_response_error (cfg : Config) (q : Dns.Message) :
+    Dns.StandardQuestionError q (responseMessage cfg q ⟨false, 1, [], []⟩) := by
+  intro _
+  exact formerr_response_code cfg q
+
+/-- The received query really carries EDNS version one and two standard
+questions. The format error required by RFC 9619 section 4 takes
+precedence; it cannot be answered with the former BADVERS response. -/
+theorem versioned_multi_formerr (cfg : Config) :
+    immediateError versionedMultiQuery = some Dns.Rcode.formErr ∧
+    ¬ Dns.ResponseTo versionedMultiQuery
+      (responseMessage cfg versionedMultiQuery ⟨false, 16, [], []⟩) := by
+  refine ⟨standard_question_error_precedes_version (by decide), ?_⟩
+  intro h
+  have version := (h.2.2.2.2.2.1 ⟨512, 0, 1, false, 0, []⟩ rfl).2.2
+  simp [Dns.StandardQuestionOverflow, versionedMultiQuery, responseMessage, responseOpt,
+    Dns.Message.rcode, Dns.Message.opt?, Dns.Rcode.formErr] at version
+
+def unsupportedOversizedQuestions : List Dns.Question :=
+  [120, 121, 122].map fun last =>
+    ⟨[List.replicate 61 97, List.replicate 61 97,
+       List.replicate 61 97, List.replicate 61 last], 1, 1⟩
+
+def unsupportedOversizedQuery : Dns.Message :=
+  ⟨⟨42, false, 2, false, false, false, false, 0, 0⟩,
+    unsupportedOversizedQuestions, [], [], [.opt ⟨512, 0, 0, false, 0, []⟩]⟩
+
+def unsupportedOversizedBytes : Dns.Bytes :=
+  [0, 42, 16, 0, 0, 3, 0, 0, 0, 0, 0, 1] ++
+    (unsupportedOversizedQuestions.map fun q => q.qname.flat ++ [0, 1, 0, 1]).flatten ++
+    [0, 0, 41, 2, 0, 0, 0, 0, 0, 0, 0]
+
+set_option maxRecDepth 4096 in
+theorem unsupported_oversized_receivable : MessageBelow unsupportedOversizedQuery 782 := by
+  refine ⟨unsupportedOversizedBytes, by decide +kernel, by decide, ?_⟩
+  have h : (match Dns.decodeWith receiverProfile unsupportedOversizedBytes with
+      | .ok actual => decide (actual = unsupportedOversizedQuery)
+      | .error _ => false) = true := by decide +kernel
+  split at h
+  · rename_i actual hd
+    rw [hd, of_decide_eq_true h]
+  · cases h
+
+theorem unsupported_oversized_notimp :
+    immediateError unsupportedOversizedQuery = some Dns.Rcode.notImp := by decide +kernel
+
+/-- The unsupported opcode has no multiple-question exception in the
+current response-question contract. Its retained questions cannot fit the
+requestor's advertised UDP budget, so even the mandatory NOTIMP is
+unwritable. This is a remaining contract conflict, not a delivery proof. -/
+theorem unsupported_oversized_unwritable (cfg : Config) (src dst : Dns.Endpoint) :
+    ¬ ∃ out, Writes
+      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) out := by
+  rintro ⟨out, hw⟩
+  have hquestions := (writes_questions hw).2 unsupportedOversizedQuery
+    ⟨512, 0, 0, false, 0, []⟩ rfl rfl (Or.inl (by decide))
+    (lastLabels_apart (by decide +kernel))
+  have hbudget := responseBudget_udp_le cfg src dst unsupportedOversizedQuery
+  have hupper : responseBudget cfg (.udp src dst) unsupportedOversizedQuery ≤ 512 := by
+    have hlimit : Dns.udpResponseLimit unsupportedOversizedQuery = 512 := by decide +kernel
+    rw [hlimit] at hbudget
+    exact hbudget
+  have hlength : 12 + questionOctets unsupportedOversizedQuery.question = 771 := by decide +kernel
+  omega
+
+theorem unsupported_oversized_host_none {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) (cfg : Config) (src dst : Dns.Endpoint) :
+    host.write
+      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) = none := by
+  cases hw : host.write
+      (serverOutput cfg (.udp src dst) unsupportedOversizedQuery ⟨false, 4, [], []⟩ []) with
+  | none => rfl
+  | some w => exact (unsupported_oversized_unwritable cfg src dst
+      ⟨w.2, (h.writeSound _ _ hw).2⟩).elim
+
 #print axioms delivers_provenance
 #print axioms decodeName_wireLength
 #print axioms decodeQuestions_wireLength
@@ -379,5 +486,14 @@ theorem overfull_answer_truncated :
 #print axioms overfull_sent_response
 #print axioms overfull_sent_encodes
 #print axioms overfull_answer_truncated
+#print axioms versioned_multi_receivable
+#print axioms standard_question_error_precedes_version
+#print axioms formerr_response_code
+#print axioms standard_question_response_error
+#print axioms versioned_multi_formerr
+#print axioms unsupported_oversized_receivable
+#print axioms unsupported_oversized_notimp
+#print axioms unsupported_oversized_unwritable
+#print axioms unsupported_oversized_host_none
 
 end DnsEngine.Interface
