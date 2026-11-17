@@ -19,7 +19,7 @@ protocol spec only.
 
 | RFC section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
-| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header`, `word`, `octets`, `datagramFor` |
+| 768 Format, Fields | Header of four 16-bit fields, most significant octet first: source port, destination port, Length, checksum | `header` (`Udp.parseHeader`), `Header` (`Udp.Header`), `word` (`Udp.be16`), `octets`, `datagramFor` |
 | 768 Fields | Length counts header and data, at least eight, within the octets received | `validate` (`DropReason.badLength`), `validated_length`, `received` |
 | 768 Fields; 9293 3.1 | Checksum over the pseudo-header (addresses, zero, protocol 17, UDP Length), header and data padded to 16 bits, with the field taken as zero | `pseudoSum`, `words`, `sumChecks`, `datagramFor` |
 | 768 Fields; 8200 8.1 | A computed zero checksum is transmitted as all ones; zero means none was sent | `datagramFor` (`65535 - sum % 65535` is never 0), `validate` |
@@ -181,10 +181,20 @@ discarded by UDP or by the IP layer". These are the invalid sources UDP can
 recognize from the address alone. -/
 def invalidSource (a : Address) : Bool := groupDestination a
 
+/-- An octet as the protocol spec's (`Udp.Bytes`). -/
+def toU (o : Octet) : UInt8 := ⟨BitVec.ofFin o⟩
+
+theorem toU_toNat (o : Octet) : (toU o).toNat = o.val := rfl
+
+/-- A 16-bit field, high octet first, read as the protocol spec reads it. -/
+def word (high low : Octet) : Nat := Udp.be16 (toU high) (toU low)
+
+theorem word_val (high low : Octet) : word high low = 256 * high.val + low.val := by
+  show (0 * 256 + high.val) * 256 + low.val = _
+  omega
+
 /-- RFC 768 Checksum: 16-bit words, padded "with zero octets at the end (if
 necessary) to make a multiple of two octets". -/
-def word (high low : Octet) : Nat := 256 * high.val + low.val
-
 def words : List Octet → Nat
   | [] => 0
   | [high] => 256 * high.val
@@ -197,17 +207,13 @@ def octets (n : Word) : List Octet :=
 /-! ## Headers and checksums (RFC 768, RFC 8200 8.1) -/
 
 /-- RFC 768 header: source port, destination port, length, checksum. -/
-structure Header where
-  sourcePort : Nat
-  destinationPort : Nat
-  length : Nat
-  checksum : Nat
-  deriving DecidableEq
+abbrev Header := Udp.Header
 
-def header : List Octet → Option Header
-  | a :: b :: c :: d :: e :: f :: g :: h :: _ =>
-      some ⟨word a b, word c d, word e f, word g h⟩
-  | _ => none
+def header (l : List Octet) : Option Header := Udp.parseHeader (l.map toU)
+
+theorem header_eight (a b c d e f g h : Octet) (rest : List Octet) :
+    header (a :: b :: c :: d :: e :: f :: g :: h :: rest) =
+      some ⟨word a b, word c d, word e f, word g h⟩ := rfl
 
 /-- The pseudo-header sum. RFC 768: source, destination, zero, protocol (17),
 UDP length. RFC 8200 8.1: the same with 128-bit addresses, a 32-bit length
@@ -605,8 +611,8 @@ def validate (requireChecksum : Bool) (p : Datagram) : Except DropReason Header 
       else .error .badChecksum
 
 def received (p : Datagram) (h : Header) : Received :=
-  { source := p.source, sourcePort := h.sourcePort, destination := p.destination,
-    specificDestination := p.specificDestination, destinationPort := h.destinationPort,
+  { source := p.source, sourcePort := h.srcPort, destination := p.destination,
+    specificDestination := p.specificDestination, destinationPort := h.dstPort,
     payload := (p.bytes.take h.length).drop 8, options := p.options, tos := p.tos,
     checksummed := h.checksum ≠ 0 }
 
@@ -631,7 +637,7 @@ def receive (s : State) (p : Datagram) : State :=
   | .error r => drop s r
   | .ok h =>
     let r := received p h
-    match lookup s p.specificDestination h.destinationPort with
+    match lookup s p.specificDestination h.dstPort with
     | some b =>
       if s.receiveBuffer < used s b + r.payload.length + 8 then drop s .full
       else enqueue s b (.datagram r)
@@ -961,21 +967,21 @@ theorem validated_length (r : Bool) (p : Datagram) (h : Header)
 
 theorem bound_delivery (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
-    (found : lookup s p.specificDestination h.destinationPort = some b)
+    (found : lookup s p.specificDestination h.dstPort = some b)
     (room : ¬s.receiveBuffer < used s b + (received p h).payload.length + 8) :
     receive s p = enqueue s b (.datagram (received p h)) := by
   simp [receive, valid, found, room]
 
 theorem full_binding_drops (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
-    (found : lookup s p.specificDestination h.destinationPort = some b)
+    (found : lookup s p.specificDestination h.dstPort = some b)
     (full : s.receiveBuffer < used s b + (received p h).payload.length + 8) :
     receive s p = drop s .full := by
   simp [receive, valid, found, full]
 
 theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (reports : s.reportUnreachable = true) (allowed : p.replyAllowed = true)
     (unicast : broadcastOrMulticast p = false) (free : s.report = none) :
     receive s p = { s with report := some p } := by
@@ -985,14 +991,14 @@ theorem port_unreachable_stored (s : State) (p : Datagram) (h : Header)
 multicast address, directed broadcasts included. -/
 theorem no_unreachable_for_group (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (group : broadcastOrMulticast p = true) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, group]
 
 theorem no_unreachable_when_forbidden (s : State) (p : Datagram) (h : Header)
     (valid : validate s.requireChecksum p = .ok h)
-    (unbound : lookup s p.specificDestination h.destinationPort = none)
+    (unbound : lookup s p.specificDestination h.dstPort = none)
     (forbidden : p.replyAllowed = false) :
     receive s p = drop s .noPort := by
   simp [receive, valid, unbound, unreachable, forbidden]
@@ -1232,7 +1238,7 @@ theorem held_command_waits (s s' : State) (c : Command) (o : Observation)
 
 theorem word_octets (n : Word) (rest : List Octet) :
     words (octets n ++ rest) = n.val + words rest := by
-  simp only [octets, List.cons_append, List.nil_append, words, word]
+  simp only [octets, List.cons_append, List.nil_append, words, word_val]
   have := n.isLt
   omega
 
@@ -1242,8 +1248,8 @@ theorem header_datagramFor (c : Send) (a : Address) :
         (if c.checksum then 65535 - (pseudoSum a c.destination (c.payload.length + 8) +
           c.binding.port.val + c.destinationPort.val + (c.payload.length + 8) +
           words c.payload) % 65535 else 0) % 65536⟩ := by
-  simp only [datagramFor, octets, List.cons_append, List.nil_append, header, word,
-    Header.mk.injEq, Option.some.injEq]
+  simp only [datagramFor, octets, List.cons_append, List.nil_append, header_eight, word_val,
+    Udp.Header.mk.injEq, Option.some.injEq]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
 
 /-- A datagram built by `datagramFor` passes the receiver's checks and carries
@@ -1254,8 +1260,8 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
     (family : sameFamily a c.destination = true) (valid : invalidSource a = false)
     (src : d.source = a) (dst : d.destination = c.destination)
     (bytes : d.bytes = datagramFor c a) :
-    ∃ h, validate r d = .ok h ∧ h.sourcePort = c.binding.port.val ∧
-      h.destinationPort = c.destinationPort.val ∧ h.length = c.payload.length + 8 ∧
+    ∃ h, validate r d = .ok h ∧ h.srcPort = c.binding.port.val ∧
+      h.dstPort = c.destinationPort.val ∧ h.length = c.payload.length + 8 ∧
       h.checksum ≠ 0 ∧ (received d h).payload = c.payload := by
   generalize hT : pseudoSum a c.destination (c.payload.length + 8) + c.binding.port.val +
     c.destinationPort.val + (c.payload.length + 8) + words c.payload = T
@@ -1754,6 +1760,10 @@ The worked datagram of the protocol spec (`Udp` namespace): 192.0.2.1 port
 0x4A37. Checks are by `decide`, or by `rfl` (kernel evaluation) for results
 of type `Except`, which has no decidable equality. -/
 
+-- Reading a header goes through the protocol spec's octets, which takes
+-- more unfolding than the default depth allows for the `rfl` checks.
+set_option maxRecDepth 4096
+
 private def exHere : Address := .v4 [192, 0, 2, 1] rfl
 private def exThere : Address := .v4 [198, 51, 100, 2] rfl
 private def exHere6 : Address := .v6 (List.replicate 15 0 ++ [1]) rfl
@@ -1842,7 +1852,7 @@ example (ip : IpServices) (r : Received) (fills : r.payload.length + 8 = 16) :
   intro k s
   refine ⟨by simp [s, used, fills, initial], ?_⟩
   have found : lookup s exHere (word 0x04 0xD2) = some k := by
-    simp [s, lookup, k, word]
+    simp [s, lookup, k, word_val]
   have room : reports s k < s.reportCapacity := by simp [s, reports, initial]
   exact icmp_not_blocked_by_data s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k
     (by decide) rfl found room
