@@ -98,7 +98,7 @@ theorem request_content_nonempty {dcfg : DecoderConfig} {dec : Decoder} {ε : Ty
     {enc : Encoder ε} (hco : CodecObligations dec dcfg true enc) (input : Bytes)
     (conn : Http1Spec.ConnEnd) :
     ∀ d, Event.content d ∈ (dec.read dcfg .request input conn).events → d ≠ [] := by
-  have hrep := hco.request rfl input conn
+  obtain ⟨seen, conn', _, hrep⟩ := hco.request rfl input conn
   generalize dec.read dcfg .request input conn = rep at hrep ⊢
   unfold RequestReportOk at hrep
   generalize rep.events = E at hrep
@@ -146,7 +146,7 @@ theorem response_content_nonempty {dcfg : DecoderConfig} {dec : Decoder} {ε : T
     {enc : Encoder ε} (hco : CodecObligations dec dcfg false enc) (m : Bytes) (fs : List Field)
     (input : Bytes) (conn : Http1Spec.ConnEnd) :
     ∀ d, Event.content d ∈ (dec.read dcfg (.response m fs) input conn).events → d ≠ [] := by
-  have hrep := hco.response rfl m fs input conn
+  obtain ⟨seen, conn', _, hrep⟩ := hco.response rfl m fs input conn
   generalize dec.read dcfg (.response m fs) input conn = rep at hrep ⊢
   unfold ResponseReportOk at hrep
   generalize rep.events = E at hrep
