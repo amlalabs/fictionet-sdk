@@ -2,21 +2,22 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_Lease
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Table_get
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_lower
 public import FictionetEngineHttp1.Groups.fields_offers_loop
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Handoff
@@ -42,15 +43,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::line_offered]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::line_offered]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.line_offered
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (index : Std.Usize) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (index : Std.Usize) :
   Result Bool
   := do
   let o ←
@@ -60,7 +63,8 @@ def rules.Http1.line_offered
   | some field =>
     let octets ←
       Http1.octets coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst fieldsHeadInst self
+        corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
     let «name» ← fields.part octets field.name.start field.name.end
     let s ←
       lift (Array.to_slice
@@ -80,19 +84,21 @@ def rules.Http1.line_offered
         | some request => fields.offers_all fieldsHeadInst request value
     else ok true
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::selects_offered]: loop 0:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::selects_offered]: loop 0:
     Source: 'engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.selects_offered_loop
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (c : Config) (b : Bool)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (c : Config) (t : C) (b : Bool)
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
-  (e : fictionet_proto_http1.http1.encoder.Encoder LINES) (r : Read)
-  (w : Write) (t : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
+  (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
+  (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
   (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (o : Option Std.U64)
   (b3 : Bool) (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool)
@@ -102,11 +108,8 @@ def rules.Http1.selects_offered_loop
   (i9 : Std.Usize) (i10 : Std.Usize) (o3 : Option Std.U64) (b8 : Bool)
   (b9 : Bool) (o4 : Option (Held B)) (o5 : Option fictionet_codec.parse.Span)
   (b10 : Bool) (b11 : Bool) (i11 : Std.Usize) (a : Array Std.Usize LINES)
-  (o6 : Option Std.Usize) (b12 : Below) (b13 : Bool)
-  (o7 : Option fictionet_core.byte_stream.service.Lease)
-  (o8 : Option (fictionet_core.byte_stream.service.Lease × Std.Usize))
-  (b14 : Bool) (b15 : Bool) (count : Std.Usize) (all : Bool) (i12 : Std.Usize)
-  :
+  (o6 : Option Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
+  (count : Std.Usize) (all : Bool) (i12 : Std.Usize) :
   Result Bool
   := do
   if all && (i12 < count)
@@ -114,14 +117,16 @@ def rules.Http1.selects_offered_loop
     let all1 ←
       rules.Http1.line_offered coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
         {
           config := c,
+          clock := t,
           server := b,
           decoder := d,
           encoder := e,
           read := r,
           write := w,
-          exchanges := t,
+          exchanges := t1,
           pending := i,
           oldest := i1,
           first := i2,
@@ -157,43 +162,44 @@ def rules.Http1.selects_offered_loop
           visible_fields := o6,
           below := b12,
           settled := b13,
-          release := o7,
-          grant := o8,
-          demanded := b14,
-          overrun := b15
+          overrun := b14
         } i12
     let i13 ← i12 + 1#usize
     rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
-      w t i i1 i2 b1 i3 i4 i5 b2 o b3 b4 b5 b6 b7 o1 i6 i7 q o2 i8 q1 i9 i10 o3
-      b8 b9 o4 o5 b10 b11 i11 a o6 b12 b13 o7 o8 b14 b15 count all1 i13
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
+      i1 i2 b1 i3 i4 i5 b2 o b3 b4 b5 b6 b7 o1 i6 i7 q o2 i8 q1 i9 i10 o3 b8 b9
+      o4 o5 b10 b11 i11 a o6 b12 b13 b14 count all1 i13
   else ok all
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::selects_offered]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::selects_offered]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.selects_offered
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
   let count ←
     fictionet_proto_http1.http1.decoder.Decoder.impl.fields self.decoder
   rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self.config
-    self.server self.decoder self.encoder self.read self.write self.exchanges
-    self.pending self.oldest self.first self.recovery_gate self.next_number
-    self.errors self.unrepeatable self.stop_requests self.process_limit
-    self.stop_processing self.peer11 self.peer_ended self.live self.handed
-    self.pending_handoff self.now self.last_activity self.wire self.front
-    self.wire_octets self.user self.user_octets self.parked self.abandoned
-    self.last_complete_closed self.pipelined self.segment self.carry
-    self.started self.again self.head_at self.field_rows self.visible_fields
-    self.below self.settled self.release self.grant self.demanded self.overrun
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self.config
+    self.clock self.server self.decoder self.encoder self.read self.write
+    self.exchanges self.pending self.oldest self.first self.recovery_gate
+    self.next_number self.errors self.unrepeatable self.stop_requests
+    self.process_limit self.stop_processing self.peer11 self.peer_ended
+    self.live self.handed self.pending_handoff self.now self.last_activity
+    self.wire self.front self.wire_octets self.user self.user_octets
+    self.parked self.abandoned self.last_complete_closed self.pipelined
+    self.segment self.carry self.started self.again self.head_at
+    self.field_rows self.visible_fields self.below self.settled self.overrun
     count true 0#usize
 
 end fictionet_engine_http1

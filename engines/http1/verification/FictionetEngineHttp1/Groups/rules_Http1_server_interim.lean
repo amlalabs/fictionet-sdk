@@ -5,9 +5,12 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_Facts
+public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.ResponseContext
 public import FictionetEngineHttp1.Groups.Work
 public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Wire
@@ -38,20 +41,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::server_interim]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::server_interim]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.server_interim
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (exchange : Info)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
   (facts : fields.Facts) (head : H)
   (version : fictionet_proto_http1.http1.start.Version) (status : Std.U16)
   (reason : fictionet_codec.parse.Span) (room : B)
-  (kind : fictionet_proto_http1.http1.head.BodyKind) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (kind : fictionet_proto_http1.http1.head.BodyKind)
+  (context : ResponseContext) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let b ←
     match kind with
@@ -66,14 +72,16 @@ def rules.Http1.server_interim
   else
     let b1 ←
       rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self
     if facts.close && (¬ b1)
     then ok (false, self)
     else
       let (o, self1) ←
         rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-          head version status reason room exchange.asked kind false
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
+          version status reason room kind facts.close context
       match o with
       | none => ok (false, self1)
       | some bytes =>
@@ -103,37 +111,41 @@ def rules.Http1.server_interim
         let self3 ←
           rules.Http1.active coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            self2
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
         let self4 ←
           rules.Http1.send coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            self3 (Wire.Octets bytes false)
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
+            (Wire.Octets bytes false)
         if facts.close
         then
           let self5 ←
             rules.Http1.half_close coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self4
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self4
           let self6 ←
             rules.Http1.finish_closure coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self5
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self5
           ok (true, self6)
         else ok (true, self4)
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::respond]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::respond]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.respond
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (head : H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (head : H)
   (version : fictionet_proto_http1.http1.start.Version) (status : Std.U16)
   (reason : fictionet_codec.parse.Span) (room : B)
-  (kind : fictionet_proto_http1.http1.head.BodyKind) (drain : Bool) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (kind : fictionet_proto_http1.http1.head.BodyKind) (drain : Bool)
+  (context : ResponseContext) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let (w, b) ←
     match self.write with
@@ -146,6 +158,7 @@ def rules.Http1.respond
     let o ←
       rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
         { self with write := w }
     match o with
     | none => ok (false, { self with write := w })
@@ -159,15 +172,17 @@ def rules.Http1.respond
         then
           rules.Http1.server_upgrade coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst
             { self with write := w } exchange facts head version reason room
-            kind
+            kind context
         else
           if (status >= 100#u16) && (status <= 199#u16)
           then
             rules.Http1.server_interim coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
               { self with write := w } exchange facts head version status
-              reason room kind
+              reason room kind context
           else
             let (a, b2) ←
               match exchange.asked with
@@ -181,12 +196,14 @@ def rules.Http1.respond
             then
               rules.Http1.server_tunnel coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 { self with write := w } { exchange with asked := a } head
-                version status reason room kind
+                version status reason room kind context
             else
               rules.Http1.server_final coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 { self with write := w } { exchange with asked := a } facts
-                head version status reason room kind drain
+                head version status reason room kind drain context
 
 end fictionet_engine_http1

@@ -15,6 +15,8 @@
     clippy::implicit_saturating_sub
 )]
 
+mod buffers;
+pub use buffers::Buffers;
 pub mod octets;
 pub mod pipe;
 pub mod service;

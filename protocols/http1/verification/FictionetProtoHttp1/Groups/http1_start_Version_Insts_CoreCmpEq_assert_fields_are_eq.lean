@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_start_Version
-public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion_eq
+public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

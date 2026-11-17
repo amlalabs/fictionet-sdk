@@ -48,12 +48,14 @@ theorem extra_room {cfg : Config} {facts : ApplicationFacts} {s : State} {data :
   intro o t ht
   obtain ⟨_, _, hm⟩ := transition_move ht (by simp) (by simp)
   cases hm with
-  | extra _ _ inspect _ _ _ =>
+  | extra _ inspect _ _ _ =>
     cases inspect with
     | false =>
-      exact Grows.fits (grows_close (emit s [] [])) hf (by simpa [emit] using (by omega : s.user.length + 2 ≤ cfg.queues.user))
+      change QueueFits cfg (close (emit s [] []))
+      exact Grows.fits (grows_close (emit s [] [])) (by simpa [emit] using hf) (by simpa [emit] using (by omega : s.user.length + 2 ≤ cfg.queues.user))
         (by simpa [emit] using hx)
     | true =>
+      change QueueFits cfg (close (emit s [] [.extraData data]))
       have hb : QueueFits cfg (emit s [] [.extraData data]) := by
         refine ⟨hf.1, ?_, ?_, ?_, ?_⟩
         · simp only [emit, List.length_append, List.length_singleton]; omega
@@ -88,7 +90,7 @@ theorem extra_cut_has_room {cfg : Config} {facts : ApplicationFacts} {dcfg : Dec
   | cons b rest =>
     have hpre : [b] <+: w.input := by rw [hi]; exact ⟨rest, rfl⟩
     have hnon : [b] ≠ [] := by simp
-    refine ⟨[b], hnon, hpre, cfg.queues.userOctetsRoom,
+    refine ⟨[b], hnon, (by simp), cfg.queues.userOctetsRoom,
       extra_prefix_offered hs hr hp ht hnon hpre, extra_room hf ?_ ?_ ?_⟩
     · have := cfg.queues.userRoom
       rw [hu]; simp only [List.length_nil]; omega
