@@ -46,6 +46,7 @@ The IP discovery services still require separate implementations.
 | 9293 §§3.8.6–3.8.6.1 | Probe a zero send window, including reopening after shrinkage | `persisting`, `zeroWindowProbe`, `poll`, `finalize` |
 | 9293 §3.8.6.1 | Keep a responsive zero-window peer connected | `completeAck`, `finalize`, `failureReady` |
 | 9293 §3.8.6.2.1 | Implement sender silly-window avoidance | `mayDispatch`, `dispatch`, `deadlines`, `poll` |
+| 9293 §3.9.1.3; §3.10.3 | Deliver ordered owned ranges without read grants; EOF follows buffered text | `deliver`, `Tcb.deliveryLimit`, `Effect.data` |
 | 9293 §3.8.6.2.2 | Implement receiver silly-window avoidance | `receiveWindow`, `deliver` |
 | 9293 §3.8.6.3 | Limit acknowledgment delay to less than half a second | `Allowed`, `acknowledge`, `finalize`, `TimerAdvance` |
 | 9293 §3.9.1.1 | Passive OPEN cannot modify an existing record | `Host.open`, `Host.nameUsed` |
@@ -152,9 +153,10 @@ requirements, including when the protocol codec takes their results as inputs.
 | RFC 9293 section 3.7.2; RFC 7323 section 5.7 | Discovery requests, feedback, resegmentation and no fragmentation | startSyn, receiveIcmp, receiveAck, updatePath, retransmitHead, enqueue |
 
 INTERFACE
-Inputs are application OPEN, SEND, RECEIVE, CLOSE, ABORT, STATUS and settings;
+Inputs are application OPEN, SEND, CLOSE, ABORT, STATUS and settings;
 decoded arrivals and ICMP errors from IP; path-size notifications; and tick
-inputs advancing time in milliseconds. Dispatch, delivery, and finishing
+inputs advancing time in milliseconds. RECEIVE is a pull of owned output,
+not a queued credit request. Dispatch, delivery, and finishing
 reception batches are internal engine services. Dispatch and delivery are
 subject to the duties in Conforms. EngineStep appends
 IP requests and application results to FIFO queues; drains remove their heads.
@@ -633,7 +635,6 @@ structure Tcb where
   heldFin : Option Int := none
   ready : List UInt8 := []
   delivered : Nat := 0
-  readCredit : Nat := 0
   finSeq : Option Int := none
   peerFin : Bool := false
   endSent : Bool := false
@@ -668,6 +669,7 @@ structure Tcb where
   offeredScale : Nat := 7
   sendCapacity : Nat := 65535
   receiveCapacity : Nat := 65535
+  deliveryLimit : UInt64 := 16384
   localMss : Nat := 1460
   mmsR : Nat := 1480
   byteCounting : Bool := false
@@ -739,8 +741,7 @@ inductive Effect
   | segment (p : Segment)
   | request
   | established
-  | writable (more : Nat)
-  | data (bytes : List UInt8)
+  | data (span : ByteStream.Service.Range)
   | urgent (remaining : Nat)
   | endOfStream
   | reset
@@ -759,9 +760,9 @@ inductive Effect
 
 /-- RFC 9293 sections 3.9 and 3.10: application, wire and clock events.
     Writes transfer the shared owned range, with TCP urgent metadata separate.
-    Dispatch selects how many queued octets to send; read grants credit,
-    delivery consumes it. Request carries the retained SYN and how long application
-    admission may take. ActiveOpen from LISTEN is the OPEN of section 3.10.1
+    Dispatch selects how many queued octets to send. Delivery moves an owned
+    range bounded by deliveryLimit into the output queue. Request carries
+    the retained SYN and how long application admission may take. ActiveOpen from LISTEN is the OPEN of section 3.10.1
     with a remote socket; `broadcastRemote` is the IP layer's report that the
     remote address is broadcast or multicast (MUST-46). SetNagle is the
     per-connection switch of MUST-17. SetThresholds sets R1 and R2 (MUST-21);
@@ -774,7 +775,6 @@ inductive Event
   | accept (iss : Int)
   | reject
   | write (span : ByteStream.Service.Range) (urgent : Bool)
-  | read (more : Nat)
   | deliver
   | close
   | reset
@@ -834,7 +834,7 @@ def ValidConfig (t : Tcb) : Prop :=
   t.ipOptionBytes + 60 < t.pathMtu ∧
   t.rtt.granularity > 0 ∧ t.initialRto ≥ 1000 ∧ t.rtt.rto ≥ 1000 ∧
   t.rtt.ceiling.all (fun cap => decide (60000 ≤ cap))
-  ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit
+  ∧ 0 < t.keepIdle ∧ 0 < t.keepInterval ∧ 2 ≤ t.keepLimit ∧ 0 < t.deliveryLimit.toNat
 
 /-- RFC 9293 sections 3.3.2 and 3.10.7.4: states with sequence validation. -/
 def synchronized : State → Bool
@@ -1011,7 +1011,7 @@ def offeredWindow (t : Tcb) (p : Segment) : Nat :=
 def flush (t : Tcb) (state : State := .closed) : Tcb :=
   { t with
     state, unsent := [], outstanding := [], held := [], heldFin := none, ready := [],
-    readCredit := 0, retainedSyn := none, closeQueued := false, finSeq := none,
+    retainedSyn := none, closeQueued := false, finSeq := none,
     peerFin := false, endSent := false, sndUp := none, rcvUp := none,
     userDeadline := none, applicationDeadline := none, retransmitAt := none, timeWaitUntil := none,
     pendingUntil := none, probeAt := none, overrideAt := none, ackDue := none,
@@ -1517,18 +1517,15 @@ def dispatch (t : Tcb) (c : Choice) (count : Nat) : Tcb × List Effect :=
   else sendFin t
 
 /-- RFC 9293 section 3.10.7.4, fifth step: SND.UNA, window and FIN states in
-    that order. Fully acknowledged SENDs are reported (the "ok" for SEND
-    buffers) in every state that does the ESTABLISHED processing, including
-    after CLOSE (FIN-WAIT-1, FIN-WAIT-2, CLOSING) and in LAST-ACK for text sent
-    before the CLOSE; a LAST-ACK whose FIN is acknowledged then reports the
-    normal close. RFC 5681 section 3.2: the third duplicate ACK retransmits. -/
+    that order. Application SEND uses the immediate local acceptance option
+    of section 3.9.1.2. ACKs release send-buffer room without a writable
+    grant; LAST-ACK reports normal close once its FIN is acknowledged.
+    RFC 5681 section 3.2: the third duplicate ACK retransmits. -/
 def receiveAck (t : Tcb) (c : Choice) (p : Segment) (ack : Int) : Tcb × List Effect :=
   let advanced := reactEcn t (ackAdvance t c p ack) p
   let u := ackFin t ack (ackWindow t p ack advanced)
   let effects :=
     [Effect.pathAck (wireSeq ack)] ++
-    (if ackedText t ack > 0 ∧ t.sndUna < ack ∧ ack ≤ t.sndNext then
-      [Effect.writable (ackedText t ack)] else []) ++
     (if u.state = .closed then [Effect.closed] else [])
   let result := if isDuplicateAck t p ack ∧ advanced.congestion.duplicateAcks = 3 ∧
       ¬t.congestion.fastRecovery then
@@ -1767,20 +1764,20 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool :
 
 /-- RFC 9293 section 3.8.6.2.2: grow the advertised window only by a useful
     increment, after accounting for unread and out-of-order text. Releasing
-    an application-held window uses the same rule as credited delivery. -/
+    an application-held window uses the same rule as owned delivery. -/
 def receiveWindow (t : Tcb) : Nat :=
   let free := min (t.receiveCapacity - t.ready.length - t.held.length) (windowCap t)
   if !t.holdWindow && (free : Rat) ≥ t.rcvWindow +
       max 1 (min (t.receiveFraction * t.receiveCapacity) (payloadLimit t))
     then free else t.rcvWindow
 
-/-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3: credited delivery is ordered
+/-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3: owned delivery is ordered
     and consumes once. The receiver SWS rule advances the right edge only when
     the reduction reaches min(Fr * RCV.BUFF, Eff.snd.MSS), within what the
     shift can advertise. The user is told when urgent data lies beyond what
     was passed to it. -/
 def deliver (t : Tcb) : Tcb × List Effect :=
-  let count := min t.readCredit t.ready.length
+  let count := min t.deliveryLimit.toNat t.ready.length
   if count = 0 then
     if t.peerFin && t.ready.isEmpty && !t.endSent then
       ({ t with endSent := true }, [.endOfStream]) else (t, [])
@@ -1790,7 +1787,7 @@ def deliver (t : Tcb) : Tcb × List Effect :=
     let window := receiveWindow { t with ready := rest }
     let u := { t with
       ready := rest, delivered := t.delivered + bytes.length,
-      readCredit := t.readCredit - count, rcvWindow := window }
+      rcvWindow := window }
     let passed := t.rcvNext - (if t.peerFin then 1 else 0) - rest.length
     let urgent := match t.rcvUp with
       | some up =>
@@ -1798,7 +1795,7 @@ def deliver (t : Tcb) : Tcb × List Effect :=
         else if t.rcvNext - (if t.peerFin then 1 else 0) - t.ready.length < up then [.urgent 0]
         else []
       | none => []
-    (u, [.data bytes] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
+    (u, [.data ⟨bytes, bytes.length⟩] ++ urgent ++ if window > t.rcvWindow then [acknowledgment u] else [])
 
 /-- RFC 9293 section 3.8.6.1: a probe carries one new octet even when the
     window is zero (MUST-36). It is then outstanding, so RFC 6298 backoff
@@ -2001,11 +1998,6 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
             else t.sndUp }, [.queued], false)
       else (t, [.error .resources], false)
     else (t, [.error (if t.state = .closed then .nonexistent else .closing)], false)
-  | .read more =>
-    if t.state = .closed then (t, [.error .nonexistent], false)
-    else if t.state = .closing ∨ t.state = .lastAck ∨ t.state = .timeWait ∨
-        (t.state = .closeWait ∧ t.ready.isEmpty) then (t, [.error .closing], false)
-    else ({ t with readCredit := t.readCredit + more }, [.queued], false)
   | .deliver => quiet (deliver t)
   | .close =>
     match t.state with
@@ -2293,6 +2285,7 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
     r2Syn := c.r2Syn, reportDelivery := c.reportDelivery, challengeLimit := c.challengeLimit,
     challengeInterval := c.challengeInterval, offeredScale := c.offeredScale,
     sendCapacity := c.sendCapacity, receiveCapacity := c.receiveCapacity,
+    deliveryLimit := c.deliveryLimit,
     rcvWindow := if c.holdWindow then 0 else min 65535 c.receiveCapacity,
     localMss := c.localMss, mmsR := c.mmsR, byteCounting := c.byteCounting,
     sendFraction := c.sendFraction, receiveFraction := c.receiveFraction, timerSlack := c.timerSlack,
@@ -2327,9 +2320,10 @@ def deadlines (t : Tcb) : List Tick :=
     t.timeWaitUntil, t.retransmitAt, t.ackDue, t.probeAt, t.overrideAt, t.keepAt].filterMap id
 
 /-- RFC 9293 sections 3.10.3 and 3.10.7.4: a delivery would answer a RECEIVE:
-    text with credit, or the peer's FIN with no text left and EOF not yet given. -/
+    text within the configured delivery limit, or the peer's FIN with no
+    text left and EOF not yet given. -/
 def Deliverable (t : Tcb) : Prop :=
-  (t.ready ≠ [] ∧ t.readCredit > 0) ∨ (t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false)
+  (t.ready ≠ [] ∧ t.deliveryLimit.toNat > 0) ∨ (t.peerFin = true ∧ t.ready = [] ∧ t.endSent = false)
 
 /-! ## Endpoint interface and output queues -/
 
@@ -2836,7 +2830,7 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
         | none => { opened with listeners := opened.listeners ++ [l] }
         | some c =>
           let t := { c.engine.tcb with
-            unsent := l.tcb.unsent, readCredit := l.tcb.readCredit,
+            unsent := l.tcb.unsent,
             sndUp := l.tcb.sndUp.map (fun up => up - l.tcb.sndNext + c.engine.tcb.sndNext),
             closeQueued := l.tcb.closeQueued }
           let en := { c.engine with tcb := t }
@@ -3374,8 +3368,8 @@ example :
     let t : Tcb :=
     { state := .established, receiveCapacity := 1000,
       rcvWindow := 900, ready := List.replicate 100 1, congestion := { mss := 100 } }
-    (deliver { t with readCredit := 10 }).1.rcvWindow = 900 ∧
-      (deliver { t with readCredit := 100 }).1.rcvWindow = 1000 := by
+    (deliver { t with deliveryLimit := 10 }).1.rcvWindow = 900 ∧
+      (deliver { t with deliveryLimit := 100 }).1.rcvWindow = 1000 := by
   decide +kernel
 
 private def reuseOld : Tcb :=
