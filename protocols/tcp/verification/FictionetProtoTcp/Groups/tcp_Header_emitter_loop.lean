@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.Shared0T_Insts_CoreConvertAsRef
-public import FictionetProtoTcp.Groups.Slice_Insts_CoreConvertAsRefSlice
+public import FictionetProtoTcp.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
+public import FictionetProtoTcp.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoTcp.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoTcp.Groups.tcp_HEADER_LEN
 public import FictionetProtoTcp.Groups.tcp_MAX_OPTIONS
@@ -13,13 +13,7 @@ public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_Header
 public import FictionetProtoTcp.Groups.tcp_TcpOption
-public import FictionetProtoTcp.Groups.tcp_OptionEvent
-public import FictionetProtoTcp.Groups.tcp_Options
-public import FictionetProtoTcp.Groups.tcp_Options_new
-public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_codecParseParseOptionEventError_end
-public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSourceResultFedOptionEventError_next
-public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSMU8_step
-public import FictionetProtoTcp.Groups.tcp_Header_emitter_closure_Insts_CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+public import FictionetProtoTcp.Groups.tcp_Header_emitter_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,5 +29,26 @@ namespace fictionet_proto_tcp
     Source: 'protocols/tcp/src/tcp.rs' -/
 @[reducible]
 def tcp.Header.emitter.closure := Unit
+
+/-- [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{closure}}::call_once]:
+    Source: 'protocols/tcp/src/tcp.rs' -/
+def
+  tcp.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : tcp.Header.emitter.closure)
+  (tupled_args : core.num.error.TryFromIntError) :
+  Result tcp.Error
+  := do
+  ok tcp.Error.Length
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::{fictionet_proto_tcp::tcp::Header}::emitter::{closure}}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def
+  tcp.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce tcp.Header.emitter.closure
+  core.num.error.TryFromIntError tcp.Error := {
+  call_once :=
+    tcp.Header.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+}
 
 end fictionet_proto_tcp

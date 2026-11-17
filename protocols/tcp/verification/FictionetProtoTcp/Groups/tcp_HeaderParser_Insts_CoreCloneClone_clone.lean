@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.tcp_HeaderParser
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +30,21 @@ namespace fictionet_proto_tcp
 def tcp.HeaderParser.Insts.CoreCloneClone.clone
   (self : tcp.HeaderParser) : Result tcp.HeaderParser := do
   ok self
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::HeaderParser}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.HeaderParser.Insts.CoreCloneClone : core.clone.Clone tcp.HeaderParser
+  := {
+  clone := tcp.HeaderParser.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::HeaderParser}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.HeaderParser.Insts.CoreMarkerCopy : core.marker.Copy tcp.HeaderParser
+  := {
+  cloneInst := tcp.HeaderParser.Insts.CoreCloneClone
+}
 
 end fictionet_proto_tcp

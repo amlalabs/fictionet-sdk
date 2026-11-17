@@ -3,8 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.tcp_HeaderParser
-public import FictionetProtoTcp.Groups.tcp_Header_parser
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

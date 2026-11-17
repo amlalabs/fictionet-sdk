@@ -225,6 +225,10 @@ impl HeaderParser {
                 output?;
             }
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at == self.length {
             self.options.end()?;
@@ -482,7 +486,10 @@ impl OptionParser {
                 _ => return Err(Error::Length),
             },
         }
+        self.finish_byte()
+    }
 
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at == self.length {
             self.done = true;
@@ -594,12 +601,16 @@ impl Options {
             if let TcpOption::Other { data, .. } = &mut option {
                 *data = data.shifted(self.start).ok_or(Error::Length)?;
             }
-            self.start = self.at;
-            self.padding = matches!(option, TcpOption::End);
-            self.option.reset();
-            self.out = Some(Ok(Fed::More(OptionEvent::Option(option))));
+            self.finish_option(option);
         }
         Ok(())
+    }
+
+    fn finish_option(&mut self, option: TcpOption) {
+        self.start = self.at;
+        self.padding = matches!(option, TcpOption::End);
+        self.option.reset();
+        self.out = Some(Ok(Fed::More(OptionEvent::Option(option))));
     }
 }
 impl Bytewise for Options {

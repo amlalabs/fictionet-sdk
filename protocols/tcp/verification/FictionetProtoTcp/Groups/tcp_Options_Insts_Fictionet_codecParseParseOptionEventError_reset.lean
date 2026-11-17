@@ -3,8 +3,11 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.tcp_Options
-public import FictionetProtoTcp.Groups.tcp_Options_new
+public import FictionetProtoTcp.Groups.tcp_Error
+public import FictionetProtoTcp.Groups.tcp_TcpOption
+public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSMU8
+public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSourceResultFedOptionEventError
+public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_codecParseParseOptionEventError_show
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +34,21 @@ namespace fictionet_proto_tcp
 def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.reset
   (self : tcp.Options) : Result tcp.Options := do
   tcp.Options.new
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::OptionEvent, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::Options}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Options.Insts.Fictionet_codecParseParseOptionEventError :
+  fictionet_codec.parse.Parse tcp.Options tcp.OptionEvent tcp.Error := {
+  fictionet_coreSMSelfU8Inst := tcp.Options.Insts.Fictionet_coreSMU8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    tcp.Options.Insts.Fictionet_coreSourceResultFedOptionEventError
+  «end» := tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.end
+  reset := tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.reset
+  «show» := fun {V : Type} (fictionet_codecviewViewInst :
+    fictionet_codec.view.View V) =>
+    tcp.Options.Insts.Fictionet_codecParseParseOptionEventError.show
+    fictionet_codecviewViewInst
+}
 
 end fictionet_proto_tcp

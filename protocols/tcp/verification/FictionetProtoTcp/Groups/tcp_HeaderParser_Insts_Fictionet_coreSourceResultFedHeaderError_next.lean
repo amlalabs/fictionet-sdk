@@ -5,7 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_Header
-public import FictionetProtoTcp.Groups.tcp_HeaderParser
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +36,18 @@ def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
   := do
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_tcp::tcp::Header>, fictionet_proto_tcp::tcp::Error>> for fictionet_proto_tcp::tcp::HeaderParser}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError :
+  fictionet_core.Source tcp.HeaderParser (core.result.Result
+  (fictionet_codec.parse.Fed tcp.Header) tcp.Error) := {
+  next := tcp.HeaderParser.Insts.Fictionet_coreSourceResultFedHeaderError.next
+  ready := fictionet_core.Source.ready.default (core.result.Result
+    (fictionet_codec.parse.Fed tcp.Header) tcp.Error)
+  skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed tcp.Header) tcp.Error)
+}
 
 end fictionet_proto_tcp
