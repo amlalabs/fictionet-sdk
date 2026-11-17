@@ -11,3 +11,5 @@ package addressesRoutesSpec where
   globs := #[.andSubmodules `AddressesRoutes]
 
 @[default_target] lean_lib StackBoundary
+
+@[default_target] lean_lib AddressView
