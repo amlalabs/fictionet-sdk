@@ -101,4 +101,5 @@ package httpThreeSpec where
     `Http3EngineSpec.PushContextFields, `Http3EngineSpec.PushContextControl,
     `Http3EngineSpec.PushContextInput, `Http3EngineSpec.PushContextFinish,
     `Http3EngineSpec.PushContextLifecycle, `Http3EngineSpec.PushContextPeers,
-    `Http3EngineSpec.PushContextSending, `Http3EngineSpec.PushContextRun]
+    `Http3EngineSpec.PushContextSending, `Http3EngineSpec.PushContextRun,
+    `Http3EngineSpec.ErrorChoiceRefinement, `Http3EngineSpec.FinishInputRefinement]
