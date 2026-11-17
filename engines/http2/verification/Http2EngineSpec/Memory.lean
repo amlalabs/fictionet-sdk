@@ -127,7 +127,8 @@ structure Bounded (s : State) : Prop where
 theorem bounded_of_fits (s t : State) (fit : fits s t = true)
     (ol : t.outputLimit = s.outputLimit) (sl : t.streamLimit = s.streamLimit)
     (bl : t.blockLimit = s.blockLimit) : Bounded t := by
-  simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at fit
+  have fit := fits_descriptors s t fit
+  simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at fit
   refine ⟨by rw [sl]; exact fit.1.1.2, ?_, by rw [ol]; exact fit.1.2, by rw [bl]; exact fit.2⟩
   have := credit_le t
   have : slack t = slack s := by simp [slack, sl]
@@ -164,7 +165,8 @@ noncomputable def kernel (c : Connection) : Input → Option (Output × Connecti
   | .rttEstimate ms => some ({}, { c with rtt := ms })
   | .settingsTimeout => some (Advance {} c .settingsTimeout)
   | .transportLost => some (Advance {} c .transportLost)
-  | .decoderError e => some (Advance {} c (.connectionError e))
+  | .decoderError e =>
+      some (Advance {} c (.connectionError (if codeValid e then e else .internalError)))
   | .compressionFailure => some (Advance {} c (.connectionError .compressionError))
   | _ => none
 
@@ -444,6 +446,8 @@ theorem start_bounded (cfg : Config) (s : State) (started : cfg.start = some s) 
           outputLimit := cfg.queuedOutputLimit
           blockLimit := cfg.fieldBlockLimit
           streamLimit := cfg.storedStreamLimit
+          receiveLimit := cfg.receiveBufferLimit
+          outputByteLimit := cfg.queuedOutputByteLimit
           wire := [.frame (.settings false ((Entries cfg.role cfg.ours).map protocolSetting))] }
       simp only [outputWork, List.length_cons, List.length_nil] at this ⊢
       omega
