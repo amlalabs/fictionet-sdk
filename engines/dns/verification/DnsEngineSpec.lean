@@ -30,6 +30,7 @@ an interface contract is not a proof about an implementation.
 | 1035 7.1 | QCLASS ANY cannot produce an authoritative answer | `authorityPlan` |
 | 1035 7.2 | Handle addresses without RTT history; identify the sampled transmission | `Config.noHistory`, `RetryDelay`, `Attempt`, `recordRtt` |
 | 1035 7.3 | Delayed responses from previous transmissions can satisfy outstanding work | `Pending.attempts`, `ReplyMatches`, `Receive` |
+| 1035 3.3, 3.4, 4.1.3; 3596 2 | Provisioned records agree with their TYPE/CLASS and the concrete name and RDATA grammar | `Dns.RR.WireValid`, `Provisioned`, `Host.provision`, `Obligations.provision` |
 | 2181 4.1, 4.2 | Reverse UDP endpoint/port pair, except legal unicast source for group destinations | `ServerRoute`, `Matches`, `Config.unicastAddresses`; host boundary `Sends`, `Obligations.reply_route` |
 | 2181 5, 5.5 | Suppress duplicate RRs and repeated RRSets in responses | `distinct`, `serverOutput`; encoder boundary `Dns.ResponseRRSetRules` |
 | 2181 5.1 | Select complete matching RRSets and mark missing required data with TC | `selected`, `authorityPlan`; encoder boundary `Dns.AnswerRRSetsComplete`, `Dns.Truncation` |
@@ -306,8 +307,9 @@ def A6PadsOnLoad (r : RR) : Prop :=
 /-- RFC 2181 sections 7.1-7.3 and 10: one apex SOA naming the primary,
 an apex NS set, canonical NS/MX/PTR values, one CNAME with no other ordinary
 data, one TTL per set, no duplicates, and no invented name syntax limits.
-The codec checks RDATA/type agreement and all embedded names on provisioning,
-using the protocol's sender rules. External target canonicity and NS/MX
+The codec checks RDATA/type agreement and all embedded names on provisioning
+(`Interface.Provisioned`, `Dns.RR.WireValid`), using the protocol's sender
+rules. External target canonicity and NS/MX
 addressability are provisioning obligations (they need external DNS facts).
 At least two deployed authoritative servers are required by RFC 1034 section
 4.1; counting NS names is not a proof that two servers are deployed.
@@ -2045,7 +2047,9 @@ protocol's.
 * Below: the codec (`Dns.Interface.Codec`), UDP (a payload and its endpoint
   pair), TCP (connection identities and the byte stream) and the driver's
   entropy and clock. `Delivers`, `StreamDelivers`, `UdpBelow`,
-  `ReplySources` and `InputBelow` state what they supply.
+  `ReplySources` and `InputBelow` state what they supply. The host validates
+  configured records with `Host.provision` before delivering `replaceZones`;
+  zone-content validation remains the engine's job.
 * Above: lookup results (`Output.result`) for the application, and wire
   writes. `Writes` states what the host may put on the wire for a query or a
   response output; `connect` and `close` are calls to TCP.
@@ -2138,6 +2142,13 @@ def ReplySources (cfg : Config) : Prop :=
 sources. -/
 def Admitted (cfg : Config) : Prop := cfg.Valid ∧ ReplySources cfg
 
+/-- The codec has validated every provisioned record against its concrete
+sender grammar. Zone.Valid supplies the separate zone-content rules. A zone
+has no wire section count limit: each record needs an encoding context,
+and responses are packetized and truncated after selection. -/
+def Provisioned (zs : List Zone) : Prop :=
+  ∀ z ∈ zs, ∀ r ∈ z.records, Dns.RR.WireValid r
+
 /-- RFC 6891 section 6.2.5: the driver's EDNS size fallback asks for a smaller
 offer only where `Transition.reduceUdp` allows it. -/
 def ReduceAllowed (cfg : Config) (s : State) (handle : Nat) (size : Fin (2^16)) : Prop :=
@@ -2161,6 +2172,7 @@ abbrev OutputRoom (cfg : Config) (s : State) (i : Input) : Prop :=
 establishments and allowed size fallbacks. Output-producing inputs also
 reserve their worst-case growth before consumption. -/
 abbrev InputBelow (cfg : Config) (s : State) : Input → Prop
+  | .replaceZones zs => Provisioned zs
   | .lookup l => s.lookups.length < cfg.maxPending ∧ OutputRoom cfg s (.lookup l)
   | .message (.udp l r) m n => UdpBelow cfg l r ∧ OutputRoom cfg s (.message (.udp l r) m n)
   | .malformed (.udp l r) f => UdpBelow cfg l r ∧ OutputRoom cfg s (.malformed (.udp l r) f)
@@ -2227,7 +2239,8 @@ def Packetized (held : List RR) (m full : Message) : Prop :=
 and local address pool `held`, by what it answers:
 * a decoded query `q`: a packetization of `m` sent as `Dns.Truncation`
   allows at the budget (RFC 1035 section 4.2.1, RFC 2181 sections 5.1 and 9,
-  RFC 6891 section 7);
+  RFC 6891 section 7). A logical section with an overflowing count is
+  truncated before count encoding (`Dns.FullEncoding`);
 * a malformed message: `m` itself, encoded within the budget, and a
   `Dns.FormErrReply` to every octet string that fails to decode and recovers
   to that failure (RFC 1035 section 4.1.1, RFC 6891 sections 6.1.1 and 7). -/
@@ -2312,6 +2325,8 @@ octets it keeps for the next read; and the writer that turns an output
 into the route it sends on and the octets it sends (`Sends`). -/
 structure Host where
   codec : Dns.Interface.Codec
+  /-- Validate configured records before delivering replaceZones. -/
+  provision : List Zone → Bool
   deliver : Route → Bytes → Input
   /-- Connection key, available output slots, waiting bytes. -/
   read : Nat → Nat → Bytes → List Input × Bytes
@@ -3203,6 +3218,9 @@ private theorem witnessEngine_reachable {cfg : Config} (hc : Admitted cfg)
 admitted configuration:
 * `codec`: the codec meets the protocol's obligations with the receiver
   profile the engine assumes;
+* `provision`: the host validates zone records against the concrete sender
+  grammar before delivering `replaceZones` (`Provisioned`). Zone-content
+  validation remains the engine's `ZonesValid` check;
 * `start`: the engine starts in the spec's initial state;
 * `refines`: from every reachable state, each step on an input the layers
   below can supply is a spec `Transition` with the same output;
@@ -3221,6 +3239,7 @@ admitted configuration:
   sections 6.1.1 and 7 and RFC 1035 section 4.2.1 is left to the spec owner. -/
 structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
   codec : Dns.Interface.Obligations receiverProfile host.codec
+  provision : ∀ zs, host.provision zs = true ↔ Provisioned zs
   start : ∀ cfg, Admitted cfg → Initial cfg (impl.view (impl.start cfg))
   refines : ∀ cfg, Admitted cfg → ∀ st i, impl.Reachable cfg st →
     InputBelow cfg (impl.view st) i →
@@ -3230,6 +3249,14 @@ structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
     (host.read key slots s).1 (host.read key slots s).2
   writeSound : ∀ o w, host.write o = some w → Sends o w
   writeComplete : ∀ o, (∃ out, Writes o out) → (host.write o).isSome
+
+/-- Every record accepted by the provisioning API has a checked RDATA
+layout and an actual sender encoding context, including its owner and
+embedded names. Invalid zone contents are separately refused by the engine. -/
+theorem Obligations.provision_record {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {zs : List Zone} (hp : host.provision zs = true)
+    {z : Zone} (hz : z ∈ zs) {r : RR} (hr : r ∈ z.records) : Dns.RR.WireValid r :=
+  (h.provision zs).mp hp z hz r hr
 
 /-- Every run of an implementation that meets the obligations is a spec
 run, from every reachable state. -/
@@ -3302,7 +3329,9 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
   let write := fun (o : Output) => match o.wire? with
     | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
     | none => none
-  refine ⟨witnessEngine, ⟨codec, deliver, read, write⟩, hcodec, ?_, ?_, hd, ?_, ?_, ?_⟩
+  let provision := fun zs => decide (Provisioned zs)
+  refine ⟨witnessEngine, ⟨codec, provision, deliver, read, write⟩, hcodec,
+    (by intro zs; simp only [provision, decide_eq_true_eq]), ?_, ?_, hd, ?_, ?_, ?_⟩
   · intro cfg hc
     exact ⟨hc.1, rfl⟩
   · intro cfg hc st i hr hi
@@ -3544,10 +3573,10 @@ example : Writes (serverOutput twoQuestionConfig exampleUdp twoQuestionQuery ⟨
       all_goals rw [literal]; simp [Dns.Message.additionalRRs]
   show ResponseWire (.query twoQuestionQuery) twoQuestionFormErr
     (responseBudget twoQuestionConfig exampleUdp twoQuestionQuery) [] twoQuestionFormErrBytes
-  refine ⟨twoQuestionFormErr, twoQuestionFormErrBytes, twoQuestionFormErr, ?_, ?_⟩
+  refine ⟨twoQuestionFormErr, some twoQuestionFormErrBytes, twoQuestionFormErr, ?_, ?_⟩
   · rw [literal]
     simp [Packetized, Dns.AdditionalAddresses, Dns.Message.additionalRRs]
-  · refine ⟨responds, rfl, encodes, responds, encodes, by decide, fun _ => rfl,
+  · refine ⟨responds, rfl, encodes, responds, encodes, by decide, fun _ _ _ => rfl,
       fun h => absurd h (by decide), ⟨rfl, List.Sublist.refl _, List.Sublist.refl _,
         List.Sublist.refl _, List.Sublist.refl _⟩, ?_, ?_⟩
     · rw [records]
