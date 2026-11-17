@@ -13,4 +13,6 @@ package http1Spec where
 
 @[default_target] lean_lib Http1ReportExamples
 
+@[default_target] lean_lib Http1StoppedExamples
+
 @[default_target] lean_lib Http1Shared
