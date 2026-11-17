@@ -10,3 +10,5 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineSpec
 @[default_target] lean_lib Http2Capacity where
   roots := #[`Http2EngineSpec.Capacity]
+@[default_target] lean_lib Http2Satisfiable where
+  roots := #[`Http2EngineSpec.Satisfiable]
