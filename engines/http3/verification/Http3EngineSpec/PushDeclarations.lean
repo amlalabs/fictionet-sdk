@@ -3,11 +3,13 @@ import Http3EngineSpec.PushContextRun
 namespace Http3Engine.Refinement
 
 /-- Retained declarations passed the receiver's actual preparation and
-grammar check. A known but unusable declaration carries cancellation. -/
+grammar check. A known but unusable declaration carries cancellation;
+a usable declaration passed the configured owner's push policy. -/
 def KnownPromise (c : Config) (promise : Push) : Prop :=
   promise.fields ≠ none →
     ReceivingRequestFields (preparedPromise promise) c.http.mandatoryAuthority ∧
-    (promise.usable = false → promise.cancelled = true)
+    (promise.usable = false → promise.cancelled = true) ∧
+    (promise.usable = true → PushRequest c (preparedPromise promise))
 
 def PushDeclarations (c : Config) (state : Connection) : Prop :=
   c.role = .client → ∀ push promise, state.pushes push = some promise → KnownPromise c promise
@@ -27,10 +29,12 @@ theorem KnownPromise.keep {c : Config} {old : Push} (valid : KnownPromise c old)
     (cancelled : old.cancelled = true → next.cancelled = true) : KnownPromise c next := by
   intro present
   have facts := valid (fields ▸ present)
-  constructor
+  refine ⟨?_, ?_, ?_⟩
   · simpa only [preparedPromise, fields, repair] using facts.1
   · intro unusable
-    exact cancelled (facts.2 (usable ▸ unusable))
+    exact cancelled (facts.2.1 (usable ▸ unusable))
+  · intro enabled
+    simpa only [preparedPromise, fields, repair] using facts.2.2 (usable ▸ enabled)
 
 theorem PushDeclarations.default {c : Config} {state : Connection}
     (valid : PushDeclarations c state) (push : Nat) (client : c.role = .client) :

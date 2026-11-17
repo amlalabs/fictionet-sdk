@@ -22,6 +22,16 @@ noncomputable def discardedPromises (state : Connection) : List Nat := by
   classical
   exact (List.range (grantedPushes state)).filter fun push => decide (DiscardedPush state push)
 
+/-- Re-evaluate the actual owner's policy on the retained, concretely
+prepared declaration. Projecting only raw name/value pairs would silently
+replace configured extension-method knowledge with the base-method policy. -/
+noncomputable def livePushUsability (c : Config) (state : Connection) (push : Nat) : Option Bool :=
+  (state.pushes push).bind fun promise => promise.fields.map fun fields =>
+    Http3Spec.pushFieldsUsable (pushRules c) (Http3Spec.Fields.prepare fields promise.repaired)
+
+@[irreducible] noncomputable def livePushChoices (c : Config) (state : Connection) : List (Nat × Bool) :=
+  pushIdDomain.filterMap fun push => (livePushUsability c state push).map fun usable => (push, usable)
+
 noncomputable def promiseSnapshot (c : Config) (state : Connection) : Http3Spec.ConnState := by
   classical
   exact {
@@ -32,9 +42,10 @@ noncomputable def promiseSnapshot (c : Config) (state : Connection) : Http3Spec.
     receiveFieldLimit := (settingsValues c.localSettings).fields
     sentGoaway := state.sentGoaway
     promised := livePromises state
+    pushUsability := livePushChoices c state
     discardedPushIds := discardedPromises state }
 
-theorem find_mapped_ids (fields : Nat → Option Http3Spec.FieldList) (ids : List Nat) (push : Nat)
+theorem find_mapped_ids {α : Type} (fields : Nat → Option α) (ids : List Nat) (push : Nat)
     (included : ∀ value, fields push = some value → push ∈ ids) :
     ((ids.filterMap fun id => (fields id).map fun value => (id, value)).find?
       (fun entry => entry.1 == push)).map Prod.snd = fields push := by
@@ -56,6 +67,17 @@ theorem find_mapped_ids (fields : Nat → Option Http3Spec.FieldList) (ids : Lis
         have member := included value found
         simpa [Ne.symm equal] using member
       cases found : fields id <;> simpa [found, equal] using ih next
+
+theorem live_push_choices_lookup {c : Config} {state : Connection}
+    (valid : EncodingState state) (push : Nat) :
+    ((livePushChoices c state).find? (fun entry => entry.1 == push)).map Prod.snd =
+      livePushUsability c state push := by
+  rw [livePushChoices]
+  apply find_mapped_ids
+  intro usable present
+  cases found : state.pushes push with
+  | none => simp [livePushUsability, found] at present
+  | some promise => exact (push_id_domain push).mpr (valid.pushes push promise found).1
 
 theorem live_promises_lookup {state : Connection} (valid : EncodingState state) (push : Nat) :
     ((livePromises state).find? (fun entry => entry.1 == push)).map Prod.snd =
@@ -118,6 +140,7 @@ theorem run_promiseFields_refines {c : Config} (configuration : ConfigValid c)
 #print axioms find_mapped_ids
 #print axioms push_id_domain
 #print axioms live_promises_lookup
+#print axioms live_push_choices_lookup
 #print axioms live_promises_member
 #print axioms discarded_promises_lookup
 #print axioms promise_snapshot_view

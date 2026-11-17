@@ -114,10 +114,12 @@ theorem ResponseState.messageHeaders {state : Connection} (valid : ResponseState
               · exact valid
               · apply valid.putStream
                 apply CheckedReceiving.headers row fields _ _ message
-                exact Classical.not_not.mp (by assumption)
+                · exact Classical.not_not.mp (by assumption)
+                · intro connected
+                  exact (of_decide_eq_true connected).1
         · split
           · apply valid.putStream
-            exact CheckedReceiving.no_response _ rfl
+            exact CheckedReceiving.no_response _ rfl declaration.tunnelKind
           · exact valid.cancelStream c id .message
       · split
         · rename_i accepted

@@ -112,4 +112,15 @@ package httpThreeSpec where
     `Http3EngineSpec.ResponseFacts, `Http3EngineSpec.ResponseInvariant,
     `Http3EngineSpec.ResponseLifecycle, `Http3EngineSpec.ResponseControl,
     `Http3EngineSpec.ResponseInput, `Http3EngineSpec.ResponsePeers,
-    `Http3EngineSpec.ResponseSending, `Http3EngineSpec.ResponseRun]
+    `Http3EngineSpec.ResponseSending, `Http3EngineSpec.ResponseRun,
+    `Http3EngineSpec.ReceiveWindow, `Http3EngineSpec.ReceiveWindowUpdates,
+    `Http3EngineSpec.ReceiveWindowFields, `Http3EngineSpec.ReceiveWindowPromise,
+    `Http3EngineSpec.ReceiveWindowControl, `Http3EngineSpec.ReceiveWindowLifecycle,
+    `Http3EngineSpec.ReceiveWindowInput, `Http3EngineSpec.ReceiveWindowFinish,
+    `Http3EngineSpec.ReceiveWindowPeers, `Http3EngineSpec.ReceiveWindowSending,
+    `Http3EngineSpec.CancellationRows, `Http3EngineSpec.PushGoaway,
+    `Http3EngineSpec.RequestGoaway, `Http3EngineSpec.ReceiveWindowGoaway,
+    `Http3EngineSpec.ReceiveWindowRun, `Http3EngineSpec.PushUsabilityRefinement,
+    `Http3EngineSpec.PushDeferredRefinement, `Http3EngineSpec.ResponseAdmission,
+    `Http3EngineSpec.ProtocolStepLifting, `Http3EngineSpec.WaitingPushRefinement,
+    `Http3EngineSpec.StopDispatchRefinement, `Http3EngineSpec.UnknownFrameRefinement]

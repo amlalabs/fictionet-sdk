@@ -48,8 +48,13 @@ theorem ResponseState.sendHeaders {state next : Connection} (valid : ResponseSta
               · cases admitted
                 apply valid.headersOutput
                 apply declaration.keep { row with tunnel := row.tunnel || decide (SuccessfulConnect row status) } rfl rfl rfl (fun same => same)
-                intro untunnel
-                exact (Bool.or_eq_false_iff.mp untunnel).1
+                · intro untunnel
+                  exact (Bool.or_eq_false_iff.mp untunnel).1
+                · intro connected
+                  simp only [Bool.or_eq_true, decide_eq_true_eq] at connected
+                  rcases connected with old | fresh
+                  · exact declaration.tunnelKind old
+                  · exact fresh.1
       | body =>
         simp only [phase] at admitted
         split at admitted

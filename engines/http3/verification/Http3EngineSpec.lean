@@ -43,7 +43,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.1.1 | Do not send H3_REQUEST_REJECTED for a processed server request. | `CanCancelRequest`, `CanGoaway`, `cancelStream` |
 | 4.1.1 | A client sends H3_REQUEST_REJECTED only when the server requested it. | `CanCancelRequest`, `receiveStop`, `receiveReset` |
 | 4.1.2 | Detected malformed messages require stream H3_MESSAGE_ERROR; clients never accept malformed responses. | `messageHeaders`, `LengthComplete`, `processFinish`, `faultResult`, `Result` |
-| 4.1.2; RFC 9110 5.2, 8.6 | Optional error responses pass the shared sender checks, including repeated-field and HEAD representation-length rules. | `Result.errorResponse`, `Result.otherOversizedStatus`, `Http3Spec.Message.sendCheck` |
+| 4.1.2, 4.2.2; RFC 9110 5.2, 8.6 | Optional error responses originate in a received message on the affected stream and pass the shared sender checks, including repeated-field and HEAD representation-length rules. | `MessageReceiveEvent`, `Result.errorResponse`, `Result.otherOversizedStatus`, `Http3Spec.Message.sendCheck` |
 | 4.1.2 | A content-bearing message with Content-Length differing from its total DATA length is malformed, including when trailers end its content. | `LengthApplies`, `LengthComplete`, `messageData`, `messageHeaders`, `processFinish` |
 | 4.2 | Encode lowercase names; uppercase names are malformed. | `Token`, `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
 | 4.2 | Never generate connection-specific fields; reject them as malformed. | `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
@@ -3199,6 +3199,16 @@ def DetectedStreamError (before result : Connection) (id : Nat) (error : Error) 
   ∃ added, result.lower = before.lower ++ added ∧
     (.reset id error ∈ added ∨ .stop id error ∈ added)
 
+/-- RFC 9114 sections 4.1.2 and 4.2.2 permit a replacement error response
+for a received message. An application send or a peer STOP_SENDING is not
+such a message, even when it happens to produce the same command or code. -/
+def MessageReceiveEvent (event : Event) (id : Nat) : Prop :=
+  match event with
+  | .frame stream _ _ _ _ | .dataChunk stream _
+  | .sectionComplete stream _ _ _ _ | .sectionTooLarge stream _
+  | .finish stream | .resume stream _ _ _ => stream = id
+  | _ => False
+
 /-- RFC 9114 sections 4.1 and 4.1.2: an atomic complete response uses the
 same checked HEADERS, DATA and FIN transitions as a streaming response. -/
 def completeResponse (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
@@ -3268,7 +3278,8 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
       (encoding : EncodesFields c next id fields sec)
       (shared : Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
         (.response (requestMethod r) status) (c.http.representation r.requestFields fields)
-        (Http3Spec.Fields.projectFields fields) 0 [] = true) :
+        (Http3Spec.Fields.projectFields fields) 0 [] = true)
+      (incoming : MessageReceiveEvent event id) :
       Result c before event
         (emit (afterSendSection c { next with lower := before.lower } id sec)
           ([.frame id (.headers sec)] ++
@@ -3294,7 +3305,8 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
       (encoding : EncodesFields c next id fields sec)
       (shared : Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
         (.response (requestMethod r) status) (c.http.representation r.requestFields fields)
-        (Http3Spec.Fields.projectFields fields) 0 [] = true) :
+        (Http3Spec.Fields.projectFields fields) 0 [] = true)
+      (incoming : MessageReceiveEvent event id) :
       Result c before event
         (afterSendSection c { next with lower := before.lower ++ added.map (fun out =>
           if out = .frame id (.headers (literalSection (statusFields 431))) then
