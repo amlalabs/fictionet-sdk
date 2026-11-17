@@ -10,4 +10,5 @@ package mptcpProofs where
 @[default_target] lean_lib MptcpEngineSpec where
   roots := #[`MptcpEngineSpec, `MptcpEngineSpec.Satisfiable,
     `MptcpEngineSpec.ExecutionConforms, `MptcpEngineSpec.DeferredJoin,
-    `MptcpEngineSpec.CurrentKeys]
+    `MptcpEngineSpec.CurrentKeys, `MptcpEngineSpec.KeyOwnership,
+    `MptcpEngineSpec.Lifecycle]
