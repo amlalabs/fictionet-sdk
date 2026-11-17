@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_numeral_Amount
-public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,16 +23,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::amount]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Numeral.amount
-  (self : http1.numeral.Numeral) : Result http1.numeral.Amount := do
-  if self.seen
-  then
-    if self.over
-    then ok http1.numeral.Amount.Exceeds
-    else ok (http1.numeral.Amount.Value self.value)
-  else ok http1.numeral.Amount.Empty
+/-- [fictionet_proto_http1::http1::chunk_line::is_pair]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.is_pair (byte : Std.U8) : Result Bool := do
+  ok ((byte = 9#u8) || ((byte >= 32#u8) && (byte != 127#u8)))
 
 end fictionet_proto_http1

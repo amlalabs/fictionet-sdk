@@ -3,8 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
+public import FictionetProtoHttp1.Groups.http1_chunk_line_Spot
 public import FictionetProtoHttp1.Groups.http1_numeral_digit
+public import FictionetProtoHttp1.Groups.http1_chunk_line_after_run
+public import FictionetProtoHttp1.Groups.http1_chunk_line_is_bad
+public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,58 +50,51 @@ def http1.numeral.Numeral.push
         let i3 ← i2 + digit
         ok { self with value := i3, seen := true }
 
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::digits]: loop 0:
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[rust_loop]
-def http1.numeral.Numeral.digits_loop
-  (self : http1.numeral.Numeral) (bytes : Slice Std.U8) (base : Std.U64)
-  (taken : Std.Usize) (going : Bool) :
-  Result (Std.Usize × http1.numeral.Numeral)
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::take]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.take
+  (self : http1.chunk_line.ChunkLine) (byte : Std.U8) :
+  Result http1.chunk_line.ChunkLine
   := do
-  if going
+  if byte = 10#u8
   then
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-        taken
-    match o with
-    | none => http1.numeral.Numeral.digits_loop self bytes base taken false
-    | some byte =>
-      let i ← http1.numeral.digit byte base
-      let value ← lift (UScalar.cast .U64 i)
-      if value < base
-      then
-        let self1 ← http1.numeral.Numeral.push self value base
-        let taken1 ← taken + 1#usize
-        http1.numeral.Numeral.digits_loop self1 bytes base taken1 true
-      else http1.numeral.Numeral.digits_loop self bytes base taken false
-  else ok (taken, self)
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::digits]:
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
-@[reducible]
-def http1.numeral.Numeral.digits
-  (self : http1.numeral.Numeral) (bytes : Slice Std.U8) (base : Std.U64) :
-  Result (Std.Usize × http1.numeral.Numeral)
-  := do
-  http1.numeral.Numeral.digits_loop self bytes base 0#usize true
-
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::decimal]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Numeral.decimal
-  (self : http1.numeral.Numeral) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http1.numeral.Numeral)
-  := do
-  http1.numeral.Numeral.digits self bytes 10#u64
-
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::hex]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Numeral.hex
-  (self : http1.numeral.Numeral) (bytes : Slice Std.U8) :
-  Result (Std.Usize × http1.numeral.Numeral)
-  := do
-  http1.numeral.Numeral.digits self bytes 16#u64
+    http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+      http1.chunk_line.ChunkLineError.Malformed)
+  else
+    let next ← http1.chunk_line.advance self.spot byte
+    let b ← http1.chunk_line.is_bad next
+    if b
+    then
+      http1.chunk_line.ChunkLine.give self (core.result.Result.Err
+        http1.chunk_line.ChunkLineError.Malformed)
+    else
+      match next with
+      | http1.chunk_line.Spot.Start =>
+        ok { self with spot := http1.chunk_line.Spot.Start }
+      | http1.chunk_line.Spot.Size =>
+        let i ← http1.numeral.digit byte 16#u64
+        let i1 ← lift (UScalar.cast .U64 i)
+        let n ← http1.numeral.Numeral.push self.size i1 16#u64
+        ok { self with spot := http1.chunk_line.Spot.Size, size := n }
+      | http1.chunk_line.Spot.Gap =>
+        ok { self with spot := http1.chunk_line.Spot.Gap }
+      | http1.chunk_line.Spot.Semi =>
+        ok { self with spot := http1.chunk_line.Spot.Semi }
+      | http1.chunk_line.Spot.Name =>
+        ok { self with spot := http1.chunk_line.Spot.Name }
+      | http1.chunk_line.Spot.NameGap =>
+        ok { self with spot := http1.chunk_line.Spot.NameGap }
+      | http1.chunk_line.Spot.Equals =>
+        ok { self with spot := http1.chunk_line.Spot.Equals }
+      | http1.chunk_line.Spot.Word =>
+        ok { self with spot := http1.chunk_line.Spot.Word }
+      | http1.chunk_line.Spot.Quoted =>
+        ok { self with spot := http1.chunk_line.Spot.Quoted }
+      | http1.chunk_line.Spot.Escape =>
+        ok { self with spot := http1.chunk_line.Spot.Escape }
+      | http1.chunk_line.Spot.Closed =>
+        ok { self with spot := http1.chunk_line.Spot.Closed }
+      | http1.chunk_line.Spot.Bad =>
+        ok { self with spot := http1.chunk_line.Spot.Bad }
 
 end fictionet_proto_http1

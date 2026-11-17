@@ -42,4 +42,10 @@ def http1.numeral.digit (byte : Std.U8) (base : Std.U64) : Result Std.U8 := do
         then lower + 10#u8
         else ok 16#u8
 
+/-- [fictionet_proto_http1::http1::chunk_line::is_hex]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.is_hex (byte : Std.U8) : Result Bool := do
+  let i ← http1.numeral.digit byte 16#u64
+  ok (i < 16#u8)
+
 end fictionet_proto_http1
