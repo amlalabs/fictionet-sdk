@@ -2607,7 +2607,7 @@ the SYN reopens TIME-WAIT. In any other state TCP accepts a SYN only in a
 passive SYN-RECEIVED (`SynchronizedAccepts`), and there it returns to LISTEN
 and starts no sequence. -/
 def opensReceive (t : TcpSpec.Tcb) (seg : TcpSpec.Segment) : Bool :=
-  seg.syn && (t.state == .closed || t.state == .listen || t.state == .synSent ||
+  seg.syn && !seg.rst && (t.state == .closed || t.state == .listen || t.state == .synSent ||
     t.state == .timeWait)
 
 /-- RFC 8684 §3.3.1 and RFC 9293 §3.4, §3.10.7: the initial receive sequence
@@ -2624,10 +2624,11 @@ def irsAfter (t : TcpSpec.Tcb) (irs : Option Int) : Option TcpSpec.Segment → O
 keeps after TCP's step to state `after`. TCP has a receive sequence from
 SYN-RECEIVED on; when it is back in CLOSED, LISTEN or SYN-SENT (a reset, a
 close, a passive SYN-RECEIVED returned to LISTEN), the number is forgotten,
-and the next accepted SYN sets it again. -/
+and the next accepted SYN sets it again. PENDING retains the request's SYN
+and its number until TCP processes it on `accept`. -/
 def keptIrs (after : TcpSpec.Tcb) (irs : Option Int) : Option Int :=
   match after.state with
-  | .closed | .pending | .listen | .synSent => none
+  | .closed | .listen | .synSent => none
   | _ => irs
 
 theorem keptIrs_none (after : TcpSpec.Tcb) : keptIrs after none = none := by
@@ -2636,7 +2637,7 @@ theorem keptIrs_none (after : TcpSpec.Tcb) : keptIrs after none = none := by
 /-- RFC 8684 §3.3.1 and RFC 9293 §3.10.7.3: the base positions on a socket
 in TCP state `t` are relative to: its initial receive sequence number `irs`,
 or, before TCP has one (SYN-SENT, where TCP accepts a RST that answers our
-SYN), `rcvNext - 1`. Either way TCP's `rcvNext` is position 1, the engine's
+SYN), `rcvNext - 1`. Before a SYN, TCP's `rcvNext` is position 1, the engine's
 `Path.rcvNxt` before any segment, so the RST that answers our SYN is at the
 position the engine expects (`tcpAcceptable`). -/
 def frameBase (t : TcpSpec.Tcb) (irs : Option Int) : Int := irs.getD (t.rcvNext - 1)
@@ -2645,6 +2646,16 @@ def frameBase (t : TcpSpec.Tcb) (irs : Option Int) : Int := irs.getD (t.rcvNext 
 receive sequence number `irs` (`frameBase`). Its path is set by `dispatch`. -/
 def Socket.subflow (sock : Socket) (irs : Option Int) : Subflow :=
   ⟨0, sock.tuple, sock.tcb, frameBase sock.tcb irs⟩
+
+/-- A reset accepted at TCP's receive position before any SYN projects to
+the initial path's receive position, independent of the old TCP counters. -/
+theorem segmentOf_beforeSyn_reset (sock : Socket) (seg : TcpSpec.Segment)
+    (options : List MptcpEngine.MptcpOption) (hs : seg.syn = false)
+    (hr : TcpSpec.liftSeq sock.tcb.rcvNext seg.seq = sock.tcb.rcvNext) :
+    (segmentOf (sock.subflow none) seg options).seq = 1 := by
+  simp only [segmentOf, Socket.subflow, frameBase, Option.getD_none, hs, Bool.false_eq_true,
+    ↓reduceIte, relative, hr]
+  omega
 
 /-- RFC 8684 §3.2: TCP segment `seg` on subflow `sub` is a JOIN SYN that no
 incarnation of host `h` takes: received as a JOIN SYN, it is routed to none.
@@ -3662,6 +3673,160 @@ example : SegmentAccepts synSentTcb {} joinRefusal 0 := by
 example : refusalRead.seq = 1 ∧ refusalRead.subAck = 1 ∧ refusalRead.rst = true := by decide
 example : refusalRead.options = [.tcpRst false .mptcpSpecific] := by decide
 example : tcpAcceptable (Initial {} []) joinSentPath refusalRead = true := by decide
+
+-- TCP reopens TIME-WAIT with a different SYN. The binding uses that SYN's
+-- number for the SYN itself, progress, and the following data octet.
+private def reusable : TcpSpec.Tcb :=
+  { state := .timeWait, iss := 100, sndNext := 101, rcvNext := 1001 }
+private def reopened : TcpSpec.Tcb :=
+  (TcpSpec.receiveSegment reusable { reopenTimeWait := true } (synAt 5000) 200).1
+private def reopenedSub : Subflow :=
+  ⟨0, tuple, reusable, (irsAfter reusable (some 1000) (some (synAt 5000))).getD 0⟩
+
+example : SegmentAccepts reusable { reopenTimeWait := true } (synAt 5000) 200 := by
+  change TcpSpec.canReopen reusable (synAt 5000) 200 = true
+  decide
+example : reopened.state = .synReceived ∧ reopened.rcvNext = 5001 := by decide
+example : keptIrs reopened (some reopenedSub.irs) = some 5000 ∧
+    (segmentOf reopenedSub (synAt 5000) []).seq = 0 ∧
+    (progressOf reopenedSub reopened).receiveNext = 1 ∧
+    (segmentOf { reopenedSub with tcb := reopened }
+      { header := { seq := 5001 }, data := [7] } []).seq = 1 := by decide
+
+-- A passive SYN-RECEIVED reset returns to LISTEN. A later SYN establishes
+-- a fresh frame even though the TCP listener still holds old counters.
+private def passiveTcb : TcpSpec.Tcb :=
+  { state := .synReceived, passive := true, rcvNext := 1001, rcvWindow := 1000 }
+private def passiveReset : TcpSpec.Segment :=
+  { header := { seq := 1001, flags := { rst := true } } }
+private def listeningAgain : TcpSpec.Tcb :=
+  (TcpSpec.receiveSegment passiveTcb {} passiveReset 0).1
+
+example : listeningAgain.state = .listen ∧ keptIrs listeningAgain (some 1000) = none := by
+  decide
+example : let irs := irsAfter listeningAgain (keptIrs listeningAgain (some 1000)) (some (synAt 5000))
+    let sub : Subflow := ⟨0, tuple, listeningAgain, irs.getD 0⟩
+    let after := (TcpSpec.receiveSegment listeningAgain {} (synAt 5000) 200).1
+    (segmentOf sub (synAt 5000) []).seq = 0 ∧
+      (progressOf sub after).receiveNext = 1 := by decide
+
+-- A closed socket opened actively forgets the earlier connection's IRS;
+-- the new SYN/ACK establishes the new receive frame.
+private def activeAgain : TcpSpec.Tcb :=
+  (TcpSpec.step { state := .closed, rcvNext := 1001 } {} 0 (.activeOpen 200 false)).1
+private def newSynAck : TcpSpec.Segment :=
+  { header := { seq := 5000, ack := 201, flags := { syn := true, ack := true } } }
+
+example : activeAgain.state = .synSent ∧ keptIrs activeAgain (some 1000) = none := by decide
+example : let irs := irsAfter activeAgain (keptIrs activeAgain (some 1000)) (some newSynAck)
+    let sub : Subflow := ⟨0, tuple, activeAgain, irs.getD 0⟩
+    let after := (TcpSpec.receiveSegment activeAgain {} newSynAck 200).1
+    after.state = .established ∧ (segmentOf sub newSynAck []).seq = 0 ∧
+      (progressOf sub after).receiveNext = 1 := by decide
+
+-- A passive request retains its SYN while pending. Its later accept must
+-- keep that number through to TCP's first receive progress.
+private def pendingRequest : TcpSpec.Tcb :=
+  (TcpSpec.step {} {} 0 (.request { segment := synAt 5000 } 10)).1
+private def acceptedRequest : TcpSpec.Tcb :=
+  (TcpSpec.step pendingRequest {} 0 (.accept 200)).1
+
+example : pendingRequest.state = .pending ∧
+    keptIrs pendingRequest (irsAfter {} none (some (synAt 5000))) = some 5000 ∧
+    keptIrs acceptedRequest (keptIrs pendingRequest (some 5000)) = some 5000 ∧
+    (progressOf ⟨0, tuple, pendingRequest, 5000⟩ acceptedRequest).receiveNext = 1 := by decide
+
+-- The SYN-SENT refusal reaches dispatch with its MP_TCPRST intact even
+-- before an IRS exists; it belongs to the incarnation's JOIN path.
+private def joinState : State :=
+  { Initial {} [] with phase := .established, paths := [joinSentPath] }
+
+example : routeBy id [joinState] refusalRead = some 0 := by decide
+example : (receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).failedEndpoints =
+    [tuple.remoteEnd] := by rfl
+example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).paths.map (·.phase)) =
+    [.failed] := by rfl
+
+private noncomputable def refusalParts : Parts State Unit :=
+  specParts decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0⟩)
+private def refusalHost : Host State Unit :=
+  { conns := [((), joinState)], sockets := [⟨tuple, synSentTcb, none⟩] }
+
+-- Exercise the composition from a TCP event with no IRS all the way to
+-- the JOIN failure, including the endpoint recorded for retry policy.
+example : ((refusalParts.tcpEvent refusalHost 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map
+      (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]] := by
+  have hi : ¬ SegmentIgnored (tcpFlags joinRefusal) (rawOptions joinRefusal) := by
+    rintro ⟨b, hb, e, he, _⟩
+    have hb' : b = [30, 4, 0x80, 1] := by
+      simpa [rawOptions, optionBytes, joinRefusal, mptcpKind] using hb
+    subst b
+    change (Except.ok (.tcpRst false .mptcpSpecific) : Except DecodeError MptcpSpec.MptcpOption) =
+      .error e at he
+    cases he
+  have he : ¬ EventIgnored (.segment { segment := joinRefusal } 0) := by
+    simpa [EventIgnored, arrivalOf] using hi
+  have ha : acceptedArrival synSentTcb {} (((0 : Nat) : Rat) / 1000)
+      (.segment { segment := joinRefusal } 0) =
+      some joinRefusal := by
+    unfold acceptedArrival
+    rw [ite_eq_left_of_eq_true _ _ (eq_true ?_)]
+    · rfl
+    · unfold TcpAccepts
+      refine ⟨by decide, by decide, ?_⟩
+      unfold SegmentAccepts
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by decide))]
+      exact ⟨by decide, by decide⟩
+  let sub := (Socket.mk tuple synSentTcb none).subflow none
+  have hr : refusalParts.receive sub joinRefusal = some refusalRead := by
+    change receiveWith decode sub joinRefusal = some refusalRead
+    unfold receiveWith
+    have hi' := hi
+    unfold SegmentIgnored at hi'
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hi')]
+    rfl
+  have hj : refusalParts.joinRefused refusalHost sub (some joinRefusal) = none := by
+    simp only [Parts.joinRefused, Parts.unknownJoin]
+    change (if (match refusalParts.receive sub joinRefusal with
+      | none => false
+      | some r => (joinSynToken? r).isSome &&
+          ((refusalParts.route (refusalHost.conns.map (·.2)) r).bind fun i =>
+            refusalHost.conns[i]?).isNone) = true then some joinRefusal else none) = none
+    rw [hr]
+    rfl
+  let result := refusalParts.tcp synSentTcb {} (((0 : Nat) : Rat) / 1000)
+    (.segment { segment := joinRefusal } 0)
+  let g := refusalHost.afterTcp 0 ⟨tuple, synSentTcb, none⟩ result (keptIrs result.1 none)
+  have hd : refusalParts.dispatch g sub joinRefusal false =
+      some (0, .packet refusalRead false) := by
+    unfold Parts.dispatch
+    change (refusalParts.receive sub joinRefusal).bind _ = _
+    rw [hr]
+    simp only [Option.bind_some]
+    have route : refusalParts.route (g.conns.map (·.2)) refusalRead = some 0 := by
+      change routeBy id [joinState] refusalRead = some 0
+      decide
+    rw [route]
+    rfl
+  simp only [Parts.tcpEvent, he, ↓reduceIte, refusalHost, List.getElem?_cons_zero]
+  rw [ha]
+  have hirs : irsAfter synSentTcb none (some joinRefusal) = none := rfl
+  rw [hirs]
+  change ((match refusalParts.joinRefused refusalHost sub (some joinRefusal) with
+    | some seg => refusalParts.refuse refusalHost tuple seg
+    | none => refusalParts.arrive g 0 sub joinRefusal false).conns.map
+      (fun (e : Unit × State) => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
+  rw [hj]
+  simp only [Parts.arrive, hd]
+  change ((refusalParts.feed g 0 0 (.packet refusalRead false)).conns.map
+    (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
+  have hadm : Admitted ⟨fun _ => 7, fun _ => 0⟩ joinState 0 (.packet refusalRead false) :=
+    ⟨by decide, fun _ => rfl, by change Phase.established ≠ .closed; decide⟩
+  simp only [Parts.feed, g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
+  split
+  · rfl
+  · next hn => exact False.elim (hn hadm)
 
 end Examples
 
