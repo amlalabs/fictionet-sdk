@@ -11,3 +11,5 @@ package networkProofs where
 @[default_target] lean_lib NetHeader
 
 @[default_target] lean_lib NetSorted
+
+@[default_target] lean_lib NetLookup
