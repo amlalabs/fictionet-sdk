@@ -525,4 +525,468 @@ theorem run_held {cfg : Config} (valid : cfg.Valid) {s s' : Machine} (run : Run 
       obtain ⟨hist', inv', _⟩ := transition_held next freshMid histMid invMid
       exact ⟨transition_fresh valid next freshMid, hist', inv'⟩
 
+/-! ## The reassembled datagram has the meaning RFC 791 3.2 gives it -/
+
+theorem byteAt_lt (b : List UInt8) (i : Nat) : byteAt b i < 256 := by
+  unfold byteAt
+  cases b[i]? with
+  | none => simp
+  | some v => simpa using v.toNat_lt
+
+theorem drop_set_lt (l : List UInt8) (j m : Nat) (v : UInt8) (h : j < m) :
+    (l.set j v).drop m = l.drop m := by
+  apply List.ext_getElem?
+  intro i
+  simp only [List.getElem?_drop, List.getElem?_set]
+  have other : ¬ j = m + i := by omega
+  simp [other]
+
+/-- Each header octet of the datagram the engine rebuilds: Type of Service
+takes the combined ECN codepoint, Total Length the whole length, the flags
+octet keeps only the reserved bit and Don't Fragment, the offset is zero, and
+every other octet is the offset-zero fragment's. -/
+theorem byteAt_rebuilt (h out : List UInt8) (n code i : Nat) (len : 20 ≤ h.length)
+    (hi : i < h.length) :
+    byteAt (reassembledEcn4 h n code ++ out) i =
+      if i = 1 then (byteAt h 1 / 4 * 4 + code) % 256
+      else if i = 2 then (h.length + n) / 256 % 256
+      else if i = 3 then (h.length + n) % 256
+      else if i = 6 then (byteAt h 6 / 64 * 64) % 256
+      else if i = 7 then 0
+      else byteAt h i := by
+  have lenH : (reassembledEcn4 h n code).length = h.length := by
+    simp [reassembledEcn4, reassembled4]
+  rw [byteAt_append_left _ _ _ (by rw [lenH]; exact hi)]
+  have c1 : 1 < h.length := by omega
+  have c2 : 2 < h.length := by omega
+  have c3 : 3 < h.length := by omega
+  have c6 : 6 < h.length := by omega
+  have c7 : 7 < h.length := by omega
+  simp only [reassembledEcn4, reassembled4, byteAt_set, List.length_set, c1, c2, c3, c6, c7,
+    and_true, UInt8.toNat_ofNat']
+  by_cases e1 : i = 1
+  · simp [e1]
+  by_cases e7 : i = 7
+  · simp [e7]
+  by_cases e6 : i = 6
+  · simp [e6]
+  by_cases e3 : i = 3
+  · simp [e3]
+  by_cases e2 : i = 2
+  · simp [e2]
+  simp [e1, e2, e3, e6, e7]
+
+/-- The reassembled datagram as RFC 791 3.2 describes it: the offset-zero
+fragment's header with More Fragments and the offset cleared and "TL <-
+TDL+(IHL*4)", the combined ECN codepoint (RFC 3168 5.3) beside the first
+fragment's DSCP, and the reassembled data. -/
+def rebuilt (p0 : List UInt8) (n code : Nat) (out : List UInt8) : Ipv4Datagram :=
+  { header :=
+      { ihl := BitVec.ofNat 4 (v4Ihl p0)
+        tos := BitVec.ofNat 8 (byteAt p0 1 / 4 * 4 + code)
+        totalLength := BitVec.ofNat 16 (v4Ihl p0 * 4 + n)
+        identification := BitVec.ofNat 16 (v4Identification p0)
+        reservedFlag := FictionetSpec.Ip.v4ReservedFlag p0
+        df := v4DF p0
+        mf := false
+        fragmentOffset := BitVec.ofNat 13 0
+        ttl := BitVec.ofNat 8 (v4Ttl p0)
+        protocol := BitVec.ofNat 8 (v4Protocol p0)
+        checksum := BitVec.ofNat 16 (FictionetSpec.Ip.v4Checksum p0)
+        src := BitVec.ofNat 32 (FictionetSpec.Ip.v4Src p0)
+        dst := BitVec.ofNat 32 (FictionetSpec.Ip.v4Dst p0)
+        options := optionsOf p0 }
+    payload := out }
+
+/-- The octets the engine dispatches at `Receive4.finish` (the rebuilt header
+followed by the reassembled data) have a meaning in the protocol spec, and it
+is `rebuilt`. -/
+theorem meaning_rebuilt (p0 : List UInt8) (ok : WellFormed4 p0)
+    (sound : optionsFault4 p0 = none) (n code : Nat) (out : List UInt8)
+    (length : out.length = n) (sized : v4Ihl p0 * 4 + n ≤ 65535) (ecn : code < 4) :
+    ipv4Meaning (reassembledEcn4 (header4 p0) n code ++ out) = some (rebuilt p0 n code out) := by
+  obtain ⟨framed, opts, interpreted⟩ := (optionFault_none_iff _ 20 _).mp sound
+  rw [options_area] at framed interpreted
+  simp only [v4HeaderLen] at framed interpreted
+  obtain ⟨len, _, ihl, total, fits, _⟩ := ok
+  have L : (header4 p0).length = v4Ihl p0 * 4 := by
+    simp only [header4, List.length_take]; omega
+  have lenH : (reassembledEcn4 (header4 p0) n code).length = v4Ihl p0 * 4 := by
+    simp [reassembledEcn4, reassembled4, L]
+  have t1 := byteAt_lt p0 1
+  have t6 := byteAt_lt p0 6
+  have byte : ∀ i, i < v4Ihl p0 * 4 →
+      byteAt (reassembledEcn4 (header4 p0) n code ++ out) i =
+        if i = 1 then byteAt p0 1 / 4 * 4 + code
+        else if i = 2 then (v4Ihl p0 * 4 + n) / 256
+        else if i = 3 then (v4Ihl p0 * 4 + n) % 256
+        else if i = 6 then byteAt p0 6 / 64 * 64
+        else if i = 7 then 0
+        else byteAt p0 i := by
+    intro i hi
+    rw [byteAt_rebuilt _ _ _ _ _ (by omega) (by omega), L]
+    have h1 : byteAt (header4 p0) 1 = byteAt p0 1 := byteAt_take p0 _ 1 (by omega)
+    have h6 : byteAt (header4 p0) 6 = byteAt p0 6 := byteAt_take p0 _ 6 (by omega)
+    have hi' : byteAt (header4 p0) i = byteAt p0 i := byteAt_take p0 _ i hi
+    rw [h1, h6, hi', Nat.mod_eq_of_lt (by omega : byteAt p0 1 / 4 * 4 + code < 256),
+      Nat.mod_eq_of_lt (by omega : (v4Ihl p0 * 4 + n) / 256 < 256),
+      Nat.mod_eq_of_lt (by omega : byteAt p0 6 / 64 * 64 < 256)]
+  have slices : slice (reassembledEcn4 (header4 p0) n code ++ out) 20 (v4Ihl p0 * 4 - 20) =
+      slice p0 20 (v4Ihl p0 * 4 - 20) := by
+    have kept : (reassembledEcn4 (header4 p0) n code).drop 20 = (header4 p0).drop 20 := by
+      simp only [reassembledEcn4, reassembled4]
+      rw [drop_set_lt _ 1 20 _ (by omega), drop_set_lt _ 7 20 _ (by omega),
+        drop_set_lt _ 6 20 _ (by omega), drop_set_lt _ 3 20 _ (by omega),
+        drop_set_lt _ 2 20 _ (by omega)]
+    have area := options_area p0
+    simp only [v4HeaderLen] at area
+    unfold slice
+    rw [List.drop_append_of_le_length (by omega), kept, area,
+      List.take_append_of_le_length (by simp [slice]; omega)]
+    simp [slice]
+  have data : slice (reassembledEcn4 (header4 p0) n code ++ out) (v4Ihl p0 * 4)
+      (v4Ihl p0 * 4 + n - v4Ihl p0 * 4) = out := by
+    unfold slice
+    rw [← lenH, List.drop_left, Nat.add_sub_cancel_left, ← length, List.take_length]
+  have lenB : (reassembledEcn4 (header4 p0) n code ++ out).length = v4Ihl p0 * 4 + n := by
+    rw [List.length_append, lenH, length]
+  generalize reassembledEcn4 (header4 p0) n code ++ out = B at *
+  have a0 : byteAt B 0 = byteAt p0 0 := by simpa using byte 0 (by omega)
+  have a1 : byteAt B 1 = byteAt p0 1 / 4 * 4 + code := by simpa using byte 1 (by omega)
+  have a2 : byteAt B 2 = (v4Ihl p0 * 4 + n) / 256 := by simpa using byte 2 (by omega)
+  have a3 : byteAt B 3 = (v4Ihl p0 * 4 + n) % 256 := by simpa using byte 3 (by omega)
+  have a4 : byteAt B 4 = byteAt p0 4 := by simpa using byte 4 (by omega)
+  have a5 : byteAt B 5 = byteAt p0 5 := by simpa using byte 5 (by omega)
+  have a6 : byteAt B 6 = byteAt p0 6 / 64 * 64 := by simpa using byte 6 (by omega)
+  have a7 : byteAt B 7 = 0 := by simpa using byte 7 (by omega)
+  have a8 : byteAt B 8 = byteAt p0 8 := by simpa using byte 8 (by omega)
+  have a9 : byteAt B 9 = byteAt p0 9 := by simpa using byte 9 (by omega)
+  have a10 : byteAt B 10 = byteAt p0 10 := by simpa using byte 10 (by omega)
+  have a11 : byteAt B 11 = byteAt p0 11 := by simpa using byte 11 (by omega)
+  have a12 : byteAt B 12 = byteAt p0 12 := by simpa using byte 12 (by omega)
+  have a13 : byteAt B 13 = byteAt p0 13 := by simpa using byte 13 (by omega)
+  have a14 : byteAt B 14 = byteAt p0 14 := by simpa using byte 14 (by omega)
+  have a15 : byteAt B 15 = byteAt p0 15 := by simpa using byte 15 (by omega)
+  have a16 : byteAt B 16 = byteAt p0 16 := by simpa using byte 16 (by omega)
+  have a17 : byteAt B 17 = byteAt p0 17 := by simpa using byte 17 (by omega)
+  have a18 : byteAt B 18 = byteAt p0 18 := by simpa using byte 18 (by omega)
+  have a19 : byteAt B 19 = byteAt p0 19 := by simpa using byte 19 (by omega)
+  have eIhl : v4Ihl B = v4Ihl p0 := by simp only [v4Ihl, a0]
+  have eTos : FictionetSpec.Ip.v4Tos B = byteAt p0 1 / 4 * 4 + code := by
+    simp only [FictionetSpec.Ip.v4Tos, a1]
+  have eTl : v4TotalLength B = v4Ihl p0 * 4 + n := by
+    simp only [v4TotalLength, be16_eq, Nat.reduceAdd, a2, a3]; omega
+  have eId : v4Identification B = v4Identification p0 := by
+    simp only [v4Identification, be16_eq, Nat.reduceAdd, a4, a5]
+  have eRes : FictionetSpec.Ip.v4ReservedFlag B = FictionetSpec.Ip.v4ReservedFlag p0 := by
+    have bit : byteAt p0 6 / 64 * 64 / 128 % 2 = byteAt p0 6 / 128 % 2 := by omega
+    simp only [FictionetSpec.Ip.v4ReservedFlag, a6, bit]
+  have eDf : v4DF B = v4DF p0 := by
+    have bit : byteAt p0 6 / 64 * 64 / 64 % 2 = byteAt p0 6 / 64 % 2 := by omega
+    simp only [v4DF, a6, bit]
+  have eMf : v4MF B = false := by
+    have bit : byteAt p0 6 / 64 * 64 / 32 % 2 = 0 := by omega
+    simp [v4MF, a6, bit]
+  have eOff : v4FragmentOffset B = 0 := by
+    simp only [v4FragmentOffset, be16_eq, Nat.reduceAdd, a6, a7]; omega
+  have eTtl : v4Ttl B = v4Ttl p0 := by simp only [v4Ttl, a8]
+  have eProto : v4Protocol B = v4Protocol p0 := by simp only [v4Protocol, a9]
+  have eCk : FictionetSpec.Ip.v4Checksum B = FictionetSpec.Ip.v4Checksum p0 := by
+    simp only [FictionetSpec.Ip.v4Checksum, be16_eq, Nat.reduceAdd, a10, a11]
+  have eSrc : FictionetSpec.Ip.v4Src B = FictionetSpec.Ip.v4Src p0 := by
+    simp only [FictionetSpec.Ip.v4Src, be32_eq, Nat.reduceAdd, a12, a13, a14, a15]
+  have eDst : FictionetSpec.Ip.v4Dst B = FictionetSpec.Ip.v4Dst p0 := by
+    simp only [FictionetSpec.Ip.v4Dst, be32_eq, Nat.reduceAdd, a16, a17, a18, a19]
+  have eOpts : optionsOf B = optionsOf p0 := by
+    simp only [optionsOf, v4HeaderLen, eIhl, slices]
+  have meaning := meaning_of_parts B (by omega) (by rw [eIhl]; exact ihl)
+    (by simp only [v4HeaderLen, eIhl, eTl]; omega) (by rw [eTl, lenB])
+    (by simp only [v4HeaderLen, eIhl, slices]; exact framed) opts
+    (by simp only [v4HeaderLen, eIhl, slices]; exact interpreted)
+  rw [meaning]
+  simp only [datagramOf, rebuilt, eOpts, v4HeaderLen, eIhl, eTos, eTl, eId, eRes, eDf, eMf,
+    eOff, eTtl, eProto, eCk, eSrc, eDst, data]
+
+/-! ## Soundness: what the engine delivers is a reassembly of what it received -/
+
+/-- The protocol spec's meaning of an accepted datagram. -/
+abbrev meaningOf (p : List UInt8) : Ipv4Datagram := datagramOf p (optionsOf p)
+
+theorem fragStart_of (p : List UInt8) : fragStart (meaningOf p) = 8 * v4FragmentOffset p := by
+  simp only [fragStart, meaningOf, datagramOf, BitVec.toNat_ofNat, v4FragmentOffset,
+    Nat.reducePow]
+  omega
+
+theorem fragEnd_of (p : List UInt8) : fragEnd (meaningOf p) = (piece4 p).finish := by
+  unfold fragEnd
+  rw [fragStart_of]
+  rfl
+
+theorem ecn_of (p : List UInt8) : (meaningOf p).header.tos.toNat % 4 = (piece4 p).ecn := by
+  simp only [meaningOf, datagramOf, BitVec.toNat_ofNat, FictionetSpec.Ip.v4Tos, piece4,
+    Nat.reducePow]
+  omega
+
+theorem ihl_of (p : List UInt8) : (meaningOf p).header.ihl.toNat = v4Ihl p := by
+  simp only [meaningOf, datagramOf, BitVec.toNat_ofNat, v4Ihl, Nat.reducePow]
+  omega
+
+theorem src_of (p : List UInt8) :
+    FictionetSpec.Ip.v4Src p = FictionetSpec.Ip.beNat (source4 p) 0 4 :=
+  (beNat_slice4 p 12).symm
+
+theorem dst_of (p : List UInt8) :
+    FictionetSpec.Ip.v4Dst p = FictionetSpec.Ip.beNat (destination4 p) 0 4 :=
+  (beNat_slice4 p 16).symm
+
+/-- RFC 3168 5.3 looks only at which codepoints occur. -/
+theorem ecn_congr {a b : List Nat} {result : Nat} (same : ∀ c, c ∈ a ↔ c ∈ b)
+    (h : EcnReassembly a result) : EcnReassembly b result :=
+  ⟨h.1,
+    fun three => ⟨fun zero => (h.2.1 ((same 3).mpr three)).1 ((same 0).mpr zero),
+      (h.2.1 ((same 3).mpr three)).2⟩,
+    fun code among all => h.2.2 code ((same code).mpr among)
+      (fun c present => all c ((same c).mp present))⟩
+
+/-- The fragments of a record, decoded, with their arrival times. -/
+def timed (ps : List (Nat × List UInt8)) : List (Nat × Ipv4Datagram) :=
+  ps.filterMap (fun tp => (ipv4Meaning tp.2).map (fun d => (tp.1, d)))
+
+theorem timed_snd (ps : List (Nat × List UInt8)) :
+    (timed ps).map Prod.snd = ps.filterMap (fun tp => ipv4Meaning tp.2) := by
+  induction ps with
+  | nil => rfl
+  | cons tp rest ih =>
+    simp only [timed, List.filterMap_cons] at ih ⊢
+    cases ipv4Meaning tp.2 with
+    | none => simpa using ih
+    | some d => simpa using ih
+
+/-- RFC 791 3.2 and RFC 3168 5.3. If the reassembly `R` is held by the
+fragments `ps` and is complete, then the octets the engine dispatches (the
+rebuilt header followed by the data it chose) have a meaning, and that
+meaning is an `Ipv4Reassembly` of the meanings of `ps`. -/
+theorem held_sound {k : Key} {R : Reassembly} {ps : List (Nat × List UInt8)}
+    (held : Held k R ps) {n : Nat} {z : Zero} {out : List UInt8} {code : Nat}
+    (done : Finished R n z) (sized : z.header.length + n ≤ 65535)
+    (reassembled : Reassembles R.fragments n out) (ecn : ReassemblyEcn R.fragments code) :
+    ∃ r, ipv4Meaning (reassembledEcn4 z.header n code ++ out) = some r ∧
+      Ipv4Reassembly (ps.filterMap (fun tp => ipv4Meaning tp.2)) r := by
+  obtain ⟨lastKnown, complete, zeroKnown⟩ := done
+  obtain ⟨tp0, among0, offset0, header0⟩ := held.zero z zeroKnown
+  obtain ⟨tpl, amongl, mfl, finishl⟩ := held.last n lastKnown
+  obtain ⟨ok0, clean0, key0, _, _⟩ := held.packets tp0 among0
+  have L : (header4 tp0.2).length = v4Ihl tp0.2 * 4 := by
+    obtain ⟨len, _, ihl, total, fits, _⟩ := ok0
+    simp only [header4, List.length_take]; omega
+  rw [header0] at sized ⊢
+  rw [L] at sized
+  have small := byteAt_lt tp0.2 1
+  have code4 : code < 4 := ecn.1
+  have meaning := meaning_rebuilt tp0.2 ok0 clean0.1 n code out reassembled.1 sized code4
+  refine ⟨_, meaning, ?_⟩
+  have mem_of : ∀ tp ∈ ps, meaningOf tp.2 ∈ ps.filterMap (fun tp => ipv4Meaning tp.2) := by
+    intro tp among
+    obtain ⟨ok, clean, _⟩ := held.packets tp among
+    exact List.mem_filterMap.mpr ⟨tp, among, meaning_accepted tp.2 ok clean.1⟩
+  have of_mem : ∀ f ∈ ps.filterMap (fun tp => ipv4Meaning tp.2),
+      ∃ tp ∈ ps, f = meaningOf tp.2 := by
+    intro f mem
+    obtain ⟨tp, among, eq⟩ := List.mem_filterMap.mp mem
+    obtain ⟨ok, clean, _⟩ := held.packets tp among
+    rw [meaning_accepted tp.2 ok clean.1] at eq
+    exact ⟨tp, among, (Option.some.inj eq).symm⟩
+  refine ⟨?_, n, meaningOf tp0.2, meaningOf tpl.2, ?_, mem_of tp0 among0, ?_,
+    mem_of tpl amongl, mfl, ?_, ?_, ?_, ?_, ?_, ?_, reassembled.1, ?_⟩
+  · intro f mem
+    obtain ⟨tp, among, rfl⟩ := of_mem f mem
+    obtain ⟨ok, clean, _, fragment, _⟩ := held.packets tp among
+    refine ⟨fun whole => fragment ⟨whole.2, ?_⟩, tp.2, accepted_not_rejected tp.2 ok clean.1,
+      meaning_accepted tp.2 ok clean.1⟩
+    have start := fragStart_of tp.2
+    have zero : (meaningOf tp.2).header.fragmentOffset.toNat = 0 := whole.1
+    unfold fragStart at start
+    omega
+  · intro a ina c inc
+    obtain ⟨ta, amonga, rfl⟩ := of_mem a ina
+    obtain ⟨tc, amongc, rfl⟩ := of_mem c inc
+    have keys : key4 ta.2 = key4 tc.2 :=
+      (held.packets ta amonga).2.2.1.trans (held.packets tc amongc).2.2.1.symm
+    simp only [key4, Key.v4.injEq] at keys
+    obtain ⟨src, dst, protocol, identification⟩ := keys
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · show BitVec.ofNat 32 (FictionetSpec.Ip.v4Src ta.2) =
+        BitVec.ofNat 32 (FictionetSpec.Ip.v4Src tc.2)
+      rw [src_of, src_of, src]
+    · show BitVec.ofNat 32 (FictionetSpec.Ip.v4Dst ta.2) =
+        BitVec.ofNat 32 (FictionetSpec.Ip.v4Dst tc.2)
+      rw [dst_of, dst_of, dst]
+    · show BitVec.ofNat 8 (v4Protocol ta.2) = BitVec.ofNat 8 (v4Protocol tc.2)
+      rw [protocol]
+    · show BitVec.ofNat 16 (v4Identification ta.2) = BitVec.ofNat 16 (v4Identification tc.2)
+      rw [identification]
+  · rw [fragStart_of, offset0]
+  · rw [fragEnd_of]; exact finishl
+  · intro i inside
+    obtain ⟨n', known, covered⟩ := complete
+    have same : n' = n := Option.some.inj (known.symm.trans lastKnown)
+    subst same
+    obtain ⟨g, among, from', to'⟩ := covered i inside
+    obtain ⟨tp, amongp, shaped⟩ := held.pieces g among
+    obtain ⟨_, start, _, finish, _, _⟩ := shaped_facts shaped
+    have origin : (piece4 tp.2).start = 8 * v4FragmentOffset tp.2 := rfl
+    refine ⟨meaningOf tp.2, mem_of tp amongp, ?_, ?_⟩
+    · rw [fragStart_of]; omega
+    · rw [fragEnd_of]; omega
+  · rw [ihl_of]; exact sized
+  · have result : (rebuilt tp0.2 n code out).header.tos.toNat % 4 = code := by
+      simp only [rebuilt, BitVec.toNat_ofNat, Nat.reducePow]
+      omega
+    rw [result]
+    refine ecn_congr (fun c => ?_) ecn
+    simp only [List.mem_map]
+    constructor
+    · rintro ⟨g, among, rfl⟩
+      obtain ⟨tp, amongp, shaped⟩ := held.pieces g among
+      exact ⟨meaningOf tp.2, mem_of tp amongp, by
+        rw [ecn_of]; exact (shaped_facts shaped).2.2.1.symm⟩
+    · rintro ⟨f, among, rfl⟩
+      obtain ⟨tp, amongp, rfl⟩ := of_mem f among
+      obtain ⟨g, amongg, shaped⟩ := held.used tp amongp
+      exact ⟨g, amongg, by rw [ecn_of]; exact (shaped_facts shaped).2.2.1⟩
+  · simp only [rebuilt, meaningOf, datagramOf, BitVec.toNat_ofNat, FictionetSpec.Ip.v4Tos,
+      Nat.reducePow]
+    omega
+  · rw [ihl_of]; rfl
+  · intro i inside
+    have valid : i < out.length := by rw [reassembled.1]; exact inside
+    have present : out[i]? = some out[i] := List.getElem?_eq_getElem valid
+    obtain ⟨g, among, holds⟩ := reassembled.2 i _ present
+    unfold Fragment.byteAt at holds
+    split at holds
+    · rename_i from'
+      obtain ⟨tp, amongp, shaped⟩ := held.pieces g among
+      obtain ⟨_, start, _, _, _, bytes⟩ := shaped_facts shaped
+      have original := bytes _ _ holds
+      obtain ⟨within, _⟩ := List.getElem?_eq_some_iff.mp original
+      have origin : (piece4 tp.2).start = 8 * v4FragmentOffset tp.2 := rfl
+      have finish : (piece4 tp.2).finish = (piece4 tp.2).start + (piece4 tp.2).bytes.length :=
+        rfl
+      refine ⟨meaningOf tp.2, mem_of tp amongp, ?_, ?_, ?_⟩
+      · rw [fragStart_of]; omega
+      · rw [fragEnd_of]; omega
+      · show out[i]? = (piece4 tp.2).bytes[i - fragStart (meaningOf tp.2)]?
+        have index : i - fragStart (meaningOf tp.2) = i - g.start := by
+          rw [fragStart_of]; omega
+        rw [index, present, original]
+    · cases holds
+
+/-- RFC 1122 3.3.2: every fragment of a reassembly the engine still holds
+arrived less than the reassembly timeout after the first. -/
+theorem held_within {k : Key} {R : Reassembly} {ps : List (Nat × List UInt8)}
+    (held : Held k R ps) (timeout now : Nat) (times : ∀ tp ∈ ps, tp.1 ≤ now)
+    (alive : now < R.first + timeout) : Ipv4WithinTimeout timeout (timed ps) := by
+  intro a ina c inc
+  obtain ⟨ta, amonga, ea⟩ := List.mem_filterMap.mp ina
+  obtain ⟨tc, amongc, ec⟩ := List.mem_filterMap.mp inc
+  have firstA : a.1 = ta.1 := by
+    cases found : ipv4Meaning ta.2 with
+    | none => rw [found] at ea; cases ea
+    | some d => rw [found] at ea; cases ea; rfl
+  have firstC : c.1 = tc.1 := by
+    cases found : ipv4Meaning tc.2 with
+    | none => rw [found] at ec; cases ec
+    | some d => rw [found] at ec; cases ec; rfl
+  have started := (held.packets ta amonga).2.2.2.2
+  have arrived := times tc amongc
+  omega
+
+/-- The fragments received for the key of `p` that the engine holds, with `p`
+itself, which arrives now. -/
+def received (s : Machine) (hist : Key → List (Nat × List UInt8)) (p : List UInt8) :
+    List (Nat × List UInt8) :=
+  (match s.lookup (key4 p) with
+   | some _ => hist (key4 p)
+   | none => []) ++ [(s.now, p)]
+
+/-- With the arriving fragment, the engine's reassembly for its key is held
+by the fragments received for it, none of which arrived in the future, and
+its timer has not run out. -/
+theorem held_arriving {cfg : Config} (valid : cfg.Valid) {s : Machine}
+    {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
+    {p : List UInt8} (b : Bool) {g : Fragment} (ok : WellFormed4 p) (clean : Clean4 p)
+    (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+    (shape : Shaped4 (piece4 p) g) :
+    Held (key4 p) (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))
+        (received s hist p) ∧
+      (∀ tp ∈ received s hist p, tp.1 ≤ s.now) ∧
+      s.now < (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).first +
+        cfg.timeout4 := by
+  have positive := valid.timeout4
+  cases found : s.lookup (key4 p) with
+  | none =>
+      have record : received s hist p = [(s.now, p)] := by simp [received, found]
+      rw [record]
+      refine ⟨held_start cfg p b g s.now ok clean fragmented shape, ?_, ?_⟩
+      · intro tp among
+        have single : tp = (s.now, p) := by simpa using among
+        subst single
+        exact Nat.le_refl _
+      · show s.now < s.now + cfg.timeout4
+        omega
+  | some r =>
+      have record : received s hist p = hist (key4 p) ++ [(s.now, p)] := by
+        simp [received, found]
+      rw [record]
+      obtain ⟨e0, among0, key0, value0⟩ := lookup_mem found
+      obtain ⟨held, times⟩ := inv e0 among0 (by rw [key0]; rfl)
+      rw [key0, value0] at held
+      rw [key0] at times
+      obtain ⟨started, alive⟩ := fresh e0 among0
+      rw [value0] at started alive
+      rw [key0] at alive
+      refine ⟨held_add cfg p b g s.now r _ held ok clean fragmented shape started, ?_, ?_⟩
+      · intro tp among
+        rcases List.mem_append.mp among with old | new
+        · exact times tp old
+        · have single : tp = (s.now, p) := by simpa using new
+          subst single
+          exact Nat.le_refl _
+      · exact alive
+
+/-- RFC 791 3.2, RFC 1122 3.3.2 and RFC 3168 5.3, for the engine. The premises
+are those of `Receive4.finish`, in a state where the relation `Inv` holds
+(`run_held`: every state the engine reaches). The datagram the engine then
+dispatches has a meaning in the protocol spec; that meaning is an
+`Ipv4Reassembly` of the meanings of the fragments received for its key; and
+those all arrived within the reassembly timeout. This is the `sound` field of
+`Ipv4ReassemblyContract`, with the engine's choice of data and ECN codepoint in
+place of a function. -/
+theorem reassembly_sound {cfg : Config} (valid : cfg.Valid) {s : Machine}
+    {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
+    {p : List UInt8} (b : Bool) {g : Fragment} {n : Nat} {z : Zero} {out : List UInt8}
+    {code : Nat} (ok : WellFormed4 p) (clean : Clean4 p)
+    (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+    (shape : Shaped4 (piece4 p) g)
+    (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
+    (sized : z.header.length + n ≤ limit4 cfg)
+    (reassembled : Reassembles
+      (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
+    (ecn : ReassemblyEcn
+      (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code) :
+    ∃ r, ipv4Meaning (reassembledEcn4 z.header n code ++ out) = some r ∧
+      Ipv4WithinTimeout cfg.timeout4 (timed (received s hist p)) ∧
+      Ipv4Reassembly ((timed (received s hist p)).map Prod.snd) r := by
+  obtain ⟨held, times, alive⟩ := held_arriving valid inv fresh b ok clean fragmented shape
+  obtain ⟨r, meaning, sound⟩ := held_sound held done
+    (Nat.le_trans sized (Nat.min_le_right _ _)) reassembled ecn
+  exact ⟨r, meaning, held_within held cfg.timeout4 s.now times alive, by
+    rw [timed_snd]; exact sound⟩
+
+#print axioms transition_held
+#print axioms run_held
+#print axioms meaning_rebuilt
+#print axioms held_sound
+#print axioms reassembly_sound
+
 end IpSpec.Reassembly4
