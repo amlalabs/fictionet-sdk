@@ -32,6 +32,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §5.1 reserved remote | Send only RST_STREAM, WINDOW_UPDATE or PRIORITY; reject received frames other than HEADERS, RST_STREAM or PRIORITY. | `Transition`, `FrameError` |
 | §5.1 half closed remote | Disallowed received frames cause stream STREAM_CLOSED. | `Transition`, `ClosedPermitted`, `FrameError` |
 | §5.1 closed | Do not send further stream frames except RFC exceptions; process racing frames affecting compression or connection flow control. | `Transition`, `ClosedPermitted`, `Ignored`, `DiscardData`, `Interface.baseAdvance` |
+| §5.1, §5.1.1, §5.4.2 | Reclaim completed stream records after draining work and establishing that the peer saw the close; retain identifier high-water marks and late-frame rules. | `Interface.retirable`, `Interface.retire` |
 | §5.1.1 | Client identifiers are odd, server identifiers even; new identifiers strictly increase; unexpected identifiers cause connection PROTOCOL_ERROR. | `Local`, `Fresh`, `Establish`, `FrameError` |
 | §5.1.2 | Do not exceed the peer's concurrent-stream limit; excess received HEADERS cause stream PROTOCOL_ERROR or REFUSED_STREAM. | `ActiveCount`, `Room`, `ReceiveRoom`, `FrameError`, `Choice` |
 | §5.2.1 | Respect receiver flow-control limits. | `DataAllowed`, `FrameError` |
@@ -1078,8 +1079,11 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     | .ping x =>
       if d == .receive then return ({ wire := [.frame 0 (.pingAck x)] }, c)
       else
+        -- Only stored records are listed. A skipped or retired identifier
+        -- has no record and is already known closed to the peer (5.1.1).
         let closed := (List.range (max c.localHigh c.remoteHigh + 1)).filter
-          fun sid => RfcState (Lookup c sid).state == .closed
+          fun sid => (c.streams sid).state != .idle &&
+            RfcState (c.streams sid).state == .closed
         return (out, { c with
           pings := Recent (c.pings ++ [x])
           pingClosed := (c.pingClosed ++ [(x, closed)]).drop
@@ -1090,8 +1094,11 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
         return ({ events := [.pingAck x] }, { c with
           pings := c.pings.erase x
           pingClosed := c.pingClosed.eraseP (fun p => p.1 == x),
-          streams := fun sid => if sid ∈ observed then { c.streams sid with peerSaw := true }
-                                else c.streams sid })
+          -- A record retired since the PING stays erased.
+          streams := fun sid =>
+            if sid ∈ observed && (c.streams sid).state != .idle then
+              { c.streams sid with peerSaw := true }
+            else c.streams sid })
       else return ({}, c)
     | .settings entries => return ReceiveSettings c entries
     | .settingsAck => return ReceiveAck c
@@ -1745,10 +1752,10 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
     | .finish =>
       if (c.goawaySent.isSome || c.goawayReceived.isSome) && !c.transportClosed && Quiet c then
         match c.goawaySent with
-        | some _ => ({ wire := [.closeTransport] }, { c with transportClosed := true })
+        | some _ => ({ wire := [.closeTransport] }, { c with transportClosed := true, block := none })
         | none =>
           ({ wire := [.goaway (LastProcessed c) .noError, .closeTransport] },
-           { c with goawaySent := some (LastProcessed c), transportClosed := true })
+           { c with goawaySent := some (LastProcessed c), transportClosed := true, block := none })
       else ({}, c)
     | .pause => ({}, c)
     | .sendHeaders id last fields =>
@@ -2343,7 +2350,8 @@ theorem ping_ack_matches (c : Connection) (x : Nat) :
         pings := c.pings.erase x
         pingClosed := c.pingClosed.eraseP (fun p => p.1 == x)
         streams := fun sid =>
-          if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] then
+          if sid ∈ ((c.pingClosed.find? (fun p => p.1 == x)).map (·.2)).getD [] &&
+              (c.streams sid).state != .idle then
             { c.streams sid with peerSaw := true }
           else c.streams sid })) ∧
     (x ∉ c.pings → HandleFrame ch c .receive 0 (.pingAck x) = ({}, c)) := by
@@ -3780,7 +3788,41 @@ inductive Input where
   | frameSizeError (stream : Nat) (fault : SizeFault)
   | decoderError (error : ErrorCode) | compressionFailure
   | drainWire | drainEvent | drainFields
+  | retire (stream : Nat)
   deriving DecidableEq, Repr
+
+/-- RFC 9113 sections 5.1 and 5.1.1: discard a completed stream record only
+    after its notices and committed work have drained. A SETTINGS acknowledgment
+    after the close proves that the peer saw it; until then reset races still
+    need their stream metadata. Keep the last reset time until an additional
+    reset would satisfy section 5.4.2; this timer is not evidence of peer receipt.
+    A closed transport needs no such evidence. After a healthy close, buffered
+    completed content still waits for delivery and the final stream notices;
+    only an actual connection or stream failure permits discarding it.
+    The identifier remains below its initiator's high-water mark. -/
+def retirable (s : State) (id : Nat) : Bool :=
+  let c := s.engine
+  let stream := c.streams id
+  0 < id && id ≤ (if Local c id then c.localHigh else c.remoteHigh) &&
+    stream.state != .idle &&
+    ((c.transportClosed && (c.failure.isSome || stream.failed || stream.closedDelivered)) ||
+      (RfcState stream.state == .closed && Seen c id &&
+      (stream.failed || stream.closedDelivered) &&
+      stream.resetAt.all (fun sent => sent + c.rtt < c.now))) &&
+    s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
+    s.fragments.isEmpty && c.block.isNone &&
+    ((c.transportClosed && (c.failure.isSome || stream.failed)) || (s.content id).isEmpty)
+
+/-- Local reclamation creates no output, keeps connection credit and identifier
+    high-water marks, and erases every field of the stream record. Late frames
+    still use Lookup and the existing closed-stream rules (RFC 9113 section 5.1).
+    This operation also applies to failed streams once their notices drain. -/
+def retire (s : State) (id : Nat) : State :=
+  if retirable s id then
+    { s with
+      engine := Put s.engine id {}
+      content := fun other => if other = id then [] else s.content other }
+  else s
 
 /-- RFC 9113 section 6.5: apply the actual outgoing entries to their previous
     values. Omitted settings persist, duplicate entries are processed in order. -/
@@ -4001,7 +4043,7 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .frameSizeError id fault => Advance ch c (.sizeError id fault)
     | .decoderError e => Advance {} c (.connectionError e)
     | .compressionFailure => Advance {} c (.connectionError .compressionError)
-    | .drainWire | .drainEvent | .drainFields => ({}, c)
+    | .drainWire | .drainEvent | .drainFields | .retire _ => ({}, c)
   let (o, c') := result
   let extension := match input with
     | .extension t flags id payload =>
@@ -4123,6 +4165,7 @@ noncomputable def proposed (options : Options) (s : State) (input : Input) : Sta
   exact
     match input with
     | .drainWire | .drainEvent | .drainFields => baseAdvance options.receiver s input
+    | .retire id => retire s id
     | _ =>
       let c := s.engine
       let gracefulBlocked := match input with

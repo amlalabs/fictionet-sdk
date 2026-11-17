@@ -70,7 +70,7 @@ theorem proposed_limit (options : Options) (s : State) (input : Input) :
   have base_limit (ch : Choice) (t : State) (i : Input) :
       (baseAdvance ch t i).outputLimit = t.outputLimit := rfl
   cases input <;>
-    simp only [proposed, apply_ite State.outputLimit, Fail, base_limit, ite_self]
+    simp only [proposed, retire, apply_ite State.outputLimit, Fail, base_limit, ite_self]
 
 theorem advance_limit (options : Options) (s : State) (input : Input) :
     (advance options s input).outputLimit = s.outputLimit := by
