@@ -34,6 +34,15 @@ structure http1.head.Section where
   last : Array Std.U32 8#usize
   lines : Array Std.U32 8#usize
 
+/-- [fictionet_proto_http1::http1::head::lines_of]:
+    Source: 'protocols/http1/src/http1/head.rs' -/
+def http1.head.lines_of
+  («section» : http1.head.Section) (known : Std.U8) : Result Std.Usize := do
+  let s ← lift (Array.to_slice «section».lines)
+  let i ← lift (UScalar.cast .Usize known)
+  let i1 ← http1.class.word s i
+  ok (UScalar.cast .Usize i1)
+
 /-- [fictionet_proto_http1::http1::head::first_of]:
     Source: 'protocols/http1/src/http1/head.rs' -/
 def http1.head.first_of

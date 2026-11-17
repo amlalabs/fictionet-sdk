@@ -45,14 +45,29 @@ def http1.encoder.Encoder.refuse
   (why : http1.encoder.Refused) :
   Result (http1.encoder.Refused × (http1.encoder.Encoder LINES))
   := do
-  ok (why,
-    {
-      self
-        with
-        state := http1.encoder.Sending.Idle,
-        filled := 0#usize,
-        count := 0#usize
-    })
+  let (s, b) ←
+    match self.state with
+    | http1.encoder.Sending.Idle => ok (http1.encoder.Sending.Idle, false)
+    | http1.encoder.Sending.Head => ok (http1.encoder.Sending.Head, true)
+    | http1.encoder.Sending.Length _ => ok (self.state, false)
+    | http1.encoder.Sending.Chunked =>
+      ok (http1.encoder.Sending.Chunked, false)
+    | http1.encoder.Sending.Chunk => ok (http1.encoder.Sending.Chunk, false)
+    | http1.encoder.Sending.Trailers =>
+      ok (http1.encoder.Sending.Trailers, false)
+    | http1.encoder.Sending.UntilClose =>
+      ok (http1.encoder.Sending.UntilClose, false)
+  if b
+  then
+    ok (why,
+      {
+        self
+          with
+          state := http1.encoder.Sending.Idle,
+          filled := 0#usize,
+          count := 0#usize
+      })
+  else ok (why, { self with state := s })
 
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::request_line]:
     Source: 'protocols/http1/src/http1/encoder.rs'

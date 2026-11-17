@@ -100,6 +100,16 @@ def http1.decoder.Decoder.scan
         ok ((http1.lines.Found.TooLarge, count),
           { self with scanner := s5, filled := «end», rows := a1, buffer := a
           })
+    | http1.lines.Found.BareLfOver =>
+      if taken < count
+      then
+        ok ((http1.lines.Found.BareLfOver, taken),
+          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          })
+      else
+        ok ((http1.lines.Found.BareLfOver, count),
+          { self with scanner := s5, filled := «end», rows := a1, buffer := a
+          })
   else
     let (found, s, a) ←
       http1.lines.Scanner.scan self.scanner rest self.rows bounds
@@ -111,6 +121,7 @@ def http1.decoder.Decoder.scan
       | http1.lines.Found.BareLf => ok false
       | http1.lines.Found.Start _ => ok false
       | http1.lines.Found.TooLarge => ok false
+      | http1.lines.Found.BareLfOver => ok false
     if b
     then
       let room ← lift (core.num.Usize.wrapping_sub HEAD 0#usize)
@@ -225,6 +236,30 @@ def http1.decoder.Decoder.scan
             })
         else
           ok ((http1.lines.Found.TooLarge, count),
+            {
+              self
+                with
+                scanner := s6,
+                buffered := true,
+                filled := «end»,
+                rows := a2,
+                buffer := a1
+            })
+      | http1.lines.Found.BareLfOver =>
+        if taken < count
+        then
+          ok ((http1.lines.Found.BareLfOver, taken),
+            {
+              self
+                with
+                scanner := s6,
+                buffered := true,
+                filled := «end»,
+                rows := a2,
+                buffer := a1
+            })
+        else
+          ok ((http1.lines.Found.BareLfOver, count),
             {
               self
                 with
