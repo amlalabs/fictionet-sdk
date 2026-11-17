@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoTcpSpec from "../../../protocols/tcp/verification/spec"
 require entropySpec from "../../../core/verification/entropy-spec"
+require addressesRoutesSpec from "../../../core/verification/address-spec"
 
 package tcpSpec
 

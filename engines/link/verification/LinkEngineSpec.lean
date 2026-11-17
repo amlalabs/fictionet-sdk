@@ -1,4 +1,5 @@
 import LinkProtoSpec
+import StackBoundary
 
 namespace LinkEngineSpec
 
@@ -446,21 +447,27 @@ inductive Content where
   deriving DecidableEq, Repr
 
 /-- RFC 4861 sections 5.2 and 7.2.2 a queued IPv6 packet, including its source. -/
-structure Packet6 where
-  source : Ip6
-  destination : Ip6
-  content : Content
-  deriving DecidableEq, Repr
+abbrev Packet6 := StackBoundary.Packet6 Ip6 Content
+
+namespace Packet6
+export StackBoundary.Packet6 (mk)
+abbrev source (p : Packet6) := StackBoundary.Packet6.source p
+abbrev destination (p : Packet6) := StackBoundary.Packet6.destination p
+abbrev content (p : Packet6) := StackBoundary.Packet6.content p
+end Packet6
 
 /-- RFC 1122 section 2.3.2.2 IPv4 packet handed down with its IP-selected
 on-link next hop in `destination`. The original remote IP destination stays
 in `bytes`; routing to that destination belongs to IP, not ARP. IP also
 maps its broadcast and multicast sends without unicast ARP resolution. -/
-structure Packet4 where
-  source : Bytes
-  destination : Bytes
-  bytes : Bytes
-  deriving DecidableEq, Repr
+abbrev Packet4 := StackBoundary.Packet4
+
+namespace Packet4
+export StackBoundary.Packet4 (mk)
+abbrev source (p : Packet4) := StackBoundary.Packet4.source p
+abbrev destination (p : Packet4) := StackBoundary.Packet4.destination p
+abbrev bytes (p : Packet4) := StackBoundary.Packet4.bytes p
+end Packet4
 
 /-- RFC 826 translation cache with RFC 1122 section 2.3.2.1 expiration. -/
 structure ArpEntry where
