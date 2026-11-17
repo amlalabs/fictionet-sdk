@@ -1,5 +1,8 @@
-import CryptoSpec.Keccak
-import CryptoSpec.KeyAgreement
+module
+public import CryptoSpec.Keccak
+public import CryptoSpec.KeyAgreement
+
+@[expose] public section
 
 /-! # ML-KEM (FIPS 203) and the X25519MLKEM768 group
 

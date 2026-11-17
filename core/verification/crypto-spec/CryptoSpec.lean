@@ -1,27 +1,28 @@
-import CryptoSpec.Bytes
-import CryptoSpec.Hash
-import CryptoSpec.Hmac
-import CryptoSpec.Hkdf
-import CryptoSpec.Tls13
-import CryptoSpec.Aead
-import CryptoSpec.Quic
-import CryptoSpec.Ssh
-import CryptoSpec.Montgomery
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Ed25519
-import CryptoSpec.Aes
-import CryptoSpec.AesModes
-import CryptoSpec.ChaChaPoly
-import CryptoSpec.AeadValid
-import CryptoSpec.Signature
-import CryptoSpec.Rsa
-import CryptoSpec.Ecdsa
-import CryptoSpec.Examples
-import CryptoSpec.SignatureExamples
-import CryptoSpec.Obligations
-import CryptoSpec.Reference
-import CryptoSpec.Keccak
-import CryptoSpec.MlKem
+module
+public import CryptoSpec.Bytes
+public import CryptoSpec.Hash
+public import CryptoSpec.Hmac
+public import CryptoSpec.Hkdf
+public import CryptoSpec.Tls13
+public import CryptoSpec.Aead
+public import CryptoSpec.Quic
+public import CryptoSpec.Ssh
+public import CryptoSpec.Montgomery
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Ed25519
+public import CryptoSpec.Aes
+public import CryptoSpec.AesModes
+public import CryptoSpec.ChaChaPoly
+public import CryptoSpec.AeadValid
+public import CryptoSpec.Signature
+public import CryptoSpec.Rsa
+public import CryptoSpec.Ecdsa
+public import CryptoSpec.Obligations
+public import CryptoSpec.Reference
+public import CryptoSpec.Keccak
+public import CryptoSpec.MlKem
+
+@[expose] public section
 
 /-!
 # The crypto specification TLS, QUIC, SSH and the key formats share

@@ -13,5 +13,11 @@ package cryptoSpec where
 
 @[default_target] lean_lib CryptoSpec
 
+@[default_target] lean_lib CryptoSpecExamples where
+  roots := #[`CryptoSpec.Examples]
+
+@[default_target] lean_lib CryptoSpecSignatureExamples where
+  roots := #[`CryptoSpec.SignatureExamples]
+
 @[default_target] lean_lib CryptoSpecMlKemExamples where
   roots := #[`CryptoSpec.MlKemExamples]
