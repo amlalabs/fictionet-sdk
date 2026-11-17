@@ -27,3 +27,6 @@ package httpThreeSpec where
 
 @[default_target] lean_lib Http3EngineMemory where
   roots := #[`Http3EngineSpec.Memory, `Http3EngineSpec.BlockedAdmission, `Http3EngineSpec.RowAdmission]
+
+@[default_target] lean_lib Http3EngineRetirement where
+  roots := #[`Http3EngineSpec.Retirement]
