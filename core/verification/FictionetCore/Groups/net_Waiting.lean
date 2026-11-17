@@ -25,6 +25,7 @@ namespace fictionet_core
     Source: 'core/src/net.rs' -/
 structure net.Waiting (P : Type _) where
   packet : P
+  source : Std.Usize
   ordinal : Std.U64
   base : Std.U128
 

@@ -204,7 +204,7 @@ theorem first_mem (inv : Inv c m s) (j : Nat) (k : U128) (hk : keyOf m.firsts j 
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp hsome
     refine ⟨h, hm, ?_⟩
     simp only [dueRow, dueModel, hd, Option.getD_some, Prod.mk.injEq] at eh
-    obtain ⟨_, _, ed⟩ := eh
+    obtain ⟨_, _, ed, _⟩ := eh
     rw [hd, ed, first]
 
 /-- A row a window holds: the pair of its ports has the key the row asks for. -/

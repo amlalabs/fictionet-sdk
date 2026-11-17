@@ -117,13 +117,13 @@ def stepAt (m : net.Network Packet) (now : Nat) (port : Nat) (packets : List Pac
 
 /-- The port picked with the translated `at`, then the network's translated
 `Source::next`. -/
-def nextCall (m : net.Network Packet) (port : Nat) : Result (net.Network Packet × Option Packet) := do
+def nextCall (m : net.Network Packet) (port : Nat) : Result (net.Network Packet × Option (net.Delivery Packet)) := do
   let (m1, _) ← net.Network.impl.at m (usizeSat port)
-  let (o, m2) ← (net.Network.Insts.Fictionet_coreSource Packet).next m1
+  let (o, m2) ← (net.Network.Insts.Fictionet_coreSourceDelivery Packet).next m1
   ok (m2, o)
 
 /-- A pull. -/
-def nextAt (m : net.Network Packet) (port : Nat) : Option (net.Network Packet × Option Packet) :=
+def nextAt (m : net.Network Packet) (port : Nat) : Option (net.Network Packet × Option (net.Delivery Packet)) :=
   NetCreate.toOption (nextCall m port)
 
 /-- The translated network as the spec's implementation. -/
@@ -131,14 +131,14 @@ def translated : NetworkSpec.Implementation where
   Machine := net.Network Packet
   PacketBytes := Packet
   StepResult := StepResult
-  NextResult := Option Packet
+  NextResult := Option (net.Delivery Packet)
   create := NetCreate.create
   step := stepAt
   next := nextAt
   view := NetView.view
   bytes := bytesOf
   stepResult := stepResult
-  nextResult o := o.map bytesOf
+  nextResult o := o.map deliveryOf
 
 /-! ## What the adapter's calls do -/
 
@@ -223,7 +223,7 @@ theorem nextCall_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     nextCall m port ⦃ x =>
       Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
-      x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) ⦄ := by
+      x.2.map deliveryOf = (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase ⦄ := by
   unfold nextCall
   apply WP.spec_bind (NetBasics.at_spec m (usizeSat port))
   rintro ⟨m1, back⟩ ⟨hm1, _⟩
@@ -263,7 +263,7 @@ theorem nextAt_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     ∃ x, nextAt m port = some x ∧
       Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
-      x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) :=
+      x.2.map deliveryOf = (NetworkSpec.next s port).2.map NetworkSpec.Delivery.erase :=
   NetCreate.toOption_spec (nextCall_spec c m s inv r port)
 
 /-- Every byte string this platform can index is a packet. -/
@@ -344,6 +344,22 @@ theorem provenance : ∀ c m history, c.Valid → NetworkSpec.Execution translat
       modelHistory.map NetworkSpec.Entry.erase = history ∧
       NetworkSpec.Represents translated m model ∧ NetworkSpec.Provenance modelHistory :=
   translated_refines.provenance
+
+/-- The sending port in a translated delivery is the port of the earlier
+accepted occurrence, even if the bytes claim a different network source. -/
+theorem delivery_origin {c m history} (valid : c.Valid)
+    (exec : NetworkSpec.Execution translated c m history) {i port : Nat}
+    {delivery : NetworkSpec.VisibleDelivery}
+    (delivered : history[i]? = some ⟨.next port, .pulled (some delivery)⟩) :
+    ∃ (j now index : Nat) (packets : List NetworkSpec.Bytes) (output : NetworkSpec.VisibleStep),
+      j < i ∧ history[j]? = some ⟨.step now delivery.source packets, .stepped output⟩ ∧
+      output.accepted = true ∧ index + output.refused.length < packets.length ∧
+      packets[index]? = some delivery.bytes := by
+  obtain ⟨mh, _, run, erased, _, _⟩ := provenance c m history valid exec
+  rw [← erased] at delivered ⊢
+  obtain ⟨j, now, index, packets, output, earlier, sent, accepted, within, bytes, _⟩ :=
+    NetworkSpec.visible_provenance run delivered
+  exact ⟨j, now, index, packets, output, earlier, sent, accepted, within, bytes⟩
 
 /-- Whatever an execution pulls at a port, the configured routes send there:
 its bytes have a destination, and the routes give that port for it. -/
@@ -500,9 +516,9 @@ theorem gateway_reachable :
   refine ⟨m, exec, ?_⟩
   intro none
   exact none
-    ⟨.next 2, .pulled (some NetworkSpec.outbound)⟩
-    (by simp [NetworkSpec.gatewayHistory, NetworkSpec.Entry.erase, NetworkSpec.Observation.erase])
-    NetworkSpec.outbound 2 (by decide) rfl rfl
+    ⟨.next 2, .pulled (some ⟨0, 0, NetworkSpec.outbound⟩)⟩
+    (by simp [NetworkSpec.gatewayHistory, NetworkSpec.Entry.erase, NetworkSpec.Observation.erase, NetworkSpec.Delivery.erase])
+    ⟨0, 0, NetworkSpec.outbound⟩ 2 (by decide) rfl rfl
 
 /-- An infinite actual execution sends a packet, delivers it at its gateway,
 and keeps polling every port with its clock at the deadline. Its model is fair. -/
@@ -514,7 +530,7 @@ theorem fair_gateway_execution :
         some (states (n + 1), outputs n)) ∧
       NetworkSpec.Fair (NetworkSpec.trail NetworkSpec.exampleConfig (fun n => (calls n).action))
         (fun n => (calls n).action) ∧
-      outputs 2 = .pulled (some NetworkSpec.outbound) ∧
+      outputs 2 = .pulled (some ⟨0, 0, NetworkSpec.outbound⟩) ∧
       (∀ n, (NetView.view (states n)).now ≤ 5) := by
   classical
   obtain ⟨packet, bytes⟩ := bytes_cover NetworkSpec.outbound (by decide)
@@ -552,7 +568,7 @@ theorem fair_gateway_execution :
     rw [models, congrFun actions 2] at answer
     have expected :
         (NetworkSpec.evaluate (NetworkSpec.gatewayStates 2) (NetworkSpec.gatewayCalls 2)).2.erase =
-          .pulled (some NetworkSpec.outbound) := by decide
+          .pulled (some ⟨0, 0, NetworkSpec.outbound⟩) := by decide
     rw [expected] at answer
     exact answer.symm
   · intro n
@@ -567,6 +583,7 @@ theorem fair_gateway_execution :
 #print axioms bytes_cover_indexable
 #print axioms new_represents
 #print axioms translated_refines
+#print axioms delivery_origin
 #print axioms config_fixed
 #print axioms memory_bound
 #print axioms held_counted

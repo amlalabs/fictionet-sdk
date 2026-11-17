@@ -385,7 +385,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       { m with
         lanes := m.lanes.set target { m.lanes.val[target.val] with held := i1 },
         held := i2, taken := i }
-      target { packet := packet, ordinal := m.taken, due := due } c.links.length
+      target { packet := packet, source := m.«at», ordinal := m.taken, due := due } c.links.length
       (by simp only [alloc.vec.Vec.set_val_eq, List.length_set]; exact htl) htc
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact old.heap)
       (by simp only [alloc.vec.Vec.set_val_eq, List.getElem_set_self]; exact hsched) inv.firsts
@@ -397,7 +397,7 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       rw [hlen', hroomOf]
       omega
     rw [arrive_keep s _ _ _ hf]
-    have hrow : dueRow ({ packet := packet, ordinal := m.taken, due := due } : net.Due Packet) =
+    have hrow : dueRow ({ packet := packet, source := m.«at», ordinal := m.taken, due := due } : net.Due Packet) =
         dueModel ⟨arriving s m.«at».val (bytesOf packet), target.val, base, some due.val⟩ := by
       simp only [dueRow, dueModel, arriving, htaken]
       rfl
@@ -467,14 +467,14 @@ theorem arrive_spec (c : NetworkSpec.Config) (m : net.Network Packet)
             held := s.held ++
               [⟨arriving s m.«at».val (bytesOf packet), k.to.val, base.val, none⟩] } := by
       intro edges' hr hks hkey
-      have hw : waitRow ({ packet := packet, ordinal := m.taken, base := base } : net.Waiting Packet) =
+      have hw : waitRow ({ packet := packet, source := m.«at», ordinal := m.taken, base := base } : net.Waiting Packet) =
           waitModel ⟨arriving s m.«at».val (bytesOf packet), k.to.val, base.val, none⟩ := by
         simp only [waitRow, waitModel, arriving, htaken]
       exact inv_held inv _ _ _ k hk
         { rows := (m.lanes.val[k.to.val]).rows, scheduled := (m.lanes.val[k.to.val]).scheduled,
           held := i1 }
         { rows := v, len := i3, next := (m.holds.val[k.pair.val]).next }
-        { packet := packet, ordinal := m.taken, base := base } htl hph
+        { packet := packet, source := m.«at», ordinal := m.taken, base := base } htl hph
         (by simp only [alloc.vec.Vec.set_val_eq]) rfl rfl hi1
         (by simp only [alloc.vec.Vec.set_val_eq]) hi3 rfl hvl hvg hw hr hks hkey
         rfl rfl rfl rfl rfl hi2 hi rfl rfl hcap hkf.symm rfl rfl rfl rfl rfl rfl rfl

@@ -66,7 +66,7 @@ def net.Network.arrive
     let v := index_mut_back { l with held := i1 }
     let self1 ←
       net.Network.schedule { self with lanes := v, held := i2, taken := i }
-        target { packet, ordinal := self.taken, due }
+        target { packet, source := self.at, ordinal := self.taken, due }
     ok (self1, notes)
   | net.Fate.Held target base pair «until» =>
     let (l, index_mut_back) ←
@@ -78,7 +78,8 @@ def net.Network.arrive
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (net.Hold
         P)) self.holds pair
     let v ←
-      heap.place hold.rows hold.len ({ packet, ordinal := self.taken, base } :
+      heap.place hold.rows hold.len
+        ({ packet, source := self.at, ordinal := self.taken, base } :
         net.Waiting P)
     let i3 ← hold.len + 1#usize
     if i3 = 1#usize

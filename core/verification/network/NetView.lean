@@ -172,7 +172,7 @@ def ends (h : NetworkSpec.Held) : Nat × Nat := (h.packet.source, h.target)
 /-- A link's rows are the model's rows due at its port. -/
 theorem lane_rows {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {first : Option U128}
     (h : LaneInv s t l first) : (laneRows t l).Perm ((dueOf s t).map shownRow) := by
-  have hp := h.rows.map (fun r : Nat × NetworkSpec.Bytes × Nat => (r.2.1, t, some r.2.2))
+  have hp := h.rows.map (fun r : Nat × NetworkSpec.Bytes × Nat × Nat => (r.2.1, t, some r.2.2.1))
   rw [List.map_map, List.map_map] at hp
   refine hp.trans (List.Perm.of_eq (List.map_congr_left (fun x hx => ?_)))
   simp only [dueOf, List.mem_filter, Bool.and_eq_true, beq_iff_eq] at hx
@@ -193,7 +193,7 @@ theorem hold_rows {c : NetworkSpec.Config} {s : NetworkSpec.State} {k : net.time
     simp
   rw [hsome] at hr
   have hp := congrArg (List.map
-    (fun r : Nat × NetworkSpec.Bytes × Nat => (r.2.1, k.to.val, (none : Option Nat)))) hr
+    (fun r : Nat × NetworkSpec.Bytes × Nat × Nat => (r.2.1, k.to.val, (none : Option Nat)))) hr
   rw [List.map_map, List.map_map] at hp
   unfold holdRows
   rw [h.next, List.drop_zero, target]
