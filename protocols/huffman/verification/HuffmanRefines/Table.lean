@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoHuffman
+public import FictionetProtoHuffman.Groups.huffman_DECODE
 public import HuffmanFacts
 public import Library
 
