@@ -222,16 +222,37 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         false
     }
 
+    /// Whether the `n` slots from `at` on hold the bytes of `data` from
+    /// `from` on. The loop has no exit, so the compiler compares many bytes
+    /// per instruction.
+    fn matches(&self, data: &[u8], from: usize, at: usize, n: usize) -> bool {
+        let kept = &self.bytes[at..at + n];
+        let sent = &data[from..from + n];
+        let mut same = true;
+        let mut i = 0;
+        while i < n {
+            same &= kept[i] == sent[i];
+            i += 1;
+        }
+        same
+    }
+
     /// Whether one of the slots `[start, start + len)` holds a byte other
-    /// than the one for it in `data`, from `from` on.
+    /// than the one for it in `data`, from `from` on. A word whose slots
+    /// are all held is compared whole.
     fn conflicts_run(&self, data: &[u8], from: usize, start: usize, len: usize) -> bool {
         let mut k = 0;
         while k < len {
             let at = start + k;
             let n = chunk(at, len - k);
             let bit = at % WORD_BITS;
-            let held = self.held[at / WORD_BITS] & bits(bit, n);
-            if held != 0 {
+            let mask = bits(bit, n);
+            let held = self.held[at / WORD_BITS] & mask;
+            if held == mask {
+                if !self.matches(data, from + k, at, n) {
+                    return true;
+                }
+            } else if held != 0 {
                 if self.differs(data, from + k, at, n, held >> bit) {
                     return true;
                 }
