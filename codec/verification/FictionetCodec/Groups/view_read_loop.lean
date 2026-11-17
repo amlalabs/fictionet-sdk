@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_impl_start
+public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Borrowed

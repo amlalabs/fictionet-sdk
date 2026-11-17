@@ -18,6 +18,8 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoDns.Groups.U16_Insts_CoreHashHash_hash
 public import FictionetProtoDns.Groups.core_str_error_Utf8Error

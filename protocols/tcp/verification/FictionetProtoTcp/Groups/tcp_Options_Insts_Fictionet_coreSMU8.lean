@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetProtoTcp.Groups.tcp_Options
-public import FictionetProtoTcp.Groups.tcp_Options_Insts_Fictionet_coreSMU8_step
+public import FictionetCore.Groups.Time
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetProtoHuffman.Groups.huffman_Body
 public import FictionetProtoHuffman.Groups.huffman_Encode_new
-public import FictionetProtoHuffman.Groups.huffman_encoded_len_loop
+public import FictionetProtoHuffman.Groups.huffman_encoded_len
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
 public import FictionetProtoQpack.Groups.core_num_U8_checked_shl

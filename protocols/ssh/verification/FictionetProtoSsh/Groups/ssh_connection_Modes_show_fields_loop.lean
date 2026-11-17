@@ -11,6 +11,8 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
+public import FictionetCore.Groups.piece_Piece_impl_start
 public import FictionetProtoSsh.Groups.Shared0T_Insts_CoreConvertAsRef_as_ref
 public import FictionetProtoSsh.Groups.Slice_Insts_CoreConvertAsRefSlice_as_ref
 public import FictionetProtoSsh.Groups.ssh_connection_TerminalMode

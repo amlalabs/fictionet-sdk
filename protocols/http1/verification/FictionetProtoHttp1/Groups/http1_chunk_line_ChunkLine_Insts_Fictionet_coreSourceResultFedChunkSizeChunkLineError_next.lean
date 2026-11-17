@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
 public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
 public import FictionetProtoHttp1.Groups.http1_numeral_Numeral

@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.parse_Span_shifted
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_coreSMU8_step

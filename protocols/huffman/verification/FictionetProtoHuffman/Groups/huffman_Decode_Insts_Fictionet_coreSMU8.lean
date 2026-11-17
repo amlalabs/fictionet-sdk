@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Time
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_coreSMU8_step
 @[expose] public section

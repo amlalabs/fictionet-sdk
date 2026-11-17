@@ -6,6 +6,8 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoHuffman.Groups.huffman_Decode
 public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte

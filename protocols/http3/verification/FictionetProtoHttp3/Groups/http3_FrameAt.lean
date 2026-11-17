@@ -8,6 +8,8 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt

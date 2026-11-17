@@ -6,6 +6,8 @@ public import FictionetCodec.Groups.layout_List
 public import FictionetCodec.Groups.layout_Listed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoTls.Groups.tls_Error
 public import FictionetProtoTls.Groups.tls_List24
 @[expose] public section

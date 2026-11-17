@@ -34,8 +34,11 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetProtoSsh.Groups.core_num_U64_saturating_mul
 public import FictionetProtoSsh.Groups.core_option_Option_as_mut
 public import FictionetProtoSsh.Groups.core_option_OptionShared0T_copied

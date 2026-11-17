@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetProtoLink.Groups.arp_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

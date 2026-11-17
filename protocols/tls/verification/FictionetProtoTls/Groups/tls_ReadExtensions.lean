@@ -14,6 +14,8 @@ public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_coreSourceResultF
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoTls.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoTls.Groups.tls_Error

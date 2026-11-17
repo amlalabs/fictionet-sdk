@@ -26,6 +26,8 @@ public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.core_option_OptionResult_transpose
 public import FictionetProtoQuic.Groups.core_slice_Slice_split_last
