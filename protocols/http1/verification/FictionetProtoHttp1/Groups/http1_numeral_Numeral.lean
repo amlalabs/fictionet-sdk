@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkSize
+public import FictionetProtoHttp1.Groups.http1_chunk_line_ChunkLineError
+public import FictionetProtoHttp1.Groups.http1_chunk_line_Spot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,27 +35,74 @@ structure http1.numeral.Numeral where
   seen : Bool
   over : Bool
 
-/-- [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Numeral}::clone]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
+/-- [fictionet_proto_http1::http1::chunk_line::ChunkLine]
+    Source: 'protocols/http1/src/http1/chunk_line.rs'
     Visibility: public -/
-def http1.numeral.Numeral.Insts.CoreCloneClone.clone
-  (self : http1.numeral.Numeral) : Result http1.numeral.Numeral := do
+structure http1.chunk_line.ChunkLine where
+  spot : http1.chunk_line.Spot
+  cr : Bool
+  cr_as_space : Bool
+  size : http1.numeral.Numeral
+  given : Bool
+  out : Option (core.result.Result (fictionet_codec.parse.Fed
+    http1.chunk_line.ChunkSize) http1.chunk_line.ChunkLineError)
+
+/-- [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLine}::clone]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Visibility: public -/
+def http1.chunk_line.ChunkLine.Insts.CoreCloneClone.clone
+  (self : http1.chunk_line.ChunkLine) : Result http1.chunk_line.ChunkLine := do
   ok self
 
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::clone::Clone for fictionet_proto_http1::http1::numeral::Numeral}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+/-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::clone::Clone for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
 @[reducible]
-def http1.numeral.Numeral.Insts.CoreCloneClone : core.clone.Clone
-  http1.numeral.Numeral := {
-  clone := http1.numeral.Numeral.Insts.CoreCloneClone.clone
+def http1.chunk_line.ChunkLine.Insts.CoreCloneClone : core.clone.Clone
+  http1.chunk_line.ChunkLine := {
+  clone := http1.chunk_line.ChunkLine.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_proto_http1::http1::numeral::{impl core::marker::Copy for fictionet_proto_http1::http1::numeral::Numeral}]
-    Source: 'protocols/http1/src/http1/numeral.rs' -/
+/-- Trait implementation: [fictionet_proto_http1::http1::chunk_line::{impl core::marker::Copy for fictionet_proto_http1::http1::chunk_line::ChunkLine}]
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
 @[reducible]
-def http1.numeral.Numeral.Insts.CoreMarkerCopy : core.marker.Copy
-  http1.numeral.Numeral := {
-  cloneInst := http1.numeral.Numeral.Insts.CoreCloneClone
+def http1.chunk_line.ChunkLine.Insts.CoreMarkerCopy : core.marker.Copy
+  http1.chunk_line.ChunkLine := {
+  cloneInst := http1.chunk_line.ChunkLine.Insts.CoreCloneClone
 }
+
+/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::new]:
+    Source: 'protocols/http1/src/http1/numeral.rs'
+    Visibility: public -/
+def http1.numeral.Numeral.new
+  (most : Std.U64) : Result http1.numeral.Numeral := do
+  ok { most, value := 0#u64, seen := false, over := false }
+
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::new]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs'
+    Visibility: public -/
+def http1.chunk_line.ChunkLine.new
+  (most : Std.U64) (cr_as_space : Bool) :
+  Result http1.chunk_line.ChunkLine
+  := do
+  let n ← http1.numeral.Numeral.new most
+  ok
+    {
+      spot := http1.chunk_line.Spot.Start,
+      cr := false,
+      cr_as_space,
+      size := n,
+      given := false,
+      out := none
+    }
+
+/-- [fictionet_proto_http1::http1::chunk_line::{fictionet_proto_http1::http1::chunk_line::ChunkLine}::give]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ChunkLine.give
+  (self : http1.chunk_line.ChunkLine)
+  (out : core.result.Result (fictionet_codec.parse.Fed
+  http1.chunk_line.ChunkSize) http1.chunk_line.ChunkLineError) :
+  Result http1.chunk_line.ChunkLine
+  := do
+  ok { self with given := true, out := (some out) }
 
 end fictionet_proto_http1
