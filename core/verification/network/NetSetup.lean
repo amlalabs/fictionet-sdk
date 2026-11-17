@@ -1,5 +1,9 @@
-import NetLookupBuild
-import NetTimelineBuild
+module
+
+public import NetLookupBuild
+public import NetTimelineBuild
+
+@[expose] public section
 
 /-! # The configuration
 
@@ -266,8 +270,8 @@ theorem config_port_for_spec (cfg : net.setup.Config) (c : NetworkSpec.Config) (
 
 theorem pairs_spec (cfg : net.setup.Config) :
     net.setup.Config.pairs cfg ⦃ n => n.val = cfg.windows.pairs.val.length ⦄ := by
-  unfold net.setup.Config.pairs net.timeline.Windows.impl.pairs
-  simp
+  unfold net.setup.Config.pairs
+  exact NetTimelineBuild.pairs_spec cfg.windows
 
 theorem config_pair_spec (cfg : net.setup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
     (f t : Usize) :
