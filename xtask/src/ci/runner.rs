@@ -364,6 +364,16 @@ fn mac(
     log: &Path,
     lease: Option<&File>,
 ) -> Result<Option<i32>> {
+    let legacy = store
+        .repository
+        .parent()
+        .expect("repository parent")
+        .join(".fictionet-comp-work/mac-build/mac-verify.lock");
+    let _legacy = if legacy.exists() {
+        Some(lock(&legacy, false)?)
+    } else {
+        None
+    };
     let home = Command::new("ssh")
         .args([
             "-oBatchMode=yes",
