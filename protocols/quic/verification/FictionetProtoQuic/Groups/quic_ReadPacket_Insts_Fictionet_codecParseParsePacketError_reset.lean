@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoQuic.Groups.quic_varint_Integer
-public import FictionetProtoQuic.Groups.quic_Octets
+public import FictionetProtoQuic.Groups.quic_ReadOctets_Insts_Fictionet_codecParseParseOctetsFlaw_reset
 public import FictionetProtoQuic.Groups.quic_LongFields
 public import FictionetProtoQuic.Groups.quic_PacketAt
 @[expose] public section

@@ -15,6 +15,7 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt_valid
 public import FictionetProtoQuic.Groups.quic_varint_TryFromUsizeVarIntFlaw_try_from_closure
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
+public import FictionetProtoQuic.Groups.quic_show_bytes
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreConvertFromFlaw_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -1887,32 +1888,17 @@ def quic.PreferredAddress.show_fields
       (toStr "connection id length")) s7 (fictionet_codec.view.Value.Number i8)
   let i9 ← lift (core.num.Usize.saturating_add «at» 25#usize)
   let s8 ← fictionet_codec.layout.span_at i9 i7
-  let o ← fictionet_codec.parse.Span.of value.connection_id bytes
-  match o with
-  | none =>
-    let view7 ←
-      fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
-        (toStr "connection id")) s8 fictionet_codec.view.Value.Missing
-    let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
-    let i11 ← lift (core.num.Usize.saturating_add i10 i7)
-    let s9 ← fictionet_codec.layout.span_at i11 16#usize
-    let s10 ← lift (Array.to_slice value.reset_token)
-    let view8 ←
-      fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
-        (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
-    fictionet_codecviewViewInst.close view8
-  | some bytes1 =>
-    let view7 ←
-      fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
-        (toStr "connection id")) s8 (fictionet_codec.view.Value.Bytes bytes1)
-    let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
-    let i11 ← lift (core.num.Usize.saturating_add i10 i7)
-    let s9 ← fictionet_codec.layout.span_at i11 16#usize
-    let s10 ← lift (Array.to_slice value.reset_token)
-    let view8 ←
-      fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
-        (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
-    fictionet_codecviewViewInst.close view8
+  let view7 ←
+    quic.show_bytes fictionet_codecviewViewInst (fictionet_codec.view.Name.Is
+      (toStr "connection id")) s8 value.connection_id bytes view6
+  let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
+  let i11 ← lift (core.num.Usize.saturating_add i10 i7)
+  let s9 ← fictionet_codec.layout.span_at i11 16#usize
+  let s10 ← lift (Array.to_slice value.reset_token)
+  let view8 ←
+    fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
+      (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
+  fictionet_codecviewViewInst.close view8
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::PreferredAddress, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::ReadPreferredAddress}::show]:
     Source: 'protocols/quic/src/quic.rs'
@@ -3307,14 +3293,8 @@ def quic.TransportParameter.show_fields
       do
       let i6 ← fictionet_codec.parse.Span.len data
       let s2 ← fictionet_codec.layout.span_at at2 i6
-      let o ← fictionet_codec.parse.Span.of data bytes
-      match o with
-      | none =>
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) s2 fictionet_codec.view.Value.Missing
-      | some bytes1 =>
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) s2 (fictionet_codec.view.Value.Bytes bytes1)
+      quic.show_bytes fictionet_codecviewViewInst (fictionet_codec.view.Name.Is
+        (toStr "value")) s2 data bytes view3
   fictionet_codecviewViewInst.close view4
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::TransportParameter, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::ReadTransportParameter}::show]:
