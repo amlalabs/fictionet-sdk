@@ -240,4 +240,184 @@ theorem flow_control_agrees :
 #print axioms flow_control_agrees
 #print axioms held_back_window_differs
 
+/-! ## The transport service below (RFC 9113 sections 3.4, 5.4.1 and 9.1)
+
+`HttpSpec.ByteStream` is one direction of an established byte stream: a
+write needs a grant, received octets come under a lease, a direction ends
+cleanly or fails. The engine's driver uses the send direction for what
+`poll` gives and the receive direction for `read`. -/
+
+/-- The service calls the driver makes on the send direction for what `poll`
+    gave, with the results the service gives when it has room. Octets take a
+    grant of exactly their length, then one write. Closing the transport
+    finishes the direction, so the GOAWAY written before it is delivered
+    first (RFC 9113 section 5.4.1). Nothing to send is no call. -/
+def sendCalls (d : HttpSpec.ByteStream.Direction) :
+    Outgoing → List (HttpSpec.ByteStream.Action × HttpSpec.ByteStream.Result)
+  | .idle => []
+  | .octets bs =>
+    [(.grant bs.length, .granted (HttpSpec.ByteStream.fresh d) bs.length),
+     (.write (HttpSpec.ByteStream.fresh d) (semBytes bs), .written)]
+  | .close => [(.finish, .finished)]
+
+/-- The octets `poll` hands to the service. -/
+def sentOctets : Outgoing → Wire.Bytes
+  | .octets bs => semBytes bs
+  | _ => []
+
+/-- The engine input that reports a service result, by the call it answers.
+    A write that was taken, and a finish, drain the head of the wire queue.
+    A write refused after shutdown or failure, the end of the receive
+    direction (clean or failed) and a failure all tell the engine the
+    transport is gone. A grant, a returned grant and a release change
+    nothing in the engine. Received octets go to `read`, not to `step`. -/
+def resultInput : HttpSpec.ByteStream.Action → HttpSpec.ByteStream.Result → Option Input
+  | .write _ _, .written => some .drainWire
+  | .finish, .finished => some .drainWire
+  | .write _ _, .returned => some .transportLost
+  | .pollEnd, .ended _ => some .transportLost
+  | .fail _, .failed => some .transportLost
+  | _, _ => none
+
+/-- RFC 9113 section 4.1: a frame is at least its nine header octets. -/
+theorem encode_ne_nil (f : Frame) : Http2.encode f ≠ [] := by
+  simp [Http2.encode, Http2.encodeHeader]
+
+/-- Every transmission `poll` gives as octets has at least one octet, so the
+    grant and the write the service requires to be nonempty are. -/
+theorem poll_octets_nonempty {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (reachable : e.Reachable cfg s) (bs : Bytes) (polled : e.poll s = .octets bs) :
+    bs ≠ [] := by
+  have pending := h.poll cfg s reachable
+  rw [polled] at pending
+  unfold Pending at pending
+  split at pending
+  · cases pending.1
+  · cases pending.1
+  · rename_i t _ _
+    obtain ⟨out, same, octets⟩ := pending
+    cases same
+    intro empty
+    have tail : out = [] := (List.append_eq_nil_iff.mp empty).2
+    subst tail
+    unfold TransmissionOctets at octets
+    split at octets
+    · exact encode_ne_nil _ octets.1.symm
+    · exact octets
+    · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
+      simp only [BlockFrames] at frames
+      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := frames
+      simp only [List.flatMap_cons] at written
+      exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
+    · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
+      simp only [BlockFrames] at frames
+      obtain ⟨_, _, _, _, _, rfl⟩ := frames
+      simp only [List.flatMap_cons] at written
+      exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
+
+/-- The service accepts what `poll` gives. On a send direction that is open
+    with no grant outstanding and room for the octets, the calls of
+    `sendCalls` are a run of the service, and the octets the service has
+    accepted grow by exactly the octets polled, in order. Closing needs no
+    room and seals the direction. -/
+theorem outgoing_accepted (d : HttpSpec.ByteStream.Direction) (o : Outgoing)
+    (nonempty : ∀ bs, o = .octets bs → bs ≠ [])
+    (ready : ∀ bs, o = .octets bs →
+      d.sealed = false ∧ d.failure = none ∧ d.grant = none ∧
+      HttpSpec.ByteStream.charged d + bs.length ≤ d.capacity ∧
+      d.nextLease < HttpSpec.ByteStream.leaseLimit) :
+    ∃ d', HttpSpec.ByteStream.Run d (sendCalls d o) d' ∧
+      d'.accepted = d.accepted ++ sentOctets o ∧
+      (o = .close → d'.sealed = true) ∧ (o = .idle → d' = d) := by
+  cases o with
+  | idle => exact ⟨d, .nil d, by simp [sentOctets], nofun, fun _ => rfl⟩
+  | close =>
+    exact ⟨{ d with sealed := true }, .cons (.finish d) (.nil _), by simp [sentOctets],
+      fun _ => rfl, nofun⟩
+  | octets bs =>
+    obtain ⟨unsealed, live, free, room, leases⟩ := ready bs rfl
+    have some : 0 < bs.length := List.length_pos_iff.mpr (nonempty bs rfl)
+    refine ⟨_, .cons (.grant d bs.length unsealed live free some room leases)
+      (.cons (.write _ (HttpSpec.ByteStream.fresh d) bs.length (semBytes bs) rfl unsealed live
+        (by simpa using some) (by simp)) (.nil _)), rfl, nofun, nofun⟩
+
+/-- The engine accepts every input that reports a service result, in every
+    state: none of them is a local submission that can be refused as busy. -/
+theorem result_admitted (options : Options) (s : State) (a : HttpSpec.ByteStream.Action)
+    (r : HttpSpec.ByteStream.Result) (input : Input) (reported : resultInput a r = some input) :
+    admitted options s input = true := by
+  have cases : input = .drainWire ∨ input = .transportLost := by
+    unfold resultInput at reported
+    split at reported <;> simp_all
+  rcases cases with rfl | rfl <;> rfl
+
+/-- RFC 9113 section 5.4.1 and 9.1: the end of the transport, clean or
+    failed, closes the engine's connection: it sends and receives nothing
+    more (`closed_transport_sends_nothing`, `closed_transport_receives_nothing`). -/
+theorem transport_end_handled (options : Options) (s : State) :
+    (advance options s .transportLost).engine.transportClosed = true ∨
+      (advance options s .transportLost).engine.failure.isSome = true := by
+  by_cases closed : s.engine.transportClosed = true <;>
+    cases failure : s.engine.failure <;>
+    simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
+      baseAdvance, Advance, TransportLost, closed, failure]
+
+/-- A read consumes at least one octet and never more than the service
+    delivered, so the receive lease can be released and the next call makes
+    progress (RFC 9113 sections 3.4 and 4.1). -/
+theorem read_consumes {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (reachable : e.Reachable cfg s) (bs : Bytes) (input : Input) (n : Nat)
+    (taken : e.read s bs = some (input, n)) : 0 < n ∧ n ≤ bs.length := by
+  cases rejected : MagicRejected (e.view s) bs with
+  | true =>
+    rw [h.magic cfg s bs reachable rejected] at taken
+    cases taken
+    have some : bs ≠ [] := by
+      rintro rfl
+      simp [MagicRejected] at rejected
+    have length : 0 < bs.length := List.length_pos_iff.mpr some
+    have magic : Http2.clientMagic.length = 24 := by decide
+    omega
+  | false =>
+    obtain ⟨_, _, _, ⟨within, sized⟩, _⟩ := h.read cfg s bs input n reachable rejected taken
+    refine ⟨?_, within⟩
+    rcases sized with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> omega
+
+/-- Interface agreement with the byte stream below, for every engine that
+    meets the obligations, at every reachable state.
+
+    Down: what `poll` gives is service calls the contract accepts, on any
+    send direction with room, and the service's accepted octets grow by
+    exactly the polled octets. Up: every service result that concerns the
+    engine is an input the engine accepts; the end of the transport closes
+    the connection; received octets go through `read`, which consumes
+    between one octet and all that were delivered. -/
+theorem agrees_with_byte_stream {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (reachable : e.Reachable cfg s) :
+    (∀ d : HttpSpec.ByteStream.Direction,
+      (∀ bs, e.poll s = .octets bs →
+        d.sealed = false ∧ d.failure = none ∧ d.grant = none ∧
+        HttpSpec.ByteStream.charged d + bs.length ≤ d.capacity ∧
+        d.nextLease < HttpSpec.ByteStream.leaseLimit) →
+      ∃ d', HttpSpec.ByteStream.Run d (sendCalls d (e.poll s)) d' ∧
+        d'.accepted = d.accepted ++ sentOctets (e.poll s) ∧
+        (e.poll s = .close → d'.sealed = true) ∧ (e.poll s = .idle → d' = d)) ∧
+    (∀ a r input, resultInput a r = some input → (e.step s input).1 = true) ∧
+    (∀ why, resultInput .pollEnd (.ended why) = some .transportLost) ∧
+    ((e.view (e.step s .transportLost).2).engine.transportClosed = true ∨
+      (e.view (e.step s .transportLost).2).engine.failure.isSome = true) ∧
+    (∀ bs input n, e.read s bs = some (input, n) → 0 < n ∧ n ≤ bs.length) := by
+  refine ⟨fun d ready => outgoing_accepted d (e.poll s)
+      (fun bs polled => poll_octets_nonempty h cfg s reachable bs polled) ready,
+    ?_, fun _ => rfl, ?_, fun bs input n => read_consumes h cfg s reachable bs input n⟩
+  · intro a r input reported
+    obtain ⟨options, accepted, _⟩ := h.step cfg s input reachable
+    rw [← accepted]
+    exact result_admitted options (e.view s) a r input reported
+  · obtain ⟨options, _, advanced⟩ := h.step cfg s .transportLost reachable
+    rw [← advanced]
+    exact transport_end_handled options (e.view s)
+
+#print axioms agrees_with_byte_stream
+
 end Http2Spec.Interface.Agreement
