@@ -67,14 +67,51 @@ theorem IncrementalHash.toHashFn_eq {σ : Type} {I : IncrementalHash σ} {H : Ha
   have digest : (fun msg => I.finish ((chunks sliceMax msg.length msg).foldl I.update I.init)) =
       H.digest := by
     funext msg
-    rw [hd _ (length_le_of_mem_chunks _ _), flatten_chunks (by decide) _ _ (Nat.le_refl _)]
+    rw [hd _ (length_le_of_mem_chunks _ _), flatten_chunks sliceMax_pos _ _ (Nat.le_refl _)]
   cases H
   simp_all [IncrementalHash.toHashFn]
+
+/-- A complete schedule using the RFC 8446 reference definitions. -/
+def Tls13Schedule.reference (H : HashFn) : Tls13Schedule where
+  earlySecret := CryptoSpec.earlySecret H
+  derivedSalt s := some (CryptoSpec.derivedSalt H s)
+  handshakeSecret s d := some (CryptoSpec.handshakeSecret H s d)
+  masterSecret s := some (CryptoSpec.masterSecret H s)
+  deriveSecret s l t := if ExpandLabelOk H l t H.outLen then some (CryptoSpec.deriveSecret H s l t)
+    else none
+  scheduleSecret s l t := if t.length ≤ 255 then some (CryptoSpec.scheduleSecret H s l t) else none
+  nextTrafficSecret s := some (CryptoSpec.nextTrafficSecret H s)
+  trafficKey s l := if ExpandLabelOk H (ascii "key") [] l then some (CryptoSpec.trafficKey H s l)
+    else none
+  trafficIv s l := if ExpandLabelOk H (ascii "iv") [] l then some (CryptoSpec.trafficIv H s l)
+    else none
+  exporter s label context l := if ExpandLabelOk H label (H.digest []) H.outLen ∧
+      ExpandLabelOk H (ascii "exporter") (H.digest context) l then
+    some (CryptoSpec.exporter H s label context l) else none
+  finishedKey s := some (CryptoSpec.finishedKey H s)
+  verifyData s t := some (CryptoSpec.verifyData H s t)
+
+theorem Tls13Schedule.reference_obligations (H : HashFn) : (Tls13Schedule.reference H).Obligations H where
+  earlySecret_eq _ _ := rfl
+  derivedSalt_eq _ _ _ := rfl
+  handshakeSecret_eq _ _ _ _ _ := rfl
+  masterSecret_eq _ _ _ := rfl
+  deriveSecret_eq _ _ _ _ _ _ _ := rfl
+  scheduleSecret_eq _ _ _ _ _ _ := rfl
+  nextTrafficSecret_eq _ _ _ := rfl
+  trafficKey_eq _ _ _ _ _ := rfl
+  trafficIv_eq _ _ _ _ _ := rfl
+  exporter_eq _ _ _ _ _ _ _ _ _ := rfl
+  finishedKey_eq _ _ _ := rfl
+  verifyData_eq _ _ _ _ _ := rfl
+
+#print axioms Tls13Schedule.reference_obligations
 
 /-- The constructions of RFC 2104 2, RFC 5869 2, RFC 8446 7.1, RFC 8446 5.3
 and RFC 4253 7.2, using only the supplied hash state operations and
 lengths. -/
 def Constructions.reference : Constructions where
+  tls13 I := Tls13Schedule.reference I.toHashFn
   hmac I := CryptoSpec.hmac I.toHashFn
   hkdfExtract I := CryptoSpec.hkdfExtract I.toHashFn
   hkdfExpand I prk info length :=
@@ -90,12 +127,16 @@ def Constructions.reference : Constructions where
 /-- The constructions' obligations have a concrete inhabitant, with no
 assumptions. -/
 theorem Constructions.reference_obligations : Constructions.reference.Obligations where
+  tls13_eq I H _ _ h := by
+    simpa [reference, IncrementalHash.toHashFn_eq h] using Tls13Schedule.reference_obligations H
   hmac_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
   hkdfExtract_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
   hkdfExpand_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
   expandLabel_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
   xorNonce_eq _ _ _ _ _ := rfl
   sshKey_eq I H _ _ h := by simp [reference, IncrementalHash.toHashFn_eq h]
+
+#print axioms Constructions.reference_obligations
 
 /-- All primitives use their reference definitions cited in `Obligations`,
 and the constructions are `Constructions.reference`. -/
@@ -123,6 +164,9 @@ def CryptoImpl.reference : CryptoImpl where
   ed25519Cofactored := true
   mlkem768 := MlKem.kemUpTo MlKem.mlkem768 280
   mlkemLimit := some 280
+  hybridOffer := X25519MlKem768.offer (MlKem.kemUpTo MlKem.mlkem768 280)
+  hybridServer := X25519MlKem768.server (MlKem.kemUpTo MlKem.mlkem768 280)
+  hybridClient := X25519MlKem768.client (MlKem.kemUpTo MlKem.mlkem768 280)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -158,6 +202,9 @@ theorem CryptoImpl.reference_obligations : CryptoImpl.reference.Obligations wher
   mlkem768_keyGen_eq _ _ _ _ := rfl
   mlkem768_encaps_eq _ _ _ _ := rfl
   mlkem768_decaps_eq _ _ _ _ := rfl
+  hybridOffer_eq _ _ _ _ _ _ := rfl
+  hybridServer_eq _ _ _ _ _ _ := rfl
+  hybridClient_eq _ _ _ _ _ _ := rfl
 
 #print axioms CryptoImpl.reference_obligations
 

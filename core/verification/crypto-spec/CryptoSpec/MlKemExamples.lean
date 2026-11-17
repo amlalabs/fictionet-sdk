@@ -28,7 +28,7 @@ open CryptoSpec CryptoSpec.MlKem Wire
 
 /-! ## ML-KEM-768 (NIST ACVP) -/
 
--- keyGen, tgId 2, tcId 26.
+-- NIST ACVP key generation example for ML-KEM-768.
 def kgD : Bytes := hex (
   "E582B7D75E6C80B05AE392A1FC9F7153B12390FD99930368CC67A768BAEBC8A0")
 
@@ -480,11 +480,17 @@ def bobPriv : Bytes := hex "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f
 def hybridClientShare : Bytes := X25519MlKem768.clientShare kgEk (tlsX25519Group.publicKey alicePriv)
 
 #guard hybridClientShare.length == 1216
+#guard X25519MlKem768.offer (kemUpTo mlkem768 280) kgD kgZ alicePriv ==
+  some (kgDk, hybridClientShare)
 #guard match X25519MlKem768.server (kemUpTo mlkem768 280) hybridClientShare enM bobPriv with
   | some (share, secret) => share.length == 1120 && secret.length == 64 &&
       X25519MlKem768.client (kemUpTo mlkem768 280) kgDk alicePriv share == some secret
   | none => false
 -- The client refuses a server share of the wrong length.
 #guard X25519MlKem768.client (kemUpTo mlkem768 280) kgDk alicePriv (List.replicate 1119 (byte 0)) == none
+-- The server refuses a client share of the wrong length before encapsulation.
+#guard X25519MlKem768.server (kemUpTo mlkem768 280) (hybridClientShare.drop 1) enM bobPriv == none
+-- The ML-KEM component is valid, but the X25519 component is all zero.
+#guard X25519MlKem768.server (kemUpTo mlkem768 280) (kgEk ++ zeros 32) enM bobPriv == none
 
 end CryptoSpec.MlKemExamples

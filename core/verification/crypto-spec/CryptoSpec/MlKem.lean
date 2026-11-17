@@ -16,6 +16,22 @@ here take the bound as a parameter (`Limit`): `some n` gives `none` when one
 SampleNTT call needs more than `n` iterations, and `none` is the unbounded
 algorithm. -/
 
+/-!
+| Rule | Definition |
+| --- | --- |
+| FIPS 203 Algorithms 19 to 21: key generation, encapsulation, decapsulation | `MlKem.keyGen`, `MlKem.encaps`, `MlKem.decaps` |
+| FIPS 203 section 7.2: check encapsulation key length and coefficient encoding | `MlKem.EkCheck` |
+| FIPS 203 section 7.3: check ciphertext and decapsulation key lengths and embedded key hash | `MlKem.DecapsCheck` |
+| FIPS 203 Algorithm 18: implicit rejection on ciphertext mismatch | `MlKem.decapsInternal` |
+| FIPS 203 Appendix B: optional sampling bound at least 280, uniform failure | `MlKem.Limit.Ok`, `MlKem.sampleNtt` |
+| Hybrid draft sections 4.1 and 4.2: ML-KEM component precedes X25519 in each share | `X25519MlKem768.clientShare`, `X25519MlKem768.serverShare` |
+| Hybrid draft section 4.3: ML-KEM secret precedes X25519 secret | `X25519MlKem768.server`, `X25519MlKem768.client` |
+| Hybrid draft section 4: reject an all-zero X25519 result | `tlsX25519Group.agree` |
+
+Randomness is explicit input. Entropy-source approval, destruction of secret
+storage and TLS alerts belong to the caller and are outside this pure model.
+-/
+
 namespace CryptoSpec
 
 open Wire
@@ -346,6 +362,13 @@ def clientShare (ek xPub : Bytes) : Bytes := ek ++ xPub
 X25519 share, 1088 + 32 = 1120 octets. -/
 def serverShare (c yPub : Bytes) : Bytes := c ++ yPub
 
+/-- Section 4.1: generate the client's ML-KEM key pair, retain its
+decapsulation key, and send the encapsulation key followed by X25519. -/
+def offer (kem : Kem) (d z x : Bytes) : Option (Bytes × Bytes) := do
+  if x.length ≠ 32 then none
+  let (ek, dk) ← kem.keyGen d z
+  pure (dk, clientShare ek (tlsX25519Group.publicKey x))
+
 /-- 4.2, 4.3: the server's share and the shared secret, from the client's
 share, the encapsulation randomness `m` and the server's X25519 private key
 `y`. The server MUST perform the encapsulation key check (`MlKem.encaps`
@@ -354,6 +377,7 @@ refuses a key that fails it), and processes the X25519 part as RFC 8446
 shared secret is the ML-KEM secret followed by the X25519 secret, 64
 octets. -/
 def server (kem : Kem) (share m y : Bytes) : Option (Bytes × Bytes) := do
+  if share.length ≠ 1216 then none
   let (k, c) ← kem.encaps (share.take 1184) m
   let x ← tlsX25519Group.agree y (share.drop 1184)
   pure (serverShare c (tlsX25519Group.publicKey y), k ++ x)
