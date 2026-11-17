@@ -349,4 +349,69 @@ theorem runC_delivered :
   rw [runC_state 1, runC_state 4]
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-! RFC 9112 9.5: a local caller keeps ownership of the second request when
+the sole pending slot is occupied. This is an actual busy submission after
+an accepted, encoded first request. -/
+
+private def oneConfig : Config :=
+  { demoCfg with queues := ⟨1, 5, 4, by decide, by decide, by decide⟩ }
+
+private def localClient : State := beginRequest oneConfig c0 getReq .none false false
+
+private noncomputable abbrev localEngine := satEngine oneConfig demoFacts demoSf demoEnc
+
+private theorem local_first :
+    localEngine.take (localEngine.start false none) (.app (.request getReq .none false)) =
+      some ((localClient, none), .silent) := by
+  refine engine_step (fun o' t' ht => ?_) (.move _ _ _ rfl (.clientRequest _ _ _ _ ?_)) ?_
+  · obtain ⟨ho, _, hm⟩ := transition_move ht (by decide) (by decide)
+    exact ⟨ho, move_request hm⟩
+  · exact canSend_get
+  · intro outs hn
+    rw [newWrites_unique hn
+      (newWrites_of_append (outs := [.writeRequest getReq .none]) rfl)]
+    exact .request rfl rfl reqCtx_ok rfl (.nil _)
+
+private theorem local_can_send : CanSendRequest oneConfig demoFacts localClient getReq .none false := by
+  have hi : idempotent getReq.method = true := by decide
+  have hte : present getReq.headers "transfer-encoding" = false := by decide
+  have hc : option getReq.headers "close" = false := by decide
+  have hf : faultyReuse getReq.version getReq.headers true = false := by decide
+  simp [CanSendRequest, CanPipeline, localClient, beginRequest, c0, initial, exchange,
+    emit, active, emptyBody, closeDelimited, IdempotentRequest, hi, hte, hc, hf,
+    show getReq.content = [] by rfl, show getReq.trailers = [] by rfl]
+  decide
+
+private theorem local_busy :
+    localEngine.step (localClient, none) (.app (.request getReq .none false)) = .busy := by
+  classical
+  have hnstep : ¬ ∃ p : Observation × State × Option Unit,
+      StepOk oneConfig demoFacts demoSf demoEnc (localClient, none)
+        (.app (.request getReq .none false)) p.1 p.2.1 p.2.2 ∧ QueueFits oneConfig p.2.1 := by
+    rintro ⟨⟨o, t, w⟩, ⟨ht, _⟩, hf⟩
+    obtain ⟨_, _, hm⟩ := transition_move ht (by decide) (by decide)
+    rw [move_request hm] at hf
+    have hp := hf.1
+    simp [beginRequest, localClient, c0, initial, exchange, emit, active, oneConfig] at hp
+  have hv : Viable oneConfig demoFacts demoSf demoEnc none localClient
+      (.app (.request getReq .none false)) := by
+    refine ⟨.silent, beginRequest oneConfig localClient getReq .none false false,
+      .move _ _ _ rfl (.clientRequest _ _ _ _ local_can_send), ?_⟩
+    intro outs hn
+    rw [newWrites_unique hn
+      (newWrites_of_append (outs := [.writeRequest getReq .none]) rfl)]
+    exact ⟨none, .request rfl rfl reqCtx_ok rfl (.nil _)⟩
+  unfold localEngine satEngine
+  dsimp only
+  rw [dite_eq_right hnstep, ite_eq_left hv]
+  rfl
+
+theorem local_busy_nonvacuous :
+    localEngine.take (localEngine.start false none) (.app (.request getReq .none false)) =
+      some ((localClient, none), .silent) ∧
+    localEngine.step (localClient, none) (.app (.request getReq .none false)) = .busy :=
+  ⟨local_first, local_busy⟩
+
+#print axioms local_busy_nonvacuous
+
 end HttpSpec.Interface
