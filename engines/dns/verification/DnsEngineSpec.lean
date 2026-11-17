@@ -770,7 +770,7 @@ structure State where
 def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [o] }
 
 /-- A response queued for the host consumes the same reservation as the
-question held before it. Client operations use their own API budget. -/
+question held before it. This count covers the server response workload. -/
 def Output.isResponse : Output → Bool
   | .respond _ _ _ _ _ => true
   | _ => false
@@ -2161,14 +2161,42 @@ def Delivers (route : Route) (b : Bytes) : Input → Prop
     r = route ∧ (∃ e, Dns.decodeWith receiverProfile b = .error e) ∧ Recovers b f
   | _ => False
 
-/-- RFC 1035 section 4.2.2 and RFC 7766 sections 6.2.1.1 and 8: the inputs for
-the octets `s` waiting on TCP connection `key` (what was left after the last
-complete frame, then what arrived): one input per complete frame, in order
-(`Dns.deframe`), then `partialRead` if an incomplete rest is left. -/
+/-- RFC 1035 section 4.2.2 and RFC 7766 section 8: inspect one complete TCP
+frame without consuming any following frame or partial read. The caller
+reserves a response slot before polling the TCP provider. -/
+def nextFrame (s : Bytes) : Option (Bytes × Bytes) :=
+  if 2 ≤ s.length ∧ 2 + Dns.be16 s 0 ≤ s.length then
+    some ((s.drop 2).take (Dns.be16 s 0), s.drop (2 + Dns.be16 s 0))
+  else none
+
+/-- The suffix remains with the provider, including complete pipelined
+frames that DNS has not yet reserved space to consume. -/
+def streamRest (s : Bytes) : Bytes :=
+  match nextFrame s with | some (_, rest) => rest | none => s
+
+/-- RFC 7766 sections 6.2.1.1 and 8: each reserved poll consumes one complete
+frame, in order. An incomplete read consumes nothing and reports only
+`partialRead`. Repeated polls handle pipelining without an adapter backlog. -/
 def StreamDelivers (key : Nat) (s : Bytes) (inputs : List Input) : Prop :=
-  ∃ frames : List Input, frames.length = (Dns.deframe s).1.length ∧
-    (∀ p ∈ (Dns.deframe s).1.zip frames, Delivers (.tcp key) p.1 p.2) ∧
-    inputs = frames ++ (if (Dns.deframe s).2 = [] then [] else [.partialRead key])
+  match nextFrame s with
+  | some (b, _) => ∃ i, inputs = [i] ∧ Delivers (.tcp key) b i
+  | none => inputs = if s = [] then [] else [.partialRead key]
+
+/-- The host's one-frame reader uses the same datagram/body decoder.
+The unread suffix belongs to the transport provider rather than DNS state. -/
+def readOne (deliver : Route → Bytes → Input) (key : Nat) (s : Bytes) : List Input × Bytes :=
+  match nextFrame s with
+  | some (b, rest) => ([deliver (.tcp key) b], rest)
+  | none => (if s = [] then [] else [.partialRead key], s)
+
+theorem readOne_delivers {deliver : Route → Bytes → Input}
+    (hd : ∀ r b, Delivers r b (deliver r b)) (key : Nat) (s : Bytes) :
+    StreamDelivers key s (readOne deliver key s).1 ∧
+      (readOne deliver key s).2 = streamRest s := by
+  unfold readOne StreamDelivers streamRest
+  cases nextFrame s with
+  | none => exact ⟨rfl, rfl⟩
+  | some p => exact ⟨⟨deliver (.tcp key) p.1, rfl, hd _ _⟩, rfl⟩
 
 /-- RFC 1035 section 4.2.1 and RFC 2181 section 4: what UDP and IP supply with a
 datagram. Both endpoints are actual IP endpoints (`Endpoint.Valid`), and the
@@ -3250,17 +3278,15 @@ admitted configuration:
   below can supply is a spec `Transition` with the same output;
 * `deliver`: the reader hands over each received message as `Delivers`
   says;
-* `read`: the TCP stream reader hands over the octets `s` waiting on
-  connection `key` as `StreamDelivers` says (each complete frame in order,
-  then `partialRead` exactly when an incomplete frame is left), and keeps
-  exactly the incomplete rest `Dns.deframe` leaves (RFC 1035 section 4.2.2,
-  RFC 7766 sections 6.2.1.1 and 8);
+* `read`: after reserving server-work space, one TCP poll hands over one
+  complete frame and leaves every following octet with the provider.
+  An incomplete poll consumes nothing and reports `partialRead`
+  (RFC 1035 section 4.2.2, RFC 7766 sections 6.2.1.1 and 8);
 * `writeSound`, `writeComplete`: the writer sends only what `Sends` allows
   for the output (octets `Writes` allows, on the output's own route), and
-  sends whenever `Writes` allows any octets. Where the header and questions
-  RFC 6891 section 7 keeps do not fit a UDP budget, `Writes` allows none
-  (`writes_questions`) and no write is obliged; that conflict between RFC 6891
-  sections 6.1.1 and 7 and RFC 1035 section 4.2.1 is left to the spec owner. -/
+  sends whenever `Writes` allows any octets. This conditional codec contract
+  does not establish that every reachable wire output has an encoding;
+  that existence must be proved separately for mandatory delivery. -/
 structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
   codec : Dns.Interface.Obligations receiverProfile host.codec
   start : ∀ cfg, Admitted cfg → Initial cfg (impl.view (impl.start cfg))
@@ -3269,7 +3295,7 @@ structure Obligations {σ : Type} (impl : Engine σ) (host : Host) : Prop where
     Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2)
   deliver : ∀ r b, Delivers r b (host.deliver r b)
   read : ∀ key s, StreamDelivers key s (host.read key s).1 ∧
-    (host.read key s).2 = (Dns.deframe s).2
+    (host.read key s).2 = streamRest s
   writeSound : ∀ o w, host.write o = some w → Sends o w
   writeComplete : ∀ o, (∃ out, Writes o out) → (host.write o).isSome
 
@@ -3340,9 +3366,7 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
   obtain ⟨codec, hcodec⟩ := Dns.Interface.obligations_satisfiable receiverProfile
   let deliver := fun r b => (delivers_exists r b).choose
   have hd : ∀ r b, Delivers r b (deliver r b) := fun r b => (delivers_exists r b).choose_spec
-  let read := fun key s =>
-    ((Dns.deframe s).1.map (deliver (.tcp key)) ++
-      (if (Dns.deframe s).2 = [] then [] else [.partialRead key]), (Dns.deframe s).2)
+  let read := readOne deliver
   let write := fun (o : Output) => match o.wire? with
     | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
     | none => none
@@ -3354,21 +3378,7 @@ theorem obligations_satisfiable : ∃ impl : Engine (Config × State), ∃ host,
     change Transition cfg st.2 i (witnessStep st.1 st.2 i).1 (witnessStep st.1 st.2 i).2
     rw [heq]
     exact witnessStep_refines hc hinv hi
-  · intro key s
-    refine ⟨⟨(Dns.deframe s).1.map (deliver (.tcp key)), by simp, ?_, rfl⟩, rfl⟩
-    intro p hp
-    have hm : ∀ (bs : List Bytes) (p : Bytes × Input),
-        p ∈ bs.zip (bs.map (deliver (.tcp key))) → Delivers (.tcp key) p.1 p.2 := by
-      intro bs
-      induction bs with
-      | nil => simp
-      | cons b bs ih =>
-        intro p hp
-        simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at hp
-        rcases hp with rfl | hp
-        · exact hd (.tcp key) b
-        · exact ih p hp
-    exact hm _ p hp
+  · exact readOne_delivers hd
   · intro o w hw
     change write o = some w at hw
     dsimp only [write] at hw
@@ -3472,7 +3482,7 @@ example : let r : RR := ⟨[], 1, 1, 60, .a 1⟩
 read; an empty stream emits none. -/
 example (key : Nat) : StreamDelivers key [0] [.partialRead key] ∧
     ¬ StreamDelivers key [0] [] ∧ ¬ StreamDelivers key [] [.partialRead key] := by
-  simp [StreamDelivers, Dns.deframe]
+  simp [StreamDelivers, nextFrame]
 
 /-- RFC 2181 section 4.1: a listener on a unicast address replies from it.
 A listener with no unicast address on the host has no legal reply source. -/
