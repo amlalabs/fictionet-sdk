@@ -9,7 +9,7 @@
 //! application events and `WIRE` queued writes, with the content octets
 //! each queue may hold set in `Config`. The decoder holds one head of at
 //! most `HEAD` octets and `LINES` field lines. Each pending server exchange
-//! retains only its Upgrade offers, bounded by the decoder's header limit.
+//! retains its method, version, TE and Upgrade fields, bounded by the decoder's header limit.
 //! Content goes up as ranges of the segment it came in.
 //!
 //! Each rule of the spec's `Move` relation is one function in `rules`,
@@ -55,6 +55,41 @@ pub use fictionet_core::byte_stream::service::{
     Command as StreamCommand, Event as StreamEvent, Octets, ReceiveEnd, SHORT, Short,
 };
 pub use fields::Head;
+
+/// The world's UTC service. A reading is a valid IMF-fixdate for `now`;
+/// absence means that this origin has no UTC clock. Tick time alone is
+/// not a civil date. The clock provider is responsible for UTC accuracy.
+pub trait Clock {
+    fn date(&self, now: Time) -> Option<[u8; 29]>;
+}
+
+/// An origin with no UTC service.
+pub struct NoClock;
+
+impl Clock for NoClock {
+    fn date(&self, _: Time) -> Option<[u8; 29]> {
+        None
+    }
+}
+
+/// Application facts the connection cannot infer from a request line.
+/// Spans index the command's head storage, including the complete target URI.
+#[derive(Clone, Copy)]
+pub struct RequestContext {
+    pub target_uri: Span,
+    pub to_proxy: bool,
+    pub server_wide: bool,
+    pub server_rejected_higher_version: bool,
+}
+
+/// Application facts needed to validate an outgoing response. The engine
+/// supplies the original method, version, TE and Upgrade fields itself.
+#[derive(Clone, Copy)]
+pub struct ResponseContext {
+    pub get_length: Option<u64>,
+    pub upgrade_acceptable: Span,
+    pub client_needs_downgrade: bool,
+}
 
 /// What a connection is set up with (`Config` and `QueueLimits`). The
 /// descriptor counts are the engine's `PENDING`, `USER` and `WIRE`.
@@ -199,6 +234,7 @@ pub enum Event<B> {
 pub enum Command<B, H> {
     Request {
         head: H,
+        context: RequestContext,
         method: Span,
         target: Span,
         version: Version,
@@ -210,6 +246,7 @@ pub enum Command<B, H> {
     /// A response to the oldest request not yet answered.
     Response {
         head: H,
+        context: ResponseContext,
         version: Version,
         status: u16,
         reason: Span,
@@ -284,10 +321,16 @@ struct Exchange<H> {
     /// A client's own request head when it offers an upgrade, to check a
     /// 101 against (RFC 9110 7.8).
     head: Option<H>,
-    /// A server's offered Upgrade values, joined by commas. Their total
-    /// size is below the decoder's accepted header-section limit; at most
-    /// PENDING exchanges retain them (RFC 9110 7.8, RFC 9112 9.5).
-    offered: Vec<u8>,
+    /// Sender validation needs these after the decoder starts another head.
+    /// Together they are bounded by the accepted request header size.
+    request: RequestFacts,
+}
+
+struct RequestFacts {
+    method: Vec<u8>,
+    version: Version,
+    te: Option<Vec<u8>>,
+    upgrade: Option<Vec<u8>>,
 }
 
 /// The message being read (`Receiving`).
@@ -391,11 +434,14 @@ pub struct Http1<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
+    K: proto::Knowledge,
+    C: Clock,
 > {
     config: Config,
+    clock: C,
     server: bool,
     decoder: proto::Decoder<HEAD, LINES>,
-    encoder: proto::Encoder<LINES>,
+    encoder: proto::Encoder<K, LINES>,
     read: Read,
     write: Write,
     /// The pending exchanges, by number. Their numbers are the `pending`
@@ -464,13 +510,15 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     /// A connection just established (`initial`). There is none unless the
     /// decoder fits its limits and the queues have room for one exchange,
     /// `PENDING + 5` events, one command's writes plus the input response
     /// reservation, and one content piece.
-    pub fn new(config: Config, server: bool) -> Option<Self> {
+    pub fn new(config: Config, server: bool, knowledge: K, clock: C) -> Option<Self> {
         if (PENDING < 1) | (USER < 6) | (WIRE < rules::RULE_WRITES + rules::READ_WRITES) {
             return None;
         }
@@ -495,9 +543,10 @@ impl<
         };
         Some(Self {
             config,
+            clock,
             server,
             decoder,
-            encoder: proto::Encoder::new(),
+            encoder: proto::Encoder::new(knowledge),
             read: Read::Head,
             write: Write::Ready,
             exchanges: Table::new(),
@@ -643,7 +692,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> SM<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> SM<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn step<I: Source<Up<StreamEvent<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.time(now);
@@ -673,7 +724,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> SM<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> SM<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn step<I: Source<Down<Command<B, H>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.time(now);
@@ -705,7 +758,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Source<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Source<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn next(&mut self) -> Option<Up<Event<B>>> {
         let event = match self.user.pop() {
@@ -745,7 +800,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Source<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Source<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn next(&mut self) -> Option<Down<StreamCommand<B>>> {
         self.give_down()
@@ -760,7 +817,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Holds<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Holds<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn holds(&self) -> bool {
         self.holds_up()
@@ -775,7 +834,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Holds<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Holds<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn holds(&self) -> bool {
         self.holds_down()
@@ -790,7 +851,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Room<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Room<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn room(&self) -> bool {
         self.room_below()
@@ -805,7 +868,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Room<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Room<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn room(&self) -> bool {
         self.room_above()
@@ -820,7 +885,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Wake for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Wake for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     fn wake(&self) -> Option<Time> {
         Http1::wake(self)

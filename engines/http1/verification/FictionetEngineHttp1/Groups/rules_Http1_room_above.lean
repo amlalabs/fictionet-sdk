@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Down
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Command
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_takes_command
@@ -24,49 +26,59 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::room_above]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::room_above]:
     Source: 'engines/http1/src/rules.rs'
     Visibility: public -/
 def rules.Http1.room_above
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
   rules.Http1.takes_command coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self
 
-/-- [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_http1::Command<B, H>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::room]:
+/-- [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_http1::Command<B, H>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::room]:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.Insts.Fictionet_coreRoomDownCommand.room
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
   rules.Http1.room_above coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self
 
-/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_http1::Command<B, H>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}]
+/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_http1::Command<B, H>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'engines/http1/src/lib.rs' -/
 @[reducible]
-def Http1.Insts.Fictionet_coreRoomDownCommand {B : Type _} {H : Type _} (HEAD :
-  Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE
-  : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H) :
-  fictionet_core.Room (Http1 B H HEAD LINES PENDING USER WIRE)
+def Http1.Insts.Fictionet_coreRoomDownCommand {B : Type _} {H : Type _} {K :
+  Type _} {C : Type _} (HEAD : Std.Usize) (LINES : Std.Usize) (PENDING :
+  Std.Usize) (USER : Std.Usize) (WIRE : Std.Usize)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C) :
+  fictionet_core.Room (Http1 B H K C HEAD LINES PENDING USER WIRE)
   (fictionet_core.stack.Down (Command B H)) := {
   room := Http1.Insts.Fictionet_coreRoomDownCommand.room
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
     corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst
 }
 
 end fictionet_engine_http1

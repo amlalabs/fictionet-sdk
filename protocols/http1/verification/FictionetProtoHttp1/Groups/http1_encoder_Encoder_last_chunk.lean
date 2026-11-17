@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_encoder_write
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,14 +23,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::last_chunk]:
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::last_chunk]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.last_chunk
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (out : Slice Std.U8)
-  :
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (out : Slice Std.U8) :
   Result ((core.result.Result Unit http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
+    (http1.encoder.Encoder K LINES) × (Slice Std.U8))
   := do
   let (s, b) ←
     match self.state with
@@ -43,22 +45,27 @@ def http1.encoder.Encoder.last_chunk
       ok (http1.encoder.Sending.UntilClose, false)
   if b
   then
-    let s1 ←
-      lift (Array.to_slice (Array.make 3#usize [ 48#u8, 13#u8, 10#u8 ]))
-    let (o, out1) ← http1.encoder.write out 0#usize s1
-    match o with
-    | none =>
-      ok (core.result.Result.Err http1.encoder.Refused.Room,
-        { self with state := s }, out1)
-    | some «end» =>
-      ok (core.result.Result.Ok (),
-        {
-          self
-            with
-            state := http1.encoder.Sending.Trailers,
-            filled := «end»,
-            count := 0#usize
-        }, out1)
+    if self.need_content && (¬ self.saw_content)
+    then
+      ok (core.result.Result.Err http1.encoder.Refused.Invalid,
+        { self with state := s }, out)
+    else
+      let s1 ←
+        lift (Array.to_slice (Array.make 3#usize [ 48#u8, 13#u8, 10#u8 ]))
+      let (o, out1) ← http1.encoder.write out 0#usize s1
+      match o with
+      | none =>
+        ok (core.result.Result.Err http1.encoder.Refused.Room,
+          { self with state := s }, out1)
+      | some «end» =>
+        ok (core.result.Result.Ok (),
+          {
+            self
+              with
+              state := http1.encoder.Sending.Trailers,
+              filled := «end»,
+              count := 0#usize
+          }, out1)
   else
     ok (core.result.Result.Err http1.encoder.Refused.Invalid,
       { self with state := s }, out)

@@ -16,6 +16,8 @@
     clippy::manual_range_contains
 )]
 
+extern crate alloc;
+
 #[cfg(test)]
 #[macro_use]
 extern crate std;
