@@ -23,7 +23,7 @@ specification's `dispatch`, filtered by that admission.
 
 * `model_meets`: every field of `Interface.Obligations`, for every setup
   authority and every storage capacity, raised to the
-  configuration's mandatory floor (`Output.Capacity.withFloor`).
+  configuration's mandatory and advertised-delivery floor (`Output.Capacity.withFloor`).
 * `conforming`, `model_runs`, `model_drives`: an infinite execution of the
   model on the specification's example client conforms (`Conforms`: valid
   setup, initial state, distinct provider identities, a spec step at every
@@ -193,7 +193,9 @@ def prepareModel (st : State) (event : Event) : Option Output.Plan := by
   exact if ∃ after, Step st.1 st.2 event after then some (fullPlan st.2 (successor st.1 st.2 event))
     else none
 
-/-- The model engine with output storage `capacity`. -/
+/-- The model engine raises setup provision to the advertised-delivery and
+mandatory floor. The concrete runs below retain their original smaller queue
+bounds; monotonicity transports those proofs to this setup provision. -/
 def model (capacity : Output.Capacity) : Engine State where
   start config n := (config, initial config n)
   capacity st := capacity.withFloor st.1
@@ -442,10 +444,6 @@ def opportunities : Nat → Option Opportunity
 
 /-- Output storage for the example: room for every queue in the run. -/
 def capacity : Output.Capacity := ⟨32, 32, 8, 32⟩
-
-/-- The chosen storage already meets the floor of the example client. -/
-theorem capacity_floor : capacity.withFloor config = capacity :=
-  Output.Capacity.withFloor_of_floor (by unfold Output.Floor Output.startupCharge; decide)
 
 /-! ### The classical transitions, computed -/
 
@@ -737,7 +735,7 @@ theorem model_runs :
   have h : Step config (states n) (events n) (candidate config (states n) (events n)) := by
     rw [(edge n).2]
     exact (edge n).1
-  rw [model_step_candidate h (by rw [(edge n).2, capacity_floor]; exact bounded (n + 1)), (edge n).2]
+  rw [model_step_candidate h (by rw [(edge n).2]; exact Output.Capacity.withFloor_bounded (bounded (n + 1)) config), (edge n).2]
 
 /-- The model's driver makes the same decision at every offered turn: the
 dispatched input is ready, its output fits, and it is the run's input. -/
@@ -748,10 +746,11 @@ theorem model_drives : ∀ n opportunity, opportunities n = some opportunity →
     rw [(edge n).2]
     exact (edge n).1
   have e : ∃ after, Step config (states n) (events n) after := ⟨_, h⟩
-  have r : Output.reserve capacity (states n)
+  have r : Output.reserve (capacity.withFloor config) (states n)
       (fullPlan (states n) (candidate config (states n) (events n))) = true :=
-    (reserve_fullPlan capacity _ _).2 (by rw [(edge n).2]; exact bounded (n + 1))
-  simp [model, dispatched n opportunity offered, prepareModel, e, successor_candidate h, capacity_floor, r]
+    (reserve_fullPlan (capacity.withFloor config) _ _).2
+      (by rw [(edge n).2]; exact Output.Capacity.withFloor_bounded (bounded (n + 1)) config)
+  simp [model, dispatched n opportunity offered, prepareModel, e, successor_candidate h, r]
 
 /-! ## A server section blocked on the dynamic table
 
@@ -767,10 +766,6 @@ def serverConfig : Config :=
     localSettings := [⟨0x21, 0⟩, ⟨1, 220⟩, ⟨7, 1⟩, ⟨6, 16384⟩]
     maxBidirectional := 100
     bidirectionalCredit := 1 }
-
-/-- The chosen storage also meets the floor of the server. -/
-theorem capacity_floor_server : capacity.withFloor serverConfig = capacity :=
-  Output.Capacity.withFloor_of_floor (by unfold Output.Floor Output.startupCharge; decide)
 
 def serverTrust : SetupTrust where
   network := fun _ _ _ _ _ => False
@@ -1077,11 +1072,12 @@ theorem blocked_model_resumes :
     rw [resumed]
     exact blocked_bounded.2.2.2.2.2.2.2
   have e : ∃ after, Step serverConfig t6 (.resume 0 false false false) after := ⟨_, h⟩
-  have r : Output.reserve capacity t6
+  have r : Output.reserve (capacity.withFloor serverConfig) t6
       (fullPlan t6 (candidate serverConfig t6 (.resume 0 false false false))) = true :=
-    (reserve_fullPlan capacity _ _).2 fits
-  refine ⟨?_, by rw [model_step_candidate h (by rw [capacity_floor_server]; exact fits), resumed]⟩
-  simp [model, resume_dispatched, prepareModel, e, successor_candidate h, capacity_floor_server, r]
+    (reserve_fullPlan (capacity.withFloor serverConfig) _ _).2
+      (Output.Capacity.withFloor_bounded fits serverConfig)
+  refine ⟨?_, by rw [model_step_candidate h (Output.Capacity.withFloor_bounded fits serverConfig), resumed]⟩
+  simp [model, resume_dispatched, prepareModel, e, successor_candidate h, r]
 
 /-- The model runs the whole blocked sequence from its start. -/
 theorem blocked_model_run :
@@ -1094,7 +1090,7 @@ theorem blocked_model_run :
       (model capacity).step (serverConfig, s) event = some (serverConfig, next) := by
     intro s next event h e fits
     rw [← e] at h fits ⊢
-    exact model_step_candidate h (by rw [capacity_floor_server]; exact fits)
+    exact model_step_candidate h (Output.Capacity.withFloor_bounded fits serverConfig)
   show (model capacity).run (serverConfig, t0) blockedEvents = _
   simp only [blockedEvents, Engine.run, step s0 c0 b1, step s1 c1 b2, step s2 c2 b3, step s3 c3 b4,
     step s4 c4 b5, step s5 c5 b6, blocked_model_resumes.2, Option.bind_some]
