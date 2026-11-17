@@ -1199,7 +1199,9 @@ theorem flag8_128 (x : U8) :
       simp only [UScalarTy.numBits] at bits ⊢
       change (bits &&& (128#8 : BitVec 8) != (0#8 : BitVec 8)) =
         bits.getLsbD 7
-      bv_decide
+      rw [show (128#8 : BitVec 8) = BitVec.twoPow 8 7 by decide,
+        BitVec.and_twoPow]
+      cases bits.getLsbD 7 <;> decide
     rw [hb]
     have hlast : bits.getLsbD 7 = decide (128 ≤ bits.toNat) := by
       simpa only [UScalarTy.numBits, show 8 - 1 = 7 by decide] using
@@ -1225,7 +1227,9 @@ theorem flag8_64 (x : U8) :
       simp only [UScalarTy.numBits] at bits ⊢
       change (bits &&& (64#8 : BitVec 8) != (0#8 : BitVec 8)) =
         bits.getLsbD 6
-      bv_decide
+      rw [show (64#8 : BitVec 8) = BitVec.twoPow 8 6 by decide,
+        BitVec.and_twoPow]
+      cases bits.getLsbD 6 <;> decide
     rw [hb, Bool.beq_eq_decide_eq]
     simp [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
 
@@ -1241,7 +1245,9 @@ theorem flag32_31 (x : U32) :
       simp only [UScalarTy.numBits] at bits ⊢
       change (bits &&& (2147483648#32 : BitVec 32) != (0#32 : BitVec 32)) =
         bits.getLsbD 31
-      bv_decide
+      rw [show (2147483648#32 : BitVec 32) = BitVec.twoPow 32 31 by decide,
+        BitVec.and_twoPow]
+      cases bits.getLsbD 31 <;> decide
     rw [hb, Bool.beq_eq_decide_eq]
     simp [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
 
@@ -1257,7 +1263,9 @@ theorem flag32_30 (x : U32) :
       simp only [UScalarTy.numBits] at bits ⊢
       change (bits &&& (1073741824#32 : BitVec 32) != (0#32 : BitVec 32)) =
         bits.getLsbD 30
-      bv_decide
+      rw [show (1073741824#32 : BitVec 32) = BitVec.twoPow 32 30 by decide,
+        BitVec.and_twoPow]
+      cases bits.getLsbD 30 <;> decide
     rw [hb, Bool.beq_eq_decide_eq]
     simp [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
 
@@ -1273,7 +1281,9 @@ theorem flag32_29 (x : U32) :
       simp only [UScalarTy.numBits] at bits ⊢
       change (bits &&& (536870912#32 : BitVec 32) != (0#32 : BitVec 32)) =
         bits.getLsbD 29
-      bv_decide
+      rw [show (536870912#32 : BitVec 32) = BitVec.twoPow 32 29 by decide,
+        BitVec.and_twoPow]
+      cases bits.getLsbD 29 <;> decide
     rw [hb, Bool.beq_eq_decide_eq]
     simp [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
 
