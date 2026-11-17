@@ -11,6 +11,8 @@ package httpEngineProofs where
 
 @[default_target] lean_lib Http1CapacityExamples
 
+@[default_target] lean_lib Http1ConnectExamples
+
 @[default_target] lean_lib Http1Satisfiable
 
 @[default_target] lean_lib Http1ByteStream
