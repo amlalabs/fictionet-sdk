@@ -1,4 +1,6 @@
-import Http1Reference.Client
+import Http1Reference.SpEqFields
+import Http1Reference.SpEqCoding
+import Http1Reference.SpEqLength
 
 /-!
 # All decodings of a response head frame the body alike
@@ -17,66 +19,6 @@ open Interface
 set_option autoImplicit false
 
 namespace ClientFacts
-
-/-! ## Values up to the length of runs of SP -/
-
-/-- Each run of SP cut to one SP. `prevSp`: the octet before was an SP. -/
-def squashGo : Bool → Bytes → Bytes
-  | _, [] => []
-  | prevSp, x :: r =>
-    if x == bSP then (if prevSp then squashGo true r else x :: squashGo true r)
-    else x :: squashGo false r
-
-/-- The octets agree up to the length of each run of SP. -/
-def SpEq (a b : Bytes) : Prop := squashGo false a = squashGo false b
-
-theorem SpEq.refl (a : Bytes) : SpEq a a := rfl
-
-/-- Two field sections with the same names, in order, and values that agree up
-to the length of runs of SP. -/
-def FoldAgree (fs fs' : List Field) : Prop :=
-  Each2 (fun f g => g.name = f.name ∧ SpEq f.value g.value) fs fs'
-
-theorem squashGo_append_other (x : Byte) (hx : (x == bSP) = false) (r : Bytes) :
-    ∀ (a : Bytes) (b : Bool), squashGo b (a ++ x :: r) = squashGo b a ++ x :: squashGo false r
-  | [], b => by simp [squashGo, hx]
-  | y :: a, b => by
-    by_cases hy : (y == bSP) = true
-    · cases b <;> simp [squashGo, hy, squashGo_append_other x hx r a]
-    · simp [squashGo, hy, squashGo_append_other x hx r a]
-
-/-- Joining with a comma keeps the agreement. -/
-theorem spEq_comma {a a' w w' : Bytes} (ha : SpEq a a') (hw : SpEq w w') :
-    SpEq (a ++ [bComma] ++ w) (a' ++ [bComma] ++ w') := by
-  unfold SpEq at *
-  have hc : (bComma == bSP) = false := by decide
-  simp only [List.append_assoc, List.singleton_append]
-  rw [squashGo_append_other bComma hc w a false, squashGo_append_other bComma hc w' a' false,
-    ha, hw]
-
-/-! ## The three facts the framing needs (the grammar side) -/
-
-/-- OPEN. Two decodings of the same lines agree up to the SP that replace each
-obs-fold. -/
-theorem recvFieldSection_agree (ch : Choices) (h : StrictLines ch) (fls : List Bytes)
-    (fs fs' : List Field) (h1 : RecvFieldSection ch true true fls fs)
-    (h2 : RecvFieldSection ch true true fls fs') : FoldAgree fs fs' := by
-  sorry
-
-/-- OPEN. A Transfer-Encoding value parses or not whatever the length of its
-runs of SP (SP stands only in OWS, BWS and quoted strings), and so does whether
-chunked is the final coding. -/
-theorem parseTransferEncoding_spEq {v v' : Bytes} (h : SpEq v v') :
-    (parseTransferEncoding v = none ↔ parseTransferEncoding v' = none) ∧
-      ∀ tcs tcs', parseTransferEncoding v = some tcs → parseTransferEncoding v' = some tcs' →
-        chunkedFinal tcs' = chunkedFinal tcs := by
-  sorry
-
-/-- OPEN. A Content-Length value reads the same whatever the length of its runs
-of SP (SP stands only in the OWS of a list). -/
-theorem contentLengthOf_spEq (ch : Choices) {v v' : Bytes} (h : SpEq v v') :
-    contentLengthOf ch v = contentLengthOf ch v' := by
-  sorry
 
 /-! ## Fields that agree -/
 
