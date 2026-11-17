@@ -21,3 +21,10 @@ package httpThreeSpec where
 
 @[default_target] lean_lib Http3EngineProgress where
   roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable]
+
+@[default_target] lean_lib Http3EngineRefinement where
+  roots := #[`Http3EngineSpec.WireParsing, `Http3EngineSpec.QpackRefinement,
+    `Http3EngineSpec.MessageRefinement, `Http3EngineSpec.InputRefinement,
+    `Http3EngineSpec.QueueEncoding, `Http3EngineSpec.QueueState,
+    `Http3EngineSpec.QueueSending, `Http3EngineSpec.QueueLifecycle, `Http3EngineSpec.QueueReceiving,
+    `Http3EngineSpec.QueueInvariant, `Http3EngineSpec.MessageReceiving]

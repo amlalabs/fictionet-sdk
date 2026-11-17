@@ -94,8 +94,11 @@ SETTINGS_QPACK_MAX_TABLE_CAPACITY the decoder sent. `none` is a connection
 error of type QPACK_ENCODER_STREAM_ERROR, raised for: a capacity above
 `maxCapacity` (4.3.1); an invalid static index (3.1); a reference to an
 evicted or never-inserted entry (2.2.3); an entry larger than the capacity
-(3.2.2). Duplicate entries are not an error (3.2). -/
+(3.2.2). A zero advertised maximum forbids every encoder instruction,
+including Set Dynamic Table Capacity zero (3.2.3); the HTTP/3 engine already
+enforces this rule. Duplicate entries are not an error (3.2). -/
 def applyEncoderInstr (maxCapacity : Nat) (t : DynTable) (i : EncoderInstr) : Option DynTable :=
+  if maxCapacity = 0 then none else
   match i with
   | .setCapacity c => if c ≤ maxCapacity then some (t.setCapacity c) else none
   | _ =>
