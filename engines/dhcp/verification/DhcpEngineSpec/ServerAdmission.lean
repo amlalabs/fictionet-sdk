@@ -198,16 +198,40 @@ theorem unknown_inform_unchanged {c : ServerConfig} {entropy : Entropy}
     (hscope : receivePool c r = none) (h : ServerReceive c entropy s r t) : t = s := by
   cases h <;> simp_all [selectedOther, requestKind]
 
+theorem emitted_inform_has_reply {c : ServerConfig} {entropy : Entropy}
+    {s next : ServerState} {r : Received} {pool : Nat} {observation : ServerObservation}
+    (hkind : r.message.msgType = .inform) (hscope : receivePool c r = some pool)
+    (step : ServerTransition c entropy s (.receive r) observation next)
+    (grew : next.outputs.length = s.outputs.length + 1) :
+    ∃ reply, InformReply c r pool reply := by
+  cases step with
+  | receive receive _ _ =>
+    cases receive with
+    | inform pool' _ reply _ _ scope _ _ _ allowed _ =>
+      rw [hscope] at scope
+      cases scope
+      exact ⟨reply, allowed⟩
+    | _ => all_goals first
+        | (change s.outputs.length = s.outputs.length + 1 at grew; omega)
+        | simp_all
+  | _ => all_goals (change s.outputs.length = s.outputs.length + 1 at grew; omega)
+
 theorem in_scope_inform_sends {r : Received} {pool : Nat} {p : Pool}
     (hkind : r.message.msgType = .inform) (hscope : receivePool exampleServer r = some pool)
     (hpool : exampleServer.pools[pool]? = some p) (haddr : r.message.ciaddr ≠ 0)
-    (hsubnet : onSubnet p r.message.ciaddr = true) {o : ServerObservation} {next : ServerState}
+    (hsubnet : onSubnet p r.message.ciaddr = true)
+    (representable : ∃ reply, InformReply exampleServer r pool reply)
+    {o : ServerObservation} {next : ServerState}
     (h : ServerTransition exampleServer exampleEntropy sv0 (.receive r) o next) :
     o = .consumed ∧ next.outputs.length = 1 := by
   cases h with
   | receive hr _ _ =>
     cases hr with
     | inform _ _ _ _ _ _ _ _ _ _ _ => exact ⟨rfl, rfl⟩
+    | informUnrepresentable pool' _ _ scope _ _ _ impossible =>
+      rw [hscope] at scope
+      cases scope
+      exact (impossible representable).elim
     | inconsistentInform pool' p' _ hscope' hpool' bad =>
       rw [hscope] at hscope'
       cases hscope'
@@ -251,7 +275,8 @@ theorem fixed_rejects_former_silence :
     ¬ ServerTransition exampleServer exampleEntropy sv0 (.receive relayReceived) .consumed sv0 := by
   intro h
   have impossible := (in_scope_inform_sends (pool := 0) (p := exampleServer.pools[0])
-    rfl (by decide) rfl (by decide) (by decide) h).2
+    rfl (by decide) rfl (by decide) (by decide)
+    (emitted_inform_has_reply rfl (by decide) fixed_relayInform_transition (by decide)) h).2
   cases impossible
 
 theorem fixed_relayInform_actual_output :
@@ -261,7 +286,8 @@ theorem fixed_relayInform_actual_output :
     ⟨_, _, fixed_relayInform_transition⟩
   intro o next h
   exact in_scope_inform_sends (pool := 0) (p := exampleServer.pools[0])
-    rfl (by decide) rfl (by decide) (by decide) h
+    rfl (by decide) rfl (by decide) (by decide)
+    (emitted_inform_has_reply rfl (by decide) fixed_relayInform_transition (by decide)) h
 
 def localReceived : Received :=
   { relayReceived with message := { relayReceived.message with giaddr := 0 } }
@@ -297,9 +323,11 @@ theorem localInform_actual_output :
   apply serverStep_all (P := fun o next => o = .consumed ∧ next.outputs.length = 1)
     ⟨_, _, localInform_transition⟩
   intro o next h
-  exact in_scope_inform_sends rfl hp rfl haddr hsubnet h
+  exact in_scope_inform_sends rfl hp rfl haddr hsubnet
+    (emitted_inform_has_reply rfl hp localInform_transition (by decide)) h
 
 #print axioms relayInform_conforms
+#print axioms emitted_inform_has_reply
 #print axioms inform_known_subnet
 #print axioms allocation_lookup_unchanged
 #print axioms relayInform_requestOk
