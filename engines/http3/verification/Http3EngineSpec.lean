@@ -1494,12 +1494,27 @@ backpressure, not a peer refusal and not another queue of complete DATA frames
 def DataReady (s : Connection) (id : Nat) : Prop :=
   ∀ r, s.streams id = some r → r.pending = [] ∧ PushReady s r
 
-/-- A whole DATA frame event obeys the same readiness as its chunks. Other
-frames are always ready: field sections wait as bounded pending sections and
-unknown frames are counted (`receiveFrame`). -/
+/-- A new field section starts only after the preceding section or FIN has
+been consumed. The first section may itself block on QPACK or a push promise;
+following sections stay with the provider. Counting blocked streams alone
+does not bound a list of later sections (RFC 9204 section 2.2.1; RFC 9114
+sections 4.1 and 4.6; RFC 9000 section 4). This is backpressure, not refusal
+of a field section within the advertised size limit. -/
+def SectionReady (s : Connection) (id : Nat) : Prop :=
+  ∀ r, s.streams id = some r → r.pending = []
+
+/-- Whole DATA and field-section events obey the same ordered readiness as
+their streaming counterparts. Unknown frames are counted without retention. -/
 def FrameReady (s : Connection) (id : Nat) : Frame → Prop
   | .data _ => DataReady s id
+  | .headers _ | .pushPromise _ _ => SectionReady s id
   | _ => True
+
+theorem section_ready_empty {s : Connection} {id : Nat} {frame : Frame} {sec : Section}
+    {row : Stream} (ready : FrameReady s id frame) (hasSection : frame.sec = some sec)
+    (found : s.streams id = some row) : row.pending = [] := by
+  cases frame <;> try cases hasSection
+  all_goals exact ready row found
 
 /-- A DATA frame, whole or chunked, is never added to a stream's pending list. -/
 theorem receiveFrame_data_not_pending {c : Config} {s : Connection} {id : Nat} {bytes : Bytes}
@@ -1546,15 +1561,31 @@ def processFinish (c : Config) (s : Connection) (id : Nat) (r : Stream) : Connec
         | _ => next
       emit next [] (if r.tunnel then [.tunnelClosed id false] else [.complete id])
 
-/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: FIN waits behind
-blocked frames; pre-type closure remains harmless. -/
+/-- RFC 9114 section 4.1 and RFC 9204 section 2.2.1: FIN waits behind the
+one blocked section; pre-type closure remains harmless. A repeated terminal
+observation cannot append another retained FIN. The provider fit supplies
+exactly-once terminal delivery, but HTTP need not retain duplicates even on
+an arbitrary semantic call schedule. -/
 def receiveFinish (c : Config) (s : Connection) (id : Nat) : Connection :=
   match s.streams id with
   | none => s
   | some r =>
     if r.receivingOpen = false then s
     else if r.pending.isEmpty then processFinish c s id r
+    else if .finish ∈ r.pending then s
     else putStream s id { r with pending := r.pending ++ [.finish] }
+
+theorem blocked_finish_idempotent (c : Config) (s : Connection) (id : Nat) (row : Stream)
+    (found : s.streams id = some row) (open_ : row.receivingOpen = true)
+    (pending : row.pending ≠ []) :
+    receiveFinish c (receiveFinish c s id) id = receiveFinish c s id := by
+  have occupied : row.pending.isEmpty = false := by
+    cases held : row.pending with
+    | nil => exact False.elim (pending held)
+    | cons first rest => rfl
+  by_cases ended : Pending.finish ∈ row.pending
+  · simp [receiveFinish, found, open_, occupied, ended]
+  · simp [receiveFinish, found, open_, occupied, ended, putStream]
 
 /-- RFC 9204 section 2.2.1: resumed processing removes exactly the oldest
 queued input; its saved RIC is not reconstructed a second time. -/
@@ -2725,6 +2756,19 @@ def Step (c : Config) (before : Connection) (event : Event) (after : Connection)
 
 /-- RFC 9114 sections 3 and 7.2.4.2: a finite execution prefix; Conforms
 additionally fixes authenticated initial state and immutable configuration. -/
+theorem step_frame_ready {c : Config} {before after : Connection} {id : Nat} {frame : Frame}
+    {duplicates excess repair : Bool}
+    (step : Step c before (.frame id frame duplicates excess repair) after) : FrameReady before id frame := by
+  rcases step with ⟨_, _, _, _, result, _, _⟩ | ⟨_, _, drain, _⟩
+  · cases result with
+    | core next core => cases core; assumption
+    | escalate next _ _ core => cases core; assumption
+    | errorResponse next _ _ _ _ _ _ core => cases core; assumption
+    | finalInsteadOfContinue next _ _ _ _ _ _ core => cases core; assumption
+    | otherOversizedStatus next _ _ _ _ _ _ core => cases core; assumption
+    | cancelAfterReset _ _ _ input => cases input
+  · cases drain
+
 inductive Run (c : Config) : Connection → List Event → Connection → Prop where
   | nil (s : Connection) : Run c s [] s
   | cons (s next final : Connection) (event : Event) (rest : List Event)
@@ -3238,6 +3282,30 @@ example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.data [1]) := by
   intro ready
   have empty := (ready blockedRow (by simp [putStream])).1
   simp [blockedRow] at empty
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.headers (literalSection [])) := by
+  intro ready
+  have empty := ready blockedRow (by simp [putStream])
+  simp [blockedRow] at empty
+
+example : ¬ FrameReady (putStream fresh 0 blockedRow) 0 (.pushPromise 0 (literalSection [])) := by
+  intro ready
+  have empty := ready blockedRow (by simp [putStream])
+  simp [blockedRow] at empty
+
+example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 0
+    (.headers (literalSection [])) := by
+  intro row found
+  simp [putStream] at found
+  cases found
+  rfl
+
+def blockedFinished : Connection := receiveFinish config (putStream fresh 0 blockedRow) 0
+
+example : (blockedFinished.streams 0).map Stream.pending =
+    some [.frame (.headers (literalSection [])), .finish] := by decide +kernel
+
+example : (receiveFinish config blockedFinished 0).streams 0 = blockedFinished.streams 0 := by decide +kernel
 
 example : FrameReady (putStream fresh 0 { kind := .request, isLocal := false }) 0 (.data [1]) := by
   intro r found
@@ -4685,6 +4753,31 @@ theorem Obligations.stepSound {σ : Type} {trust : SetupTrust} {impl : Engine σ
       subst next
       exact (ob.prepareSound config st event plan valid reachable prepared).1
     · simp [reserved] at taken
+
+theorem Obligations.section_starts_empty {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state next : σ) (id : Nat) (frame : Frame)
+    (duplicates excess repair : Bool) (sec : Section) (row : Stream)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state)
+    (taken : impl.step state (.frame id frame duplicates excess repair) = some next)
+    (hasSection : frame.sec = some sec) (found : (impl.view state).streams id = some row) :
+    row.pending = [] :=
+  section_ready_empty (step_frame_ready (ob.stepSound config state _ next valid reachable taken)) hasSection found
+
+/-- A correct implementation cannot consume another field section behind a
+blocked section or retained FIN. The exact same offer remains at the provider;
+prepareComplete does not require accepting it into an unbounded pending list. -/
+theorem Obligations.blocked_section_pending {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) (config : Config) (state : σ) (id : Nat) (frame : Frame)
+    (duplicates excess repair : Bool) (sec : Section) (row : Stream)
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config state)
+    (hasSection : frame.sec = some sec) (found : (impl.view state).streams id = some row)
+    (blocked : row.pending ≠ []) :
+    impl.step state (.frame id frame duplicates excess repair) = none := by
+  cases taken : impl.step state (.frame id frame duplicates excess repair) with
+  | none => rfl
+  | some next => exact False.elim (blocked
+      (ob.section_starts_empty config state next id frame duplicates excess repair sec row
+        valid reachable taken hasSection found))
 
 theorem Obligations.stepBounded {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     (ob : Obligations trust impl) (config : Config) (st : σ) (event : Event) (next : σ)

@@ -909,7 +909,11 @@ theorem blocked_edges :
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) peerOpen_t0
   have e1 := by
     have core := CoreStep.frame (c := serverConfig) t1 0 (.headers blockedSection) false false false
-      trivial
+      (by
+        intro row found
+        simp [t1, putStream] at found
+        cases found
+        rfl)
     rw [receiveFrame_t1] at core
     exact edge_live (by decide) (ready_of (by decide) (by decide)) core (by decide) receiveFrame_t1
   have e2 := by
