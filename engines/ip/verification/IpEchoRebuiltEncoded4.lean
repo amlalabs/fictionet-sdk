@@ -13,8 +13,8 @@ the same full wire contract as an unfragmented request. -/
 theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
     (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
     (queued sending : Machine) (ttl : Ttl.Valid queued) (paths : PathMtuRowsValid cfg queued)
-    (receivedAt : Nat) (p0 : Bytes) (broadcast : Bool) (specific : Bytes)
-    (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 broadcast) (clean : Clean4 p0)
+    (receivedAt : Nat) (p0 : Bytes) (link : LinkCast) (specific : Bytes)
+    (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 link) (clean : Clean4 p0)
     (n ecn : Nat) (payload : Bytes) (length : payload.length = n)
     (sized : v4Ihl p0 * 4 + n ≤ 65535) (codeBound : ecn < 4)
     (chosen : SpecDest cfg false (destination4 (reassembledEcn4 (header4 p0) n ecn)) (some specific))
@@ -41,7 +41,7 @@ theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
         (Reassembly4.rebuilt p0 n ecn payload)
         (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) := by
   obtain ⟨meaning, received, long, exactHeader, clear, framed, sourceRoutes, closed⟩ :=
-    received4_rebuilt_routes cfg valid receivedAt p0 broadcast specific wellFormed addressed clean
+    received4_rebuilt_routes cfg valid receivedAt p0 link specific wellFormed addressed clean
       n ecn payload length sized codeBound chosen accepted
   refine ⟨meaning, echo4_context_encoded cfg valid codec contract queued sending ttl paths _ _ specific
     _ receivedAt received long exactHeader clear rfl framed sourceRoutes closed code id sq data body bytes
@@ -57,8 +57,8 @@ theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
 header, reconstructed payload, codec output and IP emission. -/
 def RebuiltEcho4WireContract (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
     (queued sending : Machine) : Prop :=
-  ∀ (receivedAt : Nat) (p0 : Bytes) (broadcast : Bool) (specific : Bytes),
-    WellFormed4 p0 → Addressed4 cfg p0 broadcast → Clean4 p0 →
+  ∀ (receivedAt : Nat) (p0 : Bytes) (link : LinkCast) (specific : Bytes),
+    WellFormed4 p0 → Addressed4 cfg p0 link → Clean4 p0 →
     ∀ (n ecn : Nat) (payload : Bytes), payload.length = n →
     v4Ihl p0 * 4 + n ≤ 65535 → ecn < 4 →
     SpecDest cfg false (destination4 (reassembledEcn4 (header4 p0) n ecn)) (some specific) →
@@ -97,8 +97,8 @@ theorem Obligations.rebuilt_echo4_wire_contract {State : Type} {engine : Engine 
 whose numeric sending invariants follow from the reachable input state. -/
 theorem Obligations.rebuilt_echo4_wire_contract_after_receive {State : Type} {engine : Engine State}
     (obligations : Obligations engine) (cfg : Config) (state : State)
-    (reachable : engine.Reachable cfg state) (queued sending : Machine) (p : Bytes) (broadcast : Bool)
-    (receive : Receive4 cfg (engine.view state) p broadcast queued) :
+    (reachable : engine.Reachable cfg state) (queued sending : Machine) (p : Bytes) (link : LinkCast)
+    (receive : Receive4 cfg (engine.view state) p link queued) :
     RebuiltEcho4WireContract cfg engine.codec queued sending := by
   have valid := (obligations.reachable_ready cfg reachable).1
   have ttl := obligations.ttl_valid cfg state reachable

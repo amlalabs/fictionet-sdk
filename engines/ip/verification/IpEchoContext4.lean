@@ -20,8 +20,8 @@ theorem specific4_length (cfg : Config) (valid : cfg.Valid) (destination source 
 routes after this host updates Timestamp options. All framing and route facts
 come from header reception, rather than an extra caller assertion. -/
 theorem received4_whole_routes (cfg : Config) (valid : cfg.Valid) (now : Nat)
-    (p : List UInt8) (broadcast : Bool) (specific : List UInt8)
-    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p broadcast) (clean : Clean4 p)
+    (p : List UInt8) (link : LinkCast) (specific : List UInt8)
+    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
     (chosen : SpecDest cfg false (destination4 (header4 p)) (some specific))
     (accepted : ValidIcmp (control4 (stampHeader4 now (some specific) (header4 p))
       (payload4 p) false (some specific))) :
@@ -32,7 +32,7 @@ theorem received4_whole_routes (cfg : Config) (valid : cfg.Valid) (now : Nat)
       request.header.options.filter Ipv4Option.isSourceRoute =
         framedSourceRoutes 20 ((header4 control.header).drop 20) ∧
       ¬ Ipv4IncompleteSourceRoute request := by
-  obtain ⟨request, meaning, received⟩ := received4_whole cfg valid now p broadcast specific
+  obtain ⟨request, meaning, received⟩ := received4_whole cfg valid now p link specific
     wellFormed addressed clean chosen accepted
   obtain ⟨long, version, ihl, total, fits, checksum⟩ := wellFormed
   have headerLength : (header4 p).length = v4Ihl p * 4 := by

@@ -32,8 +32,8 @@ set_option maxRecDepth 4096 in
 emitted datagram to the full protocol EchoReplyFor relation. -/
 theorem received4_action_encoded (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
     (queued sending : Machine) (wire : Echo4WireContract cfg codec queued sending)
-    (receivedAt : Nat) (p : Bytes) (broadcast : Bool) (specific : Bytes)
-    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p broadcast) (clean : Clean4 p)
+    (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes)
+    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
     (chosen : SpecDest cfg false (destination4 (header4 p)) (some specific))
     (accepted : ValidIcmp (control4 (stampHeader4 receivedAt (some specific) (header4 p))
       (payload4 p) false (some specific)))
@@ -61,7 +61,7 @@ theorem received4_action_encoded (cfg : Config) (codec : FictionetSpec.Ip.Interf
   have peer : singleHost4 cfg (source4 (header4 p)) = true := by
     change singleHost4 cfg (source4 (stampHeader4 receivedAt (some specific) (header4 p))) = true at replyable
     rwa [(stamp_addresses receivedAt _ _ long).1] at replyable
-  exact wire receivedAt p broadcast specific wellFormed addressed clean chosen accepted code id sq data body bytes
+  exact wire receivedAt p link specific wellFormed addressed clean chosen accepted code id sq data body bytes
     message peer encoded emits hop routes route
 
 #print axioms icmp4_action_echo_selected
@@ -74,9 +74,9 @@ produces an encoded Echo Reply satisfying the protocol's complete contract. -/
 theorem Obligations.received4_action_encoded {State : Type} {engine : Engine State}
     (obligations : Obligations engine) (cfg : Config) (state : State)
     (reachable : engine.Reachable cfg state) (queued sending : Machine)
-    (receivedAt : Nat) (p : Bytes) (broadcast : Bool) (specific : Bytes)
-    (receive : Receive4 cfg (engine.view state) p broadcast queued)
-    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p broadcast) (clean : Clean4 p)
+    (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes)
+    (receive : Receive4 cfg (engine.view state) p link queued)
+    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
     (chosen : SpecDest cfg false (destination4 (header4 p)) (some specific))
     (accepted : ValidIcmp (control4 (stampHeader4 receivedAt (some specific) (header4 p))
       (payload4 p) false (some specific)))
@@ -90,8 +90,8 @@ theorem Obligations.received4_action_encoded {State : Type} {engine : Engine Sta
       EchoReplyFor (addr4 specific)
         (some (min 65535 (emtuS4 cfg queued outgoing.source outgoing.destination outgoing.tos))) request
         (emittedMeaning4 sending (outgoing.request body) bytes) := by
-  have wire := obligations.echo4_wire_contract_after_receive cfg state reachable queued sending p broadcast receive
-  exact IpSpec.Interface.received4_action_encoded cfg engine.codec queued sending wire receivedAt p broadcast specific wellFormed
+  have wire := obligations.echo4_wire_contract_after_receive cfg state reachable queued sending p link receive
+  exact IpSpec.Interface.received4_action_encoded cfg engine.codec queued sending wire receivedAt p link specific wellFormed
     addressed clean chosen accepted effect outgoing body bytes action member encoded emits hop routes route
 
 #print axioms Obligations.received4_action_encoded
@@ -103,9 +103,9 @@ fragment supplies its unchanged addresses and source-route semantics. -/
 theorem Obligations.rebuilt4_action_encoded {State : Type} {engine : Engine State}
     (obligations : Obligations engine) (cfg : Config) (state : State)
     (reachable : engine.Reachable cfg state) (queued sending : Machine)
-    (p : Bytes) (broadcast : Bool) (receive : Receive4 cfg (engine.view state) p broadcast queued)
-    (receivedAt : Nat) (p0 : Bytes) (zeroBroadcast : Bool) (specific : Bytes)
-    (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 zeroBroadcast) (clean : Clean4 p0)
+    (p : Bytes) (link : LinkCast) (receive : Receive4 cfg (engine.view state) p link queued)
+    (receivedAt : Nat) (p0 : Bytes) (zeroLink : LinkCast) (specific : Bytes)
+    (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 zeroLink) (clean : Clean4 p0)
     (n ecn : Nat) (payload : Bytes) (length : payload.length = n)
     (sized : v4Ihl p0 * 4 + n ≤ 65535) (codeBound : ecn < 4)
     (chosen : SpecDest cfg false (destination4 (reassembledEcn4 (header4 p0) n ecn)) (some specific))
@@ -139,9 +139,9 @@ theorem Obligations.rebuilt4_action_encoded {State : Type} {engine : Engine Stat
   have peer : singleHost4 cfg (source4 h) = true := by
     change singleHost4 cfg (source4 (stampHeader4 receivedAt (some specific) h)) = true at replyable
     rwa [(stamp_addresses receivedAt _ _ long).1] at replyable
-  have wire := obligations.rebuilt_echo4_wire_contract_after_receive cfg state reachable queued sending p broadcast
+  have wire := obligations.rebuilt_echo4_wire_contract_after_receive cfg state reachable queued sending p link
     receive
-  exact wire receivedAt p0 zeroBroadcast specific wellFormed addressed clean n ecn payload length sized codeBound
+  exact wire receivedAt p0 zeroLink specific wellFormed addressed clean n ecn payload length sized codeBound
     chosen accepted code id sq data body bytes message peer encoded emits hop routes route
 
 #print axioms Obligations.rebuilt4_action_encoded

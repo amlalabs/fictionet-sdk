@@ -20,7 +20,7 @@ theorem reportCause4_problem (cfg : Config) (p : Bytes) (pointer : Nat)
     ReportCause4 cfg (problem4 (datagram4 p) pointer) := by
   have wf' := (datagram4_facts p wf).1
   have fault' : optionsFault4 (datagram4 p) = some pointer := by
-    rw [(datagram4_checks cfg p false wf).1, fault]
+    rw [(datagram4_checks cfg p .unicast wf).1, fault]
   obtain ⟨e, has, report⟩ := optionsFault4_cause _ wf' pointer fault'
   refine ⟨.headerError e, fun quote => ⟨.parameterProblem 0 (BitVec.ofNat 8 pointer) quote,
     rfl, has, ?_⟩⟩
@@ -31,7 +31,7 @@ theorem reportCause4_route (cfg : Config) (p : Bytes) (wf : WellFormed4 p)
     (sound : optionsFault4 p = none) (unfinished : routeOpen4 p = true) :
     ReportCause4 cfg (routeFailed4 (datagram4 p)) := by
   have wf' := (datagram4_facts p wf).1
-  obtain ⟨options, route, _⟩ := datagram4_checks cfg p false wf
+  obtain ⟨options, route, _⟩ := datagram4_checks cfg p .unicast wf
   exact ⟨.sourceRouteFailed, fun quote => ⟨.destinationUnreachable 5 none quote, rfl,
     routeFailed4_errorFor cfg _ quote wf' (options.trans sound) (route.trans unfinished)⟩⟩
 
@@ -130,7 +130,7 @@ theorem reports4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machine}
     intro other unknown
     rw [proto] at other unknown
     rw [invoking]
-    exact reportCause4_unknown cfg tp.2 false wf0 (addressed_same_key4 cfg p tp.2 b addressed key0)
+    exact reportCause4_unknown cfg tp.2 .unicast wf0 (addressed_same_key4 cfg p tp.2 b addressed key0)
       clean0 initial other unknown
   | _ => exact old
 
@@ -187,7 +187,7 @@ theorem deliveries4_receive {cfg : Config} (valid : cfg.Valid) {s after : Machin
     apply deliveries4_dispatch dispatch old
     intro known
     rw [proto] at known
-    exact ⟨tp.2, false, invoking, wf0, addressed_same_key4 cfg p tp.2 b addressed key0,
+    exact ⟨tp.2, .unicast, invoking, wf0, addressed_same_key4 cfg p tp.2 b addressed key0,
       clean0, initial, known⟩
   | _ => simpa only [Deliveries4, Machine.drop, Machine.emit, Machine.put, report_delivered] using old
 

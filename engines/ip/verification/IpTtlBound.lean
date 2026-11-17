@@ -18,7 +18,7 @@ theorem dispatch6_ttl {cfg packet limit protocol position fragmented multicast s
     after.ttl = s.ttl := by
   cases h <;> rfl
 
-theorem receive4_ttl {cfg s packet broadcast after} (h : Receive4 cfg s packet broadcast after) :
+theorem receive4_ttl {cfg s packet link after} (h : Receive4 cfg s packet link after) :
     after.ttl = s.ttl := by
   cases h with
   | whole =>

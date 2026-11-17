@@ -23,8 +23,8 @@ theorem reassembled4_context_parts (p : Bytes) (n code : Nat) :
 describe the same request. Header wire-checksum validity is needed only for
 the received fragment, not for the engine's internal rebuilt header. -/
 theorem received4_rebuilt_routes (cfg : Config) (valid : cfg.Valid) (now : Nat)
-    (p : Bytes) (broadcast : Bool) (specific : Bytes)
-    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p broadcast) (clean : Clean4 p)
+    (p : Bytes) (link : LinkCast) (specific : Bytes)
+    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
     (n code : Nat) (out : Bytes) (length : out.length=n)
     (sized : v4Ihl p*4+n≤65535) (ecn : code<4)
     (chosen : SpecDest cfg false (destination4 (reassembledEcn4 (header4 p) n code)) (some specific))
