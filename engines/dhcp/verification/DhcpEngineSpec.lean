@@ -1793,11 +1793,13 @@ def serverInitial (now : Nat) (committed : List Binding) (unavailable : List IPv
   serverTick { now, bindings := committed, unavailable } 0
 
 /-- RFC 2131 sections 3.1 and 4.2: restored records have unique opaque
-client keys and do not allocate one live address to different clients. -/
-def DatabaseSound (now : Nat) (committed : List Binding) (unavailable : List IPv4) : Prop :=
+client keys and do not allocate one live address to different clients.
+Section 4.3.3 quarantine prevents new allocation; it need not revoke a
+different client's unexpired lease. Such a marked binding is restorable. -/
+def DatabaseSound (now : Nat) (committed : List Binding) (_unavailable : List IPv4) : Prop :=
   (committed.map (·.key)).Nodup ∧
   ∀ b ∈ committed, b.active = true → reached now b.expires = false →
-    b.address ∉ unavailable ∧ ∀ other ∈ committed, other.active = true →
+    ∀ other ∈ committed, other.active = true →
       reached now other.expires = false → other.address = b.address → other.key = b.key
 
 /-- RFC 2131 sections 3 and 4: accepted executions start with an actual
