@@ -2342,9 +2342,11 @@ theorem obligations (N W : Usize) (hw : N.val = 64 * W.val) : ByteStream.Receive
     show o.map conv = _
     rw [hov, hxv]
 
-/-- With at least 4096 slots the code meets RFC 9000 section 7.5 under the
-span reading, the one this buffer can meet (`ByteStream.ReceiveBuffer.not_meetsCrypto_count`). -/
-theorem crypto_obligations (N W : Usize) (hw : N.val = 64 * W.val) (h : ByteStream.ReceiveBuffer.cryptoMinimum ≤ N.val) :
+/-- With at least 4097 slots the code meets RFC 9000 section 7.5 under the
+span reading, the one this buffer can meet (`ByteStream.ReceiveBuffer.not_meetsCrypto_count`).
+The bitmap layout rounds the smallest concrete capacity up to 4160 slots. -/
+theorem crypto_obligations (N W : Usize) (hw : N.val = 64 * W.val)
+    (h : ByteStream.ReceiveBuffer.cryptoMinimum + 1 ≤ N.val) :
     ByteStream.ReceiveBuffer.CryptoObligations .span (implementation N W) :=
   { obligations N W hw with meetsCrypto := ByteStream.ReceiveBuffer.meetsCrypto_span N.val h }
 

@@ -35,3 +35,5 @@ package networkProofs where
 @[default_target] lean_lib NetRanked
 
 @[default_target] lean_lib NetImpl
+
+@[default_target] lean_lib NetRankedOps
