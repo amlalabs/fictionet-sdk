@@ -1,4 +1,8 @@
-import TimersSpec.Backoff
+module
+
+public import TimersSpec.Backoff
+
+@[expose] public section
 
 /-!
 # Neighbor Discovery timing (RFC 4861, RFC 4862, RFC 7559)
@@ -69,16 +73,17 @@ one solicitation per neighbor every RetransTimer milliseconds"; section 7.3.3:
 solicitations to one neighbor, at their send times. -/
 abbrev NsRateLimited (retrans : Nat) (sends : List Nat) : Prop := Spaced retrans sends
 
-/-- RFC 4861 section 7.2.6 permits at most three unsolicited NAs per
-address and says their minimum separation is "RetransTimer seconds".
-`retransValue` is the numeric interface variable, normally measured in
-milliseconds by section 6.3.2. This predicate follows section 7.2.6's
-literal seconds rule, as does the host link engine; it does not silently
-substitute milliseconds. The RFC Editor's verified errata do not change
-this sentence. Send times are clock ticks. -/
-abbrev UnsolicitedNaScheduleOk (c : TickRate) (retransValue : Nat)
-    (sends : List Nat) : Prop :=
-  sends.length ≤ maxNeighborAdvertisement ∧ Spaced (c.s retransValue) sends
+/-- RFC 4861 section 7.2.6: "a node MAY send up to MAX_NEIGHBOR_ADVERTISEMENT
+unsolicited Neighbor Advertisement messages to the all-nodes multicast
+address. These advertisements MUST be separated by at least RetransTimer
+seconds." RetransTimer is a duration (section 6.3.2: "The time between
+retransmissions of Neighbor Solicitation messages"), so the separation is
+that duration, as in `NsRateLimited`; "seconds" is only a unit word. The
+same paragraph sends these NAs to tell neighbors of a new link-layer address
+"quickly". `retrans` is RetransTimer in ticks; the NAs for one address, at
+their send times. -/
+abbrev UnsolicitedNaScheduleOk (retrans : Nat) (sends : List Nat) : Prop :=
+  sends.length ≤ maxNeighborAdvertisement ∧ Spaced retrans sends
 
 /-- RFC 4861 section 6.2.6: the selected random response delay is bounded
 by MAX_RA_DELAY_TIME. It is relative to the first solicitation if several

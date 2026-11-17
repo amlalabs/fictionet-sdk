@@ -43,9 +43,10 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.2.1.1, rule 4; 4.4.1.2 | Outstanding identifiers unique on each connection, independent across connections | `FreeTid`, `Matches`, `Transition.submit`, `Transition.retry` |
 | TCP 4.2.1.1, rules 5-6 | Separate roles and one transmitted ADU per TCP PDU | `Connection.role`, `Open`, `TcpOutput`, `TransportRequirements` behavioral duty; `Modbus.SeparateFlows`, `Modbus.OneAduPerSegment` |
 | TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
+| TCP 4.2.1.1 | Reserve a configured engine connection row before reporting accepted opens | `TransportRequirements.connectionLimit`, `ConnectionRoom`, `Transition.opened`, `Capacity.connections_bounded` |
 | TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
-| TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.Engine.Driver` |
+| TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.RecvBuffer.Incomplete`, `Interface.Engine.Driver` |
 | TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
@@ -119,6 +120,11 @@ socket configuration and IP configuration belong to that component, not to a
 Modbus response timer. Port and connection obligations are not waived by this
 boundary. Pools/access control apply when automatic management is selected;
 they are described in `TransportRequirements`, not silently replaced by close.
+The provider reserves an engine row before reporting `.opened`
+(`ConnectionRoom`). Its configured `connectionLimit` bounds live rows;
+configuration itself has no upper bound. An automatic eviction reports the
+victim's close before the replacement open, releasing the old engine row
+[TCP 4.2.1.1]. Transport flow control and connection refusal stay with TCP.
 
 The backend supplies real application changes and completion/failure events
 [TCP 4.4.2.3-4]. `Executes` binds both local and asynchronous processing to the
@@ -506,6 +512,12 @@ Socket flags and IP fields are requirements, not tunable engine bypasses.
 The optional automatic manager additionally implements the pools described
 below [TCP 4.1, 4.2.1, 4.3.2-3]. -/
 structure TransportRequirements where
+  /-- Configured provider capacity for live connection rows. The provider
+  reserves one row before reporting an open; an eviction reports the old
+  close first. This is connection admission, not a Modbus exception or a
+  cap on trusted configuration [TCP 4.2.1.1]. -/
+  connectionLimit : Nat
+  connectionPositive : 0 < connectionLimit
   listeningPorts : List Nat
   servicePort : Nat
   listens : 502 ∈ listeningPorts ∧ servicePort ∈ listeningPorts
@@ -915,6 +927,14 @@ def retryPending (s : State) (p : Pending) (tid : Fin 65536) : State :=
     pending := s.pending.map (fun x => if x.key = p.key then p' else x)
     tcp := s.tcp ++ [requestOutput s p'] }
 
+/-- TCP management reports an accepted open only after reserving its
+engine row. At capacity it handles refusal or eviction before notification;
+the Modbus engine does not reject an already accepted connection. Both
+explicit and automatic management configure their connection resources
+[TCP 4.2.1.1]. -/
+def ConnectionRoom (c : Config) (s : State) : Prop :=
+  s.connections.length < c.transport.connectionLimit
+
 /-- Complete transition rules. Admission uses `TcpRoom` [TCP 4.1, 4.3.2]
 for every server input and every new client transaction. Trusted client demands
 receive the API refusal `noTransaction` when transactions or output are full
@@ -930,7 +950,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       (ports : match role with
         | .client => 1024 < lp.val ∧ rp.val = c.transport.servicePort ∧
             ∀ x ∈ s.connections, x.role = .client → x.isOpen = true → x.localPort ≠ lp
-        | .server => lp.val ∈ c.transport.listeningPorts) :
+        | .server => lp.val ∈ c.transport.listeningPorts)
+      (reserved : ConnectionRoom c s) :
       Transition c s (.opened conn remote lp rp role) .none
         { s with
           nextConnection := conn + 1
@@ -1316,6 +1337,7 @@ example (c : Config) (port : c.transport.servicePort = 502) :
       dsimp only [exampleStates, exampleInputs, exampleObservations]
       exact Transition.opened _ _ _ _ _ _ (by simp [initial])
         ⟨by decide, port.symm, by simp [initial]⟩
+        (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)
     | 1 =>
       dsimp only [exampleStates, exampleInputs, exampleObservations]
       exact Transition.submit _ _ _ _ _ _ _
@@ -2031,13 +2053,23 @@ inductive Engine.Read (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
       (h : readStream (buf ++ more) = (adus, .error fe hd)) (hi : FrameErrorInput conn hd role i) :
       e.Read c role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
 
+/-- A receive buffer as a driver keeps it: stopped, or bytes that hold no
+complete ADU. A read consumes from TCP only the ADUs it admits, so every
+complete ADU it buffers has been fed and only an incomplete tail is kept
+[TCP 3.1.2, 4.1, 4.3.2] (`Engine.Read.incomplete`). -/
+def RecvBuffer.Incomplete : RecvBuffer → Prop
+  | .bytes b => Modbus.decodeFrame b = .needMore
+  | .stopped => True
+
 /-- A driver consumes an admitted prefix and leaves the suffix in TCP,
 outside engine storage. It stops only at backpressure or a frame error,
 and resumes buffered work without another network arrival [TCP 3.1.2,
-4.1, 4.3.2]. The result is state, incomplete buffer, unconsumed bytes. -/
+4.1, 4.3.2]. It starts from an incomplete buffer, the only kind a read
+leaves (`Engine.Read.incomplete`). The result is state, incomplete
+buffer, unconsumed bytes. -/
 def Engine.Driver (c : Config) (e : Engine σ) (role : Role) (conn : Nat)
     (read : σ → RecvBuffer → Bytes → σ × RecvBuffer × Bytes) : Prop :=
-  ∀ s buf more, let result := read s buf more
+  ∀ s buf more, buf.Incomplete → let result := read s buf more
     ∃ taken, more = taken ++ result.2.2 ∧
       e.Read c role conn s buf taken result.1 result.2.1 ∧
       (result.2.2 = [] ∨ ¬ReadRoom c role (e.view result.1) ∨ result.2.1 = .stopped)
@@ -2145,12 +2177,127 @@ theorem Engine.Read.append {c : Config} {e : Engine σ} {role : Role} {conn : Na
     | stopped => simpa using original
     | blocked => simpa using original
 
-/-- The fact `indication_enabled` needs, open in the report: a rejected
+/-- An empty buffer, a connection's first, is incomplete. -/
+theorem RecvBuffer.incomplete_nil : (RecvBuffer.bytes []).Incomplete := rfl
+
+/-- A read leaves an incomplete buffer: every complete ADU it consumed has
+been fed ([TCP] 3.1.2), so `Engine.Driver` covers every buffer a driver
+keeps. -/
+theorem Engine.Read.incomplete {c : Config} {e : Engine σ} {role : Role} {conn : Nat}
+    {s s' : σ} {b b' : RecvBuffer} {more : Bytes} (hr : e.Read c role conn s b more s' b')
+    (hb : b.Incomplete) : b'.Incomplete := by
+  cases hr with
+  | stopped => trivial
+  | blocked => exact hb
+  | needMore _ _ _ _ _ _ _ h => exact Modbus.Interface.readStream_needMore (by rw [h])
+  | error => trivial
+
+/-- The fact `indication_enabled` needs: a rejected
 static address error carries an operand that fails on every device
 ([APP] 4.4, 7). -/
 def AddressErrorsFail : Prop :=
   ∀ pdu fc probes, IndicationOf pdu (.rejected fc .addressOutOfRange probes) →
     ∃ p ∈ probes, ∀ m, ¬ProbeOk m p
+
+private theorem fileReadProbes_parse (bs : Bytes) : ∀ subs,
+    Modbus.parseReadSubs bs = some subs → ∀ x ∈ subs,
+      AddressProbe.file x.refType x.fileNumber x.recordNumber x.recordLength ∈ fileReadProbes bs := by
+  fun_induction Modbus.parseReadSubs bs with
+  | case1 r f1 f0 n1 n0 l1 l0 rest ih =>
+    intro subs h x hx
+    obtain ⟨tail, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (ih tail ht x hx)
+  | case2 => intro subs h x hx; cases h; cases hx
+  | case3 => intro subs h; cases h
+
+private theorem fileWriteProbes_parse (fuel : Nat) (bs : Bytes) : ∀ subs,
+    Modbus.parseWriteSubs fuel bs = some subs → ∀ x ∈ subs,
+      AddressProbe.file x.refType x.fileNumber x.recordNumber x.data.length ∈
+        fileWriteProbes fuel bs := by
+  fun_induction Modbus.parseWriteSubs fuel bs
+  all_goals intro subs h
+  all_goals first
+    | (cases h; done)
+    | (cases h; intro x hx; cases hx)
+    | (obtain ⟨tail, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+       intro x hx
+       rcases List.mem_cons.mp hx with rfl | hx
+       · have hl := (Modbus.Interface.regsOf_spec ‹Modbus.regsOf _ = some _›).1
+         simp only [List.length_take] at hl
+         change _ ∈ _ :: _
+         apply List.mem_cons.mpr
+         left
+         congr 1; dsimp only at *; omega
+       · apply List.mem_cons_of_mem
+         exact (‹∀ (subs : List Modbus.FileWriteSub),
+           Modbus.parseWriteSubs _ _ = some subs → ∀ x ∈ subs,
+             AddressProbe.file x.refType x.fileNumber x.recordNumber x.data.length ∈
+               fileWriteProbes _ _›) tail ht x hx)
+
+/-- Static address rejection always retains a failing operand, including
+both spans of a read/write request and every file group [APP 4.4, 4.5,
+6.14-6.17, 7]. The conclusion is independent of the device map. -/
+theorem decode_address_error {pdu : Bytes}
+    (h : Modbus.decodeRequest pdu = .error .addressOutOfRange) :
+    ∃ p ∈ probesOf pdu, ∀ m, ¬ProbeOk m p := by
+  unfold Modbus.decodeRequest at h
+  split at h
+  · next e fields =>
+      cases h
+      unfold Modbus.decodeRequestFields at fields
+      simp only [Modbus.readBitsReq, Modbus.readRegsReq] at fields
+      repeat' split at fields
+      all_goals cases fields
+  · next req fields =>
+      split at h
+      · cases h
+      · next bad =>
+          unfold Modbus.decodeRequestFields at fields
+          simp only [Modbus.readBitsReq, Modbus.readRegsReq] at fields
+          repeat' split at fields
+          all_goals try cases fields
+          all_goals simp_all [Modbus.Request.staticAddressOk]
+          all_goals simp_all only [probesOf]
+          all_goals first
+            | (refine ⟨_, List.mem_cons_self, ?_⟩
+               intro m hm
+               simp only [ProbeOk, RangeExists] at hm
+               omega)
+            | (have hl := (Modbus.Interface.regsOf_spec ‹Modbus.regsOf _ = some _›).1
+               refine ⟨_, List.mem_cons_self, ?_⟩
+               intro m hm
+               simp only [ProbeOk, RangeExists] at hm
+               omega)
+            | (have hl := (Modbus.Interface.regsOf_spec ‹Modbus.regsOf _ = some _›).1
+               by_contra hn
+               push Not at hn
+               obtain ⟨m, hm⟩ := hn _ List.mem_cons_self
+               obtain ⟨m', hm'⟩ := hn _ (List.mem_cons_of_mem _ List.mem_cons_self)
+               simp only [ProbeOk, RangeExists] at hm hm'
+               omega)
+            | (obtain ⟨x, hx, hb⟩ := bad
+               have hp := fileReadProbes_parse _ _ ‹Modbus.parseReadSubs _ = some _› x hx
+               refine ⟨_, hp, ?_⟩
+               intro m hm
+               simp only [ProbeOk, FileAddressOk] at hm
+               have := hb hm.1 hm.2.1 (by omega) (by omega)
+               omega)
+            | (obtain ⟨x, hx, hb⟩ := bad
+               have hp := fileWriteProbes_parse _ _ _ ‹Modbus.parseWriteSubs _ _ = some _› x hx
+               refine ⟨_, hp, ?_⟩
+               intro m hm
+               simp only [ProbeOk, FileAddressOk] at hm
+               have := hb hm.1 hm.2.1 (by omega) (by omega)
+               omega)
+
+theorem addressErrorsFail : AddressErrorsFail := by
+  intro pdu fc probes hi
+  cases hi with
+  | @rejected fcb d e _ hp hfc hd he =>
+    have herr : e = .addressOutOfRange := by cases e <;> simp_all [requestErrorOf]
+    exact decode_address_error (herr ▸ hd)
 
 /-- With output room [TCP 4.3.2], the driver feeds the permitted frame-error
 input [TCP 3.1.2, 4.4.2.2]. -/
@@ -2166,11 +2313,27 @@ theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Op
   | clientClose => cases hx; exact ⟨_, _, .close s conn⟩
   | clientDiscard => cases hx
 
+/-- Every admitted decoded ADU has an enabled engine input, including
+static address rejections [APP 4.4, 4.5, 7; TCP 4.4.2.2]. -/
+theorem Engine.inbound_enabled {c : Config} {e : Engine σ} (h : EngineObligations c e)
+    (role : Role) (conn : Nat) (s : σ) (a : Modbus.Adu) (ha : a.WellFormed)
+    (room : ReadRoom c role (e.view s)) : Enabled c (e.view s) (e.inbound role conn s a) := by
+  cases role with
+  | server =>
+    have hin := h.indication a ha
+    refine ServerInbound.enabled c (e.view s) conn hin room (fun fc probes hpdu => ?_)
+    obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
+    rw [hpdu'] at hpdu
+    subst hpdu
+    obtain ⟨p, hp, hf⟩ := addressErrorsFail a.pdu fc probes hind
+    exact ⟨p, hp, hf _⟩
+  | client => exact response_enabled c (e.view s) conn _
+
 /-- Feeding admitted well-formed ADUs [TCP 3.1.2, 4.3.2] keeps an engine that meets its obligations
 in reachable states, so `EngineObligations.step` applies to every input
 fed. -/
 theorem Engine.feed_reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
-    (hgap : AddressErrorsFail) (role : Role) (conn : Nat) :
+    (role : Role) (conn : Nat) :
     ∀ (adus : List Modbus.Adu) (s : σ), e.Reachable c s → (∀ a ∈ adus, a.WellFormed) →
       e.FeedRoom c role conn s adus →
       e.Reachable c (e.feed role conn s adus) := by
@@ -2180,38 +2343,33 @@ theorem Engine.feed_reachable {c : Config} {e : Engine σ} (h : EngineObligation
   | cons a rest ih =>
     intro s hs hw hr
     apply ih _ _ (fun x hx => hw x (List.mem_cons_of_mem _ hx)) hr.2
-    refine .step _ _ hs ?_
-    have ha := hw a List.mem_cons_self
-    cases role with
-    | server =>
-      have hin := h.indication a ha
-      refine ServerInbound.enabled c (e.view s) conn hin hr.1 (fun fc probes hpdu => ?_)
-      obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
-      rw [hpdu'] at hpdu
-      subst hpdu
-      obtain ⟨p, hp, hf⟩ := hgap a.pdu fc probes hind
-      exact ⟨p, hp, hf _⟩
-    | client => exact response_enabled c (e.view s) conn _
+    exact .step _ _ hs (e.inbound_enabled h role conn s a (hw a List.mem_cons_self) hr.1)
 
 /-- Every read by the layer below keeps an engine that meets its
 obligations in reachable states: each input a read feeds is enabled, so
 it is one `Transition` ([TCP] 3.1.2, 4.4.1.3, 4.4.2.2). -/
 theorem Engine.Read.reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
-    (hgap : AddressErrorsFail) {role : Role} {conn : Nat} {s s' : σ} {b b' : RecvBuffer}
+    {role : Role} {conn : Nat} {s s' : σ} {b b' : RecvBuffer}
     {more : Bytes} (hs : e.Reachable c s) (hr : e.Read c role conn s b more s' b') :
     e.Reachable c s' := by
   cases hr with
   | stopped => exact hs
   | blocked => exact hs
   | needMore _ _ adus rest _ admitted _ hrd =>
-    exact Engine.feed_reachable h hgap role conn adus s hs
+    exact Engine.feed_reachable h role conn adus s hs
       (Modbus.Interface.readStream_bytes hrd).1 admitted
   | error _ _ adus fe hd i _ admitted errorRoom hrd hi =>
-    have hf := Engine.feed_reachable h hgap role conn adus s hs (fun a ha =>
+    have hf := Engine.feed_reachable h role conn adus s hs (fun a ha =>
       Modbus.Interface.readStream_wellFormed (by rw [hrd]; exact ha)) admitted
     cases i with
     | none => exact hf
     | some x => exact .step _ _ hf (hi.enabled c _ errorRoom x rfl)
+
+#print axioms decode_address_error
+#print axioms addressErrorsFail
+#print axioms Engine.inbound_enabled
+#print axioms Engine.feed_reachable
+#print axioms Engine.Read.reachable
 
 /-! ### Checks on source PDUs -/
 

@@ -1,6 +1,10 @@
-import QuicRttAck
-import QuicRttTimers
-import RttAdapter
+module
+
+public import QuicRttAck
+public import QuicRttTimers
+public import RttAdapter
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_core QuicRttProofs RttAdapter

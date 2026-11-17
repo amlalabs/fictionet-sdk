@@ -9,7 +9,9 @@ members = [
     "smoltcp",
     "engines",
     "engines/udp",
+    "engines/link",
     "engines/modbus",
+    "engines/http1",
 ]
 resolver = "3"
 
@@ -31,3 +33,11 @@ opt-level = 2
 # Inherit the development profile. Test assertions and overflow checks stay on.
 [profile.test]
 opt-level = 1
+
+# Optimized builds inline across crates: small functions that are not generic
+# (header parsers, checksums, lookups) are otherwise one call each. Benches
+# inherit this profile. Like the LLVM option in .cargo/config.toml, it changes
+# nothing that Charon reads.
+[profile.release]
+lto = "fat"
+codegen-units = 1

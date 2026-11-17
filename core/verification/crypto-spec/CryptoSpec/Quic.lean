@@ -1,5 +1,8 @@
-import CryptoSpec.Tls13
-import CryptoSpec.Aead
+module
+public import CryptoSpec.Tls13
+public import CryptoSpec.Aead
+
+@[expose] public section
 
 /-! # QUIC packet protection keys (RFC 9001 sections 5, 6.1 and 6.6; RFC 9369 3.3)
 

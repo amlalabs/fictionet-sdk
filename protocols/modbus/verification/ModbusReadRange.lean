@@ -154,7 +154,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
   all_goals first
     | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
-    | exact ⟨.nothing, by simp [uintReads]⟩
+    | exact Or.inl ⟨.nothing, by simp [uintReads]⟩
     | (intro v b; exact int16_shifted parse.Be.Insts.Fictionet_codecParseEndian v b)
     | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
 
@@ -219,9 +219,7 @@ theorem range_reads (s : layout.Record modbus.ReadRange error.Flaw Seen Parts)
   exact h
 
 theorem range_start : ∃ s, (RL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
-    (ModbusHeader.wordStart, ModbusHeader.wordStart, ()), none⟩, ?_⟩
-  exact record_new RF _ _ range_parts range_shape.nothing
+  exact range_shape.new_total
 
 theorem range_emitter (v : modbus.ReadRange) (bytes : Slice U8) :
     EmitsAs (RL).emitEmitInst ((RL).emitter v bytes)

@@ -118,7 +118,7 @@ theorem grow_published {s : State} (h : s.RowsPublished) (kind : Kind) (ordinal 
     ({ s with tables := s.tables.put kind table } : State).RowsPublished := by
   apply Tables.put_each s.tables kind _ (fun _ table => ∀ row ∈ table.rows, row.2.Published) h
   exact Space.grow_rows grown (fun _ row => row.Published) (h kind)
-    (fun n _ _ => freshRow_published s kind n)
+    (fun n _ => freshRow_published s kind n)
 
 theorem located_published {s : State} (h : s.RowsPublished)
     {key : Key} {kind : Kind} {index : Nat} {row : Row}
@@ -345,7 +345,12 @@ theorem every_schedule_connectionPublished (config : Configuration) (actions : L
 theorem Space.grow_limit {s next : Space α} {ordinal : Nat} {make : Nat → α}
     (grown : s.grow ordinal make = some next) : next.limit = s.limit := by
   unfold grow at grown
-  repeat first | split at grown | cases grown | rfl
+  split at grown
+  · cases taken : Implicit.take ordinal s.implicit <;> simp only [taken] at grown <;> cases grown <;> rfl
+  split at grown
+  · cases grown
+  cases grown
+  rfl
 
 theorem Space.retire_limit {s next : Space α} (bounded : s.Bounded) {index : Nat}
     (retired : s.retire index = some next) : s.limit ≤ next.limit := by
@@ -515,6 +520,7 @@ theorem published_peer_liability {s : State} (published : s.Published) (sized : 
     (direction : Direction) :
     s.peerPublished direction ≤ nameBound ∧
     (s.tables.get (Kind.ofDirection false direction)).rows.length +
+        Implicit.size (s.tables.get (Kind.ofDirection false direction)).implicit +
         (s.peerPublished direction - (s.tables.get (Kind.ofDirection false direction)).next) ≤
       State.configuredCapacity s.config (Kind.ofDirection false direction) := by
   have allowance := published.peer direction

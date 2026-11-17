@@ -1,5 +1,9 @@
-import DomainNameProofs
-import DomainNameSyntaxFacts
+module
+
+public import DomainNameProofs
+public import DomainNameSyntaxFacts
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_core
@@ -432,12 +436,46 @@ theorem decimal_label_spec (s : Slice U8) :
       | cons b rest => rfl
     simp [DomainNameSyntaxFacts.decimalLabel, he]
 
-theorem dotted_ipv4_loop_body_spec (s : Slice U8) (start groups : Usize)
+theorem quad_part_spec (s : Slice U8) (uri : Bool) :
+    domain_names.quad_part s uri = ok (DomainNameSyntaxFacts.quadPart uri s.val) := by
+  unfold domain_names.quad_part DomainNameSyntaxFacts.quadPart
+  cases uri with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, decimal_label_spec]
+  | true =>
+    simp only [↓reduceIte, DomainNameSyntaxFacts.decOctet_decimal]
+    by_cases h3 : s.val.length ≤ 3
+    · have hn : ¬ Slice.len s > 3#usize := by scalar_tac
+      simp only [hn, ↓reduceIte, h3, decide_true, Bool.true_and]
+      by_cases h1 : s.val.length ≤ 1
+      · have hm : ¬ Slice.len s > 1#usize := by scalar_tac
+        simp only [hm, ↓reduceIte, h1, decide_true, Bool.true_or, Bool.true_and,
+          decimal_label_spec]
+      · have hm : Slice.len s > 1#usize := by scalar_tac
+        have hi : 0 < s.val.length := by omega
+        have hx : Slice.index_usize s 0#usize = ok s.val[0] := by
+          have hs := Slice.index_usize_spec s 0#usize (by scalar_tac)
+          cases he : Slice.index_usize s 0#usize <;> simp_all
+        have hhead : s.val.head? = some s.val[0] := List.head?_eq_getElem?.trans
+          (List.getElem?_eq_getElem hi)
+        simp only [hm, ↓reduceIte, hx, bind_ok, h1, decide_false, Bool.false_or, hhead]
+        by_cases hz : s.val[0] = 48#u8
+        · have hb : (some s.val[0] != some (Wire.byte 48)) = false := by
+            rw [hz]; rfl
+          rw [ite_eq_left hz, hb, Bool.false_and]
+        · have hb : (some s.val[0] != some (Wire.byte 48)) = true := by
+            simp only [bne_iff_ne, ne_eq, Option.some.injEq]
+            intro he
+            exact hz he
+          simp only [hz, ↓reduceIte, hb, Bool.true_and, decimal_label_spec]
+    · have hn : Slice.len s > 3#usize := by scalar_tac
+      simp only [hn, ↓reduceIte, h3, decide_false, Bool.false_and]
+
+theorem dotted_quad_loop_body_spec (s : Slice U8) (uri : Bool) (start groups : Usize)
     (hstart : start.val ≤ s.val.length) :
     ∃ last, last.val = start.val +
         ((s.val.drop start.val).takeWhile (fun b => b.val != 46)).length ∧
-      domain_names.dotted_ipv4_loop.body s start groups =
-        if DomainNameSyntaxFacts.decimalLabel
+      domain_names.dotted_quad_loop.body s uri start groups =
+        if (DomainNameSyntaxFacts.quadPart uri)
             ((s.val.drop start.val).takeWhile (fun b => b.val != 46)) then
           if last = Slice.len s then ok (done (decide (groups = 3#usize)))
           else if groups = 3#usize then ok (done false)
@@ -465,24 +503,24 @@ theorem dotted_ipv4_loop_body_spec (s : Slice U8) (start groups : Usize)
       ((s.val.drop start.val).takeWhile (fun b => b.val != 46)).length by omega]
     exact (List.prefix_iff_eq_take.mp (List.takeWhile_prefix _)).symm
   refine ⟨last, hlv, ?_⟩
-  simp only [domain_names.dotted_ipv4_loop.body, hl, bind_ok,
-    Slice.index_SliceIndexRangeUsizeSliceInst, hp, decimal_label_spec, hpart]
+  simp only [domain_names.dotted_quad_loop.body, hl, bind_ok,
+    Slice.index_SliceIndexRangeUsizeSliceInst, hp, quad_part_spec, hpart]
 
-theorem dotted_ipv4_loop_spec (s : Slice U8) (start groups : Usize)
+theorem dotted_quad_loop_spec (s : Slice U8) (uri : Bool) (start groups : Usize)
     (hstart : start.val ≤ s.val.length) (hgroups : groups.val ≤ 3) :
-    domain_names.dotted_ipv4_loop s start groups =
+    domain_names.dotted_quad_loop s uri start groups =
       ok (decide ((DomainNames.labels (s.val.drop start.val)).length + groups.val = 4) &&
-        (DomainNames.labels (s.val.drop start.val)).all DomainNameSyntaxFacts.decimalLabel) := by
+        (DomainNames.labels (s.val.drop start.val)).all (DomainNameSyntaxFacts.quadPart uri)) := by
   generalize hk : s.val.length - start.val = k
   induction k using Nat.strong_induction_on generalizing start groups with
   | _ k ih =>
-    obtain ⟨last, hlv, hb⟩ := dotted_ipv4_loop_body_spec s start groups hstart
+    obtain ⟨last, hlv, hb⟩ := dotted_quad_loop_body_spec s uri start groups hstart
     have hlen := (List.takeWhile_prefix (fun b : U8 => b.val != 46)
       (l := s.val.drop start.val)).length_le
     have hr : start.val ≤ last.val ∧ last.val ≤ s.val.length := by
       simp only [List.length_drop] at hlen
       omega
-    rw [domain_names.dotted_ipv4_loop, loop]
+    rw [domain_names.dotted_quad_loop, loop]
     simp only []
     rw [hb, DomainNameSyntaxFacts.labels_split]
     by_cases he : last = Slice.len s
@@ -492,7 +530,7 @@ theorem dotted_ipv4_loop_spec (s : Slice U8) (start groups : Usize)
         simp only [List.length_drop]
         omega
       simp only [he, ↓reduceIte, hp]
-      by_cases hd : DomainNameSyntaxFacts.decimalLabel (s.val.drop start.val) = true <;>
+      by_cases hd : (DomainNameSyntaxFacts.quadPart uri) (s.val.drop start.val) = true <;>
         simp [hd]
       scalar_tac
     · have hlast : last.val < s.val.length := by
@@ -503,7 +541,7 @@ theorem dotted_ipv4_loop_spec (s : Slice U8) (start groups : Usize)
       have hn : ((s.val.drop start.val).takeWhile (fun b => b.val != 46)).length <
           (s.val.drop start.val).length := by simp only [List.length_drop]; omega
       simp only [he, hn, ↓reduceIte, List.length_cons, List.all_cons]
-      by_cases hd : DomainNameSyntaxFacts.decimalLabel
+      by_cases hd : (DomainNameSyntaxFacts.quadPart uri)
           ((s.val.drop start.val).takeWhile (fun b => b.val != 46)) = true
       · simp only [hd, ↓reduceIte, Bool.true_and]
         by_cases hg : groups = 3#usize
@@ -531,7 +569,7 @@ theorem dotted_ipv4_loop_spec (s : Slice U8) (start groups : Usize)
             have hs := Usize.add_spec (x := last) (y := 1#usize) (by scalar_tac)
             cases hh : last + 1#usize <;> simp_all
           simp only [hn, hj, bind_ok]
-          rw [← domain_names.dotted_ipv4_loop,
+          rw [← domain_names.dotted_quad_loop,
             ih (s.val.length - j.val) (by omega) j n (by omega) (by omega) rfl]
           have hdrop : (s.val.drop start.val).drop
               (((s.val.drop start.val).takeWhile (fun b => b.val != 46)).length + 1) = s.val.drop j.val := by
@@ -543,21 +581,21 @@ theorem dotted_ipv4_loop_spec (s : Slice U8) (start groups : Usize)
       · have hf := Bool.eq_false_iff.mpr hd
         simp only [hf, Bool.false_eq_true, ↓reduceIte, bind_ok, Bool.false_and, Bool.and_false]
 
-theorem dotted_ipv4_spec (s : Slice U8) :
-    domain_names.dotted_ipv4 s = ok (DomainNames.dottedIPv4 s.val) := by
-  rw [domain_names.dotted_ipv4, dotted_ipv4_loop_spec s 0#usize 0#usize (by simp) (by decide)]
-  simp only [DomainNames.dottedIPv4, UScalar.ofNatCore_val_eq, List.drop_zero, Nat.add_zero]
+theorem dotted_quad_spec (s : Slice U8) (uri : Bool) :
+    domain_names.dotted_quad s uri = ok ((DomainNames.labels s.val).length == 4 &&
+      (DomainNames.labels s.val).all (DomainNameSyntaxFacts.quadPart uri)) := by
+  rw [domain_names.dotted_quad, dotted_quad_loop_spec s uri 0#usize 0#usize (by simp) (by decide)]
+  simp only [UScalar.ofNatCore_val_eq, List.drop_zero, Nat.add_zero]
   have hc : decide ((DomainNames.labels s.val).length = 4) =
       ((DomainNames.labels s.val).length == 4) := by
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq, beq_iff_eq]
   rw [hc]
-  rfl
 
 theorem sni_host_name_spec (s : Slice U8) :
     domain_names.sni_host_name s = ok (DomainNames.sniHostName s.val) := by
-  simp only [domain_names.sni_host_name, host_name_spec, dotted_ipv4_spec, bind_ok,
-    DomainNames.sniHostName]
+  simp only [domain_names.sni_host_name, host_name_spec, dotted_quad_spec, bind_ok,
+    DomainNames.sniHostName, ← DomainNameSyntaxFacts.quad_dotted]
   split <;> simp_all
 
 #print axioms sni_host_name_spec

@@ -1,4 +1,5 @@
 import TcpProtoSpec
+import EntropySpec
 import Std
 import Init.Data.Rat
 
@@ -9,13 +10,13 @@ TCP endpoint behavior from RFC 9293 section 3.
 
 Wire-format requirements are inventoried by the imported `TcpProtoSpec`.
 This table names the existing endpoint rules and explicit service boundaries.
-The ISN secret and IP discovery services still require separate implementations.
+The IP discovery services still require separate implementations.
 
 | RFC section | MUST or MUST NOT requirement | Definition |
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | NOT STATED. `IssSource` and `IssSource.at` state only the form: the ISS is the public clock plus F(key, pair). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); these specs have no model of adversary computation, so no definition states it |
+| 9293 §3.4.1; 6528 §3 | F() is not computable from outside (MUST-9) | `IssSource.Keyed`, required by `Conforms` and `HostConforms`: for every seed, F() is `EntropySpec.isnHash` of `SocketPair.isnInput` over `TcpProtoSpec.isnGenerator` (ChaCha20), keyed by `TcpProtoSpec.IsnKeyDrawn`. `IssSource.at` fixes the public timer. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
@@ -67,9 +68,10 @@ The ISN secret and IP discovery services still require separate implementations.
 | 9293 §3.9.2.2 | Ignore SYNs with invalid sources or group destinations | `validEnvelope`, `Host.receive` |
 | 9293 §3.10.7.4 | Aggregate reception and finish queued arrivals before ACKs | `holdAcks`, `finishEffects`, `EngineStep`, `HostStep` |
 | 9293 §3.10.7.4; 5961 §3.2 | Exact reset terminates; in-window nonexact reset challenges then stops | `receiveSynchronized`, `receiveReset`, `challenge` |
-| 9293 §3.10.7.4; 5961 §3.2 | Silently discard out-of-window resets | `receiveSynchronized` |
+| 9293 §3.10.7.4; 5961 §3.2 | Silently discard resets outside the current receive window | `receiveSynchronized`, `TcpProtoSpec.rstInCurrentWindow` |
+| 9293 §3.10.7.4 | A SYN reaching the fourth check in passive SYN-RECEIVED returns the connection to LISTEN | `receiveSynchronized`, `returnToListen` |
 | 5961 §3.2 | In SYN-SENT, discard resets that do not acknowledge the SYN | `receiveSegment` |
-| 9293 §3.10.7.4; 5961 §4.2 | Challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
+| 9293 §3.10.7.4; 5961 §4.2 | Outside passive SYN-RECEIVED, challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
 | 5961 §4.2 | Terminate on a valid reset after a SYN challenge | `receiveSynchronized`, `receiveReset` |
 | 9293 §3.10.7.4; 5961 §5.2 | If mitigation enabled, reject invalid ACK range and reply | `Tcb.ackMitigation`, `receiveSynchronized` |
 | 6298 §1 | Never retransmit more aggressively than the specified timer | `timerFloor`, `finalize`, `TimerAdvance` |
@@ -100,7 +102,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | 5681 §4.2 | Send delayed ACKs within five hundred milliseconds | `Allowed`, `acknowledge`, `poll`, `TimerAdvance` |
 | 5681 §4.2 | At most one ACK per arrival except window updates | `acknowledge`, `holdAcks`, `finishEffects`, `deliver` |
 | 7323 §§2.2–2.3 | Bilateral scaling offers, SYN exception, shift selection and clamping | `negotiate`, `offeredWindow`, `advertised`, `render`, `ValidConfig` |
-| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
+| 7323 §2.4 | Honor old receive windows and handle send-window shrinkage | `Tcb.maxRcvRight`, `honoredWindow`, `acceptable`, `receiveSynchronized` (passive SYN check), `retainText`, `receiveFin`; `ackWindow`, `mayDispatch` handle sender shrinkage |
 | 7323 §2.4 | Initial transmissions fit the current peer window | `mayDispatch`, `dispatch` |
 | 7323 §3.2 | Echo recent timestamps with ACK and ignore echoes without ACK | `decorate`, `takeTimestampSample` |
 | 7323 §3.2 | Keep negotiated timestamps on non-reset segments | `decorate`, `finishEffects` |
@@ -174,8 +176,16 @@ supplies its smallest effective receive MTU for MSS advertisement (section
 
 The endpoint supplies the fixed ISS service: a four-microsecond clock plus
 a secret keyed pseudorandom function of the socket pair (section 3.4.1).
-The cryptographic primitive and key secrecy are service requirements, not
-freely chosen per-event values or claims proved by arithmetic in this file.
+`IssSource.Keyed` names that function: for every seed the world may create
+the engine from, the shared entropy spec's `EntropySpec.isnHash` (`prf`
+over ChaCha20 under a 32-byte key) of the socket pair, under the key
+`TcpProtoSpec.IsnKeyDrawn` names: the bytes of that seed's keystream at the
+supplied entropy model `E`'s `Secret.isnKey` window, a window no other draw
+in `E` uses (the key clauses of `EntropySpec.IsnObligations`). `Conforms` and `HostConforms`
+require it. Secrecy itself rests on ChaCha20 being a pseudorandom function
+and on the world keeping the seed secret. OPEN: `E` is not bound to the
+implementation's entropy stream; separation from its actual other draws
+is not enforced by these predicates.
 
 Coverage includes connection establishment and simultaneous open, SYN data,
 ordered full-duplex text and urgent data, both directions of closing,
@@ -817,11 +827,16 @@ abbrev inWindow (next : Int) (window : Nat) (position : Int) : Prop :=
 /-- RFC 7323 section 2.4, rule 1: "The receiver MUST honor, as in window, any
     segment that would have been in window for any <ACK> sent by the receiver."
     The window honored on arrival reaches the largest right edge any ACK sent
-    (`maxRcvRight`), even after RCV.WND shrank. The RST and SYN checks of
-    `receiveSynchronized` keep RCV.WND (RFC 5961 section 3.2, RFC 9293
-    section 3.10.7.4). For an RST, or a SYN in a passive SYN-RECEIVED,
-    between the two right edges the RFCs disagree; that is an open question
-    for the owner. -/
+    (`maxRcvRight`), even after RCV.WND shrank. `acceptable`, the passive
+    SYN-RECEIVED SYN check of `receiveSynchronized`, `retainText`,
+    `receiveText` and the FIN tests read it. RFC 9293 section 3.10.7.4's
+    fourth check has no window condition: a SYN that survives the first
+    check's trimming returns a passive SYN-RECEIVED connection to LISTEN.
+    The RST check of `receiveSynchronized` keeps
+    RCV.WND: RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4, second
+    check, separately validate resets against the current receive window.
+    Both specs use `TcpProtoSpec.rstInCurrentWindow` for that check;
+    segment acceptability alone does not authorize a reset or challenge. -/
 def honoredWindow (t : Tcb) : Nat := max t.rcvWindow (t.maxRcvRight - t.rcvNext).toNat
 
 /-- RFC 9293 section 3.10.7.4, table six: all four segment acceptability cases,
@@ -1609,14 +1624,20 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
     synchronized state other than a passive SYN-RECEIVED, get a throttled
     challenge ACK (RFC 5961 sections 3 and 4). In a passive SYN-RECEIVED an
     acceptable segment whose SYN lies in the window returns the connection to
-    LISTEN; a SYN before the window is trimmed off and the rest is processed. -/
+    LISTEN (fourth check); a SYN before the window is trimmed off by the first
+    check and the rest is processed. The SYN check reads the same honored
+    window (`honoredWindow`, RFC 7323 section 2.4 rule 1) as `acceptable`,
+    so a SYN inside an earlier advertised window is never trimmed and
+    processed as text. The RST check
+    keeps RCV.WND (RFC 5961 section 3.2; see `honoredWindow`). -/
 def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false) : Tcb × List Effect × Bool :=
   if missingTimestamp t p then (t, [], false)
   else if pawsReject t p then (t, [acknowledgment t], false)
   else
   if p.rst then
     if liftSeq t.rcvNext p.seq = t.rcvNext then quiet (receiveReset t)
-    else if inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then quiet (challenge t)
+    else if TcpProtoSpec.rstInCurrentWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then
+      quiet (challenge t)
     else (t, [], false)
   else if p.syn ∧ ¬(t.state = .synReceived ∧ t.passive) then quiet (challenge t)
   else if t.state = .timeWait ∧ p.fin ∧ liftSeq t.rcvNext p.seq + segmentLength p = t.rcvNext then
@@ -1626,7 +1647,7 @@ def receiveSynchronized (t : Tcb) (c : Choice) (p : Segment) (ce : Bool := false
       ¬(t.rcvWindow = 0 ∧
         ((liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome) ∨ p.urgent.isSome)) then
     (t, [acknowledgment t], false)
-  else if p.syn ∧ inWindow t.rcvNext t.rcvWindow (liftSeq t.rcvNext p.seq) then
+  else if p.syn ∧ inWindow t.rcvNext (honoredWindow t) (liftSeq t.rcvNext p.seq) then
     (returnToListen t, [], false)
   else
     let recent := updateRecent t p
@@ -2257,7 +2278,8 @@ def initial (c : Tcb) (recovery : Bool := false) : Tcb :=
 
 /-- RFC 9293 section 3.4.1: the ISS is a 32-bit clock ticking every four
     microseconds plus a keyed function of the socket pair (MUST-8, SHLD-1).
-    The key is secret and never leaves the engine. -/
+    `IssSource.Keyed` constrains F() to the supplied entropy model's key;
+    binding that model to the implementation's private stream remains open. -/
 structure IssSource where
   key : Nat
   pair : Nat
@@ -2323,6 +2345,37 @@ def SocketPair.key (p : SocketPair) : Nat :=
 /-- RFC 9293 section 3.4.1: bind the fixed keyed ISS source to the actual connection. -/
 def IssSource.forPair (src : IssSource) (pair : SocketPair) : IssSource :=
   { src with pair := pair.key }
+
+/-- RFC 9293 section 3.1: an address as the octets IP carries, most
+    significant first (4 for IPv4, 16 for IPv6). -/
+def Address.octets : Address → Wire.Bytes
+  | .v4 a => Wire.beBytes 4 a.toNat
+  | .v6 a => Wire.beBytes 16 a.val
+
+/-- RFC 9293 section 3.4.1: (localip, localport, remoteip, remoteport), the
+    input of F() in the shared entropy spec's form. -/
+def SocketPair.isnInput (p : SocketPair) : EntropySpec.SocketPair :=
+  { localAddress := p.localSocket.address.octets, localPort := p.localSocket.port.toNat,
+    remoteAddress := p.remoteSocket.address.octets, remotePort := p.remoteSocket.port.toNat }
+
+/-- RFC 9293 section 3.4.1 (MUST-9: "F() MUST NOT be computable from the
+    outside") and RFC 6528 section 3: `srcOf seed` is the ISS source of the
+    engine the world created from the secret seed `seed`, and `E` is a
+    supplied entropy model, not bound to its implementation. For every
+    seed, F() is the entropy spec's keyed PRF of the socket pair over ChaCha20
+    (`EntropySpec.isnHash` over `TcpProtoSpec.isnGenerator`), under the key
+    `E` drew from that seed (`TcpProtoSpec.IsnKeyDrawn`): the seed's
+    keystream at `E`'s `Secret.isnKey` window, which no other draw in `E`
+    uses. This is the form of `EntropySpec.IsnObligations.iss_spec` for
+    every seed. An F() fixed in advance fails it. The source may represent
+    the key by its existing `key` field. That an observer cannot compute
+    F() rests on ChaCha20 being a pseudorandom function and on the world
+    keeping the seed from the observer; neither is proved here. OPEN:
+    separation from the implementation's actual other draws is not enforced. -/
+def IssSource.Keyed (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource) : Prop :=
+  ∀ seed, ∃ key : EntropySpec.Seed, TcpProtoSpec.IsnKeyDrawn E seed key ∧ ∀ pair : SocketPair,
+    (srcOf seed).keyed (srcOf seed).key pair.key =
+      EntropySpec.isnHash TcpProtoSpec.isnGenerator key pair.isnInput
 
 /-- RFC 9293 section 3.9.2, RFC 7323 section 5.7 and RFC 3168 section 6.1:
     the codec receives a semantic Segment and the ultimate socket pair for
@@ -2515,9 +2568,14 @@ def DeliveryPrompt {src : IssSource} (r : Run src) : Prop :=
     to the actual public trace. ISS drawing, timer servicing and batch
     ordering are enforced by EngineStep; dispatch and delivery are internal
     engine duties. Unbounded passage of time and output draining are
-    environment assumptions needed for wall-clock progress. -/
-def Conforms {src : IssSource} (r : Run src) : Prop :=
-  DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
+    environment assumptions needed for wall-clock progress. The run is of
+    the engine created from `seed`, so its ISS source is `srcOf seed`; for
+    every seed that source is the keyed pseudorandom function under the key
+    the supplied entropy model `E` draws from it (MUST-9, `IssSource.Keyed`).
+    This does not connect `E` to the implementation's entropy stream. -/
+def Conforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
+    (seed : EntropySpec.Seed) (r : Run (srcOf seed)) : Prop :=
+  IssSource.Keyed E srcOf ∧ DispatchFair r ∧ DeliveryPrompt r ∧ PathMtuIntegrated r
 
 /-! ## Host records and local address selection -/
 
@@ -2543,13 +2601,13 @@ structure Binding where
 
 /-- RFC 9293 section 3.9.1.1: passive OPEN retains its user-visible record. -/
 structure Listener where
-  name : Nat
+  «name» : Nat
   binding : Binding
   tcb : Tcb
 
 /-- RFC 9293 section 3.9.1.1: keep each active record and its passive origin separate. -/
 structure Connection where
-  name : Nat
+  «name» : Nat
   engine : Engine
   listener : Option Binding := none
 
@@ -2573,12 +2631,12 @@ def SourceSound (h : Host) : Prop :=
     localAddress.isV6 = remote.isV6
 
 /-- RFC 9293 section 3.9.1.1: an existing record cannot be overwritten by OPEN. -/
-def Host.nameUsed (h : Host) (name : Nat) : Bool :=
-  h.listeners.any (fun l => l.name == name) || h.connections.any (fun c => c.name == name)
+def Host.nameUsed (h : Host) («name» : Nat) : Bool :=
+  h.listeners.any (fun l => l.name == «name») || h.connections.any (fun c => c.name == «name»)
 
 /-- RFC 9293 section 3.9.1: queue a result for its local connection name. -/
-def Host.answer (h : Host) (name : Nat) (effect : Effect) : Host :=
-  { h with userQueue := h.userQueue ++ [(name, effect)] }
+def Host.answer (h : Host) («name» : Nat) (effect : Effect) : Host :=
+  { h with userQueue := h.userQueue ++ [(«name», effect)] }
 
 /-- RFC 9293 sections 3.7.1 and 3.9.1.1: initialize an incarnation from
     configuration and the IP service, without importing old sequence state. -/
@@ -2611,35 +2669,35 @@ def Host.collect (h : Host) (c : Connection) : Host :=
     explicit local addresses are supported and remain fixed thereafter.
     Application access control and port allocation are supplied by the
     embedding socket service before this call. -/
-def Host.open (h : Host) (name : Nat) (binding : Binding) (active : Bool)
+def Host.open (h : Host) («name» : Nat) (binding : Binding) (active : Bool)
     (config : Tcb) (src : IssSource) (choice : Choice) : Host :=
-  if h.nameUsed name then h.answer name (.error .exists)
+  if h.nameUsed «name» then h.answer «name» (.error .exists)
   else if active && h.quietUntil.any (fun d => decide (h.now < d)) then
-    h.answer name (.error .resources)
+    h.answer «name» (.error .resources)
   else if binding.address.any (fun a => decide (a ∉ h.addresses) || a.group) then
-    h.answer name (.error .invalid)
+    h.answer «name» (.error .invalid)
   else if !active then
     { h with
       listeners := h.listeners ++
-        [⟨name, binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩],
-      userQueue := h.userQueue ++ [(name, .ok)] }
+        [⟨«name», binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩],
+      userQueue := h.userQueue ++ [(«name», .ok)] }
   else match binding.remote with
-    | none => h.answer name (.error .unspecified)
+    | none => h.answer «name» (.error .unspecified)
     | some remote =>
       if remote.address.group || h.ip.directedBroadcast remote.address then
-        h.answer name (.error .badRemote)
+        h.answer «name» (.error .badRemote)
       else match binding.address.or (h.ip.source remote.address) with
-        | none => h.answer name (.error .invalid)
+        | none => h.answer «name» (.error .invalid)
         | some localAddress =>
           if localAddress ∉ h.addresses ∨ localAddress.group ∨
-              localAddress.isV6 ≠ remote.address.isV6 then h.answer name (.error .invalid)
+              localAddress.isV6 ≠ remote.address.isV6 then h.answer «name» (.error .invalid)
           else
             let pair := SocketPair.mk ⟨localAddress, binding.port⟩ remote
-            if h.connections.any (fun c => c.engine.pair == pair) then h.answer name (.error .exists)
+            if h.connections.any (fun c => c.engine.pair == pair) then h.answer «name» (.error .exists)
             else
               let t := h.configured pair config
               let e : Engine := { pair, tcb := t }
-              h.collect ⟨name, enqueue e (step t choice h.now (.activeOpen ((src.forPair pair).at h.now) false)), none⟩
+              h.collect ⟨«name», enqueue e (step t choice h.now (.activeOpen ((src.forPair pair).at h.now) false)), none⟩
 
 /-- RFC 9293 sections 3.1 and 3.10.7: IP supplies addresses; the endpoint
     obtains ports from the decoded header, rather than trusting a free
@@ -2687,18 +2745,18 @@ def Host.receive (h : Host) (i : Incoming) (src : IssSource) (choice : Choice) :
 
 /-- RFC 9293 section 3.10.2: SEND on a listener with a specified remote
     becomes active OPEN, preserving queued RECEIVE and SEND calls. -/
-def Host.command (h : Host) (name : Nat) (e : Event) (src : IssSource) (choice : Choice) : Host :=
-  match h.connections.find? (fun c => c.name == name) with
+def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choice : Choice) : Host :=
+  match h.connections.find? (fun c => c.name == «name») with
   | some c => h.collect { c with
       engine := enqueue c.engine (step c.engine.tcb choice h.now e) }
-  | none => match h.listeners.find? (fun l => l.name == name) with
-    | none => h.answer name (.error .nonexistent)
+  | none => match h.listeners.find? (fun l => l.name == «name») with
+    | none => h.answer «name» (.error .nonexistent)
     | some l =>
       match e, l.binding.remote with
       | .write bytes urgent, some _ =>
-        let opened := Host.open { h with listeners := h.listeners.filter (fun old => old.name != name) }
-          name l.binding true l.tcb src choice
-        match opened.connections.find? (fun c => c.name == name) with
+        let opened := Host.open { h with listeners := h.listeners.filter (fun old => old.name != «name») }
+          «name» l.binding true l.tcb src choice
+        match opened.connections.find? (fun c => c.name == «name») with
         | none => { opened with listeners := opened.listeners ++ [l] }
         | some c =>
           let t := { c.engine.tcb with
@@ -2710,9 +2768,9 @@ def Host.command (h : Host) (name : Nat) (e : Event) (src : IssSource) (choice :
       | _, _ =>
         let result := step l.tcb choice h.now e
         { h with
-          listeners := (h.listeners.filter (fun old => old.name != name)) ++
-            (if result.1.state = .closed then [] else [⟨name, l.binding, result.1⟩]),
-          userQueue := h.userQueue ++ result.2.map (fun effect => (name, effect)) }
+          listeners := (h.listeners.filter (fun old => old.name != «name»)) ++
+            (if result.1.state = .closed then [] else [⟨«name», l.binding, result.1⟩]),
+          userQueue := h.userQueue ++ result.2.map (fun effect => («name», effect)) }
 
 /-- RFC 9293 section 3.9.2.2: ICMP quotes select the connection that sent
     the offending packet. Unknown and already-deleted tuples are ignored. -/
@@ -2748,17 +2806,17 @@ inductive AdvanceConnections (target : Rat) : List Connection → List Connectio
 /-- RFC 9293 sections 3.9 and 3.10: host transitions use only the defined
     functions, preserve unrelated records, and make time explicit. -/
 inductive HostStep (src : IssSource) : Host → Host → Prop where
-  | open (h : Host) (name : Nat) (binding : Binding) (active : Bool) (config : Tcb)
+  | open (h : Host) («name» : Nat) (binding : Binding) (active : Bool) (config : Tcb)
       (choice : Choice)
       (settings : ValidConfig config) (allowed : Allowed config choice) :
-      HostStep src h (h.open name binding active config src choice)
+      HostStep src h (h.open «name» binding active config src choice)
   | receive (h : Host) (i : Incoming) (choice : Choice)
       (allowed : HostChoice h choice) : HostStep src h (h.receive i src choice)
-  | command (h : Host) (name : Nat) (e : Event) (choice : Choice)
+  | command (h : Host) («name» : Nat) (e : Event) (choice : Choice)
       (kind : commandEvent e = true) (allowed : HostChoice h choice)
-      (iss : ∀ c ∈ h.connections, c.name = name → e.freshIss (src.forPair c.engine.pair) h.now)
+      (iss : ∀ c ∈ h.connections, c.name = «name» → e.freshIss (src.forPair c.engine.pair) h.now)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
-      HostStep src h (h.command name e src choice)
+      HostStep src h (h.command «name» e src choice)
   | icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choice)
       (allowed : HostChoice h choice)
       (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
@@ -2824,11 +2882,11 @@ def HostPathMtuIntegrated {src : IssSource} (r : HostRun src) : Prop :=
     to every connection name. A different connection's output cannot make
     a starved connection conformant. Termination also settles queued work. -/
 def HostDispatchFair {src : IssSource} (r : HostRun src) : Prop :=
-  ∀ name,
-    ((∀ start, ∃ n c, start ≤ n ∧ c ∈ (r.state n).connections ∧ c.name = name ∧
+  ∀ «name»,
+    ((∀ start, ∃ n c, start ≤ n ∧ c ∈ (r.state n).connections ∧ c.name = «name» ∧
       DispatchEnabled c.engine) →
-     ∀ start, ∃ n c, start ≤ n ∧ c ∈ (r.state n).connections ∧ c.name = name ∧
-       (∀ next ∈ (r.state (n + 1)).connections, next.name = name →
+     ∀ start, ∃ n c, start ≤ n ∧ c ∈ (r.state n).connections ∧ c.name = «name» ∧
+       (∀ next ∈ (r.state (n + 1)).connections, next.name = «name» →
          c.engine.tcb.sndNext < next.engine.tcb.sndNext))
 
 /-- RFC 9293 sections 3.9.1.3 and 3.10.3: each deliverable named record
@@ -2844,9 +2902,14 @@ def HostDeliveryPrompt {src : IssSource} (r : HostRun src) : Prop :=
            (current.engine.tcb.endSent = false ∧ next.engine.tcb.endSent = true)))
 
 /-- RFC 9293 sections 3.9 and 3.10: every named record meets its service
-    duties. -/
-def HostConforms {src : IssSource} (r : HostRun src) : Prop :=
-  HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
+    duties. The host was created from `seed`, so its ISS source is
+    `srcOf seed`; for every seed that source is the keyed pseudorandom
+    function under the key the supplied entropy model `E` draws from it
+    (MUST-9, `IssSource.Keyed`). This does not connect `E` to the
+    implementation's entropy stream. -/
+def HostConforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
+    (seed : EntropySpec.Seed) (r : HostRun (srcOf seed)) : Prop :=
+  IssSource.Keyed E srcOf ∧ HostDispatchFair r ∧ HostDeliveryPrompt r ∧ HostPathMtuIntegrated r
 
 /-! ## Checked consequences and concrete transition examples
 
@@ -2937,7 +3000,7 @@ theorem fin_once (t : Tcb) (sent : t.finSeq.isSome = true) : sendFin t = (t, [])
 /-- RFC 5681 section 3.1: congestion choices obey the stated bounds. -/
 theorem pick_bounds (choice : Option Nat) (low high : Nat) :
     pick choice low high ≤ high ∧ (low ≤ high → low ≤ pick choice low high) := by
-  cases choice <;> simp [pick] <;> omega
+  cases choice <;> simp [pick]
 
 
 /-- RFC 5681 section 3.1: every value within the allowed interval is representable. -/
@@ -3061,6 +3124,88 @@ example : (holdAcks true ({}, [.segment (message (ack := some 0) (data := [1]))]
 example : (receiveSynchronized { state := .established, rcvWindow := 1 } {}
     (message (seq := 100) (syn := true))).1.challengeCount = 1 := by
   decide +kernel
+
+/-- RFC 7323 section 2.4 rule 1 and RFC 9293 section 3.10.7.4 fourth
+    check: a passive SYN in an earlier advertised window returns to LISTEN
+    without processing its text, even beyond the current receive window. -/
+example :
+    let t : Tcb := { state := .synReceived, passive := true, rcvNext := 100, rcvWindow := 10, maxRcvRight := 120 }
+    let p := message (seq := 115) (syn := true) (ack := some 1) (data := [7])
+    ¬inWindow t.rcvNext t.rcvWindow 115 ∧ acceptable t p ∧
+      receiveSynchronized t {} p = (returnToListen t, [], false) := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+  rfl
+
+/-- RFC 9293 section 3.10.7.4, first and fourth checks: a repeated SYN before
+    the window, whose text reaches into it, is acceptable, but its SYN is
+    trimmed off and never reaches the fourth check. The passive SYN-RECEIVED
+    connection stays; the rest has no ACK and is dropped (fifth check), as
+    `TcpProtoSpec.synInWindow` and `TcpProtoSpec.SyncedActionOk` require. -/
+example :
+    let t : Tcb := { state := .synReceived, passive := true, rcvNext := 100, rcvWindow := 10, maxRcvRight := 110 }
+    let p := message (seq := 99) (syn := true) (data := [7])
+    acceptable t p ∧ (receiveSynchronized t {} p).1.state = .synReceived ∧
+      (receiveSynchronized t {} p).2.1 = [] := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- RFC 7323 section 2.4 retains the earlier advertisement for segment
+    acceptability. RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4 use
+    the current window for reset mitigation. Both specifications require
+    silent discard for a nonexact RST in the retained-window gap. -/
+theorem resetGap_agreement (cfg : TcpProtoSpec.LocalConfig) :
+    let seg : TcpProtoSpec.Segment :=
+      { header := { (TcpProtoSpec.parseHeader []) with
+          seq := 1295, flags := TcpProtoSpec.Flags.ofNat 4 },
+        options := [], data := [] }
+    let rx : TcpProtoSpec.Rx :=
+      { t := 0, bytes := [], seg := seg, ce := false,
+        d := {
+          rcvNxt := 1045, rcvWnd := 128, inWindow := true,
+          tsVal := none, invalidate := false, verdict := .accept,
+          action := .dropSilent, ceHonored := false } }
+    let agreed : TcpProtoSpec.Agreed :=
+      { sendMss := 1460, rcvShift := 0, sndShift := 0, tsOk := false }
+    let prior : List TcpProtoSpec.Event :=
+      [.received { rx with
+        seg := { seg with header := { seg.header with
+          seq := 1039, flags := TcpProtoSpec.Flags.ofNat 2 } },
+        d := { rx.d with rcvNxt := 0, action := .process } },
+       .sent {
+         t := 0, bytes := [], ect := false,
+         seg := { seg with header := { seg.header with
+           seq := 1000, ack := 1040, flags := TcpProtoSpec.Flags.ofNat 18, window := 256 } },
+         loc := {
+           rcvWnd := 256, mmsS := 1500, ipOptionSize := 0,
+           sndUp := none, held := fun _ => false } },
+       .received { rx with
+         seg := { seg with header := { seg.header with
+           seq := 1040, ack := 1001, flags := TcpProtoSpec.Flags.ofNat 16 }, data := [1, 2, 3, 4, 5] },
+         d := { rx.d with rcvNxt := 1040, action := .process } }]
+    let rw : TcpProtoSpec.RcvWindow :=
+      { rcvNxt := 1045, rcvWnd := 128, sentAcks := TcpProtoSpec.sentAcks agreed prior }
+    let t : Tcb :=
+      { state := .established, rcvNext := 1045, rcvWindow := 128, maxRcvRight := 1296 }
+    let p := message (seq := 1295) (rst := true)
+    rw.sentAcks = [(1040, 256)] ∧
+      (TcpProtoSpec.receiveState agreed prior).map (·.next) = some 1045 ∧
+      TcpProtoSpec.InWindowOk rw seg true ∧ acceptable t p ∧
+      (∀ act, TcpProtoSpec.ActionOk { cfg with rfc5961Rst := true } agreed prior
+        { rx with d := { rx.d with action := act } } ↔ act = .dropSilent) ∧
+      receiveSynchronized t {} p = (t, [], false) := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_, by decide +kernel, ?_, rfl⟩
+  · constructor
+    · intro _
+      right
+      exact ⟨(1040, 256), by decide +kernel, (1045, 251),
+        by decide +kernel, by decide +kernel⟩
+    · intro _
+      rfl
+  · intro act
+    set_option maxRecDepth 4096 in
+      cbv
+    simp
+
+#print axioms resetGap_agreement
 
 /-- Default settings satisfy all stated configuration bounds. -/
 example : ValidConfig {} := by
@@ -3666,11 +3811,11 @@ example (source : IssSource) :
 /-- MUST-42: passive OPEN of an unused name with a valid local address adds a
     listener whatever the host's connections are, so LISTEN on a port
     coexists with SYN-SENT or SYN-RECEIVED records on the same local port. -/
-example (h : Host) (name : Nat) (binding : Binding) (config : Tcb) (src : IssSource)
-    (choice : Choice) (unused : h.nameUsed name = false)
+example (h : Host) («name» : Nat) (binding : Binding) (config : Tcb) (src : IssSource)
+    (choice : Choice) (unused : h.nameUsed «name» = false)
     (valid : binding.address.any (fun a => decide (a ∉ h.addresses) || a.group) = false) :
-    (h.open name binding false config src choice).listeners = h.listeners ++
-      [⟨name, binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩] := by
+    (h.open «name» binding false config src choice).listeners = h.listeners ++
+      [⟨«name», binding, { (initial config) with state := .listen, passive := true, now := h.now }⟩] := by
   simp only [Host.open, unused, valid, Bool.false_eq_true, Bool.false_and, Bool.not_false, ↓reduceIte]
 
 end TcpSpec

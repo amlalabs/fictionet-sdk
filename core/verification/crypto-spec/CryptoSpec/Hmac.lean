@@ -1,4 +1,7 @@
-import CryptoSpec.Hash
+module
+public import CryptoSpec.Hash
+
+@[expose] public section
 
 /-! # HMAC (RFC 2104)
 

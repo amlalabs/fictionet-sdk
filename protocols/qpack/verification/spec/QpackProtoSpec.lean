@@ -1910,6 +1910,71 @@ theorem feed_trace (lim : Limits) (state : State) (input : Bytes) :
         rw [List.cons_append, stepByte_meaning lim state byte _ (Bool.eq_false_iff.mpr active)]
         exact meaning future
 
+/-- RFC 9204 sections 2.2.1 and 4.5.1.1: expose the encoded Required Insert
+Count before consuming Delta Base. This observation is fixed-size parser state,
+not another retained output or a new wire value. -/
+def requiredCount : State → Option Nat
+  | .deltaHead encoded => some encoded
+  | _ => none
+
+/-- Consume a whole borrowed segment up to the RIC boundary. A blocked caller
+keeps the returned suffix in its stream window. The ordinary element reader
+then resumes from this exact state when the engine admits the dependency.
+The former full-prefix-only call could consume Delta Base before the engine
+could charge the stream against SETTINGS_QPACK_BLOCKED_STREAMS. -/
+def feedRequired (lim : Limits) (state : State) : Bytes → State × Bytes
+  | [] => (state, [])
+  | byte :: rest =>
+      if terminal state || (requiredCount state).isSome then (state, byte :: rest)
+      else feedRequired lim (stepByte lim state byte) rest
+
+theorem feedRequired_append (lim : Limits) (state : State) (first second : Bytes) :
+    feedRequired lim state (first ++ second) =
+      let result := feedRequired lim state first
+      feedRequired lim result.1 (result.2 ++ second) := by
+  induction first generalizing state with
+  | nil => rfl
+  | cons byte rest ih =>
+      simp only [List.cons_append, feedRequired]
+      split
+      · rename_i stopped
+        simp [feedRequired, stopped]
+      · exact ih _
+
+theorem feedRequired_trace (lim : Limits) (state : State) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feedRequired lim state input).2 ∧
+      ∀ future, resume lim state (consumed ++ future) =
+        resume lim (feedRequired lim state input).1 future := by
+  induction input generalizing state with
+  | nil => exact ⟨[], rfl, fun _ => rfl⟩
+  | cons byte rest ih =>
+      simp only [feedRequired]
+      split
+      · exact ⟨[], rfl, fun _ => rfl⟩
+      · rename_i active
+        obtain ⟨consumed, source, meaning⟩ := ih (stepByte lim state byte)
+        refine ⟨byte :: consumed, congrArg (List.cons byte) source, ?_⟩
+        intro future
+        have running : terminal state = false :=
+          (Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr active)).1
+        rw [List.cons_append, stepByte_meaning lim state byte _ running]
+        exact meaning future
+
+theorem feedRequired_bounded (lim : Limits) (state : State) (input : Bytes)
+    (safe : Bounded lim state) : Bounded lim (feedRequired lim state input).1 := by
+  induction input generalizing state with
+  | nil => exact safe
+  | cons byte rest ih =>
+      simp only [feedRequired]
+      split
+      · exact safe
+      · exact ih _ ⟨stepByte_memory _ _ _ safe.1, stepByte_accumulator _ _ _ safe.2.1,
+          stepByte_numbers _ _ _ safe.2.2⟩
+
+theorem feedRequired_paused (lim : Limits) (encoded : Nat) (input : Bytes) :
+    feedRequired lim (.deltaHead encoded) input = (.deltaHead encoded, input) := by
+  cases input <;> simp [feedRequired, requiredCount]
+
 /-- A section has an external octet boundary supplied by HEADERS or
 PUSH_PROMISE. Crossing that boundary cannot be repaired by bytes from the next
 frame. Only one prefix or representation result is retained at a time. -/
@@ -1943,6 +2008,39 @@ def feed (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
   let result := Streaming.feed lim s.parser allowed
   ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
     result.2 ++ input.drop s.remaining)
+
+def feedRequired (lim : Limits) (s : Section) (input : Bytes) : Section × Bytes :=
+  let allowed := input.take s.remaining
+  let result := Streaming.feedRequired lim s.parser allowed
+  ({ s with remaining := s.remaining - (allowed.length - result.2.length), parser := result.1 },
+    result.2 ++ input.drop s.remaining)
+
+theorem feedRequired_trace (lim : Limits) (s : Section) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
+      ∀ future, resume lim s.parser (consumed ++ future) =
+        resume lim (feedRequired lim s input).1.parser future := by
+  obtain ⟨consumed, source, meaning⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
+  refine ⟨consumed, ?_, meaning⟩
+  change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
+    input.drop s.remaining)
+  rw [← List.append_assoc, ← source, List.take_append_drop]
+
+theorem feedRequired_source (lim : Limits) (s : Section) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (feedRequired lim s input).2 ∧
+      (feedRequired lim s input).1.remaining + consumed.length = s.remaining := by
+  obtain ⟨consumed, source, _⟩ := Streaming.feedRequired_trace lim s.parser (input.take s.remaining)
+  refine ⟨consumed, ?_, ?_⟩
+  · change input = consumed ++ ((Streaming.feedRequired lim s.parser (input.take s.remaining)).2 ++
+      input.drop s.remaining)
+    rw [← List.append_assoc, ← source, List.take_append_drop]
+  · have lengths := congrArg List.length source
+    simp only [List.length_append] at lengths
+    have room : (input.take s.remaining).length ≤ s.remaining := by
+      simp only [List.length_take]
+      exact Nat.min_le_left _ _
+    change s.remaining - ((input.take s.remaining).length -
+      (Streaming.feedRequired lim s.parser (input.take s.remaining)).2.length) + consumed.length = s.remaining
+    omega
 
 /-- Taking a value transfers its ownership to the caller and makes room for
 one representation. In particular, an arbitrarily long section never creates
@@ -2009,6 +2107,10 @@ theorem take_memory (lim : Limits) (s : Section) (safe : MemorySafe lim s.parser
 def Safe (lim : Limits) (extent : Nat) (s : Section) : Prop :=
   s.remaining ≤ extent ∧ Streaming.Bounded lim s.parser
 
+theorem feedRequired_safe {lim : Limits} {extent : Nat} {s : Section}
+    (safe : Safe lim extent s) (input : Bytes) : Safe lim extent (feedRequired lim s input).1 :=
+  ⟨Nat.le_trans (Nat.sub_le _ _) safe.1, Streaming.feedRequired_bounded _ _ _ safe.2⟩
+
 theorem start_safe (lim : Limits) (extent : Nat) : Safe lim extent (start extent) :=
   ⟨Nat.le_refl _, trivial, trivial, trivial⟩
 
@@ -2026,6 +2128,7 @@ theorem take_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim e
 
 inductive Action where
   | feed (input : Bytes)
+  | requiredFeed (input : Bytes)
   | take | endInput
   deriving DecidableEq, Repr
 
@@ -2037,6 +2140,7 @@ inductive Observation where
 
 def call (lim : Limits) (s : Section) : Action → Observation × Section
   | .feed input => let result := Section.feed lim s input; (.suffix result.2, result.1)
+  | .requiredFeed input => let result := Section.feedRequired lim s input; (.suffix result.2, result.1)
   | .take => let result := s.take; (.output result.1, result.2)
   | .endInput => (.endInput s.endInput, s)
 
@@ -2044,6 +2148,7 @@ theorem call_safe {lim : Limits} {extent : Nat} {s : Section} (safe : Safe lim e
     Safe lim extent (call lim s action).2 := by
   cases action with
   | feed input => exact feed_safe safe input
+  | requiredFeed input => exact feedRequired_safe safe input
   | take => exact take_safe safe
   | endInput => exact safe
 
@@ -2213,6 +2318,7 @@ actual frame payload extent after removing any PUSH_PROMISE push ID. -/
 structure Reader (σ : Type) where
   start : Limits → Nat → σ
   feed : σ → Bytes → σ × Bytes
+  feedRequired : σ → Bytes → σ × Bytes
   take : σ → Option Output × σ
   status : σ → Status
   endInput : σ → Except Fail Unit
@@ -2225,6 +2331,11 @@ structure Obligations {σ : Type} (reader : Reader σ) : Prop where
   feed : ∀ state input,
     let actual := reader.feed state input
     let expected := Section.feed (reader.limits state) (reader.view state) input
+    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2 ∧
+      reader.limits actual.1 = reader.limits state
+  feedRequired : ∀ state input,
+    let actual := reader.feedRequired state input
+    let expected := Section.feedRequired (reader.limits state) (reader.view state) input
     reader.view actual.1 = expected.1 ∧ actual.2 = expected.2 ∧
       reader.limits actual.1 = reader.limits state
   take : ∀ state,
@@ -2240,6 +2351,9 @@ def reference : Reader (Limits × Section) where
   feed := fun state input =>
     let result := Section.feed state.1 state.2 input
     ((state.1, result.1), result.2)
+  feedRequired := fun state input =>
+    let result := Section.feedRequired state.1 state.2 input
+    ((state.1, result.1), result.2)
   take := fun state =>
     let result := state.2.take
     (result.1, (state.1, result.2))
@@ -2250,6 +2364,7 @@ def reference : Reader (Limits × Section) where
 
 theorem reference_meets : Obligations reference :=
   ⟨fun _ _ => ⟨rfl, rfl⟩, fun _ _ => ⟨rfl, rfl, rfl⟩,
+    fun _ _ => ⟨rfl, rfl, rfl⟩,
     fun _ => ⟨rfl, rfl, rfl⟩, fun _ => rfl, fun _ => rfl⟩
 
 /-- Ghost execution between two result transfers. Calls may contain any
@@ -2260,6 +2375,10 @@ inductive ElementRun (lim : Limits) : Section → Bytes → Section → Prop whe
   | feed {start current next : Section} {accepted input consumed suffix : Bytes} :
       ElementRun lim start accepted current →
       Section.feed lim current input = (next, suffix) → input = consumed ++ suffix →
+      ElementRun lim start (accepted ++ consumed) next
+  | requiredFeed {start current next : Section} {accepted input consumed suffix : Bytes} :
+      ElementRun lim start accepted current →
+      Section.feedRequired lim current input = (next, suffix) → input = consumed ++ suffix →
       ElementRun lim start (accepted ++ consumed) next
 
 theorem ElementRun.meaning {lim : Limits} {start final : Section} {accepted : Bytes}
@@ -2274,6 +2393,13 @@ theorem ElementRun.meaning {lim : Limits} {start final : Section} {accepted : By
       subst used
       rw [List.append_assoc, ih]
       exact meaning future
+  | @requiredFeed current next accepted input consumed suffix run fed split ih =>
+      obtain ⟨used, source, meaning⟩ := Section.feedRequired_trace lim current input
+      rw [fed] at source meaning
+      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
+      subst used
+      rw [List.append_assoc, ih]
+      exact meaning future
 
 theorem ElementRun.extent {lim : Limits} {start final : Section} {accepted : Bytes}
     (run : ElementRun lim start accepted final) :
@@ -2282,6 +2408,14 @@ theorem ElementRun.extent {lim : Limits} {start final : Section} {accepted : Byt
   | nil => simp
   | @feed current next accepted input consumed suffix run fed split ih =>
       obtain ⟨used, source, count⟩ := Section.feed_source lim current input
+      rw [fed] at source count
+      simp only at count
+      have same : used = consumed := List.append_cancel_right (source.symm.trans split)
+      subst used
+      simp only [List.length_append]
+      omega
+  | @requiredFeed current next accepted input consumed suffix run fed split ih =>
+      obtain ⟨used, source, count⟩ := Section.feedRequired_source lim current input
       rw [fed] at source count
       simp only at count
       have same : used = consumed := List.append_cancel_right (source.symm.trans split)
@@ -2426,6 +2560,34 @@ def completedSample : CompletedRun floorLimits 6 ⟨0, false, 0⟩
 
 example : Interface.readSection floorLimits sample =
     .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := completedSample.meaning
+
+/-- The actual early-count call stops even when Delta Base and a literal
+are already available in the same segment. Later calls retain the old complete
+section meaning; no synthetic parsed-prefix premise is introduced. -/
+def requiredSample : CompletedRun floorLimits 6 ⟨0, false, 0⟩
+    [.literal true [0x61] [0x62]] sample :=
+  { completedSample with
+    headerRun := by
+      have first := ElementRun.requiredFeed (lim := floorLimits)
+        (input := [0, 0, 0x31, 0x61]) (consumed := [0]) (suffix := [0, 0x31, 0x61])
+        (ElementRun.nil (start 6)) rfl rfl
+      exact ElementRun.feed (input := [0, 0x31]) (consumed := [0]) (suffix := [0x31]) first rfl rfl }
+
+example : Interface.readSection floorLimits sample =
+    .ok (⟨0, false, 0⟩, [.literal true [0x61] [0x62]]) := requiredSample.meaning
+
+example : feedRequired floorLimits (start 6) [0, 0, 0x31, 0x61] =
+    (⟨5, false, .deltaHead 0⟩, [0, 0x31, 0x61]) := by decide
+
+/-- A multi-octet RIC remains partial until its terminating octet. Delta
+Base is never stolen from the provider's returned suffix. -/
+example : feedRequired floorLimits (start 4) [0xff] =
+    (⟨3, false, .integer .requiredInsertCount 255 0 0 .required⟩, []) := by decide
+
+example : feedRequired floorLimits (feedRequired floorLimits (start 4) [0xff]).1 [1, 0, 0xc1] =
+    (⟨2, false, .deltaHead 256⟩, [0, 0xc1]) := by decide
+
+example : ¬ (feedRequired floorLimits (start 6) [0, 0, 0x31, 0x61]).2 = [0x31, 0x61] := by decide
 
 example : ¬ Nonempty (CompletedRun floorLimits 7 ⟨0, false, 0⟩
     [.literal true [0x61] [0x62]] sample) := by
@@ -2675,6 +2837,12 @@ example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ 
 #print axioms feed_bounded
 #print axioms Section.every_schedule
 #print axioms Section.completedSample
+#print axioms feedRequired_trace
+#print axioms feedRequired_append
+#print axioms feedRequired_bounded
+#print axioms Section.feedRequired_source
+#print axioms Section.feedRequired_safe
+#print axioms Section.requiredSample
 
 end Streaming
 

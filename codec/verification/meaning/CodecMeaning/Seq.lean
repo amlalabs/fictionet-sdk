@@ -1,8 +1,12 @@
-import CodecMeaning.Array
-import CodecMeaning.Uint
-import CodecMeaning.Until
-import CodecMeaning.Tail
-import Proofs
+module
+
+public import CodecMeaning.Array
+public import CodecMeaning.Uint
+public import CodecMeaning.Until
+public import CodecMeaning.Tail
+public import Proofs
+
+@[expose] public section
 
 /-! # `Seq`: one parser, then another
 

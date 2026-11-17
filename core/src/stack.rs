@@ -1,6 +1,6 @@
 use core::marker::PhantomData;
 
-use crate::{SM, Source, Time};
+use crate::{Holds, Room, SM, Source, Time, Wake};
 
 mod example;
 
@@ -79,14 +79,36 @@ where
     }
 }
 
+impl<M, A> Holds<Up<A::UpperTakes>> for Side<M, A>
+where
+    A: Adapter,
+    M: Holds<Up<A::LowerGives>>,
+{
+    fn holds(&self) -> bool {
+        self.machine.holds()
+    }
+}
+
+impl<M, A> Holds<Down<A::LowerTakes>> for Side<M, A>
+where
+    A: Adapter,
+    M: Holds<Down<A::UpperGives>>,
+{
+    fn holds(&self) -> bool {
+        self.machine.holds()
+    }
+}
+
 /// A lower and an upper machine, joined by `A`, as one machine.
 ///
 /// It takes what the lower takes from below and what the upper takes from
 /// above. It gives what the upper gives up and what the lower gives down.
-/// Each step runs the two machines, passing items both ways between them,
-/// until neither does anything more at `now`. A `Stack` is a machine of the
-/// same kind as its parts, so it can be the lower or the upper machine of
-/// another.
+/// A step from below steps the lower machine on the inputs; a step from
+/// above steps the upper. After that it steps a machine only when that
+/// machine has a reason to step: its neighbor holds an item it has room
+/// for, or its own work is waiting. The step ends when neither has one. A
+/// `Stack` is a machine of the same kind as its parts, so it can be the
+/// lower or the upper machine of another.
 pub struct Stack<L, U, A> {
     lower: Side<L, A>,
     upper: Side<U, A>,
@@ -128,8 +150,17 @@ impl<L, U, A> Stack<L, U, A> {
 impl<I, L, U, A> SM<Up<I>> for Stack<L, U, A>
 where
     A: Adapter,
-    L: SM<Up<I>> + Source<Up<A::LowerGives>> + SM<Down<A::LowerTakes>>,
-    U: SM<Up<A::UpperTakes>> + Source<Down<A::UpperGives>>,
+    L: SM<Up<I>>
+        + Source<Up<A::LowerGives>>
+        + Holds<Up<A::LowerGives>>
+        + SM<Down<A::LowerTakes>>
+        + Room<Down<A::LowerTakes>>
+        + Wake,
+    U: SM<Up<A::UpperTakes>>
+        + Room<Up<A::UpperTakes>>
+        + Source<Down<A::UpperGives>>
+        + Holds<Down<A::UpperGives>>
+        + Wake,
 {
     fn step<S: Source<Up<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         settle(now, inputs, &mut self.lower, &mut self.upper)
@@ -140,11 +171,40 @@ where
 impl<I, L, U, A> SM<Down<I>> for Stack<L, U, A>
 where
     A: Adapter,
-    U: SM<Down<I>> + Source<Down<A::UpperGives>> + SM<Up<A::UpperTakes>>,
-    L: SM<Down<A::LowerTakes>> + Source<Up<A::LowerGives>>,
+    U: SM<Down<I>>
+        + Source<Down<A::UpperGives>>
+        + Holds<Down<A::UpperGives>>
+        + SM<Up<A::UpperTakes>>
+        + Room<Up<A::UpperTakes>>
+        + Wake,
+    L: SM<Down<A::LowerTakes>>
+        + Room<Down<A::LowerTakes>>
+        + Source<Up<A::LowerGives>>
+        + Holds<Up<A::LowerGives>>
+        + Wake,
 {
     fn step<S: Source<Down<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
         settle(now, inputs, &mut self.upper, &mut self.lower)
+    }
+}
+
+/// From below: the lower machine's room.
+impl<I, L, U, A> Room<Up<I>> for Stack<L, U, A>
+where
+    L: Room<Up<I>>,
+{
+    fn room(&self) -> bool {
+        self.lower.machine.room()
+    }
+}
+
+/// From above: the upper machine's room.
+impl<I, L, U, A> Room<Down<I>> for Stack<L, U, A>
+where
+    U: Room<Down<I>>,
+{
+    fn room(&self) -> bool {
+        self.upper.machine.room()
     }
 }
 
@@ -184,13 +244,52 @@ where
     }
 }
 
-/// Steps `first` on `inputs`, `second` on what `first` gives it, and
-/// `first` on what `second` gives back, and repeats until a round in which
-/// none of the three did anything.
+impl<O, L, U, A> Holds<Up<O>> for Stack<L, U, A>
+where
+    U: Holds<Up<O>>,
+{
+    fn holds(&self) -> bool {
+        self.upper.machine.holds()
+    }
+}
+
+impl<O, L, U, A> Holds<Down<O>> for Stack<L, U, A>
+where
+    L: Holds<Down<O>>,
+{
+    fn holds(&self) -> bool {
+        self.lower.machine.holds()
+    }
+}
+
+/// An item that can cross between the two machines is work that waits for
+/// no moment, so the wake is then the first moment there is. This happens
+/// between steps, when a pull of the stack's outputs makes room inside it.
+impl<L, U, A> Wake for Stack<L, U, A>
+where
+    A: Adapter,
+    L: Holds<Up<A::LowerGives>> + Room<Down<A::LowerTakes>> + Wake,
+    U: Room<Up<A::UpperTakes>> + Holds<Down<A::UpperGives>> + Wake,
+{
+    fn wake(&self) -> Option<Time> {
+        if offers::<Up<A::UpperTakes>, _, _>(&self.lower, &self.upper.machine) {
+            return Some(Time(0));
+        }
+        if offers::<Down<A::LowerTakes>, _, _>(&self.upper, &self.lower.machine) {
+            return Some(Time(0));
+        }
+        earliest(self.lower.machine.wake(), self.upper.machine.wake())
+    }
+}
+
+/// Steps `first` on `inputs` once. Then steps `second` on what `first`
+/// gives it and `first` on what `second` gives back, each only when it has
+/// a reason to step, until neither has one.
 ///
-/// Returns `Some(now)` if any round did something. Otherwise returns the
-/// earliest of the next wakes, or `None` if there is none. Like a machine's
-/// own `step`, it ends only if the two machines stop being busy at `now`.
+/// Returns `Some(now)` if any step did something, else the earlier of the
+/// two wakes. Like a machine's own `step`, it ends only if the two machines
+/// stop being busy at `now`. Inputs that `first` had no room for stay in
+/// `inputs`; the answer `Some(now)` asks the caller to step again.
 fn settle<I, T, B, S, F, G, A>(
     now: Time,
     inputs: &mut S,
@@ -199,53 +298,97 @@ fn settle<I, T, B, S, F, G, A>(
 ) -> Option<Time>
 where
     S: Source<I>,
-    F: SM<I> + SM<B>,
-    Side<F, A>: Source<T>,
-    G: SM<T>,
-    Side<G, A>: Source<B>,
-{
-    let wake = round(now, inputs, first, second);
-    if !busy(wake, now) {
-        return wake;
-    }
-    while busy(round(now, inputs, first, second), now) {}
-    Some(now)
-}
-
-/// One round. Returns `Some(now)` if any step did something, else the
-/// earliest wake.
-fn round<I, T, B, S, F, G, A>(
-    now: Time,
-    inputs: &mut S,
-    first: &mut Side<F, A>,
-    second: &mut Side<G, A>,
-) -> Option<Time>
-where
-    S: Source<I>,
-    F: SM<I> + SM<B>,
-    Side<F, A>: Source<T>,
-    G: SM<T>,
-    Side<G, A>: Source<B>,
+    F: SM<I> + SM<B> + Room<B> + Wake,
+    Side<F, A>: Source<T> + Holds<T>,
+    G: SM<T> + Room<T> + Wake,
+    Side<G, A>: Source<B> + Holds<B>,
 {
     let ahead = SM::<I>::step(&mut first.machine, now, inputs);
-    let across = SM::<T>::step(&mut second.machine, now, first);
-    let back = SM::<B>::step(&mut first.machine, now, second);
-    if busy(ahead, now) {
+    let mut did = busy(ahead, now);
+    // A step that did nothing answered the machine's wake. So a stack with
+    // nothing to do reads one wake, the second machine's, and steps nothing
+    // but the machine it was stepped on.
+    let mut first_wake = if did { first.machine.wake() } else { ahead };
+    let mut second_wake = second.machine.wake();
+    while pass(now, &mut first_wake, &mut second_wake, first, second) {
+        did = true;
+    }
+    if did {
         return Some(now);
     }
-    if busy(across, now) {
-        return Some(now);
+    earliest(first_wake, second_wake)
+}
+
+/// One pass over the seam, both ways. The two wakes are the machines' own
+/// on entry, and are kept so. Returns whether either step did something.
+fn pass<T, B, F, G, A>(
+    now: Time,
+    first_wake: &mut Option<Time>,
+    second_wake: &mut Option<Time>,
+    first: &mut Side<F, A>,
+    second: &mut Side<G, A>,
+) -> bool
+where
+    F: SM<B> + Room<B> + Wake,
+    Side<F, A>: Source<T> + Holds<T>,
+    G: SM<T> + Room<T> + Wake,
+    Side<G, A>: Source<B> + Holds<B>,
+{
+    let mut did = false;
+    if moves::<T, _, _>(now, *second_wake, first, &second.machine) {
+        did = busy(SM::<T>::step(&mut second.machine, now, first), now);
+        // The pull may have made room inside `first`.
+        *first_wake = first.machine.wake();
+        *second_wake = second.machine.wake();
     }
-    if busy(back, now) {
-        return Some(now);
+    if moves::<B, _, _>(now, *first_wake, second, &first.machine) {
+        let back = busy(SM::<B>::step(&mut first.machine, now, second), now);
+        *first_wake = first.machine.wake();
+        *second_wake = second.machine.wake();
+        if back {
+            did = true;
+        }
     }
-    earliest(earliest(ahead, across), back)
+    did
+}
+
+/// Whether `taker`, whose wake is `wake`, has a reason to step on `giver`:
+/// its own work is waiting, or `giver` holds an item it has room for.
+fn moves<T, G, M>(now: Time, wake: Option<Time>, giver: &G, taker: &M) -> bool
+where
+    G: Holds<T>,
+    M: Room<T>,
+{
+    if due(wake, now) {
+        return true;
+    }
+    offers::<T, _, _>(giver, taker)
+}
+
+/// Whether `giver` holds an item that `taker` has room for.
+fn offers<T, G, M>(giver: &G, taker: &M) -> bool
+where
+    G: Holds<T>,
+    M: Room<T>,
+{
+    if !giver.holds() {
+        return false;
+    }
+    taker.room()
 }
 
 /// Whether a step's answer says it did something.
 fn busy(answer: Option<Time>, now: Time) -> bool {
     match answer {
         Some(at) => at.0 == now.0,
+        None => false,
+    }
+}
+
+/// Whether a wake has come.
+fn due(wake: Option<Time>, now: Time) -> bool {
+    match wake {
+        Some(at) => at.0 <= now.0,
         None => false,
     }
 }

@@ -1,4 +1,7 @@
-import CryptoSpec.Montgomery
+module
+public import CryptoSpec.Montgomery
+
+@[expose] public section
 
 /-! # Key agreement groups (RFC 8446 4.2.8, 7.4; RFC 7748 6; RFC 7919)
 

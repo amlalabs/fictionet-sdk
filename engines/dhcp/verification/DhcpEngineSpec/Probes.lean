@@ -94,7 +94,7 @@ theorem uncoalesced_unbounded (r : Entropy) (bound : Nat) :
 /-- The trusted address catalog, including every configured pool. -/
 def addresses (c : ServerConfig) : List Dhcp.IPv4 := c.pools.flatMap (·.addresses)
 
-private theorem offer_mem {c : ServerConfig} {s : ServerState} {m : Message}
+theorem offer_mem {c : ServerConfig} {s : ServerState} {m : Message}
     {pool : Nat} {a : Dhcp.IPv4} (h : a ∈ offerAddresses c s m pool) :
     a ∈ addresses c := by
   unfold offerAddresses at h

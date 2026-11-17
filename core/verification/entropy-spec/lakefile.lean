@@ -15,5 +15,8 @@ package entropySpec where
 
 @[default_target] lean_lib EntropySpec
 
+@[default_target] lean_lib EntropySpecVectors where
+  roots := #[`EntropySpec.Vectors]
+
 -- A plain model that meets every obligation of the spec at once.
 @[default_target] lean_lib EntropySatisfiable

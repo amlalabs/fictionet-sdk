@@ -15,10 +15,7 @@ local notation "TL" =>
   ethernet.Tag.Insts.Fictionet_codecLayoutLayoutATagFlawRecordTagFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
 
 theorem header_start : ∃ s, (HL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, Ethernet.nothing,
-    (Ethernet.arrayStart, Ethernet.arrayStart, Ethernet.uintStart, ()), none⟩, ?_⟩
-  show layout.Record.new HF = _
-  exact record_new _ _ _ Ethernet.header_parts Ethernet.header_shape.nothing
+  exact Ethernet.header_shape.new_total
 
 theorem header_spec (sl : Slice U8) (hl : 14 ≤ sl.val.length) :
     ethernet.header sl = ok (.Ok (Ethernet.headerValue sl.val hl)) := by
@@ -55,10 +52,7 @@ theorem header_spec (sl : Slice U8) (hl : 14 ≤ sl.val.length) :
   simp [hnext']
 
 theorem tag_start : ∃ s, (TL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, LinkEthTag.nothing,
-    (Parts.uintStart U16 2#usize, Parts.uintStart U16 2#usize, ()), none⟩, ?_⟩
-  show layout.Record.new TF = _
-  exact record_new _ _ _ LinkEthTag.tag_parts LinkEthTag.tag_shape.nothing
+  exact LinkEthTag.tag_shape.new_total
 
 theorem tag_spec (sl : Slice U8) (hl : 4 ≤ sl.val.length) :
     ethernet.tag sl = ok (.Ok (LinkEthTag.tagValue sl.val)) := by

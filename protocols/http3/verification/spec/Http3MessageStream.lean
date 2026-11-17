@@ -262,6 +262,39 @@ theorem send_bounded (limits : Limits) (ctx : SendContext) (kind : MessageKind) 
     split <;> try exact bounded
     split <;> exact bounded
 
+/-- Accepted content advances exactly its byte count. Chunk boundaries do
+not change the fields or cached semantic decisions. -/
+theorem sent_initial_headers (limits : Limits) (ctx : SendContext) (kind : MessageKind)
+    (representation : Option Nat) (fields : List Qpack.FieldLine)
+    (accepted : (send limits ctx kind representation {} (.headers fields)).1 = .emitted (.headers fields)) :
+    (send limits ctx kind representation {} (.headers fields)).2 =
+      ⟨.content, fields, [], 0, sendCache varintMax ctx kind representation (Fields.projectFields fields) []⟩ := by
+  simp only [send] at accepted ⊢
+  split
+  · simp_all
+  · split <;> simp_all
+
+theorem sent_data (limits : Limits) (ctx : SendContext) (kind : MessageKind)
+    (representation : Option Nat) (state : Sender) (bytes : Bytes)
+    (accepted : (send limits ctx kind representation state (.data bytes)).1 = .emitted (.data bytes)) :
+    (send limits ctx kind representation state (.data bytes)).2 =
+      { state with count := state.count + bytes.length } := by
+  simp only [send] at accepted ⊢
+  split
+  · simp_all
+  · split
+    · simp_all
+    · split <;> simp_all
+
+theorem sent_finish (limits : Limits) (ctx : SendContext) (kind : MessageKind)
+    (representation : Option Nat) (state : Sender)
+    (accepted : (send limits ctx kind representation state .finish).1 = .emitted .finish) :
+    (send limits ctx kind representation state .finish).2 = { state with phase := .finished } := by
+  simp only [send] at accepted ⊢
+  split
+  · simp_all
+  · split <;> simp_all
+
 theorem send_cached (limits : Limits) (ctx : SendContext) (kind : MessageKind) (representation : Option Nat)
     (state : Sender) (cached : state.Cached ctx kind representation) (input : Input) :
     (send limits ctx kind representation state input).2.Cached ctx kind representation := by

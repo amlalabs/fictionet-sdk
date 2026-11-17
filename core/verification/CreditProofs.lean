@@ -1,6 +1,10 @@
-import FictionetCore
-import Table
-import ByteStream
+module
+
+public import FictionetCore
+public import Table
+public import ByteStream
+
+@[expose] public section
 
 /-! # The credit window
 

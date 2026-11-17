@@ -1,4 +1,8 @@
-import RttSpec
+module
+
+public import RttSpec
+
+@[expose] public section
 
 namespace RttFacts
 

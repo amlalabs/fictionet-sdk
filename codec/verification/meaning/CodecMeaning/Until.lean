@@ -1,5 +1,9 @@
-import CodecMeaning.Span
-import Proofs
+module
+
+public import CodecMeaning.Span
+public import Proofs
+
+@[expose] public section
 
 /-! # `Until<DELIM>`: the bytes before a delimiter
 

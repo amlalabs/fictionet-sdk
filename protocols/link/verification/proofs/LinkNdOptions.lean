@@ -1,19 +1,13 @@
 import FictionetProtoLink
 import LinkNdFacts
 import CodecMeaning.Record
+import LinkNdKinds
 
 open Aeneas Aeneas.Std Result
 open fictionet_proto_link
 open CodecMeaning
 
 namespace LinkNdOptions
-
-def headerKind : ndp.Header → Link.Nd.Kind
-  | .RouterSolicitation => .routerSolicitation
-  | .RouterAdvertisement .. => .routerAdvertisement
-  | .NeighborSolicitation _ => .neighborSolicitation
-  | .NeighborAdvertisement .. => .neighborAdvertisement
-  | .Redirect .. => .redirect
 
 def optionNumber : ndp.NdOption → Nat
   | .SourceLinkLayer _ => Link.Nd.optSourceLinkAddr
@@ -22,14 +16,6 @@ def optionNumber : ndp.NdOption → Nat
   | .RedirectedHeader _ => Link.Nd.optRedirectedHeader
   | .Mtu _ => Link.Nd.optMtu
   | .Unknown kind _ => kind.val
-
-theorem uses_option_spec (h : ndp.Header) (kind : U8) :
-    ndp.uses_option h kind = ok ((headerKind h).uses.contains kind.val) := by
-  cases h <;>
-    simp [ndp.uses_option, headerKind, Link.Nd.Kind.uses,
-      Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo,
-      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, UScalar.eq_equiv] <;>
-    split <;> simp_all [UScalar.eq_equiv, uscalar_mk_val]
 
 theorem option_type_spec (o : ndp.NdOption) :
     ∃ t, ndp.option_type o = ok t ∧ t.val = optionNumber o := by
@@ -81,8 +67,6 @@ theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
     simp [hn, hs, hu] at hr
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩
     (Nat.pos_of_ne_zero hn) hb hs⟩
-
-theorem message_clone (s : ndp.Message) : ndp.Message.Insts.CoreCloneClone.clone s = ok s := rfl
 
 theorem option_reserved_spec (kind : U8) (pos : Usize) (byte : U8) :
     ndp.option_reserved kind pos byte = ok
