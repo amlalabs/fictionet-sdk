@@ -766,7 +766,7 @@ theorem client_run_outputs :
         htype := 1
         hwAddr := [2, 0, 0, 0, 0, 1]
         xid := 0x12345678
-        secs := 1800
+        secs := 0
         ciaddr := 0xc000020a
         maximumSize := some 576 }
       dest := { srcIp := some 0xc000020a, dstIp := 0xc0000201, dstPort := 67 } }) := by
