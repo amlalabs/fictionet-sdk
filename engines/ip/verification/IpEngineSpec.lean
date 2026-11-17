@@ -169,8 +169,10 @@ the offset-zero fragment's link metadata for this purpose.
 
 A MUST or MUST NOT is a premise or fixed result. SHOULD requirements are
 required. MAY behavior and unspecified choices have permitted alternatives.
-Time is milliseconds, moved only by tick; output queues never block packet
-receipt. An input drains all resulting internal ICMP work before it completes.
+Time is milliseconds, moved only by tick. Packet admission consumes and drops
+input when no ordinary result fits the storage budget. Upper requests can
+return busy without consuming the request. An admitted ordinary input drains
+all resulting internal ICMP work before it completes.
 ICMPv6 error suppression and the configurable rate limit take precedence over
 all requirements to originate errors (RFC 4443 section 2.4). IPv4 error
 suppression has the same precedence (RFC 1122 section 3.2.2).
@@ -331,6 +333,10 @@ structure Config where
   estimates on the order of ten minutes. `none` configures infinity. Aging
   prompts an upward probe; it never raises the estimate without confirmation. -/
   pmtuAge : Option Nat := some 600000
+  /-- Engine storage budget, counting retained records and octets. Packet
+  admission may drop on exhaustion; upper requests return busy. Trusted
+  configuration is stored separately and is not charged to this budget. -/
+  stateBudget : Nat := 1048576
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -1239,6 +1245,71 @@ structure Machine where
   routes : List Route
   /-- Gateways judged failed (RFC 1122 3.3.1.4), by family. -/
   failed : List (Bool × List UInt8)
+
+/-! Storage accounting counts every retained list cell and its variable data.
+Scalar fields occupy fixed slots in the Rust representation. In particular,
+clock values and counters do not consume one slot per numeric unit. -/
+
+def storageList {α : Type} (size : α → Nat) (xs : List α) : Nat :=
+  (xs.map (fun x => 1 + size x)).sum
+
+def storageAddress (a : Option (List UInt8)) : Nat := a.getD [] |>.length
+
+def Key.storage : Key → Nat
+  | .v4 src dst .. | .v6 src dst .. => src.length + dst.length
+
+def Reassembly.storage (r : Reassembly) : Nat :=
+  storageList (fun f => f.bytes.length) r.fragments +
+    (match r.zero with | none => 0 | some z => z.header.length + z.invoking.length)
+
+def Delivery.storage (d : Delivery) : Nat :=
+  d.source.length + d.destination.length + d.header.length + storageAddress d.specDest +
+    d.payload.length + d.invoking.length
+
+def Control.storage (c : Control) : Nat :=
+  c.source.length + c.destination.length + c.header.length + storageAddress c.specDest + c.bytes.length
+
+def Send.storage (r : Send) : Nat :=
+  r.source.length + r.destination.length + r.options.length + r.payload.length
+
+def IcmpMessage.storage : IcmpMessage → Nat
+  | .v4 (.echoReply _ _ _ b) | .v4 (.destinationUnreachable _ _ b)
+  | .v4 (.sourceQuench _ b) | .v4 (.redirect _ _ b) | .v4 (.echo _ _ _ b)
+  | .v4 (.timeExceeded _ b) | .v4 (.parameterProblem _ _ b) | .v4 (.unknown _ _ b) => b.length
+  | .v4 _ => 0
+  | .v6 (.destinationUnreachable _ b) | .v6 (.packetTooBig _ b)
+  | .v6 (.timeExceeded _ b) | .v6 (.parameterProblem _ _ b)
+  | .v6 (.echoRequest _ _ _ b) | .v6 (.echoReply _ _ _ b)
+  | .v6 (.otherError _ _ b) | .v6 (.otherInformational _ _ b) => b.length
+
+def IcmpOutgoing.storage (o : IcmpOutgoing) : Nat :=
+  o.source.length + o.destination.length + o.options.length + o.message.storage
+
+def Output.storage : Output → Nat
+  | .ipsec d | .deliver d => d.storage
+  | .icmp c | .neighbor c => c.storage
+  | .icmpUser c m => c.storage + m.storage
+  | .arp p => p.senderMac.length + p.senderIp.length + p.targetMac.length + p.targetIp.length
+  | .error r => r.invoking.length
+  | .transportError e => e.control.storage + e.originalHeader.length + e.quoted.length + e.message.storage
+  | .pathMtuChanged _ src dst .. | .pathMtuProbeDue _ src dst .. => src.length + dst.length
+  | .routeChanged _ dst _ gateway => dst.length + gateway.length
+  | .refused r => r.storage
+  | .source a => storageAddress a
+  | .refusedSetting _ | .sizes .. => 0
+
+/-- All dynamically retained engine data, including queues, outstanding
+delivery contexts, fragments, packet history and caches. -/
+def Machine.storage (s : Machine) : Nat :=
+  storageList (fun e => e.1.storage + e.2.storage) s.slots +
+  storageList Output.storage s.received + storageList Delivery.storage s.delivered +
+  storageList (fun f => f.nextHop.length + f.bytes.length) s.transmitted +
+  storageList Control.storage s.controls + storageList (fun r => r.invoking.length) s.errors +
+  storageList IcmpOutgoing.storage s.icmpTransmitted + storageList (fun p => p.bytes.length) s.sent +
+  storageList (fun e => e.1.storage) s.recent +
+  storageList (fun p => p.source.length + p.destination.length) s.pathMtu +
+  storageList (fun r => r.destination.length + r.gateway.length) s.routes +
+  storageList (fun e => e.2.length) s.failed
 
 def Machine.lookup (s : Machine) (k : Key) : Option Reassembly :=
   (s.slots.find? (fun e => e.1 == k)).map (·.2)
@@ -2916,6 +2987,62 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
       Transition cfg s .takeTransmitted { s with transmitted := rest }
 
+/-- Only lower packet input can be consumed by a congestion drop. An upper
+request that cannot reserve storage remains with its caller (busy). -/
+def Message.lower : Message → Prop
+  | .packet4 .. | .packet6 .. | .arp .. => True
+  | _ => False
+
+/-- Admission at the packet and API boundaries. A successful ordinary action
+reserves all resulting retained storage. If no result of an enabled lower
+input fits, consume and release that input without adding an ICMP response.
+RFC 1122 section 3.2.2.3 permits resource drops; RFC 4443 section 3.1 prohibits
+Destination Unreachable for congestion. Successful protocol actions are the
+unchanged `Transition` relation. -/
+inductive Admitted (cfg : Config) : Machine → Message → Machine → Prop where
+  | accept {s message after} (action : Transition cfg s message after)
+      (room : after.storage ≤ cfg.stateBudget) : Admitted cfg s message after
+  | congested {s message} (lower : message.lower)
+      (enabled : ∃ after, Transition cfg s message after)
+      (full : ¬ ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget) :
+      Admitted cfg s message s
+
+theorem Admitted.storage {cfg : Config} {s after : Machine} {message : Message}
+    (h : Admitted cfg s message after) (bounded : s.storage ≤ cfg.stateBudget) :
+    after.storage ≤ cfg.stateBudget := by
+  cases h with
+  | accept _ room => exact room
+  | congested => exact bounded
+
+theorem Admitted.upper {cfg : Config} {s after : Machine} {message : Message}
+    (h : Admitted cfg s message after) (upper : ¬ message.lower) :
+    Transition cfg s message after := by
+  cases h with
+  | accept action => exact action
+  | congested lower => exact False.elim (upper lower)
+
+/-- Every enabled lower input is serviced, even when none of its ordinary
+results fits. There is no packet-validity assumption. -/
+theorem admitted_lower {cfg : Config} {s : Machine} {message : Message}
+    (lower : message.lower) (enabled : ∃ after, Transition cfg s message after) :
+    ∃ after, Admitted cfg s message after := by
+  classical
+  by_cases room : ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget
+  · obtain ⟨after, action, fits⟩ := room
+    exact ⟨after, .accept action fits⟩
+  · exact ⟨s, .congested lower enabled room⟩
+
+theorem storage_received_le (s : Machine) : s.received.length ≤ s.storage := by
+  have count {α : Type} (f : α → Nat) (xs : List α) : xs.length ≤ storageList f xs := by
+    induction xs with
+    | nil => simp [storageList]
+    | cons x xs ih =>
+      simp only [storageList, List.map_cons, List.sum_cons, List.length_cons] at *
+      omega
+  have h := count Output.storage s.received
+  unfold Machine.storage
+  omega
+
 /-! ## Security association state at the host boundary
 
 The IP engine invokes this service for every `Output.ipsec`. Cryptographic
@@ -3149,9 +3276,10 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
 /-! ## Obligations for an implementation -/
 
 /-- An implementation has a legal initial state, its reachable states are
-closed under its steps, each step follows this relation, and it answers every
-enabled input. The initial-state and closure requirements prevent an empty
-reachability predicate from making the contract vacuous. -/
+closed under its admitted steps, and it answers every enabled admitted input.
+An upper request with no storage reservation returns busy; lower input can
+be consumed by the congestion rule. Initialization and closure prevent an
+empty reachability predicate from making the contract vacuous. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
     (interpret : RustState → Machine) (reachable : RustState → Prop)
@@ -3162,8 +3290,8 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
   IpsecServiceContract crypto installSecurity receiveSecurity sendSecurity ∧
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
-    reachable after ∧ Transition cfg (interpret s) message (interpret after)) ∧
-  (∀ s message, reachable s → (∃ next, Transition cfg (interpret s) message next) →
+    reachable after ∧ Admitted cfg (interpret s) message (interpret after)) ∧
+  (∀ s message, reachable s → (∃ next, Admitted cfg (interpret s) message next) →
     rustStep s message ≠ none)
 
 /-! ## Properties of the spec -/
@@ -3835,10 +3963,11 @@ hop. Link address resolution and physical transmission remain below IP. -/
 def ProducesLower (before : Machine) (frame : Frame) (after : Machine) : Prop :=
   ∃ rest, before.transmitted = frame :: rest ∧ after = { before with transmitted := rest }
 
-/-- Every consumed input obeys the original engine relation, including its
-address checks, reassembly, error suppression, routing and PMTU behavior. -/
+/-- Every ordinary action obeys the engine relation, including its address
+checks, reassembly, error suppression, routing and PMTU behavior. Resource
+drops are explicit, and cannot consume an upper request. -/
 def Guarantees (cfg : Config) (before : Machine) (input : Message) (after : Machine) : Prop :=
-  Transition cfg before input after
+  Admitted cfg before input after
 
 /-- The adapter can select the Ethernet protocol without a second family tag.
 It reads the wire version, leaving unsupported values explicit. -/
@@ -3858,6 +3987,21 @@ def start (cfg : Config) (now : Nat) : Machine :=
 theorem start_initial (cfg : Config) (valid : cfg.Valid) (now : Nat) :
     Initial cfg (start cfg now) := by
   exact ⟨valid, by simp [start]⟩
+
+theorem start_storage (cfg : Config) (now : Nat) : (start cfg now).storage = 0 := by
+  simp [start, Machine.storage, storageList]
+
+theorem storage_receive (s : Machine) (o : Output) (rest : List Output)
+    (head : s.received = o :: rest) :
+    ({ s with received := rest } : Machine).storage ≤ s.storage := by
+  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  omega
+
+theorem storage_transmit (s : Machine) (f : Frame) (rest : List Frame)
+    (head : s.transmitted = f :: rest) :
+    ({ s with transmitted := rest } : Machine).storage ≤ s.storage := by
+  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  omega
 
 /-- The security service has its own association state. These are the exact
 operations of `IpsecServiceContract`, not an unchecked accept/reject callback. -/
@@ -3944,8 +4088,9 @@ example : etherType ⟨[192, 0, 2, 1], [0x45]⟩ = some 0x0800 ∧
     etherType ⟨[], [0x60]⟩ = some 0x86dd ∧ etherType ⟨[], []⟩ = none := by decide
 
 /-- The spec-owned implementation duties cover every input at every reachable
-state. Progress depends only on the original transition being enabled; it
-cannot be replaced by a caller assertion that parsing or sending succeeds.
+state. Progress depends on admitted actions, and lower packet admission can
+always consume an enabled input even when its ordinary result cannot fit.
+The storage bound includes every dynamic field of the projected machine.
 These fields include the initialization, safety, closure and enabled-input
 progress required by `RequiredRefinement`, plus concrete queue observations.
 The protocol contracts listed at the top of this section are not among
@@ -3957,8 +4102,9 @@ structure Obligations {State : Type} (e : Engine State) : Prop where
   step_sound : ∀ cfg s message after, e.Reachable cfg s →
     e.step s message = some after → Guarantees cfg (e.view s) message (e.view after)
   step_progress : ∀ cfg s message, e.Reachable cfg s →
-    (∃ after, Transition cfg (e.view s) message after) →
+    (∃ after, Admitted cfg (e.view s) message after) →
     ∃ after, e.step s message = some after
+  capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).storage ≤ cfg.stateBudget
   peekReceived : ∀ cfg s, e.Reachable cfg s → e.peekReceived s = (e.view s).received.head?
   peekTransmitted : ∀ cfg s, e.Reachable cfg s →
     e.peekTransmitted s = (e.view s).transmitted.head?
@@ -3982,7 +4128,7 @@ messages are serviced exclusively by the value-returning queue operations. -/
 theorem Obligations.submit_progress {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (message : Message)
     (receive : message ≠ .takeReceived) (transmit : message ≠ .takeTransmitted)
-    (enabled : ∃ after, Transition cfg (e.view s) message after) :
+    (enabled : ∃ after, Admitted cfg (e.view s) message after) :
     ∃ after, e.submit s message = some after := by
   have call : e.submit s message = e.step s message := by
     cases message <;> simp_all [Engine.submit]
@@ -3996,13 +4142,23 @@ theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput) :
     (∀ after, e.input s input = some after →
       Guarantees cfg (e.view s) input.message (e.view after) ∧ e.Reachable cfg after) ∧
-    ((∃ after, Transition cfg (e.view s) input.message after) →
+    ((∃ after, Admitted cfg (e.view s) input.message after) →
       ∃ after, e.input s input = some after) := by
   have call : e.input s input = e.step s input.message := by
     cases input <;> rfl
   rw [call]
   exact ⟨fun after h => ⟨o.step_sound cfg s _ after r h, .step s after _ r h⟩,
     o.step_progress cfg s _ r⟩
+
+/-- Resource exhaustion never blocks an otherwise enabled lower input. It
+is either processed normally or consumed by the explicit congestion rule. -/
+theorem Obligations.lower_progress {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput)
+    (enabled : ∃ after, Transition cfg (e.view s) input.message after) :
+    ∃ after, e.input s input = some after := by
+  apply (o.input cfg r input).2
+  apply admitted_lower _ enabled
+  cases input <;> trivial
 
 /-- `Engine.receive` hands over exactly the head of the receive queue and
 removes only it; it fails only on an empty queue. -/
@@ -4018,10 +4174,12 @@ theorem Obligations.receive {State : Type} {e : Engine State} (o : Obligations e
     simp [Engine.receive, peek, empty]
   · rename_i output rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeReceived r ⟨_, .receive _ output rest head⟩
+      o.step_progress cfg s .takeReceived r
+        ⟨_, .accept (.receive _ output rest head)
+          (Nat.le_trans (storage_receive _ _ _ head) (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.receive, peek, head, stepped], ?_, .step s after _ r stepped⟩
     have sound : Transition cfg (e.view s) .takeReceived (e.view after) :=
-      o.step_sound cfg s _ after r stepped
+      (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
     generalize e.view after = m' at sound ⊢
     generalize e.view s = m at sound head ⊢
     cases sound with
@@ -4041,10 +4199,12 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     simp [Engine.transmit, peek, empty]
   · rename_i frame rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeTransmitted r ⟨_, .transmitted _ frame rest head⟩
+      o.step_progress cfg s .takeTransmitted r
+        ⟨_, .accept (.transmitted _ frame rest head)
+          (Nat.le_trans (storage_transmit _ _ _ head) (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.transmit, peek, head, stepped], ?_, .step s after _ r stepped⟩
     have sound : Transition cfg (e.view s) .takeTransmitted (e.view after) :=
-      o.step_sound cfg s _ after r stepped
+      (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
     generalize e.view after = m' at sound ⊢
     generalize e.view s = m at sound head ⊢
     cases sound with
@@ -4521,8 +4681,13 @@ theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations 
   | zero => exact ⟨s, .zero s, reachable, rfl⟩
   | succ count ih =>
     obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
-      ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩
-    have same := malformed6_forced (o.step_sound cfg s _ middle reachable taken)
+      (admitted_lower trivial ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩)
+    have same : e.view middle = e.view s := by
+      have action := o.step_sound cfg s _ middle reachable taken
+      generalize e.view middle = after at action ⊢
+      cases action with
+      | accept raw => exact malformed6_forced raw
+      | congested => rfl
     obtain ⟨after, rest, reachableAfter, view⟩ := ih (.step s middle _ reachable taken)
     exact ⟨after, .next s middle after count taken rest, reachableAfter, view.trans same⟩
 
@@ -4545,35 +4710,54 @@ theorem peerArp_forced {cfg : Config} {s after : Machine}
 
 /-- Removing discarded bytes does not fix output admission: valid peer ARP
 inputs still force arbitrary retained output in every conforming engine. -/
-theorem received_unbounded {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) (valid : cfg.Valid) (count : Nat) :
+theorem received_unbounded {State : Type} {e : Engine State} (cfg : Config)
+    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
+    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
+    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+      Transition cfg (e.view s) (.arp peerArp) (e.view after)) (count : Nat) :
     ∃ s, e.Reachable cfg s ∧ (e.view s).received.length = count := by
   induction count with
   | zero =>
-    obtain ⟨s, created⟩ := o.initializes cfg 0 valid
-    refine ⟨s, .initial 0 s valid created, ?_⟩
-    have empty := (o.initial cfg 0 s valid created).1.2.2.1
+    obtain ⟨s, reachable, empty⟩ := initial
+    refine ⟨s, reachable, ?_⟩
     simp [empty]
   | succ count ih =>
     obtain ⟨s, reachable, length⟩ := ih
-    obtain ⟨after, taken⟩ := o.step_progress cfg s (.arp peerArp) reachable
-      ⟨_, .arp _ _ peerArp_valid⟩
-    have forced := peerArp_forced (o.step_sound cfg s _ after reachable taken)
+    obtain ⟨after, taken⟩ := progress s reachable
+    have forced := peerArp_forced (sound s after reachable taken)
     refine ⟨after, .step s after _ reachable taken, ?_⟩
     rw [forced]
     simp [Machine.emit, length]
 
-theorem no_received_bound {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) (valid : cfg.Valid) :
+theorem no_received_bound {State : Type} {e : Engine State} (cfg : Config)
+    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
+    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
+    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+      Transition cfg (e.view s) (.arp peerArp) (e.view after)) :
     ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).received.length ≤ limit := by
   rintro ⟨limit, bounded⟩
-  obtain ⟨s, reachable, length⟩ := received_unbounded o cfg valid (limit + 1)
+  obtain ⟨s, reachable, length⟩ := received_unbounded cfg initial progress sound (limit + 1)
   have bound := bounded s reachable
   omega
+
+/-- The corrected contract rejects the old unconditional ARP admission
+schedule, for every engine and every valid configuration. -/
+theorem bounded_rejects_arp_flood {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (valid : cfg.Valid) :
+    ¬ ((∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after) ∧
+      (∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+        Transition cfg (e.view s) (.arp peerArp) (e.view after))) := by
+  rintro ⟨progress, sound⟩
+  obtain ⟨s, created⟩ := o.initializes cfg 0 valid
+  have initial := (o.initial cfg 0 s valid created).1.2.2.1
+  apply no_received_bound cfg ⟨s, .initial 0 s valid created, initial⟩ progress sound
+  exact ⟨cfg.stateBudget, fun s reachable =>
+    Nat.le_trans (storage_received_le _) (o.capacity cfg s reachable)⟩
 
 #print axioms peerArp_forced
 #print axioms received_unbounded
 #print axioms no_received_bound
+#print axioms bounded_rejects_arp_flood
 
 end Interface
 
