@@ -6,5 +6,6 @@ public import RttSpec.Finite
 public import RttSpec.Contract
 public import RttSpec.Satisfiable
 public import RttSpec.Runs
+public import RttSpec.Work
 
 @[expose] public section
