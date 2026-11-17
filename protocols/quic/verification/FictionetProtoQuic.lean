@@ -35,7 +35,6 @@ public import FictionetProtoQuic.Groups.quic_MAX_CID_LEN
 public import FictionetProtoQuic.Groups.quic_MAX_ANY_CID_LEN
 public import FictionetProtoQuic.Groups.quic_MAX_PAYLOAD
 public import FictionetProtoQuic.Groups.quic_MAX_FRAMES
-public import FictionetProtoQuic.Groups.quic_MAX_ACK_RANGES
 public import FictionetProtoQuic.Groups.quic_MAX_COALESCED
 public import FictionetProtoQuic.Groups.quic_MAX_STREAM_COUNT
 public import FictionetProtoQuic.Groups.quic_RESET_TOKEN_LEN
