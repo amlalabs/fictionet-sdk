@@ -2638,6 +2638,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
         ¬ ∃ record, s.sent space number = some record ∧ record.address = address) :
       Step s (.mtu address payload number space) [] s
+  -- RFC 9000 sections 10.2 and 14.2.1: an ICMP report can arrive after the
+  -- connection started closing. A closing or draining connection sends only
+  -- its CONNECTION_CLOSE, so the report changes nothing.
+  | retiredMtu (retiring : Retiring s.phase) :
+      Step s (.mtu address payload number space) [] s
   -- RFC 9000 section 14.2: positive path failure from PMTUD, not an ICMP
   -- claim below 1200, which ignoreMtu always ignores.
   | minimumMtuFailed (live : Live s.phase) :

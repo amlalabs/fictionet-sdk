@@ -15,7 +15,13 @@ every input the network, the peer and the clock can produce:
   authentication, recognized as a duplicate, discarded, processed frame by
   frame, or answered with a connection error (`packet_total`);
 * any datagram tail offered as a stateless reset;
-* any Version Negotiation packet and any Retry packet.
+* any Version Negotiation packet and any Retry packet;
+* any ICMP Packet Too Big report IP passes up (`mtu_total`).
+
+Spec fix made for this check: `Step` had no transition for an ICMP report
+(`Event.mtu`) once the connection was closing or draining, so a network
+input that can arrive in a reachable state was refused. `Step.retiredMtu`
+drops it (RFC 9000 sections 10.2 and 14.2.1).
 
 The packet case needs one fact about reachable states: the connection stops
 buffering CRYPTO data only after the handshake (RFC 9000 section 7.5,
@@ -413,6 +419,26 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
     exact ⟨_, _, .retry client phase first before nonempty cid distinct⟩
   · exact ⟨_, _, .noRetry retained taken⟩
 
+/-- An ICMP report about any address, payload size and quoted packet is taken
+in every retained state: applied, ignored (RFC 9000 section 14.2.1), or, once
+the connection is closing or draining, dropped (`Step.retiredMtu`). -/
+theorem mtu_total (s : Machine) (address : Address) (payload number : Nat) (space : Space)
+    (retained : s.phase ≠ .closed) :
+    ∃ out t, Step s (.mtu address payload number space) out t := by
+  classical
+  by_cases live : Live s.phase
+  · by_cases bad : payload < 1200 ∨ s.pathMtu address ≤ payload ∨
+        ¬ ∃ record, s.sent space number = some record ∧ record.address = address
+    · exact ⟨_, _, .ignoreMtu live bad⟩
+    · obtain ⟨large, smaller, quoted⟩ := not_or.mp bad |> fun h => (⟨h.1, not_or.mp h.2⟩ :
+        ¬ payload < 1200 ∧ ¬ s.pathMtu address ≤ payload ∧
+          ¬ ¬ ∃ record, s.sent space number = some record ∧ record.address = address)
+      obtain ⟨record, sent, path⟩ := Classical.not_not.mp quoted
+      exact ⟨_, _, .mtu live sent path (Nat.le_of_not_lt large) (Nat.lt_of_not_le smaller)⟩
+  · have retiring : Retiring s.phase := by
+      cases phase : s.phase <;> simp_all [Live, Retiring]
+    exact ⟨_, _, .retiredMtu retiring⟩
+
 /-- Spec done check 4: every reachable state that has not been discarded
 takes every input the clock, the network and the peer can produce. -/
 theorem reachable_progress {s : Machine} (r : Reachable s) (retained : s.phase ≠ .closed) :
@@ -422,14 +448,16 @@ theorem reachable_progress {s : Machine} (r : Reachable s) (retained : s.phase �
     (∀ p, ∃ out t, Step s (.packet p) out t) ∧
     (∀ tail source, ∃ out t, Step s (.reset tail source) out t) ∧
     (∀ versions, ∃ out t, Step s (.versionNegotiation versions) out t) ∧
-    (∀ peer token, ∃ out t, Step s (.retry peer token) out t) :=
+    (∀ peer token, ∃ out t, Step s (.retry peer token) out t) ∧
+    (∀ address payload number space, ∃ out t, Step s (.mtu address payload number space) out t) :=
   ⟨.buffer retained,
     fun now => clock_total s now retained,
     fun _ _ => ⟨_, _, .datagram retained⟩,
     fun p => packet_total s p retained (reachable_discarding r),
     fun tail source => reset_total s tail source retained,
     fun versions => version_negotiation_total s versions retained,
-    fun peer token => retry_total s peer token retained⟩
+    fun peer token => retry_total s peer token retained,
+    fun address payload number space => mtu_total s address payload number space retained⟩
 
 /-- A retained reachable state always has a reachable successor one clock
 tick later, so no run of a retained connection ends. -/
