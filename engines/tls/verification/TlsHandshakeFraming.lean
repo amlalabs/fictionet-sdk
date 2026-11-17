@@ -75,6 +75,34 @@ theorem ReceiveHandshake.suite_hash {w : Codec} {k : Crypto} {cfg : Config}
       rw [installed]
       exact assigned
 
+/-- The binder prefix is the protocol's truncation of the exact encoded
+hello, using the same decoded PSK list that the handshake checks inspect. -/
+theorem Codec.truncateHello_exact (w : Codec) (hello : ClientHello) (offered : OfferedPsks)
+    (parsed : ExtIs w hello.exts 41 (.offeredPsks offered)) :
+    w.truncateHello hello = Tls.truncateClientHello (w.encode (.clientHello hello)) offered.binders := by
+  obtain ⟨bytes, present, decoded⟩ := parsed
+  change w.extension .ch 41 bytes = some (.offeredPsks offered) at decoded
+  simp [Codec.truncateHello, present, decoded]
+
+/-- Binder hashing after a retry uses the synthetic ClientHello1 digest,
+the complete retry message and the exact truncated second ClientHello. -/
+theorem binderTranscript_retry (w : Codec) (k : Crypto) (hash : HashAlg)
+    (c : State) (hello first : ClientHello) (retry : ServerHello) (offered : OfferedPsks)
+    (firstHello : c.firstHello = some first) (retried : c.retry = some retry)
+    (parsed : ExtIs w hello.exts 41 (.offeredPsks offered)) :
+    binderTranscript w k hash c hello =
+      Tls.messageHash (k.hash hash (w.encode (.clientHello first))) ++
+        w.encode (.serverHello retry) ++
+        Tls.truncateClientHello (w.encode (.clientHello hello)) offered.binders := by
+  simp only [binderTranscript, firstHello, retried, Codec.truncateHello_exact w hello offered parsed]
+
+theorem binderTranscript_initial (w : Codec) (k : Crypto) (hash : HashAlg)
+    (c : State) (hello : ClientHello) (offered : OfferedPsks)
+    (first : c.firstHello = none) (parsed : ExtIs w hello.exts 41 (.offeredPsks offered)) :
+    binderTranscript w k hash c hello =
+      Tls.truncateClientHello (w.encode (.clientHello hello)) offered.binders := by
+  simp [binderTranscript, first, Codec.truncateHello_exact w hello offered parsed]
+
 /-- A nonfatal consume partitions exactly its input, in order, into
 accepted handshake encodings and the retained fragment. Its message count
 is bounded by the four-byte headers in that same input. This counts
@@ -116,6 +144,8 @@ theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
 #print axioms CodecFraming.message
 #print axioms ReceiveHandshake.body_parses
 #print axioms ReceiveHandshake.suite_hash
+#print axioms binderTranscript_retry
+#print axioms binderTranscript_initial
 #print axioms Consume.partition
 
 /-- Merely shortening the input did not rule out substituting an entire
@@ -152,6 +182,32 @@ example : ¬ RecordServicesOk HandshakeExample.codec
   have assigned := services.suiteHash 0x1302 HandshakeExample.info rfl
   have different : Tls.suiteHash 0x1302 ≠ some HandshakeExample.info.hash := by decide
   exact different assigned
+
+private def binderOffer : OfferedPsks :=
+  ⟨[⟨[1], 0⟩], [List.replicate 32 7]⟩
+
+private def binderHello : ClientHello :=
+  { HandshakeExample.clientHello with
+    extensions := some (HandshakeExample.clientHello.exts ++ [⟨41, Tls.offeredPsksG.enc binderOffer⟩]) }
+
+private def binderCodec : Codec :=
+  { HandshakeExample.codec with
+    extension := fun place kind bytes =>
+      if place = .ch ∧ kind = 41 ∧ bytes = Tls.offeredPsksG.enc binderOffer then
+        some (.offeredPsks binderOffer)
+      else HandshakeExample.extension place kind bytes }
+
+/-- A real PSK extension loses only its 35-byte binder vector. The four
+handshake header bytes retain the original, untruncated body length. -/
+example : ExtIs binderCodec binderHello.exts 41 (.offeredPsks binderOffer) ∧
+    (binderCodec.truncateHello binderHello).length + 35 =
+      (binderCodec.encode (.clientHello binderHello)).length ∧
+    (binderCodec.truncateHello binderHello).take 4 =
+      (binderCodec.encode (.clientHello binderHello)).take 4 := by
+  refine ⟨⟨Tls.offeredPsksG.enc binderOffer, ?_, ?_⟩, ?_⟩
+  · decide +kernel
+  · decide +kernel
+  · decide +kernel
 
 end
 

@@ -310,7 +310,6 @@ structure Codec where
   recordBytes : TLSPlaintext → Bytes
   header : UInt8 → UInt16 → Nat → Bytes
   label : Bytes → Bytes → Nat → Bytes
-  truncateHello : ClientHello → Bytes
   retryRandom : Bytes
 
 /-- Section 4: the transmitted and transcript bytes use the protocol
@@ -330,6 +329,15 @@ abbrev Codec.messageHash (_ : Codec) (digest : Bytes) : Bytes := Tls.messageHash
 /-- RFC 8446 sections 4.2. -/
 def findExt (es : List Extension) (t : UInt16) : Option Bytes :=
   (es.find? fun e => e.etype == t).map Tls.Extension.data
+
+/-- Section 4.2.11.2: remove the decoded binder vector from the exact
+ClientHello encoding. All enclosing lengths remain their original values.
+The hello checks require pre_shared_key to be the last extension. -/
+def Codec.truncateHello (w : Codec) (hello : ClientHello) : Bytes :=
+  let encoded := w.encode (.clientHello hello)
+  match (findExt hello.exts 41).bind (w.extension .ch 41) with
+  | some (.offeredPsks offered) => Tls.truncateClientHello encoded offered.binders
+  | _ => encoded
 
 /-- RFC 8446 sections 4.2. -/
 def Has (es : List Extension) (t : UInt16) : Prop := (findExt es t).isSome
@@ -2270,7 +2278,6 @@ def codec : Codec where
   recordBytes := recordBytes
   header kind version length := [kind] ++ Tls.u16 version ++ Tls.be 2 length
   label := HkdfLabelEncoding
-  truncateHello _ := []
   retryRandom := Tls.helloRetryRequestRandom
 
 def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
