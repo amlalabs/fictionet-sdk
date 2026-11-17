@@ -1,4 +1,6 @@
 import Http1SpecDone.Fixes
+import Http1SpecDone.Room
+import Http1SpecDone.Recovery
 
 /-!
 # HTTP/1 spec-done checks
