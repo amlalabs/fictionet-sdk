@@ -91,10 +91,89 @@ theorem exhaustion_written : (modelHost.write Exhaustion.output).isSome = true :
         (r := Semantics.Examples.cname) (by simp [Semantics.Examples.cnameZone])).1)
     (by decide +kernel)
 
+/-- Every obligated engine rejects the old mandatory response at every
+admitted reachable step: soundness and actual required delivery cannot
+both hold for its copied invalid question section. -/
+theorem copied_response_rejected {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hr : impl.Reachable cfg st) {i : Input} (hi : InputBelow cfg (impl.view st) i)
+    (origin : Origin) :
+    (impl.step st i).1 ≠ some (.respond serverRoute origin
+      { oversizedMessage with question := oversizedQuestions }
+      (responseBudget modelConfig serverRoute oversizedQuery) []) := by
+  intro ho
+  apply copied_questions_engine_conflict impl host st i origin h.writeSound
+  exact ⟨ho, fun o he hw => by
+    obtain ⟨wire, written, _⟩ := h.write_required hc hr hi he hw
+    exact ⟨wire, written⟩⟩
+
+/-- The original malformed oversized request: three questions and two OPT
+records, each advertising 512 octets. RFC 6891 section 6.1.1 requires FORMERR. -/
+def duplicateOptBytes : Dns.Bytes :=
+  [0, 42, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2] ++ oversizedBytes.drop 12 ++
+    [0, 0, 41, 2, 0, 0, 0, 0, 0, 0, 0]
+
+def duplicateOptFailure : DecodeFailure :=
+  ⟨some (Dns.decodeHeader duplicateOptBytes), oversizedQuestions, true, none⟩
+
+def duplicateOptOut : Output :=
+  malformedOutput modelConfig serverRoute duplicateOptFailure (Dns.decodeHeader duplicateOptBytes)
+
+theorem duplicate_opt_delivered :
+    modelHost.deliver serverRoute duplicateOptBytes =
+      .malformed serverRoute duplicateOptFailure := by decide +kernel
+
+set_option maxRecDepth 4096 in
+theorem duplicate_opt_below : MalformedBelow duplicateOptFailure := by
+  have hd := model_obligations.deliver serverRoute duplicateOptBytes
+  rw [duplicate_opt_delivered] at hd
+  exact ⟨duplicateOptBytes, by decide +kernel, hd.2.1, hd.2.2⟩
+
+theorem duplicate_opt_mustReply : Dns.MustReplyFormErr receiverProfile duplicateOptBytes := by
+  unfold Dns.MustReplyFormErr
+  decide +kernel
+
+/-- The exact malformed oversized request now runs through delivery,
+mandatory FORMERR and drain, and returns real permitted wire bytes. -/
+theorem duplicate_opt_run :
+    (modelEngine.run (modelEngine.start modelConfig)
+      [modelHost.deliver serverRoute duplicateOptBytes, .drain]).1 =
+        [none, some duplicateOptOut] ∧
+    ∃ wire, modelHost.write duplicateOptOut = some wire ∧ Sends duplicateOptOut wire := by
+  have h := model_obligations
+  have hc := modelConfig_admitted
+  have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
+  have hi : InputBelow modelConfig {} (.malformed serverRoute duplicateOptFailure) :=
+    ⟨⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩, by decide,
+      duplicate_opt_below⟩
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc hi
+    (fun _ _ ht => malformed_inv (by decide) rfl rfl (by decide +kernel) rfl
+      (fun x hx => serverRoute_udp hl hx) ht)
+  subst hT1
+  obtain ⟨o2, _, _, _⟩ := a1.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv rfl ht)
+  refine ⟨?_, h.write_required hc a1.1 (i := .drain) trivial o2 rfl⟩
+  rw [duplicate_opt_delivered]
+  simp only [run_cons, run_nil, o1, o2]
+  rfl
+
+/-- Changing only the exhibited IPv4 record's TYPE to AAAA cannot provision
+any admitted zone, by RFC 1035 section 4.1.3 and RFC 3596 sections 2.1-2.2. -/
+theorem ipv4_as_aaaa_rejected {z : Zone}
+    (hr : { wwwAddress with type := 28 } ∈ z.records) : ¬ z.Valid := by
+  intro hz
+  have hw := (hz.2.2.2.2.2.1 _ hr).2.2.2.2.2.2.2
+  exact (by decide +kernel : ¬ RDataOnLoad { wwwAddress with type := 28 }) hw
+
 /-- All engine fields, actual non-vacuity runs, universal wire delivery,
 capacity and authoritative semantics hold together on every admitted
 reachable configuration and held query snapshot. -/
 theorem model_joint_witness : ModelExample ∧
+    Dns.MustReplyFormErr receiverProfile duplicateOptBytes ∧
+    ((modelEngine.run (modelEngine.start modelConfig)
+      [modelHost.deliver serverRoute duplicateOptBytes, .drain]).1 =
+        [none, some duplicateOptOut] ∧
+      ∃ wire, modelHost.write duplicateOptOut = some wire ∧ Sends duplicateOptOut wire) ∧
     ((modelEngine.run (modelEngine.start Exhaustion.config) Exhaustion.inputs).1 =
       [none, none, none, some Exhaustion.output] ∧ (modelHost.write Exhaustion.output).isSome = true) ∧
     (modelEngine.run (modelEngine.start modelConfig)
@@ -135,7 +214,8 @@ theorem model_joint_witness : ModelExample ∧
         ∃ qn, a.query.question = [qn] ∧
           Dns.AaOnlyForServedZones (a.zones.map fun z => (Semantics.protocolZone z, z.rclass))
             (responseMessage cfg a.query (authorityPlan a.zones cfg.workLimit qn)) := by
-  refine ⟨model_witness, ⟨Exhaustion.exhaustion_model_run, exhaustion_written⟩,
+  refine ⟨model_witness, duplicate_opt_mustReply, duplicate_opt_run,
+    ⟨Exhaustion.exhaustion_model_run, exhaustion_written⟩,
     (unsupported_oversized_run model_obligations).1,
     (unsupported_oversized_run model_obligations).2, apiBusyRun model_obligations,
     cachedReuseRun model_obligations, environment_example, anyNoData_negative_contract, ?_⟩
@@ -161,6 +241,12 @@ theorem model_joint_witness : ModelExample ∧
 #print axioms zoneOperations_of_valid
 #print axioms environment_example
 #print axioms exhaustion_written
+#print axioms copied_response_rejected
+#print axioms duplicate_opt_delivered
+#print axioms duplicate_opt_below
+#print axioms duplicate_opt_mustReply
+#print axioms duplicate_opt_run
+#print axioms ipv4_as_aaaa_rejected
 #print axioms model_joint_witness
 
 end DnsEngine.Satisfiable
