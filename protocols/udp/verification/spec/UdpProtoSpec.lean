@@ -911,4 +911,230 @@ example : Receive { addrs := exAddrs, sourceInvalid := true } (layout exDatagram
     (.reject .invalidSource false false) :=
   rejectWithoutLogs rfl
 
+/-! ## Interface
+
+UDP as the engine uses it. Below is IP. On receipt it hands up the payload
+of a protocol-17 packet, reassembled and after any IPv6 extension headers,
+with the facts in `RecvCtx` (RFC 768, IP Interface). On sending it takes a
+datagram's octets with the facts in `SendCtx`. Above is the engine, which
+gets a `Delivered` or a rejection reason, and gives a `Datagram` to send.
+
+Two layers implement this. The header codec reads and writes the eight
+header octets (`decodeHeader`, `headerBytes`). The datagram layer, built on
+it, decides a whole receive (`Receive`) and builds a whole datagram
+(`Encodes`), checksum included. `Obligations` lists what an implementation
+of both must prove. These definitions combine the rules above and add no
+requirement. -/
+
+/-- What IP must supply with a received payload: a specific destination that
+agrees with the interface the datagram came in on (RFC 1122 3.2.1.3 and
+4.1.3.5). Every other `RecvCtx` field is taken as IP or the application
+gives it. -/
+def IpDelivery (ctx : RecvCtx) : Prop := SpecificDestinationValid ctx
+
+/-- The header codec's read: the header of the first eight octets, or the
+rejection the RFCs give when there is none (RFC 768 Format: fewer than eight
+octets) or its Length is below eight (RFC 768 Fields). -/
+def decodeHeader (b : Bytes) : Except RecvError Header :=
+  match parseHeader b with
+  | none => .error .truncatedHeader
+  | some h => if h.length < headerLen then .error .lengthBelowMinimum else .ok h
+
+/-- The header's eight octets: four 16-bit fields, most significant octet
+first (RFC 768 Format). -/
+def headerBytes (h : Header) : Bytes :=
+  beBytes 2 h.srcPort ++ beBytes 2 h.dstPort ++ beBytes 2 h.length ++ beBytes 2 h.checksum
+
+/-- A header the codec can write: each field fits its 16 bits and Length is
+at least eight (RFC 768 Format and Fields). -/
+def Header.Writable (h : Header) : Prop :=
+  h.srcPort < 65536 ∧ h.dstPort < 65536 ∧ headerLen ≤ h.length ∧ h.length < 65536 ∧
+    h.checksum < 65536
+
+/-- A datagram fits the header: both ports fit 16 bits and header plus data
+fit the 16-bit Length field (RFC 768 Format and Fields). -/
+def Datagram.Fits (d : Datagram) : Prop :=
+  d.srcPort < 65536 ∧ d.dstPort < 65536 ∧ headerLen + d.data.length ≤ maxLength
+
+theorem toWire_beBytes (w n : Nat) : toWire (beBytes w n) = Wire.beBytes w n := by
+  simp only [toWire, beBytes, List.map_map]
+  exact List.map_id' _
+
+/-- The two octets of a 16-bit value read back as that value. -/
+theorem be16_beBytes {n : Nat} (hn : n < 65536) {hi lo : UInt8} (h : beBytes 2 n = [hi, lo]) :
+    be16 hi lo = n := by
+  show Wire.beNat (toWire [hi, lo]) = n
+  rw [← h, toWire_beBytes, Wire.beNat_beBytes]
+  exact Nat.mod_eq_of_lt hn
+
+theorem beBytes_two (n : Nat) : ∃ hi lo, beBytes 2 n = [hi, lo] := ⟨_, _, rfl⟩
+
+@[simp] theorem length_beBytes (w n : Nat) : (beBytes w n).length = w := by
+  simp [beBytes]
+
+@[simp] theorem length_headerBytes (h : Header) : (headerBytes h).length = headerLen := by
+  simp [headerBytes, headerLen]
+
+/-- A datagram's octets are its header's octets followed by its data. -/
+theorem layout_eq (d : Datagram) (x : Nat) :
+    layout d x = headerBytes ⟨d.srcPort, d.dstPort, headerLen + d.data.length, x⟩ ++ d.data :=
+  rfl
+
+/-- A written header reads back, whatever follows it (RFC 768 Format). -/
+theorem parseHeader_headerBytes (h : Header) (hw : h.Writable) (rest : Bytes) :
+    parseHeader (headerBytes h ++ rest) = some h := by
+  obtain ⟨hs, hd, -, hl, hc⟩ := hw
+  obtain ⟨a, b, hab⟩ := beBytes_two h.srcPort
+  obtain ⟨c, e, hce⟩ := beBytes_two h.dstPort
+  obtain ⟨f, g, hfg⟩ := beBytes_two h.length
+  obtain ⟨x, y, hxy⟩ := beBytes_two h.checksum
+  simp only [headerBytes, hab, hce, hfg, hxy, List.cons_append, List.nil_append, parseHeader,
+    be16_beBytes hs hab, be16_beBytes hd hce, be16_beBytes hl hfg, be16_beBytes hc hxy]
+
+theorem decodeHeader_headerBytes (h : Header) (hw : h.Writable) (rest : Bytes) :
+    decodeHeader (headerBytes h ++ rest) = .ok h := by
+  simp only [decodeHeader, parseHeader_headerBytes h hw rest]
+  simp only [Nat.not_lt.mpr hw.2.2.1, ↓reduceIte]
+
+/-- The header codec's read finds exactly the headers the receive rules
+accept. -/
+theorem decodeHeader_ok (b : Bytes) (h : Header) :
+    decodeHeader b = .ok h ↔ parseHeader b = some h ∧ headerLen ≤ h.length := by
+  unfold decodeHeader
+  split
+  · rename_i hp; simp [hp]
+  · rename_i h' hp
+    rw [hp]
+    by_cases hl : h'.length < headerLen
+    · simp only [hl, ↓reduceIte]
+      constructor
+      · intro e; cases e
+      · rintro ⟨e, hle⟩; cases e; omega
+    · simp only [hl, ↓reduceIte]
+      constructor
+      · intro e; cases e; exact ⟨rfl, by omega⟩
+      · rintro ⟨e, -⟩; cases e; rfl
+
+/-- Each refusal of the header codec's read is a rejection the receive rules
+allow, whatever the context. -/
+theorem decodeHeader_rejects (b : Bytes) (e : RecvError) (he : decodeHeader b = .error e)
+    (ctx : RecvCtx) : RejectAllowed ctx b e := by
+  unfold decodeHeader at he
+  split at he
+  · rename_i hp; cases he; exact hp
+  · rename_i h hp
+    split at he
+    · rename_i hl; cases he; exact ⟨h, hp, hl⟩
+    · cases he
+
+/-- A datagram can be encoded exactly when it fits the header (RFC 768): the
+transmitted computed checksum is always an allowed Checksum field. -/
+theorem encodes_iff_fits (ctx : SendCtx) (d : Datagram) :
+    (∃ out, Encodes ctx d out) ↔ d.Fits := by
+  constructor
+  · rintro ⟨_, hs, hd, hl, _⟩
+    exact ⟨hs, hd, hl⟩
+  · rintro ⟨hs, hd, hl⟩
+    exact ⟨_, hs, hd, hl, _, rfl, Or.inl rfl⟩
+
+/-- What is sent reads back (RFC 768): an encoding is the datagram's header,
+with Length header plus data, followed by the data and nothing else; the
+header decodes, and the receiver's data is the sent data. -/
+theorem encodes_decodes (ctx : SendCtx) (d : Datagram) (out : Bytes) (he : Encodes ctx d out) :
+    ∃ x, out = layout d x ∧
+      decodeHeader out = .ok ⟨d.srcPort, d.dstPort, headerLen + d.data.length, x⟩ ∧
+      datagramBytes out ⟨d.srcPort, d.dstPort, headerLen + d.data.length, x⟩ = out ∧
+      datagramData out ⟨d.srcPort, d.dstPort, headerLen + d.data.length, x⟩ = d.data := by
+  obtain ⟨hs, hd, hl, x, rfl, hx⟩ := he
+  have hx16 : x < 65536 := by
+    rcases hx with rfl | ⟨rfl, -⟩
+    · unfold transmittedChecksum computedChecksum
+      split
+      · decide
+      · have := Nat.sub_le 65535 (Wire.onesSum (toWire (pseudoHeader ctx.checksumAddrs
+          (layout d 0).length ++ zeroChecksumField (layout d 0))))
+        unfold Wire.internetChecksum
+        omega
+    · decide
+  have hw : Header.Writable ⟨d.srcPort, d.dstPort, headerLen + d.data.length, x⟩ :=
+    ⟨hs, hd, by simp [headerLen], by unfold maxLength at hl; dsimp only; omega, hx16⟩
+  have hlen : (layout d x).length = headerLen + d.data.length := by
+    rw [layout_eq, List.length_append, length_headerBytes]
+  refine ⟨x, rfl, by rw [layout_eq]; exact decodeHeader_headerBytes _ hw _, ?_, ?_⟩
+  · simp only [datagramBytes]
+    rw [← hlen, List.take_length]
+  · simp only [datagramData, datagramBytes]
+    rw [← hlen, List.take_length, layout_eq, List.drop_left' (length_headerBytes _)]
+
+/-- The header codec as the engine calls it, and the datagram layer built on
+it. `receive` decides one received payload; `send` builds one datagram, or
+refuses it. -/
+structure Codec where
+  decodeHeader : Bytes → Except RecvError Header
+  encodeHeader : Header → Option Bytes
+  receive : RecvCtx → Bytes → Outcome
+  send : SendCtx → Datagram → Option Bytes
+
+/-- What an implementation of the UDP wire layer must prove. The spec side
+owns this structure; provers do not edit it.
+* `decodeHeader`: the read is `decodeHeader` on every input.
+* `encodeHeaderSound`, `encodeHeaderComplete`: the write gives `headerBytes`
+  for exactly the writable headers.
+* `receive`: every received payload gets an outcome `Receive` allows, given
+  IP's facts (`IpDelivery`). `receive_total` shows one always exists.
+* `sendSound`, `sendComplete`: `send` gives only allowed encodings, and gives
+  one whenever one exists (`encodes_iff_fits`: whenever the datagram fits). -/
+structure Obligations (c : Codec) : Prop where
+  decodeHeader : ∀ b, c.decodeHeader b = decodeHeader b
+  encodeHeaderSound : ∀ h out, c.encodeHeader h = some out → h.Writable ∧ out = headerBytes h
+  encodeHeaderComplete : ∀ h, h.Writable → c.encodeHeader h = some (headerBytes h)
+  receive : ∀ ctx b, IpDelivery ctx → Receive ctx b (c.receive ctx b)
+  sendSound : ∀ ctx d out, c.send ctx d = some out → Encodes ctx d out
+  sendComplete : ∀ ctx d, d.Fits → (c.send ctx d).isSome = true
+
+/-- The obligations can be met together: a codec built from the rules
+themselves meets them. -/
+theorem obligations_satisfiable : ∃ c, Obligations c := by
+  classical
+  refine ⟨{ decodeHeader := decodeHeader
+            encodeHeader := fun h => if h.Writable then some (headerBytes h) else none
+            receive := fun ctx b =>
+              if hi : IpDelivery ctx then Classical.choose (receive_total ctx b hi)
+              else .reject .invalidSource false false
+            send := fun ctx d =>
+              if d.Fits then
+                some (layout d (transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0))))
+              else none }, fun _ => rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro h out he
+    dsimp only at he
+    split at he
+    · rename_i hw; cases he; exact ⟨hw, rfl⟩
+    · cases he
+  · intro h hw
+    simp [hw]
+  · intro ctx b hi
+    simp only [hi, ↓reduceDIte]
+    exact Classical.choose_spec (receive_total ctx b hi)
+  · intro ctx d out he
+    dsimp only at he
+    split at he
+    · rename_i hf; cases he; exact ⟨hf.1, hf.2.1, hf.2.2, _, rfl, Or.inl rfl⟩
+    · cases he
+  · intro ctx d hf
+    simp [hf]
+
+-- Reading the fields takes more unfolding than the default depth allows.
+set_option maxRecDepth 4096 in
+/-- The worked datagram's header reads back through the codec's read, and a
+Length of seven is refused as RFC 768 Fields requires. -/
+example : decodeHeader (layout exDatagram 0x4A37) = .ok ⟨1234, 53, 11, 0x4A37⟩ := by rfl
+
+set_option maxRecDepth 4096 in
+example : decodeHeader [0x04, 0xD2, 0x00, 0x35, 0x00, 0x07, 0, 0] = .error .lengthBelowMinimum := by
+  rfl
+
+set_option maxRecDepth 4096 in
+example : decodeHeader [0x04, 0xD2, 0x00, 0x35, 0x00, 0x0B, 0x4A] = .error .truncatedHeader := by
+  rfl
+
 end Udp

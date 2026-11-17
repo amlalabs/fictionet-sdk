@@ -281,10 +281,15 @@ theorem checksum_matches (ctx : Udp.RecvCtx) (s d : UdpSpec.Address)
 
 /-- What IP tells UDP about a datagram, as the protocol spec's receive
 context: its addresses, whether its source is invalid, whether the receiver
-refuses datagrams without a checksum, and its specific destination. -/
-def recvCtx (p : UdpSpec.Datagram) (refuse : Bool) (addrs : Udp.IpAddrs) : Udp.RecvCtx :=
+refuses datagrams without a checksum, its specific destination, the
+receiving host's addresses (`addresses`) and IP's directed-broadcast
+verdict. -/
+def recvCtx (p : UdpSpec.Datagram) (refuse : Bool) (addrs : Udp.IpAddrs)
+    (addresses : List UdpSpec.Address := []) : Udp.RecvCtx :=
   { addrs, sourceInvalid := UdpSpec.invalidSource p.source, refuseNoChecksum := refuse,
-    specificDestination := p.specificDestination.octets.map toU }
+    specificDestination := p.specificDestination.octets.map toU,
+    interfaceAddresses := addresses.map (fun a => a.octets.map toU),
+    destinationIsBroadcast := p.directedBroadcast }
 
 /-- What the engine spec delivers for a datagram with header `h`, as the
 protocol spec's `Delivered`. -/
@@ -300,9 +305,10 @@ RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). `SpecificDestinationValid` is
 IP's fact about the specific destination it passes up. -/
 theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Header)
     (hv : UdpSpec.validate refuse p = .ok h) (addrs : Udp.IpAddrs)
+    {addresses : List UdpSpec.Address}
     (ha : addrsOf p.source p.destination = some addrs)
-    (hsd : Udp.SpecificDestinationValid (recvCtx p refuse addrs)) :
-    Udp.AcceptAllowed (recvCtx p refuse addrs) (p.bytes.map toU) (delivered p h addrs) := by
+    (hsd : Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses)) :
+    Udp.AcceptAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) (delivered p h addrs) := by
   have hlen := UdpSpec.validated_length _ _ _ hv
   unfold UdpSpec.validate at hv
   split at hv
@@ -316,12 +322,12 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
   rename_i h0 hh0
   split at hv
   · cases hv
-  have common : ∀ (hc : (h0.checksum ≠ 0 ∧ Udp.ChecksumMatches (recvCtx p refuse addrs)
+  have common : ∀ (hc : (h0.checksum ≠ 0 ∧ Udp.ChecksumMatches (recvCtx p refuse addrs addresses)
         (p.bytes.map toU) h0 ∧ decide (h0.checksum ≠ 0) = true) ∨
-      (h0.checksum = 0 ∧ Udp.ZeroChecksumPermitted (recvCtx p refuse addrs) h0.dstPort ∧
-        Udp.RefusesNoChecksum (recvCtx p refuse addrs) = false ∧ decide (h0.checksum ≠ 0) = false)),
+      (h0.checksum = 0 ∧ Udp.ZeroChecksumPermitted (recvCtx p refuse addrs addresses) h0.dstPort ∧
+        Udp.RefusesNoChecksum (recvCtx p refuse addrs addresses) = false ∧ decide (h0.checksum ≠ 0) = false)),
       h = h0 →
-      Udp.AcceptAllowed (recvCtx p refuse addrs) (p.bytes.map toU) (delivered p h addrs) := by
+      Udp.AcceptAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) (delivered p h addrs) := by
     intro hc he
     subst he
     refine ⟨h, hh0, ⟨by simp [Udp.headerLen]; omega,
@@ -352,7 +358,7 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
     · rename_i hs
       cases hv
       have hl8 := hlen
-      have hm := (checksum_matches (recvCtx p refuse addrs) p.source p.destination ha p.bytes h hh0
+      have hm := (checksum_matches (recvCtx p refuse addrs addresses) p.source p.destination ha p.bytes h hh0
         hl8.1 hl8.2 hz).mpr hs
       exact common (Or.inl ⟨hz, hm, by simp [hz]⟩) rfl
     · cases hv
@@ -361,10 +367,11 @@ theorem validate_accepts (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Hea
 allows discarding (RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 and 4.1.3.6). -/
 theorem validate_rejects (refuse : Bool) (p : UdpSpec.Datagram) (e : UdpSpec.DropReason)
     (hv : UdpSpec.validate refuse p = .error e) (addrs : Udp.IpAddrs)
+    {addresses : List UdpSpec.Address}
     (ha : addrsOf p.source p.destination = some addrs) :
-    ∃ re, Udp.Receive (recvCtx p refuse addrs) (p.bytes.map toU) (.reject re false false) := by
-  have rej : ∀ re, Udp.RejectAllowed (recvCtx p refuse addrs) (p.bytes.map toU) re →
-      ∃ re, Udp.Receive (recvCtx p refuse addrs) (p.bytes.map toU) (.reject re false false) :=
+    ∃ re, Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU) (.reject re false false) := by
+  have rej : ∀ re, Udp.RejectAllowed (recvCtx p refuse addrs addresses) (p.bytes.map toU) re →
+      ∃ re, Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU) (.reject re false false) :=
     fun re h => ⟨re, Udp.rejectWithoutLogs h⟩
   unfold UdpSpec.validate at hv
   split at hv
@@ -414,9 +421,114 @@ theorem validate_rejects (refuse : Bool) (p : UdpSpec.Datagram) (e : UdpSpec.Dro
       have hl' : 8 ≤ h0.length ∧ h0.length ≤ p.bytes.length := by omega
       refine rej .checksumMismatch ⟨h0, hp, ⟨by simp [Udp.headerLen]; omega,
         by simp; omega⟩, by simpa [Udp.noChecksum] using hz, fun hm => hs ?_⟩
-      exact (checksum_matches (recvCtx p refuse addrs) p.source p.destination ha p.bytes h0 hh0
+      exact (checksum_matches (recvCtx p refuse addrs addresses) p.source p.destination ha p.bytes h0 hh0
         hl'.1 hl'.2 hz).mp hm
 
+/-! ## The interface on the wire
+
+What IP hands up with a datagram (`UdpSpec.FromIp`) is the protocol spec's
+`SpecificDestinationValid` for the receiving host (`fromIp_valid`). So every
+datagram the engine spec queues for an application (`UdpSpec.Accepts`,
+`UdpSpec.receive_queues`) is an acceptance `Udp.Receive` allows, with the
+meaning delivered (`accepts_allowed`). -/
+
+theorem validate_family (refuse : Bool) (p : UdpSpec.Datagram) (h : UdpSpec.Header)
+    (hv : UdpSpec.validate refuse p = .ok h) : UdpSpec.sameFamily p.source p.destination = true := by
+  unfold UdpSpec.validate at hv
+  split at hv
+  · cases hv
+  · rename_i hf
+    simpa using hf
+
+theorem toU_eq_255 (o : UdpSpec.Octet) : toU o = 255 ↔ o.val = 255 := by
+  constructor
+  · intro h
+    have := congrArg UInt8.toNat h
+    rwa [toU_toNat] at this
+  · intro h
+    apply UInt8.toNat_inj.mp
+    rw [toU_toNat, h]
+    rfl
+
+/-- An IPv4 group destination in the engine spec's terms is a limited
+broadcast or Class D address in the protocol spec's (RFC 1122 3.2.1.3). -/
+theorem group_v4 (d : List UdpSpec.Octet) (hd : d.length = 4) :
+    UdpSpec.groupDestination (.v4 d hd) = true ↔
+      (d.map toU = [255, 255, 255, 255] ∨
+        (224 ≤ ((d.map toU).headD 0).toNat ∧ ((d.map toU).headD 0).toNat < 240)) := by
+  match d, hd with
+  | [a, b, c, e], _ =>
+    simp only [UdpSpec.groupDestination, List.head?, List.all_cons, List.all_nil, List.map_cons,
+      List.map_nil, List.headD_cons, toU_toNat, List.cons.injEq, toU_eq_255, and_true,
+      Bool.and_true, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+    constructor <;> intro h <;> omega
+
+/-- IP's facts about a datagram for a host with these addresses, as the
+interface states them (`UdpSpec.FromIp`), are the protocol spec's
+`SpecificDestinationValid` (RFC 1122 3.2.1.3, 4.1.3.5). -/
+theorem fromIp_valid (addresses : List UdpSpec.Address) (p : UdpSpec.Datagram) (refuse : Bool)
+    (addrs : Udp.IpAddrs) (ha : addrsOf p.source p.destination = some addrs)
+    (hf : UdpSpec.FromIp addresses p) :
+    Udp.SpecificDestinationValid (recvCtx p refuse addrs addresses) := by
+  obtain ⟨src, dst, sd, bytes, opts, tos, ra, db⟩ := p
+  unfold UdpSpec.FromIp at hf
+  cases src <;> cases dst <;> simp only [addrsOf, reduceCtorEq, Option.some.injEq] at ha <;>
+    subst ha
+  case v4.v4 so hso d hdl =>
+    simp only [Udp.SpecificDestinationValid, recvCtx]
+    by_cases hg : UdpSpec.groupDestination (.v4 d hdl) = true ∨ db = true
+    · have hc : (UdpSpec.Address.isV4 (.v4 d hdl) &&
+          (UdpSpec.groupDestination (.v4 d hdl) || db)) = true := by
+        rcases hg with hg | hg <;> simp [UdpSpec.Address.isV4, hg]
+      simp only [hc, ↓reduceIte] at hf
+      obtain ⟨hmem, hv4⟩ := hf
+      have hcond : db = true ∨ d.map toU = [255, 255, 255, 255] ∨
+          (224 ≤ ((d.map toU).headD 0).toNat ∧ ((d.map toU).headD 0).toNat < 240) := by
+        rcases hg with hg | hg
+        · exact Or.inr ((group_v4 d hdl).mp hg)
+        · exact Or.inl hg
+      simp only [hcond, ↓reduceIte]
+      refine ⟨?_, List.mem_map_of_mem hmem⟩
+      cases sd with
+      | v4 o ho => simp [UdpSpec.Address.octets, ho]
+      | v6 o ho => simp [UdpSpec.Address.isV4] at hv4
+    · have hc : (UdpSpec.Address.isV4 (.v4 d hdl) &&
+          (UdpSpec.groupDestination (.v4 d hdl) || db)) = false := by
+        simp only [not_or, Bool.not_eq_true] at hg
+        simp [hg.1, hg.2]
+      simp only [hc, Bool.false_eq_true, ↓reduceIte] at hf
+      have hcond : ¬ (db = true ∨ d.map toU = [255, 255, 255, 255] ∨
+          (224 ≤ ((d.map toU).headD 0).toNat ∧ ((d.map toU).headD 0).toNat < 240)) := by
+        rintro (h | h)
+        · exact hg (Or.inr h)
+        · exact hg (Or.inl ((group_v4 d hdl).mpr h))
+      simp only [hcond, ↓reduceIte, hf, UdpSpec.Address.octets]
+  case v6.v6 so hso d hdl =>
+    simp only [UdpSpec.Address.isV4, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hf
+    simp only [Udp.SpecificDestinationValid, recvCtx, hf, UdpSpec.Address.octets]
+
+/-- What the engine spec delivers for a datagram, as the protocol spec's
+`Delivered` (RFC 768 User Interface, RFC 1122 4.1.3.5). -/
+def deliveredOf (r : UdpSpec.Received) (addrs : Udp.IpAddrs) : Udp.Delivered :=
+  { srcPort := Udp.replyPort r.sourcePort, dstPort := r.destinationPort,
+    data := r.payload.map toU, addrs, checksummed := r.checksummed,
+    specificDestination := r.specificDestination.octets.map toU }
+
+/-- The interface's guarantee above, on the wire: what the engine spec
+delivers for a datagram IP handed up as `UdpSpec.FromIp` says is an
+acceptance the protocol spec allows, with that meaning (RFC 768, RFC 8200
+8.1, RFC 1122 4.1.3.4 to 4.1.3.6). -/
+theorem accepts_allowed (addresses : List UdpSpec.Address) (refuse : Bool) (p : UdpSpec.Datagram)
+    (r : UdpSpec.Received) (hacc : UdpSpec.Accepts refuse p r) (hf : UdpSpec.FromIp addresses p) :
+    ∃ addrs, addrsOf p.source p.destination = some addrs ∧
+      Udp.Receive (recvCtx p refuse addrs addresses) (p.bytes.map toU)
+        (.accept (deliveredOf r addrs)) := by
+  obtain ⟨h, hv, rfl⟩ := hacc
+  obtain ⟨addrs, ha, -⟩ := addrsOf_some _ _ (validate_family refuse p h hv)
+  exact ⟨addrs, ha, validate_accepts refuse p h hv addrs ha (fromIp_valid addresses p refuse addrs ha hf)⟩
+
+#print axioms fromIp_valid
+#print axioms accepts_allowed
 #print axioms datagramFor_encodes
 #print axioms send_encodes
 #print axioms checksum_matches
