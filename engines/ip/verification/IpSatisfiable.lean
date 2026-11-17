@@ -6,9 +6,11 @@ Spec-only; this file imports no translation. It gives a plain Lean model of an
 IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). This does not cover the
 protocol host contracts omitted by those structures. `run_input_rejected`
-checks the corrected shared route-option interpretation. It also does not meet
-the retained-state bound for admitted deliveries and outputs. Discarded packets
-are no longer retained; `malformed6_no_growth` checks arbitrary input sequences.
+checks the corrected shared route-option interpretation. `reachable_storage`
+meets the retained-state bound for all admitted deliveries and outputs.
+Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
+input sequences. The ARP runs fill a queue, consume arbitrary further input
+without growth, hand over the queued value and refuse a busy upper request.
 The corrected security rule requires both
 ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
 
@@ -19,8 +21,8 @@ ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
   produces an allowed encoding whenever one exists;
 * the engine spec's `IpSpec.Interface.Obligations` for an engine (`engine`):
   it starts on every valid configuration in `Interface.start`, every step
-  from every reachable state is a spec `Transition`, every enabled input is
-  taken, the queue peeks read the heads, and its security service meets
+  from every reachable state follows `Admitted`, every enabled admitted input
+  is taken, all retained state fits, the queue peeks read the heads, and its security service meets
   `IpsecServiceContract`;
 * through `Interface.Obligations.refines`, the original `RequiredRefinement`
   for every valid configuration.
@@ -784,7 +786,7 @@ theorem run_dummy : ∃ header payload after sealed,
 /-! ## The engine
 
 The state is the configuration with the machine. `step` takes an enabled
-transition; the queue peeks read their heads. -/
+admitted transition; the queue peeks read their heads. -/
 
 section Engine
 
@@ -793,7 +795,7 @@ attribute [local instance] Classical.propDecidable
 noncomputable def engine : IpSpec.Interface.Engine (IpSpec.Config × IpSpec.Machine) where
   new cfg now := if cfg.Valid then some (cfg, IpSpec.Interface.start cfg now) else none
   step st message :=
-    if h : ∃ after, IpSpec.Transition st.1 st.2 message after then
+    if h : ∃ after, IpSpec.Admitted st.1 st.2 message after then
       some (st.1, Classical.choose h)
     else none
   peekReceived st := st.2.received.head?
@@ -808,16 +810,16 @@ theorem engine_new (cfg : IpSpec.Config) (valid : cfg.Valid) (now : Nat) :
   simp [engine, valid]
 
 theorem engine_step (cfg : IpSpec.Config) (s : IpSpec.Machine) (message : IpSpec.Message)
-    (h : ∃ after, IpSpec.Transition cfg s message after) :
+    (h : ∃ after, IpSpec.Admitted cfg s message after) :
     engine.step (cfg, s) message = some (cfg, Classical.choose h) := by
-  show (if h : ∃ after, IpSpec.Transition cfg s message after then
+  show (if h : ∃ after, IpSpec.Admitted cfg s message after then
       some (cfg, Classical.choose h) else none) = _
   exact dite_eq_left h
 
 theorem engine_step_sound (st after : IpSpec.Config × IpSpec.Machine) (message : IpSpec.Message)
     (h : engine.step st message = some after) :
-    after.1 = st.1 ∧ IpSpec.Transition st.1 st.2 message after.2 := by
-  change (if h : ∃ after, IpSpec.Transition st.1 st.2 message after then
+    after.1 = st.1 ∧ IpSpec.Admitted st.1 st.2 message after.2 := by
+  change (if h : ∃ after, IpSpec.Admitted st.1 st.2 message after then
       some (st.1, Classical.choose h) else none) = some after at h
   split at h
   · rename_i e
@@ -839,6 +841,19 @@ theorem reachable_config {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Mac
     rw [← ih]
     exact (engine_step_sound s after message stepped).1
 
+theorem reachable_storage {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machine}
+    (h : engine.Reachable cfg st) : st.2.storage ≤ cfg.stateBudget := by
+  induction h with
+  | initial now s valid created =>
+    rw [engine_new cfg valid now] at created
+    cases created
+    rw [IpSpec.Interface.start_storage]
+    exact Nat.zero_le _
+  | step s after message reachable stepped ih =>
+    have action := (engine_step_sound s after message stepped).2
+    rw [reachable_config reachable] at action
+    exact action.storage ih
+
 theorem engine_obligations : IpSpec.Interface.Obligations engine where
   initializes cfg now valid := ⟨_, engine_new cfg valid now⟩
   initial cfg now s valid created := by
@@ -854,6 +869,7 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
     have hc : c = cfg := reachable_config reachable
     subst hc
     exact ⟨_, engine_step c m message enabled⟩
+  capacity _ _ reachable := reachable_storage reachable
   peekReceived _ _ _ := rfl
   peekTransmitted _ _ _ := rfl
   pendingIcmp _ _ _ := rfl
@@ -976,9 +992,12 @@ theorem run_input_rejected (after : IpSpec.Config × IpSpec.Machine)
       (.ipv4 IpSpec.Interface.shortRecordRoute false) = some after) :
     after.2.received = [] ∧
       ∃ error, codec.decode4 IpSpec.Interface.shortRecordRoute = .error error := by
-  exact ⟨IpSpec.Interface.shortRecordRoute_not_delivered
-    (engine_step_sound _ _ _ taken).2,
-    IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations⟩
+  refine ⟨?_, IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations⟩
+  have action := (engine_step_sound _ _ _ taken).2
+  generalize after.2 = result at action ⊢
+  cases action with
+  | accept raw => exact IpSpec.Interface.shortRecordRoute_not_delivered raw
+  | congested => rfl
 
 abbrev s0 : IpSpec.Machine := IpSpec.Interface.start config 0
 
@@ -993,6 +1012,103 @@ theorem run_empty6_many (count : Nat) :
   obtain ⟨after, inputs, reachable, same⟩ :=
     IpSpec.Interface.malformed6_no_growth engine_obligations config s0_reachable count
   exact ⟨after, inputs, Prod.ext (reachable_config reachable) same⟩
+
+/-- This budget holds one real ARP input, rather than making admission
+vacuous. Further input is consumed without retaining another queue item. -/
+def oneArpConfig : IpSpec.Config := { config with stateBudget := 21 }
+def oneArpStart : IpSpec.Machine := IpSpec.Interface.start oneArpConfig 0
+def oneArpFull : IpSpec.Machine := oneArpStart.emit (.arp IpSpec.Interface.peerArp)
+
+theorem oneArp_valid : oneArpConfig.Valid := by
+  have valid := config_valid
+  cases valid
+  constructor <;> assumption
+
+theorem oneArp_room : oneArpFull.storage = oneArpConfig.stateBudget := by decide +kernel
+
+theorem arp_first {after : IpSpec.Machine}
+    (h : IpSpec.Admitted oneArpConfig oneArpStart (.arp IpSpec.Interface.peerArp) after) :
+    after = oneArpFull := by
+  cases h with
+  | accept action => exact IpSpec.Interface.peerArp_forced action
+  | congested _ _ full =>
+    exact False.elim (full ⟨oneArpFull, .arp _ _ IpSpec.Interface.peerArp_valid, by decide +kernel⟩)
+
+theorem arp_full {after : IpSpec.Machine}
+    (h : IpSpec.Admitted oneArpConfig oneArpFull (.arp IpSpec.Interface.peerArp) after) :
+    after = oneArpFull := by
+  cases h with
+  | accept action room =>
+    rw [IpSpec.Interface.peerArp_forced action] at room
+    have impossible : ¬ (oneArpFull.emit (.arp IpSpec.Interface.peerArp)).storage ≤
+        oneArpConfig.stateBudget := by decide +kernel
+    exact False.elim (impossible room)
+  | congested => rfl
+
+theorem run_arp_first : engine.input (oneArpConfig, oneArpStart) (.arp IpSpec.Interface.peerArp) =
+    some (oneArpConfig, oneArpFull) := by
+  have enabled : ∃ after,
+      IpSpec.Admitted oneArpConfig oneArpStart (.arp IpSpec.Interface.peerArp) after :=
+    ⟨oneArpFull, .accept (.arp _ _ IpSpec.Interface.peerArp_valid) (by decide +kernel)⟩
+  change engine.step (oneArpConfig, oneArpStart) (.arp IpSpec.Interface.peerArp) = _
+  rw [engine_step _ _ _ enabled, arp_first (Classical.choose_spec enabled)]
+
+theorem run_arp_full : engine.input (oneArpConfig, oneArpFull) (.arp IpSpec.Interface.peerArp) =
+    some (oneArpConfig, oneArpFull) := by
+  have enabled : ∃ after,
+      IpSpec.Admitted oneArpConfig oneArpFull (.arp IpSpec.Interface.peerArp) after :=
+    IpSpec.admitted_lower trivial ⟨_, .arp _ _ IpSpec.Interface.peerArp_valid⟩
+  change engine.step (oneArpConfig, oneArpFull) (.arp IpSpec.Interface.peerArp) = _
+  rw [engine_step _ _ _ enabled, arp_full (Classical.choose_spec enabled)]
+
+inductive ArpFlood : Nat → IpSpec.Config × IpSpec.Machine → IpSpec.Config × IpSpec.Machine → Prop where
+  | zero (s) : ArpFlood 0 s s
+  | next (count s middle after)
+      (input : engine.input s (.arp IpSpec.Interface.peerArp) = some middle)
+      (rest : ArpFlood count middle after) : ArpFlood (count + 1) s after
+
+/-- Actual public calls for arbitrary input volume keep the same full state,
+including the saved configuration. No queue-draining assumption is used. -/
+theorem run_arp_flood (count : Nat) :
+    ArpFlood count (oneArpConfig, oneArpFull) (oneArpConfig, oneArpFull) := by
+  induction count with
+  | zero => exact .zero _
+  | succ n ih => exact .next n _ _ _ run_arp_full ih
+
+theorem run_arp_drain : engine.receive (oneArpConfig, oneArpFull) =
+    some (.arp IpSpec.Interface.peerArp, (oneArpConfig, oneArpStart)) := by
+  have enabled : ∃ after, IpSpec.Admitted oneArpConfig oneArpFull .takeReceived after :=
+    ⟨oneArpStart, .accept (.receive _ _ [] rfl) (by decide +kernel)⟩
+  have same : Classical.choose enabled = oneArpStart := by
+    have action := (Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower])
+    generalize Classical.choose enabled = after at action ⊢
+    cases action with
+    | receive o rest head =>
+      have queue : oneArpFull.received = [.arp IpSpec.Interface.peerArp] := rfl
+      rw [queue] at head
+      cases head
+      rfl
+  unfold IpSpec.Interface.Engine.receive
+  rw [show engine.peekReceived (oneArpConfig, oneArpFull) =
+    some (.arp IpSpec.Interface.peerArp) from rfl, engine_step _ _ _ enabled, same]
+  rfl
+
+/-- The same full state refuses an upper request that would retain an output.
+Busy leaves the state with the caller; it does not queue another refusal. -/
+theorem run_busy : engine.submit (oneArpConfig, oneArpFull) (.setTtl 0) = none := by
+  classical
+  have disabled : ¬ ∃ after, IpSpec.Admitted oneArpConfig oneArpFull (.setTtl 0) after := by
+    rintro ⟨after, h⟩
+    cases h with
+    | accept action room =>
+      cases action with
+      | setTtl ok => omega
+      | setTtlRefused => exact (by decide +kernel :
+          ¬ (oneArpFull.emit (.refusedSetting 0)).storage ≤ oneArpConfig.stateBudget) room
+    | congested lower => exact lower
+  change (if h : ∃ after, IpSpec.Admitted oneArpConfig oneArpFull (.setTtl 0) after then
+    some (oneArpConfig, Classical.choose h) else none) = none
+  exact dite_eq_right disabled
 
 /-- TTL zero has only the refusal (RFC 1122 3.2.1.7). -/
 theorem setTtl0_refused (s after : IpSpec.Machine)
@@ -1012,9 +1128,10 @@ theorem setTtl7_taken (s after : IpSpec.Machine)
 
 theorem run_refuse_ttl0 :
     engine.step (config, s0) (.setTtl 0) = some (config, s0.emit (.refusedSetting 0)) := by
-  have enabled : ∃ after, IpSpec.Transition config s0 (.setTtl 0) after :=
-    ⟨_, .setTtlRefused _ 0 (by decide)⟩
-  rw [engine_step _ _ _ enabled, setTtl0_refused _ _ (Classical.choose_spec enabled)]
+  have enabled : ∃ after, IpSpec.Admitted config s0 (.setTtl 0) after :=
+    ⟨_, .accept (.setTtlRefused _ 0 (by decide)) (by decide +kernel)⟩
+  rw [engine_step _ _ _ enabled, setTtl0_refused _ _
+    ((Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower]))]
 
 /-- Taking from the receive queue removes only its head. -/
 theorem take_received (s after : IpSpec.Machine) (o : IpSpec.Output) (rest : List IpSpec.Output)
@@ -1028,9 +1145,10 @@ theorem run_refusal_delivered :
     engine.receive (config, s0.emit (.refusedSetting 0)) =
       some (.refusedSetting 0, (config, s0)) := by
   have enabled :
-      ∃ after, IpSpec.Transition config (s0.emit (.refusedSetting 0)) .takeReceived after :=
-    ⟨_, .receive _ (.refusedSetting 0) [] rfl⟩
-  have taken := take_received _ _ _ [] rfl (Classical.choose_spec enabled)
+      ∃ after, IpSpec.Admitted config (s0.emit (.refusedSetting 0)) .takeReceived after :=
+    ⟨_, .accept (.receive _ (.refusedSetting 0) [] rfl) (by decide +kernel)⟩
+  have taken := take_received _ _ _ [] rfl
+    ((Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower]))
   unfold IpSpec.Interface.Engine.receive
   rw [show engine.peekReceived (config, s0.emit (.refusedSetting 0)) =
       some (.refusedSetting 0) from rfl, engine_step _ _ _ enabled, taken]
@@ -1038,9 +1156,10 @@ theorem run_refusal_delivered :
 
 theorem run_take_ttl7 :
     engine.step (config, s0) (.setTtl 7) = some (config, { s0 with ttl := 7 }) := by
-  have enabled : ∃ after, IpSpec.Transition config s0 (.setTtl 7) after :=
-    ⟨_, .setTtl _ 7 ⟨by decide, by decide⟩⟩
-  rw [engine_step _ _ _ enabled, setTtl7_taken _ _ (Classical.choose_spec enabled)]
+  have enabled : ∃ after, IpSpec.Admitted config s0 (.setTtl 7) after :=
+    ⟨_, .accept (.setTtl _ 7 ⟨by decide, by decide⟩) (by decide +kernel)⟩
+  rw [engine_step _ _ _ enabled, setTtl7_taken _ _
+    ((Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower]))]
 
 /-- An ordinary public message still makes progress through the wrapper. -/
 theorem run_submit_ttl7 :
@@ -1090,16 +1209,19 @@ theorem request_transmits (after : IpSpec.Machine)
 theorem run_send :
     ∃ st, engine.step (config, s0) (.send request) = some st ∧ engine.Reachable config st ∧
       ∃ frame st', engine.transmit st = some (frame, st') := by
-  have enabled : ∃ after, IpSpec.Transition config s0 (.send request) after :=
-    ⟨_, .send4 _ request requestBytes _ _ request_sendable request_emits request_fresh
-      request_route⟩
+  have enabled : ∃ after, IpSpec.Admitted config s0 (.send request) after :=
+    ⟨_, .accept (.send4 _ request requestBytes _ _ request_sendable request_emits request_fresh
+      request_route) (by decide +kernel)⟩
   refine ⟨_, engine_step _ _ _ enabled, .step _ _ _ s0_reachable (engine_step _ _ _ enabled), ?_⟩
-  have queued := request_transmits _ (Classical.choose_spec enabled)
+  have queued := request_transmits _
+    ((Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower]))
   cases hq : (Classical.choose enabled).transmitted with
   | nil => exact absurd hq queued
   | cons frame rest =>
-    have more : ∃ after, IpSpec.Transition config (Classical.choose enabled) .takeTransmitted after :=
-      ⟨_, .transmitted _ frame rest hq⟩
+    have more : ∃ after, IpSpec.Admitted config (Classical.choose enabled) .takeTransmitted after :=
+      ⟨_, .accept (.transmitted _ frame rest hq)
+        (Nat.le_trans (IpSpec.Interface.storage_transmit _ _ _ hq)
+          ((Classical.choose_spec enabled).storage (by decide +kernel)))⟩
     refine ⟨frame, (config, Classical.choose more), ?_⟩
     unfold IpSpec.Interface.Engine.transmit
     rw [show engine.peekTransmitted (config, Classical.choose enabled) = some frame by
@@ -1124,3 +1246,9 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_refusal_delivered
 #print axioms IpSatisfiable.Runs.run_take_ttl7
 #print axioms IpSatisfiable.Runs.run_send
+#print axioms IpSatisfiable.reachable_storage
+#print axioms IpSatisfiable.Runs.run_arp_first
+#print axioms IpSatisfiable.Runs.run_arp_full
+#print axioms IpSatisfiable.Runs.run_arp_flood
+#print axioms IpSatisfiable.Runs.run_arp_drain
+#print axioms IpSatisfiable.Runs.run_busy
