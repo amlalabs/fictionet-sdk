@@ -81,4 +81,7 @@ package httpThreeSpec where
     `Http3EngineSpec.PushDirectionLifecycle, `Http3EngineSpec.PushDirectionInput,
     `Http3EngineSpec.PushDirectionSending, `Http3EngineSpec.PushDirectionRun,
     `Http3EngineSpec.ControlDispatchRefinement, `Http3EngineSpec.MessageDispatchRefinement,
-    `Http3EngineSpec.FieldRefusalRules]
+    `Http3EngineSpec.FieldRefusalRules, `Http3EngineSpec.FrameSectionSource,
+    `Http3EngineSpec.HeadersArrivalRefinement,
+    `Http3EngineSpec.DecodedPromiseRefinement, `Http3EngineSpec.PromiseArrivalRefinement,
+    `Http3EngineSpec.PushHeadersArrivalRefinement]
