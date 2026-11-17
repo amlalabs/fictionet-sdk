@@ -1,56 +1,160 @@
-use rand_chacha::ChaCha20Rng;
-use rand_chacha::rand_core::{Rng, SeedableRng, TryRng};
+//! Per-connection randomness: a keystream that forks into separate streams.
+//!
+//! The spec is `core/verification/entropy-spec` (`EntropySpec`): a stream is
+//! a seed and a position in the seed's keystream, the blocks of a
+//! [`Generator`] for counters 0 to 2^64 - 1. A fork seeds a child with the
+//! parent's next 32 bytes, so every draw is a function of the root seed and
+//! the fork path, and two forks never share a byte.
 
-/// An owned random stream. Cloning it preserves the next bytes drawn.
-#[derive(Clone)]
-pub struct Stream<R = ChaCha20Rng> {
-    rng: R,
-    bytes: [u8; 64],
-    at: usize,
+/// A block function: the 64 keystream bytes of block `counter` under `seed`.
+/// A stream is generic over it, so its proofs hold for every generator.
+/// Generators are plain functions, so they are `Copy`.
+pub trait Generator: Copy {
+    fn block(&self, seed: &[u8; 32], counter: u64) -> [u8; 64];
 }
 
-impl Stream {
-    /// Starts the ChaCha20 stream at counter and stream number zero.
-    pub fn new(seed: impl Into<[u8; 32]>) -> Stream {
-        Self::from_seed(seed.into())
+/// ChaCha20 (RFC 8439 2.3) keyed with the seed: the 64-bit block counter in
+/// state words 12 (low half) and 13 (high half), zero in words 14 and 15.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChaCha20;
+
+/// RFC 8439 2.1: the quarter round on words `a`, `b`, `c`, `d`.
+fn quarter_round(s: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
+    s[a] = s[a].wrapping_add(s[b]);
+    s[d] = (s[d] ^ s[a]).rotate_left(16);
+    s[c] = s[c].wrapping_add(s[d]);
+    s[b] = (s[b] ^ s[c]).rotate_left(12);
+    s[a] = s[a].wrapping_add(s[b]);
+    s[d] = (s[d] ^ s[a]).rotate_left(8);
+    s[c] = s[c].wrapping_add(s[d]);
+    s[b] = (s[b] ^ s[c]).rotate_left(7);
+}
+
+/// RFC 8439 2.3: a column round, then a diagonal round.
+fn double_round(s: &mut [u32; 16]) {
+    quarter_round(s, 0, 4, 8, 12);
+    quarter_round(s, 1, 5, 9, 13);
+    quarter_round(s, 2, 6, 10, 14);
+    quarter_round(s, 3, 7, 11, 15);
+    quarter_round(s, 0, 5, 10, 15);
+    quarter_round(s, 1, 6, 11, 12);
+    quarter_round(s, 2, 7, 8, 13);
+    quarter_round(s, 3, 4, 9, 14);
+}
+
+impl Generator for ChaCha20 {
+    fn block(&self, seed: &[u8; 32], counter: u64) -> [u8; 64] {
+        let mut init = [0u32; 16];
+        init[0] = 0x6170_7865;
+        init[1] = 0x3320_646e;
+        init[2] = 0x7962_2d32;
+        init[3] = 0x6b20_6574;
+        let mut i = 0;
+        while i < 8 {
+            let at = 4 * i;
+            init[4 + i] = seed[at] as u32
+                | (seed[at + 1] as u32) << 8
+                | (seed[at + 2] as u32) << 16
+                | (seed[at + 3] as u32) << 24;
+            i += 1;
+        }
+        init[12] = counter as u32;
+        init[13] = (counter >> 32) as u32;
+        let mut state = init;
+        let mut round = 0;
+        while round < 10 {
+            double_round(&mut state);
+            round += 1;
+        }
+        let mut out = [0u8; 64];
+        let mut i = 0;
+        while i < 16 {
+            let word = state[i].wrapping_add(init[i]);
+            let at = 4 * i;
+            out[at] = word as u8;
+            out[at + 1] = (word >> 8) as u8;
+            out[at + 2] = (word >> 16) as u8;
+            out[at + 3] = (word >> 24) as u8;
+            i += 1;
+        }
+        out
     }
 }
 
-impl<R: Rng> Stream<R> {
+/// An owned random stream: a seed and a position in its keystream. Cloning
+/// it keeps the next bytes drawn. The keystream ends after 2^64 blocks; a
+/// draw past the end panics, since a wrapped counter would repeat bytes.
+pub struct Stream<G = ChaCha20> {
+    generator: G,
+    seed: [u8; 32],
+    /// The counter of the block in `block`.
+    counter: u64,
+    block: [u8; 64],
+    /// How many bytes of `block` are drawn, at most 64.
+    used: usize,
+}
+
+impl Stream {
+    /// The ChaCha20 stream of `seed`, at position zero.
+    pub fn new(seed: [u8; 32]) -> Stream {
+        Stream::with_generator(ChaCha20, seed)
+    }
+}
+
+impl<G: Generator> Stream<G> {
+    /// The keystream of `seed` under `generator`, at position zero.
+    pub fn with_generator(generator: G, seed: [u8; 32]) -> Self {
+        let block = generator.block(&seed, 0);
+        Stream {
+            generator,
+            seed,
+            counter: 0,
+            block,
+            used: 0,
+        }
+    }
+
+    /// The next keystream byte. Panics at the end of the keystream.
+    fn next_byte(&mut self) -> u8 {
+        if self.used >= 64 {
+            assert!(self.counter < u64::MAX, "the keystream has ended");
+            self.counter += 1;
+            self.block = self.generator.block(&self.seed, self.counter);
+            self.used = 0;
+        }
+        let byte = self.block[self.used];
+        self.used += 1;
+        byte
+    }
+
     /// Fills every byte of `out`, advancing by exactly its length.
     pub fn fill(&mut self, out: &mut [u8]) {
-        let mut written = 0;
-        while written < out.len() {
-            if self.at == self.bytes.len() {
-                self.rng.fill_bytes(&mut self.bytes);
-                self.at = 0;
-            }
-            let n = (out.len() - written).min(self.bytes.len() - self.at);
-            let end = written + n;
-            out[written..end].copy_from_slice(&self.bytes[self.at..self.at + n]);
-            self.at += n;
-            written = end;
+        let mut i = 0;
+        while i < out.len() {
+            out[i] = self.next_byte();
+            i += 1;
         }
+    }
+
+    /// Reads four bytes as a little-endian integer.
+    pub fn random_u32(&mut self) -> u32 {
+        let b0 = self.next_byte() as u32;
+        let b1 = self.next_byte() as u32;
+        let b2 = self.next_byte() as u32;
+        let b3 = self.next_byte() as u32;
+        b0 + b1 * 0x100 + b2 * 0x1_0000 + b3 * 0x100_0000
     }
 
     /// Reads eight bytes as a little-endian integer.
     pub fn random_u64(&mut self) -> u64 {
-        let mut bytes = [0; 8];
-        self.fill(&mut bytes);
-        u64::from_le_bytes(bytes)
+        let low = self.random_u32() as u64;
+        let high = self.random_u32() as u64;
+        low + high * 0x1_0000_0000
     }
 
     /// Maps the high 53 bits of a draw uniformly into `[0, 1)`.
     pub fn random_f64(&mut self) -> f64 {
-        let value = self.random_u64() >> 11;
-        let bits = match value.checked_shl(value.leading_zeros()) {
-            Some(normalized) if value != 0 => {
-                let exponent = 1033u64.saturating_sub(u64::from(value.leading_zeros()));
-                (exponent << 52) | ((normalized & (u64::MAX >> 1)) >> 11)
-            }
-            _ => 0,
-        };
-        f64::from_bits(bits)
+        f64::from_bits(unit_bits(self.random_u64()))
     }
 
     /// Draws uniformly below `bound`, rejecting the incomplete range.
@@ -67,82 +171,92 @@ impl<R: Rng> Stream<R> {
             }
         }
     }
-}
 
-impl<R: Rng + SeedableRng<Seed = [u8; 32]>> Stream<R> {
     /// Starts a new stream from this one: draws 32 bytes from this stream
     /// and seeds the new one with them. This stream advances by exactly 32
     /// bytes, so the same forks in the same order give the same streams.
     pub fn fork(&mut self) -> Self {
         let mut seed = [0; 32];
         self.fill(&mut seed);
-        Self::from_seed(seed)
+        Stream::with_generator(self.generator, seed)
+    }
+
+    /// The keystream position: 64 bytes per block before `block`, then the
+    /// bytes drawn from it.
+    fn position(&self) -> u128 {
+        self.counter as u128 * 64 + self.used as u128
     }
 }
 
-impl<R: Rng> TryRng for Stream<R> {
-    type Error = core::convert::Infallible;
-
-    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-        let mut bytes = [0; 4];
-        self.fill(&mut bytes);
-        Ok(u32::from_le_bytes(bytes))
+/// The IEEE 754 binary64 bits of the high 53 bits of `word` divided by 2^53.
+fn unit_bits(word: u64) -> u64 {
+    let value = word >> 11;
+    if value == 0 {
+        return 0;
     }
-
-    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-        Ok(self.random_u64())
-    }
-
-    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
-        self.fill(bytes);
-        Ok(())
-    }
+    // `value` is below 2^53, so it has at least 11 leading zeros, and
+    // shifting it left by `zeros - 11` puts its leading one at bit 52.
+    let zeros = value.leading_zeros();
+    let exponent = 1033 - zeros as u64;
+    let fraction = (value << (zeros - 11)) & 0xf_ffff_ffff_ffff;
+    (exponent << 52) | fraction
 }
 
-impl<R: Rng + rand_chacha::rand_core::CryptoRng> rand_chacha::rand_core::TryCryptoRng
-    for Stream<R>
-{
-}
-
-impl<R: SeedableRng<Seed = [u8; 32]>> SeedableRng for Stream<R> {
-    type Seed = [u8; 32];
-
-    fn from_seed(seed: Self::Seed) -> Self {
-        Self {
-            rng: R::from_seed(seed),
-            bytes: [0; 64],
-            at: 64,
+impl<G: Generator> Clone for Stream<G> {
+    fn clone(&self) -> Self {
+        Stream {
+            generator: self.generator,
+            seed: self.seed,
+            counter: self.counter,
+            block: self.block,
+            used: self.used,
         }
     }
 }
 
-impl<R> core::fmt::Debug for Stream<R> {
+impl<G> core::fmt::Debug for Stream<G> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Stream").finish_non_exhaustive()
     }
 }
 
-/// Equality means the same bytes remain to be drawn.
-impl<R: PartialEq> PartialEq for Stream<R> {
+/// Equality means the same seed at the same position, so the same bytes
+/// remain to be drawn.
+impl<G: Generator> PartialEq for Stream<G> {
     fn eq(&self, other: &Self) -> bool {
-        self.rng == other.rng && self.bytes[self.at..] == other.bytes[other.at..]
+        let mut i = 0;
+        while i < 32 {
+            if self.seed[i] != other.seed[i] {
+                return false;
+            }
+            i += 1;
+        }
+        self.position() == other.position()
     }
 }
 
-impl<R: Eq> Eq for Stream<R> {}
-
-impl core::hash::Hash for Stream {
-    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        self.rng.get_seed().hash(state);
-        self.rng.get_stream().hash(state);
-        self.rng.get_word_pos().hash(state);
-        self.bytes[self.at..].hash(state);
-    }
-}
+impl<G: Generator> Eq for Stream<G> {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RFC 8439 A.1 test vector 1: the all-zero key, block counter 0.
+    const VECTOR_1: [u8; 64] = [
+        0x76, 0xb8, 0xe0, 0xad, 0xa0, 0xf1, 0x3d, 0x90, 0x40, 0x5d, 0x6a, 0xe5, 0x53, 0x86, 0xbd,
+        0x28, 0xbd, 0xd2, 0x19, 0xb8, 0xa0, 0x8d, 0xed, 0x1a, 0xa8, 0x36, 0xef, 0xcc, 0x8b, 0x77,
+        0x0d, 0xc7, 0xda, 0x41, 0x59, 0x7c, 0x51, 0x57, 0x48, 0x8d, 0x77, 0x24, 0xe0, 0x3f, 0xb8,
+        0xd8, 0x4a, 0x37, 0x6a, 0x43, 0xb8, 0xf4, 0x15, 0x18, 0xa1, 0x1c, 0xc3, 0x87, 0xb6, 0x69,
+        0xb2, 0xee, 0x65, 0x86,
+    ];
+
+    #[test]
+    fn the_zero_seed_gives_rfc_8439_vector_1() {
+        let mut stream = Stream::new([0; 32]);
+        let mut bytes = [0; 64];
+        stream.fill(&mut bytes);
+        assert_eq!(bytes, VECTOR_1);
+    }
 
     #[test]
     fn floating_draws_preserve_the_high_bits_and_consume_one_word() {
@@ -153,7 +267,7 @@ mod tests {
             let word = words.random_u64();
             assert!((0.0..1.0).contains(&fraction));
             assert_eq!((fraction * (1u64 << 53) as f64) as u64, word >> 11);
-            assert_eq!(stream, words);
+            assert!(stream == words);
         }
     }
 
@@ -181,18 +295,18 @@ mod tests {
     }
 
     #[test]
-    fn fork_and_rand_reads_keep_partial_bytes() {
+    fn draws_of_every_width_read_the_same_bytes() {
         let mut stream = Stream::new([5; 32]);
         let mut expected = [0; 141];
         stream.clone().fill(&mut expected);
         let mut prefix = [0; 3];
         stream.fill(&mut prefix);
         assert_eq!(prefix, expected[..3]);
-        assert_eq!(stream.next_u32().to_le_bytes(), expected[3..7]);
+        assert_eq!(stream.random_u32().to_le_bytes(), expected[3..7]);
         let mut fork = stream.clone();
-        assert_eq!(stream.next_u64().to_le_bytes(), expected[7..15]);
+        assert_eq!(stream.random_u64().to_le_bytes(), expected[7..15]);
         let mut tail = [0; 126];
-        stream.fill_bytes(&mut tail);
+        stream.fill(&mut tail);
         assert_eq!(tail, expected[15..]);
         let mut forked = [0; 134];
         fork.fill(&mut forked);

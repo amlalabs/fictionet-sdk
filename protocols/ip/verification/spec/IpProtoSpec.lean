@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-!
 # IPv4, IPv6, ICMP and ICMPv6: the wire format and its rules
 
@@ -35,10 +37,12 @@ not a claim that an implementation has proved it.
 | 1122 3.2.1.5; 6864 4.2, 4.3 | Non-atomic sends, including retransmitted copies, do not reuse IDs within one maximum datagram lifetime | `Ipv4IdentificationUnique` |
 | 1122 3.2.1.6 | Let transports select TOS | `Ipv4Header.tos`, `IpSpec.Send.tos` |
 | 1122 3.2.1.7 | Never originate TTL zero; support transport selection and a configurable default; do not reject local delivery merely for low TTL | `Ipv4HostMaySend`, `Ipv4HostAccepts`, `IpSpec.Transition.setTtl` |
-| 1122 3.2.1.8 | Let transports supply options; pass all but NOP/EOL upward and interpret options relevant to IP | `ipv4OptionsPassedUp`, `IpSpec.Send.options`, `Ipv4ForwardedOptions` |
+| 1122 3.2.1.8 | Let transports supply options; pass all but NOP/EOL upward and interpret options relevant to IP | `ipv4OptionsPassedUp`, `Ipv4DestinationOptions`, `IpSpec.Send.options`, `Ipv4ForwardedOptions` |
 | 1122 3.2.1.8(b) | Ignore received Stream Identifier | `decodeIpv4Option`, `IpSpec.Clean4` (no behavioral effect) |
 | 1122 3.2.1.8(c) | Originate and terminate source routes; pass completed routes upward; correctly reverse even a route recording the source; never send multiple source routes | `OriginatedSourceRoute`, `Ipv4HostAccepts`, `ipv4OptionsPassedUp`, `ReturnSourceRoute`, `Ipv4Encodes` |
-| 1122 3.2.1.8(e) | When Timestamp is supported, stamp at source and destination where possible and use the timestamp encoding | `TimestampStep`, `TimestampValue`, `Ipv4ForwardedOptions`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime`) |
+| 1122 3.2.1.8(e) | When Timestamp is implemented, the originating host records a timestamp in a Timestamp option whose addresses are not pre-specified or whose first pre-specified address is its interface address | `Ipv4OriginatedOptions` (one `TimestampStamped` step on every option with pointer 5), `TimestampStep`, `TimestampValue` |
+| 1122 3.2.1.8(e) | When Timestamp is implemented, the destination host adds the current timestamp (if possible) before passing the option to the transport or to ICMP | `Ipv4DestinationOptions` (one `TimestampStamped` step whenever a step exists, then `ipv4OptionsPassedUp`'s filter), `TimestampStep`, `TimestampValue` |
+| 1122 3.2.1.8(e) | A timestamp value follows the ICMP Timestamp rules of 3.2.2.8 | `StandardTime`, required by `Ipv4OriginatedOptions`, `Ipv4DestinationOptions` and `Ipv4ForwardedOptions` (of `ctx.timestampTime` against `ctx.clockMs`), `TimestampValue` |
 | 1122 3.2.2 | Discard unknown ICMP types; preserve received quotation bytes and demultiplex errors using the quoted protocol | `Icmp4AllowedAction`, `quotedProtocol`, `icmp4Meaning` |
 | 1122 3.2.2 | Never send an ICMP error about another error, broadcast/multicast traffic, link broadcast, noninitial fragment or nonspecific source | `Icmp4ErrorForbidden`, `Icmp4ErrorResponse` |
 | 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Deliver Destination Unreachable, Time Exceeded and Parameter Problem to the originating transport | `Icmp4AllowedAction` |
@@ -47,12 +51,12 @@ not a claim that an implementation has proved it.
 | 1122 3.2.2.6 | Implement Echo server; reply from the specific destination; preserve data, ID and sequence, truncating only without fragmentation support | `Icmp4AllowedAction`, `EchoReplyFor` |
 | 1122 3.2.2.6 | Pass Echo Reply to the ICMP user; reverse a request's source route for its reply | `Icmp4AllowedAction`, `ReturnRouteRule` |
 | 1122 3.2.2.8 | If Timestamp service is supported, reply with specific source, reversed route and timestamps; pass replies to the user | `TimestampReplyFor`, `Icmp4AllowedAction`, `TimestampValue` |
-| 1122 3.2.2.8(a), (b) | A standard value updates at least fifteen times per second (at most six undefined low-order bits) and approximates operator-set clock accuracy | `StandardTimestamp`, `StandardTime` (premise on `Ipv4SourceRouteContext.timestampTime` and on the times given to `TimestampReplyFor`) |
+| 1122 3.2.2.8(a), (b) | A standard value updates at least fifteen times per second (at most six undefined low-order bits) and approximates operator-set clock accuracy | `StandardTimestamp`, `StandardTime`, required by `Ipv4OriginatedOptions` and `Ipv4DestinationOptions` (of their time against `clockMs`), by `Ipv4ForwardedOptions` (of `Ipv4SourceRouteContext.timestampTime` against `clockMs`) and by `TimestampReplyFor` (of `receivedAt` and `transmittedAt` against `receivedClock` and `transmittedClock`) |
 | 1122 3.3.2 | Positive finite reassembly timeout; discard expired data and report timeout if fragment zero arrived, subject to ICMP suppression | `Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`, `Ipv4ReassemblyTimeoutReport` |
 | 1122 3.3.3, 3.4 | Let transports control DF and query receive/send limits; never send beyond the limit without local fragmentation | `IpSpec.Send.dontFragment`, `IpSpec.Transition.maxSizes`, `IpSpec.maxSizes`, `IpSpec.Sendable4` |
 | 1122 3.3.5 | Source-route forwarding obeys gateway TTL and option rules, with a switch defaulting off for nonlocal forwarding | `Ipv4IncompleteRouteAllowed`, `Ipv4ForwardedOptions`, `Ipv4SourceRouteContext` |
 | 1122 3.3.6 | Recognize legal broadcasts; link-broadcast sends have IP broadcast or multicast destinations | `Ipv4HostConfig.directedBroadcast`, `Ipv4DestinedForHost`, `Ipv4HostMaySend` |
-| 792 message formats | Checksum includes the complete message, odd data zero padded; preserve ID/sequence/data and ignore received unused fields | `words16`, `Icmp4HasError`, `icmp4Meaning`, `Icmp4Encodes` |
+| 792 message formats | Checksum includes the complete message, odd data zero padded; preserve ID/sequence/data and ignore received unused fields | `Wire.words16`, `Icmp4HasError`, `icmp4Meaning`, `Icmp4Encodes` |
 | 792 error formats | Quote the original header and at least the first eight data octets; unused sender fields are zero; use the correct type/code and pointer | `Icmp4Quote`, `Icmp4Encodes`, `Icmp4ErrorFor` |
 | 1191 4 | DF/oversize errors include next-hop MTU and zero high unused half | `Ipv4DfDiscardReport`, `Icmp4ErrorFor`, `Icmp4Encodes` |
 | 1812 5.2.2, 5.2.7.1 | Only permitted header-length errors may generate reports; use defined unreachable codes | `V4BadIhlReportable`, `Ipv4Error.AllowedReport`, `Icmp4Cause.unreachableCode` |
@@ -68,15 +72,17 @@ not a claim that an implementation has proved it.
 | 4303 2.6 | Use Next Header 59 for dummy packets; transmitters must support generating them | `EspPlaintext.nextHeader`, `EspPlaintextEncodes`, `IpsecHeaderContract.esp_complete`, `IpSpec.IpsecServiceContract.sends_dummy`, `IpSpec.IpsecServiceContract.sends` |
 | 4303 2.6 | Dummy packets retain SPI, Sequence Number, Padding, Pad Length, Next Header and ICV; other plaintext payload need not be well formed | `EspEncodes`, `EspPlaintextEncodes`; SA-dependent ICV is supplied by `IpSpec.IpsecTransforms` |
 | 4303 2.6 | Discard received dummy packets without indicating an error | `IpSpec.IpsecOpenResult`, `IpSpec.IpsecReceive`, `IpSpec.IpsecCleartext.discard` |
-| 4302 3.4.1; 4303 3.4.1 | Reassemble before security processing; never deliver protected contents without security acceptance | `Ipv6Tail.ipsec`, `IpSpec.Dispatch4`, `IpSpec.Dispatch6`, `IpSpec.IpsecServiceContract` |
+| 4302 3.4.1; 4303 3.4.1 | Reassemble before security processing; never deliver protected contents without security acceptance | `Ipv6Tail.ipsec`, `Ipv4Reassembly`, `IpSpec.Dispatch4` (a reassembled datagram arrives with `IpSpec.reassembled4`), `IpSpec.Dispatch6`, `IpSpec.IpsecServiceContract` |
 | 8200 3 | Version six, fixed header fields and payload length have their specified meaning; a local Hop Limit of zero is not a discard reason | `Ipv6HasError`, `ipv6Meaning`, `Ipv6Encodes`, `Ipv6HostDelivery` |
 | 8200 4, 4.1 | Process extension headers strictly in order; accept arbitrary order/repetition except Hop-by-Hop immediately after the base header | `walkChain`, `Ipv6ReceiverContract`; `Ipv6RecommendedOrder` is advisory |
 | 8200 4.2 | Process options in order and use all eight type bits; unknown actions skip, discard or report as encoded | `walkOptions`, `optionAction`, `Ipv6Error.AllowedReport` |
 | 8200 4.2 | Recognize Pad1 and PadN; padding is zero on send; honor option alignment | `walkOptions`, `Ipv6Encodes` |
-| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when computing or verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum for the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
-| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 8200 4.2; 4302 3.3.3.1.2.2 | With AH, treat the data of options that may change en route as zero-valued octets when verifying the ICV | `optionMayChange`, `zeroMutableOptionData`, `zeroMutableExtOptions`, `ahZeroMutable6`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.2.1 | With AH over IPv6, zero DSCP, ECN, Flow Label and Hop Limit when verifying the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv6Base`, `ahZeroMutable6`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.1 | With AH over IPv4, zero DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum when verifying the ICV; keep the immutable fields and the predicted destination | `ahZeroIpv4Base`, `ahZeroMutable4`, `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3.1, 3.3.3.1.1.2, A1 | With AH over IPv4, zero every mutable or unrecognized option whole, by its length octet, when verifying the ICV; keep the immutable options | `ipv4OptionImmutable`, `zeroMutableIpv4Options`, `ahZeroMutable4`, `IpSpec.IpsecServiceContract.ah_zeroes_mutable` |
+| 4302 3.3.3, 3.3.3.1, 3.3.3.1.1, 3.3.3.1.2 | The AH sender computes the ICV over the IP header with every mutable field zeroed and every mutable but predictable field set to its value at the receiver | `ahSendForm`, `ahPredict4` (`sourceRouteFinal`), `ahPredict6` (`ahPredictExt`, `routing0Arrival`), `ahZeroMutable`, `IpSpec.IpsecServiceContract.ah_seals_send_form` |
+| 4302 A2 (send side) | Before computing the ICV, AH removes (or skips over) an atomic Fragment header handed down by IP and puts its Next Header in the previous header | `skipAtomicFragmentExt`, `skipAtomicFragment6`, `ahSendForm`, `IpSpec.IpsecServiceContract.ah_seals_send_form` |
 | 8200 4.3, 4.6 | Options headers have the specified eight-octet length and placement | `extSize`, `walkChain`, `Ipv6Encodes` |
 | 8200 4.4; 5095 3 | Treat Routing Type zero as unknown: ignore at Segments Left zero; otherwise discard and point at Routing Type | `walkChain`, `Ipv6Error.report` |
 | 8200 4.5 | Fragment only at the source; unique recent ID per source/destination | `Ipv6Fragmentation`, `Ipv6IdentificationUnique`, `Ipv6Forward` |
@@ -272,32 +278,22 @@ def overwrite (b : Bytes) (off : Nat) (v : Bytes) : Bytes :=
 RFC 791 section 3.1 (Header Checksum), RFC 792 (every message: "the 16-bit ones's
 complement of the one's complement sum of the ICMP message starting with the ICMP
 Type ... If the total length is odd, the received data is padded with one octet of
-zeros"), RFC 4443 section 2.3, RFC 8200 section 8.1. -/
+zeros"), RFC 4443 section 2.3, RFC 8200 section 8.1. The words, the one's
+complement sum and the checksum a sender writes (computed with the checksum
+field set to zero) are the wire prelude's `Wire.words16`, `Wire.onesSum` and
+`Wire.internetChecksum`. -/
 
-/-- One's complement addition of two 16-bit values (end-around carry). -/
-def add1c (a c : Nat) : Nat := if a + c ≥ 65536 then a + c - 65535 else a + c
-
-/-- The octets as 16-bit words; an odd final octet is padded with a zero octet. -/
-def words16 : Bytes → List Nat
-  | [] => []
-  | [x] => [x.toNat * 256]
-  | x :: y :: r => (x.toNat * 256 + y.toNat) :: words16 r
-
-/-- One's complement sum of all 16-bit words. -/
-def onesSum (b : Bytes) : Nat := (words16 b).foldl add1c 0
-
-/-- The checksum a sender writes: the 16-bit one's complement of the one's
-complement sum, computed with the checksum field set to zero. -/
-def internetChecksum (b : Bytes) : Nat := 65535 - onesSum b
+/-- The same octets as the prelude's bytes. -/
+def toWire (b : Bytes) : Wire.Bytes := b.map (fun x => ⟨x.toBitVec⟩)
 
 /-- A received checksum verifies when the one's complement sum over the covered
 octets, checksum field included, is all ones. -/
-def ChecksumVerifies (b : Bytes) : Prop := onesSum b = 65535
+def ChecksumVerifies (b : Bytes) : Prop := Wire.onesSum (toWire b) = 65535
 
 /-- `b` with the 16-bit checksum field at `off` set to the value a sender writes. -/
 def withChecksum (b : Bytes) (off : Nat) : Bytes :=
   let z := overwrite b off [0, 0]
-  overwrite z off (natBytes 2 (internetChecksum z))
+  overwrite z off (natBytes 2 (Wire.internetChecksum (toWire z)))
 
 /-- What a receiver may do instead of, or besides, discarding: send nothing, or
 send an ICMP / ICMPv6 Parameter Problem with this code and pointer. -/
@@ -478,7 +474,6 @@ def frameIpv4Options (pos : Nat) : Bytes → OptionFraming
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 /-- The decoded options (RFC 791 3.1, "Specific Option Definitions"). -/
@@ -1016,10 +1011,13 @@ only allowed action is `drop` (with code 5 allowed as above). -/
 structure Ipv4SourceRouteContext where
   /-- This node's address on the outgoing interface, recorded in route options. -/
   outgoingAddress : BitVec 32
-  /-- The timestamp supplied by the local clock, when a standard value is
-  available. Its precision and accuracy follow RFC 1122 section 3.2.2.8
-  (the premise `StandardTime`). -/
+  /-- The time this node stamps into a Timestamp option, in milliseconds since
+  midnight UT; absent when no standard value is available (`TimestampValue`). -/
   timestampTime : Option Nat
+  /-- The operator-set clock when the datagram is stamped, in milliseconds
+  since midnight UT. `Ipv4ForwardedOptions` requires `timestampTime` to be a
+  standard value of it (`StandardTime`, RFC 1122 3.2.1.8(e), 3.2.2.8). -/
+  clockMs : Nat
   /-- Known residence time in whole seconds; absent when local timing
   information is unavailable (RFC 791 section 3.2). -/
   residenceSeconds : Option Nat
@@ -1064,11 +1062,12 @@ low-order bits. -/
 def StandardTimestamp (clockMs value : Nat) : Prop :=
   clockMs < 86400000 ∧ value < 86400000 ∧ value / 64 = clockMs / 64
 
-/-- The premise on a supplied time (`Ipv4SourceRouteContext.timestampTime`, or
-the `receivedAt` and `transmittedAt` of `TimestampReplyFor`), with `clockMs`
-the operator-set clock reading when it is taken: a standard value present
-follows the rules above. RFC 1122 3.2.1.8(e): "A timestamp value MUST follow
-the rules given in Section 3.2.2.8 for the ICMP Timestamp message". -/
+/-- A stamped time, with `clockMs` the operator-set clock reading when it is
+taken: a standard value present follows the rules above. RFC 1122 3.2.1.8(e):
+"A timestamp value MUST follow the rules given in Section 3.2.2.8 for the ICMP
+Timestamp message". `Ipv4ForwardedOptions` requires it of
+`Ipv4SourceRouteContext.timestampTime`, and `TimestampReplyFor` of its
+`receivedAt` and `transmittedAt`. -/
 def StandardTime (clockMs : Nat) (time : Option Nat) : Prop :=
   ∀ ms, time = some ms → StandardTimestamp clockMs ms
 
@@ -1102,7 +1101,8 @@ def TimestampStep (ptr : Nat) (oflw : BitVec 4) (flag : Nat) (area : Bytes) (me 
 
 /-- Options after source-route forwarding. RFC 1122 section 3.3.5 requires
 Record Route and Timestamp processing as well as the source-route step.
-Other options retain their contents and their order. -/
+A stamped time is a standard value of the node's clock (`StandardTime`,
+RFC 1122 3.2.1.8(e)). Other options retain their contents and their order. -/
 def Ipv4ForwardedOptions (ctx : Ipv4SourceRouteContext) (sourceRoute : Ipv4Option)
     (before after : List Ipv4Option) : Prop :=
   before.length = after.length ∧
@@ -1114,7 +1114,7 @@ def Ipv4ForwardedOptions (ctx : Ipv4SourceRouteContext) (sourceRoute : Ipv4Optio
         RecordRouteStep ptr route ctx.outgoingAddress ptr' route'
     | .timestamp ptr oflw flag area =>
       ∃ ptr' oflw' area' ts, op' = .timestamp ptr' oflw' flag area' ∧
-        TimestampValue ctx.timestampTime ts ∧
+        StandardTime ctx.clockMs ctx.timestampTime ∧ TimestampValue ctx.timestampTime ts ∧
         TimestampStep ptr oflw flag area ctx.outgoingAddress ts ptr' oflw' area'
     | _ => op' = op
 
@@ -1197,11 +1197,9 @@ def ReturnRouteRule (req out : Ipv4Datagram) : Prop :=
 area to hold all the address expected ... The intitial contents of the route data
 area must be zero." (Record Route) and, for Timestamp, "The intitial contents of
 the timestamp data area must be zero or internet address/zero pairs." This is
-the option as composed; "The originating host MUST record a timestamp in a
-Timestamp option whose Internet address fields are not pre-specified or whose
-first pre-specified address is the host's interface address" (RFC 1122
-3.2.1.8(e), when Timestamp is implemented), which is one `TimestampStep` by the
-originating host on top of it. -/
+the option as composed. When Timestamp is implemented, the originating host
+then records its own timestamp in it (`Ipv4OriginatedOptions`, RFC 1122
+3.2.1.8(e)). -/
 def OriginatedRecordRoute (ptr : Nat) (route : List (BitVec 32)) : Prop :=
   ptr = 4 ∧ ∀ a ∈ route, a.toNat = 0
 
@@ -1209,6 +1207,60 @@ def OriginatedTimestamp (ptr : Nat) (oflw : BitVec 4) (flag : Nat) (area : Bytes
   ptr = 5 ∧ oflw.toNat = 0 ∧
   (if flag = 3 then ∀ k, 8 * k + 8 ≤ area.length → be32 area (8 * k + 4) = 0
    else ∀ k, k < area.length → byteAt area k = 0)
+
+/-- One Timestamp option `op` stamped as `op'` by a node whose address is `me`,
+at time `time` (`TimestampValue`, `TimestampStep`). Every other option has no
+stamped form. -/
+def TimestampStamped (me : BitVec 32) (time : Option Nat) (op op' : Ipv4Option) : Prop :=
+  match op with
+  | .timestamp ptr oflw flag area =>
+    ∃ ptr' oflw' area' ts, op' = .timestamp ptr' oflw' flag area' ∧
+      TimestampValue time ts ∧ TimestampStep ptr oflw flag area me ts ptr' oflw' area'
+  | _ => False
+
+/-- The options an originating host that implements Timestamp sends, from the
+options `supplied` by the transport. RFC 1122 3.2.1.8(e): "The originating host
+MUST record a timestamp in a Timestamp option whose Internet address fields are
+not pre-specified or whose first pre-specified address is the host's interface
+address." A Timestamp option in which nothing is recorded yet (pointer 5, as
+composed: `OriginatedTimestamp`) gets one `TimestampStep` by the host at its
+interface address `me`. With flag 0 or 1 the addresses are not pre-specified
+and the step always records. With flag 3 the step records exactly when the
+address at pointer 5, the first pre-specified one, is `me`. Every other option
+is sent as supplied. The time is a standard value of the operator-set clock
+`clockMs` (`StandardTime`; 3.2.1.8(e): "A timestamp value MUST follow the rules
+given in Section 3.2.2.8"). -/
+def Ipv4OriginatedOptions (me : BitVec 32) (clockMs : Nat) (time : Option Nat)
+    (supplied sent : List Ipv4Option) : Prop :=
+  StandardTime clockMs time ∧ supplied.length = sent.length ∧
+  ∀ (i : Nat) (op op' : Ipv4Option), supplied[i]? = some op → sent[i]? = some op' →
+    match op with
+    | .timestamp 5 _ _ _ => TimestampStamped me time op op'
+    | _ => op' = op
+
+/-- The options a destination host that implements Timestamp passes to the
+transport, or to ICMP for an ICMP message, for datagram `d` received on the
+interface with address `me`. RFC 1122 3.2.1.8(e): "The destination host MUST
+(if possible) add the current timestamp to a Timestamp option before passing
+the option to the transport layer or to ICMP for processing." Each Timestamp
+option gets one `TimestampStep` when one exists. When none does (the overflow
+count would overflow, which RFC 791 3.1 makes an error, or the option is
+malformed) the stamp is not possible and the option is passed as received.
+Every other option is unchanged. Then, as in `ipv4OptionsPassedUp` (RFC 1122
+3.2.1.8), every option but No Operation and End of Option List is passed, in
+order. The time is a standard value of the operator-set clock `clockMs`
+(`StandardTime`, 3.2.1.8(e)). -/
+def Ipv4DestinationOptions (me : BitVec 32) (clockMs : Nat) (time : Option Nat)
+    (d : Ipv4Datagram) (passed : List Ipv4Option) : Prop :=
+  StandardTime clockMs time ∧
+  ∃ stamped : List Ipv4Option, stamped.length = d.header.options.length ∧
+    (∀ (i : Nat) (op op' : Ipv4Option), d.header.options[i]? = some op → stamped[i]? = some op' →
+      match op with
+      | .timestamp .. =>
+        TimestampStamped me time op op' ∨
+          ((¬ ∃ o, TimestampStamped me time op o) ∧ op' = op)
+      | _ => op' = op) ∧
+    passed = stamped.filter (fun o => o.type ≠ 0 ∧ o.type ≠ 1)
 
 /-! ## IPv4 fragmentation (RFC 791 3.2, RFC 1122 3.3.3) -/
 
@@ -2012,18 +2064,22 @@ def EchoReplyFor (specific : BitVec 32) (emtuS : Option Nat) (req : Ipv4Datagram
 /-- The Timestamp Reply: addresses reversed, type 14, "The data received (a
 timestamp) in the message is returned in the reply together with an additional
 timestamp": originate copied, receive and transmit stamped by this host (each a
-`TimestampValue`), identifier and sequence returned. RFC 1122 3.2.2.8: "The IP
-source address in an ICMP Timestamp Reply MUST be the same as the
-specific-destination address of the corresponding Timestamp Request message";
-"If a Source-route option is received in an ICMP Timestamp Request, the return
-route MUST be reversed and used as a Source Route option for the Timestamp Reply
-message" (`ReturnRouteRule`). -/
-def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option Nat) (req : Ipv4Datagram)
+`TimestampValue`), identifier and sequence returned. Each stamped time is a
+standard value of the operator-set clock when it is taken (`receivedClock`,
+`transmittedClock`; `StandardTime`, RFC 1122 3.2.2.8(a), (b)). RFC 1122
+3.2.2.8: "The IP source address in an ICMP Timestamp Reply MUST be the same as
+the specific-destination address of the corresponding Timestamp Request
+message"; "If a Source-route option is received in an ICMP Timestamp Request,
+the return route MUST be reversed and used as a Source Route option for the
+Timestamp Reply message" (`ReturnRouteRule`). -/
+def TimestampReplyFor (specific : BitVec 32) (receivedAt transmittedAt : Option Nat)
+    (receivedClock transmittedClock : Nat) (req : Ipv4Datagram)
     (out : Ipv4Datagram) : Prop :=
   (∃ b, Ipv4Encodes out b) ∧
   Ipv4Whole out ∧
   out.header.ttl.toNat > 0 ∧
   ¬ v4IsThisNetwork req.header.src ∧ ¬ v4IsThisNetwork out.header.dst ∧
+  StandardTime receivedClock receivedAt ∧ StandardTime transmittedClock transmittedAt ∧
   ∃ c id sq o r t, icmp4Meaning req.payload = some (.timestamp c id sq o r t) ∧
     ∃ r' t', TimestampValue receivedAt r' ∧ TimestampValue transmittedAt t' ∧
       out.header.src = specific ∧ ReturnRouteRule req out ∧
@@ -2074,7 +2130,8 @@ whose specific-destination address for `d` is `specific`.
   (`Icmp4ReceiverContract`). -/
 def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 → Prop)
     (currentGateway : BitVec 32 → Option (BitVec 32)) (specific : BitVec 32) (emtuS : Option Nat)
-    (receivedAt transmittedAt : Option Nat) (timestampImplemented : Bool)
+    (receivedAt transmittedAt : Option Nat) (receivedClock transmittedClock : Nat)
+    (timestampImplemented : Bool)
     (ipEchoRequests : List (BitVec 16 × BitVec 16 × BitVec 32))
     (d : Ipv4Datagram) (x : Icmp4Message) (act : Icmp4Action) : Prop :=
   let dstIsBroadcastOrMulticast := v4IsLimitedBroadcast d.header.dst ∨
@@ -2103,7 +2160,7 @@ def Icmp4AllowedAction (host : Ipv4HostConfig) (onArrivalNetwork : BitVec 32 →
     ((quotedProtocol q = none ∨ c.toNat > 3) ∧ act = .discard)
   | .timestamp .. =>
     (timestampImplemented = true ∧ ∃ out, act = .reply out ∧
-      TimestampReplyFor specific receivedAt transmittedAt d out) ∨
+      TimestampReplyFor specific receivedAt transmittedAt receivedClock transmittedClock d out) ∨
     (act = .discard ∧ (timestampImplemented = false ∨ dstIsBroadcastOrMulticast ∨
       v4IsThisNetwork d.header.src))
   | .timestampReply .. => act = .toIcmpUser x
@@ -2255,7 +2312,6 @@ def findJumboPayload (pos : Nat) : Bytes → Option (Nat × Nat)
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 def v6JumboField (b : Bytes) : Option (Nat × Nat) :=
@@ -2506,7 +2562,6 @@ def walkOptions (cfg : Ipv6Config) (hopByHop : Bool) (headerStart basePayloadLen
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 /-! ## IPv6 extension headers (RFC 8200 4.3-4.7) -/
@@ -2683,6 +2738,132 @@ be modified during transit, the value of the field is set to zero for purposes
 of the ICV computation"). -/
 def ahZeroMutable (ipv6 : Bool) (p : Bytes) : Bytes :=
   if ipv6 then ahZeroMutable6 p else ahZeroMutable4 p
+
+/-- The extension headers from Next Header `nh` at the start of `l`, with the
+first atomic Fragment header removed (RFC 4302 A2, send side: "the IP
+implementation could give the IPsec code a packet with a Fragmentation
+Extension Header with Offset of 0 (first fragment) and a More Fragments Flag of
+0 (last fragment). If this happens, then before doing ICV processing, AH MUST
+first 'remove' (or skip over) this header and change the previous header's
+'Next Header' field to be the 'Next Header' field in the Fragmentation
+Extension Header"). The walk passes Hop-by-Hop, Destination Options and Routing
+headers and stops at any other header. The result is the Next Header value for
+the header before `l` and the chain. A Fragment header with a non-zero offset
+or the M flag set is kept. -/
+def skipAtomicFragmentExt (nh : Nat) (l : Bytes) : Nat × Bytes :=
+  if nh = nhFragment ∧ 8 ≤ l.length ∧ be16 l 2 / 8 = 0 ∧ be16 l 2 % 2 = 0 then
+    (byteAt l 0, l.drop 8)
+  else if (nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting) ∧ 2 ≤ l.length then
+    let rest := skipAtomicFragmentExt (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))
+    (nh, (l.take (extSize nh (byteAt l 1))).set 0 (UInt8.ofNat rest.1) ++ rest.2)
+  else (nh, l)
+termination_by l.length
+decreasing_by
+  have := extSize_pos nh (byteAt l 1)
+  simp only [List.length_drop]; omega
+
+/-- An IPv6 header chain with its atomic Fragment header removed
+(`skipAtomicFragmentExt`, RFC 4302 A2). The base header's Next Header becomes
+the value the walk returns, and its Payload Length loses the eight octets of
+the removed header, the value the receiver computes after reassembly (RFC 8200
+4.5: "The Payload Length of the reassembled packet is computed from the length
+of the Per-Fragment headers and the length and offset of the last fragment"). -/
+def skipAtomicFragment6 (p : Bytes) : Bytes :=
+  let chain := skipAtomicFragmentExt (byteAt p 6) (p.drop 40)
+  let length := be16 p 4 - ((p.drop 40).length - chain.2.length)
+  (((p.take 40).set 4 (UInt8.ofNat (length / 256))).set 5 (UInt8.ofNat length)).set 6
+    (UInt8.ofNat chain.1) ++ chain.2
+
+/-- The final destination of the first source route in an IPv4 options area:
+the last address of its route data. Each hop puts the next route address in
+the destination address field (RFC 791 3.1, Loose and Strict Source and Record
+Route: it "replaces the address in the destination address field"), so when
+the route is used up, "the source route is empty (and the recorded route full)
+and the routing is to be based on the destination address field", which then
+holds the last route address. The route data starts
+at option octet 3; the option needs room for one address. No Operation is one
+octet, and End of Options List ends the options. -/
+def sourceRouteFinal : Bytes → Option Bytes
+  | [] => none
+  | t :: rest =>
+    if t.toNat = 0 then none
+    else if t.toNat = 1 then sourceRouteFinal rest
+    else
+      let n := max 2 (rest.getD 0 0).toNat
+      if (t.toNat = 131 ∨ t.toNat = 137) ∧ 7 ≤ n ∧ n ≤ rest.length + 1 then
+        some (((t :: rest).take n).drop (n - 4))
+      else sourceRouteFinal (rest.drop (n - 1))
+termination_by l => l.length
+decreasing_by all_goals (simp only [List.length_cons, List.length_drop]; omega)
+
+/-- An IPv4 header with its mutable but predictable field set to its value at
+the receiver (RFC 4302 3.3.3.1: "If a field is mutable, but its value at the
+(IPsec) receiver is predictable, then that value is inserted into the field for
+purposes of the ICV calculation"; 3.3.3.1.1.1: "Mutable but predictable:
+Destination Address (with loose or strict source routing)"). With a source
+route the Destination Address becomes the route's final destination
+(`sourceRouteFinal`). The source route option itself is mutable and zeroed
+(`ipv4OptionImmutable`). -/
+def ahPredict4 (p : Bytes) : Bytes :=
+  match sourceRouteFinal ((p.take (max 20 (byteAt p 0 % 16 * 4))).drop 20) with
+  | some final => p.take 16 ++ final ++ p.drop 20
+  | none => p
+
+/-- A Type 0 Routing header `ext` as it arrives, sent with Destination Address
+`dst` (RFC 4302 A2: "Routing (Type 0) ... the contents of the packet as it will
+appear at the receiver are known to the sender ... The sender must order the
+field so that it appears as it will at the receiver, prior to performing the
+ICV computation"). Each node named by the header swaps the Destination Address
+with the next address and decrements Segments Left (RFC 2460 4.4, the Type 0
+processing RFC 4302 cites as [DH98]). So a header sent with `n` addresses and
+Segments Left `n` arrives with Segments Left 0, `dst` and the first `n - 1`
+addresses as its addresses, and the last address as the Destination Address.
+The result is that destination and header. Any other Routing header has no
+such prediction here. -/
+def routing0Arrival (dst ext : Bytes) : Option (Bytes × Bytes) :=
+  let n := (ext.drop 8).length / 16
+  if byteAt ext 2 = 0 ∧ 0 < n ∧ byteAt ext 3 = n ∧ (ext.drop 8).length = 16 * n then
+    some ((ext.drop 8).drop (16 * (n - 1)),
+      ext.take 3 ++ [0] ++ (ext.take 8).drop 4 ++ dst ++ (ext.drop 8).take (16 * (n - 1)))
+  else none
+
+/-- The extension headers from Next Header `nh` at the start of `l`, with each
+Type 0 Routing header as it arrives (`routing0Arrival`), and the Destination
+Address `dst` as it arrives. The walk passes Hop-by-Hop, Destination Options
+and Routing headers and stops at any other header. -/
+def ahPredictExt (dst : Bytes) (nh : Nat) (l : Bytes) : Bytes × Bytes :=
+  if (nh = nhHopByHop ∨ nh = nhDestination ∨ nh = nhRouting) ∧ 2 ≤ l.length then
+    let here := if nh = nhRouting then
+        (routing0Arrival dst (l.take (extSize nh (byteAt l 1)))).getD
+          (dst, l.take (extSize nh (byteAt l 1)))
+      else (dst, l.take (extSize nh (byteAt l 1)))
+    let rest := ahPredictExt here.1 (byteAt l 0) (l.drop (extSize nh (byteAt l 1)))
+    (rest.1, here.2 ++ rest.2)
+  else (dst, l)
+termination_by l.length
+decreasing_by
+  have := extSize_pos nh (byteAt l 1)
+  simp only [List.length_drop]; omega
+
+/-- An IPv6 header chain with its mutable but predictable fields set to their
+values at the receiver (RFC 4302 3.3.3.1.2.1: "Mutable but predictable:
+Destination Address (with Routing Extension Header)"; A2, Routing (Type 0)):
+`ahPredictExt` from the base header's Destination Address. -/
+def ahPredict6 (p : Bytes) : Bytes :=
+  let r := ahPredictExt ((p.take 40).drop 24) (byteAt p 6) (p.drop 40)
+  p.take 24 ++ r.1 ++ r.2
+
+/-- The IP header an AH sender's ICV covers (RFC 4302 3.3.3: "IP or extension
+header fields before the AH header that are either immutable in transit or
+that are predictable in value upon arrival at the endpoint for the AH SA").
+`h` is the IPv4 header with its options, or the IPv6 base header and the
+extension headers before AH, as the sender emits them. An atomic Fragment
+header is removed (`skipAtomicFragment6`, A2), the mutable but predictable
+fields take their values at the receiver (`ahPredict4`, `ahPredict6`,
+3.3.3.1), and the mutable fields are zeroed (`ahZeroMutable`, 3.3.3.1). -/
+def ahSendForm (ipv6 : Bool) (h : Bytes) : Bytes :=
+  if ipv6 then ahZeroMutable6 (ahPredict6 (skipAtomicFragment6 h))
+  else ahZeroMutable4 (ahPredict4 h)
 
 /-- The upper-layer protocol that ends the header chain starting with Next Header
 `nh` at the start of `l` (RFC 8200 4: "the first one that is not an extension
@@ -3551,7 +3732,7 @@ hex FFFF (RFC 8200 8.1). -/
 def Ipv6UdpDefaultSendChecksum (p : Ipv6Packet) : Prop :=
   ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
     be16 p.body 4 = (if p.body.length > 65535 then 0 else p.body.length) ∧
-    let sum := internetChecksum (ph ++ overwrite p.body 6 [0, 0])
+    let sum := Wire.internetChecksum (toWire (ph ++ overwrite p.body 6 [0, 0]))
     be16 p.body 6 = (if sum = 0 then 65535 else sum)
 
 /-- RFC 2675 section 5.1: advertise 65535 when the directly attached MTU
@@ -4357,6 +4538,102 @@ behind is not. -/
 example : StandardTimestamp 3600050 3600034 ∧ ¬ StandardTimestamp 3600050 3599986 := by
   unfold StandardTimestamp
   decide
+
+/-- RFC 1122 3.2.1.8(e): a node whose time is a full 64 ms step behind its
+operator-set clock may not stamp a Timestamp option with it when forwarding. -/
+example (sr : Ipv4Option) (after : List Ipv4Option) :
+    ¬ Ipv4ForwardedOptions
+      { outgoingAddress := 0, timestampTime := some 3599986, clockMs := 3600050,
+        residenceSeconds := none, arrivalInterface := 0, outgoingInterface := 0 }
+      sr [.timestamp 5 0 0 [0, 0, 0, 0]] after := by
+  rintro ⟨hlen, hall⟩
+  match after, hlen with
+  | [op'], _ =>
+    have h := hall 0 (.timestamp 5 0 0 [0, 0, 0, 0]) op' rfl rfl
+    simp only [Ipv4Option.isSourceRoute] at h
+    obtain ⟨_, _, _, _, _, hs, _⟩ := h
+    exact absurd (hs 3599986 rfl) (by unfold StandardTimestamp; decide)
+
+/-- RFC 1122 3.2.1.8(e), originating host: a composed flag 0 Timestamp option
+(pointer 5, one empty slot) leaves with the host's nonstandard timestamp
+(high bit set) in the slot and the pointer at 9. -/
+example : Ipv4OriginatedOptions 0x0A000001 0 none
+    [.timestamp 5 0 0 [0, 0, 0, 0]] [.timestamp 9 0 0 [128, 0, 0, 0]] := by
+  refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
+  intro i op op' h1 h2
+  match i with
+  | 0 =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h1 h2
+    subst h1; subst h2
+    exact ⟨9, 0, [128, 0, 0, 0], 0x80000000, rfl, by unfold TimestampValue; decide,
+      by unfold TimestampStep; decide⟩
+  | _ + 1 => simp at h1
+
+/-- RFC 1122 3.2.1.8(e), destination host: a received Timestamp option with
+room for a stamp may not be passed up unstamped. -/
+example (d : Ipv4Datagram) (h : d.header.options = [.timestamp 5 0 0 [0, 0, 0, 0]]) :
+    ¬ Ipv4DestinationOptions 0x0A000001 0 none d [.timestamp 5 0 0 [0, 0, 0, 0]] := by
+  rintro ⟨-, stamped, hlen, hall, hpass⟩
+  rw [h] at hlen hall
+  match stamped, hlen with
+  | [op'], _ =>
+    have hop : op' = .timestamp 5 0 0 [0, 0, 0, 0] := by
+      have key : ∀ (p : Ipv4Option → Bool) (x y : Ipv4Option), [y] = [x].filter p → x = y := by
+        intro p x y hxy
+        by_cases hx : p x = true
+        · simp [hx] at hxy; exact hxy.symm
+        · simp [hx] at hxy
+      exact key _ _ _ hpass
+    subst hop
+    rcases hall 0 _ _ rfl rfl with ⟨_, _, _, _, heq, _, hstep⟩ | ⟨hnone, -⟩
+    · cases heq
+      unfold TimestampStep at hstep
+      simp at hstep
+    · exact hnone ⟨_, 9, 0, [128, 0, 0, 0], 0x80000000, rfl, by unfold TimestampValue; decide,
+        by unfold TimestampStep; decide⟩
+
+/-- RFC 4302 3.3.3.1.1.1, Appendix A1: an AH sender's IPv4 header with a loose
+source route via 10.0.0.1 and 10.0.0.2 to 10.0.0.3. In the form the ICV
+covers, the Destination Address is the final 10.0.0.3, as at the receiver;
+TOS, TTL and the checksum are zeros, and so is the whole source route option;
+End of Options List is kept. -/
+def ahLsrr4 (tos ttl checksum dst lsrr : Bytes) : Bytes :=
+  [0x48] ++ tos ++ [0, 60, 0x12, 0x34, 0, 0] ++ ttl ++ [51] ++ checksum ++
+    [192, 0, 2, 1] ++ dst ++ lsrr ++ [0]
+
+example : ahSendForm false
+      (ahLsrr4 [0xB8] [64] [0xAB, 0xCD] [10, 0, 0, 1] [131, 11, 4, 10, 0, 0, 2, 10, 0, 0, 3]) =
+    ahLsrr4 [0] [0] [0, 0] [10, 0, 0, 3] (List.replicate 11 0) := by
+  decide +kernel
+
+/-- RFC 4302 A2, send side: an IPv6 header chain of Hop-by-Hop (PadN) and an
+atomic Fragment header (offset 0, M 0) before AH. The Fragment header is
+removed, the Hop-by-Hop Next Header becomes the Fragment header's (51, AH),
+and Payload Length loses eight octets. A Fragment header with M set is not
+atomic and is kept. -/
+def ahFrag6 (payloadLength : Nat) : Bytes :=
+  [0x60, 0, 0, 0, 0, UInt8.ofNat payloadLength, 0, 64] ++ List.replicate 16 1 ++
+    List.replicate 16 2
+
+example : skipAtomicFragment6 (ahFrag6 32 ++ [44, 0, 1, 4, 0, 0, 0, 0] ++
+      [51, 0, 0, 0, 0, 0, 0, 7]) =
+    ahFrag6 24 ++ [51, 0, 1, 4, 0, 0, 0, 0] ∧
+    skipAtomicFragment6 (ahFrag6 32 ++ [44, 0, 1, 4, 0, 0, 0, 0] ++
+      [51, 0, 0, 1, 0, 0, 0, 7]) =
+    ahFrag6 32 ++ [44, 0, 1, 4, 0, 0, 0, 0] ++ [51, 0, 0, 1, 0, 0, 0, 7] := by
+  decide +kernel
+
+/-- RFC 4302 3.3.3.1.2.1, A2, Routing (Type 0): sent to the first hop A with a
+Type 0 header listing the final destination B and Segments Left 1, the packet
+arrives at B with B as its Destination Address, Segments Left 0 and A in the
+header, which is the form the sender's ICV covers. -/
+def ahRouting6 (dst : Bytes) : Bytes :=
+  [0x60, 0, 0, 0, 0, 24, 43, 64] ++ List.replicate 16 1 ++ dst
+
+example : ahPredict6 (ahRouting6 (List.replicate 16 2) ++
+      [51, 2, 0, 1, 0, 0, 0, 0] ++ List.replicate 16 3) =
+    ahRouting6 (List.replicate 16 3) ++ [51, 2, 0, 0, 0, 0, 0, 0] ++ List.replicate 16 2 := by
+  decide +kernel
 
 end RfcExamples
 

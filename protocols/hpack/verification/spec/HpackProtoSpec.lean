@@ -23,7 +23,7 @@ module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 | 7541 §5.1 | Reject integers beyond the encoded length limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
 | 7541 §5.2 | Reject Huffman padding longer than seven bits. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
 | 7541 §5.2 | Reject padding that is not an EOS prefix. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
-| 7541 §5.2 | Reject EOS in string data. | `huffBits`, `HuffDecodes`, `DecoderAllowed` |
+| 7541 §5.2 | Reject EOS in string data. | `Fictionet.Spec.Huffman.huffBits`, `HuffDecodes`, `DecoderAllowed` |
 | 7541 §6.1 | Index zero is a decoding error. | `RepWire`, `lookup`, `step`, `DecoderAllowed` |
 | 7541 §6.2.3 | Preserve the never-indexed representation when forwarding. | `Decoded.neverIndexed`, `EncoderAllowed` |
 | 7541 §7.1.3 | A field received as never-indexed is always re-encoded as never-indexed; an intermediary never changes that representation. | `EncoderAllowed` |
@@ -55,9 +55,8 @@ allowed choices rather than one answer.
   §5.2 string literals, Huffman padding and EOS rules.
 * §6.1, §6.2.1, §6.2.2, §6.2.3, §6.3 every representation's bit layout.
 * §7.1.3 and §6.2.3 the never-indexed forwarding rule; §7.4 limits.
-* Appendix A, the static table (61 entries). Appendix B, the Huffman code
-  (257 symbols), copied from the RFC and checked against both its bit and its
-  hex columns.
+* Appendix A, the static table (61 entries). Appendix B, the Huffman code, is
+  imported from the Huffman spec (`Fictionet.Spec.Huffman.codeTable`).
 * RFC 9113 §4.3 and §4.3.1, the two HTTP/2 rules that complete §4.2 for the
   decoder: a decoding error is COMPRESSION_ERROR, and a field block after an
   acknowledged reduction of the maximum must start with a conformant size
@@ -263,51 +262,10 @@ def IntIn (P : IntPolicy) (u : IntUse) (n hi v : Nat) (bs : Bytes) : Prop :=
 
 /-! ## Appendix B: the Huffman code -/
 
-/-- Appendix B: the Huffman code. Entry `s` is `(code, len)` for symbol `s`,
-with `code` aligned to the least significant bit ("code as hex") and `len` the
-code length in bits. Symbols 0 to 255 are octets; symbol 256 is EOS. -/
-abbrev huffTable := Fictionet.Spec.Huffman.codeTable
-
-set_option maxRecDepth 10000 in
-theorem huffTable_length : huffTable.length = 257 := by decide
-
-/-- The `len` low bits of `code`, most significant first. -/
-def natBits : Nat → Nat → List Bool
-  | 0, _ => []
-  | k + 1, c => (c / 2 ^ k % 2 == 1) :: natBits k c
-
-/-- The bits of the code for symbol `s` (0..256), most significant first
-("code as bits aligned to MSB", Appendix B). -/
-def codeBits (s : Nat) : List Bool :=
-  match huffTable[s]? with
-  | some (code, len) => natBits len code
-  | none => []
-
-/-- The code for EOS, symbol 256 (Appendix B). -/
-def eosBits : List Bool := codeBits 256
-
-/-- The bits of an octet string, each octet most significant bit first. -/
-def bytesBits (bs : Bytes) : List Bool := bs.flatMap fun b => natBits 8 b.toNat
-
-/-- §5.2: the Huffman encoding of `s` is the bitwise concatenation of the codes
-of its octets. -/
-def huffBits (s : Bytes) : List Bool := s.flatMap fun b => codeBits b.toNat
-
-/-- §5.2: the Huffman-encoded data `data` decodes to the octets `s`.
-
-The bits of `data` are the codes of `s` followed by padding. The padding is at
-most 7 bits ("A padding strictly longer than 7 bits MUST be treated as a
-decoding error") and is a prefix of the EOS code ("A padding not
-corresponding to the most significant bits of the code for the EOS symbol
-MUST be treated as a decoding error"). Since `s` holds octets only, the EOS
-code can never occur as a symbol, so data containing EOS decodes to nothing
-("A Huffman-encoded string literal containing the EOS symbol MUST be treated
-as a decoding error"). The encoder rule is the same relation: the data is a
-whole number of octets, so the padding is exactly the bits up to the next
-octet boundary, as §5.2 requires. -/
-def HuffDecodes (data s : Bytes) : Prop :=
-  ∃ pad : List Bool, bytesBits data = huffBits s ++ pad ∧ pad.length ≤ 7 ∧
-    pad <+: eosBits
+/-- §5.2: the Huffman-encoded data `data` decodes to the octets `s`: the codes
+of `s` (Appendix B) followed by at most 7 bits of padding that are a prefix of
+the EOS code. The Huffman spec owns the code and this relation. -/
+abbrev HuffDecodes := Fictionet.Spec.Huffman.HuffmanDecodesTo
 
 /-! ## §5.2 String literals -/
 
@@ -415,5 +373,152 @@ structure Input where
   field : Field
   neverIndexed : Bool
   deriving DecidableEq, Repr
+
+/-! ## Interface
+
+The representation codec as the HTTP/2 engine uses it. Below it are the
+octets of one field block; above it is the decoding or encoding context
+(`Hpack.Ctx` in the engine spec), which looks up indexes and keeps the
+dynamic table. The codec itself keeps no table: it reads and writes the
+wire form of one representation (§6) at a time, and the only thing it
+carries from one representation to the next in a block is whether a header
+field representation came before (§4.2). -/
+
+namespace Interface
+
+/-- The Rust `hpack::Error`. RFC 7541 has one error, the decoding error; the
+variants say which check found it. -/
+inductive Error where
+  | cut
+  | integer
+  | tooLong
+  | huffman
+  | index
+  | sizeUpdateOrder
+  | text
+  deriving DecidableEq, Repr
+
+/-- What the reader reports for the octets at the start of a representation:
+the representation and the octets after it, a need for more octets, or a
+decoding error. -/
+inductive ReadResult where
+  | rep (r : Rep) (rest : Bytes)
+  | more
+  | error (e : Error)
+  deriving DecidableEq, Repr
+
+/-- §4.2: a dynamic table size update is placed where an encoder may send it
+when no header field representation came before it in the block
+(`started = false`). A decoder may refuse one that is not (the engine's
+strict reading); it may also process it. -/
+def Placed (started : Bool) (r : Rep) : Prop := started = true → r.isSizeUpdate = false
+
+/-- §3.1, §5.1, §5.2, §6, for one representation, under the decoder's limits
+`L`:
+* the reader reports a representation only if a complete one starts the
+  input;
+* it asks for more octets only if no complete representation starts the
+  input and some continuation of the input is one;
+* it reports the decoding error only if no continuation of the input starts
+  with a representation it must take (one within the limits, placed as §4.2
+  allows). So a truncated representation is not an error until the block
+  ends, and the error comes as soon as no continuation can help. -/
+def ReadAllowed (L : Limits) (started : Bool) (bs : Bytes) : ReadResult → Prop
+  | .rep r rest => ∃ a, bs = a ++ rest ∧ RepWire L.policy r a
+  | .more => (¬ ∃ r a rest, bs = a ++ rest ∧ RepWire L.policy r a) ∧
+      ∃ ext r, RepWire L.policy r (bs ++ ext)
+  | .error _ => ¬ ∃ ext r a rest, bs ++ ext = a ++ rest ∧ RepWire L.policy r a ∧ Placed started r
+
+/-- The codec (Rust `hpack`):
+* `readRep L started bs`: a `Representations` reader with the integer
+  limits `L`, given the block's octets from a representation boundary, and
+  each Huffman-coded literal it reports decoded by the Huffman codec. Its
+  `fields_started` is `started`.
+* `writeRep r`: `Representation::emitter` emitted to the end, or `none` when
+  it refuses (index 0). Each string is written raw or Huffman-coded, as the
+  writer chooses (§5.2). -/
+structure Codec where
+  readRep : Limits → Bool → Bytes → ReadResult
+  writeRep : Rep → Option Bytes
+
+/-- The representations a block's octets hold, read one after another from the
+start until the octets end (at most `fuel` of them): `none` when the reader
+asks for more octets at the end of the block (a truncated representation) or
+reports the decoding error. -/
+def Codec.readBlock (c : Codec) (L : Limits) : Nat → Bool → Bytes → Option (List Rep)
+  | _, _, [] => some []
+  | 0, _, _ :: _ => none
+  | n + 1, started, b :: bs =>
+    match c.readRep L started (b :: bs) with
+    | .rep r rest => (c.readBlock L n (started || !r.isSizeUpdate) rest).map (r :: ·)
+    | _ => none
+
+/-- The octets of a list of representations, written one after another. -/
+def Codec.writeBlock (c : Codec) : List Rep → Option Bytes
+  | [] => some []
+  | r :: rs => match c.writeRep r, c.writeBlock rs with
+    | some a, some b => some (a ++ b)
+    | _, _ => none
+
+/-- What a representation codec must prove: every read is one `ReadAllowed`
+permits; a complete representation the reader must take is read as that
+representation; every write is an encoding of its representation (§6), and
+every representation that has an encoding is written. -/
+structure Obligations (c : Codec) : Prop where
+  read : ∀ L started bs, ReadAllowed L started bs (c.readRep L started bs)
+  readComplete : ∀ L started r a rest, RepWire L.policy r a → Placed started r →
+    c.readRep L started (a ++ rest) = .rep r rest
+  writeSound : ∀ r bs, c.writeRep r = some bs → RepWire anyInt r bs
+  writeComplete : ∀ r, (∃ bs, RepWire anyInt r bs) → (c.writeRep r).isSome = true
+
+/-- §3.1: a block read to its end is a concatenation of the encodings of the
+representations read. -/
+theorem Obligations.readBlock_sound {c : Codec} (h : Obligations c) (L : Limits) :
+    ∀ (n : Nat) (started : Bool) (bs : Bytes) (rs : List Rep),
+      c.readBlock L n started bs = some rs → BlockWire L.policy rs bs
+  | n, _, [], rs, hr => by
+    cases n <;> simp [Codec.readBlock] at hr <;> subst hr <;> rfl
+  | 0, _, _ :: _, _, hr => by simp [Codec.readBlock] at hr
+  | n + 1, started, b :: bs, rs, hr => by
+    simp only [Codec.readBlock] at hr
+    have hallowed := h.read L started (b :: bs)
+    split at hr
+    · rename_i r rest hread
+      rw [hread] at hallowed
+      obtain ⟨a, ha, hw⟩ := hallowed
+      cases hrest : c.readBlock L n (started || !r.isSizeUpdate) rest with
+      | none => rw [hrest] at hr; simp at hr
+      | some rs' =>
+        rw [hrest] at hr
+        simp only [Option.map_some, Option.some.injEq] at hr
+        subst hr
+        exact ⟨a, rest, ha, hw, Obligations.readBlock_sound h L n _ rest rs' hrest⟩
+    · simp at hr
+
+/-- §3.1, §6: a block written by the codec is an encoding of its
+representations. -/
+theorem Obligations.writeBlock_sound {c : Codec} (h : Obligations c) :
+    ∀ (rs : List Rep) (bs : Bytes), c.writeBlock rs = some bs → BlockWire anyInt rs bs
+  | [], bs, hw => by simp [Codec.writeBlock] at hw; subst hw; rfl
+  | r :: rs, bs, hw => by
+    simp only [Codec.writeBlock] at hw
+    cases ha : c.writeRep r with
+    | none => rw [ha] at hw; simp at hw
+    | some a =>
+      cases hb : c.writeBlock rs with
+      | none => rw [ha, hb] at hw; simp at hw
+      | some b =>
+        rw [ha, hb] at hw
+        simp only [Option.some.injEq] at hw
+        exact ⟨a, b, hw.symm, h.writeSound r a ha, Obligations.writeBlock_sound h rs b hb⟩
+
+/-- Appendix C.2.4: under limits that admit index 2 in one octet, a codec that
+meets the obligations reads `82` as the indexed field 2 (`:method: GET`). -/
+example (c : Codec) (h : Obligations c) (L : Limits) (hv : 2 ≤ L.maxValue .fieldIndex)
+    (ho : 1 ≤ L.maxOctets .fieldIndex) :
+    c.readRep L false [0x82] = .rep (.indexed 2) [] :=
+  h.readComplete L false (.indexed 2) [0x82] [] ⟨by decide, by decide, hv, ho⟩ (fun hs => nomatch hs)
+
+end Interface
 
 end Hpack
