@@ -1,4 +1,8 @@
-import NetFate
+module
+
+public import NetFate
+
+@[expose] public section
 
 /-! # Taking packets
 

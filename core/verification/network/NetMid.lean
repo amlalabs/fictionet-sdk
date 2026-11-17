@@ -1,5 +1,9 @@
-import NetRelease
-import NetAdvanceModel
+module
+
+public import NetRelease
+public import NetAdvanceModel
+
+@[expose] public section
 
 /-! # The machine while the clock moves
 

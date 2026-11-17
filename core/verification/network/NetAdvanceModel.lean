@@ -1,5 +1,9 @@
-import NetReach
-import NetBasic
+module
+
+public import NetReach
+public import NetBasic
+
+@[expose] public section
 
 /-! # The spec's `advance`, pair by pair
 

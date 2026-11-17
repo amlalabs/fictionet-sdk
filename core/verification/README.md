@@ -43,6 +43,9 @@ and every Lean package that requires it.
   route to a gateway port, nothing is pulled at a gateway (`run_no_gateway`,
   `no_route_to_gateway`). `NetworkProgress.lean`: with fair polling and
   release, every held packet is eventually disposed (`eventually_disposed`).
+  Fairness requires advancing past pending deadlines and reaching release
+  times; an idle clock may stay fixed. `NetworkRefinement.gateway_fair`
+  supplies a run with a packet and a clock bounded by six.
   `NetworkRefinement.lean`: an implementation that follows the model call by
   call (`Simulation`) meets all of `RequiredRefinement`
   (`RequiredRefinement.of_simulation`). The model itself does
@@ -70,6 +73,9 @@ and every Lean package that requires it.
   configuration hold the same configuration value whatever the hosts send,
   and the same clock when stepped at the same times) and `realizes` (the
   translated network makes every run of the model on a small configuration).
+  `fair_gateway_execution` constructs an infinite actual execution that
+  delivers to a configured gateway, keeps polling, and has a fair model
+  while its clock stays at six after the initial steps.
   The pieces: `NetHeader.lean` (`destination` reads the destination the spec
   reads), `NetSorted.lean` (the halving search and insertion),
   `NetLookup.lean` and `NetLookupBuild.lean` (the route trees answer the
@@ -94,11 +100,12 @@ and every Lean package that requires it.
   **Loading a configuration.** The spec's configuration is a list of any
   length; `NetCreate.create` loads one with the translated setup calls
   (links, then routes, gateways and windows) and hands it to `Network::new`.
-  It refuses a configuration that cannot be written in the machine's words
-  (`NetCreate.Room`: the links, route trees and windows fit a `Vec`, and each
-  link's room fits a `usize`). The spec allows that refusal and requires
-  that a configuration every 32-bit machine can index is always created
-  (`Config.Small`, `NetCreate.small_room`). The Rust setup calls themselves
+  It accepts configurations satisfying sufficient size bounds
+  (`NetCreate.Room`: estimates for links, route trees and windows fit a
+  `Vec`, and each link's room fits a `usize`). These estimates are
+  conservative: a configuration outside them may still fit. The spec
+  requires creation for its portable floor (`Config.Small`,
+  `NetCreate.small_room`) and permits refusal beyond it. The Rust setup calls themselves
   do not refuse for room: a configuration value that exists in Rust was
   loaded. `NetCreate.new_inv` covers `Network::new` on every configuration
   the setup calls build, in any order, and every function theorem holds from
@@ -121,7 +128,9 @@ and every Lean package that requires it.
   - Other packet types. The theorems are for `Network<Vec<u8>>`, stepped
     with a list of packets and a collector of drop notes. `Network<P>` with
     another packet type, source or note sink has the same code and no
-    theorem of its own.
+    theorem of its own. `NetRefines.bytes_cover_indexable` covers every
+    byte string this platform can index, including strings above the
+    spec's portable packet floor on a wider platform.
 - `DomainNameProofs.lean`: the shared domain specification's label and wire
   lengths, label boundaries, octet folding and comparison obligations over
   `core/src/domain_names.rs`.

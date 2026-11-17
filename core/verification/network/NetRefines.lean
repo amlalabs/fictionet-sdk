@@ -1,10 +1,14 @@
-import NetworkRefinement
-import NetCreate
-import NetView
-import NetDeliver
-import NetWake
-import NetTake
-import NetAdvance
+module
+
+public import NetworkRefinement
+public import NetCreate
+public import NetView
+public import NetDeliver
+public import NetWake
+public import NetTake
+public import NetAdvance
+
+@[expose] public section
 
 /-! # The translated network meets the spec
 
@@ -28,38 +32,6 @@ open fictionet_core NetSetup NetTimeline NetModel
 
 namespace NetRefines
 
-/-! ## The spec's step, by whether the port has a link -/
-
-/-- At a port with a link, a step moves the clock, then takes the batch. -/
-theorem step_attached (s : NetworkSpec.State) (now : Nat) (source : Nat)
-    (packets : List NetworkSpec.Bytes) (h : source < s.config.links.length) :
-    NetworkSpec.step s now source packets =
-      ((NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1,
-        ⟨true,
-          (NetworkSpec.advance s now).2 ++
-            (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.1,
-          (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.2,
-          NetworkSpec.wake (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1⟩) := by
-  unfold NetworkSpec.step
-  simp only [h, ↓reduceIte]
-  rw [NetReach.take_drops]
-
-/-- At a port with no link, a step moves the clock and refuses every packet.
-The port does not appear in the result. -/
-theorem step_unattached (s : NetworkSpec.State) (now : Nat) (source : Nat)
-    (packets : List NetworkSpec.Bytes) (h : ¬ source < s.config.links.length) :
-    NetworkSpec.step s now source packets =
-      ((NetworkSpec.advance s now).1,
-        ⟨false, (NetworkSpec.advance s now).2, packets,
-          NetworkSpec.wake (NetworkSpec.advance s now).1⟩) := by
-  unfold NetworkSpec.step
-  simp only [h, ↓reduceIte]
-
-/-- At a port with no link, a pull gives nothing and changes nothing. -/
-theorem next_unattached (s : NetworkSpec.State) (port : Nat)
-    (h : ¬ port < s.config.links.length) : NetworkSpec.next s port = (s, none) := by
-  unfold NetworkSpec.next
-  simp only [h, ↓reduceIte]
 
 /-! ## The translated `step` -/
 
@@ -294,17 +266,23 @@ theorem nextAt_spec (c : NetworkSpec.Config) (m : net.Network Packet)
       x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) :=
   NetCreate.toOption_spec (nextCall_spec c m s inv r port)
 
-/-- Every byte string a machine word can count is a packet. -/
-theorem bytes_cover (bytes : NetworkSpec.Bytes) (short : bytes.length < 2 ^ 32) :
+/-- Every byte string this platform can index is a packet. -/
+theorem bytes_cover_indexable (bytes : NetworkSpec.Bytes) (fits : bytes.length ≤ Usize.max) :
     ∃ packet : Packet, bytesOf packet = bytes := by
-  have room : 4294967295 ≤ Usize.max := by scalar_tac
   refine ⟨alloc.vec.Vec.from (bytes.map (fun u => (⟨u.toBitVec⟩ : U8)))
-    (by rw [List.length_map]; omega), ?_⟩
+    (by rw [List.length_map]; exact fits), ?_⟩
   simp only [bytesOf, alloc.vec.Vec.from_val, NetHeader.specBytes, List.map_map]
   conv_rhs => rw [← List.map_id bytes]
   apply List.map_congr_left
   intro u _
   rfl
+
+/-- The portable packet floor required by the spec. -/
+theorem bytes_cover (bytes : NetworkSpec.Bytes) (short : bytes.length < 2 ^ 32) :
+    ∃ packet : Packet, bytesOf packet = bytes := by
+  apply bytes_cover_indexable bytes
+  have room : 4294967295 ≤ Usize.max := by scalar_tac
+  omega
 
 /-! ## The simulation -/
 
@@ -345,6 +323,14 @@ def sim : NetworkSpec.Simulation translated where
     exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
 
 /-! ## The results -/
+
+/-- Every configuration already built by the Rust setup calls initializes.
+No loader size estimate or portable configuration floor is needed. -/
+theorem new_represents (cfg : net.setup.Config) (c : NetworkSpec.Config) (built : CInv cfg c) :
+    net.Network.new Packet cfg ⦃ m => NetworkSpec.Represents translated m (NetworkSpec.initial c) ⦄ := by
+  apply WP.spec_mono (NetCreate.new_inv c cfg built)
+  rintro m ⟨inv, _⟩
+  exact NetView.view_represents c m (NetworkSpec.initial c) inv ⟨[], NetworkSpec.Run.empty⟩
 
 /-- The translated network meets every obligation of the spec. -/
 theorem translated_refines : NetworkSpec.RequiredRefinement translated :=
@@ -455,6 +441,16 @@ theorem held_counted : ∀ c m history, c.Valid → NetworkSpec.Execution transl
   rw [← inv.1.taken, ← inv.1.delivered, ← inv.1.drops, ← inv.1.held] at counted
   exact ⟨by rw [inv.1.held, shown], counted⟩
 
+/-- Held packet payloads are bounded too: every row contains a whole packet
+of at most 65,575 bytes, as required by the outer IP length fields. -/
+theorem held_bytes_bound : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    ∀ row ∈ (NetView.view m).held, row.1.length ≤ 65575 := by
+  intro c m history valid exec row member
+  obtain ⟨model, mh, run, _, rep⟩ := translated_refines.trace_lift c m history valid exec
+  obtain ⟨h, held, rfl⟩ := List.mem_map.1 (rep.2.2.1.mem_iff.mp member)
+  obtain ⟨address, read, _⟩ := (NetworkSpec.run_good run).routed h held
+  exact NetworkSpec.destination_length read
+
 /-- After any execution the machine shows the configuration it was created
 with, and its clock is the latest time a step was called with. -/
 theorem trusted_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
@@ -492,12 +488,92 @@ theorem realizes (c : NetworkSpec.Config) (valid : c.Valid) (small : c.Small) :
         NetworkSpec.Represents translated m last :=
   NetworkSpec.realizes translated_refines c valid small
 
+/-- The translated network really delivers to a configured gateway in the
+example world. Thus its no-gateway result needs its routing premise. -/
+theorem gateway_reachable :
+    ∃ m, NetworkSpec.Execution translated NetworkSpec.exampleConfig m
+      (NetworkSpec.gatewayHistory.map NetworkSpec.Entry.erase) ∧
+      ¬ NetworkSpec.VisibleNoGatewayDelivery NetworkSpec.exampleConfig
+        (NetworkSpec.gatewayHistory.map NetworkSpec.Entry.erase) := by
+  obtain ⟨m, exec, _⟩ := realizes NetworkSpec.exampleConfig NetworkSpec.example_config_valid
+    NetworkSpec.example_config_small _ _ NetworkSpec.gateway_reachable.1 NetworkSpec.gateway_askable
+  refine ⟨m, exec, ?_⟩
+  intro none
+  exact none
+    ⟨.next 2, .pulled (some NetworkSpec.outbound)⟩
+    (by simp [NetworkSpec.gatewayHistory, NetworkSpec.Entry.erase, NetworkSpec.Observation.erase])
+    NetworkSpec.outbound 2 (by decide) rfl rfl
+
+/-- An infinite actual execution sends a packet, delivers it at its gateway,
+and keeps polling every port at a clock bounded by six. Its model is fair. -/
+theorem fair_gateway_execution :
+    ∃ states : Nat → translated.Machine, ∃ calls : Nat → NetworkSpec.Call translated,
+      ∃ outputs : Nat → NetworkSpec.VisibleObservation,
+      translated.create NetworkSpec.exampleConfig = some (states 0) ∧
+      (∀ n, NetworkSpec.invoke translated (states n) (calls n) =
+        some (states (n + 1), outputs n)) ∧
+      NetworkSpec.Fair (NetworkSpec.trail NetworkSpec.exampleConfig (fun n => (calls n).action))
+        (fun n => (calls n).action) ∧
+      outputs 2 = .pulled (some NetworkSpec.outbound) ∧
+      (∀ n, (NetView.view (states n)).now ≤ 6) := by
+  classical
+  obtain ⟨packet, bytes⟩ := bytes_cover NetworkSpec.outbound (by decide)
+  let calls : Nat → NetworkSpec.Call translated := fun n =>
+    if n = 0 then .step 0 0 [packet]
+    else if n = 1 then .step 6 0 []
+    else .next (n % 3)
+  have actions : (fun n => (calls n).action) = NetworkSpec.gatewayCalls := by
+    funext n
+    by_cases h0 : n = 0
+    · simp [calls, h0, NetworkSpec.Call.action, NetworkSpec.gatewayCalls, translated, bytes]
+    by_cases h1 : n = 1
+    · simp [calls, h1, NetworkSpec.Call.action, NetworkSpec.gatewayCalls]
+    · simp [calls, h0, h1, NetworkSpec.Call.action, NetworkSpec.gatewayCalls]
+  have timely : ∀ n, (calls n).Timely := by
+    intro n
+    by_cases h0 : n = 0
+    · subst n; simp [calls, NetworkSpec.Call.Timely, NetworkSpec.Limit]
+    by_cases h1 : n = 1
+    · subst n; simp [calls, NetworkSpec.Call.Timely, NetworkSpec.Limit]
+    · simp [calls, h0, h1, NetworkSpec.Call.Timely]
+  obtain ⟨s0, made⟩ := translated_refines.creation NetworkSpec.exampleConfig
+    NetworkSpec.example_config_valid NetworkSpec.example_config_small
+  obtain ⟨states, outputs, start, invoked, rep, shown⟩ := sim.realizes_calls
+    NetworkSpec.exampleConfig NetworkSpec.example_config_valid s0 made calls timely
+  have models : ∀ n, NetworkSpec.trail NetworkSpec.exampleConfig (fun n => (calls n).action) n =
+      NetworkSpec.gatewayStates n := by
+    intro n
+    rw [actions, NetworkSpec.gateway_states_trail]
+  refine ⟨states, calls, outputs, by rw [start]; exact made, invoked, ?_, ?_, ?_⟩
+  · rw [actions]
+    rw [← funext NetworkSpec.gateway_states_trail]
+    exact NetworkSpec.gateway_fair
+  · have answer := shown 2
+    rw [models, congrFun actions 2] at answer
+    have expected :
+        (NetworkSpec.evaluate (NetworkSpec.gatewayStates 2) (NetworkSpec.gatewayCalls 2)).2.erase =
+          .pulled (some NetworkSpec.outbound) := by decide
+    rw [expected] at answer
+    exact answer.symm
+  · intro n
+    change (translated.view (states n)).now ≤ 6
+    rw [(rep n).2.1, models]
+    unfold NetworkSpec.gatewayStates
+    split <;> try decide
+    split <;> try decide
+    split <;> decide
+
 #print axioms step_spec
+#print axioms bytes_cover_indexable
+#print axioms new_represents
 #print axioms translated_refines
 #print axioms config_fixed
 #print axioms memory_bound
 #print axioms held_counted
+#print axioms held_bytes_bound
 #print axioms untrusted_cannot_move_trusted
 #print axioms realizes
+#print axioms gateway_reachable
+#print axioms fair_gateway_execution
 
 end NetRefines

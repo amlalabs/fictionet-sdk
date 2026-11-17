@@ -1,4 +1,8 @@
-import NetMid
+module
+
+public import NetMid
+
+@[expose] public section
 
 /-! # Looking again at the pairs whose windows start or stop
 

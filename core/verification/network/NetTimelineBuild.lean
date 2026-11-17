@@ -1,7 +1,11 @@
-import NetSorted
-import NetLookup
-import NetTimeFacts
-import NetTimeline
+module
+
+public import NetSorted
+public import NetLookup
+public import NetTimeFacts
+public import NetTimeline
+
+@[expose] public section
 
 /-! # Building the windows' timeline
 
