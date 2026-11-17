@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoTcp.Groups.tcp_TcpOption
+public import FictionetProtoTcp.Groups.tcp_TcpOption_Insts_CoreCmpPartialEqTcpOption_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +31,13 @@ namespace fictionet_proto_tcp
 def tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tcp.TcpOption) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::TcpOption}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.TcpOption.Insts.CoreCmpEq : core.cmp.Eq tcp.TcpOption := {
+  partialEqInst := tcp.TcpOption.Insts.CoreCmpPartialEqTcpOption
+  assert_fields_are_eq := tcp.TcpOption.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_proto_tcp

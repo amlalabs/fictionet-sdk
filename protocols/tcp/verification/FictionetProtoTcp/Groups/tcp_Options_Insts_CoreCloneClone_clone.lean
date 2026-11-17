@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoTcp.Groups.tcp_Options
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +30,19 @@ namespace fictionet_proto_tcp
 def tcp.Options.Insts.CoreCloneClone.clone
   (self : tcp.Options) : Result tcp.Options := do
   ok self
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Options}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Options.Insts.CoreCloneClone : core.clone.Clone tcp.Options := {
+  clone := tcp.Options.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Options}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Options.Insts.CoreMarkerCopy : core.marker.Copy tcp.Options := {
+  cloneInst := tcp.Options.Insts.CoreCloneClone
+}
 
 end fictionet_proto_tcp

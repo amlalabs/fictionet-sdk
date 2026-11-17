@@ -55,4 +55,12 @@ def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
         fictionet_codec.emit.PutBytes.Insts.Fictionet_codecEmitEmit s out
     ok (p, tcp.OptionEncoder.Other s1, out1)
 
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl fictionet_codec::emit::Emit for fictionet_proto_tcp::tcp::OptionEncoder<'_0>}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
+  tcp.OptionEncoder := {
+  emit := tcp.OptionEncoder.Insts.Fictionet_codecEmitEmit.emit
+}
+
 end fictionet_proto_tcp

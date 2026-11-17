@@ -37,4 +37,87 @@ structure tcp.Header where
   urgent_pointer : Std.U16
   options : fictionet_codec.parse.Span
 
+/-- [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Header}::clone]:
+    Source: 'protocols/tcp/src/tcp.rs'
+    Visibility: public -/
+def tcp.Header.Insts.CoreCloneClone.clone
+  (self : tcp.Header) : Result tcp.Header := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::clone::Clone for fictionet_proto_tcp::tcp::Header}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Header.Insts.CoreCloneClone : core.clone.Clone tcp.Header := {
+  clone := tcp.Header.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::Copy for fictionet_proto_tcp::tcp::Header}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Header.Insts.CoreMarkerCopy : core.marker.Copy tcp.Header := {
+  cloneInst := tcp.Header.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::marker::StructuralPartialEq for fictionet_proto_tcp::tcp::Header}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Header.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq tcp.Header := {
+}
+
+/-- [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Header> for fictionet_proto_tcp::tcp::Header}::eq]:
+    Source: 'protocols/tcp/src/tcp.rs'
+    Visibility: public -/
+def tcp.Header.Insts.CoreCmpPartialEqHeader.eq
+  (self : tcp.Header) (other : tcp.Header) : Result Bool := do
+  if self.source = other.source
+  then
+    if self.destination = other.destination
+    then
+      if self.sequence = other.sequence
+      then
+        if self.acknowledgment = other.acknowledgment
+        then
+          if self.flags = other.flags
+          then
+            if self.window = other.window
+            then
+              if self.checksum = other.checksum
+              then
+                if self.urgent_pointer = other.urgent_pointer
+                then
+                  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq
+                    self.options other.options
+                else ok false
+              else ok false
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::PartialEq<fictionet_proto_tcp::tcp::Header> for fictionet_proto_tcp::tcp::Header}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq tcp.Header
+  tcp.Header := {
+  eq := tcp.Header.Insts.CoreCmpPartialEqHeader.eq
+}
+
+/-- [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::Header}::assert_fields_are_eq]:
+    Source: 'protocols/tcp/src/tcp.rs'
+    Visibility: public -/
+def tcp.Header.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : tcp.Header) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_tcp::tcp::{impl core::cmp::Eq for fictionet_proto_tcp::tcp::Header}]
+    Source: 'protocols/tcp/src/tcp.rs' -/
+@[reducible]
+def tcp.Header.Insts.CoreCmpEq : core.cmp.Eq tcp.Header := {
+  partialEqInst := tcp.Header.Insts.CoreCmpPartialEqHeader
+  assert_fields_are_eq := tcp.Header.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 end fictionet_proto_tcp
