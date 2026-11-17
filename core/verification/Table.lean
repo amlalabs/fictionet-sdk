@@ -1,4 +1,8 @@
-import FictionetCore
+module
+
+public import FictionetCore
+
+@[expose] public section
 
 /-! # The fixed table
 
@@ -59,6 +63,10 @@ theorem index_eq (t : table.Table K V N) (i : Usize) (h : i.val < t.rows.val.len
   simp [Array.index_usize, List.getElem?_eq_getElem h]
 
 /-! ## One theorem per translated function -/
+
+theorem from_rows_spec (rows : Array (Option (K × V)) N) :
+    table.Table.from_rows rows = ok { rows } := by
+  rfl
 
 theorem new_spec (K V : Type) (N : Usize) :
     ∃ t, table.Table.new K V N = ok t ∧ t.rows.val = List.replicate N.val none := by
@@ -478,6 +486,7 @@ theorem distinct_insert [DecidableEq K] (rows : List (Option (K × V))) (hd : Di
   · exact hd a b hla hlb k' hka hkb
 
 #print axioms find_spec
+#print axioms from_rows_spec
 #print axioms insert_spec
 #print axioms get_mut_only_its_row
 #print axioms distinct_insert
