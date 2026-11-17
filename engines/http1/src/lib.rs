@@ -40,7 +40,7 @@ mod rules;
 mod tests;
 
 use fictionet_codec::parse::Span;
-use fictionet_core::{Down, Queue, SM, Source, Table, Time, Up};
+use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Table, Time, Up, Wake};
 use fictionet_proto_http1::http1 as proto;
 
 pub use fictionet_proto_http1::http1::{
@@ -721,5 +721,80 @@ impl<
 {
     fn next(&mut self) -> Option<Down<StreamCommand<B>>> {
         self.give_down()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Holds<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn holds(&self) -> bool {
+        self.holds_up()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Holds<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn holds(&self) -> bool {
+        self.holds_down()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Room<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn room(&self) -> bool {
+        self.room_below()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Room<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn room(&self) -> bool {
+        self.room_above()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Wake for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn wake(&self) -> Option<Time> {
+        Http1::wake(self)
     }
 }
