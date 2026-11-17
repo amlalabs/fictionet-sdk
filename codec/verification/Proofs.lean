@@ -1,5 +1,10 @@
-import Driver
-import Library
+module
+
+public import Driver
+import all Aeneas.Std.Scalar.SaturatingOps
+public import Library
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_codec

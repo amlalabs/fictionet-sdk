@@ -1,5 +1,10 @@
-import CodecMeaning
-import Library
+module
+
+import all Aeneas.Std.Scalar.SaturatingOps
+public import CodecMeaning
+public import Library
+
+@[expose] public section
 
 /-! # Driving a parser with `pull`
 
@@ -70,6 +75,13 @@ theorem borrowed_as_ref (bytes : Slice U8) :
     parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref bytes = ok bytes := by
   unfold parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
   rfl
+
+/-- An array exposes exactly its bytes through its slice view. -/
+theorem array_as_ref {n : Usize} (a : Array U8 n) :
+    (Array.Insts.CoreConvertAsRefSlice U8 n).as_ref a = ok a.to_slice := by
+  obtain ⟨s, hs, hv⟩ := Library.ok_of_spec (Array.Insts.CoreConvertAsRefSlice.as_ref.spec a)
+  have he : s = a.to_slice := by apply Slice.ext; simpa using hv
+  exact hs.trans (congrArg ok he)
 
 /-- A piece starts at the beginning of the slice exposed by its buffer. -/
 theorem piece_new {B : Type} (asRef : core.convert.AsRef B (Slice U8))

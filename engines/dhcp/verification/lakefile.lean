@@ -7,7 +7,29 @@ require protoDhcp from "../../../protocols/dhcp/verification"
 package dhcpEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
+/-- The satisfiability example (spec-only). -/
+@[default_target] lean_lib DhcpEngineSpecSatisfiable where
+  roots := #[`DhcpEngineSpec.Satisfiable]
+
+@[default_target] lean_lib DhcpEngineSpecSemanticSatisfiable where
+  roots := #[`DhcpEngineSpec.SemanticSatisfiable]
+
+@[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
+  roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
+
+@[default_target] lean_lib DhcpEngineSpecServerRefinement where
+  roots := #[`DhcpEngineSpec.ServerRefinement]
+
+@[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
+  roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
+
 @[default_target] lean_lib DhcpEngineSpec where
   roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,
     `DhcpEngineSpec.ClientCapacity, `DhcpEngineSpec.Packing,
-    `DhcpEngineSpec.ClientOutputCapacity, `DhcpEngineSpec.ClientOutputBound]
+    `DhcpEngineSpec.ClientOutputCapacity, `DhcpEngineSpec.ClientOutputBound,
+    `DhcpEngineSpec.RememberedLease, `DhcpEngineSpec.OfferCapacity,
+    `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory,
+    `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
+    `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
+    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
+    `DhcpEngineSpec.SpecDone]

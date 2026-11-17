@@ -1,8 +1,12 @@
-import FictionetCore
-import EntropySpec
-import Table
-import EntropyFacts
-import CryptoSpec.Montgomery
+module
+
+public import FictionetCore
+public import EntropySpec
+public import Table
+public import EntropyFacts
+public import CryptoSpec.Montgomery
+
+@[expose] public section
 
 /-! # The random stream
 

@@ -1,4 +1,6 @@
-import WirePrelude
+module
+public import WirePrelude
+@[expose] public section
 
 /-!
 # Shared binary addresses and route selection

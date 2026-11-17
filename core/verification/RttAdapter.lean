@@ -1,4 +1,8 @@
-import RttProofs
+module
+
+public import RttProofs
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_core RttProofs

@@ -1,4 +1,8 @@
-import QuicRttProofs
+module
+
+public import QuicRttProofs
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core QuicRttProofs
@@ -113,6 +117,12 @@ theorem ack_delay_spec (exponent : U8) (field : U64) :
       step* by scalar_tac
       all_goals simp_all [RttSpec.decodeAckDelay, RttSpec.ackDelayMillis]
 
+theorem is_application_spec (numberSpace : rtt.quic.Space) :
+    rtt.quic.is_application numberSpace = ok (match numberSpace with
+      | .Application => true
+      | _ => false) := by
+  cases numberSpace <;> rfl
+
 theorem arm_row_spec (context : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
     (numberSpace : rtt.quic.Space) (last : U64) (valid : (config context.cfg).Valid) :
     rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row context acc numberSpace last ⦃
@@ -124,7 +134,7 @@ theorem arm_row_spec (context : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
   clear htv
   cases numberSpace <;> cases hc : context.confirmed <;>
     simp_all [rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row,
-      RttSpec.Quic.eligibleTimer, space]
+      is_application_spec, RttSpec.Quic.eligibleTimer, space]
   all_goals cases timer <;> cases acc
   all_goals rename_i selected; cases selected
   all_goals simp_all [spec_ok, outcome, RttProofs.outcome, QuicRttFacts.choose, space]

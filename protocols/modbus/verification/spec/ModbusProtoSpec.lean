@@ -714,14 +714,14 @@ inductive RequestError where
   | responseTooLong
   deriving DecidableEq, Repr
 
-private def readBitsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
+def readBitsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
   match d with
   | [a1, a0, q1, q0] =>
       let q := be16 q1 q0
       if 1 ≤ q ∧ q ≤ 0x07D0 then .ok (mk (be16 a1 a0) q) else .error .quantityOutOfRange
   | _ => .error .lengthMismatch
 
-private def readRegsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
+def readRegsReq (d : Bytes) (mk : Nat → Nat → Request) : Except RequestError Request :=
   match d with
   | [a1, a0, q1, q0] =>
       let q := be16 q1 q0
@@ -760,7 +760,7 @@ def readFileResponseSize (subs : List FileReadSub) : Nat :=
 /-- Byte layout and data-value checks from the [APP] section 6 diagrams.
 Fixed address constraints follow in `decodeRequest`; device-map checks
 belong to `AddressOk`. -/
-private def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
+def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
   match pdu with
   | [] => .error .empty
   | fcb :: d =>
@@ -2391,7 +2391,7 @@ example : readStream [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF, 0x03] =
 private theorem be16_lt (x y : Byte) : be16 x y < 65536 := by
   simpa using Wire.beNat_lt [x, y]
 
-private theorem regsOf_spec : ∀ {bs : Bytes} {vs : List Nat}, regsOf bs = some vs →
+theorem regsOf_spec : ∀ {bs : Bytes} {vs : List Nat}, regsOf bs = some vs →
     bs.length = 2 * vs.length ∧ ∀ v ∈ vs, v < 65536
   | [], vs, h => by simp only [regsOf, Option.some.injEq] at h; subst h; simp
   | [_], vs, h => by simp [regsOf] at h

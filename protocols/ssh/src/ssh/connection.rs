@@ -440,12 +440,22 @@ macro_rules! named {
             }
             impl ReadBody {
                 fn settle(&mut self, ending: bool, base: usize, name_used: usize) -> Result<Option<$choice>, Error> {
-                    Ok(match self {
+                    match self {
                         $( ReadBody::$variant(reader) => {
                             reader.step(Time(0), &mut Piece::new([]));
                             if ending {
                                 reader.end().map_err(|error| Error::from(Into::<<$body as Layout<'static>>::Error>::into(error)))?;
                             }
+                        }, )+
+                        ReadBody::Other(reader) => {
+                            if ending { reader.end()?; }
+                        }
+                    }
+                    self.next_value(base, name_used)
+                }
+                fn next_value(&mut self, base: usize, name_used: usize) -> Result<Option<$choice>, Error> {
+                    Ok(match self {
+                        $( ReadBody::$variant(reader) => {
                             match reader.next() {
                                 Some(Ok(Fed::Last(value))) =>
                                     Some($choice::$variant(<$body as Layout<'static>>::shifted(value, base)?)),
@@ -455,7 +465,6 @@ macro_rules! named {
                             }
                         }, )+
                         ReadBody::Other(reader) => {
-                            if ending { reader.end()?; }
                             match reader.next() {
                                 Some(Ok(Fed::Last(data))) => Some($choice::Other {
                                     name: Span { start: 4, end: name_used },

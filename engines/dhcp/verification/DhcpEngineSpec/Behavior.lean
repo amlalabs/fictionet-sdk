@@ -1,4 +1,6 @@
-import DhcpProtoSpec
+module
+public import DhcpProtoSpec
+@[expose] public section
 
 /-! # DHCP behavior across messages
 
@@ -28,7 +30,8 @@ def Message.key (m : Message) : ClientKey :=
   | some id => .clientId id
   | none => .hw m.htype m.hwAddr
 
-/-- Times are seconds on one clock; `none` is never (infinity). -/
+/-- Ordered moments on one clock; `none` is never (infinity). Server
+database moments are seconds; client state moments below are milliseconds. -/
 def ltT : Option Nat → Option Nat → Bool
   | some x, some y => x < y
   | some _, none => true
@@ -246,7 +249,35 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
     (req.ciaddr ≠ 0 → ¬ cfg.authority req.ciaddr →
       ∃ b, db.binding k = some b ∧ b.addr = req.ciaddr ∧ b.expiry = b'.expiry)) ∧
   db'.unavailable = db.unavailable ∧
-  (∀ k', k' ≠ k → db'.binding k' = db.binding k')
+  -- RFC 2131 section 4.3.4 recommends retaining initialization history;
+  -- it does not require keeping released or expired records forever.
+  -- Eviction may remove only a closed record, never another active lease.
+  (∀ k', k' ≠ k → db'.binding k' = db.binding k' ∨
+    (db.active now k' = none ∧ db'.binding k' = none))
+
+/-- All server MUSTs on one reply datagram, with `want` the §4.3.1
+selection. -/
+def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
+    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
+  Conforms b m ∧ ServerSendMust self s m ∧ ServerTimesMust m ∧
+    ServerParamsMust self want s m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
+
+/-- The complete contract for an actual reply, including selected
+parameters, routing, size, source ownership and server reachability.
+An INFORM intentionally has no existing-binding input to selection. -/
+def ServerReplyOk (self : IPv4 → Prop) (cfg : ServerConfig) (rxIface : IPv4)
+    (db : ServerDb) (req : Message) (x : ServerSend × Message × Bytes × Dest) : Prop :=
+  let binding := match x.1 with
+    | .ackInform _ => none
+    | _ => db.binding (cfg.key req rxIface)
+  (∃ want, cfg.SelectOk binding (netOf req rxIface) req want ∧
+    ServerEncodeMust self want x.1 x.2.1 x.2.2.1) ∧
+    ReplyDestOk cfg.canUnicast x.1 x.2.1 x.2.2.2 ∧
+    DatagramSizeOk x.2.2.1 x.2.2.2 ∧
+    x.2.2.1.length + x.2.2.2.ipHeaderLength + 8 ≤
+      ((req.u16Opt 57).map UInt16.toNat).getD 576 ∧
+    (∃ a, x.2.2.2.srcIp = some a ∧ self a) ∧
+    (∃ a, x.2.1.serverId = some a ∧ cfg.reachable (cfg.subnetOf (netOf req rxIface)) a)
 
 /-- One server step at time `now` on receiving `req` on the interface with
 address `rxIface` (RFC 2131 §3.1, §3.2, §3.4, §4.2, §4.3): the reply it
@@ -309,19 +340,20 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     (∀ k', k' ≠ k → db'.binding k' = db.binding k')
   | .bootRequest, some .inform =>
     -- §3.4, §4.3.5: an ACK with local parameters, no address allocation;
-    -- the server "MUST NOT check for an existing lease".
-    db.sameLeases db' ∧ (∃ m, reply = some (.ackInform req, m))
+    -- the server "MUST NOT check for an existing lease". Section 4.2
+    -- permits administrative refusal. An unanswerable request must be
+    -- refused. All reply rules must hold together: parameter selection
+    -- and client-subnet reachability (sections 4.3.1 and 4.1), direct
+    -- addressing (section 4.3.5), and encoding and size. Testing the core
+    -- message alone could demand a reply with no valid server identifier.
+    db.sameLeases db' ∧
+      ((reply = none ∧ ¬ ∃ x, x.1 = .ackInform req ∧
+        ServerReplyOk self cfg rxIface db req x) ∨
+       ∃ m, reply = some (.ackInform req, m))
   | _, _ =>
     -- §4.3: a server receives DHCPDISCOVER, DHCPREQUEST, DHCPDECLINE,
     -- DHCPRELEASE and DHCPINFORM from clients only.
     reply = none ∧ db.sameLeases db'
-
-/-- All server MUSTs on one reply datagram, with `want` the §4.3.1
-selection. -/
-def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
-    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
-  Conforms b m ∧ ServerSendMust self s m ∧ ServerTimesMust m ∧
-    ServerParamsMust self want s m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
 
 /-- A whole server step is correct when the step is allowed and its reply
 (message, datagram and addressing) meets every MUST. -/
@@ -329,18 +361,7 @@ def ServerStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIfac
     (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message × Bytes × Dest))
     (db' : ServerDb) : Prop :=
   ServerStep self cfg now rxIface db req (reply.map fun x => (x.1, x.2.1)) db' ∧
-  ∀ x, reply = some x →
-    let binding := match x.1 with
-      | .ackInform _ => none
-      | _ => db.binding (cfg.key req rxIface)
-    (∃ want, cfg.SelectOk binding (netOf req rxIface) req want ∧
-      ServerEncodeMust self want x.1 x.2.1 x.2.2.1) ∧
-      ReplyDestOk cfg.canUnicast x.1 x.2.1 x.2.2.2 ∧
-      DatagramSizeOk x.2.2.1 x.2.2.2 ∧
-      x.2.2.1.length + x.2.2.2.ipHeaderLength + 8 ≤
-        ((req.u16Opt 57).map UInt16.toNat).getD 576 ∧
-      (∃ a, x.2.2.2.srcIp = some a ∧ self a) ∧
-      (∃ a, x.2.1.serverId = some a ∧ cfg.reachable (cfg.subnetOf (netOf req rxIface)) a)
+  ∀ x, reply = some x → ServerReplyOk self cfg rxIface db req x
 
 /-- RFC 2131 §2 and RFC 2132 §8.4, §9.13: fields the server must ignore
 cannot influence its decision. Reserved flags are still copied to replies
@@ -485,8 +506,9 @@ inductive ClientPhase
   | informing | informed
   deriving DecidableEq, Repr
 
-/-- A lease as the client records it; times are seconds on the client's
-clock (`ltT`). -/
+/-- A lease as the client records it; times are milliseconds on the
+client's clock (`ltT`). RFC 2131 section 4.4.5 permits fractional-second
+default T1 and T2 even though lease options are integral wire seconds. -/
 structure Lease where
   addr : IPv4
   server : IPv4
@@ -550,6 +572,7 @@ def LeaseTimesOk (t1 t2 expiry : Option Nat) : Prop :=
 
 /-- A lease the client may record from DHCPACK `ack` to a request sent at
 `sentAt` (§3.3, §4.4.1, §4.4.2, §4.4.5): expiry = send time + lease time;
+client moments are milliseconds, wire durations are seconds.
 provided T1 and T2 are the intervals specified by RFC 2132 §9.11 and
 §9.12, measured from that send time. Unspecified timers obey
 `LeaseTimesOk`, with the defaults and random fuzz in `LeaseTimesShould`. -/
@@ -557,13 +580,13 @@ def LeaseFrom (sentAt : Nat) (serverFallback : IPv4) (ack : Message) (l : Lease)
   l.addr = ack.yiaddr ∧
   l.server = (ack.serverId.getD serverFallback) ∧
   (match ack.durationOpt 51 with
-   | some (.seconds n) => l.expiry = some (sentAt + n)
+   | some (.seconds n) => l.expiry = some (sentAt + 1000 * n)
    | some .infinity => l.expiry = none
    | none => False) ∧
   (∀ d, ack.durationOpt 58 = some d →
-    l.t1 = (match d with | .seconds n => some (sentAt + n) | .infinity => none)) ∧
+    l.t1 = (match d with | .seconds n => some (sentAt + 1000 * n) | .infinity => none)) ∧
   (∀ d, ack.durationOpt 59 = some d →
-    l.t2 = (match d with | .seconds n => some (sentAt + n) | .infinity => none)) ∧
+    l.t2 = (match d with | .seconds n => some (sentAt + 1000 * n) | .infinity => none)) ∧
   LeaseTimesOk l.t1 l.t2 l.expiry
 
 /-- §4.4.5: "T1 defaults to (0.5 * duration_of_lease). T2 defaults to
@@ -572,8 +595,8 @@ def LeaseFrom (sentAt : Nat) (serverFallback : IPv4) (ack : Message) (l : Lease)
 def LeaseTimesShould (fuzz sentAt : Nat) (ack : Message) (l : Lease) : Prop :=
   match ack.durationOpt 51 with
   | some (.seconds n) =>
-    let base1 := match ack.durationOpt 58 with | some (.seconds x) => x | _ => n / 2
-    let base2 := match ack.durationOpt 59 with | some (.seconds x) => x | _ => n * 7 / 8
+    let base1 := match ack.durationOpt 58 with | some (.seconds x) => 1000 * x | _ => 1000 * n / 2
+    let base2 := match ack.durationOpt 59 with | some (.seconds x) => 1000 * x | _ => 1000 * n * 7 / 8
     (∃ x, l.t1 = some x ∧ sentAt + base1 ≤ x + fuzz ∧ x ≤ sentAt + base1 + fuzz) ∧
     (∃ x, l.t2 = some x ∧ sentAt + base2 ≤ x + fuzz ∧ x ≤ sentAt + base2 + fuzz)
   | _ => True
@@ -868,18 +891,18 @@ def ClientStepOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
     -- the DISCOVER value under the more specific rule of §3.1 step 3.
     (match x.1 with
      | .requestSelecting .. => True
-     | _ => x.2.1.secs = 0 ∨ x.2.1.secs.toNat = e.time - s'.processStartedAt)
+     | _ => x.2.1.secs = 0 ∨ x.2.1.secs.toNat = (e.time - s'.processStartedAt) / 1000)
 
 /-- §4.1 retransmission recommendation: delay before retransmission `k`
 (0-based) is 4 s doubled each time up to 64 s, randomized by ±1 s;
 §4.4.5: in RENEWING and REBINDING, wait half the remaining time to T2 or
-to expiry, at least 60 s. Delays in seconds. -/
+to expiry, at least 60 s. Client delays and moments are milliseconds. -/
 def BackoffShould (k : Nat) (delay : Nat) : Prop :=
-  let base := min (4 * 2 ^ k) 64
-  base ≤ delay + 1 ∧ delay ≤ base + 1
+  let base := min (4000 * 2 ^ k) 64000
+  base ≤ delay + 1000 ∧ delay ≤ base + 1000
 
 def RenewWaitShould (now target : Nat) (delay : Nat) : Prop :=
-  delay = max ((target - now) / 2) 60
+  delay = max ((target - now) / 2) 60000
 
 /-- The random words a client draws, uniform 32-bit values from its random
 source: `xid i` for the message sent in step `i` of a run (§4.4.1 "The
@@ -890,11 +913,11 @@ structure RandomSource where
   xid : Nat → UInt32
   jitter : Nat → Nat → UInt32
 
-/-- A retransmission strategy: the delay in seconds before retransmission
+/-- A retransmission strategy: the delay in milliseconds before retransmission
 `k` (0-based), given the random word drawn for it. -/
 abbrev Backoff := Nat → UInt32 → Nat
 
-/-- The sum of a stage's delays over all possible words. Dividing by
+/-- The sum of a stage's millisecond delays over all possible words. Dividing by
 2^32 gives its expected delay for the uniform source of §4.1. This is a
 mathematical finite sum, not a sampling approximation. -/
 def backoffMass (pol : Backoff) (k : Nat) : Nat :=
@@ -914,8 +937,8 @@ def BackoffMust (pol : Backoff) : Prop :=
       let grown := base * num ^ k / den ^ k
       min grown (cap.getD grown)
     0 < base ∧ (∀ c, cap = some c → base < c) ∧ 0 < den ∧ den < num ∧
-    (∀ k, backoffMass pol k ≤ target k + 2 ^ 32 ∧
-      target k ≤ backoffMass pol k + 2 ^ 32) ∧
+    (∀ k, backoffMass pol k ≤ target k + 1000 * 2 ^ 32 ∧
+      target k ≤ backoffMass pol k + 1000 * 2 ^ 32) ∧
     (∀ k, target k < target (k + 1) → backoffMass pol k < backoffMass pol (k + 1)) ∧
     ∀ k, ∃ w w', pol k w ≠ pol k w'
 
@@ -1105,13 +1128,13 @@ def ClientImplOk (htype : UInt8) (hw : Bytes) (known : Option IPv4)
 /-- §3.1 step 5: after sending a DHCPDECLINE, "The client SHOULD wait a
 minimum of ten seconds before restarting the configuration process". -/
 def DeclineRestartShould (declineAt restartAt : Nat) : Prop :=
-  declineAt + 10 ≤ restartAt
+  declineAt + 10000 ≤ restartAt
 
 /-- §4.4.1: "The client SHOULD wait a random time between one and ten
 seconds to desynchronize the use of DHCP at startup": the first
 DHCPDISCOVER goes out between 1 and 10 seconds after the start. -/
 def StartDelayShould (startAt firstDiscoverAt : Nat) : Prop :=
-  startAt + 1 ≤ firstDiscoverAt ∧ firstDiscoverAt ≤ startAt + 10
+  startAt + 1000 ≤ firstDiscoverAt ∧ firstDiscoverAt ≤ startAt + 10000
 
 /-- §4.4.3: "If the client does not receive a DHCPACK within a reasonable
 period of time (60 seconds or 4 tries if using timeout suggested in
@@ -1119,18 +1142,18 @@ section 4.1), then it ... SHOULD begin network processing using suitable
 defaults": once this holds for the DHCPINFORM first sent at `sentAt` and
 sent `tries` times, the client SHOULD take `ClientStep.informGiveUp`. -/
 def InformGiveUpDue (sentAt now tries : Nat) : Prop :=
-  sentAt + 60 ≤ now ∨ 4 ≤ tries
+  sentAt + 60000 ≤ now ∨ 4 ≤ tries
 
 namespace Examples
 
 -- RFC 2131 section 4.1: the Ethernet example's jitter intervals and cap.
-example : BackoffShould 0 3 ∧ BackoffShould 0 4 ∧ BackoffShould 0 5 := by
+example : BackoffShould 0 3000 ∧ BackoffShould 0 4000 ∧ BackoffShould 0 5000 := by
   unfold BackoffShould; decide
-example : BackoffShould 1 7 ∧ BackoffShould 1 8 ∧ BackoffShould 1 9 := by
+example : BackoffShould 1 7000 ∧ BackoffShould 1 8000 ∧ BackoffShould 1 9000 := by
   unfold BackoffShould; decide
-example : BackoffShould 4 64 ∧ BackoffShould 5 64 := by
+example : BackoffShould 4 64000 ∧ BackoffShould 5 64000 := by
   unfold BackoffShould; decide
-example : ¬ BackoffShould 0 2 ∧ ¬ BackoffShould 1 10 := by
+example : ¬ BackoffShould 0 2000 ∧ ¬ BackoffShould 1 10000 := by
   unfold BackoffShould; decide
 
 private def initial : ClientState := {
@@ -1190,7 +1213,7 @@ private theorem discoveryStep : ClientStepOk 1 [2, 0, 0, 0, 0, 1] none
     · intro; rfl
 
 example : ClientRunOk 1 [2, 0, 0, 0, 0, 1] none
-    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4) id discoveryRun := by
+    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4000) id discoveryRun := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [discoveryRun, initial, ClientEvent.isStart]
   · simp [discoveryRun]
@@ -1215,7 +1238,7 @@ private def badDiscoveryRun : List ClientRunStep :=
   discoveryRun.map (fun step => { step with s := { initial with phase := .bound } })
 
 example : ¬ ClientRunOk 1 [2, 0, 0, 0, 0, 1] none
-    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4) id badDiscoveryRun := by
+    ⟨fun _ => 0x12345678, fun _ _ => 0⟩ (fun _ _ => 4000) id badDiscoveryRun := by
   intro h
   simpa [badDiscoveryRun, discoveryRun, initial] using h.1
 

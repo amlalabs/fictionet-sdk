@@ -182,10 +182,7 @@ impl<const N: usize> NameHistory<N> {
         while pending != 0 {
             let suffix = pending;
             pending = usize::from(self.links[suffix]);
-            if suffix < lengths.len() {
-                lengths[suffix] = self.sizes[suffix];
-                self.ends[suffix] = end as u16;
-            }
+            self.publish(suffix, end, lengths);
             let mut parent = usize::from(self.waiting[suffix]);
             while parent != 0 {
                 let label = parent;
@@ -193,6 +190,14 @@ impl<const N: usize> NameHistory<N> {
                 pending = self.ready(label, self.sizes[suffix], before, pending);
             }
         }
+    }
+
+    fn publish(&mut self, suffix: usize, end: usize, lengths: &mut [u8; 16384]) {
+        if suffix >= lengths.len() {
+            return;
+        }
+        lengths[suffix] = self.sizes[suffix];
+        self.ends[suffix] = end as u16;
     }
 
     fn ready(&mut self, label: usize, suffix: u8, before: usize, pending: usize) -> usize {
@@ -1286,6 +1291,10 @@ impl NameScan {
                 _ => return Err(Error::Name),
             }
         };
+        self.finish_name(suffix, lengths)
+    }
+
+    fn finish_name(&self, suffix: u8, lengths: &mut [u8; 16384]) -> Result<bool, Error> {
         let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
         let mut valid = Ok(true);
         for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {

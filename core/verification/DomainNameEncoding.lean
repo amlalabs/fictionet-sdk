@@ -1,5 +1,9 @@
-import DomainNameProofs
-import DomainNameEncodingFacts
+module
+
+public import DomainNameProofs
+public import DomainNameEncodingFacts
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_core

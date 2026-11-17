@@ -1,8 +1,12 @@
-import FictionetCore
-import Table
-import ByteStream
-import ReceiveBufferFacts
-import CreditProofs
+module
+
+public import FictionetCore
+public import Table
+public import ByteStream
+public import ReceiveBufferFacts
+public import CreditProofs
+
+@[expose] public section
 
 /-! # The reassembly buffer
 

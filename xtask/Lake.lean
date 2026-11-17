@@ -182,7 +182,12 @@ script verify args do
   let folders ← namedFolders folders
   let reply ← IO.getStdout
   let _ ← IO.setStdout (← IO.getStderr)
-  let ws ← aggregate (← getWorkspace).lakeEnv dir inputs folders
+  let ws ← try
+    aggregate (← getWorkspace).lakeEnv dir inputs folders
+  catch error =>
+    reply.putStrLn s!"\n{token}:configuration-error"
+    reply.flush
+    throw error
   let input ← IO.getStdin
   reply.putStrLn s!"\n{token}:ready"
   reply.flush

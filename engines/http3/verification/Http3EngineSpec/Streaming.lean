@@ -1,6 +1,9 @@
 import Http3EngineSpec
 import Http3Streaming
 import Http3Payload
+import Http3EngineSpec.Instructions
+import Http3EngineSpec.Scalars
+import Http3EngineSpec.Ingress
 
 /-!
 Bridges from actual incremental parser schedules to the HTTP engine's batch
@@ -27,18 +30,16 @@ theorem streamed_frame_read {chunk : Nat} {bytes : Bytes} {raw : Http3Spec.RawFr
 /-- Streaming QPACK prefix and representation calls yield exactly the field
 section used by the engine, including receiver policy and current table epoch. -/
 theorem streamed_section_input {length : Nat} {header : Qpack.Interface.Prefix}
-    {values : List Qpack.Rep} {bytes : Bytes} (a : Adapter)
-    (run : Qpack.Streaming.Section.CompletedRun (a.sectionLimits length) length header values bytes)
-    (c : Config) (s : Connection) (id : Nat) (r : Stream) (frame : Frame)
+    {values : List Qpack.Rep} {bytes : Bytes} (a : Adapter) (c : Config)
+    (run : Qpack.Streaming.Section.CompletedRun (a.sectionLimits c) length header values bytes)
+    (s : Connection) (id : Nat) (r : Stream) (frame : Frame)
     (message : r.kind.message = true) (reading : r.receivingOpen = true)
     (placed : placementError c s r frame = none) :
     fieldInput a c s id r frame bytes =
       .frame id (frame.withSection (sectionOf (settingsValues c.localSettings).table
         s.qpack.decoding.insertCount header values))
         a.policy.rejectDuplicates a.policy.rejectExcess a.policy.repair := by
-  have extent := run.extent
   have meaning := run.meaning
-  rw [← extent] at meaning
   simp [fieldInput, message, reading, placed, meaning]
 
 /-- Parser chunking cannot change the next complete engine event or its exact
@@ -66,6 +67,11 @@ structure State (σ : Type) where
   chunk : Nat
   parser : FrameReader
   ended : Bool := false
+
+abbrev Cursor := State Unit
+
+def State.withEngine {σ τ : Type} (state : State σ) (engine : τ) : State τ :=
+  ⟨engine, state.stream, state.epoch, state.chunk, state.parser, state.ended⟩
 
 /-- The checked frame header supplies the extent. Processing the header as
 an empty DATA observation validates ordering even for an empty DATA frame.
@@ -219,36 +225,44 @@ end DataIngress
 live cursor, not a byte transcript. Start accepts an actual completed DATA
 header; feed reports exactly which borrowed prefix it transferred. -/
 structure DataReader (σ δ : Type) where
-  start : σ → Nat → Nat → Http3Spec.Streaming.FrameReader → Option δ
-  feed : δ → Bytes → δ × Bytes × Option Event
-  finish : δ → Option δ
-  view : δ → DataIngress.State σ
+  start : σ → Nat → Nat → Http3Spec.Streaming.FrameReader → Option (Ingress.Start σ δ)
+  feed : σ → δ → Bytes → Ingress.Read σ δ
+  finish : σ → δ → Option (Ingress.Start σ δ)
+  view : δ → DataIngress.Cursor
 
 structure DataReadObligations {σ δ : Type} (impl : Engine σ) (reader : DataReader σ δ) : Prop where
   start : ∀ state stream chunk parser,
-    (reader.start state stream chunk parser).map reader.view = DataIngress.start impl state stream chunk parser
-  feed : ∀ state input,
-    let actual := reader.feed state input
-    let expected := DataIngress.feed impl (reader.view state) input
-    reader.view actual.1 = expected.state ∧ actual.2.1 = expected.rest ∧ actual.2.2 = expected.delivered
-  finish : ∀ state, (reader.finish state).map reader.view = DataIngress.finish impl (reader.view state)
+    (reader.start state stream chunk parser).map (fun actual => (actual.engine, reader.view actual.cursor)) =
+      (DataIngress.start impl state stream chunk parser).map (fun expected => (expected.engine, expected.withEngine ()))
+  feed : ∀ engine state input,
+    let actual := reader.feed engine state input
+    let expected := DataIngress.feed impl ((reader.view state).withEngine engine) input
+    actual.engine = expected.state.engine ∧ reader.view actual.cursor = expected.state.withEngine () ∧
+      actual.rest = expected.rest ∧ actual.delivered = expected.delivered
+  finish : ∀ engine state,
+    (reader.finish engine state).map (fun actual => (actual.engine, reader.view actual.cursor)) =
+      (DataIngress.finish impl ((reader.view state).withEngine engine)).map
+        (fun expected => (expected.engine, expected.withEngine ()))
 
-noncomputable def referenceDataReader {σ : Type} (impl : Engine σ) : DataReader σ (DataIngress.State σ) where
-  start := DataIngress.start impl
-  feed := fun state input => let result := DataIngress.feed impl state input
-    (result.state, result.rest, result.delivered)
-  finish := DataIngress.finish impl
+noncomputable def referenceDataReader {σ : Type} (impl : Engine σ) : DataReader σ DataIngress.Cursor where
+  start := fun engine stream chunk parser => (DataIngress.start impl engine stream chunk parser).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
+  feed := fun engine state input =>
+    let result := DataIngress.feed impl (state.withEngine engine) input
+    ⟨result.state.engine, result.state.withEngine (), result.rest, result.delivered⟩
+  finish := fun engine state => (DataIngress.finish impl (state.withEngine engine)).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
   view := id
 
 theorem referenceDataReader_meets {σ : Type} (impl : Engine σ) :
     DataReadObligations impl (referenceDataReader impl) := by
   constructor
   · intro state stream chunk parser
-    simp [referenceDataReader]
-  · intro state input
-    exact ⟨rfl, rfl, rfl⟩
-  · intro state
-    simp [referenceDataReader]
+    simp [referenceDataReader, Function.comp_def]
+  · intro engine state input
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  · intro engine state
+    simp [referenceDataReader, Function.comp_def]
 
 /-- The byte-facing implementation contract replaces whole-buffer runtime
 read/finish methods. Each parser exposes its live continuation and occupied
@@ -264,6 +278,58 @@ structure StreamingEngine (σ φ π χ ψ δ : Type) where
   sections : Qpack.Streaming.Section.Reader ψ
   data : DataReader σ δ
 
+def StreamingEngine.startData {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (stream chunk : Nat)
+    (parser : Http3Spec.Streaming.FrameReader) : Option (Ingress.Start σ δ) :=
+  impl.data.start engine stream chunk parser
+
+def StreamingEngine.readData {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (cursor : δ) (input : Bytes) : Ingress.Read σ δ :=
+  impl.data.feed engine cursor input
+
+def StreamingEngine.finishData {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (cursor : δ) : Option (Ingress.Start σ δ) :=
+  impl.data.finish engine cursor
+
+/-- QPACK instruction ingress is an actual derived operation of the byte
+interface. It calls this implementation's element reader and transition gate;
+its inputs are not independently fabricated whole-instruction events. -/
+def StreamingEngine.startInstructions {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (adapter : Adapter) (config : Config)
+    (state : σ) (stream : Nat) : Option (Ingress.Start σ (Instructions.Cursor χ)) :=
+  (Instructions.start impl.transitions impl.elements adapter config state stream).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
+
+def StreamingEngine.readInstruction {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (state : Instructions.Cursor χ) (input : Bytes) :
+    Ingress.Read σ (Instructions.Cursor χ) :=
+  let result := Instructions.feed impl.transitions impl.elements (state.withEngine engine) input
+  ⟨result.state.engine, result.state.withEngine (), result.rest, result.delivered⟩
+
+def StreamingEngine.finishInstructions {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (state : Instructions.Cursor χ) :
+    Option (Ingress.Start σ (Instructions.Cursor χ)) :=
+  (Instructions.finish impl.transitions impl.elements (state.withEngine engine)).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
+
+def StreamingEngine.startScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (stream : Nat) (parser : φ) :
+    Option (Ingress.Start σ (Scalars.Cursor φ π)) :=
+  (Scalars.start impl.transitions impl.frames impl.payloads engine stream parser).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
+
+def StreamingEngine.readScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (state : Scalars.Cursor φ π) (input : Bytes) :
+    Ingress.Read σ (Scalars.Cursor φ π) :=
+  let result := Scalars.feed impl.transitions impl.frames impl.payloads (state.withEngine engine) input
+  ⟨result.state.engine, result.state.withEngine (), result.rest, result.delivered⟩
+
+def StreamingEngine.finishScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (state : Scalars.Cursor φ π) :
+    Option (Ingress.Start σ (Scalars.Cursor φ π)) :=
+  (Scalars.finish impl.transitions (state.withEngine engine)).map fun result =>
+    ⟨result.engine, result.withEngine ()⟩
+
 structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
     (impl : StreamingEngine σ φ π χ ψ δ) : Prop where
   transitions : Obligations trust impl.transitions
@@ -273,19 +339,62 @@ structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
   sections : Qpack.Streaming.Section.Obligations impl.sections
   data : DataReadObligations impl.transitions impl.data
 
+theorem StreamingObligations.scalar_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (engine : σ) (state : Scalars.Cursor φ π) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (impl.readScalar engine state input).rest :=
+  Scalars.feed_source _ _ _ correct.frames (state.withEngine engine) input
+
+theorem StreamingObligations.scalar_step {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (engine : σ) (state : Scalars.Cursor φ π) (input : Bytes) (event : Event)
+    (valid : ConfigValid config) (reachable : impl.transitions.Reachable trust config engine)
+    (taken : (impl.readScalar engine state input).delivered = some event) :
+    Step config (impl.transitions.view engine) event
+      (impl.transitions.view (impl.readScalar engine state input).engine) :=
+  Scalars.delivered_refines correct.transitions _ _ config (state.withEngine engine) input event valid reachable taken
+
+theorem StreamingObligations.scalar_bounded {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (engine : σ) (state : Scalars.Cursor φ π) (input : Bytes) (safe : Scalars.Safe impl.frames impl.payloads state) :
+    Scalars.Safe impl.frames impl.payloads (impl.readScalar engine state input).cursor :=
+  Scalars.feed_safe _ _ _ correct.frames correct.payloads (state.withEngine engine) input safe
+
+theorem StreamingObligations.instruction_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (engine : σ) (state : Instructions.Cursor χ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (impl.readInstruction engine state input).rest :=
+  Instructions.feed_source _ _ correct.elements (state.withEngine engine) input
+
+theorem StreamingObligations.instruction_step {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (engine : σ) (state : Instructions.Cursor χ) (input : Bytes) (delivered : Event)
+    (valid : ConfigValid config) (reachable : impl.transitions.Reachable trust config engine)
+    (taken : (impl.readInstruction engine state input).delivered = some delivered) :
+    Step config (impl.transitions.view engine) delivered
+      (impl.transitions.view (impl.readInstruction engine state input).engine) :=
+  Instructions.delivered_refines correct.transitions config (state.withEngine engine) input delivered valid reachable taken
+
+theorem StreamingObligations.instruction_bounded {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (engine : σ) (state : Instructions.Cursor χ) (input : Bytes)
+    (safe : Qpack.Streaming.Bounded state.limits (impl.elements.view state.parser)) :
+    Qpack.Streaming.Bounded state.limits
+      (impl.elements.view (impl.readInstruction engine state input).cursor.parser) :=
+  Instructions.feed_bounded _ _ correct.elements (state.withEngine engine) input safe
+
 theorem data_read_source {σ δ : Type} {impl : Engine σ} {reader : DataReader σ δ}
-    (correct : DataReadObligations impl reader) (state : δ) (input : Bytes) :
-    ∃ consumed, input = consumed ++ (reader.feed state input).2.1 := by
-  rw [(correct.feed state input).2.1]
+    (correct : DataReadObligations impl reader) (engine : σ) (state : δ) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (reader.feed engine state input).rest := by
+  rw [(correct.feed engine state input).2.2.1]
   exact DataIngress.feed_source _ _ _
 
 theorem data_read_step {σ δ : Type} {impl : Engine σ} {reader : DataReader σ δ}
-    (correct : DataReadObligations impl reader) (state : δ) (input : Bytes) (event : Event)
-    (delivered : (reader.feed state input).2.2 = some event) :
-    impl.step (reader.view state).engine event =
-      some (reader.view (reader.feed state input).1).engine := by
-  rw [(correct.feed state input).2.2] at delivered
-  rw [(correct.feed state input).1]
+    (correct : DataReadObligations impl reader) (engine : σ) (state : δ) (input : Bytes) (event : Event)
+    (delivered : (reader.feed engine state input).delivered = some event) :
+    impl.step engine event = some (reader.feed engine state input).engine := by
+  rw [(correct.feed engine state input).2.2.2] at delivered
+  rw [(correct.feed engine state input).1]
   exact DataIngress.delivered_step delivered
 
 namespace StreamingExamples
@@ -308,7 +417,7 @@ noncomputable def receiveFragment (state : Connection) : Event → Option Connec
 
 noncomputable def receiver (upperRoom : Nat) : Engine Connection where
   start := initial
-  capacity := fun _ => ⟨10, upperRoom, 0⟩
+  capacity := fun _ => ⟨10, upperRoom, 0, 10⟩
   prepare := fun state event => (receiveFragment state event).map fun next =>
     { lowerAdded := next.lower.drop state.lower.length,
       upperAdded := next.upper.drop state.upper.length }
@@ -335,7 +444,7 @@ example : (DataIngress.feed (receiver 2) cursor [11, 22, 33, 7]).rest = [22, 33,
       Http3Spec.Streaming.FrameReader.payloadState 0 2 := by
   simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.upper,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.upper,
     Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
     initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
     Http3Spec.Streaming.FrameReader.take, Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
@@ -346,7 +455,7 @@ theorem noRoom_retains : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).sta
     (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest = [11, 22, 33] := by
   simp only [DataIngress.feed, cursor, receiver, id_eq, body_ready, not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.upper,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.upper,
     Output.deferred, outstandingStorage, bodyState, putStream, Examples.fresh,
     initial, Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
     Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data, emit]
@@ -354,14 +463,37 @@ theorem noRoom_retains : (DataIngress.feed (receiver 1) cursor [11, 22, 33]).sta
 example : DataReadObligations (receiver 1) (referenceDataReader (receiver 1)) :=
   referenceDataReader_meets _
 
+/-- Another stream or world turn may change the connection between reads.
+The cursor must neither restore an old outlet nor lose that intervening work. -/
+def intervening : Connection := { bodyState with upper := [.complete 4] }
+
+example : ((referenceDataReader (receiver 3)).feed intervening (cursor.withEngine ()) [11]).engine.upper =
+    [.complete 4, .data 0 [11]] := by
+  simp [referenceDataReader, DataIngress.State.withEngine, DataIngress.feed, receiver,
+    Engine.step, Engine.submit, receiveFragment, cursor, intervening, bodyState,
+    bodyRow, DataReady, PushReady, putStream, receiveFrame, placementError, Frame.sec,
+    processFrame, messageData, LengthApplies, emit, Output.reserve, Output.upper,
+    Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.deferred,
+    outstandingStorage, Examples.fresh, initial,
+    Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.payloadState,
+    Http3Spec.Streaming.FrameReader.take, Http3Spec.Streaming.keepsPayload, Http3Spec.FrameType.data]
+
+/-- Epoch checks inspect the current global state, even when a cursor was
+created before an early-data rollback. No offered byte or new state is lost. -/
+example : let current := { intervening with epoch := 1 }
+    let result := (referenceDataReader (receiver 3)).feed current (cursor.withEngine ()) [11]
+    result.engine = current ∧ result.rest = [11] ∧ result.cursor = cursor.withEngine () := by
+  simp [referenceDataReader, DataIngress.feed, DataIngress.State.withEngine, cursor,
+    receiver, intervening, bodyState, Examples.fresh, initial]
+
 /-- Incorrectly consuming a backpressured offer does not satisfy the byte
 contract, even when the parser and semantic state appear unchanged. -/
-noncomputable def losesOffer : DataReader Connection (DataIngress.State Connection) :=
-  { referenceDataReader (receiver 1) with feed := fun state _ => (state, [], none) }
+noncomputable def losesOffer : DataReader Connection DataIngress.Cursor :=
+  { referenceDataReader (receiver 1) with feed := fun engine state _ => ⟨engine, state, [], none⟩ }
 
 example : ¬ DataReadObligations (receiver 1) losesOffer := by
   intro correct
-  have rest := (correct.feed cursor [11, 22, 33]).2.1
+  have rest := (correct.feed bodyState (cursor.withEngine ()) [11, 22, 33]).2.2.1
   change [] = (DataIngress.feed (receiver 1) cursor [11, 22, 33]).rest at rest
   rw [noRoom_retains.2] at rest
   cases rest
@@ -372,7 +504,7 @@ example : (DataIngress.start (receiver 1) bodyState 0 1
     some (Http3Spec.Streaming.FrameReader.payloadState 0 3, [.data 0 []]) := by
   simp only [DataIngress.start, Http3Spec.Streaming.FrameReader.headerDone, receiver,
     id_eq, body_ready, Engine.step, Engine.submit, receiveFragment, body_chunk]
-  simp [Output.reserve, Output.upper, Output.deferred, outstandingStorage,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, emit, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.payloadState]
 
@@ -386,7 +518,7 @@ example : (DataIngress.finish (receiver 4) receivedPrefix).map (fun state => sta
     not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
   simp [DataIngress.finish, Engine.step, Engine.submit,
-    Output.reserve, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
     Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,
@@ -397,7 +529,7 @@ example : DataIngress.finish (receiver 2) receivedPrefix = none := by
     not_true_eq_false, ite_false]
   simp only [Engine.step, Engine.submit, receiveFragment, body_chunk]
   simp [DataIngress.finish, Engine.step, Engine.submit,
-    Output.reserve, Output.lower, Output.upper, Output.deferred, outstandingStorage,
+    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory, List.filter_cons, Output.lower, Output.upper, Output.deferred, outstandingStorage,
     bodyState, putStream, Examples.fresh, initial, Http3Spec.Streaming.FrameReader.feed,
     Http3Spec.Streaming.FrameReader.payloadState, Http3Spec.Streaming.FrameReader.take,
     Http3Spec.Streaming.FrameReader.finish, Http3Spec.Streaming.keepsPayload,

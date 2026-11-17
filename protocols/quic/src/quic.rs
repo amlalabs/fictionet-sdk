@@ -384,18 +384,22 @@ impl ReadOctets {
         } else {
             self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
         }
+        Ok(self.complete())
+    }
+
+    fn complete(&self) -> Option<Octets> {
         if let Some(length) = self.length
             && self.left == 0
         {
-            return Ok(Some(Octets {
+            return Some(Octets {
                 data: Span {
                     start: usize::from(length.width),
                     end: self.used,
                 },
                 width: length.width,
-            }));
+            });
         }
-        Ok(None)
+        None
     }
 }
 
@@ -523,19 +527,27 @@ impl Octets {
             span_at(at, usize::from(value.width)),
             Value::Number(value.data.len() as u128),
         );
-        view.field(
+        show_bytes(
             Name::Is("bytes"),
             span_at(
                 at.saturating_add(usize::from(value.width)),
                 value.data.len(),
             ),
-            match value.data.of(bytes) {
-                Some(bytes) => Value::Bytes(bytes),
-                None => Value::Missing,
-            },
+            value.data,
+            bytes,
+            view,
         );
         view.close();
     }
+}
+
+fn show_bytes<V: View>(name: Name, span: Span, data: Span, bytes: &[u8], view: &mut V) {
+    let place = Place {
+        input: bytes,
+        fed: 0,
+        at: span,
+    };
+    view.field(name, span, place.bytes(data));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,6 +632,10 @@ impl ReadAck {
             self.count = self.count.checked_add(1).ok_or(Flaw::Long)?;
             self.range.reset();
         }
+        self.complete()
+    }
+
+    fn complete(&self) -> Result<Option<Ack>, Error> {
         if let Some(head) = self.head {
             let count = usize::try_from(head.count)?;
             if self.count == count {
@@ -1260,13 +1276,7 @@ impl ReadPacket {
                     {
                         return Err(Error::ReservedBits);
                     }
-                    self.start = self.used;
-                    self.body_start = self.used;
-                    self.at = match self.kind {
-                        PacketKind::Initial => PacketAt::Token,
-                        PacketKind::ZeroRtt | PacketKind::Handshake => PacketAt::Length,
-                        _ => PacketAt::Body,
-                    };
+                    self.finish_header();
                 }
             }
             PacketAt::Destination => {
@@ -1340,6 +1350,15 @@ impl ReadPacket {
             PacketAt::Done => {}
         }
         Ok(None)
+    }
+    fn finish_header(&mut self) {
+        self.start = self.used;
+        self.body_start = self.used;
+        self.at = match self.kind {
+            PacketKind::Initial => PacketAt::Token,
+            PacketKind::ZeroRtt | PacketKind::Handshake => PacketAt::Length,
+            _ => PacketAt::Body,
+        };
     }
     fn bounded(&self) -> bool {
         matches!(
@@ -1696,6 +1715,11 @@ pub struct ReadPreferredAddress {
 }
 impl ReadPreferredAddress {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.have {
             0..=3 => {
                 let Some(slot) = self.value.ipv4.get_mut(self.have) else {
@@ -1735,6 +1759,10 @@ impl ReadPreferredAddress {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn finish_byte(&mut self) -> Result<Option<PreferredAddress>, Error> {
         self.have = self.have.checked_add(1).ok_or(Flaw::Long)?;
         Ok(
             if self.have == 41usize.checked_add(self.cid_len).ok_or(Flaw::Long)? {
@@ -1889,13 +1917,12 @@ impl PreferredAddress {
             span_at(at.saturating_add(24), 1),
             Value::Number(value.connection_id.len() as u128),
         );
-        view.field(
+        show_bytes(
             Name::Is("connection id"),
             span_at(at.saturating_add(25), value.connection_id.len()),
-            match value.connection_id.of(bytes) {
-                Some(bytes) => Value::Bytes(bytes),
-                None => Value::Missing,
-            },
+            value.connection_id,
+            bytes,
+            view,
         );
         view.field(
             Name::Is("reset token"),
@@ -2046,18 +2073,26 @@ impl ReadTransportParameter {
                 .map(ParameterValue::Preferred),
                 ParameterBody::Bytes => None,
             };
-            if let Some(found) = found {
-                self.found = Some(found.shifted(self.start)?);
-                if self.left != 0 {
-                    return Err(Flaw::Spare.into());
-                }
+            return self.finish_body_byte(found);
+        }
+        Ok(None)
+    }
+
+    fn finish_body_byte(
+        &mut self,
+        found: Option<ParameterValue>,
+    ) -> Result<Option<TransportParameter>, Error> {
+        if let Some(found) = found {
+            self.found = Some(found.shifted(self.start)?);
+            if self.left != 0 {
+                return Err(Flaw::Spare.into());
             }
-            if self.left == 0 {
-                return match self.finish() {
-                    Ok(value) => Ok(Some(value)),
-                    Err(error) => Err(error),
-                };
-            }
+        }
+        if self.left == 0 {
+            return match self.finish() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            };
         }
         Ok(None)
     }
@@ -2234,13 +2269,12 @@ impl TransportParameter {
             ParameterValue::Preferred(p) => {
                 PreferredAddress::show(&p, Name::Is("preferred address"), at, bytes, view)
             }
-            ParameterValue::Bytes(data) => view.field(
+            ParameterValue::Bytes(data) => show_bytes(
                 Name::Is("value"),
                 span_at(at, data.len()),
-                match data.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                data,
+                bytes,
+                view,
             ),
         }
         view.close();
@@ -2353,13 +2387,12 @@ impl Packet {
             LongFields::show(&header, Name::Is("header"), at, bytes, view);
             at = at.saturating_add(LongFields::size(&header));
         } else if let Self::Short { dcid, .. } = *self {
-            view.field(
+            show_bytes(
                 Name::Is("destination connection id"),
                 span_at(at, dcid.len()),
-                match dcid.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                dcid,
+                bytes,
+                view,
             );
             at = at.saturating_add(dcid.len());
         }
@@ -2384,30 +2417,27 @@ impl Packet {
                 ListOf::<Version>::show(&versions, Name::Is("versions"), at, bytes, view)
             }
             Self::Retry { token, tag, .. } => {
-                view.field(
+                show_bytes(
                     Name::Is("token"),
                     span_at(at, token.len()),
-                    match token.of(bytes) {
-                        Some(bytes) => Value::Bytes(bytes),
-                        None => Value::Missing,
-                    },
+                    token,
+                    bytes,
+                    view,
                 );
-                view.field(
+                show_bytes(
                     Name::Is("integrity tag"),
                     span_at(at.saturating_add(token.len()), tag.len()),
-                    match tag.of(bytes) {
-                        Some(bytes) => Value::Bytes(bytes),
-                        None => Value::Missing,
-                    },
+                    tag,
+                    bytes,
+                    view,
                 );
             }
-            _ => view.field(
+            _ => show_bytes(
                 Name::Is("payload"),
                 span_at(at, body.len()),
-                match body.of(bytes) {
-                    Some(bytes) => Value::Bytes(bytes),
-                    None => Value::Missing,
-                },
+                body,
+                bytes,
+                view,
             ),
         }
         view.close();

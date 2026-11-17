@@ -1,8 +1,9 @@
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Fed, Layout};
 use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_proto_ssh::ident::{self, IdentError, IdentMode};
 use fictionet_proto_ssh::packet::{self, Framing, NoMac};
-use fictionet_proto_ssh::ssh::Message;
+use fictionet_proto_ssh::ssh::{Line, Lines, Message};
 use ssh_packet::binrw::BinRead;
 use std::{hint::black_box, io::Cursor};
 
@@ -73,7 +74,62 @@ fn message(bytes: &[u8]) -> Option<Result<Fed<Message>, fictionet_proto_ssh::ssh
     parser.next()
 }
 
+/// The old line reader on a whole identification line.
+fn old_line(bytes: &[u8]) -> Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>> {
+    let mut parser = Lines::new();
+    parser.step(Time(0), &mut Piece::new(bytes));
+    parser.next()
+}
+
+/// The old line reader fed one byte at a time.
+fn old_line_bytes(bytes: &[u8]) -> Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>> {
+    let mut parser = Lines::new();
+    for byte in bytes {
+        parser.step(Time(0), &mut Piece::new(std::slice::from_ref(byte)));
+    }
+    parser.next()
+}
+
+/// The identification reader on a whole line.
+fn ident_whole(bytes: &[u8]) -> bool {
+    ident::recv_client_ident(IdentMode::Strict, bytes, 0).is_ok()
+}
+
+/// The identification reader called after every byte, carrying how far it
+/// has looked.
+fn ident_bytes(bytes: &[u8]) -> bool {
+    let mut scanned = 0;
+    for end in 1..=bytes.len() {
+        match ident::recv_client_ident(IdentMode::Strict, &bytes[..end], scanned) {
+            Err(IdentError::Incomplete) => scanned = end,
+            other => return other.is_ok(),
+        }
+    }
+    false
+}
+
 fn main() {
+    let typical = b"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n";
+    let mut longest = b"SSH-2.0-".to_vec();
+    longest.resize(253, b'a');
+    longest.extend_from_slice(b"\r\n");
+    let mut flood = b"SSH-2.0-".to_vec();
+    flood.resize(4096, b'a');
+    for (name, line) in [
+        ("typical", &typical[..]),
+        ("longest", &longest[..]),
+        ("no LF within 255 bytes", &flood[..]),
+    ] {
+        measure(&format!("ident {name}"), line, 200_000, ident_whole);
+        measure(&format!("ident bytewise {name}"), line, 2_000, ident_bytes);
+        measure(&format!("current line {name}"), line, 200_000, old_line);
+        measure(
+            &format!("current line bytewise {name}"),
+            line,
+            2_000,
+            old_line_bytes,
+        );
+    }
     let tiny = [21];
     let mut huge = vec![2];
     huge.extend_from_slice(&32760u32.to_be_bytes());

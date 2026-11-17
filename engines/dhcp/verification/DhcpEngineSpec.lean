@@ -1,4 +1,7 @@
-import DhcpEngineSpec.Behavior
+module
+public import DhcpEngineSpec.Behavior
+import all Batteries.Data.Except
+@[expose] public section
 
 namespace DhcpEngineSpec
 
@@ -344,11 +347,10 @@ structure ClientConfig where
   offerCapacity : Nat := 64
   /-- RFC 2131 sections 4.1 and 4.4: finite local output storage. The
   former contract retained unlimited retransmissions without a drain.
-  Reserve one slot for immediate lease expiry; ordinary work stops before
-  it consumes that slot. UDP input stays below, and trusted commands can
+  Reserve slots for T1, T2 and immediate lease expiry; ordinary work stops
+  before it consumes those slots. UDP input stays below, and trusted commands can
   return busy. -/
   outputCapacity : Nat := 64
-
 /-- RFC 2131 section 3.5 and Appendix A: missing server values fall back
 to explicit local settings, then the actual prescribed host defaults. -/
 def ClientConfig.fallback (c : ClientConfig) : List Parameter :=
@@ -366,7 +368,7 @@ def ClientConfig.Sound (c : ClientConfig) : Prop :=
   c.transactionIdentifiers ≠ .reuse ∧
   (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
   (∀ p ∈ c.defaults, configurationCode p.code = true) ∧ 0 < c.offerCapacity ∧
-  4 ≤ c.outputCapacity
+  6 ≤ c.outputCapacity
 
 /-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
 inductive Phase where
@@ -460,7 +462,11 @@ structure ClientState where
   every later message carries the configured request list unchanged. -/
   discoverSent : Bool := false
   previousAddress : Option IPv4 := none
-  forbiddenRemembered : List IPv4 := []
+  /-- RFC 2131 section 3.2: after a reboot NAK, use full discovery rather
+  than fall back to the rejected saved lease. A fresh checked lease ends
+  this restriction. The former address history incorrectly prohibited
+  reusing a later lease of the same address and retained past rejections. -/
+  rebootRejected : Bool := false
   outputs : List ClientOutput := []
   deriving DecidableEq, Repr
 
@@ -476,9 +482,11 @@ structure Entropy where
 instance : CoeFun Entropy (fun _ => Nat → UInt32) where
   coe := Entropy.word
 
-/-- RFC 2131 section 4.1, Table 5: elapsed seconds saturate at 65535. -/
+/-- RFC 2131 section 2 Table 1 and Table 5: send elapsed process seconds
+when representable, otherwise use the permitted zero value. -/
 def elapsedSeconds (s : ClientState) : UInt16 :=
-  UInt16.ofNat (min ((s.now - s.startedAt) / 1000) 65535)
+  let seconds := (s.now - s.startedAt) / 1000
+  if seconds ≤ 65535 then UInt16.ofNat seconds else 0
 
 /-- RFC 2131 sections 3.5 and 4.4.4, Tables 4 and 5. Internal send kinds
 project to protocol ClientSend: discover → discover destination;
@@ -668,10 +676,13 @@ def acceptableOffer (c : ClientConfig) (m : Message) : Bool :=
   c.requiredOfferParameters.all (fun code => m.parameters.any (fun p => p.code == code))
 
 /-- RFC 2131 section 4.4.5: renew/rebind records the first send of the new
-transaction; retransmissions retain that origin and transaction identifier. -/
+transaction; section 2 Table 1 starts elapsed seconds at renewal, while
+rebinding continues the renewal process. Retransmissions retain its origin. -/
 def beginRenewal (c : ClientConfig) (r : Entropy) (s : ClientState)
     (l : Lease) (rebinding : Bool) : ClientState :=
-  let n := newTransaction c r { s with phase := if rebinding then .rebinding else .renewing }
+  let n := newTransaction c r { s with
+    phase := if rebinding then .rebinding else .renewing
+    startedAt := if rebinding && s.phase == .renewing then s.startedAt else s.now }
   scheduleRenewal (emitClient c n (if rebinding then .rebind l else .renew l))
     (if rebinding then l.expires else l.t2)
 
@@ -688,7 +699,9 @@ def retryClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
     entropyIndex := s.entropyIndex + if c.retransmissionIdentifiers == .random then 1 else 0 }
   match s.phase, s.chosen, s.remembered, s.lease, s.informAddress with
   | .selecting, _, _, _, _ =>
-      let n := { n with discoverSecs := elapsedSeconds n, discoverDestination := 0xffffffff }
+      let n := { n with
+        discoverSecs := if n.xid == s.xid then s.discoverSecs else elapsedSeconds n
+        discoverDestination := 0xffffffff }
       scheduleRetry c r (emitClient c n .discover)
   | .requesting, some o, _, _, _ => scheduleRetry c r (emitClient c n (.select o))
   | .rebooting, _, some l, _, _ =>
@@ -707,16 +720,17 @@ def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientStat
   else match s.phase, s.remembered with
   | .rebooting, some l =>
       if c.rebootFallback && !(reached s.now l.expires) &&
-          !s.forbiddenRemembered.contains l.configuration.address then
+          !s.rebootRejected then
         { s with phase := .bound, lease := some l, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
       else restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
   | _, _ => restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
 
 /-- RFC 2131 sections 3.1 and 4.4.5: an ordinary action can produce up to
-three outputs and create a lease. Reserve its expiry notice as well.
-The old unreserved FIFO could grow beyond every bound before a drain. -/
+three outputs and create a lease. Reserve three further slots for its T1
+request, T2 request and expiry notice, so deadlines do not depend on a
+consumer draining ordinary output. Retries cannot consume those slots. -/
 abbrev ClientOutputRoom (c : ClientConfig) (s : ClientState) : Prop :=
-  s.outputs.length + 4 ≤ c.outputCapacity
+  s.outputs.length + 6 ≤ c.outputCapacity
 
 /-- RFC 2131 Figure 5: the only internal transitions at a due timer.
 Expiry and conflict obligations cannot be declined by a policy argument. -/
@@ -727,10 +741,10 @@ inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientS
   | candidateExpire (s : ClientState) : timerKind c s = some .candidateExpire →
       ClientTimer c r s (restartClient r s)
   | renew (s : ClientState) (l : Lease) :
-      timerKind c s = some .renew → s.lease = some l → ClientOutputRoom c s →
+      timerKind c s = some .renew → s.lease = some l →
       ClientTimer c r s (beginRenewal c r s l false)
   | rebind (s : ClientState) (l : Lease) :
-      timerKind c s = some .rebind → s.lease = some l → ClientOutputRoom c s →
+      timerKind c s = some .rebind → s.lease = some l →
       ClientTimer c r s (beginRenewal c r s l true)
   | choose (s : ClientState) (o : Message) : timerKind c s = some .choose →
       o ∈ s.offers → o.serverId.isSome = true → acceptableOffer c o = true →
@@ -747,13 +761,14 @@ inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientS
   | giveUp (s : ClientState) : timerKind c s = some .giveUp → ClientOutputRoom c s →
       ClientTimer c r s (giveUpClient c r s)
 
-/-- RFC 2131 sections 4.1 and 4.4.5: run enabled timers while ordinary
-output has room. Full output never postpones expiry or candidate expiry.
-The former unconditional pump had no finite storage model. -/
+/-- RFC 2131 sections 4.1 and 4.4.5: ordinary timers use ordinary room;
+T1, T2 and expiry consume their reserved slots regardless of queue pressure.
+The former full rule postponed mandatory renewal and rebinding. -/
 inductive ClientPump (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
   | done (s : ClientState) : timerKind c s = none → ClientPump c r s s
   | full (s : ClientState) : ¬ ClientOutputRoom c s →
       timerKind c s ≠ some .expire → timerKind c s ≠ some .candidateExpire →
+      timerKind c s ≠ some .renew → timerKind c s ≠ some .rebind →
       ClientPump c r s s
   | step {s t u : ClientState} : ClientTimer c r s t → ClientPump c r t u → ClientPump c r s u
 
@@ -794,13 +809,15 @@ collection window at the first offer. Arrival never postpones the window. -/
 def collectOffer (c : ClientConfig) (s : ClientState) (m : Message) : ClientState :=
   { s with offers := s.offers ++ [m], chooseAt := some (s.chooseAt.getD (s.now + c.collectMilliseconds)) }
 
-/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: NAK immediately withdraws use,
-and a reboot NAK permanently invalidates that remembered address. -/
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: NAK immediately withdraws use.
+A reboot NAK invalidates saved-lease fallback until a fresh lease is
+accepted through discovery. It does not permanently blacklist an address. -/
 def nakClient (r : Entropy) (s : ClientState) : ClientState :=
   let stopped := s.lease.toList.map (fun l => ClientOutput.notice (.stopAddress l.configuration.address))
-  let forbidden := if s.phase == .rebooting then
-      s.remembered.toList.map (·.configuration.address) else []
-  restartClient r { s with forbiddenRemembered := forbidden ++ s.forbiddenRemembered, previousAddress := s.lease.map (·.configuration.address), outputs := s.outputs ++ stopped }
+  restartClient r { s with
+    rebootRejected := s.rebootRejected || s.phase == .rebooting
+    previousAddress := s.lease.map (·.configuration.address)
+    outputs := s.outputs ++ stopped }
 
 /-- RFC 2131 section 4.4.5: fuzz missing default timer values using fresh
 entropy, with a radius bounded by the strict timer gaps. Explicit server
@@ -829,7 +846,9 @@ def acceptAck (c : ClientConfig) (r : Entropy) (s : ClientState) (m : Message) (
       outputs := s.outputs ++ vendorNotices c m }
     if s.phase == .requesting || s.phase == .rebooting then
       { s with candidate := some ⟨l⟩, nextAt := none, outputs := s.outputs ++ [.checkAddress l.configuration.address 0 c.hwAddr] }
-    else { s with phase := .bound, lease := some l, candidate := none, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
+    else { s with
+      phase := .bound, lease := some l, candidate := none, nextAt := none
+      rebootRejected := false, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
 
 /-- RFC 2131 section 4.4.3: INFORM applies configuration to the existing
 external address and never manufactures a lease from the ACK. -/
@@ -849,7 +868,7 @@ def bindClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
     | some old => if old != l.configuration.address then
         [ClientOutput.notice (.addressChanged old l.configuration.address)] else []
     | none => []
-  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
+  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, rebootRejected := false, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
 
 /-- RFC 2131 sections 3.1 and 4.4.1: DECLINE is mandatory after conflict,
 then at least ten seconds plus startup jitter precede another DISCOVER. -/
@@ -870,7 +889,7 @@ saved lease, with the same client identity configured for the interface. -/
 def bootClient (r : Entropy) (s : ClientState) (saved : Option Lease) : ClientState :=
   let s := restartClient r { s with lastXid := none }
   match saved with
-  | some l => if s.forbiddenRemembered.contains l.configuration.address then s
+  | some l => if s.rebootRejected then s
       else { s with phase := .initReboot, remembered := some l, nextAt := some s.now }
   | none => s
 
@@ -1031,6 +1050,11 @@ structure Binding where
   pool : Nat
   committedAt : Nat
   expires : Option Nat
+  /-- RFC 2131 sections 3.1 and 4.4.5; RFC 2132 sections 9.11 and 9.12:
+  preserve the advertised intervals, which need not follow the longer
+  committed lifetime allowed for clock drift. -/
+  renewalTime : Option Duration := none
+  rebindingTime : Option Duration := none
   active : Bool
   parameters : List Parameter
   deriving DecidableEq, Repr
@@ -1119,6 +1143,14 @@ structure ServerConfig where
   buffering and loss; a full engine leaves the next input with its caller.
   This does not change any reply required for a consumed datagram. -/
   outputCapacity : Nat := 64
+  /-- RFC 2131 sections 3.1, 4.1 and 4.3.1: bounded provisional records,
+  including offers that do not reserve their address. They consume local
+  storage until their hold expires or the client chooses a server. The
+  former rule retained another record for every client key until timeout
+  even when every send was drained. A server may decline to answer a
+  DISCOVER, so a full table consumes it without an offer; the client
+  retransmits. A client that already has an offer replaces its own. -/
+  offerCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
 the wire contract, filtered only by the server's actual recognition. -/
@@ -1177,6 +1209,11 @@ def serverTick (s : ServerState) (milliseconds : Nat) : ServerState :=
 /-- RFC 2131 section 4.2: identify a client's stored binding by exact key. -/
 def bindingFor (s : ServerState) (key : ClientKey) : Option Binding :=
   s.bindings.find? (fun b => b.key == key)
+
+/-- RFC 2131 sections 4.1 and 4.3.1: a retransmission replaces its own
+offer even when no new provisional record is available. -/
+def OfferRoom (c : ServerConfig) (s : ServerState) (m : Message) : Prop :=
+  (∃ o ∈ s.offers, o.key = clientKey m) ∨ s.offers.length < c.offerCapacity
 
 /-- RFC 2131 sections 3.1 and 4.3.1: quarantined, committed elsewhere and
 provisionally offered addresses cannot be allocated to another client. -/
@@ -1434,18 +1471,30 @@ def recordOffer (c : ServerConfig) (s : ServerState) (request reply : Message)
       s.offers.filter (fun o => o.key != clientKey request), checks := s.checks.filter (fun x => clientKey x.request != clientKey request), outputs := s.outputs ++ [.send ⟨reply, dest⟩] }
 
 /-- RFC 2131 sections 3.1 and 4.3.2: commit persists before ACK; local
-database duration may be longer than the advertised lease to tolerate drift. -/
+database duration may be longer than the advertised lease to tolerate drift.
+Sections 4.3.1 and 4.3.4 retain previous initialization parameters for possible
+reuse, not an unlimited history after their address is assigned elsewhere.
+Retain a previous record until its address or client key is reassigned. The
+former key-only replacement accumulated an inactive record for every new
+client of one address. Availability excludes removing another live lease.
+The address pool is the only limit on allocation: records created from
+the network never exceed one per configured address, so no separate record
+budget refuses a client while an address is free. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
     (committedDuration : Duration) (dest : Dest) : ServerState :=
-  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
-  let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
+  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime, active := true, parameters := reply.parameters }
+  let bindings := b :: s.bindings.filter (fun old => old.key != b.key && old.address != b.address)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
 terminate all offers and leases using it. The mark is persisted. -/
-def quarantine (s : ServerState) (address : IPv4) : ServerState :=
-  let unavailable := (address :: s.unavailable).eraseDups
-  let bindings := s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
+def quarantine (s : ServerState) (address : IPv4)
+    (catalog : List IPv4 := [address]) : ServerState :=
+  let unavailable := if catalog.contains address && !s.unavailable.contains address then address :: s.unavailable
+    else s.unavailable
+  let bindings := if catalog.contains address then
+      s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
+    else s.bindings.filter (fun b => b.address != address)
   { s with unavailable, bindings, offers := s.offers.filter (fun o => o.address != address), checks := s.checks.filter (fun o => o.address != address), storage := .queued, afterStored := [.conflict address], outputs := s.outputs ++ [.persist bindings unavailable] }
 
 /-- RFC 2131 section 4.3.4: release changes only the matching lease; keep
@@ -1567,6 +1616,13 @@ def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
 /-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
 these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/
 inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState → Received → ServerState → Prop where
+  /-- RFC 2131 section 3.1 step 2 lets each server choose whether to answer
+  a DISCOVER, and section 4.1 has the client retransmit. This refusal
+  bounds provisional records created from the network. REQUEST has no
+  such refusal: the address pool already bounds committed records. -/
+  | allocationFull (s : ServerState) (r : Received) :
+      r.message.msgType = .discover → ¬ OfferRoom c s r.message →
+      ServerReceive c entropy s r s
   | administrative (s : ServerState) (r : Received) :
       (r.message.msgType = .discover ∨ r.message.msgType = .request) →
       registered c r.message = false → ServerReceive c entropy s r s
@@ -1597,7 +1653,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       (pool ∈ c.probesDisabled ∨
         (bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
       LeaseReply c s r pool a .offer (offerDuration c s r.message pool) word reply →
-      ReplyRoute r.message reply r.directUnicastPossible dest → ServerReceive c entropy s r (recordOffer c s r.message reply pool dest)
+      ReplyRoute r.message reply r.directUnicastPossible dest → OfferRoom c s r.message →
+      ServerReceive c entropy s r (recordOffer c s r.message reply pool dest)
   | otherServer (s : ServerState) (r : Received) : selectedOther c r.message = true →
       ServerReceive c entropy s r { s with offers := s.offers.filter (fun o => o.key != clientKey r.message), checks := s.checks.filter (fun x => clientKey x.request != clientKey r.message) }
   | acknowledge (s : ServerState) (r : Received) (pool : Nat)
@@ -1626,7 +1683,8 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       ServerReceive c entropy s r s
   | decline (s : ServerState) (r : Received) (a server : IPv4) :
       r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
-      r.message.requestedIp = some a → ServerReceive c entropy s r (quarantine s a)
+      r.message.requestedIp = some a →
+      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)))
   | release (s : ServerState) (r : Received) (server : IPv4) :
       r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
       ServerReceive c entropy s r (serverRelease s r.message)
@@ -1650,9 +1708,13 @@ only if its candidate remains available. An in-use result marks it
 unavailable; a subsequent DISCOVER chooses among the remaining addresses. -/
 inductive ServerProbe (c : ServerConfig) (entropy : Entropy) :
     ServerState → IPv4 → ProbeResult → ServerState → Prop where
+  | allocationFull (s : ServerState) (a : IPv4) (pending : PendingOffer) :
+      pending ∈ s.checks → pending.address = a → ¬ OfferRoom c s pending.request →
+      ServerProbe c entropy s a .clear
+        { s with checks := s.checks.filter (fun x => x.address != a) }
   | conflict (s : ServerState) (a : IPv4) :
       (∃ pending ∈ s.checks, pending.address = a) →
-      ServerProbe c entropy s a .inUse (quarantine s a)
+      ServerProbe c entropy s a .inUse (quarantine s a (c.pools.flatMap (·.addresses)))
   | clear (s : ServerState) (a : IPv4) (pending : PendingOffer)
       (word : UInt32) (reply : Message) (dest : Dest) :
       word = entropy s.entropyIndex →
@@ -1661,6 +1723,7 @@ inductive ServerProbe (c : ServerConfig) (entropy : Entropy) :
       LeaseReply c s ⟨pending.request, pending.interfaceAddress, pending.directUnicastPossible⟩ pending.pool a .offer
         (offerDuration c s pending.request pending.pool) word reply →
       ReplyRoute pending.request reply pending.directUnicastPossible dest →
+      OfferRoom c s pending.request →
       ServerProbe c entropy s a .clear (recordOffer c s pending.request reply pending.pool dest)
   | stale (s : ServerState) (a : IPv4) (result : ProbeResult) :
       (∀ pending ∈ s.checks, pending.address ≠ a) → ServerProbe c entropy s a result s
@@ -1687,7 +1750,10 @@ inductive ServerObservation where
 /-- RFC 2131 sections 3.1 and 4.1: reserve the largest effect of one
 consumed input: a persistence request and its response after completion.
 Deferred outputs count before storage completes, so completion never
-depends on making room. This is local admission, not a wire refusal. -/
+depends on making room. This is local admission, not a wire refusal.
+The offer table has its own refusal in `ServerReceive`: a full table never
+holds input below the engine, so a REQUEST, RELEASE or DECLINE queued
+behind a DISCOVER still arrives and can free its record. -/
 abbrev ServerRoom (c : ServerConfig) (s : ServerState) : Prop :=
   s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity
 

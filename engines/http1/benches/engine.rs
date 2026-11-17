@@ -1,0 +1,330 @@
+//! What an exchange costs through a client engine, the memory pipe and a
+//! server engine: `engine <workload> <iterations>`. It prints wall time; the
+//! instruction count comes from running it under `perf stat` at two
+//! iteration counts and taking the difference, which leaves out start-up.
+//!
+//! The counts include this driver: the two applications (a request built
+//! per exchange, an answer per request, one allocated room per head) and
+//! the loop that moves items between the engines and the pipe.
+
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::time::Instant;
+
+use fictionet_codec::parse::Span;
+use fictionet_core::byte_stream::pipe::Pipe;
+use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_engine_http1::{
+    BodyKind, Command, Config, Event, Field, Head, Http1, Limits, Octets, StreamCommand,
+    StreamEvent, Version,
+};
+use fictionet_proto_http1::http1 as proto;
+
+#[derive(Clone)]
+struct Buf(Rc<[u8]>);
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match Rc::get_mut(&mut self.0) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
+/// A room for one head. The engine writes the head into it and passes it
+/// down, so each head gets its own.
+fn room() -> Buf {
+    Buf(Rc::from(vec![0u8; 512]))
+}
+
+struct Parts {
+    octets: Vec<u8>,
+    fields: Vec<Field>,
+    words: Vec<Span>,
+}
+
+/// A head's parts, shared: the same head is sent many times.
+#[derive(Clone)]
+struct Shared(Rc<Parts>);
+
+impl Shared {
+    fn new(words: &[&[u8]], fields: &[(&str, &str)]) -> Self {
+        let mut octets = Vec::new();
+        let mut spans = Vec::new();
+        for word in words {
+            let start = octets.len();
+            octets.extend_from_slice(word);
+            spans.push(Span {
+                start,
+                end: octets.len(),
+            });
+        }
+        let mut lines = Vec::new();
+        for (name, value) in fields {
+            let start = octets.len();
+            octets.extend_from_slice(name.as_bytes());
+            let middle = octets.len();
+            octets.extend_from_slice(value.as_bytes());
+            lines.push(Field {
+                name: Span { start, end: middle },
+                value: Span {
+                    start: middle,
+                    end: octets.len(),
+                },
+            });
+        }
+        Shared(Rc::new(Parts {
+            octets,
+            fields: lines,
+            words: spans,
+        }))
+    }
+}
+
+impl Head for Shared {
+    fn octets(&self) -> &[u8] {
+        &self.0.octets
+    }
+
+    fn fields(&self) -> usize {
+        self.0.fields.len()
+    }
+
+    fn field(&self, index: usize) -> Option<Field> {
+        self.0.fields.get(index).copied()
+    }
+}
+
+const HEAD: usize = 32768;
+const LINES: usize = 5500;
+const PIECE: usize = 16384;
+
+type Engine = Http1<Buf, Shared, HEAD, LINES, 16, 32, 16>;
+type Cmd = Command<Buf, Shared>;
+
+fn config() -> Config {
+    Config {
+        decoder: proto::Config {
+            limits: Limits {
+                max_target: 8000,
+                max_header: 16384,
+                max_method: 32,
+                max_trailer: 4096,
+                max_field_line: 8192,
+            },
+            max_content: u64::MAX,
+        },
+        idle_timeout: None,
+        continue_wait: 1000,
+        peer_known_11: true,
+        user_octets: 65536,
+        transport_octets: 65536,
+        piece: PIECE,
+        failed_pipeline: false,
+    }
+}
+
+/// The events the pipe has for one end.
+struct Gives<'a>(&'a mut Pipe<Buf, 16>, bool);
+
+impl Source<Up<StreamEvent<Buf>>> for Gives<'_> {
+    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+        self.0.give(self.1).map(Up)
+    }
+}
+
+struct Commands(VecDeque<Cmd>);
+
+impl Source<Down<Cmd>> for Commands {
+    fn next(&mut self) -> Option<Down<Cmd>> {
+        self.0.pop_front().map(Down)
+    }
+}
+
+struct World {
+    client: Box<Engine>,
+    server: Box<Engine>,
+    pipe: Pipe<Buf, 16>,
+    to_client: Commands,
+    to_server: Commands,
+    answer: Shared,
+    hello: Buf,
+    /// Responses the client's application has seen the end of.
+    done: u64,
+    /// Content octets the two applications received.
+    octets: u64,
+}
+
+impl World {
+    fn new(limit: usize) -> Self {
+        World {
+            client: Box::new(Engine::new(config(), false).expect("a client")),
+            server: Box::new(Engine::new(config(), true).expect("a server")),
+            pipe: Pipe::new(1, 65536, limit).expect("a pipe"),
+            to_client: Commands(VecDeque::new()),
+            to_server: Commands(VecDeque::new()),
+            answer: Shared::new(
+                &[b"OK"],
+                &[("Content-Length", "5"), ("Content-Type", "text/plain")],
+            ),
+            hello: Buf(Rc::from(&b"hello"[..])),
+            done: 0,
+            octets: 0,
+        }
+    }
+
+    fn round(&mut self) {
+        let now = Time(0);
+        let _ = SM::<Down<Cmd>>::step(&mut *self.client, now, &mut self.to_client);
+        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
+        {
+            self.pipe.take(false, command);
+        }
+        let mut events = Gives(&mut self.pipe, false);
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.client, now, &mut events);
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *self.client) {
+            match event {
+                Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
+                Event::EndMessage { .. } => self.done += 1,
+                Event::Refused { .. } => panic!("the client refused a command"),
+                _ => {}
+            }
+        }
+        let _ = SM::<Down<Cmd>>::step(&mut *self.server, now, &mut self.to_server);
+        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
+        {
+            self.pipe.take(true, command);
+        }
+        let mut events = Gives(&mut self.pipe, true);
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.server, now, &mut events);
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *self.server) {
+            match event {
+                Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
+                Event::EndMessage { .. } => {
+                    let room = room();
+                    self.to_server.0.push_back(Command::Response {
+                        head: self.answer.clone(),
+                        version: Version::HTTP_11,
+                        status: 200,
+                        reason: self.answer.0.words[0],
+                        room,
+                        kind: BodyKind::Length(5),
+                        drain: true,
+                    });
+                    self.to_server
+                        .0
+                        .push_back(Command::Content(Octets::new(self.hello.clone())));
+                }
+                Event::Refused { .. } => panic!("the server refused a command"),
+                _ => {}
+            }
+        }
+    }
+
+    fn ask(&mut self, head: &Shared, kind: BodyKind) {
+        let room = room();
+        self.to_client.0.push_back(Command::Request {
+            head: head.clone(),
+            method: head.0.words[0],
+            target: head.0.words[1],
+            version: Version::HTTP_11,
+            room,
+            kind,
+            wait: false,
+        });
+    }
+
+    fn until(&mut self, done: u64) {
+        while self.done < done {
+            self.round();
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let workload = args.get(1).map(String::as_str).unwrap_or("get");
+    let iterations: u64 = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(1000);
+    let get = Shared::new(
+        &[b"GET", b"/index.html"],
+        &[
+            ("Host", "example.test"),
+            ("User-Agent", "bench"),
+            ("Accept", "*/*"),
+        ],
+    );
+    let start = Instant::now();
+    let world = match workload {
+        // One GET and its small response at a time.
+        "get" => {
+            let mut world = World::new(usize::MAX);
+            for i in 0..iterations {
+                world.ask(&get, BodyKind::None);
+                world.until(i + 1);
+            }
+            world
+        }
+        // The same, with the pipe delivering one octet per segment.
+        "octet" => {
+            let mut world = World::new(1);
+            for i in 0..iterations {
+                world.ask(&get, BodyKind::None);
+                world.until(i + 1);
+            }
+            world
+        }
+        // Eight GETs sent before the first response is read.
+        "pipeline" => {
+            let mut world = World::new(usize::MAX);
+            for i in 0..iterations {
+                for _ in 0..8 {
+                    world.ask(&get, BodyKind::None);
+                }
+                world.until((i + 1) * 8);
+            }
+            world
+        }
+        // A PUT whose body is `pieces` pieces of 16 KiB: "body64" is 1 MiB,
+        // "body640" 10 MiB. The cost per piece should be the same.
+        "body64" | "body640" => {
+            let pieces: u64 = if workload == "body64" { 64 } else { 640 };
+            let length = pieces * PIECE as u64;
+            let text = length.to_string();
+            let put = Shared::new(
+                &[b"PUT", b"/upload"],
+                &[("Host", "example.test"), ("Content-Length", &text)],
+            );
+            let piece = Buf(Rc::from(vec![b'x'; PIECE]));
+            let mut world = World::new(usize::MAX);
+            for i in 0..iterations {
+                world.ask(&put, BodyKind::Length(length));
+                for _ in 0..pieces {
+                    world
+                        .to_client
+                        .0
+                        .push_back(Command::Content(Octets::new(piece.clone())));
+                }
+                world.until(i + 1);
+            }
+            world
+        }
+        other => panic!("no workload {other}"),
+    };
+    let elapsed = start.elapsed();
+    assert!(!world.client.overrun() & !world.server.overrun());
+    assert_eq!(world.pipe.refused(), 0);
+    println!(
+        "{workload}: {iterations} iterations, {} responses, {} content octets, {:?} wall, {:.0} ns per iteration",
+        world.done,
+        world.octets,
+        elapsed,
+        elapsed.as_nanos() as f64 / iterations as f64
+    );
+}

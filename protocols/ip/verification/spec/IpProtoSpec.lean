@@ -566,7 +566,9 @@ def ipv4OptionErrors (pos : Nat) : RawOption → List Ipv4Error
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ (ptr - 5) % entry ≠ 0 then
           [.optionBadPointer (pos + 2)] else []) ++
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ ptr + entry - 1 > len then
-          [.optionNoRoom (pos + 2)] else [])
+          [.optionNoRoom (pos + 2)] else []) ++
+        (if len < ptr ∧ byteAt d 1 / 16 = 15 then
+          [.optionBadFlag (pos + 3)] else [])
     else if t = 131 ∨ t = 137 ∨ t = 7 then
       if len < 3 then [.optionBadLength (pos + 1)]
       else
@@ -4704,7 +4706,11 @@ theorem icmp6_roundtrip (c : Codec) (receiver : Icmp6ReceiverContract c.decodeIc
   exact accepted
 
 /-- The spec owns these obligations. Each field must be proved for the actual
-codec implementation, with conversion of Rust values only at the boundary. -/
+codec implementation, with conversion of Rust values only at the boundary.
+The MUST-table contracts for reassembly, host acceptance, the ICMP responders,
+ICMPv6 rate limiting and Identification uniqueness describe stateful endpoint
+behavior. They are not fields here, and the engine's `IpSpec.Interface.Obligations`
+does not reach them either: see the engine spec's implementation interface. -/
 structure Obligations (c : Codec) : Prop where
   receive4 : Ipv4ReceiverContract c.decode4
   send4 : Ipv4EncoderContract c.encode4

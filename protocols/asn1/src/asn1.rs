@@ -159,17 +159,7 @@ impl Header {
         }
         let mut bytes = [0; HEADER_ROOM];
         let mut used = 0usize;
-        let class = match self.tag.class {
-            Class::Universal => 0,
-            Class::Application => 64,
-            Class::ContextSpecific => 128,
-            Class::Private => 192,
-        };
-        put(
-            &mut bytes,
-            &mut used,
-            class | if self.tag.constructed { 32 } else { 0 } | self.tag.number.min(31) as u8,
-        )?;
+        put(&mut bytes, &mut used, self.first_octet())?;
         if self.tag.number >= 31 {
             let mut number = fictionet_codec::ber::PutBase128::new(
                 u128::from(self.tag.number),
@@ -185,6 +175,22 @@ impl Header {
             }
             used = used.checked_add(n).ok_or(Error::TooLong)?;
         }
+        self.finish_emitter(bytes, used)
+    }
+    fn first_octet(self) -> u8 {
+        let class = match self.tag.class {
+            Class::Universal => 0,
+            Class::Application => 64,
+            Class::ContextSpecific => 128,
+            Class::Private => 192,
+        };
+        class | if self.tag.constructed { 32 } else { 0 } | self.tag.number.min(31) as u8
+    }
+    fn finish_emitter(
+        self,
+        mut bytes: [u8; HEADER_ROOM],
+        mut used: usize,
+    ) -> Result<PutHeader, Error> {
         match self.length {
             Length::Indefinite => put(&mut bytes, &mut used, 128)?,
             Length::Definite(n) => {
@@ -282,17 +288,21 @@ impl GetHeader {
                 {
                     return Err(Error::Indefinite);
                 }
-                if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
-                    return Err(Error::TooLong);
-                }
-                self.phase = 3;
-                Ok(Some(Header {
-                    tag: self.tag,
-                    length,
-                }))
+                self.finish_header(length)
             }
             _ => Ok(None),
         }
+    }
+
+    fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
+        if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
+            return Err(Error::TooLong);
+        }
+        self.phase = 3;
+        Ok(Some(Header {
+            tag: self.tag,
+            length,
+        }))
     }
 }
 impl fictionet_codec::parse::Bytewise for GetHeader {
@@ -325,6 +335,23 @@ impl Source<Result<Fed<Header>, Error>> for GetHeader {
         self.out.take()
     }
 }
+
+fn class_label(class: Class) -> &'static str {
+    match class {
+        Class::Universal => "universal",
+        Class::Application => "application",
+        Class::ContextSpecific => "context_specific",
+        Class::Private => "private",
+    }
+}
+
+fn length_value(length: Length) -> ViewValue<'static> {
+    match length {
+        Length::Definite(n) => ViewValue::Number(n as u128),
+        Length::Indefinite => ViewValue::Word("indefinite"),
+    }
+}
+
 impl Parse for GetHeader {
     type Out = Header;
     type Error = Error;
@@ -343,12 +370,7 @@ impl Parse for GetHeader {
         view.field(
             Name::Is("class"),
             place.at,
-            ViewValue::Word(match found.tag.class {
-                Class::Universal => "universal",
-                Class::Application => "application",
-                Class::ContextSpecific => "context_specific",
-                Class::Private => "private",
-            }),
+            ViewValue::Word(class_label(found.tag.class)),
         );
         view.field(
             Name::Is("constructed"),
@@ -360,14 +382,7 @@ impl Parse for GetHeader {
             place.at,
             ViewValue::Number(u128::from(found.tag.number)),
         );
-        view.field(
-            Name::Is("length"),
-            place.at,
-            match found.length {
-                Length::Definite(n) => ViewValue::Number(n as u128),
-                Length::Indefinite => ViewValue::Word("indefinite"),
-            },
-        );
+        view.field(Name::Is("length"), place.at, length_value(found.length));
         view.close();
     }
 }
@@ -460,6 +475,11 @@ impl Check {
         if self.tag.class != Class::Universal {
             return Ok(());
         }
+        self.content_byte(byte, rules)?;
+        self.finish_byte(byte)
+    }
+
+    fn content_byte(&mut self, byte: u8, rules: Rules) -> Result<(), Error> {
         match self.tag.number {
             1 if self.count != 0 || rules == Rules::Der && !matches!(byte, 0 | 255) => {
                 return Err(Error::Boolean);
@@ -517,6 +537,10 @@ impl Check {
             }
             _ => {}
         }
+        Ok(())
+    }
+
+    fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.count == 0 {
             self.first = byte;
         }

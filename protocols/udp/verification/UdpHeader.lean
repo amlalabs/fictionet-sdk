@@ -128,7 +128,7 @@ theorem u16Field_laws (set : Seen → U16 → Seen) (rule : Seen → Option udp.
     (u16Field set rule get put).Laws refusals where
   reads := (u16_be_reads uintStart rfl)
   single := uint_single
-  opens := ⟨.nothing, by simp [u16Field, uintReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [u16Field, uintReads]⟩
   shifted := fun _ _ => rfl
   into := fun e => by
     cases e <;> simp [u16Field, intoError, core.convert.IntoFrom.into,

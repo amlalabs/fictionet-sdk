@@ -17,6 +17,10 @@ public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC_Seen_Insts_CoreCloneClone_clone
 public import FictionetProtoModbus.Groups.modbus_MaskWrite
 public import FictionetProtoModbus.Groups.modbus_MaskWriteError
+public import FictionetProtoModbus.Groups.modbus_encode_mask_write
+public import FictionetProtoModbus.Groups.modbus_FileReadSub
+public import FictionetProtoModbus.Groups.modbus_FileReadError
+public import FictionetProtoModbus.Groups.modbus_FileReadScan
 public import FictionetProtoModbus.Groups.modbus_EmptyRequest
 public import FictionetProtoModbus.Groups.modbus_EmptyRequestError
 public import FictionetProtoModbus.Groups.modbus_FifoRequestError
@@ -38,6 +42,15 @@ public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC
 public import FictionetProtoModbus.Groups.modbus_ReadError
 public import FictionetProtoModbus.Groups.modbus_read_limit
 public import FictionetProtoModbus.Groups.modbus_read_code
+public import FictionetProtoModbus.Groups.modbus_MultipleWriteFunction
+public import FictionetProtoModbus.Groups.modbus_MultipleWrite
+public import FictionetProtoModbus.Groups.modbus_MultipleWriteError
+public import FictionetProtoModbus.Groups.modbus_multiple_limit
+public import FictionetProtoModbus.Groups.modbus_multiple_bytes
+public import FictionetProtoModbus.Groups.modbus_read_range
+public import FictionetProtoModbus.Groups.modbus_ReadWriteRegisters
+public import FictionetProtoModbus.Groups.modbus_ReadWriteError
+public import FictionetProtoModbus.Groups.modbus_encode_read
 public import FictionetProtoModbus.Groups.modbus_ReadResponse
 public import FictionetProtoModbus.Groups.modbus_ResponseError
 public import FictionetProtoModbus.Groups.modbus_read_bytes

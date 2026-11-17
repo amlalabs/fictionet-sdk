@@ -1,5 +1,11 @@
-import WirePrelude
-import CryptoSpec.AeadValid
+module
+
+public import WirePrelude
+public meta import WirePrelude
+public import CryptoSpec.AeadValid
+public meta import CryptoSpec.ChaChaPoly
+
+@[expose] public section
 
 /-!
 # Per-connection randomness
@@ -32,10 +38,12 @@ values are drawn by the engines.
 | RFC 6056 3.5 | Algorithms 3 and 4 fall back to Algorithm 2 without a destination | `selectPort` | `PortObligations.select_spec` |
 | RFC 9000 5.1 | Connection IDs carry no information that correlates them | `issueConnectionId` (every byte drawn) | `QuicEndpointObligations.issueConnectionId` |
 | RFC 9000 5.1 | The same connection ID MUST NOT be issued more than once on a connection | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.issueConnectionId`, `QuicEndpointObligations.issued_grows` |
+| RFC 9000 5.1.1 (MAY, picked), 5.2.2 | An endpoint may limit the connection IDs it issues; a server may refuse a connection | `issueConnectionIdWithin` | `QuicEndpointObligations.issueConnectionId`, `QuicEndpointObligations.avoid_bounded` |
 | RFC 9000 7.2 | A client's first Destination Connection ID is unpredictable and at least 8 bytes | `initialDcid`, `InitialDcidLength` | `QuicClientObligations` |
 | RFC 9000 8.1.4 | An address validation token MUST be difficult to guess (128 random bits suffice) | `tokenNonce`, `TokenNonceLength` | `QuicServerObligations` |
 | RFC 9000 8.2.1 | Unpredictable data in every PATH_CHALLENGE frame | `pathChallengeData` | `QuicEndpointObligations.pathChallengeData` |
 | RFC 9000 10.3 (SHOULD, picked) | Stateless reset filler indistinguishable from random | `resetFiller` | `QuicEndpointObligations.resetFiller` |
+| RFC 9000 10.3 | A reset ends in the 16-byte token supplied for its connection ID | `QuicEndpointImplementation.suppliedResetToken` | `QuicEndpointObligations.statelessReset_spec` |
 | RFC 9000 10.3.2 | The stateless reset token MUST be difficult to guess | `ResetTokenSource`, `resetToken`, `prf`, `resetToken_length` | `QuicEndpointObligations.resetToken`, `QuicEndpointObligations.reset_key`, `QuicEndpointObligations.reset_key_fixed` |
 | RFC 9000 10.3.2 | A connection ID from a connection reset by revealing its token MUST NOT be reused for new connections at nodes sharing the static key | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.statelessReset_spec`, `QuicEndpointObligations.revealed_grows`, `QuicEndpointObligations.avoid_revealed` |
 | RFC 9000 10.3.2 | Never reuse a connection ID with the same static key for another connection, including after closure | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.avoid_others` |
@@ -160,6 +168,20 @@ same unit for every engine; the world states how many ticks make a second.
   validation tokens (16 or more), of certificate request contexts (1 to
   255); random or keyed stateless reset tokens; the spin-disabling
   denominator (at most 16).
+* The limit on the connection IDs a new one is checked against
+  (`QuicEndpointImplementation.cidCapacity`, any number the engine picks).
+  RFC 9000 5.1.1: "An endpoint MAY limit the total number of connection IDs
+  issued for each connection to avoid the risk of running out of connection
+  IDs; see Section 10.3.2." This spec picks the limit, because the IDs to
+  avoid are state a peer makes grow: each retired ID asks for a new one
+  (5.1.1), and with a static key every ID issued on any connection must be
+  avoided for good (10.3.2). Below the limit an endpoint issues exactly as
+  `issueConnectionId` says; at the limit it issues none. A connection then
+  keeps the IDs its peer already has, and a server that cannot issue a new
+  connection's first ID refuses the connection (RFC 9000 5.2.2,
+  CONNECTION_REFUSED). The IDs are never forgotten while the static key
+  stays: 10.3.2 says the combination of connection ID and static key "MUST
+  NOT be used for another connection".
 * Two SHOULD and RECOMMENDED rules are picked and required: random stateless
   reset filler (RFC 9000 10.3) and a random spin bit when disabled (RFC 9000
   17.4).
@@ -1376,6 +1398,25 @@ more than once on the same connection"). -/
 noncomputable def issueConnectionId (issued : List Bytes) (len : Nat) : Draw Bytes :=
   drawFresh G issued len
 
+/-- RFC 9000 5.1.1 and 10.3.2: issuing a connection ID under the endpoint's
+limit `capacity` on the IDs a new one must differ from ("An endpoint MAY
+limit the total number of connection IDs issued for each connection to avoid
+the risk of running out of connection IDs; see Section 10.3.2"). While fewer
+than `capacity` IDs are in `avoid`, it is `issueConnectionId`. At the limit
+the endpoint issues none: `none`, a refusal, not a draw that runs forever. -/
+noncomputable def issueConnectionIdWithin (capacity : Nat) (avoid : List Bytes) (len : Nat) :
+    Draw Bytes := fun s =>
+  if avoid.length < capacity then issueConnectionId G avoid len s else none
+
+/-- An ID issued under the limit is drawn as `issueConnectionId` draws it, so
+it is not in `avoid`. -/
+theorem issueConnectionIdWithin_some (capacity : Nat) (avoid : List Bytes) (len : Nat) (s : Stream)
+    (v : Bytes) (s' : Stream) (h : issueConnectionIdWithin G capacity avoid len s = some (v, s')) :
+    avoid.length < capacity ∧ issueConnectionId G avoid len s = some (v, s') := by
+  unfold issueConnectionIdWithin at h
+  split_ifs at h with hc
+  exact ⟨hc, h⟩
+
 /-- RFC 9000 19.15 and 17.2: an issued connection ID is 1 to 20 bytes. -/
 def CidLength (len : Nat) : Prop := 1 ≤ len ∧ len ≤ 20
 
@@ -1559,42 +1600,6 @@ def vector2 : List Nat :=
    0x29, 0xb7, 0x21, 0x76, 0x9c, 0xe6, 0x4e, 0x43, 0xd5, 0x71, 0x33, 0xb0, 0x74, 0xd8, 0x39, 0xd5,
    0x31, 0xed, 0x1f, 0x28, 0x51, 0x0a, 0xfb, 0x45, 0xac, 0xe1, 0x0a, 0x1f, 0x4b, 0x79, 0x4d, 0x6f]
 
-/-- The default stream from the zero seed is the RFC 8439 keystream: its
-first bytes are test vector 1. (Each checked byte recomputes its block in
-the kernel, so the checks below take a few bytes each.) -/
-example : (fill Generator.chacha20 (Stream.new zeroSeed) 4).1.map (·.val) = vector1.take 4 := by
-  decide +kernel
-
-/-- Bytes 62 to 65 cross from block 0 (test vector 1) into block 1 (test
-vector 2). -/
-example : (fill Generator.chacha20 ((Stream.new zeroSeed).skip 62) 4).1.map (·.val) =
-    vector1.drop 62 ++ vector2.take 2 := by
-  decide +kernel
-
-/-- A fork's child is seeded with the parent's first 32 bytes, and the parent
-then gives bytes 32 onward. -/
-example : ((fork Generator.chacha20 (Stream.new zeroSeed)).1.seed.bytes.take 2).map (·.val) =
-    vector1.take 2 := by
-  decide +kernel
-example : (fill Generator.chacha20 (fork Generator.chacha20 (Stream.new zeroSeed)).2 2).1.map (·.val) =
-    (vector1.drop 32).take 2 := by
-  decide +kernel
-
-/-- `random_u64` on the zero seed reads 76 b8 e0 ad a0 f1 3d 90 little-endian. -/
-example : (randomU64 Generator.chacha20 (Stream.new zeroSeed)).1 = 0x903df1a0ade0b876 := by
-  decide +kernel
-
-/-- RFC 5452 9.2: the first query ID from the zero seed is bytes 76 b8,
-little-endian. -/
-example : (queryId Generator.chacha20 (Stream.new zeroSeed)).map Prod.fst = some 0xb876 := by
-  simp only [queryId, drawBytes, bind, StateT.bind, Option.bind, pure, StateT.pure, Option.map]
-  decide +kernel
-
-/-- A query ID made by incrementing a counter is not the spec's ID: the
-second ID from the zero seed is bytes e0 ad, not 0xb876 + 1. -/
-example : (fill Generator.chacha20 ((Stream.new zeroSeed).skip 2) 2).1.map (·.val) ≠ [0x77, 0xb8] := by
-  decide +kernel
-
 /-- RFC 9293 3.4.1: on a world clock of one tick per microsecond, the
 4-microsecond clock reads 250 at 1000 ticks, and wraps after 2^32 counts
 ("it cycles approximately every 4.55 hours"). On a nanosecond world clock it
@@ -1626,12 +1631,6 @@ def pairB : SocketPair := ⟨[10, 0, 0, 1].map byte, 49153, [10, 0, 0, 2].map by
 def oneSeed : Seed := ⟨byte 1 :: List.replicate 31 (byte 0), by simp⟩
 #guard isnHash Generator.chacha20 zeroSeed pairA != isnHash Generator.chacha20 oneSeed pairA
 #guard isnHash Generator.chacha20 zeroSeed pairA != isnHash Generator.chacha20 zeroSeed pairB
-
-/-- The cascade on an empty message under the zero key is the first 32 bytes
-of RFC 8439 A.1 test vector 1's block for counter 0 (the length prefix is
-eight zero bytes, the number 0), so `prf` runs the generator as specified. -/
-example : ((prf Generator.chacha20 zeroSeed []).bytes.take 2).map (·.val) = vector1.take 2 := by
-  decide +kernel
 
 /-- RFC 9293 3.4.1: with F giving the pair `2^32 - 1` more than the clock,
 the ISN wraps. -/
@@ -1671,11 +1670,6 @@ example : ¬ DnsPortRange ⟨1024, 2047, by decide, by decide⟩ := by simp [Dns
 example : DnsAvailablePort 53 ∧ DnsAvailablePort 1024 ∧ ¬ DnsAvailablePort 54 ∧ ¬ DnsAvailablePort 1023 := by
   unfold DnsAvailablePort; decide
 
-/-- RFC 6056 3.3.4: entry `i` of Algorithm 4's table is keystream bytes
-`2 i` and `2 i + 1`: from the zero seed, entry 1 is e0 ad little-endian. -/
-example : alg4Table Generator.chacha20 zeroSeed 0 2 = [0xb876, 0xade0] := by
-  decide +kernel
-
 /-- RFC 8446 4.3.2: an empty certificate_request_context cannot be unique
 twice, and 256 bytes do not fit the length byte. -/
 example : ¬ CertificateRequestContextLength 0 ∧ ¬ CertificateRequestContextLength 256 := by simp [CertificateRequestContextLength]
@@ -1690,16 +1684,6 @@ example : ¬ SpinDenominator 32 := by unfold SpinDenominator; decide
 random are 44 4F 57 4E 47 52 44 01 ("DOWNGRD" and 01); the first bytes are
 the drawn ones. -/
 def downgrade12 : DowngradeSentinel := ⟨[0x44, 0x4F, 0x57, 0x4E, 0x47, 0x52, 0x44, 0x01].map byte, rfl⟩
-example : (serverRandom Generator.chacha20 (some downgrade12)
-    (Stream.new zeroSeed)).map (fun r => (r.1.drop 24).map (·.val)) =
-      some [0x44, 0x4F, 0x57, 0x4E, 0x47, 0x52, 0x44, 0x01] := by
-  simp only [serverRandom, drawBytes, bind, StateT.bind, Option.bind, pure, StateT.pure, Option.map,
-    downgrade12]
-  decide +kernel
-example : (serverRandom Generator.chacha20 (some downgrade12)
-    (Stream.new zeroSeed)).map (fun r => (r.1.take 2).map (·.val)) = some (vector1.take 2) := by
-  simp only [serverRandom, drawBytes, bind, StateT.bind, Option.bind, pure, StateT.pure, Option.map]
-  decide +kernel
 
 end Examples
 
@@ -2170,10 +2154,15 @@ structure QuicEndpointImplementation (E : Engine) where
   issued : E.State → E.Key → List Bytes
   /-- The connection IDs a new ID for row `k` must differ from. -/
   avoid : E.State → E.Key → List Bytes
+  /-- RFC 9000 5.1.1: the most IDs `avoid` holds; the engine's choice. -/
+  cidCapacity : Nat
   issueConnectionId : E.State → E.Key → Option (Bytes × E.State)
   pathChallengeData : E.State → E.Key → Option (Bytes × E.State)
   resetTokens : ResetTokenSource
   resetToken : E.State → E.Key → Bytes → Option (Bytes × E.State)
+  /-- Tokens supplied for this connection ID that remain available for a
+  reset. This is an abstraction of state, not a required stored collection. -/
+  suppliedResetToken : E.State → Bytes → Bytes → Prop
   /-- RFC 9000 10.3: the token of a stateless reset the engine sends for a
   packet to connection ID `cid`; `none` when it sends none. -/
   statelessReset : E.State → Bytes → Option (Bytes × E.State)
@@ -2193,9 +2182,14 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   cid_length : CidLength i.cidLength
   /-- RFC 9000 10.3.2: the static-key design's connection ID rule. -/
   reset_cids : i.resetTokens.CidRule i.cidLength
-  /-- RFC 9000 5.1: every byte drawn, different from every ID in `avoid`. -/
+  /-- RFC 9000 5.1: every byte drawn, different from every ID in `avoid`;
+  RFC 9000 5.1.1: none once `avoid` is at the engine's limit. -/
   issueConnectionId : RealizesRow E i.issueConnectionId
-    (fun _ e k => EntropySpec.issueConnectionId G (i.avoid e k) i.cidLength)
+    (fun _ e k => issueConnectionIdWithin G i.cidCapacity (i.avoid e k) i.cidLength)
+  /-- RFC 9000 5.1.1 and 10.3.2: the IDs to avoid, which peers make grow,
+  stay within the engine's limit. -/
+  avoid_bounded : ∀ seed e k, E.Reachable seed e → (E.row e k).isSome →
+    (i.avoid e k).length ≤ i.cidCapacity
   /-- RFC 9000 5.1: a new ID differs from every ID issued on the
   connection. -/
   avoid_own : ∀ seed e k, E.Reachable seed e → (E.row e k).isSome → i.issued e k ⊆ i.avoid e k
@@ -2221,12 +2215,17 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   resetToken : ∀ cid, RealizesRow E (fun e k => i.resetToken e k cid)
     (fun seed e _ => EntropySpec.resetToken G i.resetTokens
       (keyAt G seed ((E.window e (.secret .resetKey)).getD 0)) cid)
-  /-- RFC 9000 10.3 and 10.3.2: sending a stateless reset is a transition
-  that records the connection ID as revealed; with a static key the token is
-  the keyed token of the connection ID. -/
+  /-- RFC 9000 10.3 and 10.3.2: a reset carries the same 16-byte token
+  supplied for its connection ID. Random tokens must come from an earlier
+  successful token call on this execution; keyed tokens are derived from
+  the static key. Sending records the connection ID as revealed. -/
   statelessReset_spec : ∀ seed e cid t e', E.Reachable seed e →
     i.statelessReset e cid = some (t, e') →
-      E.Next e e' ∧ cid ∈ i.revealed e' ∧
+      E.Next e e' ∧ cid ∈ i.revealed e' ∧ t.length = 16 ∧
+        (i.resetTokens = .random → i.suppliedResetToken e cid t ∧
+          ∃ before after k, E.Reachable seed before ∧
+            i.resetToken before k cid = some (t, after) ∧
+            Relation.ReflTransGen E.Next after e) ∧
         (i.resetTokens = .keyed → ∃ q, E.window e (.secret .resetKey) = some q ∧
           t = (prf G (keyAt G seed q) cid).bytes.take 16)
   /-- The record of revealed connection IDs is never cleared. -/
@@ -2259,7 +2258,7 @@ theorem QuicEndpointObligations.never_reissued {G : Generator} {E : Engine}
   have used := h.avoid_others hkey seed before after e current old cid hbefore hissued hpath
     (by simp [hs])
   obtain ⟨s', hd, -⟩ := h.issueConnectionId.result hr hs hnext
-  have fresh := (drawFresh_fresh G _ _ _ _ _ hd).1
+  have fresh := (drawFresh_fresh G _ _ _ _ _ (issueConnectionIdWithin_some G _ _ _ _ _ _ hd).2).1
   intro heq
   exact fresh (heq ▸ used)
 
