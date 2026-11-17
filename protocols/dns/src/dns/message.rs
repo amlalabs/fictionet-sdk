@@ -564,6 +564,11 @@ impl Cursor {
         if self.limit - self.at < width {
             return Err(Flaw::Cut.into());
         }
+        // The label lies in `bytes` as well as in its run, so the span
+        // written is the label itself.
+        if bytes.len() - self.at < width {
+            return Err(Flaw::Cut.into());
+        }
         if 255 - self.size < width {
             return Err(Error::Name);
         }
@@ -1051,19 +1056,37 @@ impl DataRule {
     fn finish(&self) -> Result<(), Error> {
         match self {
             Self::Failed(error) => Err(*error),
-            Self::Opaque
-            | Self::Names {
-                skip: 0,
-                left: 0,
-                tail: 0,
-                ..
-            } => Ok(()),
-            Self::Characters {
-                left: 0,
-                count,
-                pair,
-            } if (*pair && *count == 2) || (!pair && *count > 0) => Ok(()),
-            _ => Err(Error::Rdata),
+            Self::Opaque => Ok(()),
+            Self::Names {
+                skip, left, tail, ..
+            } => {
+                if *skip != 0 {
+                    return Err(Error::Rdata);
+                }
+                if *left != 0 {
+                    return Err(Error::Rdata);
+                }
+                if *tail != 0 {
+                    return Err(Error::Rdata);
+                }
+                Ok(())
+            }
+            Self::Characters { left, count, pair } => {
+                if *left != 0 {
+                    return Err(Error::Rdata);
+                }
+                // HINFO holds exactly two strings, TXT one or more.
+                if *pair {
+                    if *count == 2 {
+                        return Ok(());
+                    }
+                    return Err(Error::Rdata);
+                }
+                if *count > 0 {
+                    return Ok(());
+                }
+                Err(Error::Rdata)
+            }
         }
     }
 }

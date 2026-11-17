@@ -64,34 +64,44 @@ def dns_message.Cursor.literal
               fictionet_codec.error.Flaw.Cut
           ok (core.result.Result.Err e, self)
         else
-          let i3 ← 255#usize - self.size
-          if i3 < width
-          then ok (core.result.Result.Err dns_message.Error.Name, self)
+          let i3 := Slice.len bytes
+          let i4 ← i3 - self.at
+          if i4 < width
+          then
+            let e ←
+              core.convert.IntoFrom.into
+                dns_message.Error.Insts.CoreConvertFromFlaw
+                fictionet_codec.error.Flaw.Cut
+            ok (core.result.Result.Err e, self)
           else
-            let i4 ← self.at + width
-            let i5 ← self.size + width
-            if tag = 0#u8
-            then
-              if self.inline
+            let i5 ← 255#usize - self.size
+            if i5 < width
+            then ok (core.result.Result.Err dns_message.Error.Name, self)
+            else
+              let i6 ← self.at + width
+              let i7 ← self.size + width
+              if tag = 0#u8
               then
-                ok (core.result.Result.Ok (some
-                  { start := self.at, «end» := i4 }),
-                  {
-                    self
-                      with
-                      «at» := i4,
-                      size := i5,
-                      inline := false,
-                      «end» := i4,
-                      done := true
-                  })
+                if self.inline
+                then
+                  ok (core.result.Result.Ok (some
+                    { start := self.at, «end» := i6 }),
+                    {
+                      self
+                        with
+                        «at» := i6,
+                        size := i7,
+                        inline := false,
+                        «end» := i6,
+                        done := true
+                    })
+                else
+                  ok (core.result.Result.Ok (some
+                    { start := self.at, «end» := i6 }),
+                    { self with «at» := i6, size := i7, done := true })
               else
                 ok (core.result.Result.Ok (some
-                  { start := self.at, «end» := i4 }),
-                  { self with «at» := i4, size := i5, done := true })
-            else
-              ok (core.result.Result.Ok (some
-                { start := self.at, «end» := i4 }),
-                { self with «at» := i4, size := i5 })
+                  { start := self.at, «end» := i6 }),
+                  { self with «at» := i6, size := i7 })
 
 end fictionet_proto_dns
