@@ -2317,7 +2317,8 @@ def ListenRouted (states : List State) (t : Tuple) : Option State → Prop
 
 /-- RFC 9293 §3.4 and RFC 8684 §3.2: one TCP socket below the host, for one
 subflow: the subflow's tuple, TCP's state for it, and its initial receive
-sequence number (`Subflow.irs`) once a SYN has arrived on it. -/
+sequence number (`Subflow.irs`) while TCP has a receive sequence (`irsAfter`,
+`keptIrs`). -/
 structure Socket where
   tuple : Tuple
   tcb : TcpSpec.Tcb
@@ -2599,13 +2600,51 @@ def ownerOf (states : List State) (t : Tuple) : Option (Nat × Nat) :=
   (firstIdx (fun s => s.paths.any (livePath t)) states).bind fun i =>
     states[i]?.bind fun s => (s.paths.find? (livePath t)).map fun p => (i, p.id)
 
-/-- RFC 8684 §3.3.1 and RFC 9293 §3.4: a socket's initial receive sequence
-number after an event that brings in `arrival`, the segment TCP accepted
-(`acceptedArrival`): the sequence number of the first accepted SYN on it. -/
-def irsAfter (irs : Option Int) (arrival : Option TcpSpec.Segment) : Option Int :=
-  match irs, arrival with
-  | none, some seg => if seg.syn then some (seg.seq.toNat : Int) else none
-  | irs, _ => irs
+/-- RFC 9293 §3.10.7.2, §3.10.7.3, §3.10.7.4 and RFC 6191 §2: TCP in state
+`t` takes the accepted SYN `seg` as the start of a new receive sequence. It
+does so on a closed socket (`request`), on a listener, in SYN-SENT, and when
+the SYN reopens TIME-WAIT. In any other state TCP accepts a SYN only in a
+passive SYN-RECEIVED (`SynchronizedAccepts`), and there it returns to LISTEN
+and starts no sequence. -/
+def opensReceive (t : TcpSpec.Tcb) (seg : TcpSpec.Segment) : Bool :=
+  seg.syn && (t.state == .closed || t.state == .listen || t.state == .synSent ||
+    t.state == .timeWait)
+
+/-- RFC 8684 §3.3.1 and RFC 9293 §3.4, §3.10.7: the initial receive sequence
+number of a socket in TCP state `t`, with `irs` kept so far, for an event
+that brings in `arrival`, the segment TCP accepted (`acceptedArrival`). An
+accepted SYN that starts a new receive sequence (`opensReceive`) sets it, in
+TCP's frame (`TcpSpec.receiveSegment` then sets `rcvNext := seq.toNat + 1`);
+otherwise it is the one kept. -/
+def irsAfter (t : TcpSpec.Tcb) (irs : Option Int) : Option TcpSpec.Segment → Option Int
+  | some seg => if opensReceive t seg then some (seg.seq.toNat : Int) else irs
+  | none => irs
+
+/-- RFC 9293 §3.3.2 and §3.10.7: the initial receive sequence number the host
+keeps after TCP's step to state `after`. TCP has a receive sequence from
+SYN-RECEIVED on; when it is back in CLOSED, LISTEN or SYN-SENT (a reset, a
+close, a passive SYN-RECEIVED returned to LISTEN), the number is forgotten,
+and the next accepted SYN sets it again. -/
+def keptIrs (after : TcpSpec.Tcb) (irs : Option Int) : Option Int :=
+  match after.state with
+  | .closed | .pending | .listen | .synSent => none
+  | _ => irs
+
+theorem keptIrs_none (after : TcpSpec.Tcb) : keptIrs after none = none := by
+  unfold keptIrs; split <;> rfl
+
+/-- RFC 8684 §3.3.1 and RFC 9293 §3.10.7.3: the base positions on a socket
+in TCP state `t` are relative to: its initial receive sequence number `irs`,
+or, before TCP has one (SYN-SENT, where TCP accepts a RST that answers our
+SYN), `rcvNext - 1`. Either way TCP's `rcvNext` is position 1, the engine's
+`Path.rcvNxt` before any segment, so the RST that answers our SYN is at the
+position the engine expects (`tcpAcceptable`). -/
+def frameBase (t : TcpSpec.Tcb) (irs : Option Int) : Int := irs.getD (t.rcvNext - 1)
+
+/-- The subflow an event on socket `sock` is read against, with initial
+receive sequence number `irs` (`frameBase`). Its path is set by `dispatch`. -/
+def Socket.subflow (sock : Socket) (irs : Option Int) : Subflow :=
+  ⟨0, sock.tuple, sock.tcb, frameBase sock.tcb irs⟩
 
 /-- RFC 8684 §3.2: TCP segment `seg` on subflow `sub` is a JOIN SYN that no
 incarnation of host `h` takes: received as a JOIN SYN, it is routed to none.
@@ -2618,15 +2657,12 @@ def Parts.unknownJoin {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
   | some r => (joinSynToken? r).isSome &&
       ((impl.route (h.conns.map (·.2)) r).bind fun i => h.conns[i]?).isNone
 
-/-- The JOIN SYN the host refuses on socket `sock`: the accepted arrival
-`arrival` (with the socket's initial receive sequence number `irs` after it),
-when it is a JOIN SYN no incarnation takes (`unknownJoin`). -/
-def Parts.joinRefused {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (sock : Socket)
-    (irs : Option Int) (arrival : Option TcpSpec.Segment) : Option TcpSpec.Segment :=
-  match irs, arrival with
-  | some irs, some seg =>
-    if impl.unknownJoin h ⟨0, sock.tuple, sock.tcb, irs⟩ seg then some seg else none
-  | _, _ => none
+/-- The JOIN SYN the host refuses on subflow `sub`: the accepted arrival
+`arrival`, when it is a JOIN SYN no incarnation takes (`unknownJoin`). -/
+def Parts.joinRefused {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (sub : Subflow) :
+    Option TcpSpec.Segment → Option TcpSpec.Segment
+  | some seg => if impl.unknownJoin h sub seg then some seg else none
+  | none => none
 
 /-- RFC 8684 §3.2 ("the receiver will send back a reset (RST) signal,
 analogous to an unknown port in TCP, containing an MP_TCPRST option (Section
@@ -2689,16 +2725,24 @@ segment TCP accepts (`acceptedArrival`, TCP's verdict `TcpAccepts` on the
 state the host keeps for the socket) counts as arriving; a segment TCP drops
 never reaches the engine (RFC 8684 §3, RFC 5961).
 
+The socket's initial receive sequence number for the event is `irsAfter`:
+an accepted SYN that starts a receive sequence sets it.
+
 * An accepted JOIN SYN that no incarnation takes (`joinRefused`) is refused:
   the host sends a RST with MP_TCPRST (`refuse`), and TCP does not step.
 * Otherwise:
   1. TCP steps (`tcp`) on the state the host keeps for the socket; the host
-     keeps TCP's new state and queues its effects (`tcpEffects`).
-  2. Once the socket's `irs` is known, the accepted segment goes to its
-     incarnation as a `packet` (`dispatch`), read against TCP's state before
-     the event (`Subflow`).
-  3. TCP's state after the event goes as `tcpProgress` (`progress`) to the
-     incarnation that holds the subflow (`ownerOf`). -/
+     keeps TCP's new state, the initial receive sequence number while TCP
+     has a receive sequence (`keptIrs`), and queues TCP's effects
+     (`tcpEffects`).
+  2. Every accepted segment goes to its incarnation as a `packet`
+     (`dispatch`), read against TCP's state before the event
+     (`Socket.subflow`). This includes the RST that answers our SYN in
+     SYN-SENT (RFC 8684 §3.2, §3.6), before TCP has a receive sequence.
+  3. When the socket has an initial receive sequence number, TCP's state
+     after the event goes as `tcpProgress` (`progress`) to the incarnation
+     that holds the subflow (`ownerOf`). Before that TCP has no receive
+     position to report. -/
 noncomputable def Parts.tcpEvent {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
     (time k : Nat) (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) : Host σ Seed :=
   open Classical in
@@ -2707,18 +2751,18 @@ noncomputable def Parts.tcpEvent {σ Seed : Type} (impl : Parts σ Seed) (h : Ho
   | none => h
   | some sock =>
     let arrival := acceptedArrival sock.tcb ch ((time : Rat) / 1000) e
-    match impl.joinRefused h sock (irsAfter sock.irs arrival) arrival with
+    let irs := irsAfter sock.tcb sock.irs arrival
+    match impl.joinRefused h (sock.subflow irs) arrival with
     | some seg => impl.refuse h sock.tuple seg
     | none =>
       let result := impl.tcp sock.tcb ch ((time : Rat) / 1000) e
-      let h := h.afterTcp k sock result (irsAfter sock.irs arrival)
-      match irsAfter sock.irs arrival with
+      let h := h.afterTcp k sock result (keptIrs result.1 irs)
+      let h := match arrival with
+        | none => h
+        | some seg => impl.arrive h time (sock.subflow irs) seg keep
+      match irs with
       | none => h
-      | some irs =>
-        let h := match arrival with
-          | none => h
-          | some seg => impl.arrive h time ⟨0, sock.tuple, sock.tcb, irs⟩ seg keep
-        impl.report h time sock.tuple result.1 irs
+      | some irs => impl.report h time sock.tuple result.1 irs
 
 /-- RFC 8684 §3 to §3.3.5: the host's step as the composition of the parts.
 A new incarnation starts with the keys of the live ones (`liveKeys`) and its
@@ -2765,8 +2809,10 @@ inductive Impl.HostReachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
 * `host`: the host's step is `hostOf`, the composition of the parts above. It
   is what makes the other fields constrain a run: TCP's state is what `tcp`
   computes (`Obligations.host_tcp`), arriving segments reach the engine
-  through `receive` and `route` (`Obligations.dispatch_segment`) and only
-  when TCP accepts them (`Obligations.host_dropped`), a JOIN SYN whose token
+  through `receive` and `route` (`Obligations.dispatch_segment`), every
+  segment TCP accepts does, the RST that answers our SYN included
+  (`Obligations.host_accepted`), and only those do
+  (`Obligations.host_dropped`), a JOIN SYN whose token
   no incarnation has gets a RST with MP_TCPRST (`Obligations.host_refuse`,
   `Obligations.unknownJoin_iff`), outputs
   reach TCP through `send` (`Obligations.deliver_toTcp`), and the live keys
@@ -2952,18 +2998,20 @@ theorem Impl.report_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ 
 
 /-- RFC 9293 §3.10 and RFC 8684 §3.3.1: after a TCP event on a socket that
 does not bring in a segment to ignore or a JOIN SYN to refuse, the host keeps
-TCP's own step of the state it kept for that socket, and the socket's initial
-receive sequence number is that of the first SYN TCP accepted on it. -/
+TCP's own step of the state it kept for that socket. The socket's initial
+receive sequence number is set by an accepted SYN that starts a receive
+sequence (`irsAfter`) and kept while TCP has one (`keptIrs`). -/
 theorem Obligations.host_tcp {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
     (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
     (e : TcpSpec.Event) (keep : Bool) (sock : Socket) (hk : hs.sockets[k]? = some sock)
     (he : ¬ EventIgnored e)
-    (hn : impl.joinRefused hs sock
-      (irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))
+    (hn : impl.joinRefused hs
+      (sock.subflow (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
       (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e) = none) :
     (impl.host hs time (.tcp k ch e keep)).sockets[k]? =
       some ⟨sock.tuple, (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1,
-        irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)⟩ := by
+        keptIrs (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1
+          (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))⟩ := by
   rw [h.host]
   have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
       TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
@@ -2971,18 +3019,22 @@ theorem Obligations.host_tcp {σ Seed : Type} {c : Config} {draws : Nat} {impl :
   have hlen : k < hs.sockets.length := (List.getElem?_eq_some_iff.mp hk).1
   have hset : ∀ g : Host σ Seed, g.sockets = (hs.afterTcp k sock
       (impl.tcp sock.tcb ch ((time : Rat) / 1000) e)
-      (irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))).sockets →
+      (keptIrs (impl.tcp sock.tcb ch ((time : Rat) / 1000) e).1
+        (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))).sockets →
       g.sockets[k]? =
         some ⟨sock.tuple, (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1,
-          irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)⟩ := by
+          keptIrs (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1
+            (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))⟩ := by
     intro g hg
     rw [hg]
     simp [Host.afterTcp, ht, hlen]
   simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, hn]
+  apply hset
   split
-  · exact hset _ rfl
-  · apply hset
-    rw [Impl.report_sockets]
+  · split
+    · rfl
+    · rw [Impl.arrive_sockets]
+  · rw [Impl.report_sockets]
     split
     · rfl
     · rw [Impl.arrive_sockets]
@@ -3044,13 +3096,25 @@ theorem Impl.tcpEvent_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h
       split
       · exact hi
       · have h1 : impl.HostInv c (h.afterTcp k sock (impl.tcp sock.tcb ch ((time : Rat) / 1000) e)
-            (irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))) := hi
-        split
-        · exact h1
-        · apply report
-          split
+            (keptIrs (impl.tcp sock.tcb ch ((time : Rat) / 1000) e).1
+              (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))) := hi
+        have h2 : ∀ a, impl.HostInv c (match a with
+            | none => h.afterTcp k sock (impl.tcp sock.tcb ch ((time : Rat) / 1000) e)
+                (keptIrs (impl.tcp sock.tcb ch ((time : Rat) / 1000) e).1
+                  (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
+            | some seg => impl.arrive (h.afterTcp k sock (impl.tcp sock.tcb ch ((time : Rat) / 1000) e)
+                (keptIrs (impl.tcp sock.tcb ch ((time : Rat) / 1000) e).1
+                  (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))))
+                time (sock.subflow
+                  (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
+                seg keep) := by
+          intro a
+          cases a
           · exact h1
           · exact arrive _ h1 _ _
+        split
+        · exact h2 _
+        · exact report _ (h2 _) _ _ _
 
 
 /-- RFC 8684 §3.1: every incarnation of a reachable host runs with the random
@@ -3152,16 +3216,45 @@ theorem Obligations.host_dropped {σ Seed : Type} {c : Config} {draws : Nat} {im
       match sock.irs with
       | none => hs.afterTcp k sock (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e) none
       | some irs => impl.report (hs.afterTcp k sock
-          (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e) (some irs)) time sock.tuple
-          (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1 irs := by
+          (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e)
+          (keptIrs (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1 (some irs))) time
+          sock.tuple (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1 irs := by
   have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
       TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
     rw [h.tcp]; unfold tcpStepWith; simp [he]
   have ha : acceptedArrival sock.tcb ch ((time : Rat) / 1000) e = none := by
     simp [acceptedArrival, hd]
   rw [h.host]
-  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, ht]
-  cases hi : sock.irs <;> simp [irsAfter, Parts.joinRefused]
+  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, ht, irsAfter,
+    Parts.joinRefused]
+  cases sock.irs <;> simp [keptIrs_none]
+
+/-- RFC 8684 §3, §3.2 and §3.6: a TCP event whose segment `seg` TCP accepts,
+and which the host does not refuse, gives `seg` to its incarnation
+(`arrive`, then `dispatch_segment`), read against TCP's state before the
+event. This holds before TCP has a receive sequence too: the RST that answers
+our SYN in SYN-SENT reaches the engine. TCP's state is then reported when
+the socket has an initial receive sequence number. -/
+theorem Obligations.host_accepted {σ Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ Seed} (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket)
+    (hk : hs.sockets[k]? = some sock) (he : ¬ EventIgnored e) (seg : TcpSpec.Segment)
+    (ha : acceptedArrival sock.tcb ch ((time : Rat) / 1000) e = some seg)
+    (hn : impl.unknownJoin hs (sock.subflow (irsAfter sock.tcb sock.irs (some seg))) seg = false) :
+    impl.host hs time (.tcp k ch e keep) =
+      let step := TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e
+      let irs := irsAfter sock.tcb sock.irs (some seg)
+      let g := impl.arrive (hs.afterTcp k sock step (keptIrs step.1 irs)) time
+        (sock.subflow irs) seg keep
+      match irs with
+      | none => g
+      | some i => impl.report g time sock.tuple step.1 i := by
+  have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
+      TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
+    rw [h.tcp]; unfold tcpStepWith; simp [he]
+  rw [h.host]
+  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, ht, Parts.joinRefused, hn,
+    Bool.false_eq_true]
 
 /-- RFC 8684 §3.2: the host refuses exactly the JOIN SYNs whose token no keyed
 incarnation has. -/
@@ -3236,8 +3329,8 @@ theorem Obligations.host_refuse {σ Seed : Type} {c : Config} {draws : Nat} {imp
     (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
     (e : TcpSpec.Event) (keep : Bool) (sock : Socket) (hk : hs.sockets[k]? = some sock)
     (he : ¬ EventIgnored e) (seg : TcpSpec.Segment)
-    (hr : impl.joinRefused hs sock
-      (irsAfter sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))
+    (hr : impl.joinRefused hs
+      (sock.subflow (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
       (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e) = some seg) :
     ∃ opts, SendWire (refusalSegment sock.tuple) opts ∧
       impl.host hs time (.tcp k ch e keep) =
@@ -3531,6 +3624,44 @@ private def joinSyn : Segment :=
 example : joinSynToken? joinSyn = some 7 := by decide
 example : routeBy id [Initial {} []] joinSyn = none := by decide
 example : (refusalSegment tuple).options = [.tcpRst false .mptcpSpecific] := rfl
+
+-- RFC 6191 §2 and RFC 9293 §3.10.7: a SYN that reopens TIME-WAIT starts a
+-- new receive sequence, so the socket's initial receive sequence number
+-- becomes the SYN's (5000), not the old connection's (1000).
+private def synAt (seq : TcpSpec.Seq) : TcpSpec.Segment :=
+  { header := { seq := seq, flags := { syn := true } } }
+
+example : irsAfter { state := .timeWait } (some 1000) (some (synAt 5000)) = some 5000 := by decide
+-- RFC 9293 §3.10.7.4: a SYN in a passive SYN-RECEIVED returns TCP to LISTEN
+-- and starts nothing. Back in LISTEN the number is forgotten, and the next
+-- SYN TCP accepts there sets it.
+example : irsAfter { state := .synReceived, passive := true } (some 1000) (some (synAt 5000)) =
+    some 1000 := by decide
+example : keptIrs { state := .listen } (some 1000) = none := rfl
+example : irsAfter { state := .listen } none (some (synAt 5000)) = some 5000 := by decide
+
+-- RFC 8684 §3.2 and §3.6: in SYN-SENT (our ISS 100, TCP's rcvNext 0) the
+-- peer refuses our JOIN SYN with a RST, ACK 101, carrying MP_TCPRST with
+-- reason "MPTCP specific error". TCP accepts it, and with no initial receive
+-- sequence number yet it reaches the engine at position 1, acknowledging
+-- position 1, with its MP_TCPRST: the position a `joinSent` path expects.
+private def synSentTcb : TcpSpec.Tcb :=
+  { state := .synSent, iss := 100, sndUna := 100, sndNext := 101 }
+private def joinRefusal : TcpSpec.Segment :=
+  { header := { seq := 0, ack := 101, flags := { rst := true, ack := true } },
+    options := [.unknown 30 [0x80, 1]] }
+private def joinSentPath : Path := { id := 0, tuple := tuple, phase := .joinSent }
+private def refusalRead : Segment :=
+  segmentOf (Socket.subflow ⟨tuple, synSentTcb, none⟩ none) joinRefusal
+    (optionsOf (tcpFlags joinRefusal) (rawOptions joinRefusal))
+
+example : SegmentAccepts synSentTcb {} joinRefusal 0 := by
+  unfold SegmentAccepts
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (by decide))]
+  exact ⟨by decide, by decide⟩
+example : refusalRead.seq = 1 ∧ refusalRead.subAck = 1 ∧ refusalRead.rst = true := by decide
+example : refusalRead.options = [.tcpRst false .mptcpSpecific] := by decide
+example : tcpAcceptable (Initial {} []) joinSentPath refusalRead = true := by decide
 
 end Examples
 
