@@ -576,8 +576,9 @@ impl<
         self.live
     }
 
-    /// Whether an effect did not find the room its rule had reserved. The
-    /// rules reserve before they act, so this stays false.
+    /// Whether an effect did not find the room its rule had reserved, or
+    /// the stream or the decoder did what its contract rules out. The rules
+    /// reserve before they act, so this stays false.
     pub fn overrun(&self) -> bool {
         self.overrun
     }

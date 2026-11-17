@@ -655,6 +655,14 @@ impl<
         true
     }
 
+    /// Whether the held segment has octets the reader has not taken.
+    fn unread(&self) -> bool {
+        match &self.segment {
+            Some(held) => held.at < held.bytes.len(),
+            None => false,
+        }
+    }
+
     /// The stream ended and its end has not been acted on.
     fn end_ready(&self) -> bool {
         matches!(self.below, Below::Ended(_)) & !self.settled
@@ -684,17 +692,20 @@ impl<
             Read::Ended => self.releasable(true),
             Read::Paused => self.end_ready(),
             Read::Discard => match &self.segment {
-                Some(held) => (held.at < held.bytes.len()) | self.releasable(true),
+                Some(held) => {
+                    if held.at < held.bytes.len() {
+                        true
+                    } else {
+                        self.releasable(true)
+                    }
+                }
                 None => self.end_ready(),
             },
             Read::Head => self.message_ready(),
-            Read::Body(rd) => {
-                if self.carry.is_some() {
-                    rd.discard | (self.user_octets < self.config.user_octets)
-                } else {
-                    self.message_ready()
-                }
-            }
+            Read::Body(rd) => match self.carry {
+                Some(_) => rd.discard | (self.user_octets < self.config.user_octets),
+                None => self.message_ready(),
+            },
         }
     }
 
@@ -731,27 +742,20 @@ impl<
             Read::Ended => self.release_segment(true),
             Read::Paused => self.end_of_stream(),
             Read::Discard => {
-                let unread = match &self.segment {
-                    Some(held) => Some(held.at < held.bytes.len()),
-                    None => None,
-                };
-                match unread {
-                    Some(true) => {
-                        self.discard();
-                        true
-                    }
-                    Some(false) => self.release_segment(true),
-                    None => self.end_of_stream(),
+                if self.segment.is_none() {
+                    self.end_of_stream()
+                } else if self.unread() {
+                    self.discard();
+                    true
+                } else {
+                    self.release_segment(true)
                 }
             }
             Read::Head => self.read_message(),
-            Read::Body(rd) => {
-                if self.carry.is_some() {
-                    self.receive_data(rd)
-                } else {
-                    self.read_message()
-                }
-            }
+            Read::Body(rd) => match self.carry {
+                Some(_) => self.receive_data(rd),
+                None => self.read_message(),
+            },
         }
     }
 
@@ -790,10 +794,34 @@ impl<
         if step.stop.is_some() {
             self.started = false;
         }
-        if let Some(event) = step.event {
-            self.decoded(event, at);
+        match step.event {
+            Some(event) => self.decoded(event, at),
+            None => {
+                if let Some(After::Close) = step.stop {
+                    self.gave_up();
+                }
+            }
         }
         true
+    }
+
+    /// The decoder stopped reading a response it will not hold: a head or
+    /// a trailer section over its limits, or a chunk too large to count
+    /// (RFC 9112 9.5; RFC 9110 5.4; `ClientOutcome.abort`). In the head
+    /// that is the spec's `rejectedResponse none`, so `Move.clientRejected`.
+    /// In the body the response is incomplete and the client closes, as
+    /// for an end of the stream inside it (`failBody`; RFC 9112 8).
+    fn gave_up(&mut self) {
+        if self.server {
+            // A server's decoder stops only with an event.
+            self.overrun = true;
+            return;
+        }
+        match self.read {
+            Read::Head => self.client_rejected(None),
+            Read::Body(rd) => self.fail_body(rd, Error::Incomplete, 400),
+            _ => {}
+        }
     }
 
     /// The rule for a decoder event (`CodecInput`). `base` is where in the

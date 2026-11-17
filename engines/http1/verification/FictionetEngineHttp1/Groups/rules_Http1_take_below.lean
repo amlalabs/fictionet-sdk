@@ -7,7 +7,8 @@ public import FictionetProtoHttp1
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Http1
-public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
