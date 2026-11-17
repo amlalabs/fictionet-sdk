@@ -1,5 +1,4 @@
 import IpIcmpResponder
-import IpReassembly6
 
 namespace IpSpec.Interface
 
