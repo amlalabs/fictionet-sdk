@@ -7,6 +7,7 @@ public import FictionetProtoHttp1.Groups.core_num_U8_is_ascii_digit
 public import FictionetProtoHttp1.Groups.core_num_U8_is_ascii_hexdigit
 public import FictionetProtoHttp1.Groups.core_num_U16_saturating_mul
 public import FictionetProtoHttp1.Groups.http1_Error
+public import FictionetProtoHttp1.Groups.http1_Authority_finish_byte
 public import FictionetProtoHttp1.Groups.http1_Address_octet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -566,14 +567,7 @@ def http1.Authority.advance_byte
   if self.count = 0#usize
   then
     if byte = 91#u8
-    then
-      let o ← lift (Usize.checked_add self.count 1#usize)
-      match o with
-      | none =>
-        ok (core.result.Result.Err http1.Error.Host,
-          { self with bracket := true })
-      | some count =>
-        ok (core.result.Result.Ok (), { self with count, bracket := true })
+    then http1.Authority.finish_byte { self with bracket := true }
     else
       if self.port
       then
@@ -599,18 +593,8 @@ def http1.Authority.advance_byte
                 ok (core.result.Result.Err http1.Error.Host,
                   { self with port_digits := true, port_value := value1 })
               else
-                let o2 ← lift (Usize.checked_add self.count 1#usize)
-                match o2 with
-                | none =>
-                  ok (core.result.Result.Err http1.Error.Host,
-                    { self with port_digits := true, port_value := value1 })
-                | some count =>
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        count, port_digits := true, port_value := value1
-                    })
+                http1.Authority.finish_byte
+                  { self with port_digits := true, port_value := value1 }
         else ok (core.result.Result.Err http1.Error.Host, self)
       else
         if self.bracket
@@ -620,15 +604,7 @@ def http1.Authority.advance_byte
             if byte = 58#u8
             then
               if self.count != 0#usize
-              then
-                let o ← lift (Usize.checked_add self.count 1#usize)
-                match o with
-                | none =>
-                  ok (core.result.Result.Err http1.Error.Host,
-                    { self with port := true })
-                | some count =>
-                  ok (core.result.Result.Ok (),
-                    { self with count, port := true })
+              then http1.Authority.finish_byte { self with port := true }
               else
                 if self.closed
                 then ok (core.result.Result.Err http1.Error.Host, self)
@@ -643,13 +619,7 @@ def http1.Authority.advance_byte
                       | _ => ok false
                     if b1
                     then ok (core.result.Result.Err http1.Error.Host, self)
-                    else
-                      let o ← lift (Usize.checked_add self.count 1#usize)
-                      match o with
-                      | none =>
-                        ok (core.result.Result.Err http1.Error.Host, self)
-                      | some count =>
-                        ok (core.result.Result.Ok (), { self with count })
+                    else http1.Authority.finish_byte self
                   else
                     if byte = 37#u8
                     then
@@ -660,13 +630,7 @@ def http1.Authority.advance_byte
                         | _ => ok false
                       if b1
                       then ok (core.result.Result.Err http1.Error.Host, self)
-                      else
-                        let o ← lift (Usize.checked_add self.count 1#usize)
-                        match o with
-                        | none =>
-                          ok (core.result.Result.Err http1.Error.Host, self)
-                        | some count =>
-                          ok (core.result.Result.Ok (), { self with count })
+                      else http1.Authority.finish_byte self
                     else ok (core.result.Result.Err http1.Error.Host, self)
             else
               if self.closed
@@ -682,13 +646,7 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else
                   if byte = 37#u8
                   then
@@ -699,42 +657,21 @@ def http1.Authority.advance_byte
                       | _ => ok false
                     if b1
                     then ok (core.result.Result.Err http1.Error.Host, self)
-                    else
-                      let o ← lift (Usize.checked_add self.count 1#usize)
-                      match o with
-                      | none =>
-                        ok (core.result.Result.Err http1.Error.Host, self)
-                      | some count =>
-                        ok (core.result.Result.Ok (), { self with count })
+                    else http1.Authority.finish_byte self
                   else ok (core.result.Result.Err http1.Error.Host, self)
           else
             if byte = 93#u8
             then
               let b ← http1.Address.end self.address
               if b
-              then
-                let o ← lift (Usize.checked_add self.count 1#usize)
-                match o with
-                | none =>
-                  ok (core.result.Result.Err http1.Error.Host,
-                    { self with closed := true })
-                | some count =>
-                  ok (core.result.Result.Ok (),
-                    { self with count, closed := true })
+              then http1.Authority.finish_byte { self with closed := true }
               else ok (core.result.Result.Err http1.Error.Host, self)
             else
               let a ← http1.Address.take self.address byte
               let cf ← core.result.Result.Insts.CoreOpsTry.branch a.result
               match cf with
               | core.ops.control_flow.ControlFlow.Continue _ =>
-                let o ← lift (Usize.checked_add self.count 1#usize)
-                match o with
-                | none =>
-                  ok (core.result.Result.Err http1.Error.Host,
-                    { self with address := a })
-                | some count =>
-                  ok (core.result.Result.Ok (),
-                    { self with count, address := a })
+                http1.Authority.finish_byte { self with address := a }
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -744,15 +681,7 @@ def http1.Authority.advance_byte
           if byte = 58#u8
           then
             if self.count != 0#usize
-            then
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.Host,
-                  { self with port := true })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with count, port := true })
+            then http1.Authority.finish_byte { self with port := true }
             else
               if self.closed
               then ok (core.result.Result.Err http1.Error.Host, self)
@@ -767,13 +696,7 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else
                   if byte = 37#u8
                   then
@@ -784,13 +707,7 @@ def http1.Authority.advance_byte
                       | _ => ok false
                     if b1
                     then ok (core.result.Result.Err http1.Error.Host, self)
-                    else
-                      let o ← lift (Usize.checked_add self.count 1#usize)
-                      match o with
-                      | none =>
-                        ok (core.result.Result.Err http1.Error.Host, self)
-                      | some count =>
-                        ok (core.result.Result.Ok (), { self with count })
+                    else http1.Authority.finish_byte self
                   else ok (core.result.Result.Err http1.Error.Host, self)
           else
             if self.closed
@@ -806,12 +723,7 @@ def http1.Authority.advance_byte
                   | _ => ok false
                 if b1
                 then ok (core.result.Result.Err http1.Error.Host, self)
-                else
-                  let o ← lift (Usize.checked_add self.count 1#usize)
-                  match o with
-                  | none => ok (core.result.Result.Err http1.Error.Host, self)
-                  | some count =>
-                    ok (core.result.Result.Ok (), { self with count })
+                else http1.Authority.finish_byte self
               else
                 if byte = 37#u8
                 then
@@ -822,13 +734,7 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else ok (core.result.Result.Err http1.Error.Host, self)
   else
     if self.port
@@ -855,15 +761,8 @@ def http1.Authority.advance_byte
               ok (core.result.Result.Err http1.Error.Host,
                 { self with port_digits := true, port_value := value1 })
             else
-              let o2 ← lift (Usize.checked_add self.count 1#usize)
-              match o2 with
-              | none =>
-                ok (core.result.Result.Err http1.Error.Host,
-                  { self with port_digits := true, port_value := value1 })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with count, port_digits := true, port_value := value1
-                  })
+              http1.Authority.finish_byte
+                { self with port_digits := true, port_value := value1 }
       else ok (core.result.Result.Err http1.Error.Host, self)
     else
       if self.bracket
@@ -873,15 +772,7 @@ def http1.Authority.advance_byte
           if byte = 58#u8
           then
             if self.count != 0#usize
-            then
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.Host,
-                  { self with port := true })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with count, port := true })
+            then http1.Authority.finish_byte { self with port := true }
             else
               if self.closed
               then ok (core.result.Result.Err http1.Error.Host, self)
@@ -896,13 +787,7 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else
                   if byte = 37#u8
                   then
@@ -913,13 +798,7 @@ def http1.Authority.advance_byte
                       | _ => ok false
                     if b1
                     then ok (core.result.Result.Err http1.Error.Host, self)
-                    else
-                      let o ← lift (Usize.checked_add self.count 1#usize)
-                      match o with
-                      | none =>
-                        ok (core.result.Result.Err http1.Error.Host, self)
-                      | some count =>
-                        ok (core.result.Result.Ok (), { self with count })
+                    else http1.Authority.finish_byte self
                   else ok (core.result.Result.Err http1.Error.Host, self)
           else
             if self.closed
@@ -935,12 +814,7 @@ def http1.Authority.advance_byte
                   | _ => ok false
                 if b1
                 then ok (core.result.Result.Err http1.Error.Host, self)
-                else
-                  let o ← lift (Usize.checked_add self.count 1#usize)
-                  match o with
-                  | none => ok (core.result.Result.Err http1.Error.Host, self)
-                  | some count =>
-                    ok (core.result.Result.Ok (), { self with count })
+                else http1.Authority.finish_byte self
               else
                 if byte = 37#u8
                 then
@@ -951,42 +825,21 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else ok (core.result.Result.Err http1.Error.Host, self)
         else
           if byte = 93#u8
           then
             let b ← http1.Address.end self.address
             if b
-            then
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.Host,
-                  { self with closed := true })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with count, closed := true })
+            then http1.Authority.finish_byte { self with closed := true }
             else ok (core.result.Result.Err http1.Error.Host, self)
           else
             let a ← http1.Address.take self.address byte
             let cf ← core.result.Result.Insts.CoreOpsTry.branch a.result
             match cf with
             | core.ops.control_flow.ControlFlow.Continue _ =>
-              let o ← lift (Usize.checked_add self.count 1#usize)
-              match o with
-              | none =>
-                ok (core.result.Result.Err http1.Error.Host,
-                  { self with address := a })
-              | some count =>
-                ok (core.result.Result.Ok (),
-                  { self with count, address := a })
+              http1.Authority.finish_byte { self with address := a }
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -996,14 +849,7 @@ def http1.Authority.advance_byte
         if byte = 58#u8
         then
           if self.count != 0#usize
-          then
-            let o ← lift (Usize.checked_add self.count 1#usize)
-            match o with
-            | none =>
-              ok (core.result.Result.Err http1.Error.Host,
-                { self with port := true })
-            | some count =>
-              ok (core.result.Result.Ok (), { self with count, port := true })
+          then http1.Authority.finish_byte { self with port := true }
           else
             if self.closed
             then ok (core.result.Result.Err http1.Error.Host, self)
@@ -1018,12 +864,7 @@ def http1.Authority.advance_byte
                   | _ => ok false
                 if b1
                 then ok (core.result.Result.Err http1.Error.Host, self)
-                else
-                  let o ← lift (Usize.checked_add self.count 1#usize)
-                  match o with
-                  | none => ok (core.result.Result.Err http1.Error.Host, self)
-                  | some count =>
-                    ok (core.result.Result.Ok (), { self with count })
+                else http1.Authority.finish_byte self
               else
                 if byte = 37#u8
                 then
@@ -1034,13 +875,7 @@ def http1.Authority.advance_byte
                     | _ => ok false
                   if b1
                   then ok (core.result.Result.Err http1.Error.Host, self)
-                  else
-                    let o ← lift (Usize.checked_add self.count 1#usize)
-                    match o with
-                    | none =>
-                      ok (core.result.Result.Err http1.Error.Host, self)
-                    | some count =>
-                      ok (core.result.Result.Ok (), { self with count })
+                  else http1.Authority.finish_byte self
                 else ok (core.result.Result.Err http1.Error.Host, self)
         else
           if self.closed
@@ -1056,12 +891,7 @@ def http1.Authority.advance_byte
                 | _ => ok false
               if b1
               then ok (core.result.Result.Err http1.Error.Host, self)
-              else
-                let o ← lift (Usize.checked_add self.count 1#usize)
-                match o with
-                | none => ok (core.result.Result.Err http1.Error.Host, self)
-                | some count =>
-                  ok (core.result.Result.Ok (), { self with count })
+              else http1.Authority.finish_byte self
             else
               if byte = 37#u8
               then
@@ -1072,12 +902,7 @@ def http1.Authority.advance_byte
                   | _ => ok false
                 if b1
                 then ok (core.result.Result.Err http1.Error.Host, self)
-                else
-                  let o ← lift (Usize.checked_add self.count 1#usize)
-                  match o with
-                  | none => ok (core.result.Result.Err http1.Error.Host, self)
-                  | some count =>
-                    ok (core.result.Result.Ok (), { self with count })
+                else http1.Authority.finish_byte self
               else ok (core.result.Result.Err http1.Error.Host, self)
 
 /-- [fictionet_proto_http1::http1::{fictionet_proto_http1::http1::Authority}::take]:
