@@ -191,15 +191,13 @@ inductive Version where
   | v1 | v2
   deriving DecidableEq
 
-/- RFC 9000 15 and RFC 9369 3.1: semantic version identifiers. -/
-def Version.wire : Version → Nat
-  | .v1 => 1
-  | .v2 => 0x6b3343cf
-
-/- The protocol spec's `QuicSpec.Version` with the same wire value. -/
+/- The protocol spec's `QuicSpec.Version`. -/
 def Version.proto : Version → QuicSpec.Version
   | .v1 => .v1
   | .v2 => .v2
+
+/- RFC 9000 15 and RFC 9369 3.1: the version's wire identifier. -/
+def Version.wire (v : Version) : Nat := v.proto.wire
 
 /- RFC 9000 17: the semantic counterpart of QuicSpec.Packet. The codec supplies this
 value; the endpoint uses only routing and control fields. -/
@@ -782,11 +780,6 @@ inductive VersionInfoField where
   | present (info : VersionInformation)
   deriving DecidableEq
 
-/- RFC 9000 6.3 and 15: the reserved version pattern. -/
-def reserved (v : Nat) : Prop :=
-  v < 2 ^ 32 ∧ v % 16 = 10 ∧ v / 256 % 16 = 10 ∧
-  v / 65536 % 16 = 10 ∧ v / 16777216 % 16 = 10
-
 /- RFC 9000 7.3, 18.2: the first Initial ID remains unchanged by rotation.
 A zero-length local ID has no stateless reset token (10.3.2). -/
 def sentIds (crypto : Crypto) (b : Binding) : TransportIds :=
@@ -829,9 +822,9 @@ def SentVersionInfo (b : Binding) : VersionInfoField → Prop
   | .present ⟨chosen, available⟩ =>
       chosen = b.version.wire ∧
       (if b.client then b.version.wire ∈ available ∧
-          ∀ v ∈ available, v = b.version.wire ∨ reserved v
+          ∀ v ∈ available, v = b.version.wire ∨ QuicSpec.ReservedVersion v
        else 1 ∈ available ∧ 0x6b3343cf ∈ available ∧
-         ∀ v ∈ available, v = 1 ∨ v = 0x6b3343cf ∨ reserved v)
+         ∀ v ∈ available, v = 1 ∨ v = 0x6b3343cf ∨ QuicSpec.ReservedVersion v)
   | _ => False
 
 /- RFC 9368 8: a version-one attempt following incompatible negotiation
@@ -1291,7 +1284,7 @@ def NegotiationResponse (s : State) (trigger response : Datagram) : Prop :=
     .known (.versionNegotiation unused trigger.header.scid trigger.header.dcid versions) ∧
     (s.config.multiplexed = true → 64 ≤ unused ∧ unused < 128) ∧
     1 ∈ versions ∧ 0x6b3343cf ∈ versions ∧
-    (∀ v ∈ versions, v = 1 ∨ v = 0x6b3343cf ∨ reserved v) ∧
+    (∀ v ∈ versions, v = 1 ∨ v = 0x6b3343cf ∨ QuicSpec.ReservedVersion v) ∧
     response.bytes.length ≤ 3 * trigger.bytes.length
 
 /- RFC 9000 5.2.2 and 8.1.2: protected close construction is requested from
