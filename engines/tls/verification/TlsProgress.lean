@@ -268,8 +268,8 @@ theorem Deliver.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecF
   by_cases alert : kind = 21
   · subst alert
     rcases fault_cases (contentChecks w cfg c 21 bytes) with good | ⟨a, bad⟩
-    · have parsed : (w.alert bytes).isSome :=
-        good (((21 : UInt8) = 21 → (w.alert bytes).isSome), 50) (by simp [contentChecks]) rfl
+    · have parsed : (decodeAlert bytes).isSome :=
+        good (((21 : UInt8) = 21 → (decodeAlert bytes).isSome), 50) (by simp [contentChecks]) rfl
       obtain ⟨message, found⟩ := Option.isSome_iff_exists.mp parsed
       by_cases closing : message.description = 0
       · exact ⟨_, _, Deliver.closure c bytes message good found closing⟩
@@ -431,11 +431,11 @@ theorem Step.record_exists {w : Codec} {k : Crypto} {cfg : Config} (framing : Co
   have reading : c.readClosed = false := by
     by_contra closed
     exact stopped (Or.inr (by simpa using closed))
-  cases parsed : w.record wire with
-  | none =>
-    obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c 50
-    exact ⟨_, _, Step.malformedRecord c _ wire effects running reading parsed abort⟩
-  | some r =>
+  cases parsed : decodeRecord wire with
+  | error alert =>
+    obtain ⟨effects, abort⟩ := Abort.exists w k cfg framing aead c alert
+    exact ⟨_, _, Step.malformedRecord c _ wire alert effects running reading parsed abort⟩
+  | ok r =>
     obtain ⟨d, effects, received⟩ := ReceiveRecord.exists w k cfg framing aead c inv.1 r
     exact ⟨_, _, Step.receive c d wire r effects running reading parsed received⟩
 
