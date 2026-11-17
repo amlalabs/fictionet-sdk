@@ -4,6 +4,7 @@ use fictionet_core::byte_stream::{
 use std::hint::black_box;
 
 const N: usize = 65_536;
+const WORDS: usize = N / 64;
 const SEGMENT: usize = 1_460;
 const ROUNDS: u64 = 200_000;
 
@@ -18,7 +19,7 @@ const STRICT: Choice = Choice {
 
 /// Reads everything readable, as a socket reader would, and returns how many
 /// bytes it saw.
-fn drain(buffer: &mut ReceiveBuffer<N>) -> u64 {
+fn drain(buffer: &mut ReceiveBuffer<N, WORDS>) -> u64 {
     let (a, b) = buffer.readable(u64::MAX);
     let seen = black_box(a.len() + b.len()) as u64;
     buffer.skip(seen);
@@ -29,7 +30,7 @@ fn drain(buffer: &mut ReceiveBuffer<N>) -> u64 {
 /// draining after each segment. Every byte goes in once.
 fn normal() -> u64 {
     let data = [7u8; SEGMENT];
-    let mut buffer: Box<ReceiveBuffer<N>> = Box::new(ReceiveBuffer::new(0));
+    let mut buffer: Box<ReceiveBuffer<N, WORDS>> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
     let mut i = 0;
     while i < ROUNDS {
@@ -49,7 +50,7 @@ fn normal() -> u64 {
 /// whole window under the conflict check, and segments far outside it.
 fn hostile() -> u64 {
     let window = [9u8; N];
-    let mut buffer: Box<ReceiveBuffer<N>> = Box::new(ReceiveBuffer::new(0));
+    let mut buffer: Box<ReceiveBuffer<N, WORDS>> = Box::new(ReceiveBuffer::new(0));
     let mut taken = 0;
     let rounds = ROUNDS * SEGMENT as u64 / N as u64 / 3;
     let mut r = 0;

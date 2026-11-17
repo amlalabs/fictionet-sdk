@@ -322,63 +322,162 @@ impl_def byte_stream.Refusal.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Refusal
     byte_stream.Refusal.Insts.CoreCmpEq
 }
 
+/-- [fictionet_core::byte_stream::WORD_BITS]
+    Source: 'core/src/byte_stream.rs' -/
+@[global_simps, irreducible] def byte_stream.WORD_BITS : Std.Usize := 64#usize
+
 /-- [fictionet_core::byte_stream::ReceiveBuffer]
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-structure byte_stream.ReceiveBuffer (N : Std.Usize) where
+structure byte_stream.ReceiveBuffer (N : Std.Usize) (WORDS : Std.Usize) where
   bytes : Array Std.U8 N
-  held : Array Bool N
+  held : Array Std.U64 WORDS
   head : Std.Usize
   base : Std.U64
   right_edge : Std.U64
   readable_len : Std.Usize
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::new]:
+/-- [fictionet_core::byte_stream::bits]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.bits
+  («at» : Std.Usize) (n : Std.Usize) : Result Std.U64 := do
+  let ones ←
+    if n < byte_stream.WORD_BITS
+    then do
+         let i ← 1#u64 <<< n
+         i - 1#u64
+    else ok core.num.U64.MAX
+  ones <<< «at»
+
+/-- [fictionet_core::byte_stream::chunk]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.chunk
+  («at» : Std.Usize) (left : Std.Usize) : Result Std.Usize := do
+  let i ← «at» % byte_stream.WORD_BITS
+  let room ← byte_stream.WORD_BITS - i
+  if left < room
+  then ok left
+  else ok room
+
+/-- [fictionet_core::byte_stream::low_ones]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.low_ones_loop.body
+  (x : Std.U64) (n : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  if i < n
+  then
+    let i1 ← x >>> i
+    let i2 ← lift (i1 &&& 1#u64)
+    if i2 = 0#u64
+    then ok (done i)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done n)
+
+/-- [fictionet_core::byte_stream::low_ones]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.low_ones_loop
+  (x : Std.U64) (n : Std.Usize) (i : Std.Usize) : Result Std.Usize := do
+  loop
+    (fun i1 => byte_stream.low_ones_loop.body x n i1)
+    i
+
+/-- [fictionet_core::byte_stream::low_ones]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.low_ones (x : Std.U64) (n : Std.Usize) : Result Std.Usize := do
+  let low ← byte_stream.bits 0#usize n
+  let i ← lift (x &&& low)
+  if i = low
+  then ok n
+  else byte_stream.low_ones_loop x n 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::new]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.new
-  (N : Std.Usize) (base : Std.U64) : Result (byte_stream.ReceiveBuffer N) := do
+  (N : Std.Usize) (WORDS : Std.Usize) (base : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  let i ← WORDS * byte_stream.WORD_BITS
+  massert (N = i)
   let a := Array.repeat N 0#u8
-  let a1 := Array.repeat N false
-  let i ← lift (UScalar.cast .U64 N)
-  let i1 ← base + i
+  let a1 := Array.repeat WORDS 0#u64
+  let i1 ← lift (UScalar.cast .U64 N)
+  let i2 ← base + i1
   ok
     {
       bytes := a,
       held := a1,
       head := 0#usize,
       base,
-      right_edge := i1,
+      right_edge := i2,
       readable_len := 0#usize
     }
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::frontier]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::reset]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.reset
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (base : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.held)
+  let s1 ← core.slice.Slice.fill core.clone.CloneU64 s 0#u64
+  let i ← lift (UScalar.cast .U64 N)
+  let i1 ← base + i
+  let a := to_slice_mut_back s1
+  ok
+    {
+      self
+        with
+        held := a,
+        head := 0#usize,
+        base,
+        right_edge := i1,
+        readable_len := 0#usize
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::frontier]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.frontier
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result Std.U64
+  := do
   let i ← lift (UScalar.cast .U64 self.readable_len)
   self.base + i
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::right_edge]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::right_edge]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.impl.right_edge
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result Std.U64
+  := do
   ok self.right_edge
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::window]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::window]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.window
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result Std.U64
+  := do
   let i ← N - self.readable_len
   ok (UScalar.cast .U64 i)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::slot]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::slot]:
     Source: 'core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.slot
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (j : Std.Usize) :
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (j : Std.Usize) :
   Result Std.Usize
   := do
   let room ← N - self.head
@@ -386,11 +485,26 @@ def byte_stream.ReceiveBuffer.slot
   then self.head + j
   else j - room
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::get]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::holds]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.holds
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (place : Std.Usize) :
+  Result Bool
+  := do
+  let i ← place / byte_stream.WORD_BITS
+  let i1 ← Array.index_usize self.held i
+  let i2 ← place % byte_stream.WORD_BITS
+  let i3 ← i1 >>> i2
+  let i4 ← lift (i3 &&& 1#u64)
+  ok (i4 = 1#u64)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::get]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.get
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) («at» : Std.U64) :
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) («at» : Std.U64) :
   Result (Option Std.U8)
   := do
   if «at» < self.base
@@ -402,16 +516,17 @@ def byte_stream.ReceiveBuffer.get
       let i ← «at» - self.base
       let i1 ← lift (UScalar.cast .Usize i)
       let place ← byte_stream.ReceiveBuffer.slot self i1
-      let b ← Array.index_usize self.held place
+      let b ← byte_stream.ReceiveBuffer.holds self place
       if b
       then let i2 ← Array.index_usize self.bytes place
            ok (some i2)
       else ok none
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overflows]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::overflows]:
     Source: 'core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.overflows
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (offset : Std.U64)
   (length : Std.U64) :
   Result Bool
   := do
@@ -423,10 +538,11 @@ def byte_stream.ReceiveBuffer.overflows
     else let i ← self.right_edge - offset
          ok (length > i)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overlap]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::overlap]:
     Source: 'core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.overlap
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (offset : Std.U64)
   (length : Std.U64) :
   Result (Std.Usize × Std.Usize × Std.Usize)
   := do
@@ -458,144 +574,344 @@ def byte_stream.ReceiveBuffer.overlap
         else let i1 ← lift (UScalar.cast .Usize gap)
              ok (i1, 0#usize, N)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop body 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
-def byte_stream.ReceiveBuffer.conflicts_loop.body
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+def byte_stream.ReceiveBuffer.differs_loop.body
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  (i : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
-  if k < count
+  if i < n
   then
-    let i ← first + k
-    let place ← byte_stream.ReceiveBuffer.slot self i
-    let b ← Array.index_usize self.held place
-    if b
+    let i1 ← held >>> i
+    let i2 ← lift (i1 &&& 1#u64)
+    if i2 = 1#u64
     then
-      let i1 ← Array.index_usize self.bytes place
-      let i2 ← skip + k
-      let i3 ← Slice.index_usize data i2
-      if i1 != i3
+      let i3 ← «at» + i
+      let i4 ← Array.index_usize self.bytes i3
+      let i5 ← «from» + i
+      let i6 ← Slice.index_usize data i5
+      if i4 != i6
       then ok (done true)
-      else let k1 ← k + 1#usize
+      else let i7 ← i + 1#usize
+           ok (cont i7)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else ok (done false)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.differs_loop
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun i1 => byte_stream.ReceiveBuffer.differs_loop.body self data «from»
+      «at» n held i1)
+    i
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::differs]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.differs
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  :
+  Result Bool
+  := do
+  byte_stream.ReceiveBuffer.differs_loop self data «from» «at» n held
+    0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.conflicts_run_loop.body
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) (k : Std.Usize)
+  :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if k < len
+  then
+    let «at» ← start + k
+    let i ← len - k
+    let n ← byte_stream.chunk «at» i
+    let bit ← «at» % byte_stream.WORD_BITS
+    let i1 ← «at» / byte_stream.WORD_BITS
+    let i2 ← Array.index_usize self.held i1
+    let i3 ← byte_stream.bits bit n
+    let held ← lift (i2 &&& i3)
+    if held != 0#u64
+    then
+      let i4 ← «from» + k
+      let i5 ← held >>> bit
+      let b ← byte_stream.ReceiveBuffer.differs self data i4 «at» n i5
+      if b
+      then ok (done true)
+      else let k1 ← k + n
            ok (cont k1)
-    else let k1 ← k + 1#usize
+    else let k1 ← k + n
          ok (cont k1)
   else ok (done false)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop]
-def byte_stream.ReceiveBuffer.conflicts_loop
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+def byte_stream.ReceiveBuffer.conflicts_run_loop
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) (k : Std.Usize)
+  :
   Result Bool
   := do
   loop
-    (fun k1 => byte_stream.ReceiveBuffer.conflicts_loop.body self data skip
-      first count k1)
+    (fun k1 => byte_stream.ReceiveBuffer.conflicts_run_loop.body self data
+      «from» start len k1)
     k
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]:
     Source: 'core/src/byte_stream.rs' -/
 @[reducible]
+def byte_stream.ReceiveBuffer.conflicts_run
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) :
+  Result Bool
+  := do
+  byte_stream.ReceiveBuffer.conflicts_run_loop self data «from» start len
+    0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts]:
+    Source: 'core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.conflicts
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
   (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
   Result Bool
   := do
-  byte_stream.ReceiveBuffer.conflicts_loop self data skip first count 0#usize
+  let start ← byte_stream.ReceiveBuffer.slot self first
+  let room ← N - start
+  if count <= room
+  then byte_stream.ReceiveBuffer.conflicts_run self data skip start count
+  else
+    let b ← byte_stream.ReceiveBuffer.conflicts_run self data skip start room
+    if b
+    then ok true
+    else
+      let i ← skip + room
+      let i1 ← count - room
+      byte_stream.ReceiveBuffer.conflicts_run self data i 0#usize i1
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop body 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_gaps]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
-def byte_stream.ReceiveBuffer.store_loop.body
-  {N : Std.Usize} (data : Slice Std.U8) (skip : Std.Usize) (first : Std.Usize)
-  (count : Std.Usize) (self : byte_stream.ReceiveBuffer N) (k : Std.Usize) :
-  Result (ControlFlow ((byte_stream.ReceiveBuffer N) × Std.Usize)
-    (byte_stream.ReceiveBuffer N))
+def byte_stream.ReceiveBuffer.store_gaps_loop.body
+  {N : Std.Usize} {WORDS : Std.Usize} (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  (self : byte_stream.ReceiveBuffer N WORDS) (i : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N WORDS) × Std.Usize)
+    (byte_stream.ReceiveBuffer N WORDS))
   := do
-  if k < count
+  if i < n
   then
-    let i ← first + k
-    let place ← byte_stream.ReceiveBuffer.slot self i
-    let b ← Array.index_usize self.held place
-    if b
-    then let k1 ← k + 1#usize
-         ok (cont (self, k1))
-    else
-      let i1 ← skip + k
-      let i2 ← Slice.index_usize data i1
-      let a ← Array.update self.bytes place i2
-      let a1 ← Array.update self.held place true
-      let k1 ← k + 1#usize
-      ok (cont ({ self with bytes := a, held := a1 }, k1))
+    let i1 ← held >>> i
+    let i2 ← lift (i1 &&& 1#u64)
+    let self1 ←
+      if i2 = 0#u64
+      then
+        do
+        let i3 ← «from» + i
+        let i4 ← Slice.index_usize data i3
+        let i5 ← «at» + i
+        let a ← Array.update self.bytes i5 i4
+        ok { self with bytes := a }
+      else ok self
+    let i3 ← i + 1#usize
+    ok (cont (self1, i3))
   else ok (done self)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_gaps]: loop 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop]
-def byte_stream.ReceiveBuffer.store_loop
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N)
+def byte_stream.ReceiveBuffer.store_gaps_loop
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  (i : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
   := do
   loop
-    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_loop.body data skip
-      first count self1 k1)
-    (self, k)
+    (fun (self1, i1) => byte_stream.ReceiveBuffer.store_gaps_loop.body data
+      «from» «at» n held self1 i1)
+    (self, i)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_gaps]:
     Source: 'core/src/byte_stream.rs' -/
 @[reducible]
-def byte_stream.ReceiveBuffer.store
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
-  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
-  Result (byte_stream.ReceiveBuffer N)
+def byte_stream.ReceiveBuffer.store_gaps
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) (held : Std.U64)
+  :
+  Result (byte_stream.ReceiveBuffer N WORDS)
   := do
-  byte_stream.ReceiveBuffer.store_loop self data skip first count 0#usize
+  byte_stream.ReceiveBuffer.store_gaps_loop self data «from» «at» n held
+    0#usize
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop body 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.store_run_loop.body
+  {N : Std.Usize} {WORDS : Std.Usize} (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize)
+  (self : byte_stream.ReceiveBuffer N WORDS) (k : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N WORDS) × Std.Usize)
+    (byte_stream.ReceiveBuffer N WORDS))
+  := do
+  if k < len
+  then
+    let «at» ← start + k
+    let i ← len - k
+    let n ← byte_stream.chunk «at» i
+    let bit ← «at» % byte_stream.WORD_BITS
+    let mask ← byte_stream.bits bit n
+    let i1 ← «at» / byte_stream.WORD_BITS
+    let word ← Array.index_usize self.held i1
+    let i2 ← lift (word &&& mask)
+    let self1 ←
+      if i2 = 0#u64
+      then
+        do
+        let i3 ← «at» + n
+        let (s, index_mut_back) ←
+          core.array.Array.index_mut (core.ops.index.IndexMutSlice
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+            { start := «at», «end» := i3 }
+        let i4 ← «from» + k
+        let i5 ← i4 + n
+        let s1 ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) data
+            { start := i4, «end» := i5 }
+        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+        let a := index_mut_back s2
+        ok { self with bytes := a }
+      else
+        do
+        let i3 ← lift (word &&& mask)
+        if i3 != mask
+        then
+          let i4 ← «from» + k
+          let i5 ← word >>> bit
+          byte_stream.ReceiveBuffer.store_gaps self data i4 «at» n i5
+        else ok self
+    let i3 ← lift (word ||| mask)
+    let a ← Array.update self1.held i1 i3
+    let k1 ← k + n
+    ok (cont ({ self1 with held := a }, k1))
+  else ok (done self)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.store_run_loop
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) (k : Std.Usize)
+  :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  loop
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_run_loop.body data
+      «from» start len self1 k1)
+    (self, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store_run]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.store_run
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) (start : Std.Usize) (len : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  byte_stream.ReceiveBuffer.store_run_loop self data «from» start len 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::store]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.store
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  let start ← byte_stream.ReceiveBuffer.slot self first
+  let room ← N - start
+  if count <= room
+  then byte_stream.ReceiveBuffer.store_run self data skip start count
+  else
+    let self1 ← byte_stream.ReceiveBuffer.store_run self data skip start room
+    let i ← skip + room
+    let i1 ← count - room
+    byte_stream.ReceiveBuffer.store_run self1 data i 0#usize i1
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
 def byte_stream.ReceiveBuffer.advance_loop.body
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
-  Result (ControlFlow (byte_stream.ReceiveBuffer N) ((Array Std.U8 N) × (Array
-    Bool N) × Std.Usize × Std.U64 × Std.U64 × Std.Usize))
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result (ControlFlow (byte_stream.ReceiveBuffer N WORDS) ((Array Std.U8 N) ×
+    (Array Std.U64 WORDS) × Std.Usize × Std.U64 × Std.U64 × Std.Usize))
   := do
   if self.readable_len < N
   then
-    let place ← byte_stream.ReceiveBuffer.slot self self.readable_len
-    let b ← Array.index_usize self.held place
-    if b
+    let «at» ← byte_stream.ReceiveBuffer.slot self self.readable_len
+    let i ← N - self.readable_len
+    let n ← byte_stream.chunk «at» i
+    let i1 ← «at» / byte_stream.WORD_BITS
+    let i2 ← Array.index_usize self.held i1
+    let i3 ← «at» % byte_stream.WORD_BITS
+    let i4 ← i2 >>> i3
+    let ones ← byte_stream.low_ones i4 n
+    let i5 ← self.readable_len + ones
+    if ones < n
     then
-      let i ← self.readable_len + 1#usize
-      ok (cont { self with readable_len := i })
-    else
       ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
-        self.readable_len))
+        i5))
+    else ok (cont { self with readable_len := i5 })
   else
     ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
       self.readable_len))
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop 0:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]: loop 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop]
 def byte_stream.ReceiveBuffer.advance_loop
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
-  Result ((Array Std.U8 N) × (Array Bool N) × Std.Usize × Std.U64 × Std.U64
-    × Std.Usize)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result ((Array Std.U8 N) × (Array Std.U64 WORDS) × Std.Usize × Std.U64 ×
+    Std.U64 × Std.Usize)
   := do
   loop
     (fun self1 => byte_stream.ReceiveBuffer.advance_loop.body self1)
     self
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::advance]:
     Source: 'core/src/byte_stream.rs' -/
 def byte_stream.ReceiveBuffer.advance
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
-  Result (byte_stream.ReceiveBuffer N)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
   := do
   let (a, a1, i, i1, i2, i3) ← byte_stream.ReceiveBuffer.advance_loop self
   ok
@@ -608,14 +924,15 @@ def byte_stream.ReceiveBuffer.advance
       readable_len := i3
     }
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::insert]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::insert]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.insert
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N)
-  (choice : byte_stream.Choice) (offset : Std.U64) (data : Slice Std.U8) :
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (choice : byte_stream.Choice)
+  (offset : Std.U64) (data : Slice Std.U8) :
   Result ((core.result.Result Unit byte_stream.Refusal) ×
-    (byte_stream.ReceiveBuffer N))
+    (byte_stream.ReceiveBuffer N WORDS))
   := do
   let i := Slice.len data
   let length ← lift (UScalar.cast .U64 i)
@@ -661,11 +978,12 @@ def byte_stream.ReceiveBuffer.insert
           let self2 ← byte_stream.ReceiveBuffer.advance self1
           ok (core.result.Result.Ok (), self2)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::readable]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::readable]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.readable
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (n : Std.U64) :
   Result ((Slice Std.U8) × (Slice Std.U8))
   := do
   let i ← lift (UScalar.cast .U64 self.readable_len)
@@ -698,54 +1016,63 @@ def byte_stream.ReceiveBuffer.readable
         { start := 0#usize, «end» := i1 }
     ok (s, s1)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop body 0:
-    Source: 'core/src/byte_stream.rs'
-    Visibility: public -/
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
-def byte_stream.ReceiveBuffer.skip_loop.body
-  {N : Std.Usize} (a : Array Std.U8 N) (i : Std.Usize) (i1 : Std.U64)
-  (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize) (a1 : Array Bool N)
-  (k : Std.Usize) :
-  Result (ControlFlow ((Array Bool N) × Std.Usize) (Array Bool N))
+def byte_stream.ReceiveBuffer.release_run_loop.body
+  {N : Std.Usize} {WORDS : Std.Usize} (start : Std.Usize) (len : Std.Usize)
+  (self : byte_stream.ReceiveBuffer N WORDS) (k : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N WORDS) × Std.Usize)
+    (byte_stream.ReceiveBuffer N WORDS))
   := do
-  if k < count1
+  if k < len
   then
-    let place ←
-      byte_stream.ReceiveBuffer.slot
-        {
-          bytes := a,
-          held := a1,
-          head := i,
-          base := i1,
-          right_edge := i2,
-          readable_len := count
-        } k
-    let a2 ← Array.update a1 place false
-    let k1 ← k + 1#usize
-    ok (cont (a2, k1))
-  else ok (done a1)
+    let «at» ← start + k
+    let i ← len - k
+    let n ← byte_stream.chunk «at» i
+    let i1 ← «at» % byte_stream.WORD_BITS
+    let i2 ← byte_stream.bits i1 n
+    let i3 ← lift (~~~ i2)
+    let i4 ← «at» / byte_stream.WORD_BITS
+    let i5 ← Array.index_usize self.held i4
+    let i6 ← lift (i5 &&& i3)
+    let a ← Array.update self.held i4 i6
+    let k1 ← k + n
+    ok (cont ({ self with held := a }, k1))
+  else ok (done self)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop 0:
-    Source: 'core/src/byte_stream.rs'
-    Visibility: public -/
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
 @[rust_loop]
-def byte_stream.ReceiveBuffer.skip_loop
-  {N : Std.Usize} (a : Array Std.U8 N) (a1 : Array Bool N) (i : Std.Usize)
-  (i1 : Std.U64) (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize)
-  (k : Std.Usize) :
-  Result (Array Bool N)
+def byte_stream.ReceiveBuffer.release_run_loop
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (start : Std.Usize)
+  (len : Std.Usize) (k : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
   := do
   loop
-    (fun (a2, k1) => byte_stream.ReceiveBuffer.skip_loop.body a i i1 i2 count
-      count1 a2 k1)
-    (a1, k)
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.release_run_loop.body start
+      len self1 k1)
+    (self, k)
 
-/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]:
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::release_run]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.release_run
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (start : Std.Usize)
+  (len : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
+  := do
+  byte_stream.ReceiveBuffer.release_run_loop self start len 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::skip]:
     Source: 'core/src/byte_stream.rs'
     Visibility: public -/
 def byte_stream.ReceiveBuffer.skip
-  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
-  Result (byte_stream.ReceiveBuffer N)
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (n : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N WORDS)
   := do
   let i ← lift (UScalar.cast .U64 self.readable_len)
   let count ←
@@ -754,21 +1081,24 @@ def byte_stream.ReceiveBuffer.skip
     else ok self.readable_len
   let i1 ← lift (UScalar.cast .U64 count)
   let i2 ← self.right_edge + i1
-  let a ←
-    byte_stream.ReceiveBuffer.skip_loop self.bytes self.held self.head
-      self.base i2 self.readable_len count 0#usize
-  let i3 ←
-    byte_stream.ReceiveBuffer.slot { self with held := a, right_edge := i2 }
-      count
+  let room ← N - self.head
+  let self1 ←
+    if count <= room
+    then
+      byte_stream.ReceiveBuffer.release_run { self with right_edge := i2 }
+        self.head count
+    else
+      do
+      let self2 ←
+        byte_stream.ReceiveBuffer.release_run { self with right_edge := i2 }
+          self.head room
+      let i3 ← count - room
+      byte_stream.ReceiveBuffer.release_run self2 0#usize i3
+  let i3 ← byte_stream.ReceiveBuffer.slot self1 count
   let i4 ← lift (UScalar.cast .U64 count)
-  let i5 ← self.base + i4
-  let i6 ← self.readable_len - count
-  ok
-    {
-      self
-        with
-        held := a, head := i3, base := i5, right_edge := i2, readable_len := i6
-    }
+  let i5 ← self1.base + i4
+  let i6 ← self1.readable_len - count
+  ok { self1 with head := i3, base := i5, readable_len := i6 }
 
 /-- [fictionet_core::byte_stream::EmptyEndStream]
     Source: 'core/src/byte_stream.rs'
