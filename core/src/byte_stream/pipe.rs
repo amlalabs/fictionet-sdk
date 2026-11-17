@@ -6,7 +6,7 @@
 //! octet.
 
 // `match` in place of `?`: Aeneas turns `?` on an Option into an axiom.
-#![allow(clippy::question_mark)]
+#![allow(clippy::question_mark, clippy::redundant_pattern_matching)]
 
 use super::service::{Command, Event, Failure, Lease, Octets, ReceiveEnd};
 use crate::{Down, Queue, SM, Source, Time, Up};
@@ -26,10 +26,10 @@ struct Way<B, const SLOTS: usize> {
     /// The most octets in one delivered segment.
     limit: usize,
     /// The writes not yet delivered, oldest first, each with its grant.
-    queue: Queue<(Lease, Octets<B>), SLOTS>,
+    writes: Queue<(Lease, Octets<B>), SLOTS>,
     /// The rest of a write that was delivered in part.
     front: Option<(Lease, Octets<B>)>,
-    /// Octets in `queue` and `front`.
+    /// Octets in `writes` and `front`.
     pending: usize,
     /// The delivered segment the reader has not released: its lease, its
     /// length, and the write's grant when it is the last of that write.
@@ -60,7 +60,7 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Way<B, SLOTS> {
         Self {
             capacity,
             limit,
-            queue: Queue::new(),
+            writes: Queue::new(),
             front: None,
             pending: 0,
             held: None,
@@ -149,7 +149,7 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Way<B, SLOTS> {
             return;
         }
         self.grant = None;
-        match self.queue.push((lease, span)) {
+        match self.writes.push((lease, span)) {
             Ok(()) => self.pending += length,
             Err(_) => self.refused += 1,
         }
@@ -171,7 +171,7 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Way<B, SLOTS> {
             if held.same(&lease) {
                 self.held = None;
                 if let Some(grant) = done {
-                    if self.notices.push(grant).is_err() {
+                    if let Err(_) = self.notices.push(grant) {
                         self.refused += 1;
                     }
                 }
@@ -186,9 +186,9 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Way<B, SLOTS> {
 
     /// Drops every octet not yet delivered.
     fn drop_pending(&mut self) {
-        let mut left = self.queue.len();
+        let mut left = self.writes.len();
         while left != 0 {
-            let _ = self.queue.pop();
+            let _ = self.writes.pop();
             left -= 1;
         }
         self.front = None;
@@ -248,7 +248,7 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Way<B, SLOTS> {
     fn deliver(&mut self, lease: Lease) -> Option<Octets<B>> {
         let (grant, whole) = match self.front.take() {
             Some(front) => front,
-            None => match self.queue.pop() {
+            None => match self.writes.pop() {
                 Some(next) => next,
                 None => return None,
             },
@@ -375,11 +375,6 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Pipe<B, SLOTS> {
         self.ways[0].refused + self.ways[1].refused
     }
 
-    /// This end of the pipe, as a machine.
-    pub fn port(&mut self, end: bool) -> Port<'_, B, SLOTS> {
-        Port { pipe: self, end }
-    }
-
     /// Grants what `end` waits for, as far as there is room.
     fn grant(&mut self, out: usize) {
         if !self.sides[out].has_lease() {
@@ -466,30 +461,237 @@ impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Pipe<B, SLOTS> {
     }
 }
 
-/// One end of a pipe: it takes that end's commands and gives its events.
-pub struct Port<'a, B, const SLOTS: usize> {
-    pipe: &'a mut Pipe<B, SLOTS>,
-    end: bool,
-}
+/// An item of the pipe's end `false`.
+pub struct First<T>(pub T);
 
-/// Every command has its place (one demand, one grant, the leases given
-/// out), so all are taken.
-impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> SM<Down<Command<B>>> for Port<'_, B, SLOTS> {
-    fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+/// An item of the pipe's end `true`.
+pub struct Second<T>(pub T);
+
+/// The commands of end `false`. Every command has its place (one demand,
+/// one grant, the leases given out), so all are taken.
+impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> SM<Down<First<Command<B>>>> for Pipe<B, SLOTS> {
+    fn step<I: Source<Down<First<Command<B>>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
         let mut took = false;
-        while let Some(Down(command)) = inputs.next() {
-            self.pipe.take(self.end, command);
+        while let Some(Down(First(command))) = inputs.next() {
+            self.take(false, command);
             took = true;
         }
         if took { Some(now) } else { None }
     }
 }
 
-impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Source<Up<Event<B>>> for Port<'_, B, SLOTS> {
-    fn next(&mut self) -> Option<Up<Event<B>>> {
-        match self.pipe.give(self.end) {
-            Some(event) => Some(Up(event)),
+/// The commands of end `true`.
+impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> SM<Down<Second<Command<B>>>> for Pipe<B, SLOTS> {
+    fn step<I: Source<Down<Second<Command<B>>>>>(
+        &mut self,
+        now: Time,
+        inputs: &mut I,
+    ) -> Option<Time> {
+        let mut took = false;
+        while let Some(Down(Second(command))) = inputs.next() {
+            self.take(true, command);
+            took = true;
+        }
+        if took { Some(now) } else { None }
+    }
+}
+
+/// The events of end `false`.
+impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Source<Up<First<Event<B>>>> for Pipe<B, SLOTS> {
+    fn next(&mut self) -> Option<Up<First<Event<B>>>> {
+        match self.give(false) {
+            Some(event) => Some(Up(First(event))),
             None => None,
         }
+    }
+}
+
+/// The events of end `true`.
+impl<B: AsRef<[u8]> + Clone, const SLOTS: usize> Source<Up<Second<Event<B>>>> for Pipe<B, SLOTS> {
+    fn next(&mut self) -> Option<Up<Second<Event<B>>>> {
+        match self.give(true) {
+            Some(event) => Some(Up(Second(event))),
+            None => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::rc::Rc;
+    use alloc::vec::Vec;
+
+    #[derive(Clone)]
+    struct Buf(Rc<[u8]>);
+
+    impl AsRef<[u8]> for Buf {
+        fn as_ref(&self) -> &[u8] {
+            &self.0
+        }
+    }
+
+    /// The writes one end still has to make.
+    struct Writer {
+        left: Vec<Vec<u8>>,
+        asked: bool,
+        finish: bool,
+    }
+
+    /// Moves everything `writer` has from end `false` to end `true`, the
+    /// reader releasing each segment `lag` rounds after it gets it. Gives
+    /// the octets read and whether the clean end came after them.
+    fn carry(
+        pipe: &mut Pipe<Buf, 4>,
+        mut writer: Writer,
+        capacity: usize,
+        lag: usize,
+    ) -> (Vec<u8>, bool) {
+        let mut got = Vec::new();
+        let mut ended = false;
+        let mut held: Option<(Lease, usize)> = None;
+        for _ in 0..10_000 {
+            if !writer.asked {
+                if let Some(next) = writer.left.first() {
+                    pipe.take(
+                        false,
+                        Command::RequestWrite {
+                            maximum: next.len(),
+                        },
+                    );
+                    writer.asked = true;
+                } else if writer.finish {
+                    writer.finish = false;
+                    pipe.take(false, Command::FinishWrite);
+                }
+            }
+            while let Some(Up(First(event))) = Source::<Up<First<Event<Buf>>>>::next(pipe) {
+                if let Event::WriteGrant { lease, capacity } = event {
+                    let next = writer.left.remove(0);
+                    let count = capacity.min(next.len());
+                    if count < next.len() {
+                        writer.left.insert(0, next[count..].to_vec());
+                    }
+                    let span = Octets::new(Buf(Rc::from(&next[..count])));
+                    pipe.take(false, Command::Write { span, grant: lease });
+                    writer.asked = false;
+                }
+            }
+            if let Some((lease, age)) = held {
+                if age >= lag {
+                    pipe.take(true, Command::ReleaseRx(lease));
+                    held = None;
+                } else {
+                    held = Some((lease, age + 1));
+                }
+            }
+            while let Some(Up(Second(event))) = Source::<Up<Second<Event<Buf>>>>::next(pipe) {
+                match event {
+                    Event::Data { span, lease } => {
+                        assert!(held.is_none(), "one segment at a time");
+                        assert!(!ended, "no octets after the end");
+                        got.extend_from_slice(span.bytes());
+                        held = Some((lease, 0));
+                    }
+                    Event::Ended(_) => ended = true,
+                    _ => {}
+                }
+            }
+            assert!(pipe.charged(false) <= capacity);
+        }
+        assert_eq!(pipe.refused(), 0);
+        (got, ended)
+    }
+
+    fn text(length: usize) -> Vec<u8> {
+        (0..length).map(|i| (i * 31 % 251) as u8).collect()
+    }
+
+    /// What one end writes is what the other reads, in order, then the
+    /// end: for every size of segment, write and capacity tried, and a
+    /// reader that is slow to release.
+    #[test]
+    fn octets_arrive_in_order_then_the_end() {
+        let all = text(700);
+        for capacity in [1, 7, 64, 1000] {
+            for limit in [1, 3, 64, usize::MAX] {
+                for size in [1, 5, 100, 700] {
+                    for lag in [0, 3] {
+                        let mut pipe: Pipe<Buf, 4> = Pipe::new(1, capacity, limit).unwrap();
+                        let writer = Writer {
+                            left: all.chunks(size).map(<[u8]>::to_vec).collect(),
+                            asked: false,
+                            finish: true,
+                        };
+                        let (got, ended) = carry(&mut pipe, writer, capacity, lag);
+                        assert_eq!(got, all, "capacity {capacity}, limit {limit}, size {size}");
+                        assert!(ended);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A reader that never releases stops the writer at the capacity:
+    /// nothing more is granted, and nothing is lost.
+    #[test]
+    fn a_reader_that_holds_its_segment_stops_the_writer() {
+        let mut pipe: Pipe<Buf, 4> = Pipe::new(1, 10, usize::MAX).unwrap();
+        let writer = Writer {
+            left: text(40).chunks(4).map(<[u8]>::to_vec).collect(),
+            asked: false,
+            finish: false,
+        };
+        let (got, ended) = carry(&mut pipe, writer, 10, usize::MAX);
+        assert_eq!(got, &text(40)[..4]);
+        assert!(!ended);
+        assert_eq!(pipe.charged(false), 10);
+    }
+
+    /// An end that closes while the other can still write fails the
+    /// connection for the other end and is itself told only that it closed.
+    #[test]
+    fn closing_under_a_writer_fails_the_other_end() {
+        let mut pipe: Pipe<Buf, 4> = Pipe::new(1, 10, usize::MAX).unwrap();
+        pipe.take(true, Command::Close);
+        assert!(matches!(pipe.give(true), Some(Event::Closed)));
+        assert!(pipe.give(true).is_none());
+        assert!(matches!(pipe.give(false), Some(Event::Failed(_))));
+        pipe.take(false, Command::RequestWrite { maximum: 5 });
+        assert!(pipe.give(false).is_none());
+    }
+
+    /// After both ends finish and close, each is told the end and that it
+    /// closed, and nothing stays charged.
+    #[test]
+    fn a_clean_close_from_both_ends() {
+        let mut pipe: Pipe<Buf, 4> = Pipe::new(1, 10, usize::MAX).unwrap();
+        pipe.take(false, Command::FinishWrite);
+        assert!(matches!(
+            pipe.give(true),
+            Some(Event::Ended(ReceiveEnd::Normal))
+        ));
+        pipe.take(true, Command::Close);
+        let mut first = Vec::new();
+        while let Some(event) = pipe.give(false) {
+            first.push(event);
+        }
+        assert!(
+            first
+                .iter()
+                .any(|event| matches!(event, Event::Ended(ReceiveEnd::Normal)))
+        );
+        assert!(
+            first
+                .iter()
+                .any(|event| matches!(event, Event::WriteFinished))
+        );
+        pipe.take(false, Command::Close);
+        assert!(matches!(pipe.give(false), Some(Event::Closed)));
+        assert_eq!(pipe.charged(false) + pipe.charged(true), 0);
     }
 }

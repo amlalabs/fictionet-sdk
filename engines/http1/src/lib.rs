@@ -27,7 +27,8 @@
     clippy::manual_unwrap_or_default,
     clippy::manual_unwrap_or,
     clippy::implicit_saturating_sub,
-    clippy::collapsible_match
+    clippy::collapsible_match,
+    clippy::redundant_pattern_matching
 )]
 
 #[cfg(test)]

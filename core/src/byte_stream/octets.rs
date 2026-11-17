@@ -98,7 +98,7 @@ impl<B: AsRef<[u8]>> Octets<B> {
     /// How many octets.
     pub fn len(&self) -> usize {
         match self {
-            Octets::Range(piece) => piece.len(),
+            Octets::Range(whole) => whole.len(),
             Octets::Short(short) => short.len(),
         }
     }
@@ -111,7 +111,7 @@ impl<B: AsRef<[u8]>> Octets<B> {
     /// The octets.
     pub fn bytes(&self) -> &[u8] {
         match self {
-            Octets::Range(piece) => piece.as_ref(),
+            Octets::Range(whole) => whole.as_ref(),
             Octets::Short(short) => short.bytes(),
         }
     }
@@ -121,8 +121,8 @@ impl<B: AsRef<[u8]> + Clone> Octets<B> {
     /// The octets from `start` up to `end` of these, sharing the buffer.
     pub fn part(&self, start: usize, end: usize) -> Octets<B> {
         match self {
-            Octets::Range(piece) => {
-                let mut range = piece.clone();
+            Octets::Range(whole) => {
+                let mut range = whole.clone();
                 Source::<u8>::skip(&mut range, start);
                 let length = if start < end { end - start } else { 0 };
                 range.truncate(length);

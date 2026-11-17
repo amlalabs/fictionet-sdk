@@ -12,7 +12,7 @@ use fictionet_codec::parse::Span;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_proto_http1::http1 as proto;
 
-use fictionet_core::byte_stream::pipe::Pipe;
+use fictionet_core::byte_stream::pipe::{First, Pipe, Second};
 use fictionet_core::byte_stream::service::Failure;
 
 use crate::{
@@ -454,12 +454,18 @@ impl End {
         moved |= self.commands.0.len() != before;
         self.check();
         if self.wired {
-            moved |= pipe
-                .port(end)
-                .step(now, &mut Checked(&mut self.engine))
-                .is_some();
-            let wake =
-                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut pipe.port(end));
+            let downs = Checked(&mut self.engine);
+            let took = if end {
+                SM::<Down<Second<StreamCommand<Buf>>>>::step(pipe, now, &mut AsSecond(downs))
+            } else {
+                SM::<Down<First<StreamCommand<Buf>>>>::step(pipe, now, &mut AsFirst(downs))
+            };
+            moved |= took.is_some();
+            let wake = if end {
+                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromSecond(pipe))
+            } else {
+                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromFirst(pipe))
+            };
             moved |= wake == Some(now);
             self.check();
         }
@@ -497,6 +503,37 @@ impl Source<Down<StreamCommand<Buf>>> for Checked<'_> {
         let next = Source::<Down<StreamCommand<Buf>>>::next(self.0);
         assert_eq!(holds, next.is_some(), "holds_down and next disagree");
         next
+    }
+}
+
+/// The adapters between an engine's stream items and the items of one end
+/// of the pipe.
+struct AsFirst<'a>(Checked<'a>);
+struct AsSecond<'a>(Checked<'a>);
+struct FromFirst<'a>(&'a mut Pipe<Buf, 8>);
+struct FromSecond<'a>(&'a mut Pipe<Buf, 8>);
+
+impl Source<Down<First<StreamCommand<Buf>>>> for AsFirst<'_> {
+    fn next(&mut self) -> Option<Down<First<StreamCommand<Buf>>>> {
+        self.0.next().map(|Down(command)| Down(First(command)))
+    }
+}
+
+impl Source<Down<Second<StreamCommand<Buf>>>> for AsSecond<'_> {
+    fn next(&mut self) -> Option<Down<Second<StreamCommand<Buf>>>> {
+        self.0.next().map(|Down(command)| Down(Second(command)))
+    }
+}
+
+impl Source<Up<StreamEvent<Buf>>> for FromFirst<'_> {
+    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+        Source::<Up<First<StreamEvent<Buf>>>>::next(self.0).map(|Up(First(event))| Up(event))
+    }
+}
+
+impl Source<Up<StreamEvent<Buf>>> for FromSecond<'_> {
+    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+        Source::<Up<Second<StreamEvent<Buf>>>>::next(self.0).map(|Up(Second(event))| Up(event))
     }
 }
 
@@ -1347,6 +1384,120 @@ fn a_truncated_response_is_incomplete() {
             .any(|seen| matches!(seen, Seen::End { .. }))
     );
     assert_eq!(client.seen.last(), Some(&Seen::Closed));
+}
+
+/// RFC 9112 9.3.2: a server processes a later request beside an earlier
+/// one only when both are safe; otherwise the earlier one finishes first.
+#[test]
+fn processing_overlaps_only_for_safe_requests() {
+    let octets = b"POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n\
+GET /b HTTP/1.1\r\nHost: h\r\n\r\nGET /c HTTP/1.1\r\nHost: h\r\n\r\n"
+        .to_vec();
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets], false);
+    let mut run = |server: &mut End, commands: Vec<Cmd>| {
+        server.commands.0.extend(commands);
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+        server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::Refused(_)))
+            .count()
+    };
+    assert_eq!(run(&mut server, Vec::new()), 0);
+    // The GET cannot start before the POST is finished, running or not.
+    assert_eq!(run(&mut server, vec![Command::Process(1)]), 1);
+    assert_eq!(
+        run(&mut server, vec![Command::Process(0), Command::Process(1)]),
+        2
+    );
+    assert_eq!(run(&mut server, vec![Command::Processed(0)]), 2);
+    // The two GETs are safe and overlap.
+    assert_eq!(
+        run(&mut server, vec![Command::Process(1), Command::Process(2)]),
+        2
+    );
+    // A request is processed once.
+    assert_eq!(run(&mut server, vec![Command::Process(2)]), 3);
+}
+
+/// RFC 9112 9.5, 9.6: a final response that closes, sent before the
+/// request's content is read, stops the client's body and ends the
+/// connection on both sides.
+#[test]
+fn an_early_closing_response_stops_the_request_body() {
+    let mut pair = Pair::new(4096);
+    let body = Body::Fixed(pieces(&text(300, 6), 60));
+    pair.client.commands.0.push_back(request(
+        "PUT",
+        "/big",
+        &pairs(&[("Host", "h")]),
+        &body,
+        false,
+    ));
+    pair.client
+        .commands
+        .0
+        .push_back(Command::Content(Octets::new(Buf::of(&text(60, 6)))));
+    pair.settle();
+    let empty = Body::Fixed(Vec::new());
+    let mut refusal = response(413, &Vec::new(), &empty, empty.kind());
+    if let Command::Response { drain, .. } = &mut refusal {
+        *drain = false;
+    }
+    pair.server.commands.0.push_back(refusal);
+    pair.settle();
+    let seen = &pair.client.seen;
+    assert!(seen.contains(&Seen::Stopped(0)), "{seen:?}");
+    assert!(
+        seen.iter().any(
+            |seen| matches!(seen, Seen::Response { status: 413, fields, .. }
+            if fields.iter().any(|(name, value)| name.eq_ignore_ascii_case(b"connection")
+                && value.as_slice() == b"close"))
+        ),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&Seen::Closed));
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+    // More content after the stop is refused, with no effect.
+    pair.client
+        .commands
+        .0
+        .push_back(Command::Content(Octets::new(Buf::of(b"more"))));
+    pair.settle();
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Refused("closed")));
+}
+
+/// RFC 9110 10.1.1: a 417 to a request with Expect: 100-continue tells
+/// the client's application to repeat the request without it.
+#[test]
+fn a_417_asks_for_the_request_without_expect() {
+    let mut pair = Pair::new(4096);
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    pair.client
+        .commands
+        .0
+        .push_back(request("PUT", "/doc", &fields, &body, true));
+    pair.settle();
+    let empty = Body::Fixed(Vec::new());
+    let mut refusal = response(417, &Vec::new(), &empty, empty.kind());
+    if let Command::Response { drain, .. } = &mut refusal {
+        *drain = false;
+    }
+    pair.server.commands.0.push_back(refusal);
+    pair.settle();
+    assert!(pair.client.seen.contains(&Seen::RepeatWithoutExpect(0)));
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Response { status: 417, .. }))
+    );
 }
 
 /// Items stay small enough to move cheaply.

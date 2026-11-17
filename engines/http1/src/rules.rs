@@ -391,30 +391,37 @@ impl<
         facts
     }
 
+    /// Whether the oldest request offered every protocol that field line
+    /// `index` of the response the decoder just read selects.
+    fn line_offered(&self, index: usize) -> bool {
+        let field = match self.decoder.field(index) {
+            Some(field) => field,
+            None => return true,
+        };
+        let octets = self.octets();
+        let name = part(octets, field.name.start, field.name.end);
+        if !same(name, b"upgrade") {
+            return true;
+        }
+        let value = part(octets, field.value.start, field.value.end);
+        match self.exchanges.get(self.oldest) {
+            Some(exchange) => match &exchange.head {
+                Some(request) => offers_all(request, value),
+                None => false,
+            },
+            None => false,
+        }
+    }
+
     /// Whether the oldest request offered every protocol the response the
     /// decoder just read selects (`UpgradeReceived`, its last clause; RFC
     /// 9110 7.8).
     fn selects_offered(&self) -> bool {
-        let request = match self.exchanges.get(self.oldest) {
-            Some(exchange) => match &exchange.head {
-                Some(head) => head,
-                None => return false,
-            },
-            None => return false,
-        };
-        let octets = self.octets();
         let count = self.decoder.fields();
         let mut all = true;
         let mut i = 0usize;
         while all & (i < count) {
-            all = match self.decoder.field(i) {
-                Some(field) => {
-                    let name = part(octets, field.name.start, field.name.end);
-                    let value = part(octets, field.value.start, field.value.end);
-                    !same(name, b"upgrade") | offers_all(request, value)
-                }
-                None => true,
-            };
+            all = self.line_offered(i);
             i += 1;
         }
         all
@@ -1597,15 +1604,15 @@ impl<
         let started =
             self.encoder
                 .status_line(out, version, status, part(octets, reason.start, reason.end));
-        let fields = match started {
+        let lines = match started {
             Ok(()) => write_fields(&mut self.encoder, out, head),
             Err(_) => false,
         };
-        if !fields {
+        if !lines {
             return None;
         }
         if close {
-            if self.encoder.field(out, b"Connection", b"close").is_err() {
+            if let Err(_) = self.encoder.field(out, b"Connection", b"close") {
                 return None;
             }
         }
@@ -1919,7 +1926,7 @@ impl<
         self.write = Write::Body(next);
         if matches!(left, Some(0)) {
             let mut end = Short::new();
-            if self.encoder.finish(end.room()).is_err() {
+            if let Err(_) = self.encoder.finish(end.room()) {
                 self.overrun = true;
             }
             self.finish_sending(next);
@@ -1951,10 +1958,10 @@ impl<
                 end.keep(length);
                 Octets::Short(end)
             }
-            Some((fields, mut room)) => {
+            Some((trailer, mut room)) => {
                 let out = room.as_mut();
                 let written = match self.encoder.last_chunk(out) {
-                    Ok(()) => write_fields(&mut self.encoder, out, &fields),
+                    Ok(()) => write_fields(&mut self.encoder, out, &trailer),
                     Err(_) => return false,
                 };
                 if !written {
@@ -2033,16 +2040,7 @@ impl<
         let mut allowed = true;
         let mut at = 0usize;
         while at < PENDING {
-            let other = match self.exchanges.key(at) {
-                Some(key) => Some(*key),
-                None => None,
-            };
-            if let (Some(key), Some(info)) = (other, self.info(at)) {
-                let both = info.safe & wanted.safe;
-                let earlier = (key < number) & !matches!(info.work, Work::Finished) & !both;
-                let running = matches!(info.work, Work::Running) & !both;
-                allowed = allowed & !earlier & !running;
-            }
+            allowed &= !self.blocks(at, number, wanted.safe);
             at += 1;
         }
         if !allowed {
@@ -2052,6 +2050,24 @@ impl<
             exchange.info.work = Work::Running;
         }
         true
+    }
+
+    /// Whether the exchange in row `at` keeps request `number` from being
+    /// processed now (`CanProcess`, its last two clauses): it is earlier
+    /// and not finished, or it is running, and the two are not both safe.
+    fn blocks(&self, at: usize, number: u64, safe: bool) -> bool {
+        let key = match self.exchanges.key(at) {
+            Some(key) => *key,
+            None => return false,
+        };
+        let info = match self.info(at) {
+            Some(info) => info,
+            None => return false,
+        };
+        if info.safe & safe {
+            return false;
+        }
+        ((key < number) & !matches!(info.work, Work::Finished)) | matches!(info.work, Work::Running)
     }
 
     /// `Move.processed`.
