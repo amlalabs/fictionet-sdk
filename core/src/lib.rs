@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+pub mod byte_stream;
 pub mod domain_names;
 mod entropy;
 mod heap;
@@ -15,12 +16,12 @@ mod stack;
 mod table;
 mod timers;
 
-pub use entropy::Stream;
+pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::{Piece, take};
 pub use queue::Queue;
 pub use stack::{Adapter, Convert, Down, Stack, Up};
 pub use table::{Matches, Table};
-pub use timers::{TimerHeap, TimerList, Timers};
+pub use timers::TimerTable;
 
 /// A moment on the world's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
