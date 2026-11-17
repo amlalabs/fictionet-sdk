@@ -12,8 +12,7 @@ layer accepts and handles, in the neighbor's own Lean types.
 Below the engine:
 * `ByteStream.Credit` (core/verification/byte-stream-spec) is the shared
   flow-control account. The engine's window arithmetic is shown to be that
-  account's (`flow_control_agrees`), with one difference proved as
-  `held_back_window_differs`.
+  account's (`flow_control_agrees`), including the sender's window history.
 * `HttpSpec.ByteStream` (engines/http1/verification/Http1ByteStream.lean) is
   the transport service contract in this tree: grants, writes, receive
   leases, clean end and failure. `agrees_with_byte_stream` maps every
@@ -23,7 +22,7 @@ Below the engine:
 Above the engine: `HttpSemantics` (specs/http-semantics).
 `agrees_with_http_semantics` shows the engine's field rules are that
 package's rules on the same octets, and maps every notice to its message
-alphabet. The request rules that differ are proved as differences.
+alphabet. The request regressions exercise TE casing and URI paths.
 
 The octet types differ: the engine and HPACK use `UInt8`, the two neighbors
 use the wire prelude's `Wire.Byte` (Aeneas `U8`). `sem` is the conversion,
@@ -202,9 +201,10 @@ theorem settingsWindow_iff_shift (c : Connection) (new : Nat) :
     positive." The credit account keeps that state (`awaitsPositive`) and
     refuses every DATA frame, under either reading of the empty END_STREAM
     frame, on a window that is positive again but still held back. The
-    engine keeps no such state: `DataAllowed` looks only at the windows, so
-    it allows the frame. -/
-theorem held_back_window_differs (c : Credit.EmptyEndStream) (w : Int) (n : Nat) (last : Bool)
+    receiver's history-free helper `DataAllowed` looks only at the windows,
+    so using it alone as the sender's check would allow the frame. The
+    sender uses `SendDataAllowed` to retain the required history. -/
+theorem window_only_rule_differs (c : Credit.EmptyEndStream) (w : Int) (n : Nat) (last : Bool)
     (positive : 0 < w) (fits : (n : Int) ≤ w) :
     DataAllowed w w n 0 last = true ∧ ¬ (window w).MaySend c true n last := by
   refine ⟨?_, ?_⟩
@@ -212,6 +212,44 @@ theorem held_back_window_differs (c : Credit.EmptyEndStream) (w : Int) (n : Nat)
     simp; omega
   · simp only [Credit.MaySend, window_available]
     simp; omega
+
+/-- The sender includes the history required by section 6.9.2, and agrees
+    with the shared account for every history state, not only fresh windows. -/
+theorem sendDataAllowed_iff_maySend (s : Stream) (cw : Int)
+    (bytes padding : Nat) (last : Bool) :
+    SendDataAllowed s cw bytes padding last = true ↔
+      (window s.sendWindow).MaySend .allowed s.sendAwaitsPositive (bytes + padding) last ∧
+      (window cw).MaySend .allowed false (bytes + padding) last := by
+  cases flag : s.sendAwaitsPositive <;> cases last <;>
+    simp [SendDataAllowed, DataAllowed, Credit.MaySend, Credit.Allows, window,
+      Credit.available, flag] <;> omega
+
+/-- A SETTINGS increase can make a negative window positive without
+    releasing the WINDOW_UPDATE gate. -/
+theorem settings_increase_keeps_gate :
+    let c : Connection := {
+      role := .client
+      peerSettings := { initialWindowSize := 10 }
+      streams := fun _ => { state := .opened, sendWindow := -1, sendAwaitsPositive := true } }
+    let next := SettingsWindow c 20
+    (next.streams 1).sendWindow = 9 ∧ (next.streams 1).sendAwaitsPositive = true ∧
+      SendDataAllowed (next.streams 1) next.sendWindow 1 0 false = false := by
+  decide +kernel
+
+/-- An accepted WINDOW_UPDATE with a positive result releases that gate. -/
+theorem window_update_releases_gate :
+    let c : Connection := { role := .client, streams := fun _ =>
+      { state := .opened, sendWindow := -1, sendAwaitsPositive := true } }
+    let next := (HandleFrame {} c .receive 1 (.windowUpdate 2)).2
+    (next.streams 1).sendWindow = 1 ∧ (next.streams 1).sendAwaitsPositive = false ∧
+      SendDataAllowed (next.streams 1) next.sendWindow 1 0 false = true := by
+  decide +kernel
+
+/-- The empty END_STREAM exception remains available while the stream has
+    no space, including a negative window awaiting WINDOW_UPDATE. -/
+theorem held_empty_end_allowed (s : Stream) (cw : Int) (empty : s.sendWindow ≤ 0) :
+    SendDataAllowed s cw 0 0 true = true := by
+  simp [SendDataAllowed, DataAllowed, empty]
 
 /-- The engine's flow control and `ByteStream.Credit` state the same rules
     for windows that are not held back: the send rule, the receive error,
@@ -232,13 +270,20 @@ theorem flow_control_agrees :
         ∃ w, (window before).grant more MaxWindow = some w ∧ w.available = after) ∧
     (∀ before after old new, InitialWindowChange before after old new ↔
       new ≤ MaxWindow ∧
-        ∃ w, (window before).shift old new MaxWindow = some w ∧ w.available = after) :=
+        ∃ w, (window before).shift old new MaxWindow = some w ∧ w.available = after) ∧
+    (∀ s cw bytes padding last, SendDataAllowed s cw bytes padding last = true ↔
+      (window s.sendWindow).MaySend .allowed s.sendAwaitsPositive (bytes + padding) last ∧
+      (window cw).MaySend .allowed false (bytes + padding) last) :=
   ⟨dataAllowed_iff_maySend, dataRefused_iff_exceededBy, receiveDebit_iff_charge,
     fun before more => (windowError_iff_grant before more).1, windowIncrease_iff_grant,
-    initialWindowChange_iff_shift⟩
+    initialWindowChange_iff_shift, sendDataAllowed_iff_maySend⟩
 
 #print axioms flow_control_agrees
-#print axioms held_back_window_differs
+#print axioms window_only_rule_differs
+#print axioms sendDataAllowed_iff_maySend
+#print axioms settings_increase_keeps_gate
+#print axioms window_update_releases_gate
+#print axioms held_empty_end_allowed
 
 /-! ## The transport service below (RFC 9113 sections 3.4, 5.4.1 and 9.1)
 
@@ -536,11 +581,10 @@ theorem fieldValid_eq_sentField (f : Field) :
 
 #print axioms fieldValid_eq_sentField
 
-/-! ### Request rules that differ
+/-! ### Request regressions
 
-`classify` restates the request rules of RFC 9113 sections 8.2.2 and 8.3.1
-instead of using `HttpSemantics.sectionValid`, and the two disagree on
-these sections. Each is a decoded request on a new stream of a server. -/
+`classify` uses `HttpSemantics.sectionValid` for RFC 9113 sections 8.2.2
+and 8.3.1. Each regression is a decoded request on a new server stream. -/
 
 /-- A field from two ASCII strings. -/
 def asciiField (fieldName value : String) : Field := ⟨ascii fieldName, ascii value⟩
@@ -548,32 +592,32 @@ def asciiField (fieldName value : String) : Field := ⟨ascii fieldName, ascii v
 /-- RFC 9113 section 8.2.2 and RFC 9110 section 10.1.4: TE may be present
     in a request with no value other than "trailers", and TE members are
     case-insensitive. `HttpSemantics` accepts `te: Trailers`; the engine
-    compares the octets exactly and treats the request as malformed. -/
-theorem te_case_differs :
+    accepts the same case-insensitive TE list. -/
+theorem te_case_accepted :
     let fs := [asciiField ":method" "GET", asciiField ":scheme" "https", asciiField ":path" "/",
       asciiField ":authority" "example.com", asciiField "te" "Trailers"]
-    classify { role := .server } false 1 false fs = .malformed ∧
+    classify { role := .server } false 1 false fs = .request false false none ∧
     HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = true := by
   decide +kernel
 
 /-- RFC 9113 section 8.3.1: ":path" "MUST NOT be empty for "http" or
     "https" URIs". For another scheme an empty path is allowed, and
-    `HttpSemantics` accepts it; the engine treats it as malformed. -/
-theorem empty_path_differs :
+    `HttpSemantics` and the engine both accept it. -/
+theorem empty_path_accepted :
     let fs := [asciiField ":method" "GET", asciiField ":scheme" "foo", asciiField ":path" "",
       asciiField ":authority" "example.com"]
-    classify { role := .server } false 1 false fs = .malformed ∧
+    classify { role := .server } false 1 false fs = .request false false none ∧
     HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = true := by
   decide +kernel
 
 /-- RFC 9113 sections 8.3 and 8.3.1: ":path" carries the path and query of
     the target URI, and a request with an invalid pseudo-header field is
     malformed. `HttpSemantics` rejects a path with a space; the engine only
-    checks its first octet and delivers the request. -/
-theorem path_octets_differ :
+    applies the same URI grammar and rejects it. -/
+theorem path_octets_rejected :
     let fs := [asciiField ":method" "GET", asciiField ":scheme" "https", asciiField ":path" "/a b",
       asciiField ":authority" "example.com"]
-    classify { role := .server } false 1 false fs = .request false false none ∧
+    classify { role := .server } false 1 false fs = .malformed ∧
     HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = false := by
   decide +kernel
 
@@ -682,5 +726,67 @@ theorem sent_content_kept (stream : Nat) (m : HttpSemantics.SentMessage) (last :
       obtain ⟨_, _, rfl, rfl⟩ := call
       simp
   · split at call <;> simp at call
+
+/-- The shared section types carried by the kernel's classifications. -/
+def classifiedSite : Fields → Option HttpSemantics.Section
+  | .request .. => some .request
+  | .response .. => some .response
+  | .trailers .. => some .trailers
+  | _ => none
+
+set_option linter.unusedSimpArgs false in
+/-- Every accepted classification is a field section the HTTP semantics
+    above accepts, in its actual request, response or trailer context. -/
+theorem classify_accepted (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
+    (fs : List Field) (r : Fields) (h : classify c sending id promise fs = r)
+    (valid : r ≠ .malformed) :
+    ∃ site, classifiedSite r = some site ∧
+      HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ => false) (fields fs) = true := by
+  unfold classify at h
+  simp only [Id.run] at h
+  split at h
+  · exact False.elim (valid h.symm)
+  rename_i full
+  split at h
+  · exact False.elim (valid h.symm)
+  rename_i checked
+  have checked : HttpSemantics.sectionValid .http2 (sectionSite c sending id promise)
+      (fun _ => false) (fun _ => false) (fields fs) = true := by
+    change (¬(!HttpSemantics.sectionValid .http2 (sectionSite c sending id promise)
+      (fun _ => false) (fun _ => false) (fields fs)) = true) at checked
+    simpa using checked
+  have site : classifiedSite r = some (sectionSite c sending id promise) := by
+    cases site : sectionSite c sending id promise <;>
+      simp only [site, beq_iff_eq, reduceCtorEq, ↓reduceIte] at h
+    all_goals
+      repeat' (split at h)
+      all_goals first
+      | exact False.elim (valid h.symm)
+      | (subst r; rfl)
+  exact ⟨_, site, checked⟩
+
+/-- Interface agreement with the HTTP semantics above covers all three
+    field-section contexts, every notice constructor, and the full field
+    grammar for messages generated by the HTTP layer. -/
+theorem agrees_with_http_semantics :
+    (∀ f : Field, fieldValid f = HttpSemantics.sentField .http2 (field f)) ∧
+    (∀ (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
+        (fs : List Field) (r : Fields),
+      classify c sending id promise fs = r → r ≠ .malformed →
+        ∃ site, classifiedSite r = some site ∧
+          HttpSemantics.sectionValid .http2 site (fun _ => false) (fun _ => false) (fields fs) = true) ∧
+    (∀ n : Notice, (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
+      (messageError n).isSome = true ∨ connectionNotice n = true) ∧
+    (∀ (ctx : HttpSemantics.SendContext) (kind : HttpSemantics.MessageKind)
+        (representation : Option Nat) (out : HttpSemantics.SentMessage),
+      HttpSemantics.SentMessageValid .http2 ctx kind representation out →
+        ∀ f ∈ out.headers ++ out.trailers, fieldValid (unfield f) = true) :=
+  ⟨fieldValid_eq_sentField, classify_accepted, notice_covered, sent_fields_pass⟩
+
+#print axioms classify_accepted
+#print axioms agrees_with_http_semantics
+#print axioms te_case_accepted
+#print axioms empty_path_accepted
+#print axioms path_octets_rejected
 
 end Http2Spec.Interface.Agreement
