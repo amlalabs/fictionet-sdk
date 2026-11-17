@@ -1,5 +1,6 @@
 import Http1Satisfiable.Consumes
 import Http1Satisfiable.Encode
+import Http1Reference.Config
 
 /-!
 # The engine at work: runs that meet the progress obligations by acting
@@ -19,13 +20,19 @@ engine acting while the connection is live, before any closure.
 * Run C (client): a GET whose response carries two octets. The engine
   delivers the head, the content and the end to the application.
 
-The parameters are concrete, and the encoder takes every message, so the runs
-show the engine's own behavior.
+The parameters are concrete. The encoder is the reference encoder
+(`Http1Spec.Ref.refEnc`), which meets the codec obligations
+(`Http1Spec.Ref.ref_codec`): every message the engine writes in these runs is
+one it takes, in the sender context the state gives. The inputs of these runs
+are decoder events given directly. `Http1Satisfiable.RealRuns` gives the same
+runs their octets: the reference decoder reports these events on real wire
+octets, and the engine's steps are the ones proved here.
 -/
 
 namespace HttpSpec.Interface
 
 open Http1Spec.Interface
+open Http1Spec.Ref (refEnc refDec EncState)
 
 set_option autoImplicit false
 
@@ -47,43 +54,104 @@ abbrev demoRequestHead := requestHeadBytes
 
 abbrev demoResponseHead := responseHeadBytes
 
-/-- The encoder used by the concrete nonchunked runs. The universal engine
-theorem does not restrict encoders to these examples. -/
-def demoEnc : Encoder Unit where
-  request _ r k := some (demoRequestHead r, if headOnly k then none else some ())
-  response _ r k _ := some (demoResponseHead r, if headOnly k then none else some ())
-  content _ data := some (data, ())
-  finish _ _ := some []
-
-noncomputable abbrev demo := satEngine demoCfg demoFacts demoSf demoEnc
+/-- The engine of the runs: the satisfying engine writing through the reference
+encoder. -/
+noncomputable abbrev demo := satEngine demoCfg demoFacts demoSf refEnc
 
 /-! ## The engine's step when the spec allows one move -/
 
-/-- The encoder state `demoEnc` ends in after these outputs. -/
-def encEnd : Option Unit → List TransportOut → Option Unit
-  | w, [] => w
-  | _, .writeRequest _ k :: rest => encEnd (if headOnly k then none else some ()) rest
-  | _, .writeResponse _ k :: rest => encEnd (if headOnly k then none else some ()) rest
-  | w, .data _ :: rest => encEnd w rest
-  | _, .finish _ :: rest => encEnd none rest
-  | _, .halfClose :: rest => encEnd none rest
-  | _, .close :: rest => encEnd none rest
+/-- The reference encoder takes a request head that passes its check, and what
+it keeps for the body. -/
+theorem refEnc_request {ctx : Http1Spec.ClientSendCtx} {r : Request} {kind : BodyKind}
+    (h : Http1Spec.Ref.requestHeadB ctx r kind = true) :
+    refEnc.request ctx r kind = some (Http1Spec.Ref.requestHeadBytes r,
+      Http1Spec.Ref.encStateFor kind (Http1Spec.Ref.requestAllowsContentB r)
+        (Http1Spec.Ref.hasExpect100B r.headers) (Http1Spec.Ref.requestTrailersB ctx r)) := by
+  simp [refEnc, Http1Spec.Ref.encRequest, h]
 
-theorem encodes_demo_end {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
-    {s : State} {wait : Bool} {w w' : Option Unit} {outs : List TransportOut}
-    (h : Encodes cfg facts sf demoEnc s wait w outs w') : w' = encEnd w outs := by
-  induction h with
-  | nil => rfl
-  | request _ _ _ he _ ih =>
-    simp only [demoEnc, Option.some.injEq, Prod.mk.injEq] at he
-    rw [ih, ← he.2]; rfl
-  | response _ _ _ _ he _ ih =>
-    simp only [demoEnc, Option.some.injEq, Prod.mk.injEq] at he
-    rw [ih, ← he.2]; rfl
-  | data _ _ ih => rw [ih]; rfl
-  | finish _ _ ih => rw [ih]; rfl
-  | halfClose _ ih => rw [ih]; rfl
-  | close _ ih => rw [ih]; rfl
+/-- The same for a response head. -/
+theorem refEnc_response {ctx : Http1Spec.ServerSendCtx} {r : Response} {kind : BodyKind}
+    {closes : Bool} (h : Http1Spec.Ref.responseHeadB ctx r kind closes = true) :
+    refEnc.response ctx r kind closes = some (Http1Spec.Ref.responseHeadBytes r,
+      Http1Spec.Ref.encStateFor kind (r.status != 205) false
+        (Http1Spec.Ref.responseTrailersB ctx r)) := by
+  simp [refEnc, Http1Spec.Ref.encResponse, h]
+
+/-- The state the reference encoder keeps after a request head does not depend
+on what `RequestCtxOk` leaves open (the target URI and `serverWide`). -/
+theorem refEnc_request_state {cfg : Config} {sf : SendFacts} {s : State} {wait : Bool}
+    {ctx ctx' : Http1Spec.ClientSendCtx} {r : Request} {kind : BodyKind} {h h' : Bytes}
+    {w w' : Option EncState} (hc : RequestCtxOk cfg sf s wait ctx)
+    (hc' : RequestCtxOk cfg sf s wait ctx') (he : refEnc.request ctx r kind = some (h, w))
+    (he' : refEnc.request ctx' r kind = some (h', w')) : w = w' := by
+  obtain ⟨_, _, _, _, _, a6, a7, a8, a9, _, a11⟩ := hc
+  obtain ⟨_, _, _, _, _, b6, b7, b8, b9, _, b11⟩ := hc'
+  have ht : Http1Spec.Ref.requestTrailersB ctx r = Http1Spec.Ref.requestTrailersB ctx' r := by
+    have htr : Http1Spec.Ref.traceFieldB ctx = Http1Spec.Ref.traceFieldB ctx' := by
+      funext f
+      simp only [Http1Spec.Ref.traceFieldB, a11, b11]
+    funext t
+    simp only [Http1Spec.Ref.requestTrailersB, htr, a6, a7, a8, a9, b6, b7, b8, b9]
+  simp only [refEnc, Http1Spec.Ref.encRequest] at he he'
+  split at he
+  · split at he'
+    · cases he; cases he'; rw [ht]
+    · cases he'
+  · cases he
+
+/-- The state the reference encoder keeps after a response head is fixed by
+`ResponseCtxOk`. -/
+theorem refEnc_response_state {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
+    {s : State} {e : Exchange} {ctx ctx' : Http1Spec.ServerSendCtx} {r : Response}
+    {kind : BodyKind} {closes : Bool} {h h' : Bytes} {w w' : Option EncState}
+    (hc : ResponseCtxOk cfg facts sf s e ctx) (hc' : ResponseCtxOk cfg facts sf s e ctx')
+    (he : refEnc.response ctx r kind closes = some (h, w))
+    (he' : refEnc.response ctx' r kind closes = some (h', w')) : w = w' := by
+  obtain ⟨_, _, _, _, a5, _, _, _, a9, a10, a11, a12, _⟩ := hc
+  obtain ⟨_, _, _, _, b5, _, _, _, b9, b10, b11, b12, _⟩ := hc'
+  have ht : Http1Spec.Ref.responseTrailersB ctx r = Http1Spec.Ref.responseTrailersB ctx' r := by
+    funext t
+    simp only [Http1Spec.Ref.responseTrailersB, a5, a9, a10, a11, a12, b5, b9, b10, b11, b12]
+  simp only [refEnc, Http1Spec.Ref.encResponse] at he he'
+  split at he
+  · split at he'
+    · cases he; cases he'; rw [ht]
+    · cases he'
+  · cases he
+
+/-- The reference encoder's state after a run of transport outputs is
+determined by the state before it. -/
+theorem encodes_ref_unique {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
+    {s : State} {wait : Bool} {w w1 w2 : Option EncState} {outs : List TransportOut}
+    (h1 : Encodes cfg facts sf refEnc s wait w outs w1)
+    (h2 : Encodes cfg facts sf refEnc s wait w outs w2) : w1 = w2 := by
+  induction h1 generalizing w2 with
+  | nil => cases h2; rfl
+  | request _ _ hc he _ ih =>
+    cases h2 with
+    | request _ _ hc' he' hrest =>
+      cases refEnc_request_state hc hc' he he'
+      exact ih hrest
+  | response hp _ _ hc he _ ih =>
+    cases h2 with
+    | response hp' _ _ hc' he' hrest =>
+      cases hp.symm.trans hp'
+      cases refEnc_response_state hc hc' he he'
+      exact ih hrest
+  | data he _ ih =>
+    cases h2 with
+    | data he' hrest =>
+      cases he.symm.trans he'
+      exact ih hrest
+  | finish _ _ ih =>
+    cases h2 with
+    | finish _ hrest => exact ih hrest
+  | halfClose _ ih =>
+    cases h2 with
+    | halfClose hrest => exact ih hrest
+  | close _ ih =>
+    cases h2 with
+    | close hrest => exact ih hrest
 
 theorem newWrites_of_append {s t : State} {outs : List TransportOut}
     (h : t.transport = s.transport ++ outs) : NewWrites s t outs :=
@@ -92,27 +160,26 @@ theorem newWrites_of_append {s t : State} {outs : List TransportOut}
 /-- When the spec allows exactly one transition, and its writes encode, the
 engine makes that step. -/
 theorem engine_step {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
-    {st : State × Option Unit} {i : Input} {o : Observation} {t : State}
-    {w0 : Option Unit}
+    {st : State × Option EncState} {i : Input} {o : Observation} {t : State}
+    {w0 : Option EncState}
     (huniq : ∀ o' t', Transition cfg facts st.1 i o' t' → o' = o ∧ t' = t)
     (ht : Transition cfg facts st.1 i o t)
     (henc : ∀ outs, NewWrites st.1 t outs →
-      Encodes cfg facts sf demoEnc st.1 (commandWait i) st.2 outs w0)
+      Encodes cfg facts sf refEnc st.1 (commandWait i) st.2 outs w0)
     (hfit : QueueFits cfg t := by unfold QueueFits; decide) :
-    (satEngine cfg facts sf demoEnc).take st i = some ((t, w0), o) := by
-  have hok : StepOk cfg facts sf demoEnc st i o t w0 := ⟨ht, henc⟩
+    (satEngine cfg facts sf refEnc).take st i = some ((t, w0), o) := by
+  have hok : StepOk cfg facts sf refEnc st i o t w0 := ⟨ht, henc⟩
   have hs := satEngine_isSome (cfg := cfg) (facts := facts) (sf := sf)
-    (enc := demoEnc) hok hfit
+    (enc := refEnc) hok hfit
   obtain ⟨⟨st', o'⟩, h⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨ht', henc'⟩ := satEngine_step_spec h
   obtain ⟨rfl, hst⟩ := huniq o' st'.1 ht'
   obtain ⟨outs, hn⟩ := newWrites_exists st.1 t
-  have h1 := encodes_demo_end (henc' outs (hst ▸ hn))
-  have h2 := encodes_demo_end (henc outs hn)
+  have h1 := encodes_ref_unique (henc' outs (hst ▸ hn)) (henc outs hn)
   rw [h]
   obtain ⟨t', w'⟩ := st'
   simp only at hst h1
-  rw [hst, h1, ← h2]
+  rw [hst, h1]
 
 /-- A transition on a non-drain input is a move with a silent observation. -/
 theorem transition_move {cfg : Config} {facts : ApplicationFacts} {s t : State} {i : Input}

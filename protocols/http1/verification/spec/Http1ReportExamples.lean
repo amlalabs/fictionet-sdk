@@ -1,4 +1,5 @@
 import Http1PrefixExamples
+import Http1ReportClosure
 
 /-! RFC 9112 6.3 and 8: an incomplete response can retain received content,
 but a terminal report cannot invent content. These checks use the complete
@@ -209,7 +210,8 @@ theorem failed_response_preserves_content :
       ⟨[.responseHead responseValue (.untilClose []), .content (str "abc")], some .close⟩ := by
   refine ⟨rfl, rfl, response_head_ok, ?_⟩
   right; right; left
-  refine ⟨⟨str "abc", response_content_prefix, Or.inl ?_⟩, rfl, response_incomplete⟩
+  refine ⟨⟨str "abc", response_content_prefix, Or.inl ?_⟩, rfl, response_incomplete,
+    by simp⟩
   exact ⟨[str "abc"], by simp; decide, rfl, rfl⟩
 
 private theorem content_events_singleton {content data : Bytes}
@@ -237,6 +239,67 @@ private theorem response_cannot_complete {r : Response} {t : Nat} {a : After}
   · cases h.2.2
   · cases h.2.2.2.2
   · cases h.2.2.2.2.2
+
+private theorem no_open_response :
+    ¬ ∃ r a, RecvResponse clientChoices (str "GET") responseWire .open r a := by
+  rintro ⟨⟨version, status, reason, headers, content, codings, trailers⟩,
+    a, start, fls, ah, sl, kind, next, hh, hs, hf,
+    _, _, _, hfr, ⟨tlen, hbody⟩, _⟩
+  obtain ⟨hc, hfs, _⟩ := response_head_shape ⟨_, _, hh, hs, hf⟩
+  rw [hfs, hc] at hfr
+  have hk : kind = .untilClose [] := by
+    simpa [Framing, ContentLength, combinedValue, valuesOf, countOf, isInformational,
+      isSuccessful, str, chr] using hfr
+  subst hk
+  cases hbody with
+  | untilClose hc => cases hc
+
+private theorem open_response_abort :
+    ClientOk clientConfig (str "GET") [] responseWire .open .abort := by
+  refine ⟨rfl, rfl, .inr (.inl ⟨rfl, ?_, ?_, .inl rfl⟩)⟩
+  · rintro ⟨sl, fs, ah, e, hh, hf⟩
+    obtain ⟨hc, hfs, _⟩ := response_head_shape hh
+    rw [hfs, hc] at hf
+    simp [Framing, ContentLength, combinedValue, valuesOf, isInformational,
+      isSuccessful, str, chr] at hf
+  · rintro ⟨sl, fs, ah, others, hh, hf, _⟩
+    obtain ⟨hc, hfs, _⟩ := response_head_shape hh
+    rw [hfs, hc] at hf
+    simp [Framing, ContentLength, combinedValue, valuesOf, isInformational,
+      isSuccessful, str, chr] at hf
+
+private def abandonedCloseReport : Report :=
+  ⟨[.responseHead responseValue (.untilClose [])], some .close⟩
+
+/-- The old report could discard the entire close-delimited content, stop on a
+proper prefix and then observe a clean transport close. Its events were the
+same shape as an ordinary complete close-delimited response. -/
+theorem old_prefix_abandons_close_body :
+    ResponseReportOkOld clientConfig (str "GET") [] responseWire .open abandonedCloseReport ∧
+    ReadTo (responseWire ++ [100]) .closed abandonedCloseReport responseWire .open := by
+  constructor
+  · refine ⟨rfl, rfl, response_head_ok, .inr (.inr (.inr (.inr ?_)))⟩
+    refine ⟨[], ⟨[], by simp, rfl, rfl⟩, ?_, rfl, open_response_abort⟩
+    obtain ⟨sl, fs, ah, hd, hf, _⟩ := response_content_prefix
+    exact ⟨sl, fs, ah, hd, hf, List.nil_prefix⟩
+  · exact .inr ⟨rfl, rfl, [100], by simp, rfl⟩
+
+/-- The fixed report excludes that silent abandonment; application closure
+still records an incomplete response through the engine. -/
+theorem fixed_rejects_abandoned_close_body :
+    ¬ ResponseReportOk clientConfig (str "GET") [] responseWire .open abandonedCloseReport := by
+  intro h
+  obtain ⟨_, _, _, _, hc⟩ := closeDelimited_stop_is_complete rfl (by simp) h
+  rcases hc.2.2 with hc | hc | hc | hc | hc | hc | hc | hc
+  · obtain ⟨r, a, _, _, hr, _⟩ := hc
+    exact no_open_response ⟨r, a, hr⟩
+  · cases hc.1
+  · obtain ⟨_, _, _, _, _, _, he⟩ := hc; cases he
+  · obtain ⟨_, _, _, _, he⟩ := hc; cases he
+  · obtain ⟨_, _, _, _, _, _, _, he⟩ := hc; cases he
+  · cases hc.2.2
+  · cases hc.2.2.2.2
+  · cases hc.2.2.2.2.2
 
 private theorem fabricated_response_prefix :
     ¬ ResponseContentPrefix clientConfig (str "GET") responseWire (.untilClose [])
@@ -358,6 +421,8 @@ theorem partial_request_rejects_fabricated_content :
   · exact hc rfl
 
 #print axioms failed_response_preserves_content
+#print axioms old_prefix_abandons_close_body
+#print axioms fixed_rejects_abandoned_close_body
 #print axioms failed_response_rejects_fabricated_content
 #print axioms partial_request_preserves_content
 #print axioms partial_request_rejects_fabricated_content

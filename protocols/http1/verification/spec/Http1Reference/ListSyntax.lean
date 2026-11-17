@@ -98,43 +98,48 @@ theorem recipientTail_sep {p : Lang} {rest : Bytes} {es : List Bytes}
     (h : RecipientListTail p rest es) : rest = [] ∨ ∃ w r, OWS w ∧ rest = w ++ bComma :: r := by
   cases h with
   | nil => exact .inl rfl
-  | cons hw1 _ _ _ => exact .inr ⟨_, _, hw1, by simp⟩
+  | @cons w1 w2 x rest _ _ hw1 _ _ _ => exact .inr ⟨w1, w2 ++ x ++ rest, hw1, by simp⟩
 
 theorem senderTail_sep {p : Lang} {rest : Bytes} {es : List Bytes}
     (h : SenderListTail p rest es) : rest = [] ∨ ∃ w r, OWS w ∧ rest = w ++ bComma :: r := by
   cases h with
   | nil => exact .inl rfl
-  | cons hw1 _ _ _ => exact .inr ⟨_, _, hw1, by simp⟩
+  | @cons w1 w2 x rest _ hw1 _ _ _ => exact .inr ⟨w1, w2 ++ x ++ rest, hw1, by simp⟩
 
 theorem ows_nil : OWS [] := (ows_iff []).mpr rfl
 
 theorem ows_takeWhile (s : Bytes) : OWS (s.takeWhile isWsp) :=
   (ows_iff _).mpr (takeWhile_all isWsp s)
 
-/-- Octets whose first non-whitespace octet is a comma, split at the comma and at
-the end of the whitespace after it. -/
-theorem split_at_comma {s r : Bytes} (hd : s.dropWhile isWsp = bComma :: r) :
-    s = s.takeWhile isWsp ++ [bComma] ++ r.takeWhile isWsp ++ r.dropWhile isWsp := by
+/-- Octets whose first non-whitespace octet is `y`, split at `y` and at the end of
+the whitespace after it. -/
+theorem split_at_sep {s r : Bytes} {y : Byte} (hd : s.dropWhile isWsp = y :: r) :
+    s = s.takeWhile isWsp ++ [y] ++ r.takeWhile isWsp ++ r.dropWhile isWsp := by
   have h1 := (List.takeWhile_append_dropWhile (p := isWsp) (l := s)).symm
   have h2 := (List.takeWhile_append_dropWhile (p := isWsp) (l := r)).symm
   rw [hd] at h1
   rw [List.append_assoc, ← h2]
   simpa using h1
 
-theorem dropWhile_comma_length {s r : Bytes} (hd : s.dropWhile isWsp = bComma :: r) :
+theorem dropWhile_sep_length {s r : Bytes} {y : Byte} (hd : s.dropWhile isWsp = y :: r) :
     (r.dropWhile isWsp).length < s.length := by
-  have h := congrArg List.length (split_at_comma hd)
+  have h := congrArg List.length (split_at_sep hd)
   simp only [List.length_append, List.length_cons, List.length_nil] at h
   omega
 
-/-- Dropping whitespace before `w1 "," w2 tail` stops at the comma, and dropping
-it after the comma stops where it would in `tail`. -/
-theorem dropWhile_sep (w1 w2 tail : Bytes) (h1 : OWS w1) (h2 : OWS w2) :
-    (w1 ++ [bComma] ++ w2 ++ tail).dropWhile isWsp = bComma :: (w2 ++ tail) ∧
-      (w2 ++ tail).dropWhile isWsp = tail.dropWhile isWsp := by
-  refine ⟨?_, dropWhile_append_all isWsp tail w2 ((ows_iff _).mp h2)⟩
-  rw [List.append_assoc, List.append_assoc, dropWhile_append_all isWsp _ w1 ((ows_iff _).mp h1)]
-  rfl
+/-- Dropping whitespace before `w1 y w2 x rest`, for a separator `y` that is not
+whitespace, stops at `y`, and dropping it after `y` stops where it would in
+`x rest`. -/
+theorem dropWhile_sep (y : Byte) (hy : isWsp y = false) (w1 w2 x rest : Bytes)
+    (h1 : OWS w1) (h2 : OWS w2) :
+    (w1 ++ [y] ++ w2 ++ x ++ rest).dropWhile isWsp = y :: (w2 ++ (x ++ rest)) ∧
+      (w2 ++ (x ++ rest)).dropWhile isWsp = (x ++ rest).dropWhile isWsp := by
+  refine ⟨?_, dropWhile_append_all isWsp _ w2 ((ows_iff _).mp h2)⟩
+  rw [show w1 ++ [y] ++ w2 ++ x ++ rest = w1 ++ y :: (w2 ++ (x ++ rest)) by simp,
+    dropWhile_append_all isWsp _ w1 ((ows_iff _).mp h1)]
+  simp [hy]
+
+theorem isWsp_comma : isWsp bComma = false := by decide
 
 /-! ## The recipient list -/
 
@@ -153,7 +158,7 @@ theorem recipientListGo_nil {α : Type} (scan : Bytes → Option (α × Bytes)) 
 theorem recipientListGo_empty {α : Type} (scan : Bytes → Option (α × Bytes)) (fuel : Nat)
     (x : Byte) (t : Bytes) (hx : (x == bComma || isWsp x) = true) :
     recipientListGo scan (fuel + 1) (x :: t) = recipientTail scan fuel [] (x :: t) := by
-  simp only [recipientListGo, hx, if_true]
+  simp only [recipientListGo, hx, ite_true]
   rfl
 
 theorem recipientListGo_elem {α : Type} (scan : Bytes → Option (α × Bytes)) (fuel : Nat)
@@ -162,7 +167,7 @@ theorem recipientListGo_elem {α : Type} (scan : Bytes → Option (α × Bytes))
       match scan (x :: t) with
       | none => none
       | some (a, rest) => recipientTail scan fuel [a] rest := by
-  simp only [recipientListGo, hx, if_false]
+  simp only [recipientListGo, hx]
   cases scan (x :: t) with
   | none => rfl
   | some p => rfl
@@ -179,15 +184,15 @@ theorem recipientList_dropWhile {p : Lang} (hhead : ∀ x r, p (x :: r) → isWs
     | @cons w1 w2 x' rest' e' es'' hw1 hw2 hopt' hT' =>
       have hd : (w1 ++ [bComma] ++ w2 ++ x' ++ rest').dropWhile isWsp =
           [] ++ [bComma] ++ w2 ++ x' ++ rest' := by
-        have := (dropWhile_sep w1 w2 (x' ++ rest') hw1 hw2).1
-        simpa [List.append_assoc] using this
+        rw [(dropWhile_sep bComma isWsp_comma w1 w2 x' rest' hw1 hw2).1]
+        simp
       rw [hd]
       exact ⟨[], _, none, _, rfl, .inl ⟨rfl, rfl⟩, .cons ows_nil hw2 hopt' hT', rfl⟩
   · cases x with
     | nil => exact absurd rfl hne
     | cons c x' =>
       have hd : ((c :: x') ++ rest).dropWhile isWsp = (c :: x') ++ rest := by
-        simp [List.dropWhile_cons, hhead c x' hp]
+        simp [hhead c _ hp]
       rw [hd]
       exact ⟨c :: x', rest, _, _, rfl, .inr ⟨hne, hp, rfl⟩, hT, rfl⟩
 
@@ -220,11 +225,11 @@ theorem recipientTail_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes 
         | none => simp [hg] at hgo
         | some as' =>
           simp only [hg, Option.map_some, Option.some.injEq] at hgo
-          have hlen := dropWhile_comma_length hd
+          have hlen := dropWhile_sep_length hd
           obtain ⟨raws, ⟨x, rest2, eo, es', hs, hopt, hT, rfl⟩, hE⟩ :=
             (ih _ (by omega) as').mp hg
           refine ⟨as', _, hgo.symm, ?_, hE⟩
-          have hsplit := split_at_comma hd
+          have hsplit := split_at_sep hd
           rw [hs, ← List.append_assoc] at hsplit
           rw [hsplit]
           exact .cons (ows_takeWhile rest) (ows_takeWhile r) hopt hT
@@ -235,7 +240,7 @@ theorem recipientTail_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes 
       cases hE
       simp [recipientTail]
     | @cons w1 w2 x rest2 eo es hw1 hw2 hopt hT' =>
-      obtain ⟨hd1, hd2⟩ := dropWhile_sep w1 w2 (x ++ rest2) hw1 hw2
+      obtain ⟨hd1, hd2⟩ := dropWhile_sep bComma isWsp_comma w1 w2 x rest2 hw1 hw2
       have hRL : RecipientList (fun r => ∃ a, R r a) ((x ++ rest2).dropWhile isWsp)
           (eo.toList ++ es) :=
         recipientList_dropWhile (fun c r ⟨a, hR⟩ => (h.head c r a hR).2)
@@ -245,8 +250,8 @@ theorem recipientTail_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes 
         simp only [List.length_append, List.length_cons, List.length_nil] at hl h1 ⊢
         omega
       have hg := (ih _ hlen as').mpr ⟨_, hRL, hE⟩
-      simp only [List.append_assoc] at hd1 ⊢
-      simp [recipientTail, hd1, hd2, hg]
+      rw [recipientTail, hd1]
+      simp only [beq_self_eq_true, ite_true, hd2, hg, Option.map_some]
 
 theorem recipientListGo_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes → Option (α × Bytes)}
     (h : ElemScan R scan) : ∀ (fuel : Nat) (s : Bytes), s.length < fuel → ∀ as : List α,
@@ -382,10 +387,10 @@ theorem senderTail_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes →
         | none => simp [hg] at hgo
         | some as' =>
           simp only [hg, Option.map_some, Option.some.injEq] at hgo
-          have hlen := dropWhile_comma_length hd
+          have hlen := dropWhile_sep_length hd
           obtain ⟨raws, ⟨x, rest2, es', hs, hp, hT, rfl⟩, hE⟩ := (ih _ (by omega) as').mp hg
           refine ⟨as', _, hgo.symm, ?_, hE⟩
-          have hsplit := split_at_comma hd
+          have hsplit := split_at_sep hd
           rw [hs, ← List.append_assoc] at hsplit
           rw [hsplit]
           exact .cons (ows_takeWhile rest) (ows_takeWhile r) hp hT
@@ -396,21 +401,21 @@ theorem senderTail_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes →
       cases hE
       simp [senderTail]
     | @cons w1 w2 x rest2 es hw1 hw2 hp hT' =>
-      obtain ⟨hd1, hd2⟩ := dropWhile_sep w1 w2 (x ++ rest2) hw1 hw2
+      obtain ⟨hd1, hd2⟩ := dropWhile_sep bComma isWsp_comma w1 w2 x rest2 hw1 hw2
       obtain ⟨a', hR'⟩ := hp
       cases x with
       | nil => exact absurd hR' (h.nonempty a')
       | cons c x' =>
         have hd3 : ((c :: x') ++ rest2).dropWhile isWsp = (c :: x') ++ rest2 := by
-          simp [List.dropWhile_cons, (h.head c x' a' hR').2]
+          simp [(h.head c x' a' hR').2]
         have hlen : ((c :: x') ++ rest2).length < fuel := by
           simp only [List.length_append, List.length_cons, List.length_nil] at hl ⊢
           omega
         have hg := (ih _ hlen as').mpr
           ⟨_, ⟨c :: x', rest2, es, rfl, ⟨a', hR'⟩, hT', rfl⟩, hE⟩
         rw [hd3] at hd2
-        simp only [List.append_assoc] at hd1 ⊢
-        simp [senderTail, hd1, hd2, hg]
+        rw [senderTail, hd1]
+        simp only [beq_self_eq_true, ite_true, hd2, hg, Option.map_some]
 
 theorem senderListGo_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes → Option (α × Bytes)}
     (h : ElemScan R scan) : ∀ (fuel : Nat) (s : Bytes), s.length < fuel → ∀ as : List α,
@@ -456,7 +461,7 @@ theorem senderList_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes →
       ∃ raws, SenderList (fun r => ∃ a, R r a) s raws ∧ Each2 R raws as := by
   cases s with
   | nil =>
-    simp only [senderList, List.isEmpty_nil, if_true, Option.some.injEq]
+    simp only [senderList, List.isEmpty_nil, ite_true, Option.some.injEq]
     constructor
     · rintro rfl
       exact ⟨[], .inl ⟨rfl, rfl⟩, .nil⟩
@@ -468,7 +473,7 @@ theorem senderList_iff {α : Type} {R : Bytes → α → Prop} {scan : Bytes →
         exact absurd hR (h.nonempty a)
   | cons x t =>
     have hgo := senderListGo_iff h ((x :: t).length + 1) (x :: t) (Nat.lt_succ_self _) as
-    simp only [senderList, List.isEmpty_cons, Bool.false_eq_true, if_false]
+    simp only [senderList, List.isEmpty_cons, Bool.false_eq_true, ite_false]
     rw [hgo]
     constructor
     · rintro ⟨raws, hS, hE⟩
@@ -603,7 +608,9 @@ theorem scanTokenElem_ok : ElemScan (Self token) scanTokenElem where
     obtain ⟨h1, h2⟩ := takeWhile_dropWhile_append isTchar rest (sep_not_tchar hrest) a hall
     cases a with
     | nil => exact absurd rfl hne
-    | cons x t => simp [scanTokenElem, h1, h2]
+    | cons x t =>
+      simp only [List.cons_append] at h1 h2
+      simp [scanTokenElem, h1, h2]
   head := by
     rintro x r a ⟨ht, _⟩
     have hall := ((token_iff _).mp ht).2
@@ -612,5 +619,34 @@ theorem scanTokenElem_ok : ElemScan (Self token) scanTokenElem where
   nonempty := by
     rintro a ⟨ht, _⟩
     exact ((token_iff _).mp ht).1 rfl
+
+/-! ## Checks
+
+Each check runs a list parser on a short input, evaluated by the kernel. -/
+
+/-- RFC 9110 5.6.1.2: a recipient accepts `foo,bar`, `foo ,bar,` and
+`foo , ,bar,charlie`, and skips the empty elements. -/
+example : recipientList scanTokenElem (str "foo,bar") = some [str "foo", str "bar"] := by
+  decide +kernel
+example : recipientList scanTokenElem (str "foo ,bar,") = some [str "foo", str "bar"] := by
+  decide +kernel
+example : recipientList scanTokenElem (str "foo , ,bar,charlie") =
+    some [str "foo", str "bar", str "charlie"] := by decide +kernel
+
+/-- RFC 9110 5.6.1.2: the empty value, `,` and `,   ,` hold no elements. -/
+example : recipientList scanTokenElem [] = some [] := by decide +kernel
+example : recipientList scanTokenElem (str ",") = some [] := by decide +kernel
+example : recipientList scanTokenElem (str ",   ,") = some [] := by decide +kernel
+
+/-- Elements are separated by a comma, and no whitespace comes before the first. -/
+example : recipientList scanTokenElem (str "foo bar") = none := by decide +kernel
+example : recipientList scanTokenElem (str " foo") = none := by decide +kernel
+
+/-- RFC 9110 5.6.1.1: a sender generates no empty elements. -/
+example : senderList scanTokenElem (str "foo , bar") = some [str "foo", str "bar"] := by
+  decide +kernel
+example : senderList scanTokenElem [] = some [] := by decide +kernel
+example : senderList scanTokenElem (str "foo,,bar") = none := by decide +kernel
+example : senderList scanTokenElem (str "foo,") = none := by decide +kernel
 
 end Http1Spec.Ref

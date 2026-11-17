@@ -24,7 +24,7 @@ remain with the owners specified below.
 | 9112 6.3 item 6 | A truncated fixed-length message is incomplete and the connection closes. | `CanEnd`, `Move.bodyEof`, `failBody` |
 | 9112 6.3 | Extra bytes after the final outstanding response cannot become a new response. | `Move.extra`, `Move.clientFinal` |
 | 9112 7.1.2 | Retained trailers remain separate from headers unless their definitions permit merging. | `Move.receiveEnd`, `Move.receiveEndSelected`, `finishReceive` |
-| 9112 8 | Record premature response closure and failed chunked decoding as incomplete. | `Move.bodyFailure`, `Move.bodyEof`, `Move.clientEof`, `failBody`, `abandonResponse` |
+| 9112 8 | Record premature response closure, failed chunked decoding and a response the decoder stopped reading as incomplete. | `stoppedInBody`, `Move.bodyFailure`, `Move.bodyEof`, `Move.clientEof`, `failBody`, `abandonResponse` |
 | 9112 9.2 | Keep requests in transmission order; associate each response with the first request without a final response. | `beginRequest`, `decoderMethod`, `Move.clientInterim`, `Move.clientFinal` |
 | 9112 9.2 | With no outstanding request, data is not a valid response. | `Move.extra`, `Move.clientFinal` |
 | 9112 9.3 | A client without persistence sends close on every request. | codec sender contract: `Http1Spec.RequestSendOk` |
@@ -54,6 +54,7 @@ remain with the owners specified below.
 | 9110 10.1.1 | Ignore 100-continue in HTTP/1.0 requests. | `expects100`, `exchange` |
 | 9110 10.1.1 | Send an immediate final response or 100 for HTTP/1.1 Expect; do not wait for content. | `exchange`, `Move.continueNow`, `Move.serverFinal`, `ContinueLive` |
 | 9110 10.1.1 | After 100, send a final response once content is received and processed, unless the connection closes prematurely. | `FinalLive` |
+| 9110 15.3.6 | Generate no content in a 205; frame it with a zero length, an empty chunked body or the close. | `Sending.contentAllowed`, `Move.serverFinal`, `Move.sendData` |
 | 9110 15 | Interpret unrecognized valid status codes as the x00 of their class. | `effectiveStatus`, `receiveResponse`, `receiveInterim` |
 | 9110 15.2 | Do not send informational responses to HTTP/1.0; accept informational responses before the final one. | `Move.serverInterim`, `Move.clientInterim` |
 
@@ -417,7 +418,9 @@ structure Sending where
   closing : Bool := false
   waiting : Option Nat := none
   finalResponse : Bool := false
-  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. -/
+  /-- RFC 9110 15.3.6: 205 cannot carry content, even with body framing. Its
+  body is chunked and ends with no content, or runs to the close; a nonzero
+  fixed length is not started (`Move.serverFinal`). -/
   contentAllowed : Bool := true
   deriving DecidableEq, Repr
 
@@ -1242,6 +1245,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       connectSuccess e.request r.status = false →
       ((closesResponse e r kind = true ∨ (drain = false ∧ e.received = false)) →
         MayCloseLocally s) →
+      /- RFC 9110 15.3.6: a 205 is framed with Content-Length 0, with chunked and
+         a zero-length chunk, or by the close. With a nonzero fixed length its
+         body could neither take content nor end (`Http1SpecDone.Fixes`). -/
+      (r.status = 205 → ∀ n, kind = .length n → n = 0) →
       Move cfg facts s (.app (.response r kind drain))
         (let e := if !drain && !e.received then { e with mustClose := true } else e
          startResponse (resumeAfterConnect s e) e rest r kind)
@@ -1800,15 +1807,17 @@ codec's `Http1Spec.Interface.DecoderConfig`.
 
 * Below: the codec of `Http1ProtoSpec`. `CodecFeeds` gives the inputs for a
   message from the decoder's report: `CodecInput` turns its events into
-  inputs, `EofInput` the end of the stream; `.blank` and `.extra` come from
+  inputs, `EofInput` the end of the stream, `stoppedInBody` a response body the
+  decoder stopped reading; `.blank` and `.extra` come from
   skipped empty lines and from octets a client gets with no request
   outstanding. `Offered` says which input the lower layer gives next in a
   state, also mid-message after the engine stops decoding (`.discard`), and
   `Fed` interleaves them with the other inputs. The engine writes through an
   encoder (`Encodes`), with the sender context `RequestCtxOk` and
   `ResponseCtxOk` fix from this state, `Config`, `ApplicationFacts` and
-  `SendFacts`. `Obligations.consumes` assumes
-  `Http1Spec.Interface.CodecObligations`; `requestHeadTaken` and
+  `SendFacts`. `Obligations.consumes` takes
+  `Http1Spec.Interface.CodecObligations` as its premise, which the reference
+  codec meets (`Http1Satisfiable.Joint`: `http1_joint`); `requestHeadTaken` and
   `responseHeadTaken` give that the encoder takes the head of every message
   the RFC lets the sender send.
 * Above: the application's `Command`s and the `UserOut` FIFO, as `Transition`
@@ -2043,6 +2052,20 @@ def Recut (evs cut : List Http1Spec.Interface.Event) : Prop :=
   Http1Spec.Interface.joinContent cut = Http1Spec.Interface.joinContent evs ∧
     ∀ d, Http1Spec.Interface.Event.content d ∈ cut → d ≠ []
 
+/-- A client's decoder stopped inside a response body: its report is a response
+head with a body, then content only, with no event that ends or breaks the
+body. With `stop = some .close` and the stream still open this is a decoder
+that gave up on the body (`Http1Spec.ClientOutcome.abort`: a trailer section or
+a size it will not hold; RFC 9112 9.5, RFC 9110 5.4), or one that found the
+chunked coding broken and reported no event for it (RFC 9112 8). Either way the
+response is incomplete. A server's report never has this shape with the stream
+open (`Http1Spec.Interface.RequestBodyOk`). -/
+def stoppedInBody : Http1Spec.Interface.Side → List Http1Spec.Interface.Event → Bool
+  | .response _ _, .responseHead _ kind :: evs =>
+    !Http1Spec.Interface.headOnly kind &&
+      evs.all (fun ev => match ev with | .content _ => true | _ => false)
+  | _, _ => false
+
 /-- The inputs the lower layer gives the engine for `bytes`, read from the first
 octet of a message on this side (`DecoderSide` when the message starts), with
 the stream's end `conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
@@ -2059,6 +2082,12 @@ the stream's end `conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
 * then, when the stream has ended and the report stops the connection, the end
   of the stream (`EofInput`), with `leftover` when octets came but no event did.
   A report that ends at a message boundary leaves the end to the next message.
+* then, when the stream is still open and a client's decoder has stopped inside
+  a response body (`stoppedInBody`), `.brokenBody .incomplete`: the response is
+  incomplete and the client closes (RFC 9112 8, 9.5; `Move.bodyFailure`). The
+  earlier form gave nothing here, so the engine stayed in the body of a
+  response its decoder had stopped reading (`Http1SpecDone.Fixes`:
+  `old_feed_gives_nothing`).
 * A client with no outstanding request reads no message: octets are `.extra`
   (RFC 9112 6.3, 9.2; `Move.extra`), and an end with no octets is the end of
   the stream. -/
@@ -2072,6 +2101,8 @@ def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Inter
       Recut rep.events cut ∧ Http1Spec.Each2 (CodecInput side) cut evs ∧
       (if conn ≠ .open ∧ rep.stop = some .close then
         ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
+       else if rep.stop = some .close ∧ stoppedInBody side rep.events = true then
+        eof = [.brokenBody .incomplete]
        else eof = []) ∧
       inputs = List.replicate blanks .blank ++ evs ++ eof
   | none =>

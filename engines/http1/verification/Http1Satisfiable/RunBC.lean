@@ -16,6 +16,7 @@ its end to the application. Then the application closes the connection.
 namespace HttpSpec.Interface
 
 open Http1Spec.Interface
+open Http1Spec.Ref (refEnc refDec EncState)
 
 set_option autoImplicit false
 
@@ -77,7 +78,8 @@ theorem stepB1 : demo.take (b1, none) (inputsB 1) = some ((b2, none), .silent) :
   · intro outs hn
     have ht : b2.transport = b1.transport ++ [.writeResponse r400 (.length 0), .halfClose] := rfl
     rw [newWrites_unique hn (newWrites_of_append ht)]
-    exact .response (e := eB) (rest := []) b1_pending rfl rfl (respCtx_ok _ _) rfl (.halfClose (.nil _))
+    exact .response (e := eB) (rest := []) b1_pending rfl rfl (respCtx_ok _ _)
+      (refEnc_response (by decide +kernel)) (.halfClose (.nil _))
 
 theorem b2_facts : b2.write = .ended ∧ b2.live = true ∧ b2.server = true ∧ b2.pending = [] :=
   ⟨rfl, rfl, rfl, rfl⟩
@@ -95,7 +97,7 @@ theorem stepB2 : demo.take (b2, none) (inputsB 2) = some ((b3, none), .silent) :
     rw [newWrites_unique hn (newWrites_of_append ht)]
     exact .close (.nil _)
 
-def stB : Nat → State × Option Unit
+def stB : Nat → State × Option EncState
   | 0 => (b0, none)
   | 1 => (b1, none)
   | 2 => (b2, none)
@@ -205,7 +207,7 @@ theorem stepC0 : demo.take (c0, none) (inputsC 0) = some ((c1, none), .silent) :
     exact ⟨ho, move_request hm⟩
   · intro outs hn
     rw [newWrites_unique hn (newWrites_of_append (outs := [.writeRequest getReq .none]) rfl)]
-    exact .request rfl rfl reqCtx_ok rfl (.nil _)
+    exact .request rfl rfl reqCtx_ok (refEnc_request (by decide +kernel)) (.nil _)
 
 theorem persists_ok2 : Persists ok2.version ok2.headers true := by
   unfold Persists; rw [ite_eq_right (by decide), ite_eq_left (by decide)]
@@ -295,7 +297,7 @@ theorem stepC5 : demo.take (c5, none) (inputsC 5) = some ((c6, none), .silent) :
     rw [newWrites_unique hn hnw]
     exact .close (.nil _)
 
-def stC : Nat → State × Option Unit
+def stC : Nat → State × Option EncState
   | 0 => (c0, none)
   | 1 => (c1, none)
   | 2 => (c2, none)
@@ -358,7 +360,7 @@ private def oneConfig : Config :=
 
 private def localClient : State := beginRequest oneConfig c0 getReq .none false false
 
-private noncomputable abbrev localEngine := satEngine oneConfig demoFacts demoSf demoEnc
+private noncomputable abbrev localEngine := satEngine oneConfig demoFacts demoSf refEnc
 
 private theorem local_first :
     localEngine.take (localEngine.start false none) (.app (.request getReq .none false)) =
@@ -370,7 +372,7 @@ private theorem local_first :
   · intro outs hn
     rw [newWrites_unique hn
       (newWrites_of_append (outs := [.writeRequest getReq .none]) rfl)]
-    exact .request rfl rfl reqCtx_ok rfl (.nil _)
+    exact .request rfl rfl reqCtx_ok (refEnc_request (by decide +kernel)) (.nil _)
 
 private theorem local_can_send : CanSendRequest oneConfig demoFacts localClient getReq .none false := by
   have hi : idempotent getReq.method = true := by decide
@@ -386,22 +388,22 @@ private theorem local_busy :
     localEngine.step (localClient, none) (.app (.request getReq .none false)) =
       .busy (.app (.request getReq .none false)) := by
   classical
-  have hnstep : ¬ ∃ p : Observation × State × Option Unit,
-      StepOk oneConfig demoFacts demoSf demoEnc (localClient, none)
+  have hnstep : ¬ ∃ p : Observation × State × Option EncState,
+      StepOk oneConfig demoFacts demoSf refEnc (localClient, none)
         (.app (.request getReq .none false)) p.1 p.2.1 p.2.2 ∧ QueueFits oneConfig p.2.1 := by
     rintro ⟨⟨o, t, w⟩, ⟨ht, _⟩, hf⟩
     obtain ⟨_, _, hm⟩ := transition_move ht (by decide) (by decide)
     rw [move_request hm] at hf
     have hp := hf.1
     simp [beginRequest, localClient, c0, initial, exchange, emit, active, oneConfig] at hp
-  have hv : Viable oneConfig demoFacts demoSf demoEnc none localClient
+  have hv : Viable oneConfig demoFacts demoSf refEnc none localClient
       (.app (.request getReq .none false)) := by
     refine ⟨.silent, beginRequest oneConfig localClient getReq .none false false,
       .move _ _ _ rfl (.clientRequest _ _ _ _ local_can_send), ?_⟩
     intro outs hn
     rw [newWrites_unique hn
       (newWrites_of_append (outs := [.writeRequest getReq .none]) rfl)]
-    exact ⟨none, .request rfl rfl reqCtx_ok rfl (.nil _)⟩
+    exact ⟨none, .request rfl rfl reqCtx_ok (refEnc_request (by decide +kernel)) (.nil _)⟩
   unfold localEngine satEngine
   dsimp only
   rw [dite_eq_right hnstep, ite_eq_left hv]
