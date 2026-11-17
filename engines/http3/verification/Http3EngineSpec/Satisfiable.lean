@@ -92,7 +92,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .finish id => receiveFinish c s id
   | .reset id error => receiveReset c s id error
   | .stop id error => receiveStop c s id error
-  | .unknownData _ _ => s
+  | .unknownData _ bytes => receiveUnknown c s bytes.length
   | .resume id duplicates excess repair => resume c s id duplicates excess repair
   | .request id target fields sec _ => sendRequest c s id target fields sec
   | .headers id fields sec overrideLimit => (sendHeaders c s id fields sec overrideLimit).getD s

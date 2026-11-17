@@ -71,7 +71,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
 | 6.2; RFC 9204 4.2 | Create the decoder stream a non-zero advertised table capacity requires before spending a peer-granted unidirectional stream on application use. | `DecoderRequired`, `CanAllocate` |
-| 6.2 | Stop or discard unknown streams without a connection error. | `peerPrefix`, `CoreStep.ignored` |
+| 6.2, 10.5 | Stop or discard unknown stream types; resource abuse may close with H3_EXCESSIVE_LOAD. | `peerPrefix`, `CoreStep.ignored`, `receiveUnknown` |
 | 6.2, 9 | Do not use types that change existing semantics without negotiation. | `CanOpenUnknown`, `CanSendUnknown`, `UnknownFrame` |
 | 6.2 | Tolerate closure or reset before a unidirectional stream header arrives. | `receiveFinish`, `processFinish`, `receiveReset` |
 | 6.2.1 | A non-SETTINGS first control frame requires connection H3_MISSING_SETTINGS. | `controlFrame` |
@@ -1174,6 +1174,16 @@ def emitControl (s : Connection) (frame : Frame) : Connection :=
 def connectionError (s : Connection) (error : Error) : Connection :=
   emit { s with closed := true } [.close error] [.closed (.application error.code)]
 
+/-- RFC 9114 sections 6.2, 7.2.8 and 10.5: unknown input has no HTTP
+meaning, but its resource cost is accounted at receipt. The input crossing
+the configured abuse threshold closes immediately, without retaining that
+input or overflowing the counter. A later voluntary service turn cannot be
+the enforcement point: more peer input could arrive before that turn. -/
+def receiveUnknown (c : Config) (s : Connection) (count : Nat) : Connection :=
+  if s.unknownBytes + count ≤ c.maximumUnknownBytes then
+    { s with unknownBytes := s.unknownBytes + count }
+  else connectionError s .excessiveLoad
+
 /-- RFC 9114 sections 4.1.1 and 5.2: automatic retry requires idempotence
 or affirmative knowledge that the request was not applied. -/
 def RetrySafe (c : Config) (r : Stream) (knownUnprocessed : Bool) : Prop :=
@@ -1539,7 +1549,7 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
       | none => next
       | some sid => cancelStream c next sid .requestCancelled
   | .unknown kind bytes =>
-    if UnknownFrame kind then { s with unknownBytes := s.unknownBytes + bytes.length }
+    if UnknownFrame kind then receiveUnknown c s bytes.length
     else connectionError s .frameUnexpected
   | _ => connectionError s .frameUnexpected
 
@@ -1554,7 +1564,7 @@ def processFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | .request | .push _ =>
     match f with
     | .unknown kind bytes =>
-      if UnknownFrame kind then { s with unknownBytes := s.unknownBytes + bytes.length }
+      if UnknownFrame kind then receiveUnknown c s bytes.length
       else connectionError s .frameUnexpected
     | .data bytes => messageData c s id r bytes
     | .headers sec => decodeFrameSection c s id r f sec rejectExcess repair
@@ -1784,8 +1794,8 @@ theorem receiveFrame_unknown_counted {c : Config} {s : Connection} {id kind : Na
     {bytes : Bytes} {duplicates excess repair : Bool} {r : Stream}
     (found : s.streams id = some r) (open_ : r.receivingOpen = true)
     (message : r.kind = .request) (known : UnknownFrame kind) :
-    (receiveFrame c s id (.unknown kind bytes) duplicates excess repair).unknownBytes =
-      s.unknownBytes + bytes.length := by
+    receiveFrame c s id (.unknown kind bytes) duplicates excess repair =
+      receiveUnknown c s bytes.length := by
   simp [receiveFrame, found, open_, message, placementError, known, Frame.sec,
     Frame.unknownType, processFrame]
 
@@ -2884,7 +2894,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.stop id error) (receiveStop c s id error)
   | ignored (s : Connection) (id : Nat) (bytes : Bytes)
       (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored) :
-      CoreStep c s (.unknownData id bytes) s
+      CoreStep c s (.unknownData id bytes) (receiveUnknown c s bytes.length)
   | resume (s : Connection) (id : Nat) (duplicates excess repair : Bool) :
       CoreStep c s (.resume id duplicates excess repair) (resume c s id duplicates excess repair)
   | request (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)

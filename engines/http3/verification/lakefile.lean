@@ -21,3 +21,6 @@ package httpThreeSpec where
 
 @[default_target] lean_lib Http3EngineProgress where
   roots := #[`Http3EngineSpec.Draining, `Http3EngineSpec.DecodingTable]
+
+@[default_target] lean_lib Http3EngineUnknownInput where
+  roots := #[`Http3EngineSpec.UnknownInput]
