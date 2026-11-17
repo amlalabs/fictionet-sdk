@@ -14,8 +14,6 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
-public import FictionetProtoIp.Groups.core_option_Option_and_then
-public import FictionetProtoIp.Groups.core_slice_Slice_split_last
 public import FictionetProtoIp.Groups.icmp_Family
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_ExtensionKind
@@ -34,9 +32,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::ip::Extension]
@@ -441,81 +436,6 @@ def ip.ReadExtension.finish_byte
         Unit (core.convert.FromSame ip.Error) residual
     ok (r1, self)
 
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#2}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.ReadExtension.header_byte.closure_2 := Unit
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#2}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs' -/
-def
-  ip.ReadExtension.header_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : ip.ReadExtension.header_byte.closure_2) (tupled_args : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  ok (Usize.checked_sub tupled_args 1#usize)
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#2}}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def
-  ip.ReadExtension.header_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-  : core.ops.function.FnOnce ip.ReadExtension.header_byte.closure_2 Std.Usize
-  (Option Std.Usize) := {
-  call_once :=
-    ip.ReadExtension.header_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-}
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#1}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.ReadExtension.header_byte.closure_1 := Unit
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#1}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs' -/
-def
-  ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : ip.ReadExtension.header_byte.closure_1) (tupled_args : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  ok (Usize.checked_mul tupled_args 8#usize)
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure#1}}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def
-  ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-  : core.ops.function.FnOnce ip.ReadExtension.header_byte.closure_1 Std.Usize
-  (Option Std.Usize) := {
-  call_once :=
-    ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-}
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def ip.ReadExtension.header_byte.closure := Unit
-
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure}}::call_once]:
-    Source: 'protocols/ip/src/ip.rs' -/
-def
-  ip.ReadExtension.header_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : ip.ReadExtension.header_byte.closure) (tupled_args : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  ok (Usize.checked_mul tupled_args 4#usize)
-
-/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte::{closure}}]
-    Source: 'protocols/ip/src/ip.rs' -/
-@[reducible]
-def
-  ip.ReadExtension.header_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-  : core.ops.function.FnOnce ip.ReadExtension.header_byte.closure Std.Usize
-  (Option Std.Usize) := {
-  call_once :=
-    ip.ReadExtension.header_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-}
-
 /-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::ReadExtension}::header_byte]:
     Source: 'protocols/ip/src/ip.rs' -/
 def ip.ReadExtension.header_byte
@@ -546,55 +466,19 @@ def ip.ReadExtension.header_byte
       match self.kind with
       | ip.ExtensionKind.HopByHop =>
         let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_add i 1#usize)
-        let o1 ←
-          core.option.Option.and_then
-            ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o ()
-        let r ← core.option.Option.ok_or o1 ip.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          ok (core.result.Result.Ok (), { self with length := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ip.Error) residual
-          ok (r1, self)
+        let i1 ← i + 1#usize
+        let i2 ← i1 * 8#usize
+        ok (core.result.Result.Ok (), { self with length := i2 })
       | ip.ExtensionKind.DestinationOptions =>
         let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_add i 1#usize)
-        let o1 ←
-          core.option.Option.and_then
-            ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o ()
-        let r ← core.option.Option.ok_or o1 ip.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          ok (core.result.Result.Ok (), { self with length := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ip.Error) residual
-          ok (r1, self)
+        let i1 ← i + 1#usize
+        let i2 ← i1 * 8#usize
+        ok (core.result.Result.Ok (), { self with length := i2 })
       | ip.ExtensionKind.Routing =>
         let i ← lift (core.convert.num.FromUsizeU8.from byte)
-        let o ← lift (Usize.checked_add i 1#usize)
-        let o1 ←
-          core.option.Option.and_then
-            ip.ReadExtension.header_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o ()
-        let r ← core.option.Option.ok_or o1 ip.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          ok (core.result.Result.Ok (), { self with length := val })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              Unit (core.convert.FromSame ip.Error) residual
-          ok (r1, self)
+        let i1 ← i + 1#usize
+        let i2 ← i1 * 8#usize
+        ok (core.result.Result.Ok (), { self with length := i2 })
       | ip.ExtensionKind.Fragment =>
         ok (core.result.Result.Ok (), { self with length := 8#usize })
       | ip.ExtensionKind.Authentication =>
@@ -614,40 +498,16 @@ def ip.ReadExtension.header_byte
                 { self with family := f })
             else
               let i1 ← lift (core.convert.num.FromUsizeU8.from byte)
-              let o ← lift (Usize.checked_add i1 2#usize)
-              let o1 ←
-                core.option.Option.and_then
-                  ip.ReadExtension.header_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o ()
-              let r ← core.option.Option.ok_or o1 ip.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                ok (core.result.Result.Ok (),
-                  { self with family := f, length := val })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame ip.Error) residual
-                ok (r1, { self with family := f })
+              let i2 ← i1 + 2#usize
+              let i3 ← i2 * 4#usize
+              ok (core.result.Result.Ok (),
+                { self with family := f, length := i3 })
           else
             let i ← lift (core.convert.num.FromUsizeU8.from byte)
-            let o ← lift (Usize.checked_add i 2#usize)
-            let o1 ←
-              core.option.Option.and_then
-                ip.ReadExtension.header_byte.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o ()
-            let r ← core.option.Option.ok_or o1 ip.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              ok (core.result.Result.Ok (),
-                { self with family := f, length := val })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  Unit (core.convert.FromSame ip.Error) residual
-              ok (r1, { self with family := f })
+            let i1 ← i + 2#usize
+            let i2 ← i1 * 4#usize
+            ok (core.result.Result.Ok (),
+              { self with family := f, length := i2 })
     else
       match self.value with
       | ip.Extension.HopByHop _ _ =>
@@ -655,21 +515,27 @@ def ip.ReadExtension.header_byte
         then
           let i ← lift (core.convert.num.FromUsizeU8.from byte)
           let o ← lift (Usize.checked_sub self.length self.at)
-          let o1 ←
-            core.option.Option.and_then
-              ip.ReadExtension.header_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-              o ()
-          let r ← core.option.Option.ok_or o1 ip.Error.Option
+          let r ← core.option.Option.ok_or o ip.Error.Option
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            if i > val
-            then
-              ok (core.result.Result.Err ip.Error.Option,
-                { self with option_left := i, option_length := false })
-            else
-              ok (core.result.Result.Ok (),
-                { self with option_left := i, option_length := false })
+            let o1 ← lift (Usize.checked_sub val 1#usize)
+            let r1 ← core.option.Option.ok_or o1 ip.Error.Option
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              if i > val1
+              then
+                ok (core.result.Result.Err ip.Error.Option,
+                  { self with option_left := i, option_length := false })
+              else
+                ok (core.result.Result.Ok (),
+                  { self with option_left := i, option_length := false })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame ip.Error) residual
+              ok (r2, { self with option_left := i, option_length := false })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -700,21 +566,27 @@ def ip.ReadExtension.header_byte
         then
           let i ← lift (core.convert.num.FromUsizeU8.from byte)
           let o ← lift (Usize.checked_sub self.length self.at)
-          let o1 ←
-            core.option.Option.and_then
-              ip.ReadExtension.header_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-              o ()
-          let r ← core.option.Option.ok_or o1 ip.Error.Option
+          let r ← core.option.Option.ok_or o ip.Error.Option
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            if i > val
-            then
-              ok (core.result.Result.Err ip.Error.Option,
-                { self with option_left := i, option_length := false })
-            else
-              ok (core.result.Result.Ok (),
-                { self with option_left := i, option_length := false })
+            let o1 ← lift (Usize.checked_sub val 1#usize)
+            let r1 ← core.option.Option.ok_or o1 ip.Error.Option
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              if i > val1
+              then
+                ok (core.result.Result.Err ip.Error.Option,
+                  { self with option_left := i, option_length := false })
+              else
+                ok (core.result.Result.Ok (),
+                  { self with option_left := i, option_length := false })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r2 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  Unit (core.convert.FromSame ip.Error) residual
+              ok (r2, { self with option_left := i, option_length := false })
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -934,18 +806,16 @@ def ip.ReadExtension.Insts.Fictionet_codecParseBytewise.run
                  then ok self.option_left
                  else ok (Slice.len bytes)
       let count ← lift (core.cmp.impls.OrdUsize.min i2 i3)
-      let o ←
-        core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
-          Std.U8) bytes { «end» := count }
+      let o ← lift (Usize.checked_sub count 1#usize)
       match o with
       | none => ok (0#usize, { self with kind := ek })
-      | some part =>
-        let o1 ← core.slice.Slice.split_last part
+      | some skipped =>
+        let o1 ←
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
+            bytes skipped
         match o1 with
         | none => ok (0#usize, { self with kind := ek })
-        | some p =>
-          let (last, before) := p
-          let skipped := Slice.len before
+        | some last =>
           let i4 ← lift (core.num.Usize.saturating_add self.at skipped)
           let i5 ←
             if options

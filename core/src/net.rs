@@ -17,7 +17,8 @@
 //! no limits. The counts and the clock are 64-bit; once `taken` is full the
 //! network refuses input and leaves what it did not take with the host. The
 //! network does not change, split, join or answer packets, and no packet
-//! changes its routes.
+//! changes its routes. Each delivery carries the sending port and the
+//! occurrence number assigned when the network took it.
 //!
 //! A world wires host `h` with `net.at(h)`: the network then takes what is
 //! stepped into it as sent by `h`, and gives `h` what is due for it.
@@ -95,10 +96,19 @@ impl Counts {
     }
 }
 
+/// A received packet with its network-assigned origin and occurrence.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Delivery<P> {
+    pub source: usize,
+    pub ordinal: u64,
+    pub packet: P,
+}
+
 /// A packet with its due time, in its destination link's heap. `ordinal`
 /// is its place in the order the network took packets.
 struct Due<P> {
     packet: P,
+    source: usize,
     ordinal: u64,
     due: u128,
 }
@@ -120,6 +130,7 @@ impl<P> Before for Due<P> {
 /// links.
 struct Waiting<P> {
     packet: P,
+    source: usize,
     ordinal: u64,
     base: u128,
 }
@@ -361,6 +372,7 @@ impl<P> Network<P> {
                     target,
                     Due {
                         packet: waiting.packet,
+                        source: waiting.source,
                         ordinal: waiting.ordinal,
                         due,
                     },
@@ -479,7 +491,7 @@ impl<P> Network<P> {
 
     /// Hands the host on `port` its earliest due packet, first taken among
     /// equals.
-    fn deliver(&mut self, port: usize) -> Option<P> {
+    fn deliver(&mut self, port: usize) -> Option<Delivery<P>> {
         if port >= self.lanes.len() {
             return None;
         }
@@ -514,7 +526,11 @@ impl<P> Network<P> {
         }
         self.held -= 1;
         self.delivered += 1;
-        Some(row.packet)
+        Some(Delivery {
+            packet: row.packet,
+            source: row.source,
+            ordinal: row.ordinal,
+        })
     }
 
     /// The next time the network wants a step: now if a packet is due and
@@ -588,6 +604,7 @@ impl<P: AsRef<[u8]>> Network<P> {
                     target,
                     Due {
                         packet,
+                        source: self.at,
                         ordinal,
                         due,
                     },
@@ -604,6 +621,7 @@ impl<P: AsRef<[u8]>> Network<P> {
                 let hold = &mut self.holds[pair];
                 let waiting = Waiting {
                     packet,
+                    source: self.at,
                     ordinal,
                     base,
                 };
@@ -620,8 +638,8 @@ impl<P: AsRef<[u8]>> Network<P> {
 }
 
 /// The earliest due packet for the current port.
-impl<P> Source<P> for Network<P> {
-    fn next(&mut self) -> Option<P> {
+impl<P> Source<Delivery<P>> for Network<P> {
+    fn next(&mut self) -> Option<Delivery<P>> {
         let port = self.at;
         self.deliver(port)
     }

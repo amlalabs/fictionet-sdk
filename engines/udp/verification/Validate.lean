@@ -94,7 +94,7 @@ theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     ∃ r, Udp.validate ipI asRef s p = ok r ∧
       valRes r = UdpSpec.validate s.config.require_checksum (datagram bytes p) := by
   obtain ⟨sl, hsl, hslv⟩ := hasRef p.bytes
-  have hdb : (datagram bytes p).bytes = sl.val.map octet := by simp [datagram, hslv]
+  have hdb : StackBoundary.Datagram.bytes (datagram bytes p) = sl.val.map octet := by simp [datagram, hslv]
   unfold Udp.validate UdpSpec.validate
   rw [hdb]
   simp only [same_family_spec, bind_ok, datagram, UdpSpec.invalidSource]

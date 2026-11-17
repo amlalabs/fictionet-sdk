@@ -89,12 +89,10 @@ described below. A contract names what must be proved, not a completed proof.
 | 8201 4 | Avoid ongoing oversize packets; upward probes are infrequent, with the five-minute/one-minute floors | `Sendable6`, `ProbeAllowed`, `ProbeSucceeded`, `pmtuAgeDue` |
 | 8201 5.2 | Associate PMTU with paths and notify all their packetization users on decrease | `PathMtu.on`, `receivedPmtu`, `Output.pathMtuChanged` |
 | 8201 5.4 | Probe packets are not fragmented to the current PMTU | `ProbeSendable`, `Transition` probe branches |
-| 4861 4.6 | Discard ND packets with zero-length options and do not process truncated options | `ndOptions`, `ValidNeighbor` |
-| 4861 6.1.1 | Hosts discard Router Solicitations | `ValidNeighbor`, `Dispatch6` |
-| 4861 6.1.2, 7.1.1, 7.1.2, 8.1 | Validate ND checksum, Hop Limit 255, code zero, lengths, source/target/destination and options | `ValidNeighbor`, `ndOptions`, `linkLocal` |
+| 4861 4.6, 6.1, 7.1, 8.1 | Hand unfragmented ND to the link service that owns its receive checks | `Dispatch6.neighbor` |
 | 4861 8.1 | Validate Redirect sender against current first hop; discard invalid Redirects | `RedirectValid`, `Transition.redirectBad` |
 | 4861 8.3 | Hosts never originate Redirects | `ErrorAction`, `errorMessage` (no Redirect originator) |
-| 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `ValidNeighbor` |
+| 6980 5 | Never fragment originated ND; discard received ND carrying any Fragment header, including atomic | `Transition.sendFragments6`, `Dispatch6.neighborBad` |
 | 4302 2.4; 4303 2.1 | Select an SA using SPI/protocol/destination, optionally source; discard missing SA | `IpsecSa.matches`, `IpsecSelect`, `IpsecReceive` |
 | 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_dummy`, `IpsecServiceContract.sends`, `IpsecSend` |
 | 8200 4.2; 4302 3.3.3.1, 3.3.3.1.1.1, 3.3.3.1.1.2, 3.3.3.1.2.1, 3.3.3.1.2.2, A1 | AH verification treats every field that may change in transit as zero: the mutable IPv4 and IPv6 base fields, whole mutable IPv4 options and the data of IPv6 options that may change en route | `IpsecServiceContract.ah_zeroes_mutable`, `Delivery.ahZeroMutable`, `FictionetSpec.Ip.ahZeroMutable` |
@@ -897,24 +895,7 @@ until the deadline. -/
 def abandon (r : Reassembly) : Reassembly :=
   { r with fragments := [], last := none, zero := none, abandoned := true }
 
-/-! ## ARP, ICMP and Neighbor Discovery acceptance -/
-
-structure Arp where
-  hardware : Nat
-  protocol : Nat
-  hardwareLength : Nat
-  protocolLength : Nat
-  operation : Nat
-  senderMac : List UInt8
-  senderIp : List UInt8
-  targetMac : List UInt8
-  targetIp : List UInt8
-
--- RFC 826: Ethernet hardware (1), IPv4 protocol (0x0800), request or reply.
-def ValidArp (p : Arp) : Prop :=
-  p.hardware = 1 ∧ p.protocol = 2048 ∧ p.hardwareLength = 6 ∧ p.protocolLength = 4 ∧
-  (p.operation = 1 ∨ p.operation = 2) ∧ p.senderMac.length = 6 ∧
-  p.targetMac.length = 6 ∧ p.senderIp.length = 4 ∧ p.targetIp.length = 4
+/-! ## ICMP acceptance -/
 
 /-- An ICMP or ICMPv6 message with the IP fields its checks need. -/
 abbrev Control := StackBoundary.Control
@@ -962,7 +943,7 @@ below 128 goes up if it holds the 40-octet invoking IPv6 header (2.4(d)). "If an
 ICMPv6 informational message of unknown type is received, it MUST be silently
 discarded": Echo (128, 129) and the MLD messages are known here (Multicast
 Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
-RFC 3810 4), and Neighbor Discovery goes through `ValidNeighbor`. -/
+RFC 3810 4). Neighbor Discovery goes to the link service. -/
 def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
   let kind := byteAt c.bytes 0
@@ -973,49 +954,6 @@ def ValidIcmp (c : Control) : Prop :=
     (icmpError4 kind = true ∧ kind ≠ 4) ∨ kind = 0 ∨ kind = 8 ∨
     ((kind = 13 ∨ kind = 14) ∧ 20 ≤ c.bytes.length) ∨
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
-
-def linkLocal (address : List UInt8) : Prop :=
-  address.length = 16 ∧ byteAt address 0 = 254 ∧ byteAt address 1 / 64 = 2
-
-/-- RFC 4861 4.6: "Nodes MUST silently discard an ND packet that contains an
-option with length zero." Each option's Length is in 8-octet units. The source
-link-layer address option (type 1) is absent when the source is unspecified
-(RFC 4861 6.1.1, 7.1.1). The per-option lengths in 4.6.1-4.6.4 describe formats
-and are not receive checks. -/
-def ndOptions : Nat → List UInt8 → Bool → Prop
-  | _, [], _ => True
-  | 0, _ :: _, _ => False
-  | _ + 1, [_], _ => False
-  | fuel + 1, kind :: length :: data, allowSource =>
-      let n := length.toNat
-      0 < n ∧ n * 8 - 2 ≤ data.length ∧
-      (kind.toNat = 1 → allowSource = true) ∧ ndOptions fuel (data.drop (n * 8 - 2)) allowSource
-
-/-- The receive validity checks of RFC 4861 6.1.2 (Router Advertisement),
-7.1.1 (Neighbor Solicitation), 7.1.2 (Neighbor Advertisement) and 8.1
-(Redirect): Hop Limit 255, valid checksum, code 0, the fixed lengths, options,
-and the per-message address rules. A Router Solicitation (133) is never valid
-at a host: "Hosts MUST silently discard any received Router Solicitation
-Messages" (RFC 4861 6.1.1). RFC 6980 5: Neighbor Discovery messages with a
-Fragment header MUST be silently ignored, even when offset and M are zero. -/
-def ValidNeighbor (c : Control) : Prop :=
-  c.ipv6 = true ∧ c.source.length = 16 ∧ c.destination.length = 16 ∧
-  c.hopLimit = 255 ∧ c.fragmentHeader = false ∧ ValidChecksum c ∧
-  byteAt c.bytes 1 = 0 ∧
-  let kind := byteAt c.bytes 0
-  let target := (c.bytes.drop 8).take 16
-  let destination := (c.bytes.drop 24).take 16
-  let unspecified := c.source.all (· == 0)
-  let fixed := if kind = 134 then 16 else if kind = 137 then 40 else 24
-  134 ≤ kind ∧ kind ≤ 137 ∧ fixed ≤ c.bytes.length ∧
-  ndOptions c.bytes.length (c.bytes.drop fixed) (!unspecified || kind != 135) ∧
-  (kind = 134 → linkLocal c.source) ∧
-  (kind = 135 → byteAt target 0 ≠ 255 ∧
-    (unspecified = true → c.destination = [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ target.drop 13)) ∧
-  (kind = 136 → byteAt target 0 ≠ 255 ∧
-    (byteAt c.bytes 4 / 64 % 2 = 1 → byteAt c.destination 0 ≠ 255)) ∧
-  (kind = 137 → linkLocal c.source ∧ byteAt destination 0 ≠ 255 ∧
-    (linkLocal target ∨ target = destination))
 
 /-! ## ICMP error reports -/
 
@@ -1197,7 +1135,7 @@ end TransportError
 /-- Why a received packet was silently discarded. RFC 1122 3.1: a host "SHOULD
 record the event in a statistics counter". -/
 inductive Reason where
-  | header | address | option | sourceRoute | protocol | icmp | neighbor | broadcastEcho | arp
+  | header | address | option | sourceRoute | protocol | icmp | neighbor | broadcastEcho
   | capacity | size | unaligned | conflict | overlap | duplicate | abandoned | fragment
   | expired | redirect
   deriving DecidableEq
@@ -1210,7 +1148,6 @@ inductive Output where
   | icmp (c : Control)
   | icmpUser (c : Control) (message : IcmpMessage)
   | neighbor (c : Control)
-  | arp (p : Arp)
   | error (r : Report)
   | transportError (error : TransportError)
   /-- Broadcast to every packetization-layer instance using this path, rather
@@ -1359,7 +1296,6 @@ def Output.storage : Output → Nat
   | .ipsec d | .deliver d => d.storage
   | .icmp c | .neighbor c => c.storage
   | .icmpUser c m => c.storage + m.storage
-  | .arp p => p.senderMac.length + p.senderIp.length + p.targetMac.length + p.targetIp.length
   | .error r => r.invoking.length
   | .transportError e => Control.storage e.control + e.originalHeader.length + e.quoted.length + e.message.storage
   | .pathMtuChanged _ src dst .. | .pathMtuProbeDue _ src dst .. => src.length + dst.length
@@ -1706,14 +1642,14 @@ inductive Dispatch6 (cfg : Config) (p : List UInt8) (limit protocol position : N
       (kind : 133 ≤ byteAt (slice p position (limit - position)) 0 ∧
         byteAt (slice p position (limit - position)) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
-      (valid : ValidNeighbor (control6 p limit position fragmented spec)) :
+      (unfragmented : fragmented = false) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s
         (s.emit (.neighbor (control6 p limit position fragmented spec)))
   | neighborBad (s spec) (icmp : protocol = 58)
       (kind : 133 ≤ byteAt (slice p position (limit - position)) 0 ∧
         byteAt (slice p position (limit - position)) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
-      (bad : ¬ ValidNeighbor (control6 p limit position fragmented spec)) :
+      (hasFragment : fragmented = true) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .neighbor (p.take limit))
   | icmp (s spec) (icmp : protocol = 58)
       (kind : ¬ (133 ≤ byteAt (slice p position (limit - position)) 0 ∧
@@ -2269,7 +2205,7 @@ through which the Redirect arrived ..., or if the source of the Redirect is not
 the current first-hop gateway for the specified destination". RFC 4861 8.1: "The
 IP source address of the Redirect is the same as the current first-hop router
 for the specified ICMP Destination Address"; the on-link rule for the IPv6
-target is part of `ValidNeighbor`. Sending to a remote destination always
+target is checked by the link service. Sending to a remote destination always
 builds a route cache entry (`NextHop.default`), so the current first-hop
 gateway of a destination is the gateway of its entry, and a destination with no
 entry has none. -/
@@ -2934,7 +2870,7 @@ def Machine.probeSucceeded (s : Machine) (ipv6 : Bool) (src dst : List UInt8)
 inductive Message where
   | packet4 (bytes : List UInt8) (link : LinkCast)
   | packet6 (bytes : List UInt8) (linkMulticast : Bool)
-  | arp (packet : Arp)
+  | linkFailure (report : StackBoundary.LinkFailure)
   | tick (now : Nat)
   | send (request : Send)
   | emitIcmp (payload : List UInt8) (packets : List (List UInt8))
@@ -2977,10 +2913,6 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (receive : Receive6 cfg s p (40 + payloadLength6 p) (byteAt p 6) 40 6 true lm false middle)
       (handled : IcmpDrain cfg middle s') :
       Transition cfg s (.packet6 p lm) s'
-  | arp (s p) (valid : ValidArp p) :
-      Transition cfg s (.arp p) (s.emit (.arp p))
-  | arpBad (s p) (bad : ¬ ValidArp p) :
-      Transition cfg s (.arp p) (s.drop .arp [])
   /-- Time never runs backwards. -/
   | tick (s after now) (later : s.now ≤ now) (handled : IcmpDrain cfg (s.tick cfg now) after) :
       Transition cfg s (.tick now) after
@@ -3164,6 +3096,21 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
               some (.routeChanged e.2.ipv6 e.2.destination e.2.tos e.2.gateway))
           routes := routes
           pathMtu := pathsAfterRoutes s.pathMtu s.routes routes }
+  | linkFailureStale (s) (failure : StackBoundary.LinkFailure)
+      (stale : s.route failure.ipv6 failure.destination failure.tos ≠ some failure.nextHop) :
+      Transition cfg s (.linkFailure failure) s
+  | linkFailureCurrent (s) (failure : StackBoundary.LinkFailure) (routes)
+      (current : s.route failure.ipv6 failure.destination failure.tos = some failure.nextHop)
+      (moved : routes.length = s.routes.length ∧
+        ∀ e ∈ s.routes.zip routes,
+          Rerouted cfg (s.markFailed failure.ipv6 failure.nextHop) failure.ipv6 failure.nextHop e.1 e.2) :
+      Transition cfg s (.linkFailure failure)
+        { s.markFailed failure.ipv6 failure.nextHop with
+          received := s.received ++ (s.routes.zip routes).filterMap (fun e =>
+            if e.1.gateway = e.2.gateway then none else
+              some (.routeChanged e.2.ipv6 e.2.destination e.2.tos e.2.gateway))
+          routes := routes
+          pathMtu := pathsAfterRoutes s.pathMtu s.routes routes }
   | receive (s o rest) (head : s.received = o :: rest) :
       Transition cfg s .takeReceived { s with received := rest }
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
@@ -3172,7 +3119,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
 /-- Only lower packet input can be consumed by a congestion drop. An upper
 request that cannot reserve storage remains with its caller (busy). -/
 def Message.lower : Message → Prop
-  | .packet4 .. | .packet6 .. | .arp .. => True
+  | .packet4 .. | .packet6 .. | .linkFailure .. => True
   | _ => False
 
 /-- Admission at the packet and API boundaries. A successful ordinary action
@@ -4068,7 +4015,7 @@ example : reassembled4 [0x45, 0, 0, 28, 0, 1, 0x20, 0, 64, 51, 0xAB, 0xCD,
 
 /-- RFC 1122 section 3.2.2.1: a received Destination Unreachable, whatever its
 code, is never proof of a dead gateway. Reporting it leaves the failed-gateway
-list as it was; only `Transition.adviseNegative` adds to it. -/
+list as it was; negative delivery advice can add to it. -/
 example (cfg : Config) (s : Machine) (c : Control) :
     ((reportReceived cfg s c).apply s).failed = s.failed := by
   simp only [reportReceived]
@@ -4272,13 +4219,7 @@ example : ¬ WellFormed4 (FictionetSpec.Ip.overwrite minimal 0 [0x65]) ∧
   unfold WellFormed4 ChecksumVerifies
   decide +kernel
 
-example : validSource4 config [127, 0, 0, 1] = false ∧
-    validSource4 config [224, 0, 0, 1] = false ∧
-    ¬ ndOptions 8 [1, 0, 0, 0, 0, 0, 0, 0] true := by
-  simp [validSource4, loopback4, multicast4, limited4, classE4, byteAt, config, ndOptions]
 
-example (c : Control) : ¬ ValidNeighbor { c with fragmentHeader := true } := by
-  simp [ValidNeighbor]
 
 end RfcExamples
 
@@ -4367,22 +4308,20 @@ namespace Interface
 /-- Link demultiplexing has already selected the family and stripped the link
 header. The IPv4 link classification and the IPv6 group flag are the actual
 link indication, not an inference from the IP destination. IPv4 link padding may remain in `bytes`.
-ARP framing is supplied by the link codec; `ValidArp` still checks the value. -/
-abbrev LinkInput := StackBoundary.IpInput (List UInt8) Arp
+ARP is processed by the link. Transmission failures retain the attempted hop. -/
+abbrev LinkInput := StackBoundary.IpInput (List UInt8)
 
 namespace LinkInput
 @[match_pattern] abbrev ipv4 (bytes : List UInt8) (link : LinkCast) : LinkInput :=
   StackBoundary.IpInput.ipv4 bytes link
 @[match_pattern] abbrev ipv6 (bytes : List UInt8) (multicast : Bool) : LinkInput :=
   StackBoundary.IpInput.ipv6 bytes multicast
-@[match_pattern] abbrev arp (packet : Arp) : LinkInput :=
-  StackBoundary.IpInput.arp packet
 end LinkInput
 
 def LinkInput.message : LinkInput → Message
   | .ipv4 bytes link => .packet4 bytes link
   | .ipv6 bytes multicast => .packet6 bytes multicast
-  | .arp packet => .arp packet
+  | .failure report => .linkFailure report
 
 /-- The queue item is exactly the value handed above, and only that item is
 removed. `Delivery` retains headers, options, specific destination and the
@@ -5585,71 +5524,6 @@ theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations 
 
 #print axioms malformed6_forced
 #print axioms malformed6_no_growth
-
-/-- A valid peer request passed up by the lower link codec. -/
-def peerArp : Arp :=
-  ⟨1, 2048, 6, 4, 1, [2, 0, 0, 0, 0, 1], [192, 0, 2, 1],
-    [0, 0, 0, 0, 0, 0], [192, 0, 2, 2]⟩
-
-theorem peerArp_valid : ValidArp peerArp := by unfold ValidArp; decide +kernel
-
-theorem peerArp_forced {cfg : Config} {s after : Machine}
-    (taken : Transition cfg s (.arp peerArp) after) :
-    after = s.emit (.arp peerArp) := by
-  cases taken
-  · rfl
-  · exact absurd peerArp_valid (by assumption)
-
-/-- Removing discarded bytes does not fix output admission: valid peer ARP
-inputs still force arbitrary retained output in every conforming engine. -/
-theorem received_unbounded {State : Type} {e : Engine State} (cfg : Config)
-    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
-    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
-    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
-      Transition cfg (e.view s) (.arp peerArp) (e.view after)) (count : Nat) :
-    ∃ s, e.Reachable cfg s ∧ (e.view s).received.length = count := by
-  induction count with
-  | zero =>
-    obtain ⟨s, reachable, empty⟩ := initial
-    refine ⟨s, reachable, ?_⟩
-    simp [empty]
-  | succ count ih =>
-    obtain ⟨s, reachable, length⟩ := ih
-    obtain ⟨after, taken⟩ := progress s reachable
-    have forced := peerArp_forced (sound s after reachable taken)
-    refine ⟨after, .step s after _ reachable taken, ?_⟩
-    rw [forced]
-    simp [Machine.emit, length]
-
-theorem no_received_bound {State : Type} {e : Engine State} (cfg : Config)
-    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
-    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
-    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
-      Transition cfg (e.view s) (.arp peerArp) (e.view after)) :
-    ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).received.length ≤ limit := by
-  rintro ⟨limit, bounded⟩
-  obtain ⟨s, reachable, length⟩ := received_unbounded cfg initial progress sound (limit + 1)
-  have bound := bounded s reachable
-  omega
-
-/-- The corrected contract rejects the old unconditional ARP admission
-schedule, for every engine and every valid configuration. -/
-theorem bounded_rejects_arp_flood {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) (valid : cfg.Valid) :
-    ¬ ((∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after) ∧
-      (∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
-        Transition cfg (e.view s) (.arp peerArp) (e.view after))) := by
-  rintro ⟨progress, sound⟩
-  obtain ⟨s, created⟩ := o.initializes cfg 0 valid
-  have initial := (o.initial cfg 0 s valid created).1.2.2.1
-  apply no_received_bound cfg ⟨s, .initial 0 s valid created, initial⟩ progress sound
-  exact ⟨cfg.stateBudget, fun s reachable =>
-    Nat.le_trans (storage_received_le _) (o.capacity cfg s reachable)⟩
-
-#print axioms peerArp_forced
-#print axioms received_unbounded
-#print axioms no_received_bound
-#print axioms bounded_rejects_arp_flood
 
 namespace EcnExamples
 

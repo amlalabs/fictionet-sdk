@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.net_Delivery
 public import FictionetCore.Groups.net_Network
 public import FictionetCore.Groups.net_Network_deliver
 @[expose] public section
@@ -26,23 +27,23 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::net::{impl fictionet_core::Source<P> for fictionet_core::net::Network<P>}::next]:
+/-- [fictionet_core::net::{impl fictionet_core::Source<fictionet_core::net::Delivery<P>> for fictionet_core::net::Network<P>}::next]:
     Source: 'core/src/net.rs'
     Visibility: public -/
-def net.Network.Insts.Fictionet_coreSource.next
+def net.Network.Insts.Fictionet_coreSourceDelivery.next
   {P : Type _} (self : net.Network P) :
-  Result ((Option P) × (net.Network P))
+  Result ((Option (net.Delivery P)) × (net.Network P))
   := do
   net.Network.deliver self self.at
 
-/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::Source<P> for fictionet_core::net::Network<P>}]
+/-- Trait implementation: [fictionet_core::net::{impl fictionet_core::Source<fictionet_core::net::Delivery<P>> for fictionet_core::net::Network<P>}]
     Source: 'core/src/net.rs' -/
 @[reducible]
-def net.Network.Insts.Fictionet_coreSource (P : Type _) : Source (net.Network
-  P) P := {
-  next := net.Network.Insts.Fictionet_coreSource.next
-  ready := Source.ready.default P
-  skip := Source.skip.default P
+def net.Network.Insts.Fictionet_coreSourceDelivery (P : Type _) : Source
+  (net.Network P) (net.Delivery P) := {
+  next := net.Network.Insts.Fictionet_coreSourceDelivery.next
+  ready := Source.ready.default (net.Delivery P)
+  skip := Source.skip.default (net.Delivery P)
 }
 
 end fictionet_core

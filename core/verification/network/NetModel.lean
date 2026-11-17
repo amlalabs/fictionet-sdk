@@ -80,20 +80,23 @@ def headLt (a b : net.Head) : Bool := decide (a.ordinal.val < b.ordinal.val)
 
 /-! ## Rows -/
 
+def deliveryOf (d : net.Delivery Packet) : NetworkSpec.VisibleDelivery :=
+  ⟨d.source.val, d.ordinal.val, bytesOf d.packet⟩
+
 /-- A scheduled row: occurrence number, bytes, due time. -/
-def dueRow (d : net.Due Packet) : Nat × NetworkSpec.Bytes × Nat :=
-  (d.ordinal.val, bytesOf d.packet, d.due.val)
+def dueRow (d : net.Due Packet) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (d.ordinal.val, bytesOf d.packet, d.due.val, d.source.val)
 
 /-- A waiting row: occurrence number, bytes, the time due by the links. -/
-def waitRow (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat :=
-  (w.ordinal.val, bytesOf w.packet, w.base.val)
+def waitRow (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (w.ordinal.val, bytesOf w.packet, w.base.val, w.source.val)
 
 
-def dueModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat :=
-  (h.packet.ordinal, h.packet.bytes, h.due.getD 0)
+def dueModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (h.packet.ordinal, h.packet.bytes, h.due.getD 0, h.packet.source)
 
-def waitModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat :=
-  (h.packet.ordinal, h.packet.bytes, h.baseDue)
+def waitModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (h.packet.ordinal, h.packet.bytes, h.baseDue, h.packet.source)
 
 /-- A link's heap stands for the model's due rows at port `t`, its count
 for the port's occupancy, and `first` (the link's key in `firsts`) is the

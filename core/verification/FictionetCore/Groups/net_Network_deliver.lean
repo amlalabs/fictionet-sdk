@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.heap_earlier
 public import FictionetCore.Groups.U128_Insts_Fictionet_coreHeapBefore_before
 public import FictionetCore.Groups.heap_Ranked
+public import FictionetCore.Groups.net_Delivery
 public import FictionetCore.Groups.net_Due
 public import FictionetCore.Groups.net_Lane
 public import FictionetCore.Groups.net_Network
@@ -31,7 +32,7 @@ namespace fictionet_core
     Source: 'core/src/net.rs' -/
 def net.Network.deliver
   {P : Type _} (self : net.Network P) (port : Std.Usize) :
-  Result ((Option P) × (net.Network P))
+  Result ((Option (net.Delivery P)) × (net.Network P))
   := do
   let i := alloc.vec.Vec.len self.lanes
   if port >= i
@@ -96,7 +97,12 @@ def net.Network.deliver
             let i4 ← self.held - 1#u64
             let i5 ← self.delivered + 1#u64
             let v1 := index_mut_back { rows := v, scheduled := i2, held := i3 }
-            ok (some row.packet,
+            ok (some
+              {
+                source := row.source,
+                ordinal := row.ordinal,
+                packet := row.packet
+              },
               { self with lanes := v1, firsts := r, held := i4, delivered := i5
               })
 

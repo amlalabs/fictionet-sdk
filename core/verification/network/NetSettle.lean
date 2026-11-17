@@ -28,8 +28,8 @@ namespace NetSettle
 /-! ## One pair, on the relation -/
 
 /-- A scheduled row from a waiting one, let go at `t` with `e` more delay. -/
-def bump (t e : Nat) (p : Nat × NetworkSpec.Bytes × Nat) : Nat × NetworkSpec.Bytes × Nat :=
-  (p.1, p.2.1, max p.2.2 t + e)
+def bump (t e : Nat) (p : Nat × NetworkSpec.Bytes × Nat × Nat) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (p.1, p.2.1, max p.2.2.1 t + e, p.2.2.2)
 
 /-- A pair's rows let go: the machine after `release` stands for the model
 with the pair's rows given their due time. -/
@@ -354,7 +354,7 @@ theorem reconsider_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
           (m.holds.val[k.pair.val]).len.val).filterMap id).map waitRow := List.mem_map_of_mem hw
       rw [rm1] at hm
       obtain ⟨x, hx, e⟩ := List.mem_map.1 hm
-      have hb : x.baseDue = w.base.val := congrArg (fun p => p.2.2) e
+      have hb : x.baseDue = w.base.val := congrArg (fun p => p.2.2.1) e
       obtain ⟨_, ha, hbd⟩ := tim x (mem_heldAt.1 hx).1
       have hlt : x.baseDue < t + 2 * NetworkSpec.Limit :=
         Nat.lt_of_lt_of_le hbd (Nat.add_le_add_right (Nat.le_trans ha le) _)

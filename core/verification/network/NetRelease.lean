@@ -35,8 +35,8 @@ def freed (rows : List (Option (net.Waiting Packet))) (len at' : Nat) : List (ne
   ((rows.take len).drop at').filterMap id
 
 /-- A row let go at `t` with `extra` more delay, as a scheduled row. -/
-def dueVal (t extra : Nat) (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat :=
-  (w.ordinal.val, bytesOf w.packet, max w.base.val t + extra)
+def dueVal (t extra : Nat) (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat × Nat :=
+  (w.ordinal.val, bytesOf w.packet, max w.base.val t + extra, w.source.val)
 
 theorem freed_done (rows : List (Option (net.Waiting Packet))) (len at' : Nat) (h : len ≤ at') :
     freed rows len at' = [] := by
@@ -277,7 +277,7 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
           (by rw [S7 target.val, iteT rfl, Option.map_map]; rfl) base1)
         rintro x ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4,
           F1, F2, F3, F4, F5, F6, F7, F8, F9, F10⟩
-        refine ⟨l', { packet := w.packet, ordinal := w.ordinal, due := due } :: ds, h', ?_, L2.trans S2,
+        refine ⟨l', { packet := w.packet, source := w.source, ordinal := w.ordinal, due := due } :: ds, h', ?_, L2.trans S2,
           ?_, ?_, L4, ?_, ?_, L7, ?_, L9, ?_, H2.trans q1, H3.trans q2, ?_, F1.trans S8, F2.trans S10,
           F3.trans S11, F4.trans S12, F5.trans S13, F6.trans S14, F7.trans S15, F8.trans S16,
           F9.trans S17, F10.trans S18⟩

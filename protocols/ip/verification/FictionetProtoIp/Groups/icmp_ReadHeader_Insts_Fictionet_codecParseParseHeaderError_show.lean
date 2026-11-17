@@ -22,9 +22,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_ip
 /-- [fictionet_proto_ip::icmp::{impl fictionet_codec::parse::Parse<fictionet_proto_ip::icmp::Header, fictionet_proto_ip::icmp::Error> for fictionet_proto_ip::icmp::ReadHeader}::show]:
     Source: 'protocols/ip/src/icmp.rs'

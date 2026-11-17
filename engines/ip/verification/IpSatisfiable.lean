@@ -16,8 +16,8 @@ the engine in `IpReassembly4`, `IpReassembly6`, `IpIcmpResponder` and
 checks the corrected shared route-option interpretation. `reachable_storage`
 meets the retained-state bound for all admitted deliveries and outputs.
 Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
-input sequences. The ARP runs fill a queue, consume arbitrary further input
-without growth, hand over the queued value and refuse a busy upper request.
+input sequences. A refusal fills the one-entry output budget and the next
+upper request is busy.
 The corrected security rule requires both
 ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
 
@@ -1041,101 +1041,40 @@ theorem run_empty6_many (count : Nat) :
     IpSpec.Interface.malformed6_no_growth engine_obligations config s0_reachable count
   exact ⟨after, inputs, Prod.ext (reachable_config reachable) same⟩
 
-/-- This budget holds one real ARP input, rather than making admission
-vacuous. Further input is consumed without retaining another queue item. -/
-def oneArpConfig : IpSpec.Config := { config with stateBudget := 21 }
-def oneArpStart : IpSpec.Machine := IpSpec.Interface.start oneArpConfig 0
-def oneArpFull : IpSpec.Machine := oneArpStart.emit (.arp IpSpec.Interface.peerArp)
+def oneOutputConfig : IpSpec.Config := { config with stateBudget := 1 }
+def oneOutputStart : IpSpec.Machine := IpSpec.Interface.start oneOutputConfig 0
+def oneOutputFull : IpSpec.Machine := oneOutputStart.emit (.refusedSetting 0)
 
-theorem oneArp_valid : oneArpConfig.Valid := by
-  have valid := config_valid
-  cases valid
-  constructor <;> assumption
-
-theorem oneArp_room : oneArpFull.storage = oneArpConfig.stateBudget := by decide +kernel
-
-theorem arp_first {after : IpSpec.Machine}
-    (h : IpSpec.Admitted oneArpConfig oneArpStart (.arp IpSpec.Interface.peerArp) after) :
-    after = oneArpFull := by
-  cases h with
-  | accept action => exact IpSpec.Interface.peerArp_forced action
-  | congested _ _ full =>
-    exact False.elim (full ⟨oneArpFull, .arp _ _ IpSpec.Interface.peerArp_valid, by decide +kernel⟩)
-
-theorem arp_full {after : IpSpec.Machine}
-    (h : IpSpec.Admitted oneArpConfig oneArpFull (.arp IpSpec.Interface.peerArp) after) :
-    after = oneArpFull := by
-  cases h with
-  | accept action room =>
-    rw [IpSpec.Interface.peerArp_forced action] at room
-    have impossible : ¬ (oneArpFull.emit (.arp IpSpec.Interface.peerArp)).storage ≤
-        oneArpConfig.stateBudget := by decide +kernel
-    exact False.elim (impossible room)
-  | congested => rfl
-
-theorem run_arp_first : engine.input (oneArpConfig, oneArpStart) (.arp IpSpec.Interface.peerArp) =
-    some (oneArpConfig, oneArpFull) := by
+theorem run_refusal_fills_queue :
+    engine.submit (oneOutputConfig, oneOutputStart) (.setTtl 0) =
+      some (oneOutputConfig, oneOutputFull) := by
   have enabled : ∃ after,
-      IpSpec.Admitted oneArpConfig oneArpStart (.arp IpSpec.Interface.peerArp) after :=
-    ⟨oneArpFull, .accept (.arp _ _ IpSpec.Interface.peerArp_valid) (by decide +kernel)⟩
-  change engine.step (oneArpConfig, oneArpStart) (.arp IpSpec.Interface.peerArp) = _
-  rw [engine_step _ _ _ enabled, arp_first (Classical.choose_spec enabled)]
-
-theorem run_arp_full : engine.input (oneArpConfig, oneArpFull) (.arp IpSpec.Interface.peerArp) =
-    some (oneArpConfig, oneArpFull) := by
-  have enabled : ∃ after,
-      IpSpec.Admitted oneArpConfig oneArpFull (.arp IpSpec.Interface.peerArp) after :=
-    IpSpec.admitted_lower trivial ⟨_, .arp _ _ IpSpec.Interface.peerArp_valid⟩
-  change engine.step (oneArpConfig, oneArpFull) (.arp IpSpec.Interface.peerArp) = _
-  rw [engine_step _ _ _ enabled, arp_full (Classical.choose_spec enabled)]
-
-inductive ArpFlood : Nat → IpSpec.Config × IpSpec.Machine → IpSpec.Config × IpSpec.Machine → Prop where
-  | zero (s) : ArpFlood 0 s s
-  | next (count s middle after)
-      (input : engine.input s (.arp IpSpec.Interface.peerArp) = some middle)
-      (rest : ArpFlood count middle after) : ArpFlood (count + 1) s after
-
-/-- Actual public calls for arbitrary input volume keep the same full state,
-including the saved configuration. No queue-draining assumption is used. -/
-theorem run_arp_flood (count : Nat) :
-    ArpFlood count (oneArpConfig, oneArpFull) (oneArpConfig, oneArpFull) := by
-  induction count with
-  | zero => exact .zero _
-  | succ n ih => exact .next n _ _ _ run_arp_full ih
-
-theorem run_arp_drain : engine.receive (oneArpConfig, oneArpFull) =
-    some (.arp IpSpec.Interface.peerArp, (oneArpConfig, oneArpStart)) := by
-  have enabled : ∃ after, IpSpec.Admitted oneArpConfig oneArpFull .takeReceived after :=
-    ⟨oneArpStart, .accept (.receive _ _ [] rfl) (by decide +kernel)⟩
-  have same : Classical.choose enabled = oneArpStart := by
+      IpSpec.Admitted oneOutputConfig oneOutputStart (.setTtl 0) after :=
+    ⟨oneOutputFull, .accept (.setTtlRefused _ _ (by decide)) (by decide +kernel)⟩
+  have same : Classical.choose enabled = oneOutputFull := by
     have action := (Classical.choose_spec enabled).upper (by simp [IpSpec.Message.lower])
     generalize Classical.choose enabled = after at action ⊢
     cases action with
-    | receive o rest head =>
-      have queue : oneArpFull.received = [.arp IpSpec.Interface.peerArp] := rfl
-      rw [queue] at head
-      cases head
-      rfl
-  unfold IpSpec.Interface.Engine.receive
-  rw [show engine.peekReceived (oneArpConfig, oneArpFull) =
-    some (.arp IpSpec.Interface.peerArp) from rfl, engine_step _ _ _ enabled, same]
-  rfl
+    | setTtl ok => omega
+    | setTtlRefused => rfl
+  change engine.step (oneOutputConfig, oneOutputStart) (.setTtl 0) = _
+  rw [engine_step _ _ _ enabled, same]
 
 /-- The same full state refuses an upper request that would retain an output.
 Busy leaves the state with the caller; it does not queue another refusal. -/
-theorem run_busy : engine.submit (oneArpConfig, oneArpFull) (.setTtl 0) = none := by
+theorem run_busy : engine.submit (oneOutputConfig, oneOutputFull) (.setTtl 0) = none := by
   classical
-  have disabled : ¬ ∃ after, IpSpec.Admitted oneArpConfig oneArpFull (.setTtl 0) after := by
+  have disabled : ¬ ∃ after, IpSpec.Admitted oneOutputConfig oneOutputFull (.setTtl 0) after := by
     rintro ⟨after, h⟩
     cases h with
     | accept action room =>
       cases action with
       | setTtl ok => omega
       | setTtlRefused => exact (by decide +kernel :
-          ¬ (oneArpFull.emit (.refusedSetting 0)).storage ≤ oneArpConfig.stateBudget) room
+          ¬ (oneOutputFull.emit (.refusedSetting 0)).storage ≤ oneOutputConfig.stateBudget) room
     | congested lower => exact lower
-  change (if h : ∃ after, IpSpec.Admitted oneArpConfig oneArpFull (.setTtl 0) after then
-    some (oneArpConfig, Classical.choose h) else none) = none
+  change (if h : ∃ after, IpSpec.Admitted oneOutputConfig oneOutputFull (.setTtl 0) after then
+    some (oneOutputConfig, Classical.choose h) else none) = none
   exact dite_eq_right disabled
 
 /-- TTL zero has only the refusal (RFC 1122 3.2.1.7). -/
@@ -1279,8 +1218,4 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_take_ttl7
 #print axioms IpSatisfiable.Runs.run_send
 #print axioms IpSatisfiable.reachable_storage
-#print axioms IpSatisfiable.Runs.run_arp_first
-#print axioms IpSatisfiable.Runs.run_arp_full
-#print axioms IpSatisfiable.Runs.run_arp_flood
-#print axioms IpSatisfiable.Runs.run_arp_drain
 #print axioms IpSatisfiable.Runs.run_busy

@@ -34,7 +34,7 @@ theorem currentLinkAddress_options (s : State) (p : Packet6) (m : NdMessage)
     ∀ address, .sourceLinkAddr address ∈ m.options ∨ .targetLinkAddr address ∈ m.options →
       address = s.config.mac.toList := by
   cases p with
-  | mk source destination content =>
+  | mk source destination content nextHop =>
     cases content with
     | data bytes => cases control
     | nd message =>
@@ -200,6 +200,62 @@ theorem withdrawnDad_not_encodable (cause : Link.Nd.Cause)
   simp only [senderOf] at h
   simp [assigned, tentative, withdrawnDad_pending.2, source] at h
 
+private theorem untagged_ip_encodes (source destination : Mac) (kind : Nat) (bytes : Bytes)
+    (individual : Link.Eth.isGroup source = false)
+    (ip : kind = Link.Eth.etherTypeIPv4 ∨ kind = Link.Eth.etherTypeIPv6)
+    (fits : bytes.length ≤ maxEthernetPayload) :
+    ∃ wire, Link.Eth.Encodes ⟨destination, source, none, .typed kind bytes⟩ wire := by
+  let request : Link.Eth.Request := ⟨destination, source, none, .typed kind bytes⟩
+  let pad : Bytes := List.replicate (Link.Eth.minFrameNoFcs - (14 + bytes.length)) 0
+  refine ⟨Link.Eth.header request ++ bytes ++ pad, individual, ?_, ?_, ?_, ?_, ?_, pad, ?_, rfl⟩
+  · have h : (Link.Eth.header request).length = 14 := by
+      simp [request, Link.Eth.header, Link.Eth.Client.lengthType, Link.u16]
+    change (Link.Eth.header request).length + bytes.length ≤ Link.Eth.FrameLimit.envelope.withoutFcs
+    rw [h]
+    change bytes.length ≤ 1982 at fits
+    change 14 + bytes.length ≤ 1996
+    omega
+  · intro _ impossible
+    cases impossible
+  · intro et data eq
+    cases eq
+    rcases ip with rfl | rfl <;> decide
+  · intro _ data eq
+    have notTag : kind ≠ Link.Eth.tpidCTag := by
+      rcases ip with rfl | rfl <;> decide
+    exact notTag (Link.Eth.Client.typed.inj eq).1
+  · intro _ impossible
+    cases impossible
+  · change Link.Eth.padLengthOk 14 bytes.length pad.length
+    unfold Link.Eth.padLengthOk pad
+    simp only [List.length_replicate]
+    by_cases min : Link.Eth.minFrameNoFcs ≤ 14 + bytes.length
+    · exact Or.inl ⟨min, Nat.sub_eq_zero_of_le min⟩
+    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
+
+/-- An in-envelope IPv4 output with the resolved hardware address is
+encodable, including the limited-broadcast path. -/
+theorem ipv4_output_encodable (s : State) (layer : Link.Nd.Ipv6Layer) (cause : Link.Nd.Cause)
+    (dst : Mac) (p : Packet4) (individual : Link.Eth.isGroup s.config.mac = false)
+    (fits : p.bytes.length ≤ maxEthernetPayload) :
+    ∃ wire, OutputFrame s layer cause (.ipv4 dst.toList p) wire := by
+  obtain ⟨wire, encoded⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv4
+    p.bytes individual (.inl rfl) fits
+  exact ⟨wire, _, rfl, rfl, rfl, rfl, encoded⟩
+
+/-- The IPv6 Ethernet mapping is retained alongside the packet bytes. -/
+theorem ipv6_data_output_encodable (s : State) (layer : Link.Nd.Ipv6Layer) (cause : Link.Nd.Cause)
+    (dst : Mac) (p : Packet6) (bytes : Bytes) (data : p.content = .data bytes)
+    (individual : Link.Eth.isGroup s.config.mac = false)
+    (group : Link.Nd.isMulticast p.destination = true → dst = Link.Nd.multicastMac p.destination)
+    (fits : bytes.length ≤ maxEthernetPayload) :
+    ∃ wire, OutputFrame s layer cause (.ipv6 dst p) wire := by
+  obtain ⟨wire, encoded⟩ := untagged_ip_encodes s.config.mac dst Link.Eth.etherTypeIPv6
+    bytes individual (.inr rfl) fits
+  refine ⟨wire, ?_⟩
+  simp only [OutputFrame, data]
+  exact ⟨_, rfl, rfl, rfl, rfl, ⟨⟨bytes, rfl⟩, group⟩, encoded⟩
+
 #print axioms solicitationSource_assigned
 #print axioms removeAddress_cancels
 #print axioms reportAssigned_cancels
@@ -209,5 +265,7 @@ theorem withdrawnDad_not_encodable (cause : Link.Nd.Cause)
 #print axioms dad_assignment_cancels
 #print axioms queued_ns_mac_refreshed
 #print axioms withdrawnDad_not_encodable
+#print axioms ipv4_output_encodable
+#print axioms ipv6_data_output_encodable
 
 end LinkNdRefinement

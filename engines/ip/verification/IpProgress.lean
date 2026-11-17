@@ -266,9 +266,9 @@ theorem dispatch6_total (cfg : Config) (valid : cfg.Valid) (s : Machine)
   · by_cases icmp : protocol = 58
     · by_cases neighbor : 133 ≤ byteAt (slice p position (limit - position)) 0 ∧
           byteAt (slice p position (limit - position)) 0 ≤ 137
-      · by_cases ok : ValidNeighbor (control6 p limit position fragmented spec)
-        · exact ⟨_, .neighbor s spec icmp neighbor specific ok⟩
-        · exact ⟨_, .neighborBad s spec icmp neighbor specific ok⟩
+      · cases fragmented
+        · exact ⟨_, .neighbor s spec icmp neighbor specific rfl⟩
+        · exact ⟨_, .neighborBad s spec icmp neighbor specific rfl⟩
       · by_cases ok : ValidIcmp (control6 p limit position fragmented spec)
         · exact ⟨_, .icmp s spec icmp neighbor specific ok⟩
         · exact ⟨_, .icmpBad s spec icmp neighbor specific ok⟩
@@ -470,6 +470,56 @@ theorem packet6_total (cfg : Config) (valid : cfg.Valid) (s : Machine)
     · exact ⟨_, .misaddressed6 s p lm ok addressed⟩
   · exact ⟨_, .malformed6 s p lm ok⟩
 
+private theorem rerouted_rows (cfg : Config) (s : Machine) (ipv6 : Bool)
+    (gateway : List UInt8) :
+    ∃ rows : List Route, rows.length = s.routes.length ∧
+      ∀ e ∈ s.routes.zip rows, Rerouted cfg (s.markFailed ipv6 gateway) ipv6 gateway e.1 e.2 := by
+  classical
+  let current := s.markFailed ipv6 gateway
+  have marked : current.failedGateway ipv6 gateway = true := by
+    simp [current, Machine.markFailed, Machine.failedGateway]
+  let usable := fun g => Usable cfg current ipv6 g ∧ g ≠ gateway
+  have chooseGateway (another : ∃ g ∈ gateways cfg ipv6, g ≠ gateway) : ∃ g, usable g := by
+    by_cases working : ∃ g ∈ gateways cfg ipv6, current.failedGateway ipv6 g = false
+    · obtain ⟨g, member, active⟩ := working
+      refine ⟨g, ⟨member, Or.inl active⟩, ?_⟩
+      rintro rfl
+      rw [marked] at active
+      cases active
+    · obtain ⟨g, member, different⟩ := another
+      refine ⟨g, ⟨member, Or.inr ?_⟩, different⟩
+      intro other owned
+      cases h : current.failedGateway ipv6 other
+      · exact False.elim (working ⟨other, owned, h⟩)
+      · rfl
+  have one (r : Route) : ∃ r', Rerouted cfg current ipv6 gateway r r' := by
+    unfold Rerouted
+    split
+    · rename_i failed
+      obtain ⟨g, canUse, different⟩ := chooseGateway failed.2.2
+      exact ⟨{ r with gateway := g }, rfl, rfl, rfl, different, canUse⟩
+    · exact ⟨r, rfl⟩
+  let replace := fun r => Classical.choose (one r)
+  refine ⟨s.routes.map replace, by simp, ?_⟩
+  have related (rows : List Route) :
+      ∀ e ∈ rows.zip (rows.map replace), Rerouted cfg current ipv6 gateway e.1 e.2 := by
+    induction rows with
+    | nil => simp
+    | cons r rest ih =>
+      intro e member
+      simp only [List.map_cons, List.zip_cons_cons, List.mem_cons] at member
+      rcases member with rfl | member
+      · exact Classical.choose_spec (one r)
+      · exact ih _ member
+  exact related s.routes
+
+theorem linkFailure_total (cfg : Config) (s : Machine) (failure : StackBoundary.LinkFailure) :
+    ∃ after, Transition cfg s (.linkFailure failure) after := by
+  by_cases current : s.route failure.ipv6 failure.destination failure.tos = some failure.nextHop
+  · obtain ⟨rows, moved⟩ := rerouted_rows cfg s failure.ipv6 failure.nextHop
+    exact ⟨_, .linkFailureCurrent s failure rows current moved⟩
+  · exact ⟨_, .linkFailureStale s failure current⟩
+
 namespace Interface
 
 theorem Obligations.reachable_ready {State : Type} {e : Engine State} (o : Obligations e)
@@ -497,11 +547,7 @@ theorem Obligations.packet_input {State : Type} {e : Engine State} (o : Obligati
   cases input with
   | ipv4 p b => exact packet4_total cfg valid (e.view s) ready p b
   | ipv6 p lm => exact packet6_total cfg valid (e.view s) ready p lm
-  | arp p =>
-    classical
-    by_cases ok : ValidArp p
-    · exact ⟨_, .arp (e.view s) p ok⟩
-    · exact ⟨_, .arpBad (e.view s) p ok⟩
+  | failure report => exact linkFailure_total cfg (e.view s) report
 
 end Interface
 
