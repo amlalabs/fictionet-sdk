@@ -4,17 +4,13 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp2.Groups.U8_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
-public import FictionetProtoHttp2.Groups.core_option_Option_and_then
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_Setting
-public import FictionetProtoHttp2.Groups.http2_FrameHeader_emitter
-public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
 public import FictionetProtoHttp2.Groups.http2_Payload
 public import FictionetProtoHttp2.Groups.http2_PutFrame
 public import FictionetProtoHttp2.Groups.http2_put_fields
-public import FictionetProtoHttp2.Groups.http2_Frame_emitter_closure_2
-public import FictionetProtoHttp2.Groups.http2_Frame_emitter_closure_1
+public import FictionetProtoHttp2.Groups.http2_Frame_finish_emitter_closure
 public import FictionetProtoHttp2.Groups.http2_Frame_emitter_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -84,70 +80,8 @@ def http2.Frame.emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let i := Slice.len val
-        let o1 ← lift (Usize.checked_add 0#usize i)
-        let o2 ←
-          core.option.Option.and_then
-            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o1 content
-        let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let r2 ←
-            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val1
-          let r3 ←
-            core.result.Result.map_err
-              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let r4 ←
-              http2.FrameHeader.fields
-                {
-                  length := val2,
-                  kind := 0#u8,
-                  flags := self.flags,
-                  stream := self.stream
-                }
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r5 ←
-                http2.FrameHeader.emitter
-                  {
-                    length := val2,
-                    kind := 0#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let pb ← fictionet_codec.emit.PutBytes.new val
-                let pb1 ← fictionet_codec.emit.PutBytes.new content
-                ok (core.result.Result.Ok
-                  {
-                    header := val3,
-                    fields,
-                    len := 0#usize,
-                    «at» := 0#usize,
-                    content := pb,
-                    padding := pb1
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
+        http2.Frame.finish_emitter { self with payload := p } 0#u8 fields
+          0#usize val content
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -166,72 +100,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            let i1 := Slice.len val
-            let o1 ← lift (Usize.checked_add 0#usize i1)
-            let o2 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o1 content
-            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val1
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val2,
-                      kind := 1#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val2,
-                        kind := 1#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new val
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val3,
-                        fields,
-                        len := 0#usize,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 1#u8 fields
+              0#usize val content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -248,73 +118,8 @@ def http2.Frame.emitter
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i1 := Slice.len val
-              let o1 ← lift (Usize.checked_add len i1)
-              let o2 ←
-                core.option.Option.and_then
-                  http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o1 content
-              let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r3 ←
-                  core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                    val1
-                let r4 ←
-                  core.result.Result.map_err
-                    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                    r3 ()
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let r5 ←
-                    http2.FrameHeader.fields
-                      {
-                        length := val2,
-                        kind := 1#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r6 ←
-                      http2.FrameHeader.emitter
-                        {
-                          length := val2,
-                          kind := 1#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let pb ← fictionet_codec.emit.PutBytes.new val
-                      let pb1 ← fictionet_codec.emit.PutBytes.new content
-                      ok (core.result.Result.Ok
-                        {
-                          header := val3,
-                          fields := fields1,
-                          len,
-                          «at» := 0#usize,
-                          content := pb,
-                          padding := pb1
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
+              http2.Frame.finish_emitter { self with payload := p } 1#u8
+                fields1 len val content
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -326,70 +131,8 @@ def http2.Frame.emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let i := Slice.len content
-        let o ← lift (Usize.checked_add len i)
-        let o1 ←
-          core.option.Option.and_then
-            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o content
-        let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let r2 ←
-            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val
-          let r3 ←
-            core.result.Result.map_err
-              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let r4 ←
-              http2.FrameHeader.fields
-                {
-                  length := val1,
-                  kind := 2#u8,
-                  flags := self.flags,
-                  stream := self.stream
-                }
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r5 ←
-                http2.FrameHeader.emitter
-                  {
-                    length := val1,
-                    kind := 2#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let pb ← fictionet_codec.emit.PutBytes.new content
-                let pb1 ← fictionet_codec.emit.PutBytes.new content
-                ok (core.result.Result.Ok
-                  {
-                    header := val2,
-                    fields := fields1,
-                    len,
-                    «at» := 0#usize,
-                    content := pb,
-                    padding := pb1
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
+        http2.Frame.finish_emitter { self with payload := p } 2#u8 fields1 len
+          content content
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -400,70 +143,8 @@ def http2.Frame.emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let i := Slice.len content
-        let o ← lift (Usize.checked_add len i)
-        let o1 ←
-          core.option.Option.and_then
-            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o content
-        let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let r2 ←
-            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val
-          let r3 ←
-            core.result.Result.map_err
-              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let r4 ←
-              http2.FrameHeader.fields
-                {
-                  length := val1,
-                  kind := 3#u8,
-                  flags := self.flags,
-                  stream := self.stream
-                }
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r5 ←
-                http2.FrameHeader.emitter
-                  {
-                    length := val1,
-                    kind := 3#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let pb ← fictionet_codec.emit.PutBytes.new content
-                let pb1 ← fictionet_codec.emit.PutBytes.new content
-                ok (core.result.Result.Ok
-                  {
-                    header := val2,
-                    fields := fields1,
-                    len,
-                    «at» := 0#usize,
-                    content := pb,
-                    padding := pb1
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
+        http2.Frame.finish_emitter { self with payload := p } 3#u8 fields1 len
+          content content
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -482,70 +163,8 @@ def http2.Frame.emitter
         let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
         match cf1 with
         | core.ops.control_flow.ControlFlow.Continue val =>
-          let i := Slice.len val
-          let o1 ← lift (Usize.checked_add 0#usize i)
-          let o2 ←
-            core.option.Option.and_then
-              http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-              o1 content
-          let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let r3 ←
-              core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val1
-            let r4 ←
-              core.result.Result.map_err
-                http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                r3 ()
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let r5 ←
-                http2.FrameHeader.fields
-                  {
-                    length := val2,
-                    kind := 4#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let r6 ←
-                  http2.FrameHeader.emitter
-                    {
-                      length := val2,
-                      kind := 4#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                match cf5 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let pb ← fictionet_codec.emit.PutBytes.new val
-                  let pb1 ← fictionet_codec.emit.PutBytes.new content
-                  ok (core.result.Result.Ok
-                    {
-                      header := val3,
-                      fields,
-                      len := 0#usize,
-                      «at» := 0#usize,
-                      content := pb,
-                      padding := pb1
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
+          http2.Frame.finish_emitter { self with payload := p } 4#u8 fields
+            0#usize val content
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -572,73 +191,8 @@ def http2.Frame.emitter
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i := Slice.len val
-              let o1 ← lift (Usize.checked_add len i)
-              let o2 ←
-                core.option.Option.and_then
-                  http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o1 content
-              let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r3 ←
-                  core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                    val1
-                let r4 ←
-                  core.result.Result.map_err
-                    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                    r3 ()
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let r5 ←
-                    http2.FrameHeader.fields
-                      {
-                        length := val2,
-                        kind := 5#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r6 ←
-                      http2.FrameHeader.emitter
-                        {
-                          length := val2,
-                          kind := 5#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let pb ← fictionet_codec.emit.PutBytes.new val
-                      let pb1 ← fictionet_codec.emit.PutBytes.new content
-                      ok (core.result.Result.Ok
-                        {
-                          header := val3,
-                          fields := fields1,
-                          len,
-                          «at» := 0#usize,
-                          content := pb,
-                          padding := pb1
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
+              http2.Frame.finish_emitter { self with payload := p } 5#u8
+                fields1 len val content
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -651,70 +205,8 @@ def http2.Frame.emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let i := Slice.len content
-        let o ← lift (Usize.checked_add len i)
-        let o1 ←
-          core.option.Option.and_then
-            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o content
-        let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let r2 ←
-            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val
-          let r3 ←
-            core.result.Result.map_err
-              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let r4 ←
-              http2.FrameHeader.fields
-                {
-                  length := val1,
-                  kind := 6#u8,
-                  flags := self.flags,
-                  stream := self.stream
-                }
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r5 ←
-                http2.FrameHeader.emitter
-                  {
-                    length := val1,
-                    kind := 6#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let pb ← fictionet_codec.emit.PutBytes.new content
-                let pb1 ← fictionet_codec.emit.PutBytes.new content
-                ok (core.result.Result.Ok
-                  {
-                    header := val2,
-                    fields := fields1,
-                    len,
-                    «at» := 0#usize,
-                    content := pb,
-                    padding := pb1
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
+        http2.Frame.finish_emitter { self with payload := p } 6#u8 fields1 len
+          content content
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -741,73 +233,8 @@ def http2.Frame.emitter
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i := Slice.len val
-              let o1 ← lift (Usize.checked_add len1 i)
-              let o2 ←
-                core.option.Option.and_then
-                  http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o1 content
-              let r3 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r4 ←
-                  core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                    val1
-                let r5 ←
-                  core.result.Result.map_err
-                    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                    r4 ()
-                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let r6 ←
-                    http2.FrameHeader.fields
-                      {
-                        length := val2,
-                        kind := 7#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                  match cf5 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r7 ←
-                      http2.FrameHeader.emitter
-                        {
-                          length := val2,
-                          kind := 7#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                    match cf6 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let pb ← fictionet_codec.emit.PutBytes.new val
-                      let pb1 ← fictionet_codec.emit.PutBytes.new content
-                      ok (core.result.Result.Ok
-                        {
-                          header := val3,
-                          fields := fields2,
-                          len := len1,
-                          «at» := 0#usize,
-                          content := pb,
-                          padding := pb1
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
+              http2.Frame.finish_emitter { self with payload := p } 7#u8
+                fields2 len1 val content
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -830,72 +257,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let i := Slice.len content
-            let o ← lift (Usize.checked_add len i)
-            let o1 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o content
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val1,
-                      kind := 8#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val1,
-                        kind := 8#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new content
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val2,
-                        fields := fields1,
-                        len,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 8#u8 fields1
+              len content content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -907,70 +270,8 @@ def http2.Frame.emitter
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let i := Slice.len val
-        let o1 ← lift (Usize.checked_add 0#usize i)
-        let o2 ←
-          core.option.Option.and_then
-            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-            o1 content
-        let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let r2 ←
-            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val1
-          let r3 ←
-            core.result.Result.map_err
-              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r2 ()
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let r4 ←
-              http2.FrameHeader.fields
-                {
-                  length := val2,
-                  kind := 9#u8,
-                  flags := self.flags,
-                  stream := self.stream
-                }
-            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r5 ←
-                http2.FrameHeader.emitter
-                  {
-                    length := val2,
-                    kind := 9#u8,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue val3 =>
-                let pb ← fictionet_codec.emit.PutBytes.new val
-                let pb1 ← fictionet_codec.emit.PutBytes.new content
-                ok (core.result.Result.Ok
-                  {
-                    header := val3,
-                    fields,
-                    len := 0#usize,
-                    «at» := 0#usize,
-                    content := pb,
-                    padding := pb1
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            http2.PutFrame (core.convert.FromSame http2.Error) residual
+        http2.Frame.finish_emitter { self with payload := p } 9#u8 fields
+          0#usize val content
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -985,70 +286,8 @@ def http2.Frame.emitter
         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
-          let i := Slice.len val
-          let o1 ← lift (Usize.checked_add 0#usize i)
-          let o2 ←
-            core.option.Option.and_then
-              http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-              o1 content
-          let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let r2 ←
-              core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from val1
-            let r3 ←
-              core.result.Result.map_err
-                http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                r2 ()
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val2 =>
-              let r4 ←
-                http2.FrameHeader.fields
-                  {
-                    length := val2,
-                    kind,
-                    flags := self.flags,
-                    stream := self.stream
-                  }
-              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let r5 ←
-                  http2.FrameHeader.emitter
-                    {
-                      length := val2,
-                      kind,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  let pb ← fictionet_codec.emit.PutBytes.new val
-                  let pb1 ← fictionet_codec.emit.PutBytes.new content
-                  ok (core.result.Result.Ok
-                    {
-                      header := val3,
-                      fields,
-                      len := 0#usize,
-                      «at» := 0#usize,
-                      content := pb,
-                      padding := pb1
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              http2.PutFrame (core.convert.FromSame http2.Error) residual
+          http2.Frame.finish_emitter { self with payload := p } kind fields
+            0#usize val content
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1069,72 +308,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            let i1 := Slice.len val
-            let o1 ← lift (Usize.checked_add 0#usize i1)
-            let o2 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o1 content
-            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val1
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val2,
-                      kind := 0#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val2,
-                        kind := 0#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new val
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val3,
-                        fields,
-                        len := 0#usize,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 0#u8 fields
+              0#usize val content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1153,74 +328,8 @@ def http2.Frame.emitter
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r
               match cf with
               | core.ops.control_flow.ControlFlow.Continue val =>
-                let i2 := Slice.len val
-                let o1 ← lift (Usize.checked_add 0#usize i2)
-                let o2 ←
-                  core.option.Option.and_then
-                    http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                    o1 content
-                let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let r2 ←
-                    core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                      val1
-                  let r3 ←
-                    core.result.Result.map_err
-                      http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                      r2 ()
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let r4 ←
-                      http2.FrameHeader.fields
-                        {
-                          length := val2,
-                          kind := 1#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf3 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r5 ←
-                        http2.FrameHeader.emitter
-                          {
-                            length := val2,
-                            kind := 1#u8,
-                            flags := self.flags,
-                            stream := self.stream
-                          }
-                      let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf4 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let pb ← fictionet_codec.emit.PutBytes.new val
-                        let pb1 ← fictionet_codec.emit.PutBytes.new content
-                        ok (core.result.Result.Ok
-                          {
-                            header := val3,
-                            fields,
-                            len := 0#usize,
-                            «at» := 0#usize,
-                            content := pb,
-                            padding := pb1
-                          })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
+                http2.Frame.finish_emitter { self with payload := p } 1#u8
+                  fields 0#usize val content
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1237,76 +346,8 @@ def http2.Frame.emitter
                 let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
                 match cf1 with
                 | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i2 := Slice.len val
-                  let o1 ← lift (Usize.checked_add len i2)
-                  let o2 ←
-                    core.option.Option.and_then
-                      http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                      o1 content
-                  let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let r3 ←
-                      core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                        val1
-                    let r4 ←
-                      core.result.Result.map_err
-                        http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                        r3 ()
-                    let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf3 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r5 ←
-                        http2.FrameHeader.fields
-                          {
-                            length := val2,
-                            kind := 1#u8,
-                            flags := self.flags,
-                            stream := self.stream
-                          }
-                      let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf4 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r6 ←
-                          http2.FrameHeader.emitter
-                            {
-                              length := val2,
-                              kind := 1#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf5 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r6
-                        match cf5 with
-                        | core.ops.control_flow.ControlFlow.Continue val3 =>
-                          let pb ← fictionet_codec.emit.PutBytes.new val
-                          let pb1 ← fictionet_codec.emit.PutBytes.new content
-                          ok (core.result.Result.Ok
-                            {
-                              header := val3,
-                              fields := fields1,
-                              len,
-                              «at» := 0#usize,
-                              content := pb,
-                              padding := pb1
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
+                  http2.Frame.finish_emitter { self with payload := p } 1#u8
+                    fields1 len val content
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1318,72 +359,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let i1 := Slice.len content
-            let o ← lift (Usize.checked_add len i1)
-            let o1 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o content
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val1,
-                      kind := 2#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val1,
-                        kind := 2#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new content
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val2,
-                        fields := fields1,
-                        len,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 2#u8 fields1
+              len content content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1394,72 +371,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let i1 := Slice.len content
-            let o ← lift (Usize.checked_add len i1)
-            let o1 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o content
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val1,
-                      kind := 3#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val1,
-                        kind := 3#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new content
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val2,
-                        fields := fields1,
-                        len,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 3#u8 fields1
+              len content content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1478,73 +391,8 @@ def http2.Frame.emitter
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i1 := Slice.len val
-              let o1 ← lift (Usize.checked_add 0#usize i1)
-              let o2 ←
-                core.option.Option.and_then
-                  http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o1 content
-              let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r3 ←
-                  core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                    val1
-                let r4 ←
-                  core.result.Result.map_err
-                    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                    r3 ()
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let r5 ←
-                    http2.FrameHeader.fields
-                      {
-                        length := val2,
-                        kind := 4#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r6 ←
-                      http2.FrameHeader.emitter
-                        {
-                          length := val2,
-                          kind := 4#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let pb ← fictionet_codec.emit.PutBytes.new val
-                      let pb1 ← fictionet_codec.emit.PutBytes.new content
-                      ok (core.result.Result.Ok
-                        {
-                          header := val3,
-                          fields,
-                          len := 0#usize,
-                          «at» := 0#usize,
-                          content := pb,
-                          padding := pb1
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
+              http2.Frame.finish_emitter { self with payload := p } 4#u8 fields
+                0#usize val content
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1571,76 +419,8 @@ def http2.Frame.emitter
                 let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
                 match cf1 with
                 | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i1 := Slice.len val
-                  let o1 ← lift (Usize.checked_add len i1)
-                  let o2 ←
-                    core.option.Option.and_then
-                      http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                      o1 content
-                  let r2 ← core.option.Option.ok_or o2 http2.Error.Length
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let r3 ←
-                      core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                        val1
-                    let r4 ←
-                      core.result.Result.map_err
-                        http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                        r3 ()
-                    let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf3 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r5 ←
-                        http2.FrameHeader.fields
-                          {
-                            length := val2,
-                            kind := 5#u8,
-                            flags := self.flags,
-                            stream := self.stream
-                          }
-                      let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf4 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r6 ←
-                          http2.FrameHeader.emitter
-                            {
-                              length := val2,
-                              kind := 5#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf5 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r6
-                        match cf5 with
-                        | core.ops.control_flow.ControlFlow.Continue val3 =>
-                          let pb ← fictionet_codec.emit.PutBytes.new val
-                          let pb1 ← fictionet_codec.emit.PutBytes.new content
-                          ok (core.result.Result.Ok
-                            {
-                              header := val3,
-                              fields := fields1,
-                              len,
-                              «at» := 0#usize,
-                              content := pb,
-                              padding := pb1
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
+                  http2.Frame.finish_emitter { self with payload := p } 5#u8
+                    fields1 len val content
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1653,72 +433,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            let i1 := Slice.len content
-            let o ← lift (Usize.checked_add len i1)
-            let o1 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o content
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val1,
-                      kind := 6#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val1,
-                        kind := 6#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new content
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val2,
-                        fields := fields1,
-                        len,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 6#u8 fields1
+              len content content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1745,76 +461,8 @@ def http2.Frame.emitter
                 let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
                 match cf2 with
                 | core.ops.control_flow.ControlFlow.Continue val =>
-                  let i1 := Slice.len val
-                  let o1 ← lift (Usize.checked_add len1 i1)
-                  let o2 ←
-                    core.option.Option.and_then
-                      http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                      o1 content
-                  let r3 ← core.option.Option.ok_or o2 http2.Error.Length
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let r4 ←
-                      core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                        val1
-                    let r5 ←
-                      core.result.Result.map_err
-                        http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                        r4 ()
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r6 ←
-                        http2.FrameHeader.fields
-                          {
-                            length := val2,
-                            kind := 7#u8,
-                            flags := self.flags,
-                            stream := self.stream
-                          }
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ←
-                          http2.FrameHeader.emitter
-                            {
-                              length := val2,
-                              kind := 7#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue val3 =>
-                          let pb ← fictionet_codec.emit.PutBytes.new val
-                          let pb1 ← fictionet_codec.emit.PutBytes.new content
-                          ok (core.result.Result.Ok
-                            {
-                              header := val3,
-                              fields := fields2,
-                              len := len1,
-                              «at» := 0#usize,
-                              content := pb,
-                              padding := pb1
-                            })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
+                  http2.Frame.finish_emitter { self with payload := p } 7#u8
+                    fields2 len1 val content
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1837,74 +485,8 @@ def http2.Frame.emitter
               let cf ← core.result.Result.Insts.CoreOpsTry.branch r
               match cf with
               | core.ops.control_flow.ControlFlow.Continue _ =>
-                let i1 := Slice.len content
-                let o ← lift (Usize.checked_add len i1)
-                let o1 ←
-                  core.option.Option.and_then
-                    http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                    o content
-                let r1 ← core.option.Option.ok_or o1 http2.Error.Length
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let r2 ←
-                    core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                      val
-                  let r3 ←
-                    core.result.Result.map_err
-                      http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                      r2 ()
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let r4 ←
-                      http2.FrameHeader.fields
-                        {
-                          length := val1,
-                          kind := 8#u8,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf3 with
-                    | core.ops.control_flow.ControlFlow.Continue _ =>
-                      let r5 ←
-                        http2.FrameHeader.emitter
-                          {
-                            length := val1,
-                            kind := 8#u8,
-                            flags := self.flags,
-                            stream := self.stream
-                          }
-                      let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf4 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        let pb ← fictionet_codec.emit.PutBytes.new content
-                        let pb1 ← fictionet_codec.emit.PutBytes.new content
-                        ok (core.result.Result.Ok
-                          {
-                            header := val2,
-                            fields := fields1,
-                            len,
-                            «at» := 0#usize,
-                            content := pb,
-                            padding := pb1
-                          })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
+                http2.Frame.finish_emitter { self with payload := p } 8#u8
+                  fields1 len content content
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1916,72 +498,8 @@ def http2.Frame.emitter
           let cf ← core.result.Result.Insts.CoreOpsTry.branch r
           match cf with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            let i1 := Slice.len val
-            let o1 ← lift (Usize.checked_add 0#usize i1)
-            let o2 ←
-              core.option.Option.and_then
-                http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                o1 content
-            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let r2 ←
-                core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                  val1
-              let r3 ←
-                core.result.Result.map_err
-                  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                  r2 ()
-              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-              match cf2 with
-              | core.ops.control_flow.ControlFlow.Continue val2 =>
-                let r4 ←
-                  http2.FrameHeader.fields
-                    {
-                      length := val2,
-                      kind := 9#u8,
-                      flags := self.flags,
-                      stream := self.stream
-                    }
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let r5 ←
-                    http2.FrameHeader.emitter
-                      {
-                        length := val2,
-                        kind := 9#u8,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val3 =>
-                    let pb ← fictionet_codec.emit.PutBytes.new val
-                    let pb1 ← fictionet_codec.emit.PutBytes.new content
-                    ok (core.result.Result.Ok
-                      {
-                        header := val3,
-                        fields,
-                        len := 0#usize,
-                        «at» := 0#usize,
-                        content := pb,
-                        padding := pb1
-                      })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                http2.PutFrame (core.convert.FromSame http2.Error) residual
+            http2.Frame.finish_emitter { self with payload := p } 9#u8 fields
+              0#usize val content
           | core.ops.control_flow.ControlFlow.Break residual =>
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -1996,73 +514,8 @@ def http2.Frame.emitter
             let cf ← core.result.Result.Insts.CoreOpsTry.branch r
             match cf with
             | core.ops.control_flow.ControlFlow.Continue val =>
-              let i1 := Slice.len val
-              let o1 ← lift (Usize.checked_add 0#usize i1)
-              let o2 ←
-                core.option.Option.and_then
-                  http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                  o1 content
-              let r1 ← core.option.Option.ok_or o2 http2.Error.Length
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                let r2 ←
-                  core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                    val1
-                let r3 ←
-                  core.result.Result.map_err
-                    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                    r2 ()
-                let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf2 with
-                | core.ops.control_flow.ControlFlow.Continue val2 =>
-                  let r4 ←
-                    http2.FrameHeader.fields
-                      {
-                        length := val2,
-                        kind,
-                        flags := self.flags,
-                        stream := self.stream
-                      }
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let r5 ←
-                      http2.FrameHeader.emitter
-                        {
-                          length := val2,
-                          kind,
-                          flags := self.flags,
-                          stream := self.stream
-                        }
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let pb ← fictionet_codec.emit.PutBytes.new val
-                      let pb1 ← fictionet_codec.emit.PutBytes.new content
-                      ok (core.result.Result.Ok
-                        {
-                          header := val3,
-                          fields,
-                          len := 0#usize,
-                          «at» := 0#usize,
-                          content := pb,
-                          padding := pb1
-                        })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      http2.PutFrame (core.convert.FromSame http2.Error)
-                      residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    http2.PutFrame (core.convert.FromSame http2.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  http2.PutFrame (core.convert.FromSame http2.Error) residual
+              http2.Frame.finish_emitter { self with payload := p } kind fields
+                0#usize val content
             | core.ops.control_flow.ControlFlow.Break residual =>
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 http2.PutFrame (core.convert.FromSame http2.Error) residual
@@ -2105,77 +558,8 @@ def http2.Frame.emitter
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let i2 := Slice.len val2
-                    let o2 ← lift (Usize.checked_add len i2)
-                    let o3 ←
-                      core.option.Option.and_then
-                        http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                        o2 val
-                    let r5 ← core.option.Option.ok_or o3 http2.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let r6 ←
-                        core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                          val3
-                      let r7 ←
-                        core.result.Result.map_err
-                          http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                          r6 ()
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let r8 ←
-                          http2.FrameHeader.fields
-                            {
-                              length := val4,
-                              kind := 0#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r9 ←
-                            http2.FrameHeader.emitter
-                              {
-                                length := val4,
-                                kind := 0#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val5 =>
-                            let pb ← fictionet_codec.emit.PutBytes.new val2
-                            let pb1 ← fictionet_codec.emit.PutBytes.new val
-                            ok (core.result.Result.Ok
-                              {
-                                header := val5,
-                                fields := fields1,
-                                len,
-                                «at» := 0#usize,
-                                content := pb,
-                                padding := pb1
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
+                    http2.Frame.finish_emitter { self with payload := p } 0#u8
+                      fields1 len val2 val
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2195,85 +579,8 @@ def http2.Frame.emitter
                       let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                       match cf3 with
                       | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        let i3 := Slice.len val2
-                        let o2 ← lift (Usize.checked_add len i3)
-                        let o3 ←
-                          core.option.Option.and_then
-                            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                            o2 val
-                        let r5 ←
-                          core.option.Option.ok_or o3 http2.Error.Length
-                        let cf4 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r5
-                        match cf4 with
-                        | core.ops.control_flow.ControlFlow.Continue val3 =>
-                          let r6 ←
-                            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                              val3
-                          let r7 ←
-                            core.result.Result.map_err
-                              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                              r6 ()
-                          let cf5 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r7
-                          match cf5 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let r8 ←
-                              http2.FrameHeader.fields
-                                {
-                                  length := val4,
-                                  kind := 1#u8,
-                                  flags := self.flags,
-                                  stream := self.stream
-                                }
-                            let cf6 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r8
-                            match cf6 with
-                            | core.ops.control_flow.ControlFlow.Continue _ =>
-                              let r9 ←
-                                http2.FrameHeader.emitter
-                                  {
-                                    length := val4,
-                                    kind := 1#u8,
-                                    flags := self.flags,
-                                    stream := self.stream
-                                  }
-                              let cf7 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r9
-                              match cf7 with
-                              | core.ops.control_flow.ControlFlow.Continue val5
-                                =>
-                                let pb ←
-                                  fictionet_codec.emit.PutBytes.new val2
-                                let pb1 ←
-                                  fictionet_codec.emit.PutBytes.new val
-                                ok (core.result.Result.Ok
-                                  {
-                                    header := val5,
-                                    fields := fields1,
-                                    len,
-                                    «at» := 0#usize,
-                                    content := pb,
-                                    padding := pb1
-                                  })
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  http2.PutFrame (core.convert.FromSame
-                                  http2.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
+                        http2.Frame.finish_emitter { self with payload := p }
+                          1#u8 fields1 len val2 val
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2293,88 +600,8 @@ def http2.Frame.emitter
                           core.result.Result.Insts.CoreOpsTry.branch r5
                         match cf4 with
                         | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          let i3 := Slice.len val2
-                          let o2 ← lift (Usize.checked_add len1 i3)
-                          let o3 ←
-                            core.option.Option.and_then
-                              http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                              o2 val
-                          let r6 ←
-                            core.option.Option.ok_or o3 http2.Error.Length
-                          let cf5 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r6
-                          match cf5 with
-                          | core.ops.control_flow.ControlFlow.Continue val3 =>
-                            let r7 ←
-                              core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                                val3
-                            let r8 ←
-                              core.result.Result.map_err
-                                http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                                r7 ()
-                            let cf6 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r8
-                            match cf6 with
-                            | core.ops.control_flow.ControlFlow.Continue val4
-                              =>
-                              let r9 ←
-                                http2.FrameHeader.fields
-                                  {
-                                    length := val4,
-                                    kind := 1#u8,
-                                    flags := self.flags,
-                                    stream := self.stream
-                                  }
-                              let cf7 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r9
-                              match cf7 with
-                              | core.ops.control_flow.ControlFlow.Continue _ =>
-                                let r10 ←
-                                  http2.FrameHeader.emitter
-                                    {
-                                      length := val4,
-                                      kind := 1#u8,
-                                      flags := self.flags,
-                                      stream := self.stream
-                                    }
-                                let cf8 ←
-                                  core.result.Result.Insts.CoreOpsTry.branch
-                                    r10
-                                match cf8 with
-                                | core.ops.control_flow.ControlFlow.Continue
-                                  val5 =>
-                                  let pb ←
-                                    fictionet_codec.emit.PutBytes.new val2
-                                  let pb1 ←
-                                    fictionet_codec.emit.PutBytes.new val
-                                  ok (core.result.Result.Ok
-                                    {
-                                      header := val5,
-                                      fields := fields2,
-                                      len := len1,
-                                      «at» := 0#usize,
-                                      content := pb,
-                                      padding := pb1
-                                    })
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                    http2.PutFrame (core.convert.FromSame
-                                    http2.Error) residual
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  http2.PutFrame (core.convert.FromSame
-                                  http2.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
+                          http2.Frame.finish_emitter { self with payload := p }
+                            1#u8 fields2 len1 val2 val
                         | core.ops.control_flow.ControlFlow.Break residual =>
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                             http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2389,78 +616,8 @@ def http2.Frame.emitter
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let i2 := Slice.len content
-                    let o1 ← lift (Usize.checked_add len1 i2)
-                    let o2 ←
-                      core.option.Option.and_then
-                        http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                        o1 val
-                    let r5 ← core.option.Option.ok_or o2 http2.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r6 ←
-                        core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                          val2
-                      let r7 ←
-                        core.result.Result.map_err
-                          http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                          r6 ()
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let r8 ←
-                          http2.FrameHeader.fields
-                            {
-                              length := val3,
-                              kind := 2#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r9 ←
-                            http2.FrameHeader.emitter
-                              {
-                                length := val3,
-                                kind := 2#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new content
-                            let pb1 ← fictionet_codec.emit.PutBytes.new val
-                            ok (core.result.Result.Ok
-                              {
-                                header := val4,
-                                fields := fields2,
-                                len := len1,
-                                «at» := 0#usize,
-                                content := pb,
-                                padding := pb1
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
+                    http2.Frame.finish_emitter { self with payload := p } 2#u8
+                      fields2 len1 content val
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2472,78 +629,8 @@ def http2.Frame.emitter
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let i2 := Slice.len content
-                    let o1 ← lift (Usize.checked_add len1 i2)
-                    let o2 ←
-                      core.option.Option.and_then
-                        http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                        o1 val
-                    let r5 ← core.option.Option.ok_or o2 http2.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r6 ←
-                        core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                          val2
-                      let r7 ←
-                        core.result.Result.map_err
-                          http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                          r6 ()
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let r8 ←
-                          http2.FrameHeader.fields
-                            {
-                              length := val3,
-                              kind := 3#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r9 ←
-                            http2.FrameHeader.emitter
-                              {
-                                length := val3,
-                                kind := 3#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new content
-                            let pb1 ← fictionet_codec.emit.PutBytes.new val
-                            ok (core.result.Result.Ok
-                              {
-                                header := val4,
-                                fields := fields2,
-                                len := len1,
-                                «at» := 0#usize,
-                                content := pb,
-                                padding := pb1
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
+                    http2.Frame.finish_emitter { self with payload := p } 3#u8
+                      fields2 len1 content val
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2564,80 +651,8 @@ def http2.Frame.emitter
                     let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
                     match cf4 with
                     | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let i2 := Slice.len val2
-                      let o2 ← lift (Usize.checked_add len i2)
-                      let o3 ←
-                        core.option.Option.and_then
-                          http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                          o2 val
-                      let r6 ← core.option.Option.ok_or o3 http2.Error.Length
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let r7 ←
-                          core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                            val3
-                        let r8 ←
-                          core.result.Result.map_err
-                            http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                            r7 ()
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let r9 ←
-                            http2.FrameHeader.fields
-                              {
-                                length := val4,
-                                kind := 4#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let r10 ←
-                              http2.FrameHeader.emitter
-                                {
-                                  length := val4,
-                                  kind := 4#u8,
-                                  flags := self.flags,
-                                  stream := self.stream
-                                }
-                            let cf8 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r10
-                            match cf8 with
-                            | core.ops.control_flow.ControlFlow.Continue val5
-                              =>
-                              let pb ← fictionet_codec.emit.PutBytes.new val2
-                              let pb1 ← fictionet_codec.emit.PutBytes.new val
-                              ok (core.result.Result.Ok
-                                {
-                                  header := val5,
-                                  fields := fields1,
-                                  len,
-                                  «at» := 0#usize,
-                                  content := pb,
-                                  padding := pb1
-                                })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
+                      http2.Frame.finish_emitter { self with payload := p }
+                        4#u8 fields1 len val2 val
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2669,88 +684,8 @@ def http2.Frame.emitter
                           core.result.Result.Insts.CoreOpsTry.branch r5
                         match cf4 with
                         | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          let i2 := Slice.len val2
-                          let o2 ← lift (Usize.checked_add len1 i2)
-                          let o3 ←
-                            core.option.Option.and_then
-                              http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                              o2 val
-                          let r6 ←
-                            core.option.Option.ok_or o3 http2.Error.Length
-                          let cf5 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r6
-                          match cf5 with
-                          | core.ops.control_flow.ControlFlow.Continue val3 =>
-                            let r7 ←
-                              core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                                val3
-                            let r8 ←
-                              core.result.Result.map_err
-                                http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                                r7 ()
-                            let cf6 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r8
-                            match cf6 with
-                            | core.ops.control_flow.ControlFlow.Continue val4
-                              =>
-                              let r9 ←
-                                http2.FrameHeader.fields
-                                  {
-                                    length := val4,
-                                    kind := 5#u8,
-                                    flags := self.flags,
-                                    stream := self.stream
-                                  }
-                              let cf7 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r9
-                              match cf7 with
-                              | core.ops.control_flow.ControlFlow.Continue _ =>
-                                let r10 ←
-                                  http2.FrameHeader.emitter
-                                    {
-                                      length := val4,
-                                      kind := 5#u8,
-                                      flags := self.flags,
-                                      stream := self.stream
-                                    }
-                                let cf8 ←
-                                  core.result.Result.Insts.CoreOpsTry.branch
-                                    r10
-                                match cf8 with
-                                | core.ops.control_flow.ControlFlow.Continue
-                                  val5 =>
-                                  let pb ←
-                                    fictionet_codec.emit.PutBytes.new val2
-                                  let pb1 ←
-                                    fictionet_codec.emit.PutBytes.new val
-                                  ok (core.result.Result.Ok
-                                    {
-                                      header := val5,
-                                      fields := fields2,
-                                      len := len1,
-                                      «at» := 0#usize,
-                                      content := pb,
-                                      padding := pb1
-                                    })
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                    http2.PutFrame (core.convert.FromSame
-                                    http2.Error) residual
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  http2.PutFrame (core.convert.FromSame
-                                  http2.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
+                          http2.Frame.finish_emitter { self with payload := p }
+                            5#u8 fields2 len1 val2 val
                         | core.ops.control_flow.ControlFlow.Break residual =>
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                             http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2765,78 +700,8 @@ def http2.Frame.emitter
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
-                    let i2 := Slice.len content
-                    let o1 ← lift (Usize.checked_add len1 i2)
-                    let o2 ←
-                      core.option.Option.and_then
-                        http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                        o1 val
-                    let r5 ← core.option.Option.ok_or o2 http2.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let r6 ←
-                        core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                          val2
-                      let r7 ←
-                        core.result.Result.map_err
-                          http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                          r6 ()
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let r8 ←
-                          http2.FrameHeader.fields
-                            {
-                              length := val3,
-                              kind := 6#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r9 ←
-                            http2.FrameHeader.emitter
-                              {
-                                length := val3,
-                                kind := 6#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new content
-                            let pb1 ← fictionet_codec.emit.PutBytes.new val
-                            ok (core.result.Result.Ok
-                              {
-                                header := val4,
-                                fields := fields2,
-                                len := len1,
-                                «at» := 0#usize,
-                                content := pb,
-                                padding := pb1
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
+                    http2.Frame.finish_emitter { self with payload := p } 6#u8
+                      fields2 len1 content val
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2866,88 +731,8 @@ def http2.Frame.emitter
                           core.result.Result.Insts.CoreOpsTry.branch r6
                         match cf5 with
                         | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          let i2 := Slice.len val2
-                          let o2 ← lift (Usize.checked_add len2 i2)
-                          let o3 ←
-                            core.option.Option.and_then
-                              http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                              o2 val
-                          let r7 ←
-                            core.option.Option.ok_or o3 http2.Error.Length
-                          let cf6 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r7
-                          match cf6 with
-                          | core.ops.control_flow.ControlFlow.Continue val3 =>
-                            let r8 ←
-                              core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                                val3
-                            let r9 ←
-                              core.result.Result.map_err
-                                http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                                r8 ()
-                            let cf7 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r9
-                            match cf7 with
-                            | core.ops.control_flow.ControlFlow.Continue val4
-                              =>
-                              let r10 ←
-                                http2.FrameHeader.fields
-                                  {
-                                    length := val4,
-                                    kind := 7#u8,
-                                    flags := self.flags,
-                                    stream := self.stream
-                                  }
-                              let cf8 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r10
-                              match cf8 with
-                              | core.ops.control_flow.ControlFlow.Continue _ =>
-                                let r11 ←
-                                  http2.FrameHeader.emitter
-                                    {
-                                      length := val4,
-                                      kind := 7#u8,
-                                      flags := self.flags,
-                                      stream := self.stream
-                                    }
-                                let cf9 ←
-                                  core.result.Result.Insts.CoreOpsTry.branch
-                                    r11
-                                match cf9 with
-                                | core.ops.control_flow.ControlFlow.Continue
-                                  val5 =>
-                                  let pb ←
-                                    fictionet_codec.emit.PutBytes.new val2
-                                  let pb1 ←
-                                    fictionet_codec.emit.PutBytes.new val
-                                  ok (core.result.Result.Ok
-                                    {
-                                      header := val5,
-                                      fields := fields3,
-                                      len := len2,
-                                      «at» := 0#usize,
-                                      content := pb,
-                                      padding := pb1
-                                    })
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                    http2.PutFrame (core.convert.FromSame
-                                    http2.Error) residual
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  http2.PutFrame (core.convert.FromSame
-                                  http2.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
+                          http2.Frame.finish_emitter { self with payload := p }
+                            7#u8 fields3 len2 val2 val
                         | core.ops.control_flow.ControlFlow.Break residual =>
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                             http2.PutFrame (core.convert.FromSame http2.Error)
@@ -2974,85 +759,8 @@ def http2.Frame.emitter
                       let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                       match cf3 with
                       | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let i2 := Slice.len content
-                        let o1 ← lift (Usize.checked_add len1 i2)
-                        let o2 ←
-                          core.option.Option.and_then
-                            http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                            o1 val
-                        let r5 ←
-                          core.option.Option.ok_or o2 http2.Error.Length
-                        let cf4 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r5
-                        match cf4 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          let r6 ←
-                            core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                              val2
-                          let r7 ←
-                            core.result.Result.map_err
-                              http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                              r6 ()
-                          let cf5 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r7
-                          match cf5 with
-                          | core.ops.control_flow.ControlFlow.Continue val3 =>
-                            let r8 ←
-                              http2.FrameHeader.fields
-                                {
-                                  length := val3,
-                                  kind := 8#u8,
-                                  flags := self.flags,
-                                  stream := self.stream
-                                }
-                            let cf6 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r8
-                            match cf6 with
-                            | core.ops.control_flow.ControlFlow.Continue _ =>
-                              let r9 ←
-                                http2.FrameHeader.emitter
-                                  {
-                                    length := val3,
-                                    kind := 8#u8,
-                                    flags := self.flags,
-                                    stream := self.stream
-                                  }
-                              let cf7 ←
-                                core.result.Result.Insts.CoreOpsTry.branch r9
-                              match cf7 with
-                              | core.ops.control_flow.ControlFlow.Continue val4
-                                =>
-                                let pb ←
-                                  fictionet_codec.emit.PutBytes.new content
-                                let pb1 ←
-                                  fictionet_codec.emit.PutBytes.new val
-                                ok (core.result.Result.Ok
-                                  {
-                                    header := val4,
-                                    fields := fields2,
-                                    len := len1,
-                                    «at» := 0#usize,
-                                    content := pb,
-                                    padding := pb1
-                                  })
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  http2.PutFrame (core.convert.FromSame
-                                  http2.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
+                        http2.Frame.finish_emitter { self with payload := p }
+                          8#u8 fields2 len1 content val
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                           http2.PutFrame (core.convert.FromSame http2.Error)
@@ -3065,77 +773,8 @@ def http2.Frame.emitter
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let i2 := Slice.len val2
-                    let o2 ← lift (Usize.checked_add len i2)
-                    let o3 ←
-                      core.option.Option.and_then
-                        http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                        o2 val
-                    let r5 ← core.option.Option.ok_or o3 http2.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let r6 ←
-                        core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                          val3
-                      let r7 ←
-                        core.result.Result.map_err
-                          http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                          r6 ()
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r7
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let r8 ←
-                          http2.FrameHeader.fields
-                            {
-                              length := val4,
-                              kind := 9#u8,
-                              flags := self.flags,
-                              stream := self.stream
-                            }
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r8
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r9 ←
-                            http2.FrameHeader.emitter
-                              {
-                                length := val4,
-                                kind := 9#u8,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r9
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val5 =>
-                            let pb ← fictionet_codec.emit.PutBytes.new val2
-                            let pb1 ← fictionet_codec.emit.PutBytes.new val
-                            ok (core.result.Result.Ok
-                              {
-                                header := val5,
-                                fields := fields1,
-                                len,
-                                «at» := 0#usize,
-                                content := pb,
-                                padding := pb1
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        http2.PutFrame (core.convert.FromSame http2.Error)
-                        residual
+                    http2.Frame.finish_emitter { self with payload := p } 9#u8
+                      fields1 len val2 val
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       http2.PutFrame (core.convert.FromSame http2.Error)
@@ -3151,80 +790,8 @@ def http2.Frame.emitter
                     let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                     match cf3 with
                     | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let i2 := Slice.len val2
-                      let o2 ← lift (Usize.checked_add len i2)
-                      let o3 ←
-                        core.option.Option.and_then
-                          http2.Frame.emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
-                          o2 val
-                      let r5 ← core.option.Option.ok_or o3 http2.Error.Length
-                      let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf4 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let r6 ←
-                          core.convert.num.ptr_try_from_impls.TryFromU32Usize.try_from
-                            val3
-                        let r7 ←
-                          core.result.Result.map_err
-                            http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-                            r6 ()
-                        let cf5 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf5 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let r8 ←
-                            http2.FrameHeader.fields
-                              {
-                                length := val4,
-                                kind,
-                                flags := self.flags,
-                                stream := self.stream
-                              }
-                          let cf6 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r8
-                          match cf6 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let r9 ←
-                              http2.FrameHeader.emitter
-                                {
-                                  length := val4,
-                                  kind,
-                                  flags := self.flags,
-                                  stream := self.stream
-                                }
-                            let cf7 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r9
-                            match cf7 with
-                            | core.ops.control_flow.ControlFlow.Continue val5
-                              =>
-                              let pb ← fictionet_codec.emit.PutBytes.new val2
-                              let pb1 ← fictionet_codec.emit.PutBytes.new val
-                              ok (core.result.Result.Ok
-                                {
-                                  header := val5,
-                                  fields := fields1,
-                                  len,
-                                  «at» := 0#usize,
-                                  content := pb,
-                                  padding := pb1
-                                })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                http2.PutFrame (core.convert.FromSame
-                                http2.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              http2.PutFrame (core.convert.FromSame
-                              http2.Error) residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            http2.PutFrame (core.convert.FromSame http2.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          http2.PutFrame (core.convert.FromSame http2.Error)
-                          residual
+                      http2.Frame.finish_emitter { self with payload := p }
+                        kind fields1 len val2 val
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                         http2.PutFrame (core.convert.FromSame http2.Error)

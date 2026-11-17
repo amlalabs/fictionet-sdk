@@ -828,6 +828,17 @@ impl Frame {
                 kind
             }
         };
+        self.finish_emitter(kind, fields, len, content, padding)
+    }
+
+    fn finish_emitter<'a>(
+        &self,
+        kind: u8,
+        fields: [u8; 8],
+        len: usize,
+        content: &'a [u8],
+        padding: &'a [u8],
+    ) -> Result<PutFrame<'a>, Error> {
         let length = len
             .checked_add(content.len())
             .and_then(|n| n.checked_add(padding.len()))
@@ -878,17 +889,12 @@ fn show_header<V: View>(header: FrameHeader, base: usize, view: &mut V) {
     show_number("stream", header.stream, base.saturating_add(5), 4, view);
 }
 fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], base: usize, view: &mut V) {
-    view.field(
-        Name::Is(name),
-        Span {
-            start: span.start.saturating_add(base),
-            end: span.end.saturating_add(base),
-        },
-        match span.of(bytes) {
-            Some(b) => Value::Bytes(b),
-            None => Value::Missing,
-        },
-    );
+    let place = Place {
+        input: bytes,
+        fed: base,
+        at: span,
+    };
+    view.field(Name::Is(name), place.span(span), place.bytes(span));
 }
 
 #[cfg(test)]
