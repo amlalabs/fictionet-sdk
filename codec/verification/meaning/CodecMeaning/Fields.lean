@@ -1,5 +1,9 @@
-import CodecMeaning.Emit
-import CodecMeaning.Uint
+module
+
+public import CodecMeaning.Emit
+public import CodecMeaning.Uint
+
+@[expose] public section
 
 /-! # What a struct layout's fields write
 

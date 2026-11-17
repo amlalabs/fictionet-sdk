@@ -1,4 +1,8 @@
-import CodecMeaning
+module
+
+public import CodecMeaning
+
+@[expose] public section
 
 /-! # Spans as values
 

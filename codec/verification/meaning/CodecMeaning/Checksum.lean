@@ -1,5 +1,9 @@
-import CodecMeaning.Pull
-import Library
+module
+
+public import CodecMeaning.Pull
+public import Library
+
+@[expose] public section
 
 /-! # `checksum::Internet`: the Internet checksum of RFC 1071
 

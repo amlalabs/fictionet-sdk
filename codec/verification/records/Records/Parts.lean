@@ -1,9 +1,13 @@
-import CodecMeaning.Record
-import CodecMeaning.Array
-import CodecMeaning.Uint
-import CodecMeaning.Counted
-import CodecMeaning.EndsFull
-import CodecMeaning.Fields
+module
+
+public import CodecMeaning.Record
+public import CodecMeaning.Array
+public import CodecMeaning.Uint
+public import CodecMeaning.Counted
+public import CodecMeaning.EndsFull
+public import CodecMeaning.Fields
+
+@[expose] public section
 
 /-! # Fields of the common wire types
 
