@@ -241,7 +241,8 @@ theorem tail_total {rest : Bytes} {es : List Bytes} (h : RecipientListTail trans
     have hc : scanRun ⟨0, seen, n⟩ [bComma] = ⟨0, false, n + (if seen then 1 else 0)⟩ := by
       simp [scanRun, scanStep]
     rw [hc, scanRun_wsp_out _ _ w2 (ows_all hw2), scanRun_optElem _ _ hx, ih]
-    cases e <;> simp <;> omega
+    cases e <;> simp
+    omega
 
 /-- The codings of a Transfer-Encoding value are its non-empty members. -/
 theorem each2_length {α β : Type} {r : α → β → Prop} {as : List α} {bs : List β}
@@ -258,7 +259,8 @@ theorem transferEncoding_length {s : Bytes} {tcs : List TransferCoding}
   rw [hlen]
   unfold listCount
   rw [scanRun_append, scanRun_optElem _ _ hx, tail_total ht]
-  cases e <;> simp <;> omega
+  cases e <;> simp
+  omega
 
 /-! ## A head framed to the close has no next message -/
 

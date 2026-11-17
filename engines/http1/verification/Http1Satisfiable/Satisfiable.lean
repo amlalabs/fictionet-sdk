@@ -1,5 +1,6 @@
 import Http1Satisfiable.Wire
 import Http1Satisfiable.Capacity
+import Http1Satisfiable.CodecCounterexample
 
 /-!
 # The HTTP/1 engine spec is satisfiable

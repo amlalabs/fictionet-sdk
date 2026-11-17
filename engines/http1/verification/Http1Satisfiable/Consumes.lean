@@ -599,7 +599,6 @@ theorem move_eof_quiet {cfg : Config} {facts : ApplicationFacts} {s t : State} {
     (hm : Move cfg facts s (.eof c l) t) : Quiet t := by
   cases hm <;> first
     | exact .inr (.inl rfl)
-    | exact quiet_close _
     | exact (failBody_facts _ _ _ _).2
     | exact quiet_finishClosure (.inr (.inl rfl))
 
