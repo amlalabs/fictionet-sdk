@@ -51,7 +51,7 @@ theorem enqueue_bytes (s : State) (i : Input) (c : Connection) (new : List Trans
 theorem sweep_content (s : State) : contentBytes (sweep s) ≤ contentBytes s := by
   apply contentBytes_le s (sweep s) rfl rfl
   intro id
-  simp only [sweep]
+  rw [Http2Spec.Interface.sweep_content]
   split <;> simp
 
 theorem sweep_receive (s : State) : receiveReservation (sweep s) ≤ receiveReservation s :=
@@ -110,7 +110,11 @@ theorem internal_content (o : Options) (s : State) (i : Input) (r : Output × Co
   all_goals
     simp only [attempted, Bool.and_false, Bool.false_or, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
-    exact ⟨rfl, rfl⟩
+    refine ⟨?_, rfl⟩
+    apply Records.get_change
+    intro _
+    change (if _ then ([] : Bytes) else []) = []
+    simp only [ite_self]
 
 theorem internal_receive_le (o : Options) (s : State) (i : Input) (r : Output × Connection)
     (h : kernel s.engine i = some r) :
@@ -128,7 +132,7 @@ theorem settled_receive_le (s : State) : receiveReservation (settled s) ≤ rece
   apply Nat.add_le_add_right
   apply contentBytes_le s (settled s) rfl rfl
   intro id
-  dsimp only [settled]
+  rw [Progress.settled_content]
   split <;> simp
 
 theorem overflowed_receive (s : State) : receiveReservation (overflowed s) = receiveReservation s :=
@@ -195,7 +199,9 @@ theorem start_receive_bound (cfg : Config) (s : State) (started : cfg.start = so
     injection started with hs
     subst hs
     refine ⟨?_, rfl⟩
-    simpa [receiveReservation, contentBytes, Initial] using valid.1.1.2
+    have empty : (∅ : Std.ExtTreeMap Nat Bytes).keys = [] :=
+      Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
+    simpa [receiveReservation, contentBytes, Initial, Records.keys, empty] using valid.1.1.2
   · cases started
 
 /-- From every configuration start and after arbitrary typed inputs, unread
@@ -332,7 +338,7 @@ theorem kernel_notice (c : Connection) (i : Input) (r : Output × Connection)
     rcases member with rfl | ⟨id, -, rfl⟩ <;> rfl
 
 theorem uncertain_le_stored (c : Connection) :
-    ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+    ((c.streams.keys (max c.localHigh c.remoteHigh)).filter
       fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended).length ≤
       stored c := by
   unfold stored
@@ -654,8 +660,8 @@ def reserved : State := {
     prefaceReceived := true
     recvWindow := 65534
     remoteHigh := 1
-    streams := fun id => if id = 1 then { state := .opened } else {} }
-  content := fun id => if id = 1 then [7] else []
+    streams := .arbitrary fun id => if id = 1 then { state := .opened } else {} }
+  content := .arbitrary fun id => if id = 1 then [7] else []
   receiveLimit := 65535 }
 
 theorem former_window_grant_overcommits :
