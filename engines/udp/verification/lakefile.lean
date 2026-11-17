@@ -48,3 +48,7 @@ package udpProofs where
 @[default_target] lean_lib UdpSpecDone
 
 @[default_target] lean_lib UdpObligations
+
+@[default_target] lean_lib UdpWork
+
+@[default_target] lean_lib UdpRustWork
