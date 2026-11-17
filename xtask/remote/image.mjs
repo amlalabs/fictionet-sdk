@@ -4,8 +4,9 @@
 // The image holds this machine's verification toolchain, copied byte for
 // byte to the same absolute paths, so the lakefiles' absolute requires and
 // xtask's defaults work unchanged:
-// - the patched Aeneas and Charon (bin/aeneas, bin/charon, bin/charon-driver)
-//   and the Aeneas Lean library with its built .lake (Mathlib included);
+// - the pinned Aeneas and Charon source checkouts and their executables
+//   (bin/aeneas, bin/charon, bin/charon-driver), plus the Aeneas Lean library's
+//   built .lake (Mathlib included);
 // - elan and the Lean toolchain the lean-toolchain files name;
 // - the Rust toolchains of the SDK's rust-toolchain.toml and of Charon.
 // It runs on Arch Linux like this machine, so the binaries find the same
@@ -23,7 +24,8 @@
 // binary takes minutes. The SDK spools its upload archives (gigabytes) in
 // TMPDIR.
 
-import { lstatSync, readdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Template, defaultBuildLogger } from 'e2b'
 
@@ -79,9 +81,9 @@ const lean = () =>
       'useradd --create-home --uid 1001 --shell /bin/bash souvik',
       'loginctl enable-linger souvik',
     ])
-    .copyItems(copies([`${AENEAS}/backends/lean`, '.elan/bin', '.elan/settings.toml', `.elan/toolchains/${LEAN_TOOLCHAIN}`]))
+    .copyItems(copies([`${AENEAS}/backends/lean/.lake`, '.elan/bin', '.elan/settings.toml', `.elan/toolchains/${LEAN_TOOLCHAIN}`]))
 
-const image = () =>
+const image = (bundles) =>
   Template({ fileContextPath: HOME })
     .fromTemplate(LEAN)
     .setUser('root')
@@ -90,6 +92,7 @@ const image = () =>
         `${AENEAS}/bin/aeneas`,
         `${AENEAS}/bin/charon`,
         `${AENEAS}/bin/charon-driver`,
+        ...bundles.map(({ file }) => file),
         ...RUST.map((toolchain) => `.rustup/toolchains/${toolchain}`),
       ]),
     )
@@ -98,6 +101,16 @@ const image = () =>
     .runCmd(`find ${HOME} -type d ! -user souvik -exec chown souvik:souvik {} +`)
     .setUser('souvik')
     .runCmd([
+      ...bundles.map(({ checkout, file }) => {
+        const repo = `${HOME}/${checkout}`
+        const bundle = `${HOME}/${file}`
+        return [
+          `git init -q ${repo}`,
+          `git -C ${repo} fetch -q ${bundle} HEAD`,
+          `git -C ${repo} checkout -q --detach FETCH_HEAD`,
+          `rm ${bundle}`,
+        ].join(' && ')
+      }),
       `printf 'version = "12"\\ndefault_toolchain = "${RUST[0]}"\\n' > ${HOME}/.rustup/settings.toml`,
       // Every dynamic library the binaries need is found.
       `! ldd ${HOME}/${AENEAS}/bin/aeneas ${HOME}/${AENEAS}/bin/charon | grep 'not found'`,
@@ -114,6 +127,22 @@ const image = () =>
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sizes = { cpuCount: 8, memoryMB: 8192, minFreeDiskMb: 51200, onBuildLogs: defaultBuildLogger() }
-  console.log(JSON.stringify(await Template.build(lean(), LEAN, sizes)))
-  console.log(JSON.stringify(await Template.build(image(), NAME, sizes)))
+  const staging = mkdtempSync(join(HOME, '.fictionet-toolchain-'))
+  try {
+    const bundles = [
+      { checkout: AENEAS, name: 'aeneas' },
+      { checkout: `${AENEAS}/charon`, name: 'charon' },
+    ].map(({ checkout, name }) => {
+      const cwd = join(HOME, checkout)
+      const status = execFileSync('git', ['--no-optional-locks', 'status', '--porcelain'], { cwd })
+      if (status.length > 0) throw new Error(`${cwd} must be clean before building the toolchain image`)
+      const file = `${staging.slice(HOME.length + 1)}/${name}.bundle`
+      execFileSync('git', ['bundle', 'create', join(HOME, file), 'HEAD'], { cwd })
+      return { checkout, file }
+    })
+    console.log(JSON.stringify(await Template.build(lean(), LEAN, sizes)))
+    console.log(JSON.stringify(await Template.build(image(bundles), NAME, sizes)))
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
 }
