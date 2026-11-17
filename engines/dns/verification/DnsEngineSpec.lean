@@ -280,6 +280,18 @@ def Zone.cutFor (z : Zone) (n : Name) : Option Name :=
 def Zone.authoritative (z : Zone) (n : Name) : Bool :=
   below n z.origin && (z.cutFor n).isNone
 
+/-- RFC 2181 section 6.1: data below a delegation is usable only as the
+delegation itself, its permitted DNSSEC data, or address glue for one of
+its name servers. This is the source pool used by zone answer selection. -/
+def Zone.eligible (z : Zone) : List RR :=
+  z.records.filter fun r =>
+    !(z.cuts.any (below r.name)) ||
+    ((z.cuts.any (sameName r.name)) &&
+      (r.type.val == 2 || r.type.val == 24 || r.type.val == 25 || r.type.val == 30)) ||
+    ((r.type.val == 1 || r.type.val == 28) && z.records.any fun ns =>
+      (z.cuts.any (sameName ns.name)) && ns.rclass == r.rclass &&
+        match ns.rdata with | .ns n => sameName r.name n | _ => false)
+
 /-- Empty nonterminals exist too. Glue cannot establish names in the parent
 zone's authoritative tree (RFC 1034 sections 4.2 and 4.3.3). -/
 def Zone.exists (z : Zone) (n : Name) : Bool :=
@@ -439,13 +451,13 @@ def answerIn (zs : List Zone) (qt : Nat) (cls : Fin (2^16)) :
     | some z =>
       match z.cutFor n with
       | some cut =>
-        ⟨first.getD false, 0, [], selected z.records cut 2 cls⟩
+        ⟨first.getD false, 0, [], selected z.eligible cut 2 cls⟩
       | none =>
         let aa := first.getD true
         match z.source n with
         | none => ⟨aa, 3, [], negativeSoa z⟩
         | some src =>
-          let node := (atName z.records src cls).map fun r => { r with name := n }
+          let node := (atName z.eligible src cls).map fun r => { r with name := n }
           match cnameTarget node with
           | some target =>
             if qt = 5 || qt = 255 then
@@ -476,14 +488,14 @@ section 10.3). Each selected set is included whole in the response plan. -/
 def localAddresses (zs : List Zone) (n : Name) (cls : Fin (2^16)) : List RR :=
   [1, 28].flatMap fun type =>
     let auth := match bestZone zs n cls with
-      | some z => if z.authoritative n then selected z.records n type cls else []
+      | some z => if z.authoritative n then selected z.eligible n type cls else []
       | none => []
     if !auth.isEmpty then distinct auth else
       let glue := zs.map fun z =>
-        let necessary := z.records.any fun ns =>
+        let necessary := z.eligible.any fun ns =>
           ns.type.val == 2 && (z.cutFor ns.name).isSome &&
             match ns.rdata with | .ns target => sameName target n | _ => false
-        if necessary then selected z.records n type cls else []
+        if necessary then selected z.eligible n type cls else []
       (glue.find? fun set => !set.isEmpty).getD []
 
 /-- Local data supplied to protocol AdditionalAddresses (RFC 1035 section 3,
