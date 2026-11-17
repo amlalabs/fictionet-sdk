@@ -206,7 +206,7 @@ theorem transition_paths_valid {cfg : Config} (valid : cfg.Valid) {s after : Mac
     exact putPath_valid rows _ (probeEntry_valid valid rows req mtu)
   | probeSucceeded ipv6 src dst tos mtu ok => exact probeSucceeded_valid rows _ _ _ _ _ ok.1
   | redirect => exact pathsAfterRoutes_valid rows _ _
-  | adviseNegative => exact pathsAfterRoutes_valid rows _ _
+  | adviseNegative | linkFailureCurrent => exact pathsAfterRoutes_valid rows _ _
   | _ => exact rows
 
 theorem run_paths_valid {cfg : Config} {s after : Machine} (initial : Initial cfg s)

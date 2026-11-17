@@ -135,7 +135,9 @@ theorem send6_safe (s : State) (p : Packet6) : Safe (send6 s p) s := by
   · split
     · exact emit_safe _ _
     · split
-      · exact routePacket_safe _ _
+      · split
+        · exact emit_safe _ _
+        · exact routePacket_safe _ _
       · exact Safe.refl _
 
 theorem onLinkPrefix_frame (s : State) (p : PrefixInfo) :
@@ -222,6 +224,10 @@ theorem serviceArp_safe (s : State) (p : Packet4) : Safe (serviceArp s p) s := b
 
 theorem send4_safe (s : State) (p : Packet4) : Safe (send4 s p) s := by
   unfold send4
+  split
+  · exact emit_safe _ _
+  split
+  · exact emit_safe _ _
   split
   · exact Safe.refl _
   · split
