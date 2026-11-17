@@ -1,9 +1,13 @@
-import HuffmanRefines.Table
+module
+
+public import HuffmanRefines.Table
+
+@[expose] public section
 
 /-! # The decoder's translated functions
 
 One theorem per translated function of `Decode`: `row`, `emits`, `padded`,
-`new`, `reset`, `full`, `byte`, `next`, `end` and `run_into` (with its loop).
+`new`, `reset`, `full`, `byte`, `next` and `end`.
 `Holds data out s` (in `HuffmanFacts`) is the invariant: the bits of the coded
 octets taken are the codes of the symbols decoded, then the bits of state `s`.
 -/
