@@ -26,3 +26,7 @@ package httpEngineProofs where
 @[default_target] lean_lib Http1ByteStreamFacts
 
 @[default_target] lean_lib Http1ByteStreamExamples
+
+@[default_target] lean_lib Http1EngineMeaning
+
+@[default_target] lean_lib Http1EngineRules
