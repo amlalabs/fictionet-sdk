@@ -98,6 +98,13 @@ impl ReadRoute {
         Ok(())
     }
 
+    fn check_id_length(version: u32, byte: u8) -> Result<(), Error> {
+        if matches!(version, VERSION_1 | VERSION_2) && byte > 20 {
+            return Err(Error::ConnectionId);
+        }
+        Ok(())
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.route.end = self.route.end.checked_add(1).ok_or(Error::Length)?;
         if self.route.end > MAX_DATAGRAM {
@@ -129,9 +136,7 @@ impl ReadRoute {
                 }
             }
             At::DestinationLength | At::SourceLength => {
-                if matches!(self.route.version, VERSION_1 | VERSION_2) && byte > 20 {
-                    return Err(Error::ConnectionId);
-                }
+                Self::check_id_length(self.route.version, byte)?;
                 self.left = usize::from(byte);
                 if matches!(self.at, At::DestinationLength) {
                     self.route.destination.start = self.route.end;

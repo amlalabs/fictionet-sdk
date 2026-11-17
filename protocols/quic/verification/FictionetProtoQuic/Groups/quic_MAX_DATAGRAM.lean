@@ -8,6 +8,7 @@ public import FictionetProtoQuic.Groups.core_result_Result_or
 public import FictionetProtoQuic.Groups.quic_route_At
 public import FictionetProtoQuic.Groups.quic_Error
 public import FictionetProtoQuic.Groups.quic_VERSION_1
+public import FictionetProtoQuic.Groups.quic_route_ReadRoute_check_id_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -150,55 +151,10 @@ def quic.route.ReadRoute.advance_byte
                 route := { self.route with version := i2, «end» := val }
             })
       | quic.route.At.DestinationLength =>
-        let b ←
-          match self.route.version with
-          | 1#uscalar => ok true
-          | 1798521807#uscalar => ok true
-          | _ => ok false
-        if b
-        then
-          if byte > 20#u8
-          then
-            ok (core.result.Result.Err quic.Error.ConnectionId,
-              { self with route := { self.route with «end» := val } })
-          else
-            let i ← lift (core.convert.num.FromUsizeU8.from byte)
-            if i = 0#usize
-            then
-              let self1 ←
-                quic.route.ReadRoute.after_destination
-                  {
-                    self
-                      with
-                      route :=
-                        {
-                          self.route
-                            with
-                            destination :=
-                              { self.route.destination with start := val },
-                            «end» := val
-                        },
-                      «at» := quic.route.At.Destination,
-                      left := i
-                  }
-              ok (core.result.Result.Ok (), self1)
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    route :=
-                      {
-                        self.route
-                          with
-                          destination :=
-                            { self.route.destination with start := val },
-                          «end» := val
-                      },
-                    «at» := quic.route.At.Destination,
-                    left := i
-                })
-        else
+        let r1 ← quic.route.ReadRoute.check_id_length self.route.version byte
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
           let i ← lift (core.convert.num.FromUsizeU8.from byte)
           if i = 0#usize
           then
@@ -235,6 +191,11 @@ def quic.route.ReadRoute.advance_byte
                   «at» := quic.route.At.Destination,
                   left := i
               })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame quic.Error) residual
+          ok (r2, { self with route := { self.route with «end» := val } })
       | quic.route.At.Destination =>
         let o1 ← lift (Usize.checked_sub self.left 1#usize)
         let r1 ← core.option.Option.ok_or o1 quic.Error.Length
@@ -264,65 +225,14 @@ def quic.route.ReadRoute.advance_byte
               Unit (core.convert.FromSame quic.Error) residual
           ok (r2, { self with route := { self.route with «end» := val } })
       | quic.route.At.SourceLength =>
-        let b ←
-          match self.route.version with
-          | 1#uscalar => ok true
-          | 1798521807#uscalar => ok true
-          | _ => ok false
-        if b
-        then
-          if byte > 20#u8
-          then
-            ok (core.result.Result.Err quic.Error.ConnectionId,
-              { self with route := { self.route with «end» := val } })
-          else
-            let i ← lift (core.convert.num.FromUsizeU8.from byte)
-            if i = 0#usize
-            then
-              let (r1, self1) ←
-                quic.route.ReadRoute.after_source
-                  {
-                    self
-                      with
-                      route :=
-                        {
-                          self.route
-                            with
-                            source := { self.route.source with start := val },
-                            «end» := val
-                        },
-                      «at» := quic.route.At.Source,
-                      left := i
-                  }
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                ok (core.result.Result.Ok (), self1)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    Unit (core.convert.FromSame quic.Error) residual
-                ok (r2, self1)
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    route :=
-                      {
-                        self.route
-                          with
-                          source := { self.route.source with start := val },
-                          «end» := val
-                      },
-                    «at» := quic.route.At.Source,
-                    left := i
-                })
-        else
+        let r1 ← quic.route.ReadRoute.check_id_length self.route.version byte
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
           let i ← lift (core.convert.num.FromUsizeU8.from byte)
           if i = 0#usize
           then
-            let (r1, self1) ←
+            let (r2, self1) ←
               quic.route.ReadRoute.after_source
                 {
                   self
@@ -337,15 +247,15 @@ def quic.route.ReadRoute.advance_byte
                     «at» := quic.route.At.Source,
                     left := i
                 }
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+            match cf2 with
             | core.ops.control_flow.ControlFlow.Continue _ =>
               ok (core.result.Result.Ok (), self1)
             | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
+              let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   Unit (core.convert.FromSame quic.Error) residual
-              ok (r2, self1)
+              ok (r3, self1)
           else
             ok (core.result.Result.Ok (),
               {
@@ -361,6 +271,11 @@ def quic.route.ReadRoute.advance_byte
                   «at» := quic.route.At.Source,
                   left := i
               })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame quic.Error) residual
+          ok (r2, { self with route := { self.route with «end» := val } })
       | quic.route.At.Source =>
         let o1 ← lift (Usize.checked_sub self.left 1#usize)
         let r1 ← core.option.Option.ok_or o1 quic.Error.Length
