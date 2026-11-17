@@ -21,9 +21,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_http2
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure}]
     Source: 'protocols/http2/src/http2.rs' -/
@@ -38,7 +35,7 @@ def
   (tupled_args : core.num.error.TryFromIntError) :
   Result http2.Error
   := do
-  ok http2.Error.Padding
+  ok http2.Error.Length
 
 /-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure}}]
     Source: 'protocols/http2/src/http2.rs' -/
