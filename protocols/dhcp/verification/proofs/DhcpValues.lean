@@ -272,6 +272,111 @@ theorem keep_spec (bytes : Slice U8) (pos n : Usize) (out : Slice U8) (found : d
 
 #print axioms keep_spec
 
+/-- `keep` returns on every output and every state: an instance that does
+not fit is counted and left out. -/
+theorem keep_returns (bytes : Slice U8) (pos n : Usize) (out : Slice U8) (found : dhcp.Gathered)
+    (hpos : pos.val + n.val ≤ bytes.val.length) :
+    ∃ found' out', dhcp.keep bytes pos n out found = ok (found', out') ∧
+      out'.val.length = out.val.length := by
+  unfold dhcp.keep
+  have hb := bytes.property
+  have ho := out.property
+  by_cases hf : found.fits = true
+  swap
+  · exact ⟨found, out, by simp [hf], rfl⟩
+  simp only [hf, ↓reduceIte]
+  by_cases hgt : found.len > Slice.len out
+  · exact ⟨{ found with seen := true, fits := false }, out, by simp [hgt], rfl⟩
+  simp only [hgt, ↓reduceIte]
+  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec
+    (Usize.sub_spec (x := Slice.len out) (y := found.len) (by scalar_tac))
+  have hi2v' : i2.val = out.val.length - found.len.val := by scalar_tac
+  have hle : found.len.val ≤ out.val.length := by scalar_tac
+  simp only [hi2, bind_ok]
+  by_cases hlt : i2 < n
+  · exact ⟨{ found with seen := true, fits := false }, out, by simp [hlt], rfl⟩
+  have hfit : found.len.val + n.val ≤ out.val.length := by scalar_tac
+  simp only [hlt, ↓reduceIte]
+  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
+    (Usize.add_spec (x := found.len) (y := n) (by scalar_tac))
+  have hi3v' : i3.val = found.len.val + n.val := by omega
+  obtain ⟨i4, hi4, hi4v⟩ := Library.ok_of_spec
+    (Usize.add_spec (x := pos) (y := n) (by scalar_tac))
+  have hi4v' : i4.val = pos.val + n.val := by omega
+  obtain ⟨dst, back, hmut, hdst, hback⟩ := range_index_mut out found.len i3 (by omega) (by omega)
+  obtain ⟨src, hsrc, hsrcv⟩ := range_index bytes pos i4 (by omega) (by omega)
+  have hsl : src.val.length = n.val := by
+    rw [hsrcv, slice_length _ _ _ (by omega)]; omega
+  have hdl : dst.val.length = n.val := by
+    rw [hdst, slice_length _ _ _ (by omega)]; omega
+  obtain ⟨s2, hs2, hs2v⟩ := Library.ok_of_spec
+    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 dst src
+      (by show dst.val.length = src.val.length; rw [hsl, hdl]))
+  refine ⟨{ seen := true, len := i3, fits := true }, back s2, ?_,
+    by rw [hback, List.length_setSlice!]⟩
+  simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst] at hmut
+  simp only [Slice.index_SliceIndexRangeUsizeSliceInst] at hsrc
+  simp [hi3, hmut, hi4, hsrc, hs2]
+
+/-- `gather` returns on every area inside the payload, whatever the output
+and whatever was gathered before. -/
+theorem gather_loop_returns (bytes : Slice U8) (stop : Usize) (code : U8)
+    (hstop : stop.val ≤ bytes.val.length) :
+    ∀ (k : Nat) (pos : Usize) (out : Slice U8) (found : dhcp.Gathered),
+      stop.val - pos.val ≤ k →
+      ∃ found' out', dhcp.gather_loop bytes stop code out found pos true = ok (found', out') ∧
+        out'.val.length = out.val.length := by
+  intro k
+  induction k with
+  | zero =>
+    intro pos out found hk
+    obtain ⟨r, hr, hv⟩ := next_spec bytes pos stop hstop
+    rw [dhcp.gather_loop]
+    simp only [↓reduceIte, hr, bind_ok]
+    cases r with
+    | Stop =>
+      simp only
+      rw [dhcp.gather_loop]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, _, rfl, rfl⟩
+    | Pad => exact absurd hv.1 (by omega)
+    | Instance c v n => exact absurd hv.2.1 (by omega)
+  | succ k ih =>
+    intro pos out found hk
+    have hb := bytes.property
+    obtain ⟨r, hr, hv⟩ := next_spec bytes pos stop hstop
+    rw [dhcp.gather_loop]
+    simp only [↓reduceIte, hr, bind_ok]
+    cases r with
+    | Stop =>
+      simp only
+      rw [dhcp.gather_loop]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨_, _, rfl, rfl⟩
+    | Pad =>
+      simp only
+      obtain ⟨p1, hp1, hp1v⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := pos) (y := 1#usize) (by scalar_tac))
+      have hp1v' : p1.val = pos.val + 1 := by scalar_tac
+      simp only [hp1, bind_ok]
+      exact ih p1 out found (by omega)
+    | Instance c v n =>
+      obtain ⟨hvv, hvn, -⟩ := hv
+      simp only
+      obtain ⟨p1, hp1, hp1v⟩ := Library.ok_of_spec
+        (Usize.add_spec (x := v) (y := n) (by scalar_tac))
+      have hp1v' : p1.val = v.val + n.val := by omega
+      by_cases hc : c = code
+      · obtain ⟨f2, o2, hkeep, hl2⟩ := keep_returns bytes v n out found (by omega)
+        obtain ⟨f3, o3, hrun, hl3⟩ := ih p1 o2 f2 (by omega)
+        refine ⟨f3, o3, ?_, by rw [hl3, hl2]⟩
+        simpa [hc, hkeep, hp1] using hrun
+      · obtain ⟨f3, o3, hrun, hl3⟩ := ih p1 out found (by omega)
+        refine ⟨f3, o3, ?_, hl3⟩
+        simpa [hc, hp1] using hrun
+
+#print axioms gather_loop_returns
+
 theorem ofW_inj (a b : U8) : ofW a = ofW b ↔ a = b :=
   ⟨fun h => by simpa using congrArg toW h, fun h => h ▸ rfl⟩
 

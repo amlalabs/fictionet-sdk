@@ -886,6 +886,41 @@ theorem option_spec (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slic
 
 #print axioms option_spec
 
+/-- The translated `option` returns on every payload, overload, code and
+output: it never panics, whatever the output's length. -/
+theorem option_returns (sl : Slice U8) (ov : dhcp.Overload) (code : U8) (out : Slice U8) :
+    ∃ r out', dhcp.option sl ov code out = ok (r, out') := by
+  unfold dhcp.option
+  have hlen : (Slice.len sl).val = sl.val.length := by simp
+  by_cases hshort : Slice.len sl < dhcp.MIN_MESSAGE
+  · exact ⟨.Absent, out, by simp [hshort]⟩
+  have hl : 240 ≤ sl.val.length := by
+    have : ¬ (Slice.len sl).val < dhcp.MIN_MESSAGE.val :=
+      fun h => hshort ((UScalar.lt_equiv _ _).mpr h)
+    rw [min_val, hlen] at this
+    omega
+  obtain ⟨f1, o1, hg1, -⟩ := gather_loop_returns sl (Slice.len sl) code (by rw [hlen]) _
+    dhcp.MIN_MESSAGE out dhcp.Gathered.NONE (le_refl _)
+  have hfield : ∀ (used : Bool) (a b : Usize) (o : Slice U8) (f : dhcp.Gathered),
+      b.val ≤ sl.val.length → ∃ f' o', dhcp.gather_field sl used a b code o f = ok (f', o') := by
+    intro used a b o f hb
+    unfold dhcp.gather_field
+    cases used
+    · exact ⟨f, o, by simp⟩
+    · obtain ⟨f', o', h, -⟩ := gather_loop_returns sl b code hb _ a o f (le_refl _)
+      exact ⟨f', o', by simpa using h⟩
+  obtain ⟨f2, o2, hg2⟩ := hfield (Dhcp.usesFile (ovOf ov)) dhcp.FILE_AT dhcp.OPTIONS_AT o1 f1
+    (by rw [options_val]; omega)
+  obtain ⟨f3, o3, hg3⟩ := hfield (Dhcp.usesSname (ovOf ov)) dhcp.SNAME_AT dhcp.FILE_AT o2 f2
+    (by rw [file_val]; omega)
+  have hg1' : dhcp.gather sl dhcp.MIN_MESSAGE (Slice.len sl) code out dhcp.Gathered.NONE =
+      ok (f1, o1) := hg1
+  refine ⟨if f3.seen then (if f3.fits then .Held f3.len else .NoRoom) else .Absent, o3, ?_⟩
+  cases hs : f3.seen <;> cases hf : f3.fits <;>
+    simp [hshort, hg1', file_spec, hg2, sname_spec, hg3, hs, hf]
+
+#print axioms option_returns
+
 /-- The output option values are read into: as long as the payload, so
 every value fits (`option_spec`). -/
 def roomFor (sl : Slice U8) : Slice U8 :=
