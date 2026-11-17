@@ -377,19 +377,14 @@ theorem receiveRa_safe (s : State) (ip : IpFields) (m : NdMessage) (hop : Option
     rsStopped := second.rsStopped || (second.rsSent > 0 && lifetime > 0) }
   have parametersSafe : Safe parameters second := Safe.of_frame rfl rfl
   let learned := match sourceMac m c with
-    | some mac =>
-      if (neighbor parameters ip.src).isSome ||
-          parameters.routers.any (fun r => r.address == ip.src)
-      then learn parameters ip.src mac (some true) else parameters
+    | some mac => learn parameters ip.src mac (some true)
     | none => match neighbor parameters ip.src with
       | some n => putNeighbor parameters { n with isRouter := true }
       | none => parameters
   have learnedSafe : Safe learned parameters := by
     dsimp only [learned]
     split
-    · split
-      · exact learn_safe _ _ _ _
-      · exact Safe.refl _
+    · exact learn_safe _ _ _ _
     · split
       · rename_i n found
         apply putNeighbor_safe
