@@ -50,7 +50,7 @@ theorem read_fifo_request_reads (data : Slice U8) :
       rw [hp, bind_ok]
       have hr := u16_be_reads ModbusHeader.wordStart int16_be_parser
       have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
       obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser UL).pull_from hr.lawful
         .start _ _ _ hfifo (0#u64) ⟨data, 0#usize, Slice.len data⟩ ⟨by simp, by simp⟩
       have hstep : parse.Uint.Insts.Fictionet_coreSMU8.step

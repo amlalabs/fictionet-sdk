@@ -321,18 +321,19 @@ theorem request_body_framing :
     ¬ RequestBodyFramed [⟨ascii "transfer-encoding", ascii "gzip"⟩] (ascii "x") := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro h
-    rcases h.2.2.2.1 rfl (by decide +kernel) with h | ⟨raw, h, _⟩
+    rcases (h.2.2.2.1 rfl).1 (by decide +kernel) with h | ⟨raw, h, _⟩
     · contradiction
     · contradiction
   · have permitted : contentPermitted (.request (ascii "POST")) = true := by decide +kernel
     simp [SendMessage, SendContent, SendLength, SendTransferEncoding, contentLength,
       evaluatedValues, lengthApplies, permitted]
-  · intro _
-    exact Or.inl (by decide +kernel)
-  · intro _
-    exact Or.inr ⟨ascii "gzip, chunked", by decide +kernel, by decide +kernel⟩
+  · refine ⟨fun _ => Or.inl (by decide +kernel), ?_⟩
+    have absent : values [⟨ascii "content-length", ascii "1"⟩] (ascii "transfer-encoding") = [] := by decide +kernel
+    simp [absent]
+  · exact ⟨fun _ => Or.inr ⟨ascii "gzip, chunked", by decide +kernel, by decide +kernel⟩,
+      fun _ => ⟨ascii "gzip, chunked", by decide +kernel, by decide +kernel⟩⟩
   · intro h
-    rcases h (by decide +kernel) with h | ⟨raw, h, final⟩
+    rcases h.1 (by decide +kernel) with h | ⟨raw, h, final⟩
     · have absent : contentLength .http1 [⟨ascii "transfer-encoding", ascii "gzip"⟩] = .absent := by decide +kernel
       rw [absent] at h
       contradiction
@@ -453,8 +454,10 @@ theorem connect_request_length :
   have one : contentLength .http3 [⟨ascii "content-length", ascii "1"⟩] = .value 1 := by decide +kernel
   have zero : contentLength .http3 [⟨ascii "content-length", ascii "0"⟩] = .value 0 := by decide +kernel
   have forbidden : contentPermitted (.request (ascii "CONNECT")) = false := by decide +kernel
+  have absentOne : values [⟨ascii "content-length", ascii "1"⟩] (ascii "transfer-encoding") = [] := by decide +kernel
+  have absentZero : values [⟨ascii "content-length", ascii "0"⟩] (ascii "transfer-encoding") = [] := by decide +kernel
   simp [SendMessage, SendContent, SendLength, SendTransferEncoding, lengthApplies,
-    RequestBodyFramed, one, zero, forbidden]
+    RequestBodyFramed, absentOne, absentZero, one, zero, forbidden]
 
 /-- RFC 9113 section 8.3.1: a forwarded Host may differ; direct clients
 cannot generate that disagreement. Both use the actual original authority. -/
@@ -506,6 +509,91 @@ theorem forwarded_host_retention :
         some (.name (ascii "other.example"), none) := by decide +kernel
     exact different (hk.trans hl.symm)
 
+/-- RFC 9110 section 5.5: an evaluated field value never ends in whitespace. -/
+theorem trim_last_not_wsp (bs : Bytes) (b : Byte) (h : (trim bs).getLast? = some b) :
+    wsp b = false := by
+  unfold trim at h
+  rw [List.getLast?_reverse] at h
+  have := List.head?_dropWhile_not wsp ((bs.dropWhile wsp).reverse)
+  rw [h] at this
+  exact this
+
+/-- RFC 9110 sections 5.1 and 7.2: a field named Host is not a pseudo-header. -/
+theorem host_name_not_pseudo (n : Bytes) (h : sameName n (ascii "host") = true) :
+    pseudo n = false := by
+  cases n with
+  | nil => revert h; decide +kernel
+  | cons b rest =>
+    by_cases hb : b = Wire.byte 58
+    · subst hb
+      exfalso
+      have folded : lower (ascii "host") =
+          [Wire.byte 104, Wire.byte 111, Wire.byte 115, Wire.byte 116] := by decide +kernel
+      have colon : lowerByte (Wire.byte 58) = Wire.byte 58 := by decide +kernel
+      simp only [sameName, lower, List.map_cons, colon] at h
+      rw [show List.map lowerByte (ascii "host") = lower (ascii "host") from rfl, folded] at h
+      simp only [beq_iff_eq, List.cons.injEq] at h
+      exact (by decide +kernel : Wire.byte 58 ≠ Wire.byte 104) h.1
+    · simp [pseudo, hb]
+
+/-- RFC 9110 section 5.5: no output, whatever its fields, has a Host whose
+evaluated value ends in whitespace. -/
+theorem no_host_with_trailing_space (out : List Field) :
+    evaluatedValues out (ascii "host") ≠ [ascii "example.com "] := by
+  intro h
+  unfold evaluatedValues at h
+  obtain ⟨f, single, value⟩ := List.map_eq_singleton_iff.mp h
+  have member : f ∈ out.filter (fun g => sameName g.name (ascii "host")) := by
+    rw [single]
+    exact List.mem_singleton_self f
+  have named := (List.mem_filter.mp member).2
+  simp only [evaluated, host_name_not_pseudo f.name named, Bool.false_eq_true, ite_false] at value
+  have last : (trim f.value).getLast? = some (Wire.byte 32) := by
+    rw [value]
+    decide +kernel
+  exact (by decide +kernel : wsp (Wire.byte 32) ≠ false) (trim_last_not_wsp _ _ last)
+
+/-- RFC 9113 section 8.3.1; RFC 9114 section 4.3.1: the request whose
+:authority carries a trailing space. -/
+def spacedAuthority : List Field := [⟨ascii ":authority", ascii "example.com "⟩]
+
+/-- RFC 9113 section 8.3.1: the Host rule as it stood before 2026-11-16
+demanded `evaluatedValues out host = [a]` for every single :authority value `a`.
+For `a = "example.com "` no output satisfies it, so no endpoint, hence no `Implementation`, met the
+`hostTranslation` field of `Obligations`, whose endpoint is `impl.endpoint`. -/
+theorem host_translation_conflict (endpoint : (input : EndpointInput) → EndpointResult input) :
+    ¬ ∀ (v : Version) (source : List Field) (changed : Bool), changed = false →
+      ∀ a, evaluatedValues source (ascii ":authority") = [a] →
+        (v = .http2 ∨ evaluatedValues source (ascii "host") = [] →
+          evaluatedValues (endpoint (.translateHost v source changed)) (ascii "host") = [a]) := by
+  intro h
+  exact no_host_with_trailing_space _
+    (h .http2 spacedAuthority false rfl (ascii "example.com ") (by decide +kernel) (Or.inl rfl))
+
+/-- RFC 9113 sections 8.1.1 and 8.2.1; RFC 9114 section 4.1.2: that
+request is malformed, so it is never translated. The fixed rule asks nothing
+of it, and still binds the well-formed value. -/
+theorem host_translation_counterexample_rejected :
+    sectionValid .http2 .request (fun _ => false) (fun _ => false)
+      (getRequest.take 2 ++ spacedAuthority ++ getRequest.drop 3) = false ∧
+    sectionValid .http3 .request (fun _ => false) (fun _ => false)
+      (getRequest.take 2 ++ spacedAuthority ++ getRequest.drop 3) = false ∧
+    HostFromAuthority .http2 spacedAuthority [] false ∧
+    ¬ HostFromAuthority .http2 [⟨ascii ":authority", ascii "example.com"⟩] [] false := by
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_⟩
+  · intro _ a single trimmed
+    have eqA : a = ascii "example.com " := by
+      have : evaluatedValues spacedAuthority (ascii ":authority") = [ascii "example.com "] := by
+        decide +kernel
+      rw [this] at single
+      exact (List.cons.inj single).1.symm
+    subst eqA
+    exact absurd trimmed (by decide +kernel)
+  · intro h
+    have := h rfl (ascii "example.com") (by decide +kernel) (by decide +kernel) (Or.inl rfl)
+    revert this
+    decide +kernel
+
 /-- RFC 9110 section 15.2: unsolicited 103 and 100 must both be parsed;
 returning just the final status, refusing, or accepting final-then-interim fails. -/
 theorem received_interim_parsing :
@@ -535,7 +623,7 @@ def elementEndpoint (accept : Bool) : (input : EndpointInput) → EndpointResult
   | .sendMessage _ _ _ _ => some ⟨[⟨ascii "x", ascii "y"⟩], [], []⟩
   | .receiveElement element raw => if accept && ElementSyntax element raw then some raw else none
   | .generateSection _ _ _ _ | .generateList _ _ _ | .receiveBws _ | .receiveQuoted _ |
-      .forwardFields _ _ _ _ _ _ _ | .mergeTrailer _ _ _ | .forwardLength _ _ _ |
+      .forwardFields _ _ _ _ _ _ _ _ | .mergeTrailer _ _ _ | .forwardLength _ _ _ |
       .sendMethodContent _ _ _ | .sendRequestControl _ _ _ | .selectAuthority _ |
       .sendInterim _ | .completeResponse _ | .requestFieldLimit _ => none
   | .generateBws | .generateTrailers _ | .translateFields _ _ _ _ | .deliverCookies _ |
@@ -577,9 +665,9 @@ theorem complete_send_connection_rejected (ctx : SendContext) :
     simp [sectionValid, sectionFields, connectionSpecific, ascii, sameName, lower] at validSection
 
 /-- RFC 9110 section 5.5: a forwarded unknown field cannot retain CR. -/
-theorem forwarded_cr_rejected (v : Version) (listBased configured : Bytes → Bool)
+theorem forwarded_cr_rejected (v : Version) (source : ForwardContext) (listBased configured : Bytes → Bool)
     (limit : Nat) (incorrect : Bool) :
-    ¬ ForwardedFields v listBased configured limit incorrect
+    ¬ ForwardedFields v source listBased configured limit incorrect
       [⟨ascii "x-unknown", ascii "a\rb"⟩] [] [⟨ascii "x-unknown", ascii "a\rb"⟩] [] := by
   intro h
   have safe := h.1
@@ -589,11 +677,11 @@ theorem forwarded_cr_rejected (v : Version) (listBased configured : Bytes → Bo
 
 /-- RFC 9110 section 8.6: an invalid Content-Length cannot be carried
 unchanged even when every generic field value is syntactically valid. -/
-theorem forwarded_invalid_length_rejected :
-    ¬ ForwardedFields .http1 (fun _ => false) (fun _ => false) 0 false
+theorem forwarded_invalid_length_rejected (source : ForwardContext) :
+    ¬ ForwardedFields .http1 source (fun _ => false) (fun _ => false) 0 false
       [⟨ascii "content-length", ascii "bad"⟩] [] [⟨ascii "content-length", ascii "bad"⟩] [] := by
   intro h
-  rcases h.2.2.2 with ⟨framed, hf, _⟩
+  rcases h.2.2.2.1 with ⟨framed, hf, _⟩
   have noTransfer : values (cleanFields [⟨ascii "content-length", ascii "bad"⟩])
       (ascii "transfer-encoding") = [] := by decide +kernel
   have invalid : contentLength .http1 (cleanFields [⟨ascii "content-length", ascii "bad"⟩]) =
@@ -602,12 +690,12 @@ theorem forwarded_invalid_length_rejected :
 
 /-- RFC 9112 section 6.3 item 3: an actual forwarded transfer-coded
 message must lose Content-Length, including an invalid declaration. -/
-theorem forwarded_transfer_length_rejected :
-    ¬ ForwardedFields .http1 (fun _ => false) (fun _ => false) 0 false
+theorem forwarded_transfer_length_rejected (source : ForwardContext) :
+    ¬ ForwardedFields .http1 source (fun _ => false) (fun _ => false) 0 false
       [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "content-length", ascii "bad"⟩] []
       [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "content-length", ascii "bad"⟩] [] := by
   intro h
-  rcases h.2.2.2 with ⟨framed, hf, _⟩
+  rcases h.2.2.2.1 with ⟨framed, hf, _⟩
   have present : values (cleanFields
       [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "content-length", ascii "bad"⟩])
       (ascii "transfer-encoding") ≠ [] := by decide +kernel
@@ -634,7 +722,7 @@ theorem complete_options_type_rejected (ctx : SendContext) :
       (.request (ascii "OPTIONS")) none
       ⟨[⟨ascii "content-length", ascii "1"⟩], ascii "x", []⟩ := by
   intro h
-  have required := h.2.2.2.2.2.2.2.1 rfl (by decide +kernel)
+  have required := h.2.2.2.2.2.2.1.2.1 rfl (by decide +kernel)
   exact (by decide +kernel : ∀ b : Bool, (b && false) = true → False) _ required
 
 /-- RFC 9110 section 9.3.7: field-owner metadata cannot authorize an absent
@@ -644,7 +732,7 @@ theorem complete_options_type_absent (ctx : SendContext) :
       (.request (ascii "OPTIONS")) none
       ⟨[⟨ascii "content-length", ascii "1"⟩], ascii "x", []⟩ := by
   intro h
-  have required := h.2.2.2.2.2.2.2.1 rfl (by decide +kernel)
+  have required := h.2.2.2.2.2.2.1.2.1 rfl (by decide +kernel)
   have absent : evaluatedValues [⟨ascii "content-length", ascii "1"⟩]
       (ascii "content-type") = [] := by decide +kernel
   rw [absent] at required
@@ -685,10 +773,10 @@ theorem same_fields_self (listBased : Bytes → Bool) (fs : List Field) :
 
 /-- RFC 9110 section 5.5: the actual output may carry the repaired unknown
 field, preserving its value after the mandatory replacement of CR by SP. -/
-theorem forwarded_cr_repaired :
-    ForwardedFields .http1 (fun _ => false) (fun _ => false) 0 false
+theorem forwarded_cr_repaired (source : ForwardContext) :
+    ForwardedFields .http1 source (fun _ => false) (fun _ => false) 0 false
       [⟨ascii "x-unknown", ascii "a\rb"⟩] [] [⟨ascii "x-unknown", ascii "a b"⟩] [] := by
-  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_⟩
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, by simp⟩
   · intro raw h
     have absent : combined (cleanFields [⟨ascii "x-unknown", ascii "a\rb"⟩])
         (ascii "connection") = none := by decide +kernel
@@ -713,15 +801,15 @@ theorem forwarded_cr_repaired :
       unfold ForwardFields
       dsimp only
       rw [preserved]
-      exact ⟨same_fields_self _ _, same_fields_self _ _⟩
+      exact ⟨same_fields_self _ _, [], .refl _, fun _ => rfl, same_fields_self _ _⟩
 
 /-- RFC 9112 section 6.3 item 3: stripping Content-Length permits forwarding
 the transfer coding even when the discarded length was invalid. -/
-theorem forwarded_transfer_length_removed :
-    ForwardedFields .http1 (fun _ => false) (fun _ => false) 0 false
+theorem forwarded_transfer_length_removed (source : ForwardContext) :
+    ForwardedFields .http1 source (fun _ => false) (fun _ => false) 0 false
       [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "content-length", ascii "bad"⟩] []
       [⟨ascii "transfer-encoding", ascii "chunked"⟩] [] := by
-  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_⟩
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, by simp⟩
   · intro raw h
     have absent : combined (cleanFields
       [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "content-length", ascii "bad"⟩])
@@ -741,16 +829,16 @@ theorem forwarded_transfer_length_removed :
       unfold ForwardFields
       dsimp only
       rw [preserved]
-      exact ⟨same_fields_self _ _, same_fields_self _ _⟩
+      exact ⟨same_fields_self _ _, [], .refl _, fun _ => rfl, same_fields_self _ _⟩
 
 /-- RFC 9113 sections 8.1 to 8.3: an ordinary empty 200 response satisfies
 the full sender relation, with no connection extensions or trailer permission. -/
 theorem complete_response_sent (ctx : SendContext) :
     SentMessageValid .http2 {ctx with extraConnection := fun _ => false}
       (.response (ascii "GET") 200) none ⟨[⟨ascii ":status", ascii "200"⟩], [], []⟩ := by
-  refine ⟨?_, ?_, ?_, by decide +kernel, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, by decide +kernel, ?_, ?_, ?_, by simp⟩
   · have absent : contentLength .http3 [⟨ascii ":status", ascii "200"⟩] = .absent := by decide +kernel
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, by simp⟩
     · unfold SendContent
       decide +kernel
     · unfold SendLength
@@ -803,10 +891,315 @@ theorem complete_http1_control_syntax (ctx : SendContext) :
     ¬ SentMessageValid .http1 ctx (.response (ascii "GET") 700) none ⟨[], [], []⟩ := by
   constructor
   · intro h
-    exact (by decide +kernel : method (ascii "BAD METHOD") = true → False) h.2.2.2.2.2.2.1
+    exact (by decide +kernel : method (ascii "BAD METHOD") = true → False) h.2.2.2.2.2.2.1.1
   · intro h
-    exact (by decide +kernel : statusValid 700 = true → False) h.2.2.2.2.2.2
+    exact (by decide +kernel : statusValid 700 = true → False) h.2.2.2.2.2.2.1
 
+/-- RFC 9110 sections 7.6.1 and 10.1.4: complete HTTP/1 sends cannot
+nominate Content-Length or omit the Connection nomination for TE. -/
+theorem complete_http1_connection_rejected (ctx : SendContext) :
+    ¬ SentMessageValid .http1 ctx (.request (ascii "GET")) none
+      ⟨[⟨ascii "connection", ascii "content-length"⟩], [], []⟩ ∧
+    ¬ SentMessageValid .http1 ctx (.request (ascii "GET")) none
+      ⟨[⟨ascii "te", ascii "trailers"⟩], [], []⟩ := by
+  constructor
+  · intro h
+    have forbidden := ((h.2.2.2.2.2.2.2 rfl).1.2.2 (ascii "content-length")
+      (by decide +kernel)).2
+    exact (by decide +kernel : _ = true → False) forbidden
+  · intro h
+    have nominated := (h.2.2.2.2.2.2.2 rfl).1.2.1
+      ⟨ascii "te", ascii "trailers"⟩ (by simp)
+      (by
+        have teControl : ["te", "upgrade", "keep-alive"].any
+            (fun n => sameName (ascii "te") (ascii n)) = true := by decide +kernel
+        rw [teControl]
+        rfl) (by decide +kernel)
+    exact (by decide +kernel : _ = true → False) nominated
+
+/-- RFC 9112 sections 6.1, 6.3 and 7.1.2: neither an empty body nor
+trailer permission makes a nonchunked request framing valid. -/
+theorem complete_http1_framing_rejected (ctx : SendContext) :
+    ¬ SentMessageValid .http1 ctx (.request (ascii "POST")) none
+      ⟨[⟨ascii "transfer-encoding", ascii "gzip"⟩], [], []⟩ ∧
+    ¬ SentMessageValid .http1 {ctx with trailerPermitted := fun _ => true}
+      (.request (ascii "POST")) none
+      ⟨[⟨ascii "content-length", ascii "0"⟩], [], [⟨ascii "x-example", ascii "b"⟩]⟩ := by
+  constructor
+  · intro h
+    obtain ⟨raw, eqRaw, chunked⟩ := (h.1.2.2.2.1 rfl).2 (by decide +kernel)
+    have value : combined [⟨ascii "transfer-encoding", ascii "gzip"⟩]
+        (ascii "transfer-encoding") = some (ascii "gzip") := by decide +kernel
+    rw [value] at eqRaw
+    cases eqRaw
+    exact (by decide +kernel : _ = true → False) chunked
+  · intro h
+    obtain ⟨raw, eqRaw, _⟩ := h.1.2.2.2.2.2 rfl (by decide +kernel)
+    have absent : combined [⟨ascii "content-length", ascii "0"⟩]
+        (ascii "transfer-encoding") = none := by decide +kernel
+    rw [absent] at eqRaw
+    contradiction
+
+/-- RFC 9110 section 15.2: the complete-message path uses the actual
+HTTP/1.0 peer context, independently of any sendInterim result. -/
+theorem complete_http10_interim_rejected (ctx : SendContext) :
+    ¬ SentMessageValid .http1 {ctx with peerHttp10 := true}
+      (.response (ascii "GET") 100) none ⟨[], [], []⟩ := by
+  intro h
+  exact (by decide +kernel : informational 100 = false → False)
+    ((h.2.2.2.2.2.2.2 rfl).2 rfl)
+
+/-- RFC 9113 sections 8.1.1 and 8.2.1; RFC 9114 sections 4.1.2 and 10.3:
+a valid-looking repaired output never authorizes a malformed original field. -/
+theorem forwarded_multiplex_repair_rejected (v : Version) (source : ForwardContext)
+    (multiplex : v ≠ .http1) :
+    ¬ ForwardedFields v {source with kind := .response (ascii "GET") 200}
+      (fun _ => false) (fun _ => false) 0 false
+      [⟨ascii ":status", ascii "200"⟩, ⟨ascii "x-unknown", ascii "a\rb"⟩] []
+      [⟨ascii ":status", ascii "200"⟩, ⟨ascii "x-unknown", ascii "a b"⟩] [] := by
+  intro h
+  obtain ⟨hs, tail, eqParts, _, valid, _⟩ := (h.2.2.2.2 multiplex).1
+  cases eqParts
+  have invalidFields : [⟨ascii ":status", ascii "200"⟩, ⟨ascii "x-unknown", ascii "a\rb"⟩].all
+      (receivedField v) = false := by
+    cases v with
+    | http1 => exact False.elim (multiplex rfl)
+    | http2 => decide +kernel
+    | http3 => decide +kernel
+  simp only [sectionValid, sectionFields, invalidFields, Bool.and_false, Bool.false_and] at valid
+  contradiction
+
+/-- RFC 9110 section 15.2: HTTP/1.1 peers can receive interim responses;
+HTTP/1.0 peers can receive final responses through the same complete path. -/
+theorem complete_http1_response_choices (ctx : SendContext) :
+    SentMessageValid .http1 {ctx with peerHttp10 := false}
+      (.response (ascii "GET") 100) none ⟨[], [], []⟩ ∧
+    SentMessageValid .http1 {ctx with peerHttp10 := true}
+      (.response (ascii "GET") 200) none ⟨[], [], []⟩ := by
+  constructor <;>
+    simp [SentMessageValid, SendMessage, SendContent, SendLength, SendTransferEncoding,
+      contentLength, evaluatedValues, NoLengthWithTransfer, SendRepeatsFor, SendRepeats,
+      SendTrailers, SendConnectionOptions, SendConnectionSyntax, connectionOptions,
+      combined, values, statusValid, InterimSend, informational]
+
+/-- RFC 9112 sections 6.1 and 7.1.2: final chunked framing permits an
+empty request with trailers when their field definition allows them. -/
+theorem complete_http1_chunked_trailer_sent (ctx : SendContext) :
+    SentMessageValid .http1
+      {ctx with extraConnection := fun _ => false, trailerPermitted := fun _ => true}
+      (.request (ascii "POST")) none
+      ⟨[⟨ascii "transfer-encoding", ascii "chunked"⟩], [], [⟨ascii "x-example", ascii "b"⟩]⟩ := by
+  have chunked : FinalChunked [⟨ascii "transfer-encoding", ascii "chunked"⟩] :=
+    ⟨ascii "chunked", by decide +kernel, by decide +kernel⟩
+  have absent : contentLength .http3 [⟨ascii "transfer-encoding", ascii "chunked"⟩] = .absent := by decide +kernel
+  refine ⟨?_, by unfold NoLengthWithTransfer; decide +kernel, ?_, by decide +kernel, ?_, by simp, ?_, ?_⟩
+  · simp [SendMessage, SendContent, SendLength, SendTransferEncoding, RequestBodyFramed,
+      absent, chunked, contentPermitted, lengthApplies]
+    decide +kernel
+  · intro f member
+    change f ∈ [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "x-example", ascii "b"⟩] at member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl <;> exact Or.inl (by decide +kernel)
+  · intro f member
+    simp only [List.mem_singleton] at member
+    subst f
+    exact ⟨by decide +kernel, rfl⟩
+  · have validMethod : ∀ valid sensitive, MethodSend (ascii "POST") [] valid sensitive := by
+      unfold MethodSend
+      decide +kernel
+    exact ⟨by decide +kernel, validMethod _ _⟩
+  · intro _
+    refine ⟨⟨?_, ?_, ?_⟩, trivial⟩
+    · intro raw h
+      have noConnection : combined [⟨ascii "transfer-encoding", ascii "chunked"⟩]
+          (ascii "connection") = none := by decide +kernel
+      rw [noConnection] at h
+      contradiction
+    · intro f member
+      change f ∈ [⟨ascii "transfer-encoding", ascii "chunked"⟩, ⟨ascii "x-example", ascii "b"⟩] at member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> dsimp only <;> decide +kernel
+    · have noOptions : connectionOptions [⟨ascii "transfer-encoding", ascii "chunked"⟩] = [] := by decide +kernel
+      simp [noOptions]
+
+/-- RFC 9110 section 6.5.1 and RFC 9112 section 7.1.2: an unadvertised
+trailer may be retained or discarded while its same-name header survives. -/
+theorem forwarded_trailer_choices (source : ForwardContext) (keep : Bool) :
+    ForwardedFields .http1 {source with retainTrailers := false}
+      (fun _ => true) (fun _ => false) 0 false
+      [⟨ascii "x-example", ascii "a"⟩] [⟨ascii "x-example", ascii "b"⟩]
+      [⟨ascii "x-example", ascii "a"⟩]
+      (if keep then [⟨ascii "x-example", ascii "b"⟩] else []) := by
+  refine ⟨?_, by decide +kernel, ?_, ?_, by simp⟩
+  · cases keep <;> decide +kernel
+  · intro raw h
+    have absent : combined (cleanFields [⟨ascii "x-example", ascii "a"⟩])
+        (ascii "connection") = none := by decide +kernel
+    rw [absent] at h
+    contradiction
+  · refine ⟨[⟨ascii "x-example", ascii "a"⟩], ?_, ?_⟩
+    · have noTransfer : values (cleanFields [⟨ascii "x-example", ascii "a"⟩])
+          (ascii "transfer-encoding") = [] := by decide +kernel
+      have noLength : contentLength .http1 (cleanFields [⟨ascii "x-example", ascii "a"⟩]) = .absent := by decide +kernel
+      have unchanged : cleanFields [⟨ascii "x-example", ascii "a"⟩] =
+          [⟨ascii "x-example", ascii "a"⟩] := by decide +kernel
+      simp only [noTransfer, ne_eq, not_true_eq_false, and_false, ↓reduceIte]
+      exact ⟨rfl, by rw [noLength]; decide +kernel, by rw [unchanged]; exact fun _ _ => rfl⟩
+    · have cleanTrailer : cleanFields [⟨ascii "x-example", ascii "b"⟩] =
+          [⟨ascii "x-example", ascii "b"⟩] := by decide +kernel
+      rw [cleanTrailer]
+      refine ⟨?_, (if keep then [⟨ascii "x-example", ascii "b"⟩] else []), ?_, by simp, ?_⟩
+      · convert same_fields_self (fun _ => true) [⟨ascii "x-example", ascii "a"⟩] using 1
+        decide +kernel
+      · cases keep
+        · exact List.nil_sublist _
+        · exact .refl _
+      · cases keep
+        · exact same_fields_self _ _
+        · convert same_fields_self (fun _ => true) [⟨ascii "x-example", ascii "b"⟩] using 1 <;> decide +kernel
+
+/-- RFC 9110 sections 6.5.1 and 10.1.4: advertised retention prevents
+the same discard when no configuration or connection option removes the field. -/
+theorem advertised_trailer_discard_rejected (source : ForwardContext) :
+    ¬ ForwardedFields .http1 {source with retainTrailers := true}
+      (fun _ => true) (fun _ => false) 0 false
+      [⟨ascii "x-example", ascii "a"⟩] [⟨ascii "x-example", ascii "b"⟩]
+      [⟨ascii "x-example", ascii "a"⟩] [] := by
+  intro h
+  obtain ⟨framed, frameValid, _, retained, _, allRetained, equivalent⟩ := h.2.2.2.1
+  have noTransfer : values (cleanFields [⟨ascii "x-example", ascii "a"⟩])
+      (ascii "transfer-encoding") = [] := by decide +kernel
+  simp only [noTransfer, ne_eq, not_true_eq_false, and_false, ↓reduceIte] at frameValid
+  have noConnection := frameValid.2.2 (ascii "connection") (by decide +kernel)
+  have absent : values (cleanFields [⟨ascii "x-example", ascii "a"⟩])
+      (ascii "connection") = [] := by decide +kernel
+  rw [absent] at noConnection
+  have noOptions : connectionOptions framed = [] := by simp [connectionOptions, noConnection]
+  rw [allRetained rfl] at equivalent
+  have missing := (equivalent (ascii "x-example")).1.mpr rfl
+  simp only [noOptions] at missing
+  exact (by decide +kernel : _ ≠ []) missing
+
+/-- RFC 9110 sections 7.6.1 and 10.1.4: TE with its Connection nomination
+is permitted on the actual complete HTTP/1 request. -/
+theorem complete_http1_te_sent (ctx : SendContext) :
+    SentMessageValid .http1
+      {ctx with extraConnection := fun _ => false, endToEnd := fun _ => false}
+      (.request (ascii "GET")) none
+      ⟨[⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩], [], []⟩ := by
+  have absent : contentLength .http3
+      [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩] = .absent := by decide +kernel
+  have noTransfer : values
+      [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩]
+      (ascii "transfer-encoding") = [] := by decide +kernel
+  refine ⟨?_, by unfold NoLengthWithTransfer; decide +kernel, ?_, by decide +kernel, by simp [SendTrailers], by simp, ?_, ?_⟩
+  · simp [SendMessage, SendContent, SendLength, SendTransferEncoding,
+      RequestBodyFramed, absent, noTransfer]
+  · intro f member
+    change f ∈ [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩] at member
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl <;> exact Or.inl (by decide +kernel)
+  · have validMethod : ∀ valid sensitive, MethodSend (ascii "GET") [] valid sensitive := by
+      unfold MethodSend
+      decide +kernel
+    exact ⟨by decide +kernel, validMethod _ _⟩
+  · intro _
+    refine ⟨⟨?_, ?_, ?_⟩, trivial⟩
+    · intro raw eqRaw
+      have actual : combined
+          [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩]
+          (ascii "connection") = some (ascii "te") := by decide +kernel
+      rw [actual] at eqRaw
+      cases eqRaw
+      refine ⟨[ascii "te"], by decide, by simp, Or.inr ?_⟩
+      exact ⟨ascii "te", [], [], by simp, rfl, by decide +kernel, by decide +kernel, .nil⟩
+    · intro f member
+      change f ∈ [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩] at member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl <;> dsimp only <;> decide +kernel
+    · have options : connectionOptions
+          [⟨ascii "connection", ascii "te"⟩, ⟨ascii "te", ascii "trailers"⟩] = [ascii "te"] := by decide +kernel
+      intro n hn
+      rw [options] at hn
+      simp only [List.mem_singleton] at hn
+      subst n
+      exact ⟨rfl, by decide +kernel⟩
+
+/-- RFC 9113 section 8.1.1 and RFC 9114 section 4.1.2: complete source
+validation permits forwarding a valid empty response in either version. -/
+theorem forwarded_multiplex_response (v : Version) (source : ForwardContext) (multiplex : v ≠ .http1) :
+    ForwardedFields v
+      {source with
+        kind := .response (ascii "GET") 200
+        extraConnection := fun _ => false
+        otherMandatory := fun _ => false
+        tail := []
+        content := []}
+      (fun _ => false) (fun _ => false) 0 false
+      [⟨ascii ":status", ascii "200"⟩] [] [⟨ascii ":status", ascii "200"⟩] [] := by
+  have unchanged : cleanFields [⟨ascii ":status", ascii "200"⟩] =
+      [⟨ascii ":status", ascii "200"⟩] := by decide +kernel
+  have noLength : contentLength v [⟨ascii ":status", ascii "200"⟩] = .absent := by
+    cases v <;> decide +kernel
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, ?_⟩
+  · intro raw h
+    have absent : combined (cleanFields [⟨ascii ":status", ascii "200"⟩])
+        (ascii "connection") = none := by decide +kernel
+    rw [absent] at h
+    contradiction
+  · refine ⟨[⟨ascii ":status", ascii "200"⟩], ?_, ?_⟩
+    · simp only [multiplex, false_and, ↓reduceIte, unchanged]
+      exact ⟨rfl, by rw [noLength]; decide +kernel, fun _ _ => rfl⟩
+    · refine ⟨?_, [], .refl _, fun _ => rfl, same_fields_self _ _⟩
+      convert same_fields_self (fun _ => false) [⟨ascii ":status", ascii "200"⟩] using 1
+      decide +kernel
+  · intro _
+    refine ⟨⟨[⟨ascii ":status", ascii "200"⟩], [], rfl, .nil, ?_, ?_, ?_, ?_, ?_⟩, trivial⟩
+    · dsimp only
+      cases v with
+      | http1 => exact False.elim (multiplex rfl)
+      | http2 => decide +kernel
+      | http3 => decide +kernel
+    · exact ⟨ascii "200", by decide +kernel, by decide +kernel⟩
+    · dsimp only
+      cases v with
+      | http1 => exact False.elim (multiplex rfl)
+      | http2 => decide +kernel
+      | http3 => decide +kernel
+    · exact fun _ => ⟨rfl, rfl⟩
+    · exact fun _ => Or.inr noLength
+
+/-- RFC 9113 section 8.1.1 and RFC 9114 section 4.1.2: correct generic
+fields do not excuse an original complete source with a wrong body length. -/
+theorem forwarded_source_length_rejected (v : Version) (source : ForwardContext)
+    (multiplex : v ≠ .http1) :
+    ¬ ForwardedFields v
+      {source with kind := .response (ascii "GET") 200, tail := [], content := []}
+      (fun _ => false) (fun _ => false) 0 false
+      [⟨ascii ":status", ascii "200"⟩, ⟨ascii "content-length", ascii "1"⟩] []
+      [⟨ascii ":status", ascii "200"⟩, ⟨ascii "content-length", ascii "1"⟩] [] := by
+  intro h
+  obtain ⟨hs, tail, eqParts, _, _, _, _, _, length⟩ := (h.2.2.2.2 multiplex).1
+  cases eqParts
+  have one : contentLength v
+      [⟨ascii ":status", ascii "200"⟩, ⟨ascii "content-length", ascii "1"⟩] = .value 1 := by
+    cases v <;> decide +kernel
+  have applies : lengthApplies (.response (ascii "GET") 200) = true := by decide +kernel
+  have invalid := length applies
+  rw [one] at invalid
+  simp [ReceiveLength] at invalid
+
+#print axioms complete_http1_te_sent
+#print axioms forwarded_multiplex_response
+#print axioms forwarded_source_length_rejected
+#print axioms complete_http1_response_choices
+#print axioms complete_http1_chunked_trailer_sent
+#print axioms forwarded_trailer_choices
+#print axioms advertised_trailer_discard_rejected
+#print axioms complete_http1_connection_rejected
+#print axioms complete_http1_framing_rejected
+#print axioms complete_http10_interim_rejected
+#print axioms forwarded_multiplex_repair_rejected
 #print axioms complete_options_type_absent
 #print axioms complete_http1_control_syntax
 #print axioms complete_request_context_rejected
@@ -823,6 +1216,8 @@ theorem complete_http1_control_syntax (ctx : SendContext) :
 
 #print axioms connect_request_length
 #print axioms forwarded_host_retention
+#print axioms host_translation_conflict
+#print axioms host_translation_counterexample_rejected
 #print axioms received_interim_parsing
 #print axioms actual_element_lengths
 #print axioms complete_send_connection_rejected

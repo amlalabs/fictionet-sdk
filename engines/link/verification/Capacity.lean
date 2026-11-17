@@ -760,4 +760,150 @@ end Tables
 
 #print axioms Tables.prefix_bound
 
+/-! These storage checks do not discharge the output-queue conflict above.
+They exercise the RFC-permitted limits independently of output admission. -/
+
+namespace Tables
+
+def config : Config := { Examples.config with
+  routerCapacity := 2, prefixCapacity := 1, slaacCapacity := 1 }
+
+def start : State := initial config Examples.choices
+
+example : Initial start := ⟨config, Examples.choices, by
+  simp [Config.Valid, config, Examples.config, Link.Examples.xMac, Link.Examples.xIp], rfl⟩
+
+def first : PrefixInfo := { Examples.prefixInfo with autonomous := true }
+
+def second : PrefixInfo := { first with
+  prefixAddr := #v[0x20, 1, 0x0D, 0xB8, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+
+def prefixFull : State := onLinkPrefix start first
+
+/-- RFC 4861 section 5.3 permits prefix collection under storage pressure.
+The new prefix is retained; no unbounded append or address deletion occurs. -/
+example : prefixFull.prefixes.length = 1 ∧
+    (onLinkPrefix prefixFull second).prefixes =
+      [{ address := second.prefixAddr, length := 64, expires := some 60000 }] ∧
+    (onLinkPrefix prefixFull second).addresses = start.addresses := by decide
+
+example : (onLinkPrefix prefixFull { first with onLink := false }).prefixes =
+    prefixFull.prefixes := by decide
+
+/-- Refreshing an existing prefix at capacity is accepted without discarding
+it; the zero lifetime still withdraws it (RFC 4861 section 6.3.4). -/
+example : (onLinkPrefix prefixFull { first with validLifetime := .seconds 120 }).prefixes =
+      [{ address := first.prefixAddr, length := 64, expires := some 120000 }] ∧
+    (onLinkPrefix prefixFull { first with validLifetime := .seconds 0 }).prefixes = [] := by decide
+
+theorem prefix_bound (s : State) (p : PrefixInfo)
+    (before : s.prefixes.length ≤ s.config.prefixCapacity) :
+    (onLinkPrefix s p).prefixes.length ≤ s.config.prefixCapacity := by
+  unfold onLinkPrefix
+  split
+  · exact before
+  · dsimp only
+    split
+    · simp only [List.length_drop, List.length_append, List.length_cons, List.length_nil]
+      omega
+    · exact (List.length_filter_le _ _).trans before
+
+def globalFull : State := autonomousPrefix start first false false Examples.choices
+
+/-- RFC 8981 section 4's creation limit admits the first global address and
+rejects further creation while preserving link-local and existing addresses. -/
+example : globalFull.addresses.length = 2 ∧
+    autonomousPrefix globalFull second false false Examples.choices = globalFull := by decide
+
+/-- RFC 4862 section 5.5.3 updates remain mandatory when creation is full. -/
+example : (autonomousPrefix globalFull { first with validLifetime := .seconds 120 }
+    false false Examples.choices).addresses.any
+      (fun a => a.address == makeAddress start first.prefixAddr && a.validUntil == some 120000)
+      = true := by decide
+
+def withManual : State := { start with addresses := start.addresses ++
+  [{ address := makeAddress start second.prefixAddr, status := .preferred }] }
+
+example : (autonomousPrefix withManual first false false Examples.choices).addresses.length = 3 ∧
+    (autonomousPrefix withManual first false false Examples.choices).addresses.any
+      (fun a => a.address == makeAddress start second.prefixAddr && !a.autoconfigured) = true := by decide
+
+def routerTwo : Ip6 := #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3]
+def routerThree : Ip6 := #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4]
+def routersFull : State := { start with routers :=
+  [{ address := Examples.peer, expires := 60000 }, { address := routerTwo, expires := 60000 }] }
+def advertisement : NdMessage := ⟨.ra none false false 120 none none, []⟩
+def routerIp (source : Ip6) : IpFields := ⟨source, Link.Nd.allNodes, 255, [], 0, none⟩
+
+example : (receiveRa start (routerIp routerThree) advertisement none false false 120
+    none none false Examples.choices).routers =
+    [{ address := routerThree, expires := 120000 }] := by decide
+
+/-- At least two default routers are retained. A full list may refuse a new
+router but still refreshes a retained router (RFC 4861 sections 5.3 and 6.3.4). -/
+example : (receiveRa routersFull (routerIp routerThree) advertisement none false false 120
+    none none false Examples.choices).routers = routersFull.routers ∧
+    (receiveRa routersFull (routerIp Examples.peer) advertisement none false false 120
+      none none false Examples.choices).routers =
+      [{ address := Examples.peer, expires := 120000 }, { address := routerTwo, expires := 60000 }] := by decide
+
+def firstRa : NdMessage := { advertisement with options := [.prefixInfo first] }
+def secondRa : NdMessage := { advertisement with options := [.prefixInfo second] }
+def afterFirst : State := receiveNd start (routerIp Examples.peer) firstRa false Examples.choices
+def afterSecond : State := receiveNd afterFirst (routerIp routerTwo) secondRa false Examples.choices
+def afterThird : State := receiveNd afterSecond (routerIp routerThree) advertisement false Examples.choices
+
+/-- A finite input schedule fills the global-address and prefix budgets,
+then the router budget. Further advertisements preserve admitted addresses
+while the permitted prefix replacement and router refusal take effect. -/
+example : Run start
+    [.nd (routerIp Examples.peer) firstRa false, .nd (routerIp routerTwo) secondRa false,
+     .nd (routerIp routerThree) advertisement false]
+    [none, none, none] afterThird :=
+  .cons ⟨Examples.choices, rfl⟩
+    (.cons ⟨Examples.choices, rfl⟩ (.cons ⟨Examples.choices, rfl⟩ (.nil _)))
+
+example : afterThird.routers.length = 2 ∧ afterThird.prefixes.length = 1 ∧
+    afterThird.addresses.length = 2 ∧
+    afterThird.addresses.any (fun a => a.address == makeAddress start first.prefixAddr) = true := by decide
+
+/-- The former unbounded append outcomes are rejected in this execution. -/
+example : (step afterFirst (.nd (routerIp routerTwo) secondRa false) Examples.choices).2.addresses.length ≠ 3 ∧
+    (step afterSecond (.nd (routerIp routerThree) advertisement false) Examples.choices).2.routers.length ≠ 3 := by decide
+
+def formerAddressAppend : State := { afterSecond with addresses := afterSecond.addresses ++
+  [{ address := makeAddress start second.prefixAddr, autoconfigured := true, prefixLength := 64 }] }
+
+example : ¬ Run afterFirst [.nd (routerIp routerTwo) secondRa false] [none] formerAddressAppend := by
+  intro run
+  cases run with
+  | cons head tail =>
+    cases tail
+    obtain ⟨c, h⟩ := head
+    have fixed : step afterFirst (.nd (routerIp routerTwo) secondRa false) c =
+        (none, afterSecond) := by
+      have room : ¬ afterFirst.routers.length ≥ afterFirst.config.routerCapacity := by decide
+      have available : afterFirst.routers.length < afterFirst.config.routerCapacity := by decide
+      have fresh : afterFirst.routers.any (fun r => r.address == routerTwo) = false := by decide
+      have empty : afterFirst.neighbors = [] := by decide
+      have full : (afterFirst.addresses.filter fun a => a.autoconfigured &&
+          !Link.Nd.isLinkLocal a.address).length ≥ afterFirst.config.slaacCapacity := by decide
+      have addresses (s : State) (p : PrefixInfo) : (onLinkPrefix s p).addresses = s.addresses := by
+        unfold onLinkPrefix
+        split <;> rfl
+      have configuration (s : State) (p : PrefixInfo) : (onLinkPrefix s p).config = s.config := by
+        unfold onLinkPrefix
+        split <;> rfl
+      simp [afterSecond, step, receiveNd, receiveRa, sourceMac, secondRa, advertisement,
+        routerIp, room, available, fresh, neighbor, empty, raOption, autonomousPrefix, addresses,
+        configuration, full]
+    have length := congrArg (fun result => result.2.addresses.length) (fixed.symm.trans h)
+    have good : afterSecond.addresses.length = 2 := by decide
+    simp only [formerAddressAppend, List.length_append, List.length_cons, List.length_nil, good] at length
+    omega
+
+end Tables
+
+#print axioms Tables.prefix_bound
+
 end LinkCapacity

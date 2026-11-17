@@ -8,3 +8,7 @@ package http2Spec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http2EngineSpec
+@[default_target] lean_lib Http2Capacity where
+  roots := #[`Http2EngineSpec.Capacity]
+@[default_target] lean_lib Http2Reading where
+  roots := #[`Http2EngineSpec.Reading]

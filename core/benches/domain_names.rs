@@ -1,11 +1,92 @@
 use fictionet_core::domain_names::{
-    Label, absolute_host_name, case_equal, host_name, name_valid, preferred_name, same_name,
-    sni_host_name, uncompressed,
+    Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
+    dns_id_match, host_name, name_valid, preferred_name, reg_name, same_name, same_reg_name,
+    sni_host_name, sni_list_valid, uncompressed,
 };
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("match-") {
+        let mut reference = [b'a'; 253];
+        let mut presented = [b'A'; 253];
+        for position in [63, 127, 191] {
+            reference[position] = b'.';
+            presented[position] = b'.';
+        }
+        presented[0] = b'*';
+        presented[1] = b'.';
+        reference[1] = b'.';
+        presented[252] = b'B';
+        let star = [b'*'; 4096];
+        let (left, right): (&[u8], &[u8]) = match mode.as_str() {
+            "match-normal" => (b"*.Example.Com", b"www.example.com"),
+            "match-maximal" => (&presented[..252], &reference[..252]),
+            "match-hostile" => (&presented, &reference),
+            "match-oversized" => (&star, &reference),
+            _ => panic!("choose match-normal, match-maximal, match-hostile or match-oversized"),
+        };
+        let absent = PresentedIdentifiers {
+            dns_id: false,
+            srv_id: false,
+            uri_id: false,
+            supported_application_id: false,
+        };
+        for _ in 0..1_000_000 {
+            black_box(dns_id_match(black_box(left), black_box(right)));
+            black_box(common_name_match(
+                true,
+                black_box(&absent),
+                black_box(left),
+                black_box(right),
+            ));
+        }
+        println!(
+            "1000000 identity and fallback matches of {} against {} octets",
+            left.len(),
+            right.len()
+        );
+        return;
+    }
+    if mode.starts_with("reg-") {
+        let mut hostile = [b'a'; 4096];
+        hostile[4095] = b'%';
+        let bytes: &[u8] = match mode.as_str() {
+            "reg-normal" => b"WWW.Example.Com%Af",
+            "reg-hostile" => &hostile,
+            _ => panic!("choose reg-normal or reg-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(reg_name(black_box(bytes)));
+            black_box(same_reg_name(black_box(bytes), black_box(bytes)));
+        }
+        println!(
+            "1000000 validations and comparisons of {} octets",
+            bytes.len()
+        );
+        return;
+    }
+    if mode.starts_with("sni-") {
+        let normal = [ServerName {
+            name_type: 0,
+            payload: b"WWW.example.com",
+        }];
+        let hostile: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
+            name_type: index as u8,
+            payload: b"a",
+        });
+        let names: &[ServerName<'_>] = match mode.as_str() {
+            "sni-normal" => &normal,
+            "sni-maximal" => &hostile[..256],
+            "sni-hostile" => &hostile,
+            _ => panic!("choose sni-normal, sni-maximal or sni-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(sni_list_valid(black_box(names)));
+        }
+        println!("1000000 SNI list checks of {} entries", names.len());
+        return;
+    }
     if mode.starts_with("encode-") {
         let normal = [
             Label { octets: b"WWW" },

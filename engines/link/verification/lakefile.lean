@@ -34,3 +34,5 @@ package linkEngineSpec where
 @[default_target] lean_lib ReceiveCapacity
 
 @[default_target] lean_lib HistoryCapacity
+
+@[default_target] lean_lib Satisfiable

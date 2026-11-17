@@ -9,9 +9,11 @@ import WirePrelude
 | RFC 4632 3.1, 5; RFC 4291 2.3 | Explicit prefix length, leading significant bits | `Prefix`, `makePrefix`, `contains`, `network` |
 | RFC 4632 5.1 | Longest matching route wins, including default and host routes | `LongestMatch` |
 | RFC 4632 5.1 rule 2, 5.2 | Discard aggregate destinations without a more-specific match; explicit discard rows are optional | `AggregateSafe`, `AggregateSelection`, `AggregateObligations` |
-| RFC 1122 3.2.1.3 | This-network sources only during initialization; no broadcast or multicast source; own source otherwise | `MaySend4` |
+| RFC 1122 3.2.1.3 | This-network sources only during initialization; no broadcast or multicast source; own source otherwise | `MaySend4`, `broadcastSource4` |
 | RFC 1122 3.2.1.3 | Loopback never appears outside host; invalid sources and foreign destinations are discarded | `MaySend4`, `Receive4` |
 | RFC 1122 3.2.1.3, 3.3.6 | Recognize limited and connected directed broadcasts and joined multicast; link broadcast carries IP broadcast/multicast | `Destined4`, `MaySend4` |
+| RFC 1122 3.2.1.3(a), 3.3.6 | Recognized zero-form broadcast destinations do not invalidate initialization sources | `broadcast4`, `broadcastSource4`, `MaySend4`, `Receive4` |
+| RFC 1122 3.2.1.3(a), 3.3.6 | {0,0} is never sent as a destination unless the interface's send option chose the 0 form; the option is separate from receive recognition and defaults to -1 | `Host4.zeroFormSend`, `zeroBroadcastSend4`, `MaySend4` |
 | RFC 3927 2.6.2, 2.7 | Link-local source or destination never uses a router; never forwarded | `MustSendDirect4`, `MayForward4` |
 | RFC 4291 2.5.2 | Never assign unspecified; never use as destination or routing-header address; never forward unspecified source | `Assignable6`, `MaySend6`, `RoutingAddress6`, `MayForward6` |
 | RFC 4291 2.5.3 | Loopback not assigned to physical interface, never sent outside node or forwarded; external loopback destination dropped | `Assignable6`, `MaySend6`, `MayForward6`, `Destined6` |
@@ -45,6 +47,11 @@ The RFC 4291 2.7 recommendation against sending to scope fifteen is a SHOULD,
 not a rejection requirement. Receive6 preserves the existing IP spec's choice
 to discard a source violating a sender rule. No route means no selected route;
 ICMP generation belongs to the IP engine.
+IPv4 zero-form broadcast compatibility has two separate settings. Receive
+recognition (`Host4.directedBroadcast`) may include 0.0.0.0 and other 0 forms.
+The per-interface send form (`Host4.zeroFormSend`, default the -1 form) alone
+decides whether 0.0.0.0 may be sent as a destination. Neither setting changes
+the initialization-source permission of RFC 1122 3.2.1.3(a).
 
 ## INTERFACE
 
@@ -60,7 +67,17 @@ is the only byte-order definition used here. This package imports no translation
 
 Host predicates are address decisions on otherwise decoded packets, not entire
 packet validity. `Receive4` and `Receive6` say whether an address decision may
-deliver, rather than require delivery despite unrelated packet errors. Node6
+deliver, rather than require delivery despite unrelated packet errors.
+`Host4.directedBroadcast` lists the connected broadcast destinations the
+interface recognizes on receive, including any legacy zero forms.
+`broadcast4` recognizes those destinations; `broadcastSource4` excludes
+0.0.0.0, whose use as an initialization source is independent of broadcast
+compatibility. `Host4.zeroFormSend` is the separate send-form option, false
+(the -1 form) by default. `MaySend4` admits destination 0.0.0.0 only when that
+option is true, still requires initialization for every this-network source,
+and rejects every nonzero this-network destination.
+`Receive4` cannot infer sender initialization state from an address; the protocol
+validates initialization traffic. Node6
 interface indices and scoped region numbers are deployment data. Region zero
 has no special meaning. Each scope's regions are equivalence classes of links;
 the network owner supplies their actual administrative boundaries. Interface
@@ -173,26 +190,49 @@ def classify : Address → AddressClass
 /-- RFC 1122 3.2.1.3 (a), (b): all of 0/8, beyond the single unspecified value. -/
 def thisNetwork4 (a : BitVec 32) : Bool := a.toNat / 2 ^ 24 == 0
 
-/-- RFC 1122 3.2.1.3: connected broadcasts and membership are interface data. -/
+/-- RFC 1122 3.2.1.3, 3.3.6: connected broadcasts and membership are interface data.
+`directedBroadcast` is receive recognition: the broadcast destinations this
+interface accepts, which may include legacy zero forms ("All hosts SHOULD
+recognize and accept" them). `zeroFormSend` is the separate per-interface send
+option of RFC 1122 3.3.6 ("A host MAY optionally have a configuration option to
+choose the 0 or the -1 form of broadcast address, for each physical interface,
+but this option SHOULD default to the standard (-1) form"): `true` chooses the
+0 form, and the default `false` is the standard -1 form. -/
 structure Host4 where
   own : List (BitVec 32)
   directedBroadcast : List (BitVec 32)
   groups : List (BitVec 32)
+  zeroFormSend : Bool := false
 
-/-- RFC 1122 3.2.1.3 (c)-(f): limited and connected directed broadcasts. -/
+/-- RFC 1122 3.2.1.3 (c)-(f), 3.3.6: standard and recognized legacy destinations. -/
 def broadcast4 (host : Host4) (a : BitVec 32) : Bool :=
   classify (.v4 a) == .limitedBroadcast || host.directedBroadcast.contains a
 
-/-- RFC 1122 3.2.1.3: sender address restrictions only, not TTL or wire validity. -/
+/-- RFC 1122 3.2.1.3(a), 3.3.6: the limited broadcast in the 0 form, {0,0},
+may be sent as a destination only when this interface's send option chose the
+0 form. Recognizing {0,0} on receive does not permit sending to it. -/
+def zeroBroadcastSend4 (host : Host4) (a : BitVec 32) : Bool :=
+  a == 0#32 && host.zeroFormSend
+
+/-- RFC 1122 3.2.1.3 (a), (c)-(f): a zero source denotes the initializing host,
+even when zero is also recognized as a legacy broadcast destination. -/
+def broadcastSource4 (host : Host4) (a : BitVec 32) : Bool :=
+  a != 0#32 && broadcast4 host a
+
+/-- RFC 1122 3.2.1.3, 3.3.6: sender address restrictions only, not TTL or wire
+validity. The only this-network destination exception is {0,0} on an interface
+whose 3.3.6 send option chose the 0 form; that destination is then the
+interface's limited broadcast, so it may go to a link broadcast address. -/
 abbrev MaySend4 (host : Host4) (initializing outside linkBroadcast : Bool)
     (source destination : BitVec 32) : Prop :=
   ((host.own.contains source = true ∧ thisNetwork4 source = false) ∨
     (initializing = true ∧ thisNetwork4 source = true)) ∧
-  broadcast4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
-  thisNetwork4 destination = false ∧
+  broadcastSource4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
+  (thisNetwork4 destination = false ∨ zeroBroadcastSend4 host destination = true) ∧
   (outside = true → classify (.v4 source) ≠ .loopback ∧
     classify (.v4 destination) ≠ .loopback) ∧
   (linkBroadcast = true → broadcast4 host destination = true ∨
+    zeroBroadcastSend4 host destination = true ∨
     classify (.v4 destination) = .multicast)
 
 /-- RFC 1122 3.2.1.3: recognize local, broadcast, and joined multicast destinations. -/
@@ -205,7 +245,7 @@ abbrev Destined4 (host : Host4) (external : Bool) (destination : BitVec 32) : Pr
 def Receive4 (host : Host4) (external : Bool) (source destination : BitVec 32)
     (deliver : Bool) : Prop :=
   deliver = decide (Destined4 host external destination ∧
-    broadcast4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
+    broadcastSource4 host source = false ∧ classify (.v4 source) ≠ .multicast ∧
     (external = true → classify (.v4 source) ≠ .loopback))
 
 /-- RFC 3927 2.6.2: either link-local endpoint forces direct link resolution.
@@ -612,6 +652,106 @@ example : effectiveScope6 0xff0f0000000000000000000000000101#128 = 14 := by deci
 
 namespace Examples
 
+/-- RFC 1122 3.2.1.3(a): source zero remains usable regardless of broadcast choices. -/
+theorem zero_not_broadcast_source (host : Host4) :
+    broadcastSource4 host 0#32 = false := by
+  simp [broadcastSource4]
+
+theorem initialization_send (host : Host4) :
+    MaySend4 host true true true 0#32 0xffffffff#32 := by
+  simp [MaySend4, zero_not_broadcast_source, thisNetwork4, broadcast4, classify]
+
+theorem initialization_receive (host : Host4) :
+    Receive4 host true 0#32 0xffffffff#32 true := by
+  simp [Receive4, Destined4, zero_not_broadcast_source, broadcast4, classify]
+
+theorem zero_source_requires_initialization (host : Host4)
+    (outside linkBroadcast : Bool) (destination : BitVec 32) :
+    ¬ MaySend4 host false outside linkBroadcast 0#32 destination := by
+  simp [MaySend4, thisNetwork4]
+
+/-- RFC 1122 3.3.6: receive recognition and the send form are separate settings.
+`standardHost4` recognizes and sends only the -1 forms. `recommendedHost4` is the
+RFC's recommended setup: it recognizes the 0 forms and keeps the default -1 send
+form. `legacyHost4` also chose the 0 send form. -/
+def standardHost4 : Host4 :=
+  { own := [0xc0000201#32], directedBroadcast := [0xc00002ff#32], groups := [] }
+def recommendedHost4 : Host4 :=
+  { standardHost4 with directedBroadcast := [0#32, 0xc0000200#32, 0xc00002ff#32] }
+def legacyHost4 : Host4 := { recommendedHost4 with zeroFormSend := true }
+
+/-- RFC 1122 3.3.6: the send option defaults to the standard (-1) form. -/
+example : standardHost4.zeroFormSend = false ∧ recommendedHost4.zeroFormSend = false := by
+  decide
+
+theorem legacy_zero_send :
+    MaySend4 legacyHost4 false true true 0xc0000201#32 0#32 := by decide
+
+/-- RFC 1122 3.3.6: a 0-form directed broadcast is an ordinary destination
+outside this network; the send option governs only {0,0}. -/
+theorem legacy_directed_zero_send :
+    MaySend4 legacyHost4 false true true 0xc0000201#32 0xc0000200#32 := by decide
+
+/-- RFC 1122 3.2.1.3(a), 3.3.6: the recommended setup accepts {0,0} on receive
+and sends the -1 form, and the spec never permits it to send to {0,0}. Before
+the send form was separated from recognition, listing 0.0.0.0 for receive made
+this send permitted; this theorem keeps that counterexample rejected. -/
+theorem recommended_zero_recognized_not_sent :
+    Receive4 recommendedHost4 true 0xc0000202#32 0#32 true ∧
+    ¬ MaySend4 recommendedHost4 false true true 0xc0000201#32 0#32 ∧
+    ¬ MaySend4 recommendedHost4 true true true 0#32 0#32 ∧
+    MaySend4 recommendedHost4 false true true 0xc0000201#32 0xffffffff#32 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · unfold Receive4
+    decide
+  · decide
+  · decide
+  · decide
+
+/-- RFC 1122 3.3.6: choosing the 0 send form does not require recognizing
+{0,0} on receive; the two settings are independent. -/
+theorem zero_send_without_recognition :
+    MaySend4 { standardHost4 with zeroFormSend := true } false true true
+      0xc0000201#32 0#32 ∧
+    Receive4 { standardHost4 with zeroFormSend := true } true 0xc0000202#32 0#32 false := by
+  unfold Receive4
+  decide
+
+theorem legacy_zero_receive :
+    Receive4 legacyHost4 true 0xc0000202#32 0#32 true := by
+  unfold Receive4
+  decide
+
+theorem legacy_zero_initialization :
+    MaySend4 legacyHost4 true true true 0#32 0#32 ∧
+    Receive4 legacyHost4 true 0#32 0#32 true := by
+  unfold Receive4
+  decide
+
+theorem unconfigured_zero_rejected :
+    ¬ MaySend4 standardHost4 false true true 0xc0000201#32 0#32 ∧
+    Receive4 standardHost4 true 0xc0000202#32 0#32 false := by
+  unfold Receive4
+  decide
+
+theorem nonzero_this_network_destination_rejected :
+    ¬ MaySend4 { legacyHost4 with directedBroadcast := [7#32] }
+      false true true 0xc0000201#32 7#32 := by decide
+
+theorem nonzero_initialization_source :
+    MaySend4 legacyHost4 true true true 7#32 0xffffffff#32 ∧
+    Receive4 legacyHost4 true 7#32 0xffffffff#32 true := by
+  unfold Receive4
+  decide
+
+theorem directed_broadcast_sources_rejected :
+    ∀ source ∈ [0xc0000200#32, 0xc00002ff#32, 0xffffffff#32],
+      ¬ MaySend4 { legacyHost4 with own := [source] }
+        true true true source 0xffffffff#32 ∧
+      Receive4 legacyHost4 true source 0xffffffff#32 false := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  refine ⟨?_, ?_, ?_⟩ <;> unfold Receive4 <;> decide
+
 /-- RFC 4632 5.2: the parent's 192.168.0.0/16 leads upward. -/
 def parent : Route Nat := ⟨⟨.v4 0xc0a80000#32, ⟨16, by decide⟩⟩, .forward 1⟩
 
@@ -923,6 +1063,20 @@ theorem erase_outside : eraseRow [specific] 100 = [specific] := by decide
 
 end Examples
 
+#print axioms Examples.zero_not_broadcast_source
+#print axioms Examples.initialization_send
+#print axioms Examples.initialization_receive
+#print axioms Examples.zero_source_requires_initialization
+#print axioms Examples.legacy_zero_send
+#print axioms Examples.legacy_directed_zero_send
+#print axioms Examples.recommended_zero_recognized_not_sent
+#print axioms Examples.zero_send_without_recognition
+#print axioms Examples.legacy_zero_receive
+#print axioms Examples.legacy_zero_initialization
+#print axioms Examples.unconfigured_zero_rejected
+#print axioms Examples.nonzero_this_network_destination_rejected
+#print axioms Examples.nonzero_initialization_source
+#print axioms Examples.directed_broadcast_sources_rejected
 #print axioms solicited_example
 #print axioms aggregate_selection_safe
 #print axioms aggregate_lookup_safe

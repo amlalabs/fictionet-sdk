@@ -109,8 +109,16 @@ nonce; the output has the plaintext's length. -/
 structure ChaCha20 where
   encrypt : (key : Bytes) → (counter : Nat) → (nonce plaintext : Bytes) → Bytes
 
+/-- RFC 8439 2.3 and 2.4.1: every block uses a 32-bit counter. The
+ceil(length / 64) successive blocks must fit before the counter is exhausted.
+The total reference function has no specified meaning outside this domain. -/
+def ChaCha20.CounterOk (counter length : Nat) : Prop :=
+  counter < 2 ^ 32 ∧ counter + (length + 63) / 64 ≤ 2 ^ 32
+
+instance : DecidableRel ChaCha20.CounterOk := fun _ _ => inferInstanceAs (Decidable (_ ∧ _))
+
 def ChaCha20.Valid (C : ChaCha20) : Prop :=
-  ∀ key counter nonce plaintext, key.length = 32 → counter < 2 ^ 32 → nonce.length = 12 →
+  ∀ key counter nonce plaintext, key.length = 32 → CounterOk counter plaintext.length → nonce.length = 12 →
     (C.encrypt key counter nonce plaintext).length = plaintext.length
 
 /-- RFC 9001 5.4.3 and 5.4.4: the header protection algorithms. -/
@@ -124,6 +132,26 @@ def HpAlg.keyLen : HpAlg → Nat
   | .aes128 => 16
   | .aes256 => 32
   | .chacha20 => 32
+
+/-- RFC 9001 5: Initial packet protection always uses AES-128-GCM,
+independently of the TLS cipher suite. RFC 9369 3.3 keeps this for version 2. -/
+def initialAead : AeadAlg := .aes128Gcm
+
+/-- RFC 9001 5.4.1 and 5.4.3: Initial headers use AES-128 protection. -/
+def initialHp : HpAlg := .aes128
+
+/-- RFC 9001 5.1 and 5.2: Initial keys use SHA-256 and the fixed Initial
+algorithms, for either the client or server Initial secret. -/
+def initialKey (v : QuicVersion) (secret : Bytes) : Bytes :=
+  quicKey sha256 v secret initialAead.params.keyLen
+
+/-- RFC 9001 5.1 and 5.2: the Initial IV uses the fixed AES-128-GCM nonce length. -/
+def initialIv (v : QuicVersion) (secret : Bytes) : Bytes :=
+  quicIv sha256 v secret initialAead.params
+
+/-- RFC 9001 5.1 and 5.4.1: the Initial header protection key is an AES-128 key. -/
+def initialHpKey (v : QuicVersion) (secret : Bytes) : Bytes :=
+  quicHp sha256 v secret initialHp.keyLen
 
 /-- RFC 9001 5.4.1, 5.4.3, 5.4.4: the header protection algorithm of each
 AEAD. TLS_AES_128_CCM_8_SHA256 has none, and RFC 9001 5.3: "A cipher suite
@@ -224,6 +252,9 @@ theorem length_chachaMask {C : ChaCha20} (hC : C.Valid) {hpKey sample : Bytes}
     have h4 : (sample.take 4).length = 4 := by simp [hs, hpSampleLen]
     rw [h4] at this; norm_num at this ⊢; exact this
   have hn : (sample.drop 4).length = 12 := by simp [hs, hpSampleLen]
-  rw [chachaMask, hC hpKey _ (sample.drop 4) (zeros 5) hk hc hn, length_zeros]
+  have domain : ChaCha20.CounterOk (leNat (sample.take 4)) (zeros 5).length := by
+    simp only [ChaCha20.CounterOk, length_zeros]
+    exact ⟨hc, by omega⟩
+  rw [chachaMask, hC hpKey _ (sample.drop 4) (zeros 5) hk domain hn, length_zeros]
 
 end CryptoSpec

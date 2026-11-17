@@ -76,8 +76,10 @@ draining it does not constitute another transmission or restart a timer.
 Clients consume OFFER, ACK and NAK, and produce DISCOVER, REQUEST,
 DECLINE, RELEASE and INFORM. Servers consume those five client message
 types and produce OFFER, ACK and NAK. Inputs also include durable-storage
-completion. A blocked server input remains with the caller for retry;
-it has not been consumed while a persistent write is outstanding.
+completion. Blocked client or server input remains with the caller for
+retry; it has not been consumed. Output pressure stops pulling UDP input;
+trusted client commands return busy before growing output. Client time
+still advances and lease expiry still withdraws use immediately.
 
 `Message` is the projection of protocol `Dhcp.Message`: message type from
 `msgType`, `serverId` from option 54, `requestedIp` from 50, `leaseTime`
@@ -335,6 +337,17 @@ structure ClientConfig where
   retransmissionIdentifiers : XidPolicy := .reuse
   initialRetryMilliseconds : Nat := 4000
   retry : Backoff := recommendedBackoff
+  /-- RFC 2131 sections 4.1, 4.2 and 4.4.1: finite local collection
+  storage. The former receive rule retained arbitrarily many copies of
+  one offer while time stood still. When full, leave input with UDP until
+  the collection timer runs; an admitted offer is still processed. -/
+  offerCapacity : Nat := 64
+  /-- RFC 2131 sections 4.1 and 4.4: finite local output storage. The
+  former contract retained unlimited retransmissions without a drain.
+  Reserve one slot for immediate lease expiry; ordinary work stops before
+  it consumes that slot. UDP input stays below, and trusted commands can
+  return busy. -/
+  outputCapacity : Nat := 64
 
 /-- RFC 2131 section 3.5 and Appendix A: missing server values fall back
 to explicit local settings, then the actual prescribed host defaults. -/
@@ -352,7 +365,8 @@ def ClientConfig.Sound (c : ClientConfig) : Prop :=
   BackoffRecommended c.initialRetryMilliseconds c.retry ∧
   c.transactionIdentifiers ≠ .reuse ∧
   (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
-  (∀ p ∈ c.defaults, configurationCode p.code = true)
+  (∀ p ∈ c.defaults, configurationCode p.code = true) ∧ 0 < c.offerCapacity ∧
+  4 ≤ c.outputCapacity
 
 /-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
 inductive Phase where
@@ -698,6 +712,12 @@ def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientStat
       else restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
   | _, _ => restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
 
+/-- RFC 2131 sections 3.1 and 4.4.5: an ordinary action can produce up to
+three outputs and create a lease. Reserve its expiry notice as well.
+The old unreserved FIFO could grow beyond every bound before a drain. -/
+abbrev ClientOutputRoom (c : ClientConfig) (s : ClientState) : Prop :=
+  s.outputs.length + 4 ≤ c.outputCapacity
+
 /-- RFC 2131 Figure 5: the only internal transitions at a due timer.
 Expiry and conflict obligations cannot be declined by a policy argument. -/
 inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
@@ -707,36 +727,44 @@ inductive ClientTimer (c : ClientConfig) (r : Entropy) : ClientState → ClientS
   | candidateExpire (s : ClientState) : timerKind c s = some .candidateExpire →
       ClientTimer c r s (restartClient r s)
   | renew (s : ClientState) (l : Lease) :
-      timerKind c s = some .renew → s.lease = some l →
+      timerKind c s = some .renew → s.lease = some l → ClientOutputRoom c s →
       ClientTimer c r s (beginRenewal c r s l false)
   | rebind (s : ClientState) (l : Lease) :
-      timerKind c s = some .rebind → s.lease = some l →
+      timerKind c s = some .rebind → s.lease = some l → ClientOutputRoom c s →
       ClientTimer c r s (beginRenewal c r s l true)
   | choose (s : ClientState) (o : Message) : timerKind c s = some .choose →
       o ∈ s.offers → o.serverId.isSome = true → acceptableOffer c o = true →
+      ClientOutputRoom c s →
       ClientTimer c r s (chooseOffer c r s o)
   | rejectOffers (s : ClientState) : timerKind c s = some .choose →
       (∀ o ∈ s.offers, acceptableOffer c o = false) →
+      ClientOutputRoom c s →
       ClientTimer c r s (retryClient c r { s with offers := [], chooseAt := none })
-  | start (s : ClientState) : timerKind c s = some .start →
+  | start (s : ClientState) : timerKind c s = some .start → ClientOutputRoom c s →
       ClientTimer c r s (startClient c r s)
-  | retry (s : ClientState) : timerKind c s = some .retry →
+  | retry (s : ClientState) : timerKind c s = some .retry → ClientOutputRoom c s →
       ClientTimer c r s (retryClient c r s)
-  | giveUp (s : ClientState) : timerKind c s = some .giveUp →
+  | giveUp (s : ClientState) : timerKind c s = some .giveUp → ClientOutputRoom c s →
       ClientTimer c r s (giveUpClient c r s)
 
-/-- RFC 2131 section 4.4: a clock instant is quiescent only after every
-mandatory timer action. In particular no ACK can race a due expiry. -/
+/-- RFC 2131 sections 4.1 and 4.4.5: run enabled timers while ordinary
+output has room. Full output never postpones expiry or candidate expiry.
+The former unconditional pump had no finite storage model. -/
 inductive ClientPump (c : ClientConfig) (r : Entropy) : ClientState → ClientState → Prop where
   | done (s : ClientState) : timerKind c s = none → ClientPump c r s s
+  | full (s : ClientState) : ¬ ClientOutputRoom c s →
+      timerKind c s ≠ some .expire → timerKind c s ≠ some .candidateExpire →
+      ClientPump c r s s
   | step {s t u : ClientState} : ClientTimer c r s t → ClientPump c r t u → ClientPump c r s u
 
-/-- RFC 2131 sections 3.3 and 4.4.5: every elapsed millisecond is processed
-chronologically, including ticks spanning T1, T2, retries and lease expiry. -/
+/-- RFC 2131 sections 4.1 and 4.4.5: observe the current clock before
+processing due timers, with expiry taking priority. The former replay of
+every elapsed millisecond required arbitrarily many historical sends in
+one tick. Retransmission delays are sampled from the current send time;
+elapsed time never stops when ordinary output is full. -/
 inductive ClientAdvance (c : ClientConfig) (r : Entropy) : Nat → ClientState → ClientState → Prop where
-  | zero {s t : ClientState} : ClientPump c r s t → ClientAdvance c r 0 s t
-  | succ {n : Nat} {s t u : ClientState} : ClientPump c r s t →
-      ClientAdvance c r n { t with now := t.now + 1 } u → ClientAdvance c r (n + 1) s u
+  | current {ms : Nat} {s t : ClientState} : ClientPump c r { s with now := s.now + ms } t →
+      ClientAdvance c r ms s t
 
 /-- RFC 2131 sections 3.1, 3.2 and 4.4.5: validate an ACK against the
 outstanding operation; REQUESTING cannot silently accept a different offer. -/
@@ -886,8 +914,17 @@ inductive ClientAction where
 /-- RFC 2131 section 4.4: each drain returns the oldest output or none. -/
 inductive ClientObservation where
   | consumed
+  | blocked
+  | busy
   | output (o : Option ClientOutput)
   deriving DecidableEq, Repr
+
+/-- RFC 2131 sections 4.1 and 4.4.1: stop pulling UDP input before offer
+or output storage fills. Due timers run first and can end collection;
+input is then admitted in the resulting phase. The old output-unchecked
+admission retained unlimited mandatory effects. This is not a wire refusal. -/
+abbrev ClientRoom (c : ClientConfig) (s : ClientState) : Prop :=
+  ClientOutputRoom c s ∧ (s.phase ≠ .selecting ∨ s.offers.length < c.offerCapacity)
 
 /-- RFC 2131 sections 3.1 through 3.7 and 4.4: complete client transition.
 An input at a deadline first processes that deadline, so expired leases
@@ -897,38 +934,50 @@ inductive ClientOperation (c : ClientConfig) (r : Entropy) :
   | tick {s t : ClientState} {ms : Nat} : ClientAdvance c r ms s t →
       ClientOperation c r s (.tick ms) .consumed t
   | receive {s t u : ClientState} {m : Message} : ClientPump c r s t →
-      ClientInputStep c r t m u → ClientOperation c r s (.receive m) .consumed u
+      ClientRoom c t → ClientInputStep c r t m u →
+      ClientOperation c r s (.receive m) .consumed u
+  | fullReceive {s t : ClientState} {m : Message} : ClientPump c r s t →
+      ¬ ClientRoom c t → ClientOperation c r s (.receive m) .blocked t
   | clear {s t : ClientState} {a : IPv4} {x : Candidate} : ClientPump c r s t →
-      t.candidate = some x → x.lease.configuration.address = a →
+      t.candidate = some x → x.lease.configuration.address = a → ClientOutputRoom c t →
       ClientOperation c r s (.probe a .clear) .consumed (bindClient c t x.lease)
   | conflict {s t : ClientState} {a : IPv4} {x : Candidate} : ClientPump c r s t →
-      t.candidate = some x → x.lease.configuration.address = a →
+      t.candidate = some x → x.lease.configuration.address = a → ClientOutputRoom c t →
       ClientOperation c r s (.probe a .inUse) .consumed (declineClient c r t x.lease)
+  | fullProbe {s t : ClientState} {a : IPv4} {result : ProbeResult} {x : Candidate} :
+      ClientPump c r s t → t.candidate = some x → x.lease.configuration.address = a →
+      ¬ ClientOutputRoom c t → ClientOperation c r s (.probe a result) .blocked t
   | staleProbe {s t : ClientState} {a : IPv4} {result : ProbeResult} : ClientPump c r s t →
       (∀ x, t.candidate = some x → x.lease.configuration.address ≠ a) →
       ClientOperation c r s (.probe a result) .consumed t
   | boot {s t : ClientState} {saved : Option Lease} : ClientPump c r s t →
-      t.phase = .stopped → ClientOperation c r s (.command (.boot saved)) .consumed (bootClient r t saved)
+      t.phase = .stopped → ClientOutputRoom c t →
+      ClientOperation c r s (.command (.boot saved)) .consumed (bootClient r t saved)
   | changed {s t : ClientState} : ClientPump c r s t →
+      ClientOutputRoom c t →
       ClientOperation c r s (.command .networkChanged) .consumed
         (bootClient r { t with lease := none, outputs := t.outputs ++ (t.lease.toList.map fun l => .notice (.stopAddress l.configuration.address)) }
           t.lease)
   | inform {s t : ClientState} {a : IPv4} : ClientPump c r s t →
-      t.phase = .stopped → a ≠ 0 →
+      t.phase = .stopped → a ≠ 0 → ClientOutputRoom c t →
       ClientOperation c r s (.command (.inform a)) .consumed (startInform c r t a)
   | early {s t : ClientState} {l : Lease} : ClientPump c r s t →
-      t.phase = .bound → t.lease = some l →
+      t.phase = .bound → t.lease = some l → ClientOutputRoom c t →
       ClientOperation c r s (.command .renewEarly) .consumed (beginRenewal c r t l false)
   | release {s t : ClientState} {l : Lease} : ClientPump c r s t → t.lease = some l →
+      ClientOutputRoom c t →
       ClientOperation c r s (.command .release) .consumed (releaseClient c t l)
+  | busy {s t : ClientState} {command : ClientCommand} : ClientPump c r s t →
+      ¬ ClientOutputRoom c t → ClientOperation c r s (.command command) .busy t
   | drainEmpty (s : ClientState) : s.outputs = [] →
       ClientOperation c r s .drain (.output none) s
   | drain (s : ClientState) (o : ClientOutput) (rest : List ClientOutput) : s.outputs = o :: rest →
       ClientOperation c r s .drain (.output (some o)) { s with outputs := rest }
 
-/-- RFC 2131 sections 3.3 and 4.4.5: every public operation finishes all
-newly enabled timers before its result is observable. This covers delayed
-ACKs and remembered leases whose T1 or T2 has already passed. -/
+/-- RFC 2131 sections 3.3, 4.1 and 4.4.5: each public operation runs newly
+enabled timers while output has room; expiry is unconditional. The former
+requirement to finish all historical sends before returning had no bounded
+storage model. Delayed ACKs cannot revive expired leases. -/
 inductive ClientTransition (c : ClientConfig) (r : Entropy) :
     ClientState → ClientAction → ClientObservation → ClientState → Prop where
   | step {s t u : ClientState} {action : ClientAction} {observation : ClientObservation} :
@@ -1064,6 +1113,12 @@ structure ServerConfig where
   bootServer : IPv4 := 0
   serverName : Bytes := []
   bootFile : Bytes := []
+  /-- RFC 2131 sections 4.1 and 4.3: local output storage, including the
+  response reserved behind a durable write. The old receive contract
+  consumed unlimited datagrams without any output drain. UDP owns packet
+  buffering and loss; a full engine leaves the next input with its caller.
+  This does not change any reply required for a consumed datagram. -/
+  outputCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
 the wire contract, filtered only by the server's actual recognition. -/
@@ -1077,7 +1132,7 @@ def ServerConfig.hostDefaults (c : ServerConfig) (pool : Nat) : List Parameter :
 /-- RFC 2131 sections 4.1, 4.2 and 4.3.1: configured identifiers are own,
 known-reachable addresses, and pool addresses really belong to their subnet. -/
 def ServerConfig.Sound (c : ServerConfig) : Prop :=
-  0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
+  2 ≤ c.outputCapacity ∧ 0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
   (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
   (∀ p ∈ c.pools, durLe p.defaultLease p.maximumLease ∧
     (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
@@ -1525,11 +1580,15 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
   | discoverShortLease (s : ServerState) (r : Received) (pool : Nat) :
       r.message.msgType = .discover → receivePool c r = some pool →
       offerDuration c s r.message pool = .seconds 0 → ServerReceive c entropy s r s
+  /-- RFC 2131 sections 3.1 and 4.3.1: a repeated DISCOVER refreshes the
+  pending request for its address. The old prepend-only rule retained
+  unlimited duplicate checks even when every output was drained. Keeping
+  the latest request preserves the actual probe and reply obligations. -/
   | discoverProbe (s : ServerState) (r : Received) (pool : Nat) (a : IPv4) :
       r.message.msgType = .discover → registered c r.message = true → receivePool c r = some pool →
       a ∈ offerAddresses c s r.message pool → pool ∉ c.probesDisabled →
       ¬ ((bindingFor s (clientKey r.message)).any (fun b => b.active && b.address == a) = true) →
-      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks, outputs := s.outputs ++ [.checkAddress a] }
+      ServerReceive c entropy s r { s with checks := ⟨r.message, r.interfaceAddress, r.directUnicastPossible, pool, a⟩ :: s.checks.filter (fun old => old.address != a), outputs := s.outputs ++ [.checkAddress a] }
   | discoverOffer (s : ServerState) (r : Received) (pool : Nat) (a : IPv4)
       (word : UInt32) (reply : Message) (dest : Dest) :
       word = entropy s.entropyIndex →
@@ -1625,21 +1684,35 @@ inductive ServerObservation where
   | output (o : Option ServerOutput)
   deriving DecidableEq, Repr
 
+/-- RFC 2131 sections 3.1 and 4.1: reserve the largest effect of one
+consumed input: a persistence request and its response after completion.
+Deferred outputs count before storage completes, so completion never
+depends on making room. This is local admission, not a wire refusal. -/
+abbrev ServerRoom (c : ServerConfig) (s : ServerState) : Prop :=
+  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity
+
 /-- RFC 2131 section 4: lifetime normalization precedes each message; queued
-ACKs commit their bindings before they reach the network send consumer. -/
+ACKs commit their bindings before they reach the network send consumer.
+RFC 2131 section 4.1 uses UDP: when output is full the datagram remains
+below this engine, where the UDP receive-buffer policy applies. The old
+unconditional receive admitted an unbounded FIFO even with no addresses. -/
 inductive ServerTransition (c : ServerConfig) (entropy : Entropy) :
     ServerState → ServerAction → ServerObservation → ServerState → Prop where
   | tick (s : ServerState) (ms : Nat) :
       ServerTransition c entropy s (.tick ms) .consumed (serverTick s ms)
   | receive {s t : ServerState} {r : Received} : ServerReceive c entropy (serverTick s 0) r t →
-      s.storage = .ready →
+      s.storage = .ready → ServerRoom c s →
       ServerTransition c entropy s (.receive r) .consumed t
   | probe {s t : ServerState} {a : IPv4} {result : ProbeResult} :
-      s.storage = .ready → ServerProbe c entropy (serverTick s 0) a result t →
+      s.storage = .ready → ServerRoom c s → ServerProbe c entropy (serverTick s 0) a result t →
       ServerTransition c entropy s (.probe a result) .consumed t
   | busyReceive (s : ServerState) (r : Received) : s.storage ≠ .ready →
       ServerTransition c entropy s (.receive r) .blocked s
   | busyProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : s.storage ≠ .ready →
+      ServerTransition c entropy s (.probe a result) .blocked s
+  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s →
+      ServerTransition c entropy s (.receive r) .blocked s
+  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s →
       ServerTransition c entropy s (.probe a result) .blocked s
   | stored (s : ServerState) : s.storage = .waiting →
       ServerTransition c entropy s .stored .consumed
@@ -1794,6 +1867,7 @@ example : ServerRun server entropy 0 [] [] conflictActions conflictObservations
     apply ServerTransition.receive
     · exact ServerReceive.decline {} decline 0xc000020a 0xc0000201 rfl rfl (by decide) rfl
     · rfl
+    · decide
   have drained : ServerTransition server entropy quarantined .drain
       (.output (some (.persist [] [0xc000020a]))) waiting :=
     .drainStore quarantined [] [0xc000020a] [] rfl rfl

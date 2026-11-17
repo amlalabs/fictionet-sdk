@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoDhcp.Groups.dhcp_Header
+public import FictionetProtoDhcp.Groups.dhcp_Overload
+public import FictionetProtoDhcp.Groups.dhcp_MessageType
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,28 +22,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_dhcp
 /-- [fictionet_proto_dhcp::dhcp::Message]
     Source: 'protocols/dhcp/src/dhcp.rs'
     Visibility: public -/
 structure dhcp.Message where
-  op : Std.U8
-  htype : Std.U8
-  hlen : Std.U8
-  hops : Std.U8
-  xid : Std.U32
-  secs : Std.U16
-  broadcast : Bool
-  ciaddr : Array Std.U8 4#usize
-  yiaddr : Array Std.U8 4#usize
-  siaddr : Array Std.U8 4#usize
-  giaddr : Array Std.U8 4#usize
-  chaddr : Array Std.U8 16#usize
-  sname : fictionet_codec.parse.Span
-  file : fictionet_codec.parse.Span
-  options : fictionet_codec.parse.Span
+  header : dhcp.Header
+  overload : dhcp.Overload
+  kind : dhcp.MessageType
 
 end fictionet_proto_dhcp

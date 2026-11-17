@@ -61,14 +61,22 @@ and every Lean package that requires it.
   created machine stands for the initial state, the trace lift's first
   premise) and `initialization_in_room` (every valid configuration whose
   lists fit the platform's `Vec`s is created). `NetRanked.lean`: `Ranked::new`.
+  `NetRankedOps.lean`: every other `Ranked` function (`earlier`, `exchange`,
+  `up`, `down`, `least`, `set`, `clear`): `least` gives an id whose key no
+  other key comes before, and `set` and `clear` change exactly one id's key.
   Not proved yet: `step_refines` and `next_refines` for `translated`, so
   containment over the translation is not proved yet.
 
   **The trusted part.** The edge code that moves bytes between a gateway
   port and real sockets (or a guest's card) is not translated and is outside
-  every claim above. It must be one function that sends only the bytes
-  `next` pulls at its gateway port, and hands real replies to `step` at that
-  port. No such edge is in the repository yet.
+  every claim above. It must be one function that attaches only to ports the
+  configuration marks as gateways (`Config.gateways`) and to no other port,
+  sends only the bytes `next` pulls at that gateway port, and hands real
+  replies to `step` at that port. In a world whose configuration marks no
+  gateway port, the edge attaches nowhere: that case rests entirely on this
+  rule, since no theorem about the network can say more than that nothing
+  is pulled at a port the edge does not read. No such edge is in the
+  repository yet.
 - `DomainNameProofs.lean`: the shared domain specification's label and wire
   lengths, label boundaries, octet folding and comparison obligations over
   `core/src/domain_names.rs`.
@@ -76,15 +84,26 @@ and every Lean package that requires it.
   optional root dots and SNI hostname syntax over the same translation.
   `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
   and label splitting facts from the spec without importing the translation.
-  SNI lists, certificate matching and HTTP host obligations remain
+  Certificate matching and HTTP host obligations remain
   before the complete `DomainNames.Conforms` can be established.
 - `DomainNameEncoding.lean`: direct DNS encoding into a fixed buffer,
   including the final root octet and the returned span's length bound.
   `DomainNameEncodingFacts.lean` relates the spec's byte encoding and wire length.
+- `DomainNameSni.lean`: SNI lists with a fixed type bitmap, exact wire size limits
+  and the proved hostname validator. `DomainNameSniFacts.lean` relates bitmap
+  traversal to the spec's duplicate and payload conditions.
+- `DomainNameUri.lean`: registered-name syntax, complete percent triplets and
+  case-only registered-name comparison. `DomainNameUriFacts.lean` states the
+  specification's scanner recurrence without importing translated code.
+- `DomainNameMatch.lean`: certificate DNS-ID matching under the whole-leftmost
+  wildcard policy and Common Name fallback gated by identifier presence.
+  `DomainNameMatchFacts.lean` proves the label-by-label matcher equals the
+  spec's `dnsIdMatch` without importing translated code.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
-  and `timers_refines`: the translated `TimerTable` meets
-  `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
-  `timers-spec`) at every capacity, keyed by the rows of a table that size.
+  and `timers_refines`: for every row count `N` and capacity `C` a `usize`
+  holds, the translated `TimerTable<N, C>` meets
+  `TimersSpec.RequiredRowRefinement N C` (the spec package in `timers-spec`)
+  over every `usize` row, rows past `N` included, and every `u64` time.
   `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
   `core/src/entropy.rs`. For the stream, every generator value whose
