@@ -8,8 +8,9 @@
 //! State is fixed by the types: at most `PENDING` exchanges, `USER` queued
 //! application events and `WIRE` queued writes, with the content octets
 //! each queue may hold set in `Config`. The decoder holds one head of at
-//! most `HEAD` octets and `LINES` field lines. Nothing else a peer sends is
-//! kept: content goes up as ranges of the segment it came in.
+//! most `HEAD` octets and `LINES` field lines. Each pending server exchange
+//! retains only its Upgrade offers, bounded by the decoder's header limit.
+//! Content goes up as ranges of the segment it came in.
 //!
 //! Each rule of the spec's `Move` relation is one function in `rules`,
 //! named after its constructor.
@@ -31,6 +32,8 @@
     clippy::redundant_pattern_matching
 )]
 
+extern crate alloc;
+
 #[cfg(test)]
 extern crate std;
 
@@ -39,8 +42,9 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
+use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
-use fictionet_core::{Down, Queue, SM, Source, Table, Time, Up};
+use fictionet_core::{Down, Holds, Queue, Room, SM, Source, Table, Time, Up, Wake};
 use fictionet_proto_http1::http1 as proto;
 
 pub use fictionet_proto_http1::http1::{
@@ -276,6 +280,10 @@ struct Exchange<H> {
     /// A client's own request head when it offers an upgrade, to check a
     /// 101 against (RFC 9110 7.8).
     head: Option<H>,
+    /// A server's offered Upgrade values, joined by commas. Their total
+    /// size is below the decoder's accepted header-section limit; at most
+    /// PENDING exchanges retain them (RFC 9110 7.8, RFC 9112 9.5).
+    offered: Vec<u8>,
 }
 
 /// The message being read (`Receiving`).
@@ -435,6 +443,10 @@ pub struct Http1<
     again: bool,
     /// Where in the segment the step that reported the current head began.
     head_at: usize,
+    /// Field indexes exposed for an absolute-form request. Host is
+    /// replaced by its target authority at delivery (RFC 9112 3.2.2).
+    field_rows: [usize; LINES],
+    visible_fields: Option<usize>,
     below: Below,
     /// The end of the stream has been acted on.
     settled: bool,
@@ -517,6 +529,8 @@ impl<
             started: false,
             again: false,
             head_at: 0,
+            field_rows: [0; LINES],
+            visible_fields: None,
             below: Below::Open,
             settled: false,
             release: None,
@@ -541,12 +555,24 @@ impl<
     /// How many field lines the current head has; after
     /// `Event::EndMessage`, how many trailer fields.
     pub fn fields(&self) -> usize {
-        self.decoder.fields()
+        match self.visible_fields {
+            Some(count) => count,
+            None => self.decoder.fields(),
+        }
     }
 
     /// Field line `index` of the current head or trailer section.
     pub fn field(&self, index: usize) -> Option<Field> {
-        self.decoder.field(index)
+        let source = match self.visible_fields {
+            Some(count) => {
+                if (index >= count) | (index >= LINES) {
+                    return None;
+                }
+                self.field_rows[index]
+            }
+            None => index,
+        };
+        self.decoder.field(source)
     }
 
     /// The octets the spans of the current head or trailer section name.
@@ -721,5 +747,80 @@ impl<
 {
     fn next(&mut self) -> Option<Down<StreamCommand<B>>> {
         self.give_down()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Holds<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn holds(&self) -> bool {
+        self.holds_up()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Holds<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn holds(&self) -> bool {
+        self.holds_down()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Room<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn room(&self) -> bool {
+        self.room_below()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Room<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn room(&self) -> bool {
+        self.room_above()
+    }
+}
+
+impl<
+    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
+    H: Head,
+    const HEAD: usize,
+    const LINES: usize,
+    const PENDING: usize,
+    const USER: usize,
+    const WIRE: usize,
+> Wake for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+{
+    fn wake(&self) -> Option<Time> {
+        Http1::wake(self)
     }
 }
