@@ -6,6 +6,7 @@ public import ByteStream.Examples
 public import ByteStream.ServiceProgress
 public import ByteStream.Ownership
 public import ByteStream.Transfer
+public import ByteStream.Slicing
 
 @[expose] public section
 
