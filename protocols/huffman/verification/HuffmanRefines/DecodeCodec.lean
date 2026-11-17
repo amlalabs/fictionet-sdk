@@ -1,4 +1,8 @@
-import HuffmanRefines.Decode
+module
+
+public import HuffmanRefines.Decode
+
+@[expose] public section
 
 /-! # The decoder as the spec's codec
 

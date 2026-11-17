@@ -1,4 +1,8 @@
-import PrefixIntProtoSpec
+module
+
+public import PrefixIntProtoSpec
+
+@[expose] public section
 
 /-!
 # HPACK string literals and the HPACK Huffman code (RFC 7541)

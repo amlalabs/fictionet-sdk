@@ -1,4 +1,8 @@
-import HuffmanProtoSpec
+module
+
+public import HuffmanProtoSpec
+
+@[expose] public section
 
 /-! # Facts about the Huffman spec alone
 

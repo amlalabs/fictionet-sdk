@@ -1,14 +1,18 @@
-import FictionetProtoHuffman
-import HuffmanFacts
-import Library
+module
+
+public import FictionetProtoHuffman
+public import HuffmanFacts
+public import Library
+
+@[expose] public section
 
 /-! # The decoder's transition table against Appendix B
 
-`huffman.DECODE` is the Rust table. `table_ok` checks, by evaluation, every
+`huffman.DECODE` is the Rust table. `tableCheck_true` checks, by evaluation, every
 row against the bits of the states (`statePrefix` in `HuffmanFacts`) and the
 codes of Appendix B: a row either completes EOS, or completes one octet's
 code and leaves the rest as the next state's bits, or only extends the bits.
-`rows_spec` is the translated `rows`.
+The translated row lookup is proved in `HuffmanRefines.Decode`.
 -/
 
 open Aeneas Aeneas.Std Result
