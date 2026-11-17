@@ -1434,7 +1434,7 @@ mod tests {
         }
         let fixture = Fixture::new()?;
         let executable = fixture.root.join("xtask");
-        fs::copy(env::current_exe()?, &executable)?;
+        fs::hard_link(env::current_exe()?, &executable)?;
         let output = Command::new(executable)
             .args([
                 "--exact",
