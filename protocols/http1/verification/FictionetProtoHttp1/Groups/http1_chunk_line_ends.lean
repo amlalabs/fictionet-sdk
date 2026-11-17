@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
+public import FictionetProtoHttp1.Groups.http1_chunk_line_Spot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,11 +24,21 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::new]:
-    Source: 'protocols/http1/src/http1/numeral.rs'
-    Visibility: public -/
-def http1.numeral.Numeral.new
-  (most : Std.U64) : Result http1.numeral.Numeral := do
-  ok { most, value := 0#u64, seen := false, over := false }
+/-- [fictionet_proto_http1::http1::chunk_line::ends]:
+    Source: 'protocols/http1/src/http1/chunk_line.rs' -/
+def http1.chunk_line.ends (spot : http1.chunk_line.Spot) : Result Bool := do
+  match spot with
+  | http1.chunk_line.Spot.Start => ok false
+  | http1.chunk_line.Spot.Size => ok true
+  | http1.chunk_line.Spot.Gap => ok false
+  | http1.chunk_line.Spot.Semi => ok false
+  | http1.chunk_line.Spot.Name => ok true
+  | http1.chunk_line.Spot.NameGap => ok false
+  | http1.chunk_line.Spot.Equals => ok false
+  | http1.chunk_line.Spot.Word => ok true
+  | http1.chunk_line.Spot.Quoted => ok false
+  | http1.chunk_line.Spot.Escape => ok false
+  | http1.chunk_line.Spot.Closed => ok true
+  | http1.chunk_line.Spot.Bad => ok false
 
 end fictionet_proto_http1
