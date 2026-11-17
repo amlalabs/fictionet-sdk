@@ -1103,7 +1103,9 @@ def SenderRules (m : Message) : Prop :=
   (∀ o, m.opt? = some o → o.z.val = 0 ∧ ∀ op ∈ o.options, op.code.val ≠ 65535) ∧
   -- RFC 6891 6.1.1: "the TSIG or SIG(0) RRs [must] be the last in the
   -- additional section whenever they are present".
-  (∀ pre x post, m.additional = pre ++ x :: post → isTsigOrSig0 x = true → post = [])
+  (∀ pre x post, m.additional = pre ++ x :: post → isTsigOrSig0 x = true → post = []) ∧
+  -- RFC 9619 section 4 applies to responses as well as queries.
+  (m.header.opcode.val = 0 → m.question.length ≤ 1)
 
 /-- RFC 1035 4.1.1, a query the stack originates: QR is 0 and OPCODE is one
 the RFC defines (3-15 are "reserved for future use"; OPCODE is "set by the
@@ -1639,6 +1641,15 @@ def udpResponseLimit (q : Message) : Nat :=
   | some o => o.payloadSize
   | none => 512
 
+/-- RFC 6891 section 7 retains the question section. RFC 9619 section 4
+forbids copying an invalid multi-question standard query into a response.
+For that error, a responder can retain at most one of the received
+questions (including an empty section); `SenderRules` enforces the limit.
+No question may be invented. -/
+def ResponseQuestions (opcode : Fin 16) (received sent : List Question) : Prop :=
+  sent = received ∨
+    (opcode.val = 0 ∧ 1 < received.length ∧ sent.Sublist received)
+
 /-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7: a response `r` to a
 decoded query `q` from a responder that implements EDNS version 0. -/
 def ResponseTo (q r : Message) : Prop :=
@@ -1654,7 +1665,7 @@ def ResponseTo (q r : Message) : Prop :=
   -- section and the OPT record, also when truncated.
   (∀ o, q.opt? = some o →
     (∃ o', r.opt? = some o' ∧ o'.version.val = 0) ∧
-    r.question = q.question ∧
+    ResponseQuestions q.header.opcode q.question r.question ∧
     (o.version.val ≠ 0 ↔ r.rcode = Rcode.badVers)) ∧
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
@@ -1914,7 +1925,8 @@ presence follows the received octets, for every error:
   section 7 also says so for a problem in the OPT record itself, and "The
   minimal response MUST be the DNS header, question section, and an OPT
   record": an OPT record is only found after the question section has
-  decoded, so the reply carries those questions;
+  decoded. The response retains the questions subject to the sender
+  prohibition in RFC 9619 section 4 (`ResponseQuestions`);
 * every RR decoded and none was OPT: "Lack of presence of an OPT record in a
   request MUST be taken as an indication that ... the responder MUST NOT
   include an OPT record in its response" (7);
@@ -1928,7 +1940,7 @@ def FormErrReply (opq : Bool) (b : Bytes) (r : Message) : Prop :=
   r.rcode = Rcode.formErr ∧
   (1 ≤ (optScan opq b).count →
     (∃ o, r.opt? = some o ∧ o.version.val = 0) ∧
-    ∀ qs, receivedQuestions b = some qs → r.question = qs) ∧
+    ∀ qs, receivedQuestions b = some qs → ResponseQuestions r.header.opcode qs r.question) ∧
   ((optScan opq b).count = 0 → (optScan opq b).complete = true → r.opt? = none) ∧
   SenderRules r
 
