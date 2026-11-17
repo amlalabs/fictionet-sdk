@@ -1218,7 +1218,9 @@ fn extract_llbc(
 
 /// Environment variables through which Cargo or rustc change what Charon
 /// compiles.
-const CARGO_ENVIRONMENT: [&str; 9] = [
+const CARGO_ENVIRONMENT: [&str; 11] = [
+    "CHARON_CACHE_DIR",
+    "CHARON_MIRI_SYSROOTS",
     "RUSTFLAGS",
     "CARGO_ENCODED_RUSTFLAGS",
     "CARGO_BUILD_RUSTFLAGS",
