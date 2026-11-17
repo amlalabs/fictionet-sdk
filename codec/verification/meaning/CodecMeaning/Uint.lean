@@ -611,6 +611,34 @@ theorem uint_reset (s : parse.Uint E T N) :
       parse.Uint.new E T N :=
   rfl
 
+/-- After a number source gives no item, its next call also gives no item. -/
+theorem uint_next_none_repeat (s t : parse.Uint E T N)
+    (h : (uintParser N endian number).next s = ok (none, t)) :
+    (uintParser N endian number).next t = ok (none, t) := by
+  have htake {X : Type} (o : Option X) : core.option.Option.take o = (o, none) := rfl
+  rcases s with ⟨so, hv, given, out, kind⟩
+  simp only [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next,
+    htake] at h
+  split_ifs at h
+  · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
+        ok (none, t) at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨ho, ht⟩ := h
+    subst t
+    subst out
+    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+  · simp at h
+  · simp at h
+  · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
+        ok (none, t) at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨ho, ht⟩ := h
+    subst t
+    subst out
+    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+
 end Parts
 
 end CodecMeaning
+
+#print axioms CodecMeaning.uint_next_none_repeat
