@@ -1,4 +1,4 @@
-//! DNS label limits, ASCII hostname syntax and comparison without allocation.
+//! DNS and URI name syntax and ASCII comparison without allocation.
 
 /// Fold ASCII uppercase letters for comparison, preserving all other octets.
 pub fn fold_case(byte: u8) -> u8 {
@@ -83,6 +83,30 @@ pub fn same_name<L: LabelBytes>(left: &[L], right: &[L]) -> bool {
         position += 1;
     }
     true
+}
+
+fn write_label(label: &[u8], output: &mut [u8; 255], start: usize) -> usize {
+    output[start] = label.len() as u8;
+    let body = start + 1;
+    let end = body + label.len();
+    output[body..end].copy_from_slice(label);
+    end
+}
+
+/// Encode a valid DNS name without compression, returning its buffer and length.
+pub fn uncompressed<L: LabelBytes>(labels: &[L]) -> Option<([u8; 255], usize)> {
+    if !name_valid(labels) {
+        return None;
+    }
+    let mut output = [0; 255];
+    let mut position = 0;
+    let mut used = 0;
+    while position < labels.len() {
+        used = write_label(labels[position].bytes(), &mut output, used);
+        position += 1;
+    }
+    output[used] = 0;
+    Some((output, used + 1))
 }
 
 fn letter(byte: u8) -> bool {
@@ -253,12 +277,248 @@ pub fn sni_host_name(bytes: &[u8]) -> bool {
     !dotted_ipv4(bytes)
 }
 
+/// An SNI entry borrowed before validation, including unknown name types.
+pub struct ServerName<'a> {
+    pub name_type: u8,
+    pub payload: &'a [u8],
+}
+
+/// Access a complete SNI entry without coupling traversal to storage.
+pub trait ServerNameView {
+    /// The unmodified wire name type.
+    fn name_type(&self) -> u8;
+    /// The complete payload, including malformed or oversized values.
+    fn payload(&self) -> &[u8];
+}
+
+impl ServerNameView for ServerName<'_> {
+    fn name_type(&self) -> u8 {
+        self.name_type
+    }
+
+    fn payload(&self) -> &[u8] {
+        self.payload
+    }
+}
+
+fn sni_payload_valid(name_type: u8, payload: &[u8]) -> bool {
+    if name_type != 0 {
+        return true;
+    }
+    sni_host_name(payload)
+}
+
+/// Check the SNI list's wire size, unique name types and hostname payloads.
+pub fn sni_list_valid<N: ServerNameView>(names: &[N]) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let mut seen = [false; 256];
+    let mut total = 0usize;
+    let mut position = 0usize;
+    while position < names.len() {
+        let name_type = names[position].name_type();
+        if seen[name_type as usize] {
+            return false;
+        }
+        let payload = names[position].payload();
+        if total > 65532 {
+            return false;
+        }
+        if payload.len() > 65532 - total {
+            return false;
+        }
+        if !sni_payload_valid(name_type, payload) {
+            return false;
+        }
+        total += 3 + payload.len();
+        seen[name_type as usize] = true;
+        position += 1;
+    }
+    true
+}
+
+fn hex(byte: u8) -> bool {
+    if digit(byte) {
+        return true;
+    }
+    let folded = fold_case(byte);
+    if folded < b'a' {
+        return false;
+    }
+    folded <= b'f'
+}
+
+fn reg_name_character(byte: u8) -> bool {
+    if alnum(byte) {
+        return true;
+    }
+    matches!(
+        byte,
+        b'-' | b'.'
+            | b'_'
+            | b'~'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'='
+    )
+}
+
+/// Check a URI registered name, including complete percent-encoded octets.
+pub fn reg_name(bytes: &[u8]) -> bool {
+    let mut position = 0;
+    while position < bytes.len() {
+        let byte = bytes[position];
+        if byte == b'%' {
+            if bytes.len() - position < 3 {
+                return false;
+            }
+            if !hex(bytes[position + 1]) {
+                return false;
+            }
+            if !hex(bytes[position + 2]) {
+                return false;
+            }
+            position += 3;
+        } else {
+            if !reg_name_character(byte) {
+                return false;
+            }
+            position += 1;
+        }
+    }
+    true
+}
+
+/// Compare valid registered names without case, preserving percent escapes.
+pub fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
+    if !reg_name(left) {
+        return false;
+    }
+    if !reg_name(right) {
+        return false;
+    }
+    case_equal(left, right)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Label, absolute_host_name, case_equal, fold_case, host_label, host_name, label_valid,
-        name_valid, preferred_label, preferred_name, same_name, sni_host_name,
+        Label, ServerName, absolute_host_name, case_equal, fold_case, host_label, host_name,
+        label_valid, name_valid, preferred_label, preferred_name, reg_name, same_name,
+        same_reg_name, sni_host_name, sni_list_valid, uncompressed,
     };
+
+    #[test]
+    fn registered_names_preserve_uri_syntax_and_escape_boundaries() {
+        for name in [b"".as_slice(), b"a_b", b"-.", b"!$&'()*+,;=~", b"%00%aF%FF"] {
+            assert!(reg_name(name));
+        }
+        for name in [
+            b"%".as_slice(),
+            b"%0",
+            b"%gg",
+            b"a:b",
+            b"a@b",
+            b"a b",
+            &[255],
+        ] {
+            assert!(!reg_name(name));
+        }
+        assert!(reg_name(&[b'a'; 4096]));
+        for byte in 0..=255u8 {
+            let expected = byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&byte);
+            assert_eq!(reg_name(&[byte]), expected);
+        }
+        assert!(same_reg_name(b"A_B.%aF", b"a_b.%Af"));
+        assert!(!same_reg_name(b"%41", b"a"));
+        assert!(!same_reg_name(b"%2f", b"/"));
+        assert!(!same_reg_name(b"%gg", b"%GG"));
+    }
+
+    #[test]
+    fn sni_lists_validate_types_without_interpreting_unknown_payloads() {
+        assert!(!sni_list_valid::<ServerName<'_>>(&[]));
+        assert!(sni_list_valid(&[ServerName {
+            name_type: 0,
+            payload: b"WWW.example.com",
+        }]));
+        assert!(sni_list_valid(&[
+            ServerName {
+                name_type: 7,
+                payload: b""
+            },
+            ServerName {
+                name_type: 255,
+                payload: &[0, 255]
+            },
+        ]));
+        for payload in [b"".as_slice(), b"example.com.", b"127.0.0.1", b"[::1]"] {
+            assert!(!sni_list_valid(&[ServerName {
+                name_type: 0,
+                payload
+            }]));
+        }
+        for name_type in [0, 7, 255] {
+            assert!(!sni_list_valid(&[
+                ServerName {
+                    name_type,
+                    payload: b"a"
+                },
+                ServerName {
+                    name_type,
+                    payload: b"b"
+                },
+            ]));
+        }
+    }
+
+    #[test]
+    fn sni_lists_enforce_the_encoded_total_including_headers() {
+        let payload = [0; 65533];
+        assert!(sni_list_valid(&[ServerName {
+            name_type: 1,
+            payload: &payload[..65532]
+        }]));
+        assert!(!sni_list_valid(&[ServerName {
+            name_type: 1,
+            payload: &payload
+        }]));
+        assert!(sni_list_valid(&[
+            ServerName {
+                name_type: 1,
+                payload: &payload[..65529]
+            },
+            ServerName {
+                name_type: 2,
+                payload: b""
+            },
+        ]));
+        assert!(!sni_list_valid(&[
+            ServerName {
+                name_type: 1,
+                payload: &payload[..65530]
+            },
+            ServerName {
+                name_type: 2,
+                payload: b""
+            },
+        ]));
+        let names: [ServerName<'_>; 257] = core::array::from_fn(|index| ServerName {
+            name_type: index as u8,
+            payload: b"a",
+        });
+        assert!(sni_list_valid(&names[..256]));
+        assert!(!sni_list_valid(&names));
+    }
 
     #[test]
     fn folding_covers_every_octet() {
@@ -397,5 +657,43 @@ mod tests {
         ] {
             assert!(!sni_host_name(name));
         }
+    }
+
+    #[test]
+    fn direct_encoding_keeps_case_and_arbitrary_label_octets() {
+        let (root, length) = uncompressed::<Label<'_>>(&[]).expect("root");
+        assert_eq!(&root[..length], &[0]);
+        let (wire, length) = uncompressed(&[
+            Label { octets: b"WWW" },
+            Label {
+                octets: &[0, b'.', 255],
+            },
+        ])
+        .expect("ordinary labels");
+        assert_eq!(&wire[..length], &[3, b'W', b'W', b'W', 3, 0, b'.', 255, 0]);
+        let labels = [
+            Label { octets: &[0; 63] },
+            Label { octets: &[255; 63] },
+            Label {
+                octets: &[b'A'; 63],
+            },
+            Label {
+                octets: &[b'b'; 61],
+            },
+        ];
+        let (wire, length) = uncompressed(&labels).expect("maximal name");
+        assert_eq!(length, 255);
+        assert_eq!(wire[0], 63);
+        assert_eq!(wire[192], 61);
+        assert_eq!(wire[254], 0);
+        assert!(uncompressed(&[Label { octets: b"" }]).is_none());
+        assert!(
+            uncompressed(&[Label {
+                octets: &[b'a'; 64]
+            }])
+            .is_none()
+        );
+        let oversized: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        assert!(uncompressed(&oversized).is_none());
     }
 }

@@ -1,4 +1,5 @@
 import WirePrelude
+import CryptoSpec.AeadValid
 
 /-!
 # Per-connection randomness
@@ -18,10 +19,10 @@ values are drawn by the engines.
 | RFC 9293 3.4.1 (MUST-9), RFC 6528 3 | F() is not computable from the outside: F is `prf` under a key drawn from the engine's stream, a window no other draw uses | `isnHash`, `prf`, `Secret.isnKey` | `IsnObligations.iss_spec`, `IsnObligations.separate` (`Separate.apart`) |
 | RFC 6528 4 | Random secrets are chosen per RFC 4086 | `Generator` (choice), `Generator.chacha20` | `StreamObligations` (core) |
 | RFC 5452 9.2 | Unpredictable query ID over the full range 0-65535 | `queryId`, `queryId_full_range`, `queryId_injective` | `ResolverObligations.queryId` |
-| RFC 5452 9.2 | Unpredictable source port | `PortAlgorithm.Unpredictable`, `selectPort` | `ResolverObligations.unpredictable`, `PortObligations.port_selected`, `PortObligations.port_live` |
+| RFC 5452 9.2 | Unpredictable source port for every outgoing UDP attempt | `PortAlgorithm.Unpredictable`, `selectPort`, `ResolverImplementation.querySent` | `ResolverObligations.unpredictable`, `ResolverObligations.query_selected` |
 | RFC 5452 9.2 | Source ports from the range of available ports (53, or 1024 and above) that is as large as possible and practicable | `DnsAvailablePort`, `DnsPortRange` (choice: 53 left out), `DnsPortRange.available` | `ResolverObligations.range` |
 | RFC 5452 9.2 | Different source ports for simultaneous outstanding queries | `DistinctSourcePorts` | `ResolverObligations.distinct` |
-| RFC 6056 2.2 | The selected port gives a unique five-tuple (`check_suitable_port`) | `selectPort_sound` | `PortObligations.select_spec`, `PortObligations.port_selected` |
+| RFC 6056 2.2 | The selected port gives a unique five-tuple (`check_suitable_port`) | `PortImplementation.suitable`, `selectPort_sound` | `PortObligations.suitable_unique`, `PortObligations.tuples_unique`, `PortObligations.select_assigned` |
 | RFC 6056 3.3 | Ephemeral port selection obfuscates the port (Algorithms 1-5) | `PortAlgorithm`, `selectPort` | `PortObligations.select_spec` |
 | RFC 6056 3.3.3, 3.3.4 | F() and G() are keyed hashes under secret keys | `portHash`, `prf`, `PortState` | `PortObligations.key1_drawn`, `PortObligations.key2_drawn` |
 | RFC 6056 3.3.4 | table[i] = random() % 65536 at creation; TABLE_LENGTH entries | `alg4Table`, `selectPort_state` | `PortObligations.table_init`, `PortObligations.table_length` |
@@ -37,19 +38,20 @@ values are drawn by the engines.
 | RFC 9000 10.3 (SHOULD, picked) | Stateless reset filler indistinguishable from random | `resetFiller` | `QuicEndpointObligations.resetFiller` |
 | RFC 9000 10.3.2 | The stateless reset token MUST be difficult to guess | `ResetTokenSource`, `resetToken`, `prf`, `resetToken_length` | `QuicEndpointObligations.resetToken`, `QuicEndpointObligations.reset_key`, `QuicEndpointObligations.reset_key_fixed` |
 | RFC 9000 10.3.2 | A connection ID from a connection reset by revealing its token MUST NOT be reused for new connections at nodes sharing the static key | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.statelessReset_spec`, `QuicEndpointObligations.revealed_grows`, `QuicEndpointObligations.avoid_revealed` |
+| RFC 9000 10.3.2 | Never reuse a connection ID with the same static key for another connection, including after closure | `issueConnectionId`, `drawFresh_fresh` | `QuicEndpointObligations.avoid_others` |
 | RFC 9000 10.3.2 | Static-key tokens: one connection ID length for all connections (or a recoverable length), and no zero-length connection ID | `ResetTokenSource.CidRule`, `CidLength` | `QuicEndpointObligations.reset_cids`, `QuicEndpointObligations.cid_length` |
 | RFC 9000 17.4 | Disable the spin bit for a random one in every 16 paths or connection IDs | `spinDisabled`, `SpinDenominator` | `QuicEndpointObligations.spinDisabled`, `QuicEndpointObligations.spin_denominator` |
 | RFC 9000 17.4 (RECOMMENDED, picked) | A disabled spin bit is set to a random value | `spinValue` | `QuicEndpointObligations.spinValue` |
-| RFC 8446 4.1.2 | ClientHello.random: 32 bytes from a secure random number generator | `clientRandom` | `TlsClientObligations.clientRandom` |
-| RFC 8446 4.1.2 | Compatibility mode: a new 32-byte legacy_session_id, SHOULD be unpredictable | `legacySessionId` | `TlsClientObligations.legacySessionId` |
+| RFC 8446 4.1.2 | First ClientHello.random: 32 bytes from a secure random number generator; retain after HRR | `clientRandom` | `TlsClientObligations.clientRandom`; retention belongs to the importing TLS message rules |
+| RFC 8446 4.1.2 | Compatibility mode: a new 32-byte legacy_session_id, SHOULD be unpredictable; retain after HRR | `legacySessionId` | `TlsClientObligations.legacySessionId`; retention belongs to the importing TLS message rules |
 | RFC 8446 4.1.3 | ServerHello.random is random except the overwritten last 8 bytes, independent of ClientHello.random | `DowngradeSentinel`, `serverRandom`, `serverRandom_spec` | `TlsServerObligations.serverRandom`, `TlsServerObligations.separate` |
 | RFC 8446 4.3.2 | certificate_request_context (opaque<0..2^8-1>) unique in the connection, SHOULD be unpredictable | `certificateRequestContext`, `CertificateRequestContextLength`, `drawFresh_fresh` | `TlsServerObligations.certificateRequestContext`, `TlsServerObligations.context_length`, `TlsServerObligations.contexts_grow` |
 | RFC 8446 4.6.1 | A fresh ticket_age_add for each ticket | `ticketAgeAdd` | `TlsServerObligations.ticketAgeAdd` |
 | RFC 8446 C.1 | A cryptographically secure pseudorandom number generator | `Generator` (choice), `Generator.chacha20` | `StreamObligations` (core) |
-| Fictionet: isolation | Each row's stream is a separate fork; a connection's draws depend only on its own operations; a removed row's window is never handed out again | `isolated`, `step_local`, `Separate.rows_apart` | the `separate` field of every role, the `RealizesRow` fields |
+| Fictionet: isolation | Separate forks; primitive stream outputs depend on their own draw operations; role calls preserve other row streams; removed windows are never reused | `isolated`, `step_local`, `Separate.rows_apart` | the `separate` field of every role, the `RealizesRow` fields |
 | Fictionet: reproducibility | Every draw is a function of the root seed and the fork path | `reachable_derive`, `fill_derive` | `StreamObligations` (core) |
 | Fictionet: chunking | Drawing a then b bytes equals drawing a + b | `fill_append` | `StreamObligations.fill_spec` |
-| Fictionet: no reuse | A stream ends after 2^64 blocks; a draw past the end does not return, so the counter never wraps onto bytes already handed out | `keystreamLength` | `StreamObligations.fill_spec`, `randomU32_spec`, `randomU64_spec`, `randomF64_spec`, `randomBelow_spec`, `fork_spec` |
+| Fictionet: no reuse | A stream ends after 2^64 blocks; a draw past the end does not return, so the counter never wraps onto bytes already handed out | `keystreamLength` | `StreamObligations.fill_spec`, `randomU32_spec`, `randomU64_spec`, `randomF64Bits_spec`, `randomBelow_spec`, `fork_spec` |
 | Fictionet: uniform bounded draws | Rejection sampling maps uniform words uniformly below the bound | `randomBelow_uniform`, `randomBelow_lt` | `StreamObligations.randomBelow_spec` |
 
 ## INTERFACE
@@ -60,11 +62,14 @@ and a 64-bit block counter. Its keystream is the blocks for counters 0 to
 does not wrap: a draw that would read past the end does not return
 (`StreamObligations`), because a wrapped counter would hand out the same bytes a
 second time. The default generator is ChaCha20
-(`Generator.chacha20`, RFC 8439 section 2.3) keyed with the seed, with a 64-bit block
-counter in state words 12 and 13 and zero in words 14 and 15. This is the
-layout of D. J. Bernstein's original and of `rand_chacha::ChaCha20Rng`; for
-counters below 2^32 it is RFC 8439's layout with an all-zero nonce, which is
-how the Appendix A.1 vectors check it below.
+(`Generator.chacha20`) keyed with the seed, in D. J. Bernstein's original
+layout: a 64-bit block counter in state words 12 and 13 and zero in words 14
+and 15, as in `rand_chacha::ChaCha20Rng`. RFC 8439 2.3 puts a 32-bit counter
+in word 12 and a 96-bit nonce in words 13 to 15, so `Generator.chacha20` is
+the shared crypto spec's block function (`CryptoSpec.chachaBlock`) with the
+counter's high half as the first nonce word. For counters below 2^32 it is
+RFC 8439's block with an all-zero nonce, which is how the Appendix A.1
+vectors check it below.
 
 A stream (`Stream`) is a seed and a position in the seed's keystream. Its
 operations:
@@ -74,8 +79,8 @@ operations:
   (`Stream::fill`).
 * `randomU32`, `randomU64`: 4 or 8 bytes read as a little-endian number
   (`random_u32`, `random_u64`).
-* `randomF64`: one `randomU64`, its high 53 bits as the IEEE 754 binary64 bits of
-  a number in [0, 1) (`random_f64`; `unitBits_normal` says which number).
+* `randomF64Bits`: one `randomU64`, its high 53 bits as the IEEE 754 binary64 bits of
+  a number in [0, 1) (`random_f64_bits`, the bits `f64::from_bits` reads; `unitBits_normal` says which number).
 * `randomBelow G s bound`: uniform below `bound` by rejection
   (`random_below`). A zero bound draws nothing and gives 0. Otherwise 64-bit
   words are drawn until one is at least `threshold bound`, and that word
@@ -91,19 +96,20 @@ stream (in its shared state) is used only to fork one stream per connection
 when the connection is created and to draw engine-wide secrets (`Secret`):
 the ISN key, the keys, table and starting point of port selection, a static
 stateless reset key. Every other draw named in the table above comes from
-the connection's stream, which lives in the connection's row. Two rows never
-hold clones of one stream: each row's stream is a separate fork, and no
-keystream byte serves two purposes. An engine proves this as `Separate`:
+the connection's stream, which lives in the connection's row. Two rows use
+disjoint parent windows for their fork seeds. Disjoint windows do not imply
+unequal seed bytes: collisions remain possible. An engine proves `Separate`:
 it presents where in its keystream each row's fork and each secret was
 taken (`Engine.window`), and those windows share no byte, lie behind the
 engine's position, and are never handed out again; a row has a window
 exactly while it is live, so a row that is removed and created again gets a
 new fork (`Separate.rows_apart` is the consequence for two rows). Every
-role structure carries `Separate` as its `separate` field. Under this rule
-`isolated` says what a
-connection draws depends only on the operations on its own stream, and
-`step_local` with `run_reads_forward` says no keystream byte is handed out
-twice.
+role structure carries `Separate` as its `separate` field. `isolated` states
+that primitive stream results depend only on that stream's draw operations,
+including their bounds. `RealizesRow` requires role calls to preserve other
+row streams. Port selection may still depend on shared occupancy and port
+state. `step_local` with `run_reads_forward` states that a stream position
+is not consumed twice.
 
 Engines prove each draw with `RealizesRow` against the definitions here, in
 the obligation structure of each role they play (`IsnObligations`,
@@ -126,12 +132,12 @@ same unit for every engine; the world states how many ticks make a second.
   the generator, so that every secret rests on one assumption: the generator
   is a pseudorandom function of its seed. Keys are 32 bytes (RFC 6528 4: 128
   bits "should be adequate").
-* The ISN clock rate (`IsnRate`): RFC 9293 3.4.1 says the counter
-  "typically increments at least once every roughly 4 microseconds" and
-  "cycles approximately every 4.55 hours". Exactly 4 microseconds is 250000
-  counts a second; a 4.55-hour cycle of 2^32 counts is 2^18 = 262144 counts a
-  second. Any rate from 250000 to 262144 counts a second is allowed. Faster
-  clocks would shorten the cycle the RFC relies on to outlast the MSL.
+* The ISN clock rate (`IsnRate`): RFC 9293 3.4.1 describes a counter
+  incrementing at least once every roughly 4 microseconds. This spec picks
+  250000 to 262144 counts a second. The upper cap is Fictionet policy, not
+  an RFC limit. The RFC's approximate 4.55-hour cycle describes that same
+  clock, not another permitted rate; exactly 4 microseconds gives about
+  4.77 hours. The cap keeps the chosen cycle longer than four hours.
 * The port selection algorithm among RFC 6056 Algorithms 1-5 (Algorithm 1
   only where RFC 6056 5 permits it, and a resolver only 1 or 2), the port
   range, the excluded ports (`suitable`), Algorithm 3's starting
@@ -143,6 +149,11 @@ same unit for every engine; the world states how many ticks make a second.
   1024-65535, so this spec picks 1024-65535 (`DnsPortRange`), one port fewer
   than the RFC's set. Every port it selects is a `DnsAvailablePort`
   (`DnsPortRange.available`).
+* Resolver binding policy: `ResolverObligations.distinct` requires distinct
+  numeric source ports across all bound rows exposed by the resolver role,
+  including idle bindings. This is stronger than RFC 5452 9.2's requirement
+  for simultaneous outstanding UDP queries. The role covers the resolver's
+  sockets, not unrelated sockets of the host.
 * Lengths of connection IDs (1 to 20 bytes, one length for every
   connection: zero-length connection IDs are not offered), of a client's
   first Destination Connection ID (8 to 20), of the random part of address
@@ -177,14 +188,14 @@ Left out, each with its reason:
 * RFC 5452 9.1 (matching a response to its query) and 9.3: response
   handling, which belongs to the DNS engine spec. RFC 6056 4 (NAPT): no
   Fictionet engine translates ports.
-* RFC 9000 10.3.2, nodes other than the engine that share its static key:
-  the reuse rule for reset connections is stated for one engine
-  (`QuicEndpointObligations.avoid_revealed`); a world that gives two engines one key
-  must give them one record of revealed connection IDs.
-* RFC 9000 10.3.2, "The same stateless reset token MUST NOT be used
-  for multiple connection IDs": the RFC adds that endpoints "are not
-  required to compare new values against all previous values"; tokens here
-  are 16 drawn bytes or `prf` outputs for distinct connection IDs.
+* RFC 9000 10.3.2, nodes sharing a static key: their joint issuance and
+  revealed-token history must be represented by one `Engine` when applying
+  `QuicEndpointObligations.avoid_others` and `avoid_revealed`. Independent
+  proofs for separate engines with the same key do not establish the rule.
+* RFC 9000 10.3.2, reset-token uniqueness across connection IDs remains an
+  endpoint and protocol assignment rule (`Fresh`, `FrameSendOk`). These
+  importing rules must be retained: drawing 16 bytes or truncating a PRF
+  does not prove that collisions cannot occur.
 * Private keys and Diffie-Hellman exponents (RFC 8446 C.1 keying material,
   RFC 4253 8): key generation belongs to the crypto spec. Bounded draws above
   2^64 are not offered here; the crypto spec draws its keys with `fill`.
@@ -267,97 +278,16 @@ theorem Generator.window_sub (G : Generator) (seed : Seed) (pos n j m : Nat) (h 
     simp only [List.getElem_take, List.getElem_drop]
     rw [Generator.getElem_window, Generator.getElem_window, Nat.add_assoc]
 
-/-! ## ChaCha20, the default generator (RFC 8439 section 2) -/
-
-namespace ChaCha
-
-/-- RFC 8439 2.1: 32-bit words; sums are modulo 2^32. -/
-def w32 (n : Nat) : Nat := n % 2 ^ 32
-
-/-- RFC 8439 2.1: "<<< n" is an n-bit left roll of a 32-bit word. -/
-def rotl (x n : Nat) : Nat := w32 (x <<< n) ||| (x >>> (32 - n))
-
-/-- RFC 8439 2.1 and 2.2: the quarter round on words `a`, `b`, `c`, `d` of
-the state. -/
-def quarterRound (st : List Nat) (a b c d : Nat) : List Nat :=
-  let A := st.getD a 0
-  let B := st.getD b 0
-  let C := st.getD c 0
-  let D := st.getD d 0
-  let A := w32 (A + B)
-  let D := rotl (D ^^^ A) 16
-  let C := w32 (C + D)
-  let B := rotl (B ^^^ C) 12
-  let A := w32 (A + B)
-  let D := rotl (D ^^^ A) 8
-  let C := w32 (C + D)
-  let B := rotl (B ^^^ C) 7
-  (((st.set a A).set b B).set c C).set d D
-
-/-- RFC 8439 2.3: a column round then a diagonal round. -/
-def doubleRound (st : List Nat) : List Nat :=
-  let st := quarterRound st 0 4 8 12
-  let st := quarterRound st 1 5 9 13
-  let st := quarterRound st 2 6 10 14
-  let st := quarterRound st 3 7 11 15
-  let st := quarterRound st 0 5 10 15
-  let st := quarterRound st 1 6 11 12
-  let st := quarterRound st 2 7 8 13
-  quarterRound st 3 4 9 14
-
-/-- RFC 8439 2.3: `n` double rounds. -/
-def rounds : Nat → List Nat → List Nat
-  | 0, st => st
-  | n + 1, st => rounds n (doubleRound st)
-
-/-- RFC 8439 2.3: four bytes, little-endian, as a word. -/
-def leWord (l : List Nat) : Nat :=
-  l.getD 0 0 + 256 * l.getD 1 0 + 65536 * l.getD 2 0 + 16777216 * l.getD 3 0
-
-/-- RFC 8439 2.3: "serialize the state by writing the numbers in
-little-endian order". -/
-def serialize : List Nat → List Nat
-  | [] => []
-  | w :: ws => w % 256 :: w / 256 % 256 :: w / 65536 % 256 :: w / 16777216 % 256 :: serialize ws
-
-theorem length_serialize (l : List Nat) : (serialize l).length = 4 * l.length := by
-  induction l with
-  | nil => rfl
-  | cons w ws ih => simp only [serialize, List.length_cons, ih]; omega
-
-/-- RFC 8439 2.3: the ChaCha20 block function on a 32-byte key (as numbers
-below 256) and state words 12 to 15: the constants, the key, words 12 to 15;
-20 rounds; the input state added word by word; serialized. -/
-def chachaBlock (key : List Nat) (w12 w13 w14 w15 : Nat) : List Nat :=
-  let init := [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++
-    (List.range 8).map (fun i => leWord ((key.drop (4 * i)).take 4)) ++ [w12, w13, w14, w15]
-  serialize (List.zipWith (fun x y => w32 (x + y)) (rounds 10 init) init)
-
-theorem length_quarterRound (st : List Nat) (a b c d : Nat) :
-    (quarterRound st a b c d).length = st.length := by
-  simp [quarterRound]
-
-theorem length_doubleRound (st : List Nat) : (doubleRound st).length = st.length := by
-  simp [doubleRound, length_quarterRound]
-
-theorem length_rounds (n : Nat) (st : List Nat) : (rounds n st).length = st.length := by
-  induction n generalizing st with
-  | zero => rfl
-  | succ n ih => rw [rounds, ih, length_doubleRound]
-
-theorem length_chachaBlock (key : List Nat) (w12 w13 w14 w15 : Nat) :
-    (chachaBlock key w12 w13 w14 w15).length = 64 := by
-  simp [chachaBlock, length_serialize, length_rounds]
-
-end ChaCha
-
-/-- The default generator: ChaCha20 keyed with the seed, the 64-bit block
-counter in words 12 (low half) and 13 (high half), zero in words 14 and 15
-(`rand_chacha::ChaCha20Rng`, stream 0). -/
+/-- The default generator: ChaCha20 keyed with the seed, in D. J. Bernstein's
+original layout (`rand_chacha::ChaCha20Rng`, stream 0): the 64-bit block
+counter in state words 12 (low half) and 13 (high half), zero in words 14
+and 15. RFC 8439 2.3's block function (`CryptoSpec.chachaBlock`) takes word
+12 as its counter and words 13 to 15 as its nonce, so the high half of the
+counter goes in as the first nonce word. -/
 def Generator.chacha20 : Generator where
   block seed counter :=
-    (ChaCha.chachaBlock (seed.bytes.map (·.val)) (counter % 2 ^ 32) (counter / 2 ^ 32 % 2 ^ 32) 0 0).map byte
-  length_block seed counter := by simp [ChaCha.length_chachaBlock]
+    CryptoSpec.chachaBlock seed.bytes (counter % 2 ^ 32) (leBytes 4 (counter / 2 ^ 32) ++ leBytes 8 0)
+  length_block _ _ := CryptoSpec.length_chachaBlock _ _ _
 
 /-! ## Streams -/
 
@@ -415,7 +345,7 @@ noncomputable def randomBelow (s : Stream) (bound : Nat) : Option (Nat × Stream
     some (wordAt G s (Nat.find h) % bound, s.skip (8 * (Nat.find h + 1)))
   else none
 
-/-- `random_f64`: the IEEE 754 binary64 bits of the high 53 bits of a word
+/-- `random_f64_bits`: the IEEE 754 binary64 bits of the high 53 bits of a word
 divided by 2^53. For a nonzero value `v` with `k = log2 v`, the biased
 exponent is 970 + k and the fraction field is `v` without its leading one,
 shifted to 52 bits (`unitBits_normal`). -/
@@ -423,8 +353,8 @@ def unitBits (w : Nat) : Nat :=
   let v := w / 2 ^ 11
   if v = 0 then 0 else (970 + Nat.log2 v) * 2 ^ 52 + (v - 2 ^ Nat.log2 v) * 2 ^ (52 - Nat.log2 v)
 
-/-- `random_f64`: one 64-bit word, as `unitBits`. -/
-def randomF64 (s : Stream) : Nat × Stream := (unitBits (randomU64 G s).1, s.skip 8)
+/-- `random_f64_bits`: one 64-bit word, as `unitBits`. -/
+def randomF64Bits (s : Stream) : Nat × Stream := (unitBits (randomU64 G s).1, s.skip 8)
 
 /-- `PartialEq for Stream`: the same bytes remain to be drawn. -/
 def Stream.Same (s t : Stream) : Prop :=
@@ -541,7 +471,7 @@ theorem randomBelow_uniform (bound v : Nat) (h0 : 0 < bound) (hb : bound ≤ 2 ^
     omega
   rw [hq, residueCount_periods _ _ _ _ h0 hv]
 
-/-- `random_f64` gives the binary64 number `v / 2^53` for the word's high 53
+/-- `random_f64_bits` gives the binary64 number `v / 2^53` for the word's high 53
 bits `v`: a positive sign-free normal number below one whose biased exponent
 `e` and fraction `m` satisfy `(2^52 + m) * 2^(e - 1075) = v * 2^-53`, written
 here without fractions. A zero `v` gives the bits of +0.0. -/
@@ -622,7 +552,7 @@ inductive Op where
   | fill (n : Nat)
   | randomU32
   | randomU64
-  | randomF64
+  | randomF64Bits
   | randomBelow (bound : Nat)
   | fork
 
@@ -637,7 +567,7 @@ noncomputable def step (s : Stream) : Op → Option (Out × Stream)
   | .fill n => some (.bytes (fill G s n).1, (fill G s n).2)
   | .randomU32 => some (.value (randomU32 G s).1, (randomU32 G s).2)
   | .randomU64 => some (.value (randomU64 G s).1, (randomU64 G s).2)
-  | .randomF64 => some (.value (randomF64 G s).1, (randomF64 G s).2)
+  | .randomF64Bits => some (.value (randomF64Bits G s).1, (randomF64Bits G s).2)
   | .randomBelow bound => (randomBelow G s bound).map fun r => (.value r.1, r.2)
   | .fork => some (.child (fork G s).1, (fork G s).2)
 
@@ -655,7 +585,7 @@ theorem step_skip (s : Stream) (op : Op) (out : Out) (s' : Stream)
   | fill n => simp [step] at h; exact ⟨n, h.2.symm⟩
   | randomU32 => simp [step] at h; exact ⟨4, by rw [← h.2]; rfl⟩
   | randomU64 => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
-  | randomF64 => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
+  | randomF64Bits => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
   | randomBelow bound =>
     simp only [step, Option.map_eq_some_iff] at h
     obtain ⟨⟨v, t⟩, hb, he⟩ := h
@@ -740,10 +670,10 @@ theorem step_local (s : Stream) (op : Op) (out : Out) (s' : Stream)
     obtain ⟨rfl, rfl⟩ := h
     simp only [step, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
     rw [ht]
-  | randomF64 =>
+  | randomF64Bits =>
     simp only [step, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    simp only [step, randomF64, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
+    simp only [step, randomF64Bits, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
     rw [ht]
   | fork =>
     simp only [step, Option.some.injEq, Prod.mk.injEq] at h
@@ -972,11 +902,9 @@ end
 
 /-! ## TCP initial sequence numbers (RFC 9293 3.4.1, RFC 6528) -/
 
-/-- RFC 9293 3.4.1 (MUST-8): "a 32-bit counter that typically increments at
-least once every roughly 4 microseconds", which "cycles approximately every
-4.55 hours". The rate in counts a second is a choice between the two figures
-the RFC names: 250000 (4 microseconds exactly) and 2^18 (2^32 counts in 4.55
-hours). -/
+/-- RFC 9293 3.4.1: the clock increments at least once every roughly four
+microseconds. This spec chooses rates from 250000 to 2^18 counts a second;
+the upper bound is Fictionet policy, not an RFC limit. -/
 def IsnRate (rate : Nat) : Prop := 250000 ≤ rate ∧ rate ≤ 2 ^ 18
 
 /-- RFC 9293 3.4.1 (MUST-8, SHLD-1: "M is the 4 microsecond timer"): M at
@@ -1376,8 +1304,9 @@ theorem alg5_sound (r : PortRange) (suitable : Nat → Bool) (N c next : Nat) (s
       exact ⟨hs, r.mem_of_mod _⟩
     · exact ih _ t he
 
-/-- RFC 6056 2.2: a selected port passed check_suitable_port (so its
-five-tuple is unique) and lies in the configured range. -/
+/-- RFC 6056 2.2: a selected port passed check_suitable_port and lies in the
+configured range. Five-tuple uniqueness additionally requires the engine's
+`PortObligations.suitable_unique`. -/
 theorem selectPort_sound (alg : PortAlgorithm) (r : PortRange) (suitable : Nat → Bool)
     (d : Option Destination) (st : PortState) (s : Stream) (p : Nat) (st' : PortState)
     (s' : Stream) (h : selectPort G alg r suitable d st s = some ((some p, st'), s')) :
@@ -1540,12 +1469,13 @@ end
 section
 variable (G : Generator)
 
-/-- RFC 8446 4.1.2: "random: 32 bytes generated by a secure random number
-generator". -/
+/-- RFC 8446 4.1.2: draw the client's random once per connection. The client
+retains this value for the second ClientHello after a HelloRetryRequest. -/
 def clientRandom : Draw Bytes := drawBytes G 32
 
-/-- RFC 8446 4.1.2: in compatibility mode "a client not offering a pre-TLS 1.3
-session MUST generate a new 32-byte value", which "SHOULD be unpredictable". -/
+/-- RFC 8446 4.1.2: in compatibility mode without a pre-TLS 1.3 session,
+draw a new unpredictable 32-byte session ID once per connection. Reuse it
+in the second ClientHello after a HelloRetryRequest. -/
 def legacySessionId : Draw Bytes := drawBytes G 32
 
 /-- RFC 8446 4.1.3: a value that overwrites "the last 8 bytes" of
@@ -1612,20 +1542,6 @@ end
 
 namespace Examples
 
-/-- RFC 8439 2.1.1: the quarter round test vector. -/
-example : ChaCha.quarterRound [0x11111111, 0x01020304, 0x9b8d6f43, 0x01234567] 0 1 2 3 =
-    [0xea2a92f4, 0xcb1cf8ce, 0x4581472e, 0x5881c4bb] := by
-  decide +kernel
-
-/-- RFC 8439 2.3.2: the block function test vector (key 00..1f, block count
-1, nonce 00:00:00:09:00:00:00:4a:00:00:00:00). -/
-example : ChaCha.chachaBlock (List.range 32) 1 0x09000000 0x4a000000 0 =
-    [0x10, 0xf1, 0xe7, 0xe4, 0xd1, 0x3b, 0x59, 0x15, 0x50, 0x0f, 0xdd, 0x1f, 0xa3, 0x20, 0x71, 0xc4,
-     0xc7, 0xd1, 0xf4, 0xc7, 0x33, 0xc0, 0x68, 0x03, 0x04, 0x22, 0xaa, 0x9a, 0xc3, 0xd4, 0x6c, 0x4e,
-     0xd2, 0x82, 0x64, 0x46, 0x07, 0x9f, 0xaa, 0x09, 0x14, 0xc2, 0xd7, 0x05, 0xd9, 0x8b, 0x02, 0xa2,
-     0xb5, 0x12, 0x9c, 0xd1, 0xde, 0x16, 0x4e, 0xb9, 0xcb, 0xd0, 0x83, 0xe8, 0xa2, 0x50, 0x3c, 0x4e] := by
-  decide +kernel
-
 /-- The all-zero seed of RFC 8439 A.1 test vectors 1 and 2. -/
 def zeroSeed : Seed := ⟨List.replicate 32 (byte 0), by simp⟩
 
@@ -1689,10 +1605,9 @@ example : isnClock 250000 1000000 (4 * 2 ^ 32 + 8) = 2 := by decide
 example : isnClock 250000 1000000000 1000000 = 250 := by decide
 example : isnClock 250000 1000 1 = 250 := by decide
 
-/-- RFC 9293 3.4.1: both figures the RFC gives are allowed rates: 4
-microseconds a count, and 2^32 counts in 4.55 hours (2^18 a second cycles in
-16384 seconds, 4.55 hours to two places). A millisecond counter and a
-gigahertz counter are not. -/
+/-- RFC 9293 3.4.1 with Fictionet's rate policy: four microseconds per count
+and the chosen cap are allowed. A millisecond counter is too slow; a
+gigahertz counter exceeds the policy cap, not an RFC upper bound. -/
 example : IsnRate 250000 ∧ IsnRate (2 ^ 18) := by unfold IsnRate; decide
 example : 2 ^ 32 / 2 ^ 18 = 16384 ∧ 455 * 36 ≤ 16384 ∧ 16384 < 456 * 36 := by decide
 example : ¬ IsnRate 1000 ∧ ¬ IsnRate 1000000000 := by unfold IsnRate; decide
@@ -1801,7 +1716,7 @@ structure StreamImplementation where
   fill : Machine → Nat → Option (Bytes × Machine)
   randomU32 : Machine → Option (Nat × Machine)
   randomU64 : Machine → Option (Nat × Machine)
-  randomF64 : Machine → Option (Nat × Machine)
+  randomF64Bits : Machine → Option (Nat × Machine)
   randomBelow : Machine → Nat → Option (Nat × Machine)
   fork : Machine → Option (Machine × Machine)
   eq : Machine → Machine → Bool
@@ -1814,7 +1729,7 @@ inductive StreamImplementation.Reachable (i : StreamImplementation) : i.Machine 
       Reachable i m → i.fill m n = some (b, m') → Reachable i m'
   | randomU32 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomU32 m = some (v, m') → Reachable i m'
   | randomU64 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomU64 m = some (v, m') → Reachable i m'
-  | randomF64 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomF64 m = some (v, m') → Reachable i m'
+  | randomF64Bits {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomF64Bits m = some (v, m') → Reachable i m'
   | randomBelow {m m' : i.Machine} {bound v : Nat} :
       Reachable i m → i.randomBelow m bound = some (v, m') → Reachable i m'
   | forkChild {m c m' : i.Machine} : Reachable i m → i.fork m = some (c, m') → Reachable i c
@@ -1843,8 +1758,8 @@ structure StreamObligations (G : Generator) (i : StreamImplementation) : Prop wh
   randomU32_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomU32 m) (i.view m) 4 (randomU32 G (i.view m)).1
   /-- `random_u64`. -/
   randomU64_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomU64 m) (i.view m) 8 (randomU64 G (i.view m)).1
-  /-- `random_f64`, as its bits. -/
-  randomF64_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomF64 m) (i.view m) 8 (randomF64 G (i.view m)).1
+  /-- `random_f64_bits`. -/
+  randomF64Bits_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomF64Bits m) (i.view m) 8 (randomF64Bits G (i.view m)).1
   /-- `random_below`, for every 64-bit bound: the spec's value when the loop
   ends inside the keystream, and no return when it does not end there. -/
   randomBelow_spec : ∀ bound, bound < 2 ^ 64 → ∀ m, i.Reachable m →
@@ -1875,8 +1790,13 @@ ephemeral ports), `ResolverObligations` (a DNS resolver),
 and `TlsClientObligations` or `TlsServerObligations`. Every field of a role
 is required: a role has no optional draws. The protocol spec that imports
 this one states, in its message rules, that the value the engine puts on
-the wire is the output of the role's function (the PATH_CHALLENGE data is
-`pathChallengeData`, ClientHello.random is `clientRandom`, and so on). -/
+the wire is the output of the role's function. PATH_CHALLENGE data is
+`pathChallengeData`. ClientHello.random and legacy_session_id are drawn
+once per connection with `clientRandom` and `legacySessionId`, then retained
+unchanged after HelloRetryRequest (RFC 8446 4.1.2); the second ClientHello
+does not call either draw again. Every outgoing DNS UDP attempt, including
+a retry, must be represented by `ResolverImplementation.querySent` with
+its actual wire ID, source port and destination. -/
 
 /-- Engine-wide secrets, each a window of the engine's keystream. -/
 inductive Secret where
@@ -1941,10 +1861,14 @@ bytes of its window, and a row has a window exactly while it is live; every
 window lies behind the engine's position and shares no byte with another; a
 window a transition hands out is new, past every byte used before; and a
 row's stream does not move back. A row that is removed loses its window, so
-creating it again takes a new window and a new seed: it never replays the
-old row's keystream. -/
+creating it again takes a new parent window. This does not assert that
+the bytes of distinct seed windows cannot collide. -/
 structure Separate (G : Generator) (E : Engine) : Prop where
   create_stream : ∀ seed, (E.stream (E.create seed)).seed = seed
+  /-- Fictionet's finite generator counter: root and row positions cannot
+  pass the end of their keystreams. -/
+  stream_bounded : ∀ seed e, E.Reachable seed e → (E.stream e).pos ≤ keystreamLength
+  row_bounded : ∀ seed e k s, E.Reachable seed e → E.row e k = some s → s.pos ≤ keystreamLength
   stream_forward : ∀ seed e e', E.Reachable seed e → E.Next e e' →
     (E.stream e').seed = (E.stream e).seed ∧ (E.stream e).pos ≤ (E.stream e').pos
   row_fork : ∀ seed e k s, E.Reachable seed e → E.row e k = some s →
@@ -1965,8 +1889,8 @@ theorem Separate.stream_seed {G : Generator} {E : Engine} (hS : Separate G E) {s
   | create => exact hS.create_stream seed
   | next hr hn ih => rw [(hS.stream_forward _ _ _ hr hn).1, ih]
 
-/-- Two live rows never hold clones of one stream: their seeds are keystream
-windows of the engine that share no byte. -/
+/-- Two live rows derive their seeds from parent keystream windows that
+share no position. This does not assert unequal seed bytes. -/
 theorem Separate.rows_apart {G : Generator} {E : Engine} (hS : Separate G E) {seed : Seed}
     {e : E.State} (hr : E.Reachable seed e) {k k' : E.Key} (hk : k ≠ k') {s s' : Stream}
     (h1 : E.row e k = some s) (h2 : E.row e k' = some s') :
@@ -1979,18 +1903,47 @@ theorem Separate.rows_apart {G : Generator} {E : Engine} (hS : Separate G E) {se
 
 /-- A connection's draws: the engine function `f`, on state `e` and row `k`,
 realizes the spec draw `d seed e k` on the row's stream: it is a transition,
-gives the same value and leaves the row's stream where the spec does, and
-does not return exactly when the spec's draw runs forever. -/
+gives the same value, keeps the row's fork window and every other row,
+and leaves its stream where the spec does. It does not return when the
+spec's draw runs forever or consumes beyond the finite keystream. -/
 def RealizesRow (E : Engine) {α : Type} (f : E.State → E.Key → Option (α × E.State))
     (d : Seed → E.State → E.Key → Draw α) : Prop :=
   ∀ seed e k s, E.Reachable seed e → E.row e k = some s →
     match d seed e k s with
-    | some (a, s') => ∃ e', f e k = some (a, e') ∧ E.Next e e' ∧ E.row e' k = some s'
+    | some (a, s') => if s'.pos ≤ keystreamLength then
+        ∃ e', f e k = some (a, e') ∧ E.Next e e' ∧
+        E.row e' k = some s' ∧ E.window e' (.row k) = E.window e (.row k) ∧
+        ∀ other, other ≠ k → E.row e' other = E.row e other ∧
+          E.window e' (.row other) = E.window e (.row other)
+      else f e k = none
     | none => f e k = none
 
+/-- A successful engine draw returns the specified value and preserves
+the identity of its row. -/
+theorem RealizesRow.result {E : Engine} {α : Type}
+    {f : E.State → E.Key → Option (α × E.State)} {d : Seed → E.State → E.Key → Draw α}
+    (h : RealizesRow E f d) {seed : Seed} {e e' : E.State} {k : E.Key} {s : Stream} {a : α}
+    (hr : E.Reachable seed e) (hs : E.row e k = some s) (hf : f e k = some (a, e')) :
+    ∃ s', d seed e k s = some (a, s') ∧ E.Next e e' ∧ E.row e' k = some s' ∧
+      E.window e' (.row k) = E.window e (.row k) ∧ s'.pos ≤ keystreamLength := by
+  have hd := h seed e k s hr hs
+  cases hx : d seed e k s with
+  | none => simp [hx, hf] at hd
+  | some value =>
+    obtain ⟨b, t⟩ := value
+    rw [hx] at hd
+    dsimp only at hd
+    split_ifs at hd with hb
+    swap
+    · simp [hf] at hd
+    obtain ⟨out, hout, hn, ht, hw, -⟩ := hd
+    rw [hf] at hout
+    cases hout
+    exact ⟨t, rfl, hn, ht, hw, hb⟩
+
 /-- A row that is created by a transition gets a window past every byte the
-engine had used: it never takes the window, so never the seed, of a row
-that was removed. -/
+engine had used: it never takes the parent window of a row that was
+removed. -/
 theorem Separate.new_row_fresh {G : Generator} {E : Engine} (hS : Separate G E) {seed : Seed}
     {e e' : E.State} (hr : E.Reachable seed e) (hn : E.Next e e') {k : E.Key} {p : Nat}
     (hk : E.row e k = none) (hp : E.window e' (.row k) = some p) : (E.stream e).pos ≤ p := by
@@ -2034,18 +1987,23 @@ structure IsnObligations (G : Generator) (E : Engine) (ticksPerSecond rate : Nat
 
 /-- RFC 6056 and RFC 5452 9.2: port selection as an engine presents it.
 `select e k d` picks a port for row `k` toward destination `d`, drawing from
-the row's stream (Algorithms 1, 2 and 5); `suitable e` is
-check_suitable_port and `portState e` the selection state. `sourcePort e k`
-is the ephemeral port row `k` uses as its source port (`none` when it has
-none, or bound a port the application named); the protocol spec that
-imports this one puts it on the wire. -/
+the row's stream (Algorithms 1, 2 and 5); `suitable e k d` is
+check_suitable_port for that row and destination. `sourcePort e k` is every
+assigned source port, including explicit application bindings; `ephemeral`
+marks those selected by the engine. `destination` includes the local
+address and the remote address and port; `protocol` identifies the transport.
+The importing engine must expose all live bindings and put these values
+on the wire. An unknown destination remains `none` until connection time. -/
 structure PortImplementation (E : Engine) where
   algorithm : PortAlgorithm
   range : PortRange
-  suitable : E.State → Nat → Bool
+  suitable : E.State → E.Key → Option Destination → Nat → Bool
   portState : E.State → PortState
   select : E.State → E.Key → Option Destination → Option (Option Nat × E.State)
   sourcePort : E.State → E.Key → Option Nat
+  ephemeral : E.State → E.Key → Bool
+  protocol : E.Key → Nat
+  destination : E.State → E.Key → Option Destination
 
 /-- What an engine proves about its ephemeral ports, under the world's
 `config` (RFC 6056 5). -/
@@ -2056,12 +2014,33 @@ structure PortObligations (G : Generator) (E : Engine) (config : PortConfig)
   separate : Separate G E
   /-- Only live rows have a source port. -/
   port_live : ∀ seed e k p, E.Reachable seed e → i.sourcePort e k = some p → (E.row e k).isSome
+  /-- Creation may contain explicit bindings, but ephemeral ports must be
+  selected by a transition. -/
+  initial_explicit : ∀ seed k, i.ephemeral (E.create seed) k = false
+  /-- RFC 6056 2.2: a candidate must not duplicate any live five-tuple,
+  including one bound explicitly by the application. Different destinations
+  may share a source port. -/
+  suitable_unique : ∀ seed e k d p, E.Reachable seed e → i.suitable e k (some d) p = true →
+    ∀ k', k' ≠ k → (E.row e k').isSome → i.protocol k' = i.protocol k →
+      i.destination e k' = some d → i.sourcePort e k' ≠ some p
+  /-- RFC 6056 2.2: every connected row has a unique five-tuple, including
+  after a destination is attached to a previously unconnected binding. -/
+  tuples_unique : ∀ seed e k k' d p, E.Reachable seed e → k' ≠ k →
+    i.protocol k' = i.protocol k → i.destination e k = some d →
+    i.destination e k' = some d → i.sourcePort e k = some p → i.sourcePort e k' ≠ some p
+  /-- RFC 6056 2.2 and 3.3: a successful selection installs the selected
+  port for its actual destination. -/
+  select_assigned : ∀ seed e k d p e', E.Reachable seed e →
+    i.select e k d = some (some p, e') →
+      i.sourcePort e' k = some p ∧ i.ephemeral e' k = true ∧ i.destination e' k = d
   /-- RFC 6056 3.3 and RFC 5452 9.2: a row's source port is one selection
   made for it while it was live: across a transition it is the port the row
   already had (the same row: its window unchanged), or the port `select`
   returned for the row in that transition. -/
-  port_selected : ∀ seed e e' k p, E.Reachable seed e → E.Next e e' → i.sourcePort e' k = some p →
-    (E.window e' (.row k) = E.window e (.row k) ∧ i.sourcePort e k = some p) ∨
+  port_selected : ∀ seed e e' k p, E.Reachable seed e → E.Next e e' →
+    i.ephemeral e' k = true → i.sourcePort e' k = some p →
+    (E.window e' (.row k) = E.window e (.row k) ∧
+      i.ephemeral e k = true ∧ i.sourcePort e k = some p) ∨
       ∃ s d, E.row e k = some s ∧ i.select e k d = some (some p, e')
   /-- RFC 6056 5 and 3.3. -/
   allowed : i.algorithm.Allowed config
@@ -2088,7 +2067,7 @@ structure PortObligations (G : Generator) (E : Engine) (config : PortConfig)
   of the algorithm. -/
   select_spec : ∀ d, RealizesRow E
     (fun e k => (i.select e k d).map fun r => ((r.1, i.portState r.2), r.2))
-    (fun _ e _ => selectPort G i.algorithm i.range (i.suitable e) d (i.portState e))
+    (fun _ e k => selectPort G i.algorithm i.range (i.suitable e k d) d (i.portState e))
 
 /-- RFC 6056 3.3.4: Algorithm 4's table always has TABLE_LENGTH entries, so
 every `table[index]` is an entry that selection moves on. -/
@@ -2103,23 +2082,34 @@ theorem PortObligations.table_length {G : Generator} {E : Engine} {config : Port
   | @next e e' hr hnext ih =>
     rcases h.state_kept seed e e' hr hnext with hk | ⟨k, s, d, r, hrow, hsel⟩
     · rw [hk, ih]
-    · have hs := h.select_spec d seed e k s hr hrow
-      beta_reduce at hs
-      revert hs
-      cases hd : selectPort G i.algorithm i.range (i.suitable e) d (i.portState e) s with
-      | none => intro hs; simp [hsel] at hs
-      | some x =>
-        obtain ⟨⟨res, st'⟩, s'⟩ := x
-        intro hs
-        obtain ⟨e'', he, -, -⟩ := hs
-        simp only [hsel, Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
-        obtain ⟨⟨-, hst⟩, rfl⟩ := he
-        rw [hst, (selectPort_state G _ _ _ _ _ _ _ _ _ hd).2.2, ih]
+    · have hm : (i.select e k d).map (fun r => ((r.1, i.portState r.2), r.2)) =
+          some ((r, i.portState e'), e') := by rw [hsel]; rfl
+      obtain ⟨s', hd, -⟩ := (h.select_spec d).result hr hrow hm
+      rw [(selectPort_state G _ _ _ _ _ _ _ _ _ hd).2.2, ih]
 
-/-- RFC 5452 9.2: a resolver: port selection, the source port of each
-outstanding query (row, `sourcePort`), and the query ID draw. -/
+/-- RFC 6056 2.2: an actual selected port cannot collide with another live
+row's five-tuple. This uses the algorithm's acceptance theorem and the
+engine's meaning of suitability together. -/
+theorem PortObligations.selected_unique {G : Generator} {E : Engine} {config : PortConfig}
+    {i : PortImplementation E} (h : PortObligations G E config i)
+    {seed : Seed} {e e' : E.State} {k k' : E.Key} {s : Stream} {d : Destination} {p : Nat}
+    (hr : E.Reachable seed e) (hs : E.row e k = some s)
+    (hsel : i.select e k (some d) = some (some p, e')) (hne : k' ≠ k)
+    (hlive : (E.row e k').isSome) (hproto : i.protocol k' = i.protocol k)
+    (hdest : i.destination e k' = some d) : i.sourcePort e k' ≠ some p := by
+  have hm : (i.select e k (some d)).map (fun r => ((r.1, i.portState r.2), r.2)) =
+      some ((some p, i.portState e'), e') := by rw [hsel]; rfl
+  obtain ⟨s', hd, -⟩ := (h.select_spec (some d)).result hr hs hm
+  have accepted := (selectPort_sound G _ _ _ _ _ _ _ _ _ hd).1
+  exact h.suitable_unique seed e k d p hr accepted k' hne hlive hproto hdest
+
+/-- RFC 5452 9.2: a resolver's draws and outgoing UDP query attempts.
+`querySent e k d id port e'` represents every emitted attempt, including
+retries, with its actual wire values. Rows may be long-lived sockets;
+each attempt must still select afresh. -/
 structure ResolverImplementation (E : Engine) extends PortImplementation E where
   queryId : E.State → E.Key → Option (Nat × E.State)
+  querySent : E.State → E.Key → Option Destination → Nat → Nat → E.State → Prop
 
 /-- What a resolver proves, under the world's `config`. `Separate` comes
 with `ports`. -/
@@ -2133,15 +2123,48 @@ structure ResolverObligations (G : Generator) (E : Engine) (config : PortConfig)
   unpredictable : i.algorithm.Unpredictable
   /-- RFC 5452 9.2: "as large as possible and practicable". -/
   range : DnsPortRange i.range
-  /-- RFC 5452 9.2: "multiple different source ports simultaneously". -/
+  /-- RFC 5452 9.2 with Fictionet's stronger binding policy: all bound
+  resolver rows use distinct numeric ports, including idle bindings. -/
   distinct : ∀ seed e, E.Reachable seed e → DistinctSourcePorts (i.sourcePort e)
   /-- RFC 5452 9.2: "an unpredictable query ID ... the full range". -/
   queryId : RealizesRow E i.queryId (fun _ _ _ => EntropySpec.queryId G)
+  /-- RFC 5452 9.2: each outgoing UDP attempt selects its port and draws its
+  ID, even on a retained socket. A retained port alone cannot justify a
+  send. The selected number may coincide with an earlier draw by chance. -/
+  query_selected : ∀ seed e k d id port e', E.Reachable seed e →
+    i.querySent e k d id port e' → ∃ s middle,
+      E.row e k = some s ∧ i.select e k d = some (some port, middle) ∧
+      i.queryId middle k = some (id, e') ∧ i.sourcePort e' k = some port ∧
+      i.destination e' k = d
+
+/-- RFC 5452 9.2: even on a retained socket, each UDP query consumes fresh
+stream bytes. A send cannot reuse an earlier selection and draw state. -/
+theorem ResolverObligations.query_advances {G : Generator} {E : Engine} {config : PortConfig}
+    {i : ResolverImplementation E} (h : ResolverObligations G E config i)
+    {seed : Seed} {e e' : E.State} {k : E.Key} {s : Stream} {d : Option Destination}
+    {id port : Nat} (hr : E.Reachable seed e) (hs : E.row e k = some s)
+    (hsent : i.querySent e k d id port e') :
+    ∃ s', E.row e' k = some s' ∧ s.pos < s'.pos := by
+  obtain ⟨start, middle, hstart, hsel, hid, -, -⟩ :=
+    h.query_selected seed e k d id port e' hr hsent
+  have hm : (i.select e k d).map (fun r => ((r.1, i.portState r.2), r.2)) =
+      some ((some port, i.portState middle), middle) := by rw [hsel]; rfl
+  obtain ⟨sm, -, hn, hrow, hw, -⟩ := (h.ports.select_spec d).result hr hs hm
+  have forward := h.ports.separate.row_forward seed e middle k s sm hr hn hs hrow hw
+  obtain ⟨out, hdraw, -, hout, -⟩ := h.queryId.result (.next hr hn) hrow hid
+  have advance : out.pos = sm.pos + 2 := by
+    simp only [EntropySpec.queryId, drawBytes, bind, StateT.bind, Option.bind, pure, StateT.pure,
+      Option.some.injEq, Prod.mk.injEq] at hdraw
+    rw [← hdraw.2]
+    rfl
+  exact ⟨out, hout, by omega⟩
 
 /-! ### QUIC -/
 
 /-- RFC 9000: the draws of every QUIC endpoint, client or server, each from
-the stream of the connection's row. -/
+the stream of the connection's row. Every locally issued ID, including
+initial and preferred-address IDs, must come from `issueConnectionId`.
+Nodes sharing a static key must be represented by one engine history. -/
 structure QuicEndpointImplementation (E : Engine) where
   cidLength : Nat
   issued : E.State → E.Key → List Bytes
@@ -2176,11 +2199,12 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   /-- RFC 9000 5.1: a new ID differs from every ID issued on the
   connection. -/
   avoid_own : ∀ seed e k, E.Reachable seed e → (E.row e k).isSome → i.issued e k ⊆ i.avoid e k
-  /-- RFC 9000 10.3.2: with a static key, "the combination of connection ID
-  and static key MUST NOT be used for another connection": a new ID also
-  differs from every ID issued on the engine's other live connections. -/
-  avoid_others : i.resetTokens = .keyed → ∀ seed e k k', E.Reachable seed e → (E.row e k).isSome →
-    (E.row e k').isSome → i.issued e k' ⊆ i.avoid e k
+  /-- RFC 9000 10.3.2: with a static key, exclude every previously issued
+  ID, including IDs from closed connections and previous incarnations of
+  the same row. History is a trace property, not a required stored list. -/
+  avoid_others : i.resetTokens = .keyed → ∀ seed before after e k k' cid,
+    E.Reachable seed before → i.issueConnectionId before k' = some (cid, after) →
+    Relation.ReflTransGen E.Next after e → (E.row e k).isSome → cid ∈ i.avoid e k
   /-- RFC 9000 5.1: an issued ID is remembered for the rest of the
   connection. -/
   issued_grows : Grows E i.issued i.issueConnectionId
@@ -2221,6 +2245,23 @@ structure QuicEndpointObligations (G : Generator) (E : Engine) (i : QuicEndpoint
   spinDisabled : RealizesRow E i.spinDisabled (fun _ _ _ => EntropySpec.spinDisabled G i.spinDenominator)
   /-- RFC 9000 17.4 (RECOMMENDED, picked here): a random value. -/
   spinValue : RealizesRow E i.spinValue (fun _ _ _ => EntropySpec.spinValue G)
+
+/-- RFC 9000 10.3.2: an ID issued under the static key can never be issued
+again later, even if the old connection closed and its row was reused. -/
+theorem QuicEndpointObligations.never_reissued {G : Generator} {E : Engine}
+    {i : QuicEndpointImplementation E} (h : QuicEndpointObligations G E i)
+    (hkey : i.resetTokens = .keyed) {seed : Seed} {before after e e' : E.State}
+    {old current : E.Key} {cid next : Bytes} {s : Stream}
+    (hbefore : E.Reachable seed before) (hissued : i.issueConnectionId before old = some (cid, after))
+    (hpath : Relation.ReflTransGen E.Next after e) (hr : E.Reachable seed e)
+    (hs : E.row e current = some s) (hnext : i.issueConnectionId e current = some (next, e')) :
+    next ≠ cid := by
+  have used := h.avoid_others hkey seed before after e current old cid hbefore hissued hpath
+    (by simp [hs])
+  obtain ⟨s', hd, -⟩ := h.issueConnectionId.result hr hs hnext
+  have fresh := (drawFresh_fresh G _ _ _ _ _ hd).1
+  intro heq
+  exact fresh (heq ▸ used)
 
 /-- RFC 9000 7.2: a client's first Destination Connection ID. -/
 structure QuicClientImplementation (E : Engine) where
@@ -2300,7 +2341,7 @@ example (G : Generator) :
     ¬ TlsClientObligations G E ⟨fun _ _ => none, fun _ _ => none⟩ := by
   intro E h
   have := h.clientRandom zeroSeed () () _ .create rfl
-  simp [clientRandom, drawBytes] at this
+  simp [clientRandom, drawBytes, fill, Stream.skip, Stream.new, keystreamLength] at this
 
 /-- RFC 9000 5.1 and RFC 8446 4.3.2: an engine that hands out a value and
 never records it fails `Grows`, so it cannot meet `issued_grows` or
@@ -2312,5 +2353,10 @@ example :
   intro E h
   have := (h zeroSeed () () () .create trivial rfl rfl).1 [] rfl
   simp at this
+
+#print axioms RealizesRow.result
+#print axioms PortObligations.selected_unique
+#print axioms ResolverObligations.query_advances
+#print axioms QuicEndpointObligations.never_reissued
 
 end EntropySpec

@@ -1,6 +1,9 @@
 module
 
-public import FictionetProtoPrefixInt
+public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
+public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_Insts_Fictionet_codecEmitEmit_emit_loop
+public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
+public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_next
 public import Library
 public import PrefixIntProtoSpec
 public import SpecFacts
