@@ -75,7 +75,7 @@ required by this existing endpoint profile remain so.
 | 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
 | 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
-| 7.1 | Use fixed HKDF labels, the negotiated hash and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
+| 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
 | 7.5 | Use exporter_master_secret unless early use is explicitly requested; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter` |
@@ -643,6 +643,9 @@ structure RecordServicesOk (w : Codec) (k : Crypto) : Prop where
   expandLength : ∀ h secret label length, (k.expand h secret label length).length = length
   nonceParameters : ∀ s info, k.suite s = some info →
     Tls.AeadNonceParametersOk info.nonceMin info.nonceMax
+  /-- Appendix B.4: a suite identifies its handshake HKDF hash. The
+  crypto service cannot reinterpret a registered wire identifier. -/
+  suiteHash : ∀ s info, k.suite s = some info → Tls.suiteHash s = some info.hash
 
 /-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. The
 last clause gives the effect queue room for everything one peer record can
@@ -2274,7 +2277,7 @@ def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
 
 open scoped Classical in
 def crypto : Crypto where
-  suite _ := some info
+  suite s := (Tls.suiteHash s).map (fun hash => { info with hash })
   hash h _ := List.replicate h.length 0
   hmac h _ _ := List.replicate h.length 0
   expand _ _ _ length := List.replicate length 0
@@ -2331,7 +2334,9 @@ theorem supported : Supported codec crypto config := by
     by decide, by decide, by decide, by decide, by decide, ?_,
     by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_⟩
   · intro s _
-    exact ⟨info, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
+    rename_i member
+    rcases member with rfl | rfl | rfl
+    all_goals exact ⟨_, rfl, by decide, by decide, by decide, by decide, by decide, fun _ => by decide⟩
   · intro group member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
@@ -2394,17 +2399,30 @@ theorem supported : Supported codec crypto config := by
       simp only [codec, peerMessage] at decoded
       split_ifs at decoded
   · intro s found seen
-    simp only [crypto, Option.some.injEq] at seen
-    subst seen
-    exact ⟨by decide, fun _ _ _ _ => rfl⟩
-  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_⟩
+    cases hash : Tls.suiteHash s with
+    | none => simp [crypto, hash] at seen
+    | some hash =>
+      simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+      subst found
+      exact ⟨by change 0 ≤ 255; decide, fun _ _ _ _ => rfl⟩
+  · refine ⟨fun _ => rfl, fun _ _ _ => rfl, ?_, ?_, ?_⟩
     · intro h secret label length
       simp [crypto]
     · intro s found seen
-      simp only [crypto, Option.some.injEq] at seen
-      subst seen
-      change 12 ≤ 12 ∧ 8 ≤ 12 ∧ max 8 12 ≤ 12
-      decide
+      cases hash : Tls.suiteHash s with
+      | none => simp [crypto, hash] at seen
+      | some hash =>
+        simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+        subst found
+        change 12 ≤ 12 ∧ 8 ≤ 12 ∧ max 8 12 ≤ 12
+        decide
+    · intro s found seen
+      cases hash : Tls.suiteHash s with
+      | none => simp [crypto, hash] at seen
+      | some hash =>
+        simp only [crypto, hash, Option.map_some, Option.some.injEq] at seen
+        subst found
+        rfl
 
 def start : State := {}
 def shared : State :=
@@ -2541,7 +2559,7 @@ attribute [local simp]
   Tls.ClientHello.exts Tls.ServerHello.exts Side.peer
 attribute [local simp]
   findExt Has ExtIs extension sigs certSigs offered grouped modes
-attribute [local simp] Tls.HashAlg.length
+attribute [local simp] Tls.HashAlg.length Tls.suiteHash
 attribute [local simp] placeVersions placeGroups placeSchemes placeShares
   placeCertificateTypes placeVersion placeShare placeCertificateType
 attribute [local simp] goodNil goodCons
@@ -2647,6 +2665,7 @@ theorem receiveStep (c : State) (m : Body) (phase : Phase)
   · exact recordGood
   · exact framed.2.2.1
   · simp only [crypto, ready.2.2.2.2.2.1]
+    rfl
   · simp only [ready.2.2.2.2.1, ne_eq, reduceCtorEq, not_false_eq_true]
   · exact ready.2.2.2.2.2.2
   · simp only [crypto, framed.2.2.2.1]
