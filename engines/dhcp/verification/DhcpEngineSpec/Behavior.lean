@@ -252,6 +252,30 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
   (∀ k', k' ≠ k → db'.binding k' = db.binding k' ∨
     (db.active now k' = none ∧ db'.binding k' = none))
 
+/-- All server MUSTs on one reply datagram, with `want` the §4.3.1
+selection. -/
+def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
+    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
+  Conforms b m ∧ ServerSendMust self s m ∧ ServerTimesMust m ∧
+    ServerParamsMust self want s m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
+
+/-- The complete contract for an actual reply, including selected
+parameters, routing, size, source ownership and server reachability.
+An INFORM intentionally has no existing-binding input to selection. -/
+def ServerReplyOk (self : IPv4 → Prop) (cfg : ServerConfig) (rxIface : IPv4)
+    (db : ServerDb) (req : Message) (x : ServerSend × Message × Bytes × Dest) : Prop :=
+  let binding := match x.1 with
+    | .ackInform _ => none
+    | _ => db.binding (cfg.key req rxIface)
+  (∃ want, cfg.SelectOk binding (netOf req rxIface) req want ∧
+    ServerEncodeMust self want x.1 x.2.1 x.2.2.1) ∧
+    ReplyDestOk cfg.canUnicast x.1 x.2.1 x.2.2.2 ∧
+    DatagramSizeOk x.2.2.1 x.2.2.2 ∧
+    x.2.2.1.length + x.2.2.2.ipHeaderLength + 8 ≤
+      ((req.u16Opt 57).map UInt16.toNat).getD 576 ∧
+    (∃ a, x.2.2.2.srcIp = some a ∧ self a) ∧
+    (∃ a, x.2.1.serverId = some a ∧ cfg.reachable (cfg.subnetOf (netOf req rxIface)) a)
+
 /-- One server step at time `now` on receiving `req` on the interface with
 address `rxIface` (RFC 2131 §3.1, §3.2, §3.4, §4.2, §4.3): the reply it
 may send (or none) and the new database. Servers "are not required to
@@ -315,24 +339,18 @@ def ServerStep (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIface 
     -- §3.4, §4.3.5: an ACK with local parameters, no address allocation;
     -- the server "MUST NOT check for an existing lease". Section 4.2
     -- permits administrative refusal. An unanswerable request must be
-    -- refused: RFC 6842 section 3 requires echoing its client identifier,
-    -- including a long identifier split under RFC 3396 sections 4 and 6,
-    -- while section 3.5 and RFC 2132 section 9.10 bound the reply size.
+    -- refused. All reply rules must hold together: parameter selection
+    -- and client-subnet reachability (sections 4.3.1 and 4.1), direct
+    -- addressing (section 4.3.5), and encoding and size. Testing the core
+    -- message alone could demand a reply with no valid server identifier.
     db.sameLeases db' ∧
-      ((reply = none ∧ ¬ ∃ m b, Conforms b m ∧
-        ServerSendMust self (.ackInform req) m ∧ ServerBytesMust (.ackInform req) b) ∨
+      ((reply = none ∧ ¬ ∃ x, x.1 = .ackInform req ∧
+        ServerReplyOk self cfg rxIface db req x) ∨
        ∃ m, reply = some (.ackInform req, m))
   | _, _ =>
     -- §4.3: a server receives DHCPDISCOVER, DHCPREQUEST, DHCPDECLINE,
     -- DHCPRELEASE and DHCPINFORM from clients only.
     reply = none ∧ db.sameLeases db'
-
-/-- All server MUSTs on one reply datagram, with `want` the §4.3.1
-selection. -/
-def ServerEncodeMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes)
-    (s : ServerSend) (m : Message) (b : Bytes) : Prop :=
-  Conforms b m ∧ ServerSendMust self s m ∧ ServerTimesMust m ∧
-    ServerParamsMust self want s m ∧ ServerBytesMust s b ∧ ServerOrderMust s m b
 
 /-- A whole server step is correct when the step is allowed and its reply
 (message, datagram and addressing) meets every MUST. -/
@@ -340,18 +358,7 @@ def ServerStepOk (self : IPv4 → Prop) (cfg : ServerConfig) (now : Nat) (rxIfac
     (db : ServerDb) (req : Message) (reply : Option (ServerSend × Message × Bytes × Dest))
     (db' : ServerDb) : Prop :=
   ServerStep self cfg now rxIface db req (reply.map fun x => (x.1, x.2.1)) db' ∧
-  ∀ x, reply = some x →
-    let binding := match x.1 with
-      | .ackInform _ => none
-      | _ => db.binding (cfg.key req rxIface)
-    (∃ want, cfg.SelectOk binding (netOf req rxIface) req want ∧
-      ServerEncodeMust self want x.1 x.2.1 x.2.2.1) ∧
-      ReplyDestOk cfg.canUnicast x.1 x.2.1 x.2.2.2 ∧
-      DatagramSizeOk x.2.2.1 x.2.2.2 ∧
-      x.2.2.1.length + x.2.2.2.ipHeaderLength + 8 ≤
-        ((req.u16Opt 57).map UInt16.toNat).getD 576 ∧
-      (∃ a, x.2.2.2.srcIp = some a ∧ self a) ∧
-      (∃ a, x.2.1.serverId = some a ∧ cfg.reachable (cfg.subnetOf (netOf req rxIface)) a)
+  ∀ x, reply = some x → ServerReplyOk self cfg rxIface db req x
 
 /-- RFC 2131 §2 and RFC 2132 §8.4, §9.13: fields the server must ignore
 cannot influence its decision. Reserved flags are still copied to replies
