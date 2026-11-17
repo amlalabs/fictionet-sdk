@@ -1,4 +1,4 @@
-import DhcpEngineSpec
+import DhcpEngineSpec.Satisfiable
 import DhcpDecode
 
 /-! The receive boundary uses the translated Rust decoder and option
@@ -22,7 +22,43 @@ theorem receive_obligations :
     (∀ b w m, Dhcp.Conforms b w → Interface.ofWire w = some m → receive b = some m) :=
   Interface.receiveWith_obligations DhcpDecode.checkedDecoder_correct rejects_op_mismatch
 
+/-- Retain the existing specification model's transitions and encoder;
+replace its receive parser with the translated decoder. -/
+noncomputable def client (c : ClientConfig) : Interface.Client ClientState :=
+  { Satisfiable.client c with receive := receive }
+
+noncomputable def server (c : ServerConfig) : Interface.Server ServerState :=
+  { Satisfiable.server c with receive := Satisfiable.serverReceive DhcpDecode.checkedDecoder }
+
+theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
+  start := rfl
+  step := fun _ _ _ _ _ enabled => Satisfiable.clientStep_spec enabled
+  receiveSound := receive_obligations.1
+  receiveConforming := receive_obligations.2
+  sendSound := (Satisfiable.client_obligations c).sendSound
+  sendComplete := (Satisfiable.client_obligations c).sendComplete
+
+theorem server_obligations (c : ServerConfig) : Interface.ServerObligations c (server c) where
+  start := fun _ _ _ => rfl
+  step := fun _ _ _ _ _ _ _ _ _ enabled => Satisfiable.serverStep_spec enabled
+  receiveSound := by
+    intro i x accepted
+    obtain ⟨m, projected, rfl⟩ := Option.map_eq_some_iff.1 accepted
+    exact ⟨receive_obligations.1 _ _ projected, rfl, rfl⟩
+  receiveConforming := by
+    intro i w m conforms projected
+    show Satisfiable.serverReceive DhcpDecode.checkedDecoder i = _
+    unfold Satisfiable.serverReceive
+    have accepted : Interface.receiveWith DhcpDecode.checkedDecoder i.payload = some m :=
+      receive_obligations.2 _ _ _ conforms projected
+    rw [accepted]
+    rfl
+  sendSound := (Satisfiable.server_obligations c).sendSound
+  sendComplete := (Satisfiable.server_obligations c).sendComplete
+
 #print axioms rejects_op_mismatch
 #print axioms receive_obligations
+#print axioms client_obligations
+#print axioms server_obligations
 
 end DhcpEngineSpec.TranslatedCodec

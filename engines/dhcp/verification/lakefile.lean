@@ -35,4 +35,4 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
     `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.DeclineFrame,
-    `DhcpEngineSpec.TranslatedCodec]
+    `DhcpEngineSpec.TranslatedCodec, `DhcpEngineSpec.ClientSession]
