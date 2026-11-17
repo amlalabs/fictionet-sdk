@@ -52,16 +52,43 @@ fn padded(state: u8) -> bool {
     state < 19
 }
 
-pub fn encoded_len(plain: &[u8]) -> usize {
+#[inline(always)]
+fn short_len(plain: &[u8]) -> usize {
     let mut bits = 0usize;
-    for &byte in plain {
-        let length = match LENGTHS.get(usize::from(byte)).copied() {
-            Some(length) => usize::from(length),
-            None => 0,
-        };
-        bits = bits.saturating_add(length);
+    let mut i = 0usize;
+    while i < plain.len() {
+        bits += LENGTHS[plain[i] as usize] as usize;
+        i += 1;
     }
-    bits.div_ceil(8)
+    (bits + 7) >> 3
+}
+
+fn long_len(plain: &[u8]) -> usize {
+    let mut bits = 0u128;
+    let mut i = 0usize;
+    while i < plain.len() {
+        bits += LENGTHS[plain[i] as usize] as u128;
+        i += 1;
+    }
+    let octets = (bits + 7) >> 3;
+    if octets > usize::MAX as u128 {
+        usize::MAX
+    } else {
+        octets as usize
+    }
+}
+
+/// The encoded octet count, saturated only when that count exceeds `usize`.
+#[inline(always)]
+pub fn encoded_len(plain: &[u8]) -> usize {
+    if plain.is_empty() {
+        return 0;
+    }
+    // At most thirty bits per symbol, with room for rounding to octets.
+    if plain.len() <= usize::MAX / 32 {
+        return short_len(plain);
+    }
+    long_len(plain)
 }
 
 /// Transforms coded octets into symbols, holding those of one octet until
