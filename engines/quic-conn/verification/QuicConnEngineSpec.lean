@@ -1,5 +1,6 @@
 import Std.Tactic
 import QuicProtoSpec.Version
+import QuicProtoSpec.Types
 import TlsProtoSpec
 
 /-!
@@ -264,11 +265,6 @@ outgoing values (RFC 9000 section 17.4).
 -/
 
 namespace QuicSpec
-
-/-- RFC 9000 sections 5 and 7: the initiating and accepting endpoints. -/
-inductive Role where
-  | client | server
-  deriving DecidableEq
 
 /-- RFC 9000 section 7: the role of the other endpoint. -/
 def Role.peer : Role → Role
@@ -611,24 +607,6 @@ def AckRanges : List (Nat × Nat) → Prop
 /-- RFC 9000 section 19.3: the packet numbers covered by a range list. -/
 def Covers (ranges : List (Nat × Nat)) (n : Nat) : Prop :=
   ∃ lo hi, (lo, hi) ∈ ranges ∧ lo ≤ n ∧ n ≤ hi
-
-/-- RFC 9000 section 2.1: corresponds to protocol QuicSpec.Dir. -/
-inductive Dir where
-  | bidi | uni
-  deriving DecidableEq
-
-/-- RFC 9000 section 19.3.1: corresponds to protocol QuicSpec.AckRange. -/
-structure AckRange where
-  gap : Nat
-  len : Nat
-  deriving DecidableEq
-
-/-- RFC 9000 section 19.3.2: corresponds to protocol QuicSpec.EcnCounts. -/
-structure EcnCounts where
-  ect0 : Nat
-  ect1 : Nat
-  ce : Nat
-  deriving DecidableEq
 
 /-- RFC 9000 section 13.4.1: IP metadata, not part of a QUIC packet. -/
 inductive EcnMark where
