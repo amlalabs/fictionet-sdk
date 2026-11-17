@@ -696,8 +696,9 @@ structure Config where
   section 6.2.1.1). UDP remains in the provider's receive buffer. -/
   maxQueued : Nat := 2048
   maxQueuedPositive : 0 < maxQueued := by decide
-  /-- Retained runtime work and reserved future outputs. Trusted zone and
-  server configuration is outside this allocation budget. -/
+  /-- Queued runtime work, connections, opens and reserved future outputs.
+  The singleton entropy slot and optional 1024-entry RTT cache have fixed
+  storage outside this budget. Trusted configuration is unlimited. -/
   maxRetained : Nat := 65536
   maxRetainedPositive : 0 < maxRetained := by decide
   serverIdle : Nat := 5000
@@ -823,26 +824,26 @@ def pendingCredits (p : Pending) : Nat := 2 * p.remaining + 1
 
 def clientCredits (ps : List Pending) : Nat := (ps.map pendingCredits).sum
 
-/-- Retained queues and metadata plus future outputs reserved by live
-lookups. Trusted zone snapshots and configured server lists are shared
+/-- Retained work queues and connection metadata plus future outputs
+reserved by live lookups. The fixed entropy slot and RTT cache are counted
+separately. Trusted zone snapshots and configured server lists are shared
 configuration, not peer-grown runtime queues. -/
 def retainedCredits (s : State) : Nat :=
-  s.output.length + s.asked.length + s.connections.length + s.opening.length +
-    s.draws.length + s.rtts.length + clientCredits s.lookups
+  s.output.length + s.asked.length + s.connections.length + s.opening.length + clientCredits s.lookups
 
 def CreditRoom (cfg : Config) (s : State) : Prop := retainedCredits s < cfg.maxRetained
 
 instance (cfg : Config) (s : State) : Decidable (CreditRoom cfg s) :=
   inferInstanceAs (Decidable (retainedCredits s < cfg.maxRetained))
 
-/-- The caller reserves all future client operations and one entropy slot
-up front. If these credits are unavailable, lookup returns API busy
-without retaining it. -/
+/-- The caller reserves all future client operations up front. If these
+credits are unavailable, lookup returns API busy without retaining it.
+The separate fixed entropy slot remains usable even at a full work budget. -/
 def LookupRoom (cfg : Config) (s : State) : Prop :=
-  retainedCredits s + (2 * cfg.workLimit + 1) + 1 ≤ cfg.maxRetained
+  retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained
 
 instance (cfg : Config) (s : State) : Decidable (LookupRoom cfg s) :=
-  inferInstanceAs (Decidable (retainedCredits s + (2 * cfg.workLimit + 1) + 1 ≤ cfg.maxRetained))
+  inferInstanceAs (Decidable (retainedCredits s + (2 * cfg.workLimit + 1) ≤ cfg.maxRetained))
 
 /-- A response queued for the host consumes the same reservation as the
 question held before it. This count covers the server response workload. -/
@@ -1012,7 +1013,8 @@ def ReplyMatches (s : State) (route : Route) (m : Message) (p : Pending) (size :
 
 /-- RFC 1035 sections 7.2 and 7.3: no RTT sample is guessed when a response
 could refer to a retransmission. The average weights the previous estimate
-and new sample equally; the RFC prescribes no particular smoothing formula. -/
+and new sample equally; the RFC prescribes no particular smoothing formula.
+This optional prediction cache keeps the most recent 1024 endpoint pairs. -/
 def recordRtt (s : State) (p : Pending) (route : Route) : State :=
   match route with
   | .tcp _ => s
@@ -2327,6 +2329,9 @@ keys, a pending open or a listener), and size fallbacks meet
 server-work slot. Unread TCP bytes stay with TCP; unread UDP datagrams stay
 in the provider's finite receive buffer, which may drop them. This applies
 before delivery: every consumed message still gets its required reply.
+Provider connection acceptance also reserves retained credit. Entropy is
+polled only after the preceding draw has been consumed; its one fixed slot
+remains available when runtime work has filled the allocation budget.
 Every other input may arrive at any time. -/
 def InputBelow (cfg : Config) (s : State) : Input → Prop
   | .message (.udp l r) m size => UdpBelow cfg l r ∧ ServerRoom cfg s ∧ MessageBelow m size
@@ -2334,7 +2339,7 @@ def InputBelow (cfg : Config) (s : State) : Input → Prop
   | .message (.tcp _) m size => ServerRoom cfg s ∧ MessageBelow m size
   | .malformed (.tcp _) f => ServerRoom cfg s ∧ MalformedBelow f
   | .established c => Establishment cfg s c ∧ CreditRoom cfg s
-  | .entropy _ _ => s.draws = [] ∧ CreditRoom cfg s
+  | .entropy _ _ => s.draws = []
   | .reduceUdp handle size => ReduceAllowed cfg s handle size
   | _ => True
 
