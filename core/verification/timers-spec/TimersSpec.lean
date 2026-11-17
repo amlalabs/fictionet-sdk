@@ -92,9 +92,12 @@ order is by deadline, then by the key order `cmp`, which must satisfy
 `Std.TransCmp` and `Std.LawfulEqCmp` (Rust's `Ord` laws). Times are the
 world clock's `u64` ticks (`tickLimit`). The capacity is the caller's: an
 implementation holding `capacity` timers proves
-`TimersSpec.RequiredRefinement cmp capacity`, and a table sized by a type
-parameter proves `TimersSpec.RequiredRefinementAtEveryCapacity`, every size below
-`capacityLimit`. Reading the earliest deadline is meant to be
+`TimersSpec.RequiredRefinement cmp capacity`. `fictionet_core`'s table is
+sized by a type parameter `N` and keyed by the rows `0..N` of an `N`-row
+`core::Table`; it proves `TimersSpec.RequiredRefinementAtEveryCapacity`
+(keys `Fin N` in ascending order, every size below `capacityLimit`). An
+engine keeps each entry in a row and arms the row's timer, so its equal
+deadlines fire in row order. Reading the earliest deadline is meant to be
 cheap, but cost is measured, not proved.
 
 **Schedules.** Durations are ticks; a `TickRate` turns RFC milliseconds and

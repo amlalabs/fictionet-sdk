@@ -21,6 +21,28 @@ open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
 
+/-- A number parser starts with no bytes and no result. -/
+theorem uint_new (E T : Type) (N : Usize) :
+    parse.Uint.new E T N =
+      ok (⟨0#u64, 0#usize, false, none, ()⟩ : parse.Uint E T N) := by
+  unfold parse.Uint.new
+  rfl
+
+/-- The big-endian byte layout starts its number parser. -/
+theorem u8_parser :
+    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser =
+      ok (⟨0#u64, 0#usize, false, none, ()⟩ : parse.Uint parse.Be U8 1#usize) := by
+  unfold U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser
+  exact uint_new _ _ _
+
+/-- The big-endian word layout starts its number parser. -/
+theorem int16_be_parser :
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+      parse.Be.Insts.Fictionet_codecParseEndian =
+      ok (⟨0#u64, 0#usize, false, none, ()⟩ : parse.Uint parse.Be U16 2#usize) := by
+  unfold layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+  exact uint_new _ _ _
+
 /-! ## The laws of a byte order and a number type -/
 
 section Laws
@@ -589,6 +611,34 @@ theorem uint_reset (s : parse.Uint E T N) :
       parse.Uint.new E T N :=
   rfl
 
+/-- After a number source gives no item, its next call also gives no item. -/
+theorem uint_next_none_repeat (s t : parse.Uint E T N)
+    (h : (uintParser N endian number).next s = ok (none, t)) :
+    (uintParser N endian number).next t = ok (none, t) := by
+  have htake {X : Type} (o : Option X) : core.option.Option.take o = (o, none) := rfl
+  rcases s with ⟨so, hv, given, out, kind⟩
+  simp only [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next,
+    htake] at h
+  split_ifs at h
+  · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
+        ok (none, t) at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨ho, ht⟩ := h
+    subst t
+    subst out
+    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+  · simp at h
+  · simp at h
+  · change ok (out, (⟨so, hv, given, none, kind⟩ : parse.Uint E T N)) =
+        ok (none, t) at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨ho, ht⟩ := h
+    subst t
+    subst out
+    simp [uintParser, parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, *]
+
 end Parts
 
 end CodecMeaning
+
+#print axioms CodecMeaning.uint_next_none_repeat

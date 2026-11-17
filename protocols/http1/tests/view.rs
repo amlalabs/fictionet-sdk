@@ -11,11 +11,12 @@
 mod drive;
 
 use drive::{Kept, Tree, Varied, emit_in};
-use fictionet_codec::layout::Layout;
-use fictionet_codec::parse::Span;
-use fictionet_codec::view::{Moved, Name, Print, Value, View, read};
+use fictionet_codec::Fed;
+use fictionet_codec::layout::{Int, Layout, ListOf};
+use fictionet_codec::parse::{Be, Span};
+use fictionet_codec::view::{Name, Print, Value, View, read};
 use fictionet_proto_http1::http1::{Message, Method};
-use fictionet_proto_modbus::modbus::{Frame, Request};
+use fictionet_proto_modbus::modbus::{Frame, Header, ReadRange, frame};
 use fictionet_proto_prefix_int::prefix_int::{Integer, PutInteger};
 use fictionet_proto_qpack::qpack::FieldSection;
 use rmodbus::client::ModbusRequest;
@@ -75,6 +76,14 @@ fn on(wire: &[u8], span: Span) -> &[u8] {
     &wire[span.start..span.end]
 }
 
+fn parsed_byte(bytes: &[u8]) -> u8 {
+    let found = drive::run(u8::parser(), &[bytes]).expect("a byte");
+    let [Fed::Last(byte)] = found.as_slice() else {
+        panic!("one byte has one parsed value");
+    };
+    *byte
+}
+
 #[test]
 fn the_view_of_a_modbus_frame_shows_the_header_and_the_request_in_it() {
     // rmodbus writes: unit 9, transaction 0x0bad, set three holding
@@ -87,24 +96,63 @@ fn the_view_of_a_modbus_frame_shows_the_header_and_the_request_in_it() {
 
     // The frame first. Its PDU is then read as a request, and shown where
     // the PDU is in the frame.
+    let pdu = match frame(&wire) {
+        Frame::Adu { pdu, end, .. } => {
+            assert_eq!(end, wire.len());
+            pdu
+        }
+        other => panic!("rmodbus wrote an incomplete frame: {other:?}"),
+    };
     let frame = shown("Modbus/TCP frame", |view| {
-        let end = read(&mut Frame::parser(), &wire, 0, view).expect("a frame");
-        assert_eq!(end, wire.len());
+        let end = read(&mut Header::parser(), &wire, 0, view).expect("a header");
+        assert_eq!(end, pdu.start);
+        view.field(Name::Is("pdu"), pdu, Value::Bytes(on(&wire, pdu)));
     });
     frame.covers(whole(&wire));
-    let pdu = frame.one(&path(&["Frame", "pdu"])).span;
+    assert_eq!(frame.one(&path(&["pdu"])).span, pdu);
+    let bytes = on(&wire, pdu);
+    let function = parsed_byte(&bytes[..1]);
+    let range = drive::read(ReadRange::parser(), &bytes[1..5]).expect("a register range");
+    let count = parsed_byte(&bytes[5..6]);
+    let mut registers = ListOf::<Int<u16, Be>>::parser();
+    registers.set_count(range.quantity as usize);
+    let register_list = drive::read(registers, &bytes[6..]).expect("register values");
+    assert_eq!(count as usize, register_list.span.len());
+    assert_eq!(register_list.count, range.quantity as usize);
     let request = shown("Modbus request in the PDU", |view| {
-        let output = core::mem::replace(
-            view,
-            Both {
-                tree: Tree::default(),
-                print: Print::new(String::new()),
+        view.open(Name::Is("Request"), pdu);
+        u8::show(&function, Name::Is("tag"), pdu.start, bytes, view);
+        view.open(
+            Name::Is("WriteMultipleRegisters"),
+            Span {
+                start: pdu.start + 1,
+                end: pdu.end,
             },
         );
-        let mut inside = Moved::new(output, pdu.start);
-        let end = read(&mut Request::parser(), on(&wire, pdu), 0, &mut inside).expect("a request");
-        *view = inside.finish();
-        assert_eq!(end, pdu.len(), "the request takes every byte of the PDU");
+        Int::<u16, Be>::show(
+            &range.start,
+            Name::Is("address"),
+            pdu.start + 1,
+            bytes,
+            view,
+        );
+        Int::<u16, Be>::show(
+            &range.quantity,
+            Name::Is("quantity"),
+            pdu.start + 3,
+            bytes,
+            view,
+        );
+        u8::show(&count, Name::Is("count"), pdu.start + 5, bytes, view);
+        ListOf::<Int<u16, Be>>::show(
+            &register_list,
+            Name::Is("values"),
+            pdu.start + 6,
+            &bytes[6..],
+            view,
+        );
+        view.close();
+        view.close();
     });
     request.covers(pdu);
 
@@ -121,11 +169,11 @@ fn the_view_of_a_modbus_frame_shows_the_header_and_the_request_in_it() {
         assert_eq!(number, spelled, "{names:?} is the number on its bytes");
         number
     };
-    assert_eq!(number(&frame, &["Frame", "transaction"]), 0x0bad);
-    assert_eq!(number(&frame, &["Frame", "protocol"]), 0);
-    assert_eq!(number(&frame, &["Frame", "unit"]), 9);
+    assert_eq!(number(&frame, &["Header", "transaction"]), 0x0bad);
+    assert_eq!(number(&frame, &["Header", "protocol"]), 0);
+    assert_eq!(number(&frame, &["Header", "unit"]), 9);
     // The length counts the unit and the PDU.
-    let length = number(&frame, &["Frame", "length"]);
+    let length = number(&frame, &["Header", "length"]);
     assert_eq!(length as usize, 1 + pdu.len());
 
     // The request is function 16, and each register is shown by its place.
