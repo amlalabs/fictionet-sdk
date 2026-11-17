@@ -146,12 +146,12 @@ theorem step11 : impl.step (config, st10) (.transmitted st9.sendEpoch (packetByt
 
 theorem step12 : impl.step (config, s11) (.receive (incoming .newkeys)) = some (.none, (config, s12)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step13 : impl.step (config, s12) (.receive (incoming (.serviceRequest serviceUserauth))) =
     some (.none, (config, s13)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step14 : impl.step (config, s13) .process = some (.none, (config, s14)) :=
   process_plain_step _ ⟨incoming (.serviceRequest serviceUserauth), 3, true⟩ []
@@ -170,7 +170,7 @@ theorem step16 : impl.step (config, s15)
 
 theorem step17 : impl.step (config, s16) (.receive (incoming login)) = some (.none, (config, s17)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step18 : impl.step (config, s17) .process = some (.none, (config, s18)) :=
   process_plain_step _ ⟨incoming login, 4, true⟩ []
@@ -189,7 +189,7 @@ theorem step20 : impl.step (config, s19) (.transmitted s18.sendEpoch (packetByte
 theorem step21 : impl.step (config, s20) (.receive (incoming (.globalRequest true global))) =
     some (.none, (config, s21)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step22 : impl.step (config, s21) .process = some (.none, (config, s22)) :=
   process_plain_step _ ⟨incoming (.globalRequest true global), 5, true⟩ []
@@ -213,7 +213,7 @@ theorem step25 : impl.step (config, s24) (.transmitted s23.sendEpoch (packetByte
 theorem step26 : impl.step (config, s25) (.receive (incoming (.channelOpen 7 65536 32768 .session))) =
     some (.none, (config, s26)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step27 : impl.step (config, s26) .process = some (.none, (config, s27)) :=
   process_plain_step _ ⟨incoming (.channelOpen 7 65536 32768 .session), 6, true⟩ []
@@ -252,7 +252,7 @@ theorem step30 : impl.step (config, s29)
 theorem step31 : impl.step (config, s30) (.receive (incoming (.channelRequest 0 true .shell))) =
     some (.none, (config, s31)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step32 : impl.step (config, s31) .process = some (.none, (config, s32)) :=
   process_plain_step _ ⟨incoming (.channelRequest 0 true .shell), 7, true⟩ []
@@ -341,7 +341,7 @@ theorem step35 : impl.step (config, s34) (.transmitted s33.sendEpoch (packetByte
 theorem step36 : impl.step (config, s35) (.receive (incoming (.channelData 0 data))) =
     some (.none, (config, s36)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step37 : impl.step (config, s36) .process = some (.none, (config, s37)) := by
   have hs := EngineStep.process (c := config) s36 (by decide +kernel) (by decide +kernel)
@@ -373,7 +373,7 @@ theorem step38 : impl.step (config, s37) (.read 0 data.length) = some (.none, (c
 theorem step39 : impl.step (config, s38) (.receive (incoming (.channelEof 0))) =
     some (.none, (config, s39)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step40 : impl.step (config, s39) .process = some (.none, (config, s40)) :=
   process_plain_step _ ⟨incoming (.channelEof 0), 9, true⟩ []
@@ -422,7 +422,7 @@ theorem step47 : impl.step (config, s46) (.transmitted s45.sendEpoch (packetByte
 theorem step48 : impl.step (config, s47) (.receive (incoming (.channelClose 0))) =
     some (.none, (config, s48)) :=
   receive_step _ _ (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by change _ < config.inboxLimit; decide +kernel) (by decide +kernel)
+    (by constructor <;> decide +kernel) (by decide +kernel)
 
 theorem step49 : impl.step (config, s48) .process = some (.none, (config, s49)) :=
   process_plain_step _ ⟨incoming (.channelClose 0), 10, true⟩ []

@@ -397,6 +397,13 @@ structure Config where
   /-- RFC 4254 sections 4, 5.4: undecided requests per channel. At
   capacity refuse the oldest decision in order before retaining another. -/
   requestLimit : Nat := 32
+  /-- RFC 4253 section 11.3: notices for the application, among them every
+  DEBUG message with always_display set, which "SHOULD be displayed". Such
+  a message is consumed by `receive` itself and never enters the inbox, so
+  inbox admission did not bound the notices it adds
+  (`SshSpec.Capacity.debug_notices_unbounded`). Stop pulling the byte
+  stream while this queue is full; the application drains it. -/
+  noticeLimit : Nat := 32
 
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
@@ -436,7 +443,7 @@ def Config.Valid (c : Config) : Prop :=
   (∀ u s plan, plan ∈ c.plans u s → «name» "none" ∉ plan ∧
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
-  0 < c.inboxLimit
+  0 < c.inboxLimit ∧ 0 < c.noticeLimit
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -1524,12 +1531,15 @@ processed until the previous request's response has been sent. Other transport t
 is always received, including during this pause. -/
 def processEnabled (s : State) : Bool := !s.inbox.isEmpty && !s.auth.busy
 
-/-- RFC 4253 sections 4, 6 and 11.4: admission happens before the next
-packet is pulled from the ordered stream. Full storage leaves that packet
-with the provider. This is backpressure, not a protocol refusal. Transport
-flow control belongs to the provider. Packet processing and output draining
-remain available. Other retained resources need their own admission rules. -/
-def receiveRoom (c : Config) (s : State) : Prop := s.inbox.length < c.inboxLimit
+/-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
+packet is pulled from the ordered stream. The packet may be a DEBUG message
+whose notice `receive` adds at once, so admission needs room for one notice
+as well as one inbox entry. Full storage leaves that packet with the
+provider. This is backpressure, not a protocol refusal. Transport flow
+control belongs to the provider. Packet processing and output and notice
+draining remain available. Other retained resources need their own admission rules. -/
+def receiveRoom (c : Config) (s : State) : Prop :=
+  s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
 
 /-- Global calls queued for transmission, including no-reply calls. -/
 def globalRequests (messages : List Message) : List GlobalReq :=
