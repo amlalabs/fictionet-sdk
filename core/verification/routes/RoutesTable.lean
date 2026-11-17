@@ -434,92 +434,133 @@ theorem erase_spec (copy : core.marker.Copy T) (t : routes.RouteTable T N)
       · exact List.mem_of_mem_take hr
       · exact List.mem_of_mem_drop hr
 
-/-! ## The route obligations -/
+/-! ## The route obligations
 
-/-- The route table as the spec's `RouteOperations`: spec routes and indices
-are given to the translated functions as they are; an index past `usize` is
-read as the largest one, past every row, which `erase` leaves alone. -/
-noncomputable def ops (T : Type) (N : Usize) :
-    AddressesRoutes.RouteOperations (routes.RouteTable T N) T where
-  create := toExcept (routes.RouteTable.new N (copy T))
-  rows := rowsOf
-  lookup t a := toExcept (do
-    let r ← routes.RouteTable.lookup (copy T) t (codeAddr a)
+The spec's `RouteOperations` act on a state that holds a table: the table
+itself, or a router (`RoutesRouter`). `Lens S T N` says how a state shows its
+table (`get`), takes a new one (`put`, the field update a Rust `&mut`
+method makes) and is made around a new table (`init`). The operations call
+the translated table functions on that table. Spec routes and indices are
+given to them as they are; an index past `usize` is read as the largest
+one, past every row, which `erase` leaves alone. -/
+
+/-- How a state holds a route table. -/
+structure Lens (S T : Type) (N : Usize) where
+  get : S → routes.RouteTable T N
+  put : S → routes.RouteTable T N → S
+  init : routes.RouteTable T N → S
+  get_put : ∀ s t, get (put s t) = t
+  get_init : ∀ t, get (init t) = t
+
+/-- The table on its own. -/
+def tableLens (T : Type) (N : Usize) : Lens (routes.RouteTable T N) T N where
+  get t := t
+  put _ t := t
+  init t := t
+  get_put _ _ := rfl
+  get_init _ := rfl
+
+variable {S : Type}
+
+/-- The spec's route operations on the table a state holds. -/
+noncomputable def opsOn (L : Lens S T N) : AddressesRoutes.RouteOperations S T where
+  create := toExcept (do
+    let t ← routes.RouteTable.new N (copy T)
+    ok (L.init t))
+  rows s := rowsOf (L.get s)
+  lookup s a := toExcept (do
+    let r ← routes.RouteTable.lookup (copy T) (L.get s) (codeAddr a)
     ok (r.map specRoute))
-  insert t r := toExcept (routes.RouteTable.insert (copy T) t (codeRoute r))
-  erase t i := toExcept (routes.RouteTable.erase (copy T) t (usizeOf i))
+  insert s r := toExcept (do
+    let (b, t) ← routes.RouteTable.insert (copy T) (L.get s) (codeRoute r)
+    ok (b, L.put s t))
+  erase s i := toExcept (do
+    let t ← routes.RouteTable.erase (copy T) (L.get s) (usizeOf i)
+    ok (L.put s t))
 
-/-- Every state the spec's operations reach holds the routes it shows. -/
-theorem reachable_holds (s : routes.RouteTable T N)
-    (hs : AddressesRoutes.Reachable (ops T N) s) : ∃ l, Holds s l := by
+/-- Every state the spec's operations reach holds a table of valid routes. -/
+theorem reachable_holds (L : Lens S T N) (s : S)
+    (hs : AddressesRoutes.Reachable (opsOn L) s) : ∃ l, Holds (L.get s) l := by
   induction hs with
   | create s hc =>
     obtain ⟨t, ht, hh⟩ := new_holds (N := N) (copy T)
-    have : s = t := by
-      simp only [ops, ht, toExcept_ok] at hc; exact (Except.ok.inj hc).symm
-    exact ⟨[], this ▸ hh⟩
+    simp only [opsOn, ht, bind_ok, toExcept_ok] at hc
+    rw [← Except.ok.inj hc, L.get_init]
+    exact ⟨[], hh⟩
   | insert s row success next _ hins ih =>
     obtain ⟨l, hl⟩ := ih
-    obtain ⟨b, t', he, hr⟩ := insert_spec (copy T) s l hl (codeRoute row) (codeRoute_valid row)
-    simp only [ops, he, toExcept_ok] at hins
+    obtain ⟨b, t', he, hr⟩ := insert_spec (copy T) (L.get s) l hl (codeRoute row)
+      (codeRoute_valid row)
+    simp only [opsOn, he, bind_ok] at hins
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Except.ok.inj hins)
+    rw [L.get_put]
     split at hr
     · exact ⟨_, hr.2⟩
     · rw [hr.2]; exact ⟨l, hl⟩
   | erase s index next _ her ih =>
     obtain ⟨l, hl⟩ := ih
-    obtain ⟨t', he, hh⟩ := erase_spec (copy T) s l hl (usizeOf index)
-    simp only [ops, he, toExcept_ok] at her
-    rw [← Except.ok.inj her]
+    obtain ⟨t', he, hh⟩ := erase_spec (copy T) (L.get s) l hl (usizeOf index)
+    simp only [opsOn, he, bind_ok, toExcept_ok] at her
+    rw [← Except.ok.inj her, L.get_put]
     exact ⟨_, hh⟩
 
+/-- The translated lookup on a table holding `l`: a longest match (RFC 4632 5.1). -/
+theorem ops_lookup (L : Lens S T N) (s : S) (l : List (routes.Route T)) (hl : Holds (L.get s) l)
+    (destination : AddressesRoutes.Address) :
+    (opsOn L).lookup s destination = .ok ((pick l (codeAddr destination)).map specRoute) ∧
+      AddressesRoutes.LongestMatch ((opsOn L).rows s) destination
+        ((pick l (codeAddr destination)).map specRoute) := by
+  refine ⟨by simp [opsOn, lookup_spec (copy T) (L.get s) l hl], ?_⟩
+  show AddressesRoutes.LongestMatch (rowsOf (L.get s)) destination _
+  rw [rowsOf_holds _ l hl]
+  have := pick_longest (codeAddr destination) l hl.2.2
+  rwa [specAddr_codeAddr] at this
+
 /-- The translated route table meets the spec's route obligations at
-capacity `N`: it starts empty, never holds more than `N` routes, looks up a
-longest match (RFC 4632 5.1), appends or refuses unchanged, and erases by
-index keeping the order of the rest. -/
-theorem table_obligations : AddressesRoutes.RouteObligations N.val (ops T N) where
+capacity `N`, whatever state holds it: it starts empty, never holds more
+than `N` routes, looks up a longest match (RFC 4632 5.1), appends or refuses
+unchanged, and erases by index keeping the order of the rest. -/
+theorem obligations_on (L : Lens S T N) : AddressesRoutes.RouteObligations N.val (opsOn L) where
   initialized := by
     obtain ⟨t, ht, hh⟩ := new_holds (N := N) (copy T)
-    exact ⟨t, by simp [ops, ht], by simp [ops, rowsOf_holds t [] hh]⟩
+    refine ⟨L.init t, by simp [opsOn, ht], ?_⟩
+    show rowsOf (L.get (L.init t)) = []
+    rw [L.get_init, rowsOf_holds t [] hh]; rfl
   bounded := by
     intro s hs
-    obtain ⟨l, hl⟩ := reachable_holds s hs
-    show (rowsOf s).length ≤ N.val
-    rw [rowsOf_holds s l hl, List.length_map, ← count_holds s l hl]
+    obtain ⟨l, hl⟩ := reachable_holds L s hs
+    show (rowsOf (L.get s)).length ≤ N.val
+    rw [rowsOf_holds _ l hl, List.length_map, ← count_holds _ l hl]
     exact hl.1
   lookup := by
     intro s hs destination
-    obtain ⟨l, hl⟩ := reachable_holds s hs
-    refine ⟨(pick l (codeAddr destination)).map specRoute, ?_, ?_⟩
-    · simp [ops, lookup_spec (copy T) s l hl]
-    · show AddressesRoutes.LongestMatch (rowsOf s) destination _
-      rw [rowsOf_holds s l hl]
-      have := pick_longest (codeAddr destination) l hl.2.2
-      rwa [specAddr_codeAddr] at this
+    obtain ⟨l, hl⟩ := reachable_holds L s hs
+    exact ⟨_, ops_lookup L s l hl destination⟩
   insert := by
     intro s hs row
-    obtain ⟨l, hl⟩ := reachable_holds s hs
-    obtain ⟨b, t', he, hr⟩ := insert_spec (copy T) s l hl (codeRoute row) (codeRoute_valid row)
-    refine ⟨b, t', by simp [ops, he], ?_⟩
-    show AddressesRoutes.InsertResult N.val (rowsOf s) row b (rowsOf t')
+    obtain ⟨l, hl⟩ := reachable_holds L s hs
+    obtain ⟨b, t', he, hr⟩ := insert_spec (copy T) (L.get s) l hl (codeRoute row)
+      (codeRoute_valid row)
+    refine ⟨b, L.put s t', by simp [opsOn, he], ?_⟩
+    show AddressesRoutes.InsertResult N.val (rowsOf (L.get s)) row b (rowsOf (L.get (L.put s t')))
     unfold AddressesRoutes.InsertResult
-    rw [rowsOf_holds s l hl, List.length_map]
+    rw [L.get_put, rowsOf_holds _ l hl, List.length_map]
     split at hr
     · rename_i hlt
       simp only [hlt, ↓reduceIte, rowsOf_holds t' _ hr.2, List.map_append, List.map_cons,
         List.map_nil, specRoute_codeRoute]
       exact ⟨hr.1, trivial⟩
     · rename_i hlt
-      simp only [hlt, ↓reduceIte, hr.2, rowsOf_holds s l hl]
+      simp only [hlt, ↓reduceIte, hr.2, rowsOf_holds _ l hl]
       exact ⟨hr.1, trivial⟩
   erase := by
     intro s hs index
-    obtain ⟨l, hl⟩ := reachable_holds s hs
-    obtain ⟨t', he, hh⟩ := erase_spec (copy T) s l hl (usizeOf index)
-    refine ⟨t', by simp [ops, he], ?_⟩
-    show rowsOf t' = AddressesRoutes.eraseRow (rowsOf s) index
-    rw [rowsOf_holds t' _ hh, rowsOf_holds s l hl, dropAt_map, usizeOf_val]
-    have hc := count_holds s l hl
+    obtain ⟨l, hl⟩ := reachable_holds L s hs
+    obtain ⟨t', he, hh⟩ := erase_spec (copy T) (L.get s) l hl (usizeOf index)
+    refine ⟨L.put s t', by simp [opsOn, he], ?_⟩
+    show rowsOf (L.get (L.put s t')) = AddressesRoutes.eraseRow (rowsOf (L.get s)) index
+    rw [L.get_put, rowsOf_holds t' _ hh, rowsOf_holds _ l hl, dropAt_map, usizeOf_val]
+    have hc := count_holds _ l hl
     have hN := hl.1
     by_cases hi : index ≤ Usize.max
     · rw [Nat.min_eq_left hi]
@@ -529,5 +570,9 @@ theorem table_obligations : AddressesRoutes.RouteObligations N.val (ops T N) whe
       unfold AddressesRoutes.eraseRow
       rw [List.take_of_length_le hge, List.drop_of_length_le (by omega),
         List.take_of_length_le hge2, List.drop_of_length_le (by omega)]
+
+/-- The route table on its own meets `RouteObligations` at capacity `N`. -/
+theorem table_obligations : AddressesRoutes.RouteObligations N.val (opsOn (tableLens T N)) :=
+  obligations_on (tableLens T N)
 
 end RoutesTable
