@@ -1050,6 +1050,11 @@ structure Binding where
   pool : Nat
   committedAt : Nat
   expires : Option Nat
+  /-- RFC 2131 sections 3.1 and 4.4.5; RFC 2132 sections 9.11 and 9.12:
+  preserve the advertised intervals, which need not follow the longer
+  committed lifetime allowed for clock drift. -/
+  renewalTime : Option Duration := none
+  rebindingTime : Option Duration := none
   active : Bool
   parameters : List Parameter
   deriving DecidableEq, Repr
@@ -1477,7 +1482,7 @@ the network never exceed one per configured address, so no separate record
 budget refuses a client while an address is free. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
     (committedDuration : Duration) (dest : Dest) : ServerState :=
-  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
+  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime, active := true, parameters := reply.parameters }
   let bindings := b :: s.bindings.filter (fun old => old.key != b.key && old.address != b.address)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 

@@ -16,7 +16,7 @@ package dhcpEngineSpec where
 
 @[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
   roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics,
-    `DhcpEngineSpec.ServerRefinement]
+    `DhcpEngineSpec.ServerRefinement, `DhcpEngineSpec.BindingPersistence]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
   roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle,
