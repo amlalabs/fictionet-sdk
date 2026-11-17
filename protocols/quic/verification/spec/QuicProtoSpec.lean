@@ -1,4 +1,5 @@
 import WirePrelude
+import QuicProtoSpec.Version
 
 /-
 # QUIC wire format: a specification written from the RFCs
@@ -1608,17 +1609,6 @@ example (st : RecvState) (sp : Space) (s error old new : Nat) (h : st.finalSize 
   simp [RecvState.advance, RecvState.advanceFrame, Frame.streamId?, h]
 
 /-! ## Versions (RFC 9000 17.2, RFC 9369 3.1, 3.2) -/
-
-inductive Version | v1 | v2
-  deriving DecidableEq, Repr
-
-/-- RFC 9000 (version 1 is 0x00000001); RFC 9369 3.1: 0x6b3343cf. -/
-def Version.wire : Version → Nat
-  | .v1 => 0x00000001
-  | .v2 => 0x6b3343cf
-
-def Version.ofWire? (n : Nat) : Option Version :=
-  if n = 0x00000001 then some .v1 else if n = 0x6b3343cf then some .v2 else none
 
 inductive LongType | initial | zeroRtt | handshake | retry
   deriving DecidableEq, Repr
