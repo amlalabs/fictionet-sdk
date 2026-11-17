@@ -1,5 +1,7 @@
 import HpackProtoSpec
 
+set_option autoImplicit false
+
 /-! The block driver's work in calls to the representation decoder. The
 wire relation forces each successful call to consume at least one octet, so
 caller-supplied fuel cannot create additional calls on the same prefix.

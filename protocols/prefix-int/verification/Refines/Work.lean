@@ -4,6 +4,8 @@ public import Refines.Reader
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work of the concrete prefix-integer decoder. Charges count scalar
 operations, record field writes, and branches in the translated helpers.
 All arithmetic is on U8/U32/U64/Usize, with checked shifts and addition.

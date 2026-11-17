@@ -1,5 +1,7 @@
 import HuffmanProtoSpec
 
+set_option autoImplicit false
+
 /-! Work of the executable RFC 7541 integer reference reader. List cells,
 tests and arithmetic are charged; exponentiation pays for the shift count,
 rather than being hidden in a constant byte operation. Integer arithmetic

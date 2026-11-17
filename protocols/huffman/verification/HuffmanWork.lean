@@ -4,6 +4,8 @@ public import HuffmanFacts
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! List visits and scalar operations of the shared Huffman reference
 decoder. The code table is complete: each bit either completes a symbol or
 leaves one of its 256 internal prefixes. Consequently its accumulator is
