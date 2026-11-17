@@ -169,8 +169,10 @@ the offset-zero fragment's link metadata for this purpose.
 
 A MUST or MUST NOT is a premise or fixed result. SHOULD requirements are
 required. MAY behavior and unspecified choices have permitted alternatives.
-Time is milliseconds, moved only by tick; output queues never block packet
-receipt. An input drains all resulting internal ICMP work before it completes.
+Time is milliseconds, moved only by tick. Packet admission consumes and drops
+input when no ordinary result fits the storage budget. Upper requests can
+return busy without consuming the request. An admitted ordinary input drains
+all resulting internal ICMP work before it completes.
 ICMPv6 error suppression and the configurable rate limit take precedence over
 all requirements to originate errors (RFC 4443 section 2.4). IPv4 error
 suppression has the same precedence (RFC 1122 section 3.2.2).
@@ -331,6 +333,10 @@ structure Config where
   estimates on the order of ten minutes. `none` configures infinity. Aging
   prompts an upward probe; it never raises the estimate without confirmation. -/
   pmtuAge : Option Nat := some 600000
+  /-- Engine storage budget, counting retained records and octets. Packet
+  admission may drop on exhaustion; upper requests return busy. Trusted
+  configuration is stored separately and is not charged to this budget. -/
+  stateBudget : Nat := 1048576
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -466,7 +472,7 @@ def Addressed4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Prop :=
   (linkBroadcast = true →
     (broadcastTo4 cfg (destination4 p) || multicast4 (destination4 p)) = true)
 
-/-- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
+/- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
 No Operation 1) or a type, a length counting type and length octets, and data.
 End of Option List ends the list. The options with a pointer have a smallest
 legal pointer: Loose and Strict Source Route (131, 137) and Record Route (7)
@@ -476,36 +482,40 @@ fit or has an illegal pointer, if any. Timestamp areas with insufficient room
 for a complete entry, or a full area whose overflow count would overflow,
 are errors under RFC 791 section 3.1, Timestamp; the pointer identifies the
 pointer field or overflow field respectively. -/
-def minPointer (kind : Nat) : Nat :=
-  if kind = 7 ∨ kind = 131 ∨ kind = 137 then 4 else if kind = 68 then 5 else 0
-
-def optionFault : Nat → List UInt8 → Nat → Option Nat
-  | _, [], _ => none
-  | 0, _ :: _, position => some position
-  | fuel + 1, kind :: rest, position =>
-      if kind.toNat = 0 then none
-      else if kind.toNat = 1 then optionFault fuel rest (position + 1)
-      else match rest with
-        | [] => some position
-        | length :: data =>
-            if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length ∧
-                (0 < minPointer kind.toNat →
-                  minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ byteAt data 0) then
-              if kind.toNat = 68 ∧ ¬ (byteAt data 1 % 16 = 0 ∨
-                  byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) then
-                some (position + 3)
-              else if kind.toNat = 68 ∧ length.toNat < byteAt data 0 ∧ byteAt data 1 / 16 = 15 then
-                some (position + 3)
-              else if kind.toNat = 68 ∧ byteAt data 0 ≤ length.toNat ∧
-                  ((byteAt data 1 % 16 = 0 ∧ length.toNat < byteAt data 0 + 3) ∨
-                   ((byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) ∧
-                    length.toNat < byteAt data 0 + 7)) then
-                some (position + 2)
-              else optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
-            else some position
+/-- RFC 791 section 3.1: framing and interpretation use the protocol's
+validator, including incomplete route entries and misaligned pointers.
+The fuel argument is retained for callers of the earlier interface. -/
+def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat) : Option Nat :=
+  let framed := FictionetSpec.Ip.frameIpv4Options position area
+  let error := match framed.error with
+    | some e => some e
+    | none => match FictionetSpec.Ip.interpretAll framed.items with
+      | .error e => some e
+      | .ok _ => none
+  error.map fun e => match e.report with
+    | .parameterProblem _ pointer => pointer
+    | _ => position
 
 def optionsFault4 (p : List UInt8) : Option Nat :=
   optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20
+
+/-- Passing the engine check is exactly successful shared framing and
+interpretation; the engine has no second route-entry or pointer policy. -/
+theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8) :
+    optionFault fuel area position = none ↔
+      (FictionetSpec.Ip.frameIpv4Options position area).error = none ∧
+      ∃ opts, FictionetSpec.Ip.interpretAll
+        (FictionetSpec.Ip.frameIpv4Options position area).items = .ok opts := by
+  unfold optionFault
+  cases hf : (FictionetSpec.Ip.frameIpv4Options position area).error with
+  | some e => simp [hf]
+  | none =>
+    cases hi : FictionetSpec.Ip.interpretAll
+        (FictionetSpec.Ip.frameIpv4Options position area).items <;> simp [hf, hi]
+
+example : optionFault 40 [7, 4, 4, 0] 20 = some 21 ∧
+    optionFault 40 [7, 7, 5, 0, 0, 0, 0] 20 = some 22 ∧
+    optionFault 40 [7, 7, 4, 0, 0, 0, 0] 20 = none := by decide +kernel
 
 /-- The options of a list whose structure is sound, each as its octets (type,
 length, data). No Operation and End of Option List carry nothing. -/
@@ -1130,10 +1140,6 @@ inductive Reason where
   | expired | redirect
   deriving DecidableEq
 
-structure Discard where
-  reason : Reason
-  packet : List UInt8
-
 inductive Output where
   /-- RFC 4302 section 3.4 and RFC 4303 section 3.4: a reassembled protected
   packet for the security service, not yet accepted upper-layer data. -/
@@ -1227,7 +1233,6 @@ structure Machine where
   /-- The link adapter has its own bucket so delayed queue draining cannot
   turn messages originated at different times into an unlimited wire burst. -/
   errorSendCredit : Nat
-  discards : List Discard
   ttl : Nat
   hopLimit : Nat
   /-- IPv4 identities sent with Don't Fragment clear, with the time each may
@@ -1240,6 +1245,71 @@ structure Machine where
   routes : List Route
   /-- Gateways judged failed (RFC 1122 3.3.1.4), by family. -/
   failed : List (Bool × List UInt8)
+
+/-! Storage accounting counts every retained list cell and its variable data.
+Scalar fields occupy fixed slots in the Rust representation. In particular,
+clock values and counters do not consume one slot per numeric unit. -/
+
+def storageList {α : Type} (size : α → Nat) (xs : List α) : Nat :=
+  (xs.map (fun x => 1 + size x)).sum
+
+def storageAddress (a : Option (List UInt8)) : Nat := a.getD [] |>.length
+
+def Key.storage : Key → Nat
+  | .v4 src dst .. | .v6 src dst .. => src.length + dst.length
+
+def Reassembly.storage (r : Reassembly) : Nat :=
+  storageList (fun f => f.bytes.length) r.fragments +
+    (match r.zero with | none => 0 | some z => z.header.length + z.invoking.length)
+
+def Delivery.storage (d : Delivery) : Nat :=
+  d.source.length + d.destination.length + d.header.length + storageAddress d.specDest +
+    d.payload.length + d.invoking.length
+
+def Control.storage (c : Control) : Nat :=
+  c.source.length + c.destination.length + c.header.length + storageAddress c.specDest + c.bytes.length
+
+def Send.storage (r : Send) : Nat :=
+  r.source.length + r.destination.length + r.options.length + r.payload.length
+
+def IcmpMessage.storage : IcmpMessage → Nat
+  | .v4 (.echoReply _ _ _ b) | .v4 (.destinationUnreachable _ _ b)
+  | .v4 (.sourceQuench _ b) | .v4 (.redirect _ _ b) | .v4 (.echo _ _ _ b)
+  | .v4 (.timeExceeded _ b) | .v4 (.parameterProblem _ _ b) | .v4 (.unknown _ _ b) => b.length
+  | .v4 _ => 0
+  | .v6 (.destinationUnreachable _ b) | .v6 (.packetTooBig _ b)
+  | .v6 (.timeExceeded _ b) | .v6 (.parameterProblem _ _ b)
+  | .v6 (.echoRequest _ _ _ b) | .v6 (.echoReply _ _ _ b)
+  | .v6 (.otherError _ _ b) | .v6 (.otherInformational _ _ b) => b.length
+
+def IcmpOutgoing.storage (o : IcmpOutgoing) : Nat :=
+  o.source.length + o.destination.length + o.options.length + o.message.storage
+
+def Output.storage : Output → Nat
+  | .ipsec d | .deliver d => d.storage
+  | .icmp c | .neighbor c => c.storage
+  | .icmpUser c m => c.storage + m.storage
+  | .arp p => p.senderMac.length + p.senderIp.length + p.targetMac.length + p.targetIp.length
+  | .error r => r.invoking.length
+  | .transportError e => e.control.storage + e.originalHeader.length + e.quoted.length + e.message.storage
+  | .pathMtuChanged _ src dst .. | .pathMtuProbeDue _ src dst .. => src.length + dst.length
+  | .routeChanged _ dst _ gateway => dst.length + gateway.length
+  | .refused r => r.storage
+  | .source a => storageAddress a
+  | .refusedSetting _ | .sizes .. => 0
+
+/-- All dynamically retained engine data, including queues, outstanding
+delivery contexts, fragments, packet history and caches. -/
+def Machine.storage (s : Machine) : Nat :=
+  storageList (fun e => e.1.storage + e.2.storage) s.slots +
+  storageList Output.storage s.received + storageList Delivery.storage s.delivered +
+  storageList (fun f => f.nextHop.length + f.bytes.length) s.transmitted +
+  storageList Control.storage s.controls + storageList (fun r => r.invoking.length) s.errors +
+  storageList IcmpOutgoing.storage s.icmpTransmitted + storageList (fun p => p.bytes.length) s.sent +
+  storageList (fun e => e.1.storage) s.recent +
+  storageList (fun p => p.source.length + p.destination.length) s.pathMtu +
+  storageList (fun r => r.destination.length + r.gateway.length) s.routes +
+  storageList (fun e => e.2.length) s.failed
 
 def Machine.lookup (s : Machine) (k : Key) : Option Reassembly :=
   (s.slots.find? (fun e => e.1 == k)).map (·.2)
@@ -1259,8 +1329,9 @@ def Machine.deliver (s : Machine) (d : Delivery) : Machine :=
 def Machine.forgetDelivery (s : Machine) (d : Delivery) : Machine :=
   { s with delivered := s.delivered.erase d }
 
-def Machine.drop (s : Machine) (reason : Reason) (packet : List UInt8) : Machine :=
-  { s with discards := s.discards ++ [⟨reason, packet⟩] }
+/-- Discarding does not retain untrusted packet bytes. Statistics, if
+provided by the caller, need no per-packet history (RFC 1122 section 3.1). -/
+def Machine.drop (s : Machine) (_reason : Reason) (_packet : List UInt8) : Machine := s
 
 def Machine.report (s : Machine) (allowed : Bool) (r : Report) : Machine :=
   if allowed then { s with errors := s.errors ++ [r] } else s
@@ -1272,7 +1343,7 @@ def Available (cfg : Config) (s : Machine) (k : Key) : Prop :=
   s.lookup k ≠ none ∨ s.slots.length < cfg.slots
 
 def Initial (cfg : Config) (s : Machine) : Prop :=
-  cfg.Valid ∧ s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧ s.discards = [] ∧
+  cfg.Valid ∧ s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧
   s.ttl = cfg.defaultTtl ∧ s.hopLimit = cfg.defaultHopLimit ∧ s.recent = [] ∧
   s.pathMtu = [] ∧ s.routes = [] ∧ s.failed = []
   ∧ s.controls = [] ∧ s.errors = [] ∧ s.icmpTransmitted = [] ∧ s.sent = []
@@ -1866,8 +1937,7 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
            errorCredit := min (cfg.errorBurst * 1000)
              (s.errorCredit + (now - s.now) * cfg.errorRate),
            errorSendCredit := min (cfg.errorBurst * 1000)
-             (s.errorSendCredit + (now - s.now) * cfg.errorRate),
-           discards := s.discards ++ (s.slots.filter (due cfg now)).map (fun _ => ⟨.expired, []⟩) }
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
 
 /-! ## Sending -/
 
@@ -2366,15 +2436,13 @@ structure IcmpEffect where
   routes : Option (List Route) := none
   failed : Option (List (Bool × List UInt8)) := none
   credit : Option Nat := none
-  discards : List Discard := []
 
 def IcmpEffect.apply (e : IcmpEffect) (s : Machine) : Machine :=
   { s with
     received := s.received ++ e.output,
     icmpTransmitted := s.icmpTransmitted ++ e.outgoing,
     pathMtu := e.paths.getD s.pathMtu, routes := e.routes.getD s.routes,
-    failed := e.failed.getD s.failed, errorCredit := e.credit.getD s.errorCredit,
-    discards := s.discards ++ e.discards }
+    failed := e.failed.getD s.failed, errorCredit := e.credit.getD s.errorCredit }
 
 def reportReceived (cfg : Config) (s : Machine) (c : Control) : IcmpEffect :=
   let q := errorQuote c
@@ -2428,7 +2496,7 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
   | echo4Group (code id sq data) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .echo code id sq data)
       (group : (broadcastTo4 cfg c.destination || multicast4 c.destination) = true) :
-      IcmpAction cfg s c { discards := [⟨.broadcastEcho, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | echo6 (code id sq data source) (family : c.ipv6 = true)
       (message : icmp6Message c.bytes = .echoRequest code id sq data)
       (sourceValid : EchoSource6 cfg c source)
@@ -2437,11 +2505,11 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
   | echo4NoDestination (code id sq data) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .echo code id sq data)
       (invalid : singleHost4 cfg c.source = false) :
-      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | echo6NoDestination (code id sq data) (family : c.ipv6 = true)
       (message : icmp6Message c.bytes = .echoRequest code id sq data)
       (invalid : unspecified6 c.source = true ∨ loopback6 c.source = true) :
-      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | error4 (family : c.ipv6 = false)
       (kind : byteAt c.bytes 0 = 3 ∨ byteAt c.bytes 0 = 11 ∨ byteAt c.bytes 0 = 12) :
       IcmpAction cfg s c (reportReceived cfg s c)
@@ -2466,7 +2534,7 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
       (bad : 3 < code.toNat ∨ quotedProtocol4 q = none ∨
         ¬ RedirectValid cfg s false c.source (destination4 q)
           (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)) :
-      IcmpAction cfg s c { discards := [⟨.redirect, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | user4 (family : c.ipv6 = false) (kind : byteAt c.bytes 0 = 0 ∨ byteAt c.bytes 0 = 14) :
       IcmpAction cfg s c { output := [.icmpUser c (.v4 (icmp4Message c.bytes))] }
   | user6 (family : c.ipv6 = true) (kind : byteAt c.bytes 0 = 129) :
@@ -2919,6 +2987,62 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | transmitted (s d rest) (head : s.transmitted = d :: rest) :
       Transition cfg s .takeTransmitted { s with transmitted := rest }
 
+/-- Only lower packet input can be consumed by a congestion drop. An upper
+request that cannot reserve storage remains with its caller (busy). -/
+def Message.lower : Message → Prop
+  | .packet4 .. | .packet6 .. | .arp .. => True
+  | _ => False
+
+/-- Admission at the packet and API boundaries. A successful ordinary action
+reserves all resulting retained storage. If no result of an enabled lower
+input fits, consume and release that input without adding an ICMP response.
+RFC 1122 section 3.2.2.3 permits resource drops; RFC 4443 section 3.1 prohibits
+Destination Unreachable for congestion. Successful protocol actions are the
+unchanged `Transition` relation. -/
+inductive Admitted (cfg : Config) : Machine → Message → Machine → Prop where
+  | accept {s message after} (action : Transition cfg s message after)
+      (room : after.storage ≤ cfg.stateBudget) : Admitted cfg s message after
+  | congested {s message} (lower : message.lower)
+      (enabled : ∃ after, Transition cfg s message after)
+      (full : ¬ ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget) :
+      Admitted cfg s message s
+
+theorem Admitted.storage {cfg : Config} {s after : Machine} {message : Message}
+    (h : Admitted cfg s message after) (bounded : s.storage ≤ cfg.stateBudget) :
+    after.storage ≤ cfg.stateBudget := by
+  cases h with
+  | accept _ room => exact room
+  | congested => exact bounded
+
+theorem Admitted.upper {cfg : Config} {s after : Machine} {message : Message}
+    (h : Admitted cfg s message after) (upper : ¬ message.lower) :
+    Transition cfg s message after := by
+  cases h with
+  | accept action => exact action
+  | congested lower => exact False.elim (upper lower)
+
+/-- Every enabled lower input is serviced, even when none of its ordinary
+results fits. There is no packet-validity assumption. -/
+theorem admitted_lower {cfg : Config} {s : Machine} {message : Message}
+    (lower : message.lower) (enabled : ∃ after, Transition cfg s message after) :
+    ∃ after, Admitted cfg s message after := by
+  classical
+  by_cases room : ∃ after, Transition cfg s message after ∧ after.storage ≤ cfg.stateBudget
+  · obtain ⟨after, action, fits⟩ := room
+    exact ⟨after, .accept action fits⟩
+  · exact ⟨s, .congested lower enabled room⟩
+
+theorem storage_received_le (s : Machine) : s.received.length ≤ s.storage := by
+  have count {α : Type} (f : α → Nat) (xs : List α) : xs.length ≤ storageList f xs := by
+    induction xs with
+    | nil => simp [storageList]
+    | cons x xs ih =>
+      simp only [storageList, List.map_cons, List.sum_cons, List.length_cons] at *
+      omega
+  have h := count Output.storage s.received
+  unfold Machine.storage
+  omega
+
 /-! ## Security association state at the host boundary
 
 The IP engine invokes this service for every `Output.ipsec`. Cryptographic
@@ -2957,6 +3081,11 @@ structure IpsecSa where
   highest : Nat := 0
   seen : List Nat := []
   inbound : Bool := true
+  /-- RFC 4303 sections 2.3, 2.4 and 2.8: selected transform parameters. -/
+  ivLength : Nat := 0
+  blockSize : Nat := 4
+  defaultPadding : Bool := true
+  tagLength : Nat := 16
   deriving DecidableEq
 
 def IpsecSa.Valid (a : IpsecSa) : Prop :=
@@ -2965,7 +3094,10 @@ def IpsecSa.Valid (a : IpsecSa) : Prop :=
   32 ≤ a.window ∧ (a.protocol = 51 → a.integrity = true) ∧
   (a.replay = true → a.integrity = true) ∧
   a.highest < (if a.esn then 2^64 else 2^32) ∧
-  a.seen.Nodup ∧ ∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window
+  a.seen.Nodup ∧ (∀ n ∈ a.seen, 0 < n ∧ n ≤ a.highest ∧ a.highest < n + a.window) ∧
+  (a.protocol = 50 → 0 < a.blockSize ∧
+    (8 + a.ivLength) % (if a.ipv6 then 8 else 4) = 0) ∧
+  (a.integrity = false → a.tagLength = 0)
 
 def IpsecSa.Initial (a : IpsecSa) : Prop :=
   a.Valid ∧ a.sent = 0 ∧ a.highest = 0 ∧ a.seen = []
@@ -2991,14 +3123,31 @@ inductive IpsecCleartext where
   | discard
   deriving DecidableEq
 
-/-- `openPacket id sequence d` verifies delivery `d` under SA `id`.
-`sealPacket id sequence nextHeader header payload` protects `payload` under SA
-`id`: `header` is the IP header the sealed bytes will follow (the IPv4 header
+/-- `openPacket sa sequence d` verifies delivery `d` under the selected SA.
+`sealPacket sa sequence nextHeader header payload` protects `payload` under the
+complete selected SA: `header` is the IP header the sealed bytes will follow (the IPv4 header
 with its options, or the IPv6 base header and the extension headers before
 AH or ESP), as the sender emits it. -/
 structure IpsecTransforms where
-  openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
-  sealPacket : Nat → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
+  openPacket : IpsecSa → Nat → Delivery → Option (Nat × List UInt8)
+  /-- Encrypt/authenticate already framed ESP plaintext; the result includes
+  the transform's explicit IV and integrity tag. -/
+  protectEsp : IpsecSa → Nat → List UInt8 → Option (List UInt8)
+  sealPacket : IpsecSa → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
+
+/-- RFC 4303 sections 2.3 through 2.8: the fixed header and the exact
+plaintext passed to the selected transform both satisfy the wire contracts.
+Application data supplies neither the SPI nor the sequence. The provider's
+output length includes exactly the configured IV, ciphertext and tag. -/
+def EspSealing (crypto : IpsecTransforms) (a : IpsecSa) (sequence nh : Nat)
+    (payload sealed : List UInt8) : Prop :=
+  ∃ packet plain plaintext,
+    FictionetSpec.Ip.EspEncodes packet sealed ∧
+    plain.payload = payload ∧ plain.nextHeader.toNat = nh ∧
+    FictionetSpec.Ip.EspPlaintextEncodes a.ipv6 a.ivLength a.blockSize
+      a.defaultPadding plain plaintext ∧
+    crypto.protectEsp a sequence plaintext = some packet.sealed ∧
+    a.ivLength + plaintext.length + a.tagLength = packet.sealed.length
 
 /-- A delivery as AH verifies it: in its header and its invoking datagram,
 every field that may change in transit is zeros (RFC 4302 3.3.3.1). For IPv4,
@@ -3046,14 +3195,14 @@ inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Deli
   | accept (a sequence nh payload) (selected : IpsecSelect sas d a)
       (valid : a.Valid) (structureOk : IpsecStructure d)
       (sequenceOk : IpsecSequenceFits a d sequence)
-      (verified : crypto.openPacket a.id sequence d = some (nh, payload))
+      (verified : crypto.openPacket a sequence d = some (nh, payload))
       (ahContents : d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4)) :
       IpsecReceive crypto sas d
         (sas.map (fun b => if b.id = a.id then a.record sequence else b))
         (IpsecOpenResult a nh payload)
   | discard (failed : ¬ ∃ a sequence nh payload, IpsecSelect sas d a ∧ a.Valid ∧ IpsecStructure d ∧
-      IpsecSequenceFits a d sequence ∧ crypto.openPacket a.id sequence d = some (nh, payload) ∧
+      IpsecSequenceFits a d sequence ∧ crypto.openPacket a sequence d = some (nh, payload) ∧
       (d.protocol = 51 → nh = byteAt d.payload 0 ∧
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))) :
       IpsecReceive crypto sas d sas .discard
@@ -3066,10 +3215,11 @@ def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
     (nh : Nat) (header payload sealed : List UInt8) : Prop :=
   before.Valid ∧ before.inbound = false ∧
   (before.replay = true → before.sent + 1 < (if before.esn then 2^64 else 2^32)) ∧
-  crypto.sealPacket before.id (before.sent + 1) nh header payload = some sealed ∧
+  crypto.sealPacket before (before.sent + 1) nh header payload = some sealed ∧
   be32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
   be32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
-  after = { before with sent := before.sent + 1 }
+  after = { before with sent := before.sent + 1 } ∧
+  (before.protocol = 50 → EspSealing crypto before (before.sent + 1) nh payload sealed)
 
 /-- Required of the service consuming every `Output.ipsec`, alongside
 `RequiredRefinement` for IP itself. SA installation requires `IpsecSa.Initial`
@@ -3100,8 +3250,8 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   authenticating value" (RFC 4302 3.3.3.1.2.2). AH verification gives the
   result it gives with those fields zeroed, so it cannot depend on them.
   `ah_seals_send_form` is the sender's side. -/
-  ah_zeroes_mutable : ∀ id sequence d, d.protocol = 51 →
-    crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutable
+  ah_zeroes_mutable : ∀ a sequence d, d.protocol = 51 →
+    crypto.openPacket a sequence d = crypto.openPacket a sequence d.ahZeroMutable
   /-- The AH sender's ICV (RFC 4302 3.3.3, 3.3.3.1): "If a field may be
   modified during transit, the value of the field is set to zero for purposes
   of the ICV computation. If a field is mutable, but its value at the (IPsec)
@@ -3113,8 +3263,8 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   header in that form (`FictionetSpec.Ip.ahSendForm`), so the ICV depends on
   the header only through it. -/
   ah_seals_send_form : ∀ (a : IpsecSa) sequence nh header payload, a.protocol = 51 →
-    crypto.sealPacket a.id sequence nh header payload =
-      crypto.sealPacket a.id sequence nh (FictionetSpec.Ip.ahSendForm a.ipv6 header) payload
+    crypto.sealPacket a sequence nh header payload =
+      crypto.sealPacket a sequence nh (FictionetSpec.Ip.ahSendForm a.ipv6 header) payload
   /-- RFC 4303 2.6: "A transmitter MUST be capable of generating dummy packets
   marked with this value in the next protocol field". Every outbound ESP SA that
   may still send seals a packet with Next Header 59; through `sends` it is an
@@ -3126,9 +3276,10 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
 /-! ## Obligations for an implementation -/
 
 /-- An implementation has a legal initial state, its reachable states are
-closed under its steps, each step follows this relation, and it answers every
-enabled input. The initial-state and closure requirements prevent an empty
-reachability predicate from making the contract vacuous. -/
+closed under its admitted steps, and it answers every enabled admitted input.
+An upper request with no storage reservation returns busy; lower input can
+be consumed by the congestion rule. Initialization and closure prevent an
+empty reachability predicate from making the contract vacuous. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
     (interpret : RustState → Machine) (reachable : RustState → Prop)
@@ -3139,8 +3290,8 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
   IpsecServiceContract crypto installSecurity receiveSecurity sendSecurity ∧
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
-    reachable after ∧ Transition cfg (interpret s) message (interpret after)) ∧
-  (∀ s message, reachable s → (∃ next, Transition cfg (interpret s) message next) →
+    reachable after ∧ Admitted cfg (interpret s) message (interpret after)) ∧
+  (∀ s message, reachable s → (∃ next, Admitted cfg (interpret s) message next) →
     rustStep s message ≠ none)
 
 /-! ## Properties of the spec -/
@@ -3501,7 +3652,7 @@ example (crypto : IpsecTransforms) install receive send
     (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
     (valid : a.Valid) (outbound : a.inbound = false) (esp : a.protocol = 50)
     (room : a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) :
-    ∃ header data sealed, crypto.sealPacket a.id (a.sent + 1) 59 header data = some sealed ∧
+    ∃ header data sealed, crypto.sealPacket a (a.sent + 1) 59 header data = some sealed ∧
       be32 sealed 4 = (a.sent + 1) % 2^32 := by
   obtain ⟨header, data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
   obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ :=
@@ -3515,7 +3666,7 @@ example (crypto : IpsecTransforms) install receive send
     (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
     (ah : a.protocol = 51) (sequence nh : Nat) (h1 h2 payload : List UInt8)
     (same : FictionetSpec.Ip.ahSendForm a.ipv6 h1 = FictionetSpec.Ip.ahSendForm a.ipv6 h2) :
-    crypto.sealPacket a.id sequence nh h1 payload = crypto.sealPacket a.id sequence nh h2 payload := by
+    crypto.sealPacket a sequence nh h1 payload = crypto.sealPacket a sequence nh h2 payload := by
   rw [contract.ah_seals_send_form a sequence nh h1 payload ah, same,
     ← contract.ah_seals_send_form a sequence nh h2 payload ah]
 
@@ -3620,7 +3771,7 @@ theorem config_valid : config.Valid := by
 def start : Machine :=
   { now := 0, slots := [], received := [], delivered := [], transmitted := []
     controls := [], errors := [], icmpTransmitted := [], sent := []
-    errorCredit := 10000, errorSendCredit := 10000, discards := []
+    errorCredit := 10000, errorSendCredit := 10000
     ttl := 64, hopLimit := 64, recent := [], pathMtu := [], routes := [], failed := [] }
 
 example : Initial config start := by
@@ -3741,18 +3892,48 @@ address assignment, transport delivery evidence and cryptographic provider.
 values. Lists of octets can be represented by caller-owned slices or spans;
 the interpretation function must preserve their contents and order.
 
-`step` consumes one message. `some` means it took that input; `none` means
-there is no enabled transition, for example an empty queue poll, a backwards
-clock or a stale delivery callback. A rejected send or setting is consumed and
+The Rust API is the `Api` record returned by `Engine.api`; it exposes no raw
+transition operation. Its `submit` operation consumes one
+message. `some` means it took that input. `none` means the input was not taken:
+an internal take message is refused by the public entry point; other messages
+have no enabled transition, for example a backwards clock or a stale delivery
+callback. A rejected send or setting is consumed and
 queues the existing refusal output. Packet inputs include every malformed byte
 string. Implementations cannot use packet validity as a precondition.
 
-`receive` and `transmit` remove one queued item in FIFO order. `pendingIcmp`
-peeks at semantic work for the protocol adapter: encode that message with the
-protocol codec, construct its IP packet or fragments, then submit `emitIcmp`.
-The existing `IcmpEncoded`, `Emits4`, `Emits6` and fragmentation relations check
-that submission before it consumes the work. All produced link frames go
-through `transmit`; the link resolves each frame's selected next hop.
+There is one way to take a queued item. `Engine.receive` and
+`Engine.transmit` read the head with `peekReceived` or `peekTransmitted`, then
+step `takeReceived` or `takeTransmitted` (the `Transition.receive` and
+`Transition.transmitted` rules). Callers use these two functions.
+`Engine.step` is the internal transition primitive, used by those wrappers;
+it is not an additional Rust entry point. `Engine.submit` rejects both take
+messages, so the public message operation cannot silently lose a queue item.
+
+ICMP work belongs to the engine. `pendingIcmp` observes its head without
+transferring responsibility for the queue to the caller. The internal
+`emitIcmp` transition checks both an encoded body (`IcmpEncoded`) and complete
+IP packets or fragments (`Emits4`, `Emits6`, `Fragments4`, `Fragments6`).
+`icmpEncoded_of_icmp4` and `icmpEncoded_of_icmp6` relate successful codec body
+encodings to the body check, with the latter's explicit address and length
+premises. They do not establish encodability of every queued message or
+packet emission progress. There is currently no complete proved codec-to-engine
+adapter for this work; the previously described external driver workflow is
+not a guaranteed Rust API. All produced link frames go through
+`Engine.transmit`; the link resolves each frame's selected next hop.
+
+The engine's receive path does not call the codec. `wellFormed4_iff` proves
+that its silent-discard check is exactly the protocol's five IPv4 header
+rules. `optionFault_none_iff` connects option acceptance to the shared protocol
+validator; `shortRecordRoute_not_delivered` rejects the old counterexample.
+The protocol's MUST-table contracts for reassembly
+(`Ipv4ReassemblyContract`, `Ipv4TimedReassemblyContract`,
+`Ipv6ReassemblyContract`), host acceptance (`Ipv4HostAccepts`,
+`Ipv4HostDelivery`, `Ipv6HostDelivery`), the ICMP responders
+(`Icmp4AllowedAction`, `Icmp6AllowedAction`, `Icmp4ErrorFor`, `EchoReplyFor`,
+`Icmp6EchoReplyFor`), ICMPv6 rate limiting (`Icmp6RateLimited`) and
+Identification uniqueness are not fields of `Obligations` and follow from no
+theorem here. An implementation meets those RFC rules only as `Transition`
+states them.
 -/
 
 namespace Interface
@@ -3771,24 +3952,6 @@ def LinkInput.message : LinkInput → Message
   | .ipv6 bytes multicast => .packet6 bytes multicast
   | .arp packet => .arp packet
 
-/-- The lower layer preserves the complete payload and its actual link group
-indication. There is deliberately no well-formedness premise. -/
-def ConsumesLower (input : LinkInput) (message : Message) : Prop :=
-  message = input.message
-
-/-- Recognition callbacks use the same trusted configuration as the engine.
-ICMPv6 itself is always an implemented upper protocol. -/
-def protocolConfig (cfg : Config) : FictionetSpec.Ip.Ipv6Config :=
-  { recognizesOption := cfg.knownOption6
-    recognizesUpper := fun nh => nh == 58 || cfg.upper6 nh
-    upperHeaderLen := cfg.upperHeader }
-
-/-- Configuration and codec correctness are supplied by their owners. Truth
-of link metadata, peer receive-limit assurance and positive delivery advice
-is evidence supplied by the world, not a property inferred from peer packets. -/
-def AssumesLower (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec) : Prop :=
-  cfg.Valid ∧ FictionetSpec.Ip.Interface.Obligations codec
-
 /-- The queue item is exactly the value handed above, and only that item is
 removed. `Delivery` retains headers, options, specific destination and the
 original error context; `transportError` retains the entire quotation. -/
@@ -3800,10 +3963,11 @@ hop. Link address resolution and physical transmission remain below IP. -/
 def ProducesLower (before : Machine) (frame : Frame) (after : Machine) : Prop :=
   ∃ rest, before.transmitted = frame :: rest ∧ after = { before with transmitted := rest }
 
-/-- Every consumed input obeys the original engine relation, including its
-address checks, reassembly, error suppression, routing and PMTU behavior. -/
+/-- Every ordinary action obeys the engine relation, including its address
+checks, reassembly, error suppression, routing and PMTU behavior. Resource
+drops are explicit, and cannot consume an upper request. -/
 def Guarantees (cfg : Config) (before : Machine) (input : Message) (after : Machine) : Prop :=
-  Transition cfg before input after
+  Admitted cfg before input after
 
 /-- The adapter can select the Ethernet protocol without a second family tag.
 It reads the wire version, leaving unsupported values explicit. -/
@@ -3817,12 +3981,27 @@ def start (cfg : Config) (now : Nat) : Machine :=
   { now := now, slots := [], received := [], delivered := [], transmitted := []
     controls := [], errors := [], icmpTransmitted := [], sent := []
     errorCredit := cfg.errorBurst * 1000, errorSendCredit := cfg.errorBurst * 1000
-    discards := [], ttl := cfg.defaultTtl, hopLimit := cfg.defaultHopLimit
+    ttl := cfg.defaultTtl, hopLimit := cfg.defaultHopLimit
     recent := [], pathMtu := [], routes := [], failed := [] }
 
 theorem start_initial (cfg : Config) (valid : cfg.Valid) (now : Nat) :
     Initial cfg (start cfg now) := by
   exact ⟨valid, by simp [start]⟩
+
+theorem start_storage (cfg : Config) (now : Nat) : (start cfg now).storage = 0 := by
+  simp [start, Machine.storage, storageList]
+
+theorem storage_receive (s : Machine) (o : Output) (rest : List Output)
+    (head : s.received = o :: rest) :
+    ({ s with received := rest } : Machine).storage ≤ s.storage := by
+  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  omega
+
+theorem storage_transmit (s : Machine) (f : Frame) (rest : List Frame)
+    (head : s.transmitted = f :: rest) :
+    ({ s with transmitted := rest } : Machine).storage ≤ s.storage := by
+  simp only [Machine.storage, head, storageList, List.map_cons, List.sum_cons]
+  omega
 
 /-- The security service has its own association state. These are the exact
 operations of `IpsecServiceContract`, not an unchecked accept/reject callback. -/
@@ -3837,36 +4016,85 @@ or filter data. All protocol decisions belong to the implementation's calls.
 The public observers let a Rust caller consume outputs without reading state. -/
 structure Engine (State : Type) where
   new : Config → Nat → Option State
+  /-- Internal transition primitive; the public message operation is `submit`. -/
   step : State → Message → Option State
-  receive : State → Option (Output × State)
-  transmit : State → Option (Frame × State)
+  peekReceived : State → Option Output
+  peekTransmitted : State → Option Frame
   pendingIcmp : State → Option IcmpOutgoing
   view : State → Machine
   codec : FictionetSpec.Ip.Interface.Codec
   security : Security
 
-/-- Reachability is generated by actual successful calls, including queue
-drains. An implementation cannot choose an empty invariant for these duties. -/
+/-- Public message entry point. Queue items can be removed only through the
+operations that return them to the caller. -/
+def Engine.submit {State : Type} (e : Engine State) (s : State) : Message → Option State
+  | .takeReceived | .takeTransmitted => none
+  | message => e.step s message
+
+/-- The link has stripped its header and supplied the actual link group flag
+and family. No assumption on the IP bytes is required, including validity or
+agreement with the stateless codec. -/
+def Engine.input {State : Type} (e : Engine State) (s : State) (input : LinkInput) : Option State :=
+  e.submit s input.message
+
+theorem Engine.submit_takeReceived {State : Type} (e : Engine State) (s : State) :
+    e.submit s .takeReceived = none := rfl
+
+theorem Engine.submit_takeTransmitted {State : Type} (e : Engine State) (s : State) :
+    e.submit s .takeTransmitted = none := rfl
+
+/-- Hand the head of the receive queue to the transport or service above:
+read it, then step `takeReceived`. This is the only drain of that queue. -/
+def Engine.receive {State : Type} (e : Engine State) (s : State) : Option (Output × State) :=
+  match e.peekReceived s with
+  | none => none
+  | some output => (e.step s .takeReceived).map (fun after => (output, after))
+
+/-- Hand the head of the link queue to the link: read it, then step
+`takeTransmitted`. This is the only drain of that queue. -/
+def Engine.transmit {State : Type} (e : Engine State) (s : State) : Option (Frame × State) :=
+  match e.peekTransmitted s with
+  | none => none
+  | some frame => (e.step s .takeTransmitted).map (fun after => (frame, after))
+
+/-- The Rust engine API. The transition primitive is a refinement-model
+operation and is absent from this record. Both output operations return the
+value and the successor state together. -/
+structure Api (State : Type) where
+  new : Config → Nat → Option State
+  input : State → LinkInput → Option State
+  submit : State → Message → Option State
+  receive : State → Option (Output × State)
+  transmit : State → Option (Frame × State)
+
+def Engine.api {State : Type} (e : Engine State) : Api State :=
+  ⟨e.new, e.input, e.submit, e.receive, e.transmit⟩
+
+theorem Engine.api_take_refused {State : Type} (e : Engine State) (s : State) :
+    e.api.submit s .takeReceived = none ∧ e.api.submit s .takeTransmitted = none :=
+  ⟨rfl, rfl⟩
+
+/-- Reachability is generated by actual successful calls; queue drains are
+steps. An implementation cannot choose an empty invariant for these duties. -/
 inductive Engine.Reachable {State : Type} (e : Engine State) (cfg : Config) : State → Prop where
   | initial (now s) (valid : cfg.Valid) (created : e.new cfg now = some s) : e.Reachable cfg s
   | step (s after message) (before : e.Reachable cfg s)
       (stepped : e.step s message = some after) : e.Reachable cfg after
-  | receive (s after output) (before : e.Reachable cfg s)
-      (taken : e.receive s = some (output, after)) : e.Reachable cfg after
-  | transmit (s after frame) (before : e.Reachable cfg s)
-      (taken : e.transmit s = some (frame, after)) : e.Reachable cfg after
 
 example (bytes : List UInt8) (group : Bool) :
-    ConsumesLower (.ipv4 bytes group) (.packet4 bytes group) := rfl
+    (LinkInput.ipv4 bytes group).message = .packet4 bytes group := rfl
 
 example : etherType ⟨[192, 0, 2, 1], [0x45]⟩ = some 0x0800 ∧
     etherType ⟨[], [0x60]⟩ = some 0x86dd ∧ etherType ⟨[], []⟩ = none := by decide
 
 /-- The spec-owned implementation duties cover every input at every reachable
-state. Progress depends only on the original transition being enabled; it
-cannot be replaced by a caller assertion that parsing or sending succeeds.
+state. Progress depends on admitted actions, and lower packet admission can
+always consume an enabled input even when its ordinary result cannot fit.
+The storage bound includes every dynamic field of the projected machine.
 These fields include the initialization, safety, closure and enabled-input
-progress required by `RequiredRefinement`, plus concrete queue observations. -/
+progress required by `RequiredRefinement`, plus concrete queue observations.
+The protocol contracts listed at the top of this section are not among
+them. -/
 structure Obligations {State : Type} (e : Engine State) : Prop where
   initializes : ∀ cfg now, cfg.Valid → ∃ s, e.new cfg now = some s
   initial : ∀ cfg now s, cfg.Valid → e.new cfg now = some s →
@@ -3874,22 +4102,113 @@ structure Obligations {State : Type} (e : Engine State) : Prop where
   step_sound : ∀ cfg s message after, e.Reachable cfg s →
     e.step s message = some after → Guarantees cfg (e.view s) message (e.view after)
   step_progress : ∀ cfg s message, e.Reachable cfg s →
-    (∃ after, Transition cfg (e.view s) message after) →
+    (∃ after, Admitted cfg (e.view s) message after) →
     ∃ after, e.step s message = some after
-  receive : ∀ cfg s, e.Reachable cfg s →
-    match (e.view s).received with
-    | [] => e.receive s = none
-    | output :: _ => ∃ after, e.receive s = some (output, after) ∧
-        ProducesUpper (e.view s) output (e.view after)
-  transmit : ∀ cfg s, e.Reachable cfg s →
-    match (e.view s).transmitted with
-    | [] => e.transmit s = none
-    | frame :: _ => ∃ after, e.transmit s = some (frame, after) ∧
-        ProducesLower (e.view s) frame (e.view after)
+  capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).storage ≤ cfg.stateBudget
+  peekReceived : ∀ cfg s, e.Reachable cfg s → e.peekReceived s = (e.view s).received.head?
+  peekTransmitted : ∀ cfg s, e.Reachable cfg s →
+    e.peekTransmitted s = (e.view s).transmitted.head?
   pendingIcmp : ∀ cfg s, e.Reachable cfg s →
     e.pendingIcmp s = (e.view s).icmpTransmitted.head?
   codec : FictionetSpec.Ip.Interface.Obligations e.codec
   security : IpsecServiceContract e.security.crypto e.security.install e.security.receive e.security.send
+
+/-- Successful public messages obey the same transition duties and stay
+reachable. Internal queue messages cannot succeed through this operation. -/
+theorem Obligations.submit_sound {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s after : State} (r : e.Reachable cfg s) (message : Message)
+    (taken : e.submit s message = some after) :
+    Guarantees cfg (e.view s) message (e.view after) ∧ e.Reachable cfg after := by
+  have primitive : e.step s message = some after := by
+    cases message <;> simp_all [Engine.submit]
+  exact ⟨o.step_sound cfg s message after r primitive, .step s after message r primitive⟩
+
+/-- Every enabled public message makes progress. The two internal take
+messages are serviced exclusively by the value-returning queue operations. -/
+theorem Obligations.submit_progress {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (message : Message)
+    (receive : message ≠ .takeReceived) (transmit : message ≠ .takeTransmitted)
+    (enabled : ∃ after, Admitted cfg (e.view s) message after) :
+    ∃ after, e.submit s message = some after := by
+  have call : e.submit s message = e.step s message := by
+    cases message <;> simp_all [Engine.submit]
+  rw [call]
+  exact o.step_progress cfg s message r enabled
+
+/-- The lower boundary is an actual operation covered by the implementation
+duties. Its result is exactly a transition on the supplied family, bytes and
+link indication; every enabled packet input must be consumed. -/
+theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput) :
+    (∀ after, e.input s input = some after →
+      Guarantees cfg (e.view s) input.message (e.view after) ∧ e.Reachable cfg after) ∧
+    ((∃ after, Admitted cfg (e.view s) input.message after) →
+      ∃ after, e.input s input = some after) := by
+  have call : e.input s input = e.step s input.message := by
+    cases input <;> rfl
+  rw [call]
+  exact ⟨fun after h => ⟨o.step_sound cfg s _ after r h, .step s after _ r h⟩,
+    o.step_progress cfg s _ r⟩
+
+/-- Resource exhaustion never blocks an otherwise enabled lower input. It
+is either processed normally or consumed by the explicit congestion rule. -/
+theorem Obligations.lower_progress {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput)
+    (enabled : ∃ after, Transition cfg (e.view s) input.message after) :
+    ∃ after, e.input s input = some after := by
+  apply (o.input cfg r input).2
+  apply admitted_lower _ enabled
+  cases input <;> trivial
+
+/-- `Engine.receive` hands over exactly the head of the receive queue and
+removes only it; it fails only on an empty queue. -/
+theorem Obligations.receive {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) :
+    match (e.view s).received with
+    | [] => e.receive s = none
+    | output :: _ => ∃ after, e.receive s = some (output, after) ∧
+        ProducesUpper (e.view s) output (e.view after) ∧ e.Reachable cfg after := by
+  have peek := o.peekReceived cfg s r
+  split
+  · rename_i empty
+    simp [Engine.receive, peek, empty]
+  · rename_i output rest head
+    obtain ⟨after, stepped⟩ :=
+      o.step_progress cfg s .takeReceived r
+        ⟨_, .accept (.receive _ output rest head)
+          (Nat.le_trans (storage_receive _ _ _ head) (o.capacity cfg s r))⟩
+    refine ⟨after, by simp [Engine.receive, peek, head, stepped], ?_, .step s after _ r stepped⟩
+    have sound : Transition cfg (e.view s) .takeReceived (e.view after) :=
+      (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
+    generalize e.view after = m' at sound ⊢
+    generalize e.view s = m at sound head ⊢
+    cases sound with
+    | receive o' rest' head' => rw [head] at head'; cases head'; exact ⟨rest, head, rfl⟩
+
+/-- `Engine.transmit` hands over exactly the head of the link queue and
+removes only it; it fails only on an empty queue. -/
+theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (r : e.Reachable cfg s) :
+    match (e.view s).transmitted with
+    | [] => e.transmit s = none
+    | frame :: _ => ∃ after, e.transmit s = some (frame, after) ∧
+        ProducesLower (e.view s) frame (e.view after) ∧ e.Reachable cfg after := by
+  have peek := o.peekTransmitted cfg s r
+  split
+  · rename_i empty
+    simp [Engine.transmit, peek, empty]
+  · rename_i frame rest head
+    obtain ⟨after, stepped⟩ :=
+      o.step_progress cfg s .takeTransmitted r
+        ⟨_, .accept (.transmitted _ frame rest head)
+          (Nat.le_trans (storage_transmit _ _ _ head) (o.capacity cfg s r))⟩
+    refine ⟨after, by simp [Engine.transmit, peek, head, stepped], ?_, .step s after _ r stepped⟩
+    have sound : Transition cfg (e.view s) .takeTransmitted (e.view after) :=
+      (o.step_sound cfg s _ after r stepped).upper (by simp [Message.lower])
+    generalize e.view after = m' at sound ⊢
+    generalize e.view s = m at sound head ⊢
+    cases sound with
+    | transmitted f' rest' head' => rw [head] at head'; cases head'; exact ⟨rest, head, rfl⟩
 
 /-- The interface obligations meet the original `RequiredRefinement` for every
 valid configuration, with reachability generated by the engine's own calls. -/
@@ -3906,6 +4225,539 @@ theorem Obligations.refines {State : Type} {e : Engine State} (o : Obligations e
   · intro s message reachable enabled
     obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable enabled
     simp [stepped]
+
+/-! ### Codec and engine agreement
+
+Facts relating the engine's octet checks to the protocol codec. They import
+no translation and are about the two specs only. -/
+
+section Agreement
+
+open FictionetSpec.Ip (Icmp4Encodes Icmp6Encodes icmp4Meaning icmp6Meaning icmpType icmpCode
+  withChecksum pseudoHeader6 Icmp4HasError icmp4MinLength icmp4UnusedOctets)
+
+theorem byteAt_append_left (a b : List UInt8) (i : Nat) (h : i < a.length) :
+    byteAt (a ++ b) i = byteAt a i := by
+  simp only [byteAt, List.getElem?_append_left h]
+
+theorem byteAt_append_right (a b : List UInt8) (i : Nat) (h : a.length ≤ i) :
+    byteAt (a ++ b) i = byteAt b (i - a.length) := by
+  simp only [byteAt, List.getElem?_append_right h]
+
+theorem be16_eq (b : List UInt8) (i : Nat) : be16 b i = byteAt b i * 256 + byteAt b (i + 1) := by
+  simp [be16, FictionetSpec.Ip.beNat, List.range_succ]
+
+/-- The 16-bit field a sender writes reads back as the value written. -/
+theorem be16_overwrite (z : List UInt8) (off v : Nat) (room : off + 2 ≤ z.length)
+    (small : v < 65536) : be16 (overwrite z off (natBytes 2 v)) off = v := by
+  have take_len : (z.take off).length = off := by simp; omega
+  have at_k (k : Nat) (hk : k < 2) :
+      byteAt (overwrite z off (natBytes 2 v)) (off + k) = byteAt (natBytes 2 v) k := by
+    rw [overwrite, List.append_assoc, byteAt_append_right _ _ _ (by omega), take_len,
+      show off + k - off = k by omega, byteAt_append_left _ _ _ (by simp [natBytes]; omega)]
+  have e0 := at_k 0 (by omega)
+  rw [Nat.add_zero] at e0
+  rw [be16_eq, e0, at_k 1 (by omega)]
+  simp [byteAt, natBytes, List.range_succ]
+  omega
+
+theorem withChecksum_be16 (m : List UInt8) (off : Nat) (room : off + 2 ≤ m.length) :
+    be16 (withChecksum m off) off =
+      Wire.internetChecksum (toWire (overwrite m off [0, 0])) := by
+  unfold withChecksum
+  apply be16_overwrite
+  · simp [overwrite]; omega
+  · unfold Wire.internetChecksum; omega
+
+theorem icmp4Message_of_meaning {m : List UInt8} {x : Icmp4Message}
+    (h : icmp4Meaning m = some x) : icmp4Message m = x := by
+  unfold icmp4Meaning at h
+  unfold icmp4Message
+  simp only [icmpType, icmpCode] at h
+  obtain ⟨t, ht⟩ : ∃ t, byteAt m 0 = t := ⟨_, rfl⟩
+  simp only [ht] at h ⊢
+  clear ht
+  split <;> (simp at h; first | exact h.2 | simp_all)
+
+theorem icmp6Message_of_meaning {m : List UInt8} {x : Icmp6Message}
+    (h : icmp6Meaning m = some x) : icmp6Message m = x := by
+  unfold icmp6Meaning at h
+  unfold icmp6Message
+  simp only [icmpType, icmpCode] at h
+  obtain ⟨t, ht⟩ : ∃ t, byteAt m 0 = t := ⟨_, rfl⟩
+  simp only [ht] at h ⊢
+  clear ht
+  split <;> (simp at h; first | exact h.2 | (split <;> simp_all))
+
+theorem be32_eq (b : List UInt8) (i : Nat) : be32 b i =
+    ((byteAt b i * 256 + byteAt b (i + 1)) * 256 + byteAt b (i + 2)) * 256 + byteAt b (i + 3) := by
+  simp [be32, FictionetSpec.Ip.beNat, List.range_succ]
+
+theorem overwrite_append_right (a b v : List UInt8) (off : Nat) :
+    overwrite (a ++ b) (a.length + off) v = a ++ overwrite b off v := by
+  simp [overwrite, List.take_append, List.drop_append, Nat.add_assoc]
+
+theorem overwrite_length (b v : List UInt8) (off : Nat) (room : off + v.length ≤ b.length) :
+    (overwrite b off v).length = b.length := by
+  simp [overwrite]; omega
+
+/-- A codec ICMP encoding passes the engine's own body check, so `emitIcmp4`
+and `emitIcmp4Fragments` accept the payload the protocol encoder returns. -/
+theorem icmpEncoded_of_icmp4 (o : IcmpOutgoing) (x : Icmp4Message) (b : List UInt8)
+    (msg : o.message = .v4 x) (enc : Icmp4Encodes x b) : IcmpEncoded o b := by
+  obtain ⟨noErr, meaning, sum, unused, -, origin⟩ := enc
+  have v4 : o.ipv6 = false := by simp [IcmpOutgoing.ipv6, msg]
+  have long : 8 ≤ b.length := by
+    have notShort := noErr .truncated
+    simp only [Icmp4HasError, Nat.not_lt] at notShort
+    by_cases known : icmpType b = 0 ∨ icmpType b = 3 ∨ icmpType b = 4 ∨ icmpType b = 5 ∨
+        icmpType b = 8 ∨ icmpType b = 11 ∨ icmpType b = 12 ∨ icmpType b = 13 ∨
+        icmpType b = 14 ∨ icmpType b = 15 ∨ icmpType b = 16
+    · unfold icmp4MinLength at notShort
+      rcases known with k | k | k | k | k | k | k | k | k | k | k <;> rw [k] at notShort <;>
+        simp at notShort <;> omega
+    · exfalso
+      simp only [not_or] at known
+      obtain ⟨k0, k3, k4, k5, k8, k11, k12, k13, k14, k15, k16⟩ := known
+      unfold icmp4Meaning at meaning
+      simp only [k0, k3, k4, k5, k8, k11, k12, k13, k14, k15, k16, ite_false] at meaning
+      split at meaning
+      · cases meaning
+      · cases meaning
+        exact origin
+  refine ⟨long, ?_, ?_⟩
+  · rw [msg]; exact icmp4Message_of_meaning meaning
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · simp only [v4, Control.checksumBytes, Bool.false_eq_true, ite_false]
+    have := congrArg (fun m => be16 m 2) sum
+    rw [this, withChecksum_be16 b 2 (by omega)]
+  · rw [v4]
+    simp only [Bool.false_eq_true, ite_false]
+    simp only [icmp4UnusedOctets, icmpType, icmpCode] at unused
+    refine ⟨fun t3 => ?_, fun t11 => ?_, fun t12 => ?_⟩
+    · simp only [t3, ite_true] at unused
+      split
+      · rename_i c4
+        simp only [c4, ite_true, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+          forall_eq] at unused
+        simp [be16_eq, unused.1, unused.2]
+      · rename_i c4
+        simp only [c4, ite_false, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+          forall_eq] at unused
+        simp [be32_eq, unused.1, unused.2.1, unused.2.2.1, unused.2.2.2]
+    · simp only [t11, show (11 : Nat) ≠ 3 by decide, ite_false, or_true, ite_true,
+        List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at unused
+      simp [be32_eq, unused.1, unused.2.1, unused.2.2.1, unused.2.2.2]
+    · simp only [t12, show (12 : Nat) ≠ 3 by decide, show (12 : Nat) ≠ 4 by decide,
+        show (12 : Nat) ≠ 11 by decide, ite_false, ite_true,
+        List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at unused
+      obtain ⟨z5, z6, z7⟩ := unused
+      match b, long with
+      | a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: a6 :: a7 :: rest, _ =>
+        simp [byteAt] at z5 z6 z7
+        simp only [slice, List.drop_succ_cons, List.drop_zero, List.take_succ_cons,
+          List.take_zero, List.cons.injEq, and_true]
+        exact ⟨UInt8.toNat_inj.mp z5, UInt8.toNat_inj.mp z6, UInt8.toNat_inj.mp z7⟩
+
+/-- An Echo Reply body (RFC 792): identifier 1, sequence 2, one data octet. -/
+def echoReplyBody : List UInt8 := withChecksum [0, 0, 0, 0, 0, 1, 0, 2, 42] 2
+
+/-- The bridge is not vacuous: the codec may return this body for an Echo
+Reply, and the engine's check accepts it. -/
+theorem echoReplyBody_encodes : Icmp4Encodes (.echoReply 0 1 2 [42]) echoReplyBody := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, trivial, trivial⟩
+  intro e
+  cases e <;> unfold Icmp4HasError <;> (try unfold ChecksumVerifies) <;> decide +kernel
+
+example : Icmp4Encodes (.echoReply 0 1 2 [42]) echoReplyBody ∧
+    IcmpEncoded ⟨[192, 0, 2, 1], [192, 0, 2, 2], 0, 64, [], .v4 (.echoReply 0 1 2 [42]), false⟩
+      echoReplyBody := by
+  have enc := echoReplyBody_encodes
+  exact ⟨enc, icmpEncoded_of_icmp4 _ _ _ rfl enc⟩
+
+/-- The 128-bit value of a 16-octet IPv6 address, as the protocol codec takes it. -/
+def addr6 (a : List UInt8) : BitVec 128 := BitVec.ofNat 128 (FictionetSpec.Ip.beNat a 0 16)
+
+theorem natBytes_addr6 (a : List UInt8) (h : a.length = 16) : natBytes 16 (addr6 a).toNat = a := by
+  match a, h with
+  | [a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15], _ =>
+    have b0 := a0.toNat_lt; have b1 := a1.toNat_lt; have b2 := a2.toNat_lt
+    have b3 := a3.toNat_lt; have b4 := a4.toNat_lt; have b5 := a5.toNat_lt
+    have b6 := a6.toNat_lt; have b7 := a7.toNat_lt; have b8 := a8.toNat_lt
+    have b9 := a9.toNat_lt; have b10 := a10.toNat_lt; have b11 := a11.toNat_lt
+    have b12 := a12.toNat_lt; have b13 := a13.toNat_lt; have b14 := a14.toNat_lt
+    have b15 := a15.toNat_lt
+    simp only [addr6, FictionetSpec.Ip.beNat, natBytes, List.range_succ, List.range_zero,
+      List.foldl_cons, List.foldl_nil, List.nil_append, List.cons_append, List.map_cons,
+      List.map_nil, byteAt, BitVec.toNat_ofNat] at *
+    simp only [Nat.add_zero, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.map_some, Nat.reducePow, Nat.reduceSub, Nat.zero_mul, Nat.zero_add,
+      Option.getD_some, List.cons.injEq, and_true]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      (apply UInt8.toNat_inj.mp; simp only [UInt8.toNat_ofNat']; omega)
+
+theorem be16_append_right (a b : List UInt8) (i : Nat) :
+    be16 (a ++ b) (a.length + i) = be16 b i := by
+  rw [be16_eq, be16_eq, byteAt_append_right _ _ _ (by omega),
+    byteAt_append_right _ _ _ (by omega)]
+  simp only [Nat.add_sub_cancel_left, Nat.add_assoc]
+
+/-- The ICMPv6 counterpart of `icmpEncoded_of_icmp4`: with the outgoing
+addresses converted by `addr6`, the codec's pseudo-header is the engine's. -/
+theorem icmpEncoded_of_icmp6 (o : IcmpOutgoing) (x : Icmp6Message) (b : List UInt8)
+    (msg : o.message = .v6 x) (src : o.source.length = 16) (dst : o.destination.length = 16)
+    (long : 8 ≤ b.length)
+    (enc : Icmp6Encodes (addr6 o.source) (addr6 o.destination) x b) : IcmpEncoded o b := by
+  obtain ⟨-, meaning, sum, unused, ptbCode, -, -, -⟩ := enc
+  have v6 : o.ipv6 = true := by simp [IcmpOutgoing.ipv6, msg]
+  refine ⟨long, by rw [msg]; exact icmp6Message_of_meaning meaning, ?_⟩
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · simp only [v6, Control.checksumBytes, ite_true]
+    have ph : pseudoHeader6 (addr6 o.source) (addr6 o.destination) b.length
+        FictionetSpec.Ip.nhIcmpv6 =
+        o.source ++ o.destination ++ natBytes 4 b.length ++ [0, 0, 0, 58] := by
+      simp only [pseudoHeader6, natBytes_addr6 _ src, natBytes_addr6 _ dst,
+        FictionetSpec.Ip.nhIcmpv6]
+      rfl
+    have phLen : (o.source ++ o.destination ++ natBytes 4 b.length ++ [0, 0, 0, 58]).length = 40 := by
+      simp [natBytes, src, dst]
+    rw [ph] at sum
+    have read := congrArg (fun m => be16 m 42) sum
+    rw [show 42 = (o.source ++ o.destination ++ natBytes 4 b.length ++ [0, 0, 0, 58]).length + 2
+      by rw [phLen], be16_append_right, withChecksum_be16 _ _ (by simp [natBytes, src, dst]; omega),
+      overwrite_append_right] at read
+    rw [read, overwrite_length _ _ _ (by simp; omega)]
+  · simp only [v6, ite_true]
+    exact ⟨ptbCode, unused⟩
+
+/-- Encode the semantic body with the protocol codec. IPv6 addresses are
+checked before constructing its checksum pseudo-header. This operation does
+not remove the pending message or claim that its IP packets have been sent. -/
+def encodeIcmp (codec : FictionetSpec.Ip.Interface.Codec) (o : IcmpOutgoing) :
+    Option (List UInt8) :=
+  match o.message with
+  | .v4 message => codec.encodeIcmp4 message
+  | .v6 message =>
+    if o.source.length = 16 ∧ o.destination.length = 16 then
+      (codec.encodeIcmp6 (addr6 o.source) (addr6 o.destination) message).filter
+        (fun bytes => decide (8 ≤ bytes.length))
+    else none
+
+/-- A successful body encoding satisfies the engine's exact checksum,
+semantic-message and reserved-field checks. -/
+theorem encodeIcmp_sound (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (bytes : List UInt8) (encoded : encodeIcmp codec o = some bytes) :
+    IcmpEncoded o bytes := by
+  unfold encodeIcmp at encoded
+  split at encoded
+  · rename_i message meaning
+    exact icmpEncoded_of_icmp4 o message bytes meaning (contract.sendIcmp4.1 _ _ encoded)
+  · rename_i message meaning
+    split at encoded
+    · rename_i addresses
+      obtain ⟨encoded, long⟩ := Option.filter_eq_some_iff.mp encoded
+      exact icmpEncoded_of_icmp6 o message bytes meaning addresses.1 addresses.2
+        (of_decide_eq_true long) (contract.sendIcmp6.1 _ _ _ _ encoded)
+    · cases encoded
+
+/-- Every representable IPv4 body is available through the same operation
+that supplies the engine check, rather than through an unrelated codec call. -/
+theorem encodeIcmp_complete4 (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (message : Icmp4Message) (meaning : o.message = .v4 message)
+    (representable : ∃ bytes, Icmp4Encodes message bytes) :
+    ∃ bytes, encodeIcmp codec o = some bytes ∧ IcmpEncoded o bytes := by
+  obtain ⟨bytes, encoded⟩ := contract.sendIcmp4.2 message representable
+  have taken : encodeIcmp codec o = some bytes := by simp [encodeIcmp, meaning, encoded]
+  exact ⟨bytes, taken, encodeIcmp_sound codec contract o bytes taken⟩
+
+/-- The standard error and Echo bodies have the complete eight-octet ICMPv6
+header. This follows from their protocol meaning, including for empty data. -/
+theorem icmp6_standard_length (message : Icmp6Message) (bytes : List UInt8)
+    (standard : match message with
+      | .otherError .. | .otherInformational .. => False
+      | _ => True)
+    (meaning : icmp6Meaning bytes = some message) : 8 ≤ bytes.length := by
+  by_cases known : FictionetSpec.Ip.icmp6IsKnown (icmpType bytes) = true
+  · by_contra short
+    have length : bytes.length < 8 := by omega
+    simp [icmp6Meaning, known, length] at meaning
+  · have types : icmpType bytes ≠ 1 ∧ icmpType bytes ≠ 2 ∧
+        icmpType bytes ≠ 3 ∧ icmpType bytes ≠ 4 ∧
+        icmpType bytes ≠ 128 ∧ icmpType bytes ≠ 129 := by
+      simpa [FictionetSpec.Ip.icmp6IsKnown] using known
+    obtain ⟨t1, t2, t3, t4, t128, t129⟩ := types
+    by_cases short : bytes.length < 4
+    · simp [icmp6Meaning, known, short] at meaning
+    · simp [icmp6Meaning, known, short, t1, t2, t3, t4, t128, t129] at meaning
+      split at meaning <;> cases message <;> simp_all
+
+/-- The standard IPv6 error and Echo bodies are available through the same
+operation, using the actual source and destination in the pseudo-header. -/
+theorem encodeIcmp_complete6 (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (message : Icmp6Message)
+    (standard : match message with
+      | .otherError .. | .otherInformational .. => False
+      | _ => True)
+    (meaning : o.message = .v6 message)
+    (source : o.source.length = 16) (destination : o.destination.length = 16)
+    (representable : ∃ bytes, Icmp6Encodes (addr6 o.source) (addr6 o.destination) message bytes) :
+    ∃ bytes, encodeIcmp codec o = some bytes ∧ IcmpEncoded o bytes := by
+  obtain ⟨bytes, encoded⟩ := contract.sendIcmp6.2 _ _ message representable
+  have wire := contract.sendIcmp6.1 _ _ _ _ encoded
+  have long := icmp6_standard_length message bytes standard wire.2.1
+  have taken : encodeIcmp codec o = some bytes := by
+    simp [encodeIcmp, meaning, source, destination, encoded, long]
+  exact ⟨bytes, taken, encodeIcmp_sound codec contract o bytes taken⟩
+
+/-- Encode the head body without transferring ownership of the queued
+response. The engine still owns packet construction and link emission. -/
+def Engine.encodePendingIcmp {State : Type} (e : Engine State) (s : State) :
+    Option (List UInt8) :=
+  (e.pendingIcmp s).bind (encodeIcmp e.codec)
+
+/-- The body belongs to the actual queued message. Encoding observes the
+queue; only the later emission transition may remove its head. -/
+theorem Obligations.encodePendingIcmp {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (s : State) (reachable : e.Reachable cfg s) (bytes : List UInt8)
+    (encoded : e.encodePendingIcmp s = some bytes) :
+    ∃ pending rest, (e.view s).icmpTransmitted = pending :: rest ∧ IcmpEncoded pending bytes := by
+  unfold Engine.encodePendingIcmp at encoded
+  rw [o.pendingIcmp cfg s reachable] at encoded
+  cases head : (e.view s).icmpTransmitted with
+  | nil => simp [head] at encoded
+  | cons pending rest =>
+    refine ⟨pending, rest, rfl, encodeIcmp_sound e.codec o.codec pending bytes ?_⟩
+    simpa [head] using encoded
+
+#print axioms Obligations.encodePendingIcmp
+#print axioms encodeIcmp_sound
+#print axioms encodeIcmp_complete4
+#print axioms icmp6_standard_length
+#print axioms encodeIcmp_complete6
+
+open FictionetSpec.Ip (Ipv4HasError Ipv4MustReject ipv4Meaning Ipv4Error v4HeaderLen) in
+/-- The engine's silent-discard check is exactly the protocol's five
+header-level receive rules (RFC 791 3.1; RFC 1122 3.2.1.1, 3.2.1.2). -/
+theorem wellFormed4_iff (p : List UInt8) :
+    WellFormed4 p ↔ ¬ Ipv4HasError p .truncated ∧ ¬ Ipv4HasError p .badVersion ∧
+      ¬ Ipv4HasError p .badIhl ∧ ¬ Ipv4HasError p .badChecksum ∧
+      ¬ Ipv4HasError p .badTotalLength := by
+  simp only [WellFormed4, Ipv4HasError, FictionetSpec.Ip.V4HeaderTrusted, header4, v4HeaderLen,
+    FictionetSpec.Ip.v4Version]
+  constructor
+  · rintro ⟨len, ver, ihl, tl, tlLen, sum⟩
+    exact ⟨by omega, by omega, by omega, fun h => h.2.2.2 sum, fun h => by omega⟩
+  · intro ⟨tr, ver, ihl, bad, total⟩
+    have len : 20 ≤ p.length := by omega
+    have v : byteAt p 0 / 16 = 4 := by omega
+    have i : 5 ≤ FictionetSpec.Ip.v4Ihl p := by omega
+    have hl : FictionetSpec.Ip.v4Ihl p * 4 ≤ p.length := by omega
+    have sum : ChecksumVerifies (p.take (FictionetSpec.Ip.v4Ihl p * 4)) :=
+      Classical.byContradiction fun no => bad ⟨len, i, hl, no⟩
+    exact ⟨len, v, i, Nat.not_lt.mp fun lt => total ⟨⟨len, v, i, hl, sum⟩, lt⟩, by omega, sum⟩
+
+/-- A 24-octet datagram whose only option is a Record Route of length four
+with pointer four: one octet of route data, which holds no address. -/
+def shortRecordRoute : List UInt8 :=
+  withChecksum [0x46, 0, 0, 24, 0, 0, 0, 0, 64, 17, 0, 0,
+    192, 0, 2, 1, 192, 0, 2, 2, 7, 4, 4, 0] 10
+
+open FictionetSpec.Ip (Ipv4HasError Ipv4MustReject ipv4Meaning Ipv4OptionsError) in
+/-- The formerly delivered incomplete route entry is now rejected by both
+specifications (RFC 791 section 3.1, Record Route). -/
+theorem shortRecordRoute_rejected :
+    WellFormed4 shortRecordRoute ∧ ¬ Clean4 shortRecordRoute ∧
+      Ipv4MustReject shortRecordRoute ∧ ipv4Meaning shortRecordRoute = none := by
+  refine ⟨by unfold WellFormed4 ChecksumVerifies; decide +kernel, by unfold Clean4; decide +kernel,
+    ⟨.optionBadLength 21, ?_, rfl⟩, by decide +kernel⟩
+  refine ⟨by unfold FictionetSpec.Ip.V4HeaderTrusted ChecksumVerifies; decide +kernel, ?_⟩
+  exact Or.inr (Or.inl ⟨20, .tlv 7 4 [4, 0], by decide +kernel, by decide +kernel⟩)
+
+/-- An ordinary host configuration owning the destination of the option
+counterexample. It retains both IP families and their ordinary transports. -/
+def shortRecordRouteConfig : Config :=
+  { RfcExamples.config with
+    local4 := fun a => a == [192, 0, 2, 2]
+    upper4 := fun p => p == 17 || RfcExamples.config.upper4 p }
+
+theorem shortRecordRouteConfig_valid : shortRecordRouteConfig.Valid := by
+  refine { RfcExamples.config_valid with local4 := ?_ }
+  intro a h
+  have same : a = [192, 0, 2, 2] := by simpa [shortRecordRouteConfig] using h
+  subst a
+  decide +kernel
+
+def shortRecordRouteDelivered (s : Machine) : Machine :=
+  s.deliver (delivery4 (stampHeader4 s.now (some [192, 0, 2, 2]) (header4 shortRecordRoute))
+    (payload4 shortRecordRoute) (datagram4 shortRecordRoute)
+    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
+    (some [192, 0, 2, 2]))
+
+/-- Every conforming codec rejects the incomplete route entry. -/
+theorem shortRecordRoute_codec_rejected (c : FictionetSpec.Ip.Interface.Codec)
+    (o : FictionetSpec.Ip.Interface.Obligations c) :
+    ∃ error, c.decode4 shortRecordRoute = .error error :=
+  o.receive4.rejects_when_required _ shortRecordRoute_rejected.2.2.1
+
+/-- Draining already empty internal work queues cannot change the machine. -/
+theorem icmpDrain_empty {cfg : Config} {s after : Machine}
+    (controls : s.controls = []) (errors : s.errors = [])
+    (drain : IcmpDrain cfg s after) : after = s := by
+  cases drain <;> simp_all
+
+/-- Error origination cannot manufacture transport deliveries. -/
+theorem icmpDrain_errors_received {cfg : Config} {s after : Machine}
+    (controls : s.controls = []) (drain : IcmpDrain cfg s after) :
+    after.received = s.received := by
+  induction drain with
+  | done => rfl
+  | control s after c rest effect head action drain ih => simp_all
+  | error s after r rest effect head action drain ih =>
+    cases action <;> simpa [IcmpEffect.apply] using ih controls
+
+/-- The corrected receive transition cannot deliver the incomplete route
+entry, including while it originates the permitted Parameter Problem. -/
+theorem shortRecordRoute_not_delivered {after : Machine}
+    (taken : Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
+      (.packet4 shortRecordRoute false) after) : after.received = [] := by
+  have ok := shortRecordRoute_rejected.1
+  have dirty := shortRecordRoute_rejected.2.1
+  have fault : optionsFault4 shortRecordRoute = some 21 := by decide +kernel
+  have addressed : Addressed4 shortRecordRouteConfig shortRecordRoute false := by
+    unfold Addressed4
+    decide +kernel
+  cases taken
+  rename_i middle received drained
+  cases received <;> try contradiction
+  have allowed : mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false = true := by
+    decide +kernel
+  simpa [Machine.report, Machine.drop, start, allowed] using icmpDrain_errors_received rfl drained
+
+/-- A necessary part of using the protocol codec as the receive boundary:
+every IPv4 datagram handed to the transport has a codec interpretation. -/
+def CodecAgrees4 {State : Type} (e : Engine State) : Prop :=
+  ∀ cfg s delivery, e.Reachable cfg s →
+    Output.deliver delivery ∈ (e.view s).received → delivery.ipv6 = false →
+    ∃ packet, e.codec.decode4 delivery.invoking = .ok packet
+
+theorem initial_eq_start {cfg : Config} {s : Machine} (h : Initial cfg s) :
+    s = start cfg s.now := by
+  cases s
+  simp_all [Initial, start]
+
+#print axioms shortRecordRoute_rejected
+#print axioms shortRecordRoute_codec_rejected
+#print axioms shortRecordRoute_not_delivered
+#print axioms Obligations.submit_sound
+#print axioms Obligations.submit_progress
+#print axioms Obligations.input
+
+end Agreement
+
+/-- An empty IPv6 packet can only take the malformed-header branch. -/
+theorem malformed6_forced {cfg : Config} {s after : Machine}
+    (taken : Transition cfg s (.packet6 [] false) after) :
+    after = s.drop .header [] := by
+  have malformed : ¬ WellFormed6 [] := by simp [WellFormed6]
+  cases taken <;> simp_all
+
+inductive MalformedInputs {State : Type} (e : Engine State) : Nat → State → State → Prop where
+  | zero (s) : MalformedInputs e 0 s s
+  | next (s middle after count)
+      (taken : e.input s (.ipv6 [] false) = some middle)
+      (rest : MalformedInputs e count middle after) : MalformedInputs e (count + 1) s after
+
+/-- Every length of the formerly allocating input schedule is a real sequence
+of successful calls, with exactly the starting projected machine at its end. -/
+theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (count : Nat) :
+    ∃ after, MalformedInputs e count s after ∧ e.Reachable cfg after ∧
+      e.view after = e.view s := by
+  induction count generalizing s with
+  | zero => exact ⟨s, .zero s, reachable, rfl⟩
+  | succ count ih =>
+    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
+      (admitted_lower trivial ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩)
+    have same : e.view middle = e.view s := by
+      have action := o.step_sound cfg s _ middle reachable taken
+      generalize e.view middle = after at action ⊢
+      cases action with
+      | accept raw => exact malformed6_forced raw
+      | congested => rfl
+    obtain ⟨after, rest, reachableAfter, view⟩ := ih (.step s middle _ reachable taken)
+    exact ⟨after, .next s middle after count taken rest, reachableAfter, view.trans same⟩
+
+#print axioms malformed6_forced
+#print axioms malformed6_no_growth
+
+/-- A valid peer request passed up by the lower link codec. -/
+def peerArp : Arp :=
+  ⟨1, 2048, 6, 4, 1, [2, 0, 0, 0, 0, 1], [192, 0, 2, 1],
+    [0, 0, 0, 0, 0, 0], [192, 0, 2, 2]⟩
+
+theorem peerArp_valid : ValidArp peerArp := by unfold ValidArp; decide +kernel
+
+theorem peerArp_forced {cfg : Config} {s after : Machine}
+    (taken : Transition cfg s (.arp peerArp) after) :
+    after = s.emit (.arp peerArp) := by
+  cases taken
+  · rfl
+  · exact absurd peerArp_valid (by assumption)
+
+/-- Removing discarded bytes does not fix output admission: valid peer ARP
+inputs still force arbitrary retained output in every conforming engine. -/
+theorem received_unbounded {State : Type} {e : Engine State} (cfg : Config)
+    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
+    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
+    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+      Transition cfg (e.view s) (.arp peerArp) (e.view after)) (count : Nat) :
+    ∃ s, e.Reachable cfg s ∧ (e.view s).received.length = count := by
+  induction count with
+  | zero =>
+    obtain ⟨s, reachable, empty⟩ := initial
+    refine ⟨s, reachable, ?_⟩
+    simp [empty]
+  | succ count ih =>
+    obtain ⟨s, reachable, length⟩ := ih
+    obtain ⟨after, taken⟩ := progress s reachable
+    have forced := peerArp_forced (sound s after reachable taken)
+    refine ⟨after, .step s after _ reachable taken, ?_⟩
+    rw [forced]
+    simp [Machine.emit, length]
+
+theorem no_received_bound {State : Type} {e : Engine State} (cfg : Config)
+    (initial : ∃ s, e.Reachable cfg s ∧ (e.view s).received = [])
+    (progress : ∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after)
+    (sound : ∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+      Transition cfg (e.view s) (.arp peerArp) (e.view after)) :
+    ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).received.length ≤ limit := by
+  rintro ⟨limit, bounded⟩
+  obtain ⟨s, reachable, length⟩ := received_unbounded cfg initial progress sound (limit + 1)
+  have bound := bounded s reachable
+  omega
+
+/-- The corrected contract rejects the old unconditional ARP admission
+schedule, for every engine and every valid configuration. -/
+theorem bounded_rejects_arp_flood {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (valid : cfg.Valid) :
+    ¬ ((∀ s, e.Reachable cfg s → ∃ after, e.step s (.arp peerArp) = some after) ∧
+      (∀ s after, e.Reachable cfg s → e.step s (.arp peerArp) = some after →
+        Transition cfg (e.view s) (.arp peerArp) (e.view after))) := by
+  rintro ⟨progress, sound⟩
+  obtain ⟨s, created⟩ := o.initializes cfg 0 valid
+  have initial := (o.initial cfg 0 s valid created).1.2.2.1
+  apply no_received_bound cfg ⟨s, .initial 0 s valid created, initial⟩ progress sound
+  exact ⟨cfg.stateBudget, fun s reachable =>
+    Nat.le_trans (storage_received_le _) (o.capacity cfg s reachable)⟩
+
+#print axioms peerArp_forced
+#print axioms received_unbounded
+#print axioms no_received_bound
+#print axioms bounded_rejects_arp_flood
 
 end Interface
 
