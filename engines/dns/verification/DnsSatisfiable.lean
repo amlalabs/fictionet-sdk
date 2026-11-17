@@ -2629,6 +2629,76 @@ theorem wwwAnswer_recursion : Dns.RecursionResponseRules false false wwwQuery ww
   rw [wwwAnswer_eq]
   exact ⟨rfl, fun _ _ h => absurd h (by decide)⟩
 
+/-! ## The conditional writer does not guarantee every reply can be sent
+
+RFC 9619 section 4 requires FORMERR for multiple questions. RFC 6891
+section 7 retains those questions when OPT is present, even with TC.
+Sections 6.2.3 and 6.2.5 bound the UDP response by the advertised size.
+These questions require more than that size even with compression.
+The obligations remain satisfiable because `writeComplete` requires a
+write only when `Writes` has a witness. -/
+
+def oversizedQuestions : List Question :=
+  [120, 121, 122].map fun c =>
+    ⟨[List.replicate 61 97, List.replicate 61 97,
+      List.replicate 61 97, List.replicate 61 c], 1, 1⟩
+
+def oversizedQuery : Message :=
+  ⟨⟨42, false, 0, false, false, false, false, 0, 0⟩, oversizedQuestions, [], [],
+    [.opt ⟨512, 0, 0, false, 0, []⟩]⟩
+
+def oversizedBytes : Bytes :=
+  [0, 42, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1] ++
+    (oversizedQuestions.map fun q => q.qname.flat ++ [0, 1, 0, 1]).flatten ++
+    [0, 0, 41, 2, 0, 0, 0, 0, 0, 0, 0]
+
+def oversizedOut : Output :=
+  serverOutput modelConfig serverRoute oversizedQuery ⟨false, 1, [], []⟩ []
+
+theorem oversized_unwritable : ¬ ∃ out, Writes oversizedOut out := by
+  rintro ⟨out, hw⟩
+  have hb := (writes_questions hw).2 oversizedQuery _ rfl rfl
+    (lastLabels_apart (by decide +kernel))
+  exact absurd hb (by decide +kernel)
+
+set_option maxRecDepth 4096 in
+/-- Every obligated engine queues the error on this real input, but no
+sound host can write it. Thus unconditional wire delivery for every
+queued response is incompatible with the existing response rules. -/
+theorem oversizedRun {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig)
+      [host.deliver serverRoute oversizedBytes, .drain]).1 = [none, some oversizedOut] ∧
+    host.write oversizedOut = none := by
+  have hd : host.deliver serverRoute oversizedBytes =
+      .message serverRoute oversizedQuery 782 :=
+    delivers_decoded (decodes_to (by decide +kernel)) (h.deliver _ _)
+  have hc := modelConfig_admitted
+  have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
+  rw [hd]
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc
+    (i := .message serverRoute oversizedQuery 782)
+    (show UdpBelow modelConfig listener peer from
+      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    (fun _ _ ht => error_inv (code := 1) rfl (by decide) (by decide +kernel)
+      (by decide +kernel) rfl (fun x hx => serverRoute_udp hl hx) ht)
+  subst hT1
+  obtain ⟨o2, _, _, _⟩ := a1.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv rfl ht)
+  refine ⟨?_, ?_⟩
+  · simp only [run_cons, run_nil, o1, o2]
+    rfl
+  · cases hw : host.write oversizedOut with
+    | none => rfl
+    | some w => exact (oversized_unwritable ⟨w.2, (h.writeSound _ _ hw).2⟩).elim
+
+/-- For every engine and host, the existing obligations conflict with
+requiring delivery of even this one mandatory FORMERR. -/
+theorem unconditional_delivery_impossible {σ : Type} (impl : Engine σ) (host : Host) :
+    ¬ (Obligations impl host ∧ (host.write oversizedOut).isSome) := by
+  rintro ⟨h, hw⟩
+  simp [(oversizedRun h).2] at hw
+
 /-! ## The model does all of it -/
 
 /-- The model engine and host meet every obligation together with the
@@ -2737,4 +2807,7 @@ Each final theorem depends on `propext`, `Classical.choice` and
 #print axioms malformedRun
 #print axioms protocol_rules
 #print axioms model_witness
+#print axioms oversized_unwritable
+#print axioms oversizedRun
+#print axioms unconditional_delivery_impossible
 end DnsEngine.Satisfiable
