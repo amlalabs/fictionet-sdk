@@ -3,6 +3,7 @@ import Http3EngineSpec.SatisfiableCodec
 import Http3Writing
 import Http3Payload
 import Http3EngineSpec.Streaming
+import Http3EngineSpec.FieldDecode
 
 /-!
 # The HTTP/3 engine obligations hold together
@@ -998,6 +999,12 @@ acknowledgement and cancels the malformed request. -/
 theorem frame_judged : processFrame serverConfig (putStream t6 0 requestStream) 0 requestStream
     (.headers blockedSection) false false false = t7 := by
   have decoded := blocked_resumes.2.2.2.2.2.2.2
+  have limited : decodeWithMaximum serverConfig.staticTable (putStream t6 0 requestStream).qpack.decoding
+      blockedSection (settingsValues serverConfig.localSettings).fields =
+      .complete [Examples.custom] [0] := by
+    change decodeWithMaximum _ _ _ (some 16384) = _
+    apply FieldDecode.limited_complete decoded
+    decide +kernel
   have noLimit : ¬ ∃ maximum, (settingsValues serverConfig.localSettings).fields = some maximum ∧
       maximum < fieldSize [Examples.custom] := by
     simp [settingsValues, serverConfig]
@@ -1006,7 +1013,7 @@ theorem frame_judged : processFrame serverConfig (putStream t6 0 requestStream) 
     simp [ReceivingResponse, serverConfig, requestStream]
   unfold processFrame decodeFrameSection
   simp only [show requestStream.kind = Kind.request from rfl]
-  rw [decoded]
+  rw [limited]
   have ex : ¬ (false = true ∧ requiredCount [0] < blockedSection.required) := by simp
   have req : ¬ blockedSection.required = 0 := by decide
   dsimp only

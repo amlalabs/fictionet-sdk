@@ -543,6 +543,40 @@ def decodeSection (staticTable : List FieldLine) (t : Table) (s : Section) :
   let decoded ← s.lines.mapM (resolveLine staticTable t s)
   pure (decoded.map Prod.fst, decoded.filterMap Prod.snd)
 
+/-- RFC 9114 sections 4.2.2 and 10.5.1: size refusal is distinct from an
+invalid QPACK reference. It abandons decoding before retaining the excessive
+field or constructing a complete oversized field list. -/
+inductive SectionDecoded where
+  | complete (fields : List FieldLine) (references : List Nat)
+  | invalid
+  | oversized
+  deriving DecidableEq, Repr
+
+/-- One pass with a decreasing uncompressed-size allowance. A field's spans
+are borrowed for resolution; only an in-budget field is retained. Each accepted
+field consumes at least thirty-two bytes of allowance. -/
+def decodeWithin (resolve : Rep → Option (FieldLine × Option Nat)) (remaining : Nat) :
+    List Rep → SectionDecoded
+  | [] => .complete [] []
+  | rep :: rest =>
+    match resolve rep with
+    | none => .invalid
+    | some (field, reference) =>
+      let cost := field.name.length + field.value.length + 32
+      if remaining < cost then .oversized else
+      match decodeWithin resolve (remaining - cost) rest with
+      | .complete fields refs => .complete (field :: fields) (reference.toList ++ refs)
+      | .invalid => .invalid
+      | .oversized => .oversized
+
+def decodeWithMaximum (staticTable : List FieldLine) (t : Table) (sec : Section)
+    (maximum : Option Nat) : SectionDecoded :=
+  match maximum with
+  | some limit => decodeWithin (resolveLine staticTable t sec) limit sec.lines
+  | none => match decodeSection staticTable t sec with
+    | none => .invalid
+    | some (fields, refs) => .complete fields refs
+
 /-- RFC 9204 section 2.1.2: exact Required Insert Count for an encoder. -/
 abbrev requiredCount := Qpack.requiredInsertCount
 
@@ -1368,13 +1402,18 @@ theorem discarded_promise_ignored (c : Config) (s : Connection) (parent push : N
   simp [promiseFields, client, discarded]
 
 /-- RFC 9204 sections 2.2.1, 2.2.2.1 and 4.5: each decoded dynamic section
-owes an ACK even when an excess Required Insert Count is accepted. -/
+owes an ACK even when an excess Required Insert Count is accepted. RFC 9114
+sections 4.2.2 and 10.5.1 permit abandoning an excessive section; RFC 9204
+sections 2.2.2.2 and 4.4.2 then use Stream Cancellation. The old mapM path
+retained all decoded fields before checking the threshold. The bounded path
+checks each field before retaining it; only full completion earns an ACK. -/
 def decodeFrameSection (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (frame : Frame) (sec : Section) (rejectExcess repair : Bool) : Connection := by
   classical
-  exact match decodeSection c.staticTable s.qpack.decoding sec with
-  | none => connectionError s .decompression
-  | some (fields, refs) =>
+  exact match decodeWithMaximum c.staticTable s.qpack.decoding sec (settingsValues c.localSettings).fields with
+  | .invalid => connectionError s .decompression
+  | .oversized => oversizedHeaders c s id r
+  | .complete fields refs =>
     if rejectExcess ∧ requiredCount refs < sec.required then connectionError s .decompression
     else
       let s' := if sec.required = 0 then s else
