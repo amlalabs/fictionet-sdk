@@ -552,4 +552,70 @@ theorem rust_refines_protocol (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Conf
 #print axioms rust_memory
 #print axioms rust_refines_protocol
 
+/-- The size bound on deliveries and the waiting error report also applies
+to translated runs. IP supplies the size bound, while UDP enforces the
+configured number of retained inputs (`rust_memory`). -/
+theorem rust_sized (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
+    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) (st : Udp Host Buf N M)
+    (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
+    (taken : ∀ a ∈ acts, a.Carries Usize.max) (limit : Nat)
+    (within : ∀ a ∈ acts, a.Within limit) :
+    UdpSpec.Sized limit ((rust N M).view ((rust N M).run st acts).2) :=
+  UdpSpec.run_sized limit c addresses ip (rust_runs N M room c addresses ip st hs acts taken)
+    within
+
+/-- From every reachable translated state, an IP input is consumed. After
+the actual three drain calls, every command is consumed and gets its own
+kind of answer. No assumption that slots are already free is needed. -/
+theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
+    (reachable : (rust N M).Reachable st) :
+    (∀ i, (UdpSpec.Action.ipStep (some i)).Carries Usize.max →
+      ((rust N M).step st (.ipStep (some i))).1 = .stepped true) ∧
+    let after := ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2
+    UdpSpec.userRoom ((rust N M).view after) = true ∧
+      ((rust N M).view after).report = none ∧
+      ∀ cmd, (UdpSpec.Action.userStep (some cmd)).Carries Usize.max →
+        ((rust N M).step after (.userStep (some cmd))).1 = .stepped true ∧
+        ((∃ b, cmd = .unbind b ∧
+            ((rust N M).view ((rust N M).step after (.userStep (some cmd))).2).answer = none) ∨
+          ∃ x, ((rust N M).view ((rust N M).step after (.userStep (some cmd))).2).answer = some x ∧
+            UdpSpec.Answers cmd x) := by
+  have obligations := rust_obligations N M room
+  refine ⟨fun i taken => ?_, ?_⟩
+  · exact ((UdpSpec.ip_input_handled _ i).2 _ _
+      (obligations.refines st _ reachable taken)).1
+  · have run := obligations.run_refines [.drainAnswer, .drainIp, .drainIp] st reachable
+      (by intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+          rcases ha with rfl | rfl | rfl <;> trivial)
+    obtain ⟨free, report⟩ := run.drains_room
+    refine ⟨free, report, fun cmd taken => ?_⟩
+    have reach1 := UdpSpec.Engine.Reachable.step (e := rust N M)
+      .drainAnswer (by trivial) reachable
+    have reach2 := UdpSpec.Engine.Reachable.step (e := rust N M)
+      .drainIp (by trivial) reach1
+    have reach3 := UdpSpec.Engine.Reachable.step (e := rust N M)
+      .drainIp (by trivial) reach2
+    exact ((UdpSpec.command_handled _ cmd).2 _ _
+      (obligations.refines _ _ reach3 taken)).2 free
+
+#print axioms rust_sized
+#print axioms rust_progress
+
+/-- UDP's guarantee to its lower neighbor on actual translated outputs.
+Error requests name an input of this execution, retain IP's reply verdict,
+and exclude group destinations; sends have local sources and fit IP. The
+shared boundary adapter must preserve these values and IP's original
+delivery context. -/
+theorem rust_ip_output_shape (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
+    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices)
+    (below : UdpSpec.IpBelow addresses ip) (st : Udp Host Buf N M)
+    (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
+    (taken : ∀ a ∈ acts, a.Carries Usize.max) :
+    ∀ x, UdpSpec.Observation.ip (some x) ∈ ((rust N M).run st acts).1 →
+      x.Sound addresses (fun p => UdpSpec.Action.ipStep (some (.datagram p)) ∈ acts) :=
+  UdpSpec.ip_output_shape c addresses ip below
+    (rust_runs N M room c addresses ip st hs acts taken)
+
+#print axioms rust_ip_output_shape
+
 end UdpClosed
