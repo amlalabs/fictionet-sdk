@@ -254,7 +254,7 @@ theorem drained_event_iff (src : IssSource) (s : Engine) (e : Event) (c : Choice
       case event room => exact room
     exact same.mp (fits _ taken)
   · intro room
-    exact .event s e c choice iss batch (same.mpr room)
+    exact .event s e c choice iss (Or.inl batch) (same.mpr room)
 
 /-! ## Progress: timers -/
 

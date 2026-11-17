@@ -74,6 +74,7 @@ The IP discovery services still require separate implementations.
 | 9293 §3.10.7.4; 5961 §4.2 | Outside passive SYN-RECEIVED, challenge every synchronized SYN and stop processing it | `receiveSynchronized`, `challenge` |
 | 5961 §4.2 | Terminate on a valid reset after a SYN challenge | `receiveSynchronized`, `receiveReset` |
 | 9293 §3.10.7.4; 5961 §5.2 | If mitigation enabled, reject invalid ACK range and reply | `Tcb.ackMitigation`, `receiveSynchronized` |
+| 9293 §3.10.7.4 | Compare ACKs with each send-window endpoint in sequence space, including near half a cycle | `receiveAccepted`, `TcpProtoSpec.ackAction` |
 | 6298 §1 | Never retransmit more aggressively than the specified timer | `timerFloor`, `finalize`, `TimerAdvance` |
 | 6298 §2.2 | Initialize the mean, variation and RTO from the first sample | `sampleRtt` |
 | 6298 §2.3 | Update variation using the old mean, then update mean and RTO | `sampleRtt` |
@@ -152,8 +153,9 @@ requirements, including when the protocol codec takes their results as inputs.
 INTERFACE
 Inputs are application OPEN, SEND, RECEIVE, CLOSE, ABORT, STATUS and settings;
 decoded arrivals and ICMP errors from IP; path-size notifications; and tick
-inputs advancing time in milliseconds. Dispatch and delivery are internal
-engine service events, subject to the duties in Conforms. EngineStep appends
+inputs advancing time in milliseconds. Dispatch, delivery, and finishing
+reception batches are internal engine services. Dispatch and delivery are
+subject to the duties in Conforms. EngineStep appends
 IP requests and application results to FIFO queues; drains remove their heads.
 The queues are bounded by the engine's capacities: an event whose result
 does not fit is not taken, and stays with the neighbor that offered it.
@@ -753,6 +755,9 @@ inductive Event
   | close
   | reset
   | segment (p : Arrival) (iss : Int)
+  /-- End the current reception batch when the source has no more
+      arrivals TCP can take, releasing the output it already holds. -/
+  | finishBatch
   | dispatch (count : Nat)
   | poll
   | setNagle (on : Bool)
@@ -1612,14 +1617,11 @@ def receiveAccepted (t : Tcb) (c : Choice) (p : Segment) : Tcb × List Effect ×
   match p.ack with
   | none => (t, [], false)
   | some a =>
-    if t.ackMitigation ∧
-        ¬(t.sndUna - (t.maxWindow : Int) ≤ liftSeq t.sndUna a ∧
-          liftSeq t.sndUna a ≤ t.sndNext) then (t, [acknowledgment t], false)
-    else if t.state = .synReceived ∧
-        ¬(t.sndUna < liftSeq t.sndUna a ∧ liftSeq t.sndUna a ≤ t.sndNext) then
-      (t, resetReply p, false)
-    else if liftSeq t.sndUna a > t.sndNext then (t, [acknowledgment t], false)
-    else completeAck t c p (liftSeq t.sndUna a)
+    match TcpProtoSpec.ackAction t.ackMitigation (t.state == .synReceived)
+        (wireSeq t.sndUna) (wireSeq t.sndNext) t.maxWindow a with
+    | .replyAck => (t, [acknowledgment t], false)
+    | .replyRst => (t, resetReply p, false)
+    | _ => completeAck t c p (liftSeq t.sndUna a)
 
 /-- RFC 9293 section 3.10.7.4: sequence check, RST, SYN, ACK, then urgent
     pointer, text and FIN, in that order. An unacceptable segment gets an ACK
@@ -1878,7 +1880,9 @@ def bareAck : Effect → Bool
     ACK segments. Bare ACKs coalesce; data, SYN and FIN carrying ACK wait
     until the end of the batch and then carry current ACK/window fields.
     RST and application reports are not suppressed. Time cannot advance
-    between arrivals while batchPending is set. -/
+    between arrivals while batchPending is set. `finishBatch` is the
+    internal service when the source has no more arrivals TCP can take;
+    an arrival that has no room stays with that source. -/
 def holdAcks (more : Bool) (r : Tcb × List Effect × Bool) : Tcb × List Effect × Bool :=
   let deferred := r.2.1.filterMap (fun
     | .segment s => if s.ack.isSome && !s.rst && !bareAck (.segment s) then some s else none
@@ -2002,6 +2006,7 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
       holdAcks a.more ({ received.1 with lastReceived := t.now, keepProbes := 0, keepAt := none },
         log ++ received.2.1, received.2.2)
     else holdAcks a.more (t, [], false)
+  | .finishBatch => holdAcks false (t, [], false)
   | .dispatch count => quiet (dispatch t c count)
   | .poll => quiet (poll t c)
   | .setNagle on => ({ t with nagle := on }, [.ok], false)
@@ -2534,14 +2539,16 @@ def Event.freshIss (src : IssSource) (now : Rat) : Event → Prop
     A tick may contain arbitrarily many timer firings and skips one only
     while its output has no place (`TimerAdvance.blocked`).
     Queued input batches must be serviced before ticks or other events,
-    as required by the batch premises. An event is taken only when its
+    as required by the batch premises. `finishBatch` ends a pending batch
+    without needing another arrival, before ticking or retrying input
+    whose result did not fit. An event is taken only when its
     result fits the output capacities (`Engine.Fits`); otherwise there is
     no transition and the event stays with whoever offered it. Output
     draining changes only its queue. -/
 inductive EngineStep (src : IssSource) : Engine → Input → Observation → Engine → Prop where
   | event (s : Engine) (e : Event) (c : Choice)
       (choice : Allowed s.tcb c) (iss : e.freshIss (src.forPair s.pair) s.tcb.now)
-      (batch : s.tcb.batchPending = false ∨ ∃ a iss, e = .segment a iss)
+      (batch : (s.tcb.batchPending = false ∨ ∃ a iss, e = .segment a iss) ∨ e = .finishBatch)
       (room : (enqueue s (step s.tcb c s.tcb.now e)).Fits) :
       EngineStep src s (.event e) .none (enqueue s (step s.tcb c s.tcb.now e))
   | tick (s last : Engine) (milliseconds : Nat)
@@ -2853,7 +2860,7 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
   | command (h : Host) («name» : Nat) (e : Event) (choice : Choice)
       (kind : commandEvent e = true) (allowed : HostChoice h choice)
       (iss : ∀ c ∈ h.connections, c.name = «name» → e.freshIss (src.forPair c.engine.pair) h.now)
-      (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
+      (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false ∨ e = .finishBatch) :
       HostStep src h (h.command «name» e src choice)
   | icmp (h : Host) (pair : SocketPair) (error : IcmpError) (choice : Choice)
       (allowed : HostChoice h choice)
@@ -3842,7 +3849,7 @@ example (source : IssSource) :
     EngineStep source rfcBefore (.event .passiveOpen) .none rfcAfter ∧
     ¬EngineStep source rfcBefore (.event .passiveOpen) .none rfcForged := by
   constructor
-  · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl rfl)
+  · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl (Or.inl rfl))
       (by decide +kernel)
   · intro forged
     cases forged
