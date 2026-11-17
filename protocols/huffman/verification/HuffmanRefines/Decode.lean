@@ -1,6 +1,7 @@
 module
 
 public import HuffmanRefines.Table
+public import FictionetProtoHuffman
 
 @[expose] public section
 
