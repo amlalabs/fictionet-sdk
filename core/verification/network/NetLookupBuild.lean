@@ -394,6 +394,86 @@ def specRoute (e : net.header.Prefix × Usize) : Route :=
 theorem cast_u8_u32 (v : U8) : (UScalar.cast UScalarTy.U32 v).val = v.val := by
   rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt; have := v.hBounds; simp_all; omega
 
+theorem child_spec (six : Bool) (R : List Route) (nodes : alloc.vec.Vec Node)
+    (aligned : U128) (at' : U32) (node side : Usize) (inv : Inv six R nodes.val)
+    (hwalk : walk nodes.val aligned.val at'.val = some node.val)
+    (hside : side.val = bitOf aligned.val at'.val) (hside2 : side.val < 2)
+    (hcap : nodes.val.length < Usize.max) :
+    net.lookup.child nodes node side ⦃ r =>
+      Inv six R r.2.val ∧ walk r.2.val aligned.val (at'.val + 1) = some r.1.val ∧
+      r.2.val.length ≤ nodes.val.length + 1 ⦄ := by
+  unfold net.lookup.child
+  have hnode := walk_lt nodes.val aligned.val inv.wf _ _ hwalk
+  step as ⟨n, hn⟩
+  have hlen2 : n.next.val.length = 2 := by simp
+  step as ⟨c, hcv⟩
+  have hchild : c.val = child nodes.val node.val (bitOf aligned.val at'.val) := by
+    simp [child, List.getElem?_eq_getElem hnode, ← hn, hcv, ← hside,
+      List.getElem?_eq_getElem (show side.val < n.next.val.length by omega)]
+  by_cases h0 : c = 0#usize
+  · have hz : c.val = 0 := by rw [h0]; rfl
+    have hzero : (c != 0#usize) = false := by simp [h0]
+    simp only [hzero, Bool.false_eq_true, ↓reduceIte]
+    step as ⟨nodes1, hnodes1⟩
+    step as ⟨n1, back, hn1, hback⟩
+    step as ⟨a, ha⟩
+    have hn1v : n1 = n := by
+      rw [hn1, hn]; simp [hnodes1, List.getElem_append_left hnode]
+    subst hn1v
+    have hnew : (back { n1 with next := a }).val =
+        (nodes.val ++ [net.lookup.LEAF]).set node.val { n1 with next := a } := by
+      rw [hback]; simp [hnodes1]
+    have hav : a.val = n1.next.val.set side.val (alloc.vec.Vec.len nodes) := by rw [ha]; simp
+    have hchild' : ∀ m i, child (back { n1 with next := a }).val m i =
+        if m = node.val ∧ i = bitOf aligned.val at'.val then nodes.val.length
+        else child nodes.val m i := by
+      intro m i
+      rw [hnew]
+      by_cases hm : m = node.val
+      · subst hm
+        have hlt : node.val < (nodes.val ++ [net.lookup.LEAF]).length := by simp; omega
+        have hnd : nodes.val[node.val]? = some n1 := by rw [List.getElem?_eq_getElem hnode, hn]
+        simp only [child, List.getElem?_set_self hlt, hav, true_and, hnd, ← hside]
+        by_cases hi : i = side.val
+        · subst hi
+          simp [List.getElem?_set_self (show side.val < n1.next.val.length by omega)]
+        · rw [iteF hi]
+          simp [List.getElem?_set_ne (Ne.symm hi)]
+      · rw [iteF (fun h => hm h.1)]
+        simp only [child, List.getElem?_set_ne (Ne.symm hm)]
+        rcases Nat.lt_or_ge m nodes.val.length with hl | hl
+        · rw [List.getElem?_append_left hl]
+        · rw [List.getElem?_append_right hl, List.getElem?_eq_none hl]
+          rcases Nat.lt_or_ge m (nodes.val.length + 1) with hl2 | hl2
+          · simp [show m - nodes.val.length = 0 by omega, net.lookup.LEAF, Array.repeat]
+            rcases i with _ | _ | i <;> simp
+          · simp [List.getElem?_eq_none (show [net.lookup.LEAF].length ≤ m - nodes.val.length by
+              simp; omega)]
+    have hport' : ∀ m, portAt (back { n1 with next := a }).val m = portAt nodes.val m := by
+      intro m
+      rw [hnew]
+      by_cases hm : m = node.val
+      · subst hm
+        have hlt : node.val < (nodes.val ++ [net.lookup.LEAF]).length := by simp; omega
+        have hnd : nodes.val[node.val]? = some n1 := by rw [List.getElem?_eq_getElem hnode, hn]
+        simp [portAt, List.getElem?_set_self hlt, hnd]
+      · simp only [portAt, List.getElem?_set_ne (Ne.symm hm)]
+        rcases Nat.lt_or_ge m nodes.val.length with hl | hl
+        · rw [List.getElem?_append_left hl]
+        · rw [List.getElem?_append_right hl, List.getElem?_eq_none hl]
+          rcases Nat.lt_or_ge m (nodes.val.length + 1) with hl2 | hl2
+          · simp [show m - nodes.val.length = 0 by omega, net.lookup.LEAF]
+          · simp [List.getElem?_eq_none (show [net.lookup.LEAF].length ≤ m - nodes.val.length by
+              simp; omega)]
+    obtain ⟨inv', hwalk'⟩ := inv_edge six R nodes.val (back { n1 with next := a }).val
+      aligned.val at'.val node.val (bitOf aligned.val at'.val) inv hwalk rfl
+      (by rw [← hchild, hz]) (by rw [hnew]; simp) hchild' hport'
+    exact ⟨inv', by rw [alloc.vec.Vec.len_val]; exact hwalk', by rw [hnew]; simp⟩
+  · have hz : c.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    have hnz : (c != 0#usize) = true := by simp [h0]
+    simp only [hnz, ↓reduceIte, spec_ok]
+    exact ⟨inv, by simp [walk, hwalk, ← hchild, hz], by omega⟩
+
 theorem grow_loop_unfold (nodes : alloc.vec.Vec Node) (aligned : U128) (length : U8) (node : Usize)
     (at' : U32) :
     net.lookup.grow_loop nodes aligned length node at' =
@@ -435,82 +515,14 @@ theorem grow_loop_spec (six : Bool) (R : List Route) (aligned : U128) (length : 
     have hc : at' < UScalar.cast UScalarTy.U32 length := by
       have := cast_u8_u32 length; scalar_tac
     simp only [hc, ↓reduceIte]
-    have hnode := walk_lt nodes.val aligned.val inv.wf _ _ hwalk
     step with bit_spec aligned at' (by omega) as ⟨side, hside, hside2⟩
-    step as ⟨n, hn⟩
-    have hlen2 : n.next.val.length = 2 := by simp
-    step as ⟨c, hcv⟩
-    have hchild : c.val = child nodes.val node.val (bitOf aligned.val at'.val) := by
-      simp [child, List.getElem?_eq_getElem hnode, ← hn, hcv, ← hside,
-        List.getElem?_eq_getElem (show side.val < n.next.val.length by omega)]
-    by_cases h0 : c = 0#usize
-    · have hz : c.val = 0 := by rw [h0]; rfl
-      simp only [h0, ↓reduceIte]
-      step as ⟨nodes1, hnodes1⟩
-      step as ⟨res, hn1, hback⟩
-      rcases res with ⟨n1, back⟩
-      simp only at hn1 hback
-      step as ⟨a, ha⟩
-      step as ⟨at1, hat1⟩
-      have hn1v : n1 = n := by
-        rw [hn1, hn]; simp [hnodes1, List.getElem_append_left hnode]
-      subst hn1v
-      have hnew : (back { n1 with next := a }).val =
-          (nodes.val ++ [net.lookup.LEAF]).set node.val { n1 with next := a } := by
-        rw [hback]; simp [hnodes1]
-      have hav : a.val = n1.next.val.set side.val (alloc.vec.Vec.len nodes) := by rw [ha]; simp
-      have hchild' : ∀ m i, child (back { n1 with next := a }).val m i =
-          if m = node.val ∧ i = bitOf aligned.val at'.val then nodes.val.length
-          else child nodes.val m i := by
-        intro m i
-        rw [hnew]
-        by_cases hm : m = node.val
-        · subst hm
-          have hlt : node.val < (nodes.val ++ [net.lookup.LEAF]).length := by simp; omega
-          have hnd : nodes.val[node.val]? = some n1 := by rw [List.getElem?_eq_getElem hnode, hn]
-          simp only [child, List.getElem?_set_self hlt, hav, true_and, hnd, ← hside]
-          by_cases hi : i = side.val
-          · subst hi
-            simp [List.getElem?_set_self (show side.val < n1.next.val.length by omega)]
-          · rw [iteF hi]
-            simp [List.getElem?_set_ne (Ne.symm hi)]
-        · rw [iteF (fun h => hm h.1)]
-          simp only [child, List.getElem?_set_ne (Ne.symm hm)]
-          rcases Nat.lt_or_ge m nodes.val.length with hl | hl
-          · rw [List.getElem?_append_left hl]
-          · rw [List.getElem?_append_right hl, List.getElem?_eq_none hl]
-            rcases Nat.lt_or_ge m (nodes.val.length + 1) with hl2 | hl2
-            · simp [show m - nodes.val.length = 0 by omega, net.lookup.LEAF, Array.repeat]
-              rcases i with _ | _ | i <;> simp
-            · simp [List.getElem?_eq_none (show [net.lookup.LEAF].length ≤ m - nodes.val.length by
-                simp; omega)]
-      have hport' : ∀ m, portAt (back { n1 with next := a }).val m = portAt nodes.val m := by
-        intro m
-        rw [hnew]
-        by_cases hm : m = node.val
-        · subst hm
-          have hlt : node.val < (nodes.val ++ [net.lookup.LEAF]).length := by simp; omega
-          have hnd : nodes.val[node.val]? = some n1 := by rw [List.getElem?_eq_getElem hnode, hn]
-          simp [portAt, List.getElem?_set_self hlt, hnd]
-        · simp only [portAt, List.getElem?_set_ne (Ne.symm hm)]
-          rcases Nat.lt_or_ge m nodes.val.length with hl | hl
-          · rw [List.getElem?_append_left hl]
-          · rw [List.getElem?_append_right hl, List.getElem?_eq_none hl]
-            rcases Nat.lt_or_ge m (nodes.val.length + 1) with hl2 | hl2
-            · simp [show m - nodes.val.length = 0 by omega, net.lookup.LEAF]
-            · simp [List.getElem?_eq_none (show [net.lookup.LEAF].length ≤ m - nodes.val.length by
-                simp; omega)]
-      obtain ⟨inv', hwalk'⟩ := inv_edge six R nodes.val (back { n1 with next := a }).val
-        aligned.val at'.val node.val (bitOf aligned.val at'.val) inv hwalk rfl
-        (by rw [← hchild, hz]) (by rw [hnew]; simp) hchild' hport'
-      exact ih (back { n1 with next := a }) (alloc.vec.Vec.len nodes) at1 (by omega)
-        (by omega) inv' (by rw [hat1, alloc.vec.Vec.len_val]; exact hwalk')
-        (by rw [hnew]; simp; omega)
-    · have hz : c.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      simp only [h0, ↓reduceIte]
-      step as ⟨at1, hat1⟩
-      exact ih nodes c at1 (by omega) (by omega) inv
-        (by rw [hat1]; simp [walk, hwalk, ← hchild, hz]) (by omega)
+    step with child_spec six R nodes aligned at' node side inv hwalk hside hside2
+      (by omega) as ⟨res, hinv, hwalk1, hsize1⟩
+    rcases res with ⟨next, nodes1⟩
+    dsimp only at hinv hwalk1 hsize1
+    step as ⟨at1, hat1⟩
+    exact ih nodes1 next at1 (by omega) (by omega) hinv
+      (by rw [hat1]; exact hwalk1) (by omega)
 
 /-- Setting a node's port leaves every child. -/
 theorem child_setPort (l : List Node) (m n i : Nat) (h : m < l.length) (p : Option Usize) :
