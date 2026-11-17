@@ -22,10 +22,10 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_quic
-/-- [fictionet_proto_quic::quic::MAX_ACK_RANGES]
-    Source: 'protocols/quic/src/quic.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def quic.MAX_ACK_RANGES : Std.Usize := 1024#usize
+namespace fictionet_proto_dns
+/-- [fictionet_proto_dns::dns_message::PREFIX_SUFFIXES]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[global_simps, irreducible]
+def dns_message.PREFIX_SUFFIXES : Result Std.Usize := 16384#usize + 255#usize
 
-end fictionet_proto_quic
+end fictionet_proto_dns
