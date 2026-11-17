@@ -1842,6 +1842,211 @@ theorem notImpRun (h : Obligations impl host) :
 
 end NotImp
 
+/-! ## A malformed EDNS query gets FORMERR
+
+RFC 1035 section 4.1.1: a query the server cannot interpret gets FORMERR,
+with the ID, OPCODE and RD copied from its header. RFC 6891 section 7:
+when the octets show an OPT record, "compliant responders MUST include an
+OPT record in their respective responses", and the minimal response is
+"the DNS header, question section, and an OPT record". The octets below are
+the query for `www.ex` A with an OPT record and one octet too many, so they
+do not decode; the codec recovers the header, the question and the OPT. -/
+
+def badBytes : Bytes :=
+  [4, 210, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1,
+   0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0, 255]
+
+def badHeader : Header := ⟨1234, false, 0, false, false, false, false, 0, 0⟩
+def badOpt : Opt := ⟨4096, 0, 0, false, 0, []⟩
+
+/-- What the codec recovers from `badBytes`. -/
+def badFailure : DecodeFailure := ⟨some badHeader, [wwwQuestion], true, some badOpt⟩
+
+def formErrMsg : Message := responseMessage modelConfig (failureMessage badFailure badHeader) ⟨false, 1, [], []⟩
+
+theorem formErrMsg_eq : formErrMsg =
+    ⟨⟨1234, true, 0, false, false, false, false, 0, 1⟩, [wwwQuestion], [], [],
+      [.opt ⟨4096, 0, 0, false, 0, []⟩]⟩ := by
+  decide
+
+def formErrOut : Output := malformedOutput modelConfig serverRoute badFailure badHeader
+
+theorem formErrOut_eq : formErrOut = .respond serverRoute (.malformed badFailure) formErrMsg 4096 [] := by
+  decide
+
+/-- Its 35 octets: QR and RCODE 1, the question and an OPT record offering
+4096 octets. -/
+def formErrBytes : Bytes :=
+  [4, 210, 128, 1, 0, 1, 0, 0, 0, 0, 0, 1,
+   3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1,
+   0, 0, 41, 16, 0, 0, 0, 0, 0, 0, 0]
+
+/-- The header fields a FORMERR copies are those of `Dns.decodeHeader`
+(RFC 1035 section 4.1.1). -/
+theorem decodeHeader_facts (b : Bytes) (hlen : 3 ≤ b.length) :
+    ((Dns.decodeHeader b).qr = false → Dns.octet b 2 / 128 = 0) ∧
+    (Dns.decodeHeader b).id.val = Dns.be16 b 0 ∧
+    (Dns.decodeHeader b).opcode.val = Dns.octet b 2 / 8 % 16 ∧
+    (Dns.decodeHeader b).rd = (Dns.octet b 2 % 2 == 1) := by
+  match b, hlen with
+  | x0 :: x1 :: x2 :: rest, _ =>
+    have h0 := UInt8.toNat_lt x0
+    have h1 := UInt8.toNat_lt x1
+    have h2 := UInt8.toNat_lt x2
+    refine ⟨?_, ?_, ?_, rfl⟩
+    · intro hq
+      simp [Dns.decodeHeader, Dns.octet] at hq ⊢
+      omega
+    · simp [Dns.decodeHeader, Dns.bits, Dns.be16, Dns.slice, Dns.beNat]
+      omega
+    · simp [Dns.decodeHeader, Dns.bits, Dns.octet]
+
+theorem formErrMsg_sender : Dns.SenderRules formErrMsg := by
+  rw [formErrMsg_eq]
+  refine ⟨by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [Dns.Message.records, Dns.Message.additionalRRs, Dns.Message.opt?]
+  intro pre x post h _
+  rcases pre with _ | ⟨p, pre⟩ <;> simp_all
+
+theorem formErrMsg_encodes : Dns.Encodes formErrMsg formErrBytes := by
+  refine ⟨⟨formErrMsg, sender_decodes_to ?_, rfl⟩, ?_, formErrMsg_sender⟩
+  · rw [formErrMsg_eq]; decide +kernel
+  · rw [formErrMsg_eq]; decide +kernel
+
+/-- The engine's FORMERR is a `Dns.FormErrReply` to every octet string that
+fails to decode and recovers to `badFailure`: the header it copies is that
+string's, and so is the question section it echoes. -/
+theorem formErr_rule : ∀ b, (∃ e, Dns.decodeWith receiverProfile b = .error e) →
+    Recovers b badFailure → Dns.FormErrReply receiverProfile b formErrMsg := by
+  intro b he ⟨hh, hq, _, hopt0, _⟩
+  have hlen : 12 ≤ b.length := by
+    refine Classical.byContradiction fun hn => ?_
+    simp [badFailure, hn] at hh
+  have hdec : Dns.decodeHeader b = badHeader := by
+    simp [badFailure, hlen] at hh
+    exact hh.symm
+  obtain ⟨hqr, hid, hop, hrd⟩ := decodeHeader_facts b (by omega)
+  rw [hdec] at hqr hid hop hrd
+  have sender := formErrMsg_sender
+  rw [formErrMsg_eq] at sender ⊢
+  refine ⟨hlen, hqr rfl, he, rfl, hid, hop, hrd, rfl, ?_, ?_, sender⟩
+  · intro _
+    refine ⟨⟨⟨4096, 0, 0, false, 0, []⟩, rfl, rfl⟩, ?_⟩
+    intro qs hqs
+    rw [hqs] at hq
+    simpa [badFailure] using hq
+  · intro h0 hc
+    exact absurd (hopt0 h0 hc) (by simp [badFailure])
+
+theorem formErrOut_writes : Writes formErrOut formErrBytes := by
+  rw [formErrOut_eq]
+  exact ⟨formErrMsg_encodes, by decide, formErr_rule⟩
+
+/-- A malformed query with a header asking for an answer, and OPT evidence,
+is answered with FORMERR on its reply route: neither ignoring rule
+applies. -/
+theorem malformed_inv {cfg : Config} {s : State} {r reply : Route} {f : DecodeFailure} {hd : Header}
+    (hl : listening cfg s r = true) (hc : connected s r = true) (hh : f.header = some hd)
+    (hqr : hd.qr = false) (hopt : f.optPresent = true) (hreply : ∀ x, ServerRoute cfg r x → x = reply)
+    {o : Option Output} {t : State} (h : Transition cfg s (.malformed r f) o t) :
+    o = none ∧ t = enqueue (touch s r) (malformedOutput cfg reply f hd) := by
+  cases h with
+  | malformed =>
+    rename_i reply' hd' _ _ _ hr' hh'
+    rw [hh] at hh'
+    cases hh'
+    rw [hreply _ hr']
+    exact ⟨rfl, rfl⟩
+  | malformedIgnored =>
+    rename_i hn
+    rcases hn with hn | hn | hn | ⟨hd', hh', hq'⟩
+    · rw [hl] at hn; cases hn
+    · rw [hc] at hn; cases hn
+    · rw [hh] at hn; cases hn
+    · rw [hh] at hh'
+      cases hh'
+      rw [hqr] at hq'
+      cases hq'
+  | malformedClassicIgnored =>
+    rename_i hn
+    rw [hopt] at hn
+    cases hn
+
+section Malformed
+
+variable {σ : Type} {impl : Engine σ} {host : Host}
+
+/-- Every host that meets the obligations hands the engine the recovered
+failure for `badBytes`: its header, its question, OPT seen, and the OPT. -/
+theorem deliver_bad (h : Obligations impl host) :
+    host.deliver serverRoute badBytes = .malformed serverRoute badFailure := by
+  have hd := h.deliver serverRoute badBytes
+  have hfail : ∃ e, Dns.decodeWith receiverProfile badBytes = .error e := by
+    have hb : (match Dns.decodeWith receiverProfile badBytes with
+        | .ok _ => false
+        | .error _ => true) = true := by decide +kernel
+    split at hb
+    · cases hb
+    · rename_i e he
+      exact ⟨e, he⟩
+  generalize host.deliver serverRoute badBytes = i at hd
+  cases i with
+  | message r m n =>
+    obtain ⟨_, hm, _⟩ := hd
+    obtain ⟨e, he⟩ := hfail
+    rw [he] at hm
+    cases hm
+  | malformed r f =>
+    obtain ⟨rfl, _, hh, hq, hopt1, _, hk⟩ := hd
+    rcases f with ⟨fh, fq, fo, fk⟩
+    have e1 : fh = some badHeader := hh.trans (by decide +kernel)
+    have e2 : fq = [wwwQuestion] := hq.trans (by decide +kernel)
+    have e3 : fo = true := hopt1 (by decide +kernel)
+    have e4 : fk = some badOpt := hk.trans (by decide +kernel)
+    subst e1 e2 e3 e4
+    rfl
+  | _ => exact hd.elim
+
+/-- Every engine and host that meet the obligations, given what the host
+delivers for `badBytes`, answer it with the FORMERR, and the host writes
+it: an encoding of the FORMERR within the 4096-octet budget that is a
+`Dns.FormErrReply` to `badBytes`, with the question and an OPT record. -/
+theorem malformedRun (h : Obligations impl host) :
+    (impl.run (impl.start modelConfig) [host.deliver serverRoute badBytes, .drain]).1 =
+      [none, some formErrOut] ∧
+    (host.write formErrOut).isSome ∧
+    ∀ out, host.write formErrOut = some out →
+      Dns.Encodes formErrMsg out ∧ out.length ≤ 4096 ∧
+        Dns.FormErrReply receiverProfile badBytes formErrMsg := by
+  have hc := modelConfig_admitted
+  have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
+  rw [deliver_bad h]
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .malformed serverRoute badFailure)
+    (show UdpBelow modelConfig listener peer from
+      ⟨by decide, by decide, Or.inl (List.mem_singleton.mpr rfl)⟩)
+    (fun _ _ ht => malformed_inv (by decide) rfl rfl rfl rfl (fun x hx => serverRoute_udp hl hx) ht)
+  subst hT1
+  obtain ⟨o2, _, _, _⟩ := a1.next h hc (i := .drain) trivial (fun _ _ ht => drain_inv rfl ht)
+  refine ⟨?_, h.writeComplete _ ⟨_, formErrOut_writes⟩, ?_⟩
+  · simp only [run_cons, run_nil, o1, o2]
+    rfl
+  · intro out hout
+    have hw := h.writeSound _ _ hout
+    rw [formErrOut_eq] at hw
+    obtain ⟨he, hlen, hrule⟩ := hw
+    have hbad : Recovers badBytes badFailure := by
+      have hd := h.deliver serverRoute badBytes
+      rw [deliver_bad h] at hd
+      exact hd.2.2
+    have hfail : ∃ e, Dns.decodeWith receiverProfile badBytes = .error e := by
+      have hd := h.deliver serverRoute badBytes
+      rw [deliver_bad h] at hd
+      exact hd.2.1
+    exact ⟨he, hlen, hrule badBytes hfail hbad⟩
+
+end Malformed
+
 /-! ## The protocol's response rules on the server's answer
 
 The engine's answer `wwwAnswer`, which every engine that meets the
