@@ -30,7 +30,7 @@ is no request, grant, incarnation or peer-window premise. -/
 theorem core_write_taken {limits : Limits} {t : Tcb} {span : Range}
     (room : writeRoom limits t) (valid : span.footprint.Fits limits)
     (choice : Choice) (urgent : Bool) :
-    stepCore t choice (.write span urgent) = (queued t span urgent, [.queued], false) := by
+    stepCore t choice (.write span urgent) = (queued t span urgent, [], false) := by
   obtain ⟨live, unsealed, space⟩ := room
   have phase : t.state ≠ .listen ∧ t.state ≠ .pending := by
     cases h : t.state <;> simp_all [writable]
@@ -54,11 +54,11 @@ theorem step_write_taken {limits : Limits} {t : Tcb} {span : Range}
       (step t choice t.now (.write span urgent)).1.state = t.state ∧
       (step t choice t.now (.write span urgent)).1.batchPending = t.batchPending ∧
       (step t choice t.now (.write span urgent)).1.deferredSegments = t.deferredSegments ∧
-      (step t choice t.now (.write span urgent)).2 = [.queued] := by
+      (step t choice t.now (.write span urgent)).2 = [] := by
   have noResend : resent t (queued t span urgent) = false := by
     cases h : t.outstanding <;> simp [resent, queued, h]
   have transition : step t choice t.now (.write span urgent) =
-      finalize t choice false (queued t span urgent) [.queued] := by
+      finalize t choice false (queued t span urgent) [] := by
     simp only [step, advance, max_self, quietBlocked, Bool.false_eq_true, ite_false]
     rw [core_write_taken room valid]
   rw [transition]
@@ -84,11 +84,11 @@ theorem write_buffer_bound {limits : Limits} {t : Tcb} {span : Range}
 #print axioms step_write_taken
 #print axioms write_buffer_bound
 
-/-- The public engine also reserves the result slot and completes pending
-receive batches before taking an application write. -/
+/-- Taking the owner is the local acceptance signal. A valid write needs
+no application-result slot; pending reception batches still finish first. -/
 def engineWriteRoom (limits : Limits) (engine : Engine) : Prop :=
   writeRoom limits engine.tcb ∧ engine.Fits ∧
-    engine.tcb.batchPending = false ∧ engine.userQueue.length < engine.userCapacity
+    engine.tcb.batchPending = false
 
 theorem write_output_fits {limits : Limits} {engine : Engine} {span : Range}
     (room : engineWriteRoom limits engine) (valid : span.footprint.Fits limits)
@@ -99,14 +99,11 @@ theorem write_output_fits {limits : Limits} {engine : Engine} {span : Range}
   have lengths := enqueue_lengths engine (step engine.tcb choice engine.tcb.now (.write span urgent))
   have capacities := enqueue_capacity engine (step engine.tcb choice engine.tcb.now (.write span urgent))
   rw [taken.2.2.2.2.2.2.2] at lengths
-  simp only [ipCount, userCount, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-    Effect.toIp, Bool.false_eq_true, ite_false, Nat.add_zero] at lengths
+  simp only [ipCount, userCount, List.map_nil, List.sum_nil, Nat.add_zero] at lengths
   unfold Engine.Fits
   rw [tcb, taken.2.2.2.2.2.1, taken.2.2.2.2.2.2.1, lengths.1, lengths.2,
     capacities.1, capacities.2.1, capacities.2.2]
-  have previous := room.2.1
-  have output := room.2.2.2
-  exact ⟨previous.1, by omega⟩
+  exact room.2.1
 
 /-- The owned write uses the existing public EngineStep, including its
 allowed-choice, reception-batch and output-capacity rules. -/
@@ -116,21 +113,53 @@ theorem public_write_taken {limits : Limits} {engine : Engine} {span : Range}
     ∃ next, EngineStep source engine (.event (.write span urgent)) .none next ∧
       next.tcb.unsent = engine.tcb.unsent ++ span.bytes ∧
       next.tcb.unsent.length + (next.tcb.sndNext - next.tcb.sndUna).toNat ≤ next.tcb.sendCapacity ∧
-      next.userQueue = engine.userQueue ++ [.queued] := by
+      next.userQueue = engine.userQueue := by
   let result := step engine.tcb choice engine.tcb.now (.write span urgent)
   have taken := step_write_taken room.1 valid choice urgent
   have tcb := enqueue_tcb_sameState engine result taken.2.2.2.2.1
   refine ⟨enqueue engine result, .event engine _ choice allowed (by trivial)
-    (.inl (.inl room.2.2.1)) (write_output_fits room valid choice urgent), ?_, ?_, ?_⟩
+    (.inl (.inl room.2.2)) (write_output_fits room valid choice urgent), ?_, ?_, ?_⟩
   · rw [tcb]; exact taken.1
   · rw [tcb]; exact write_buffer_bound room.1 valid choice urgent
-  · have effects : result.2 = [.queued] := taken.2.2.2.2.2.2.2
+  · have effects : result.2 = [] := taken.2.2.2.2.2.2.2
     have same : result.1.state = engine.tcb.state := taken.2.2.2.2.1
     have noRestore : ¬ (engine.tcb.state = .synReceived ∧ result.1.state = .listen) := by
       rw [same]
       simp_all
     unfold enqueue
-    simp only [noRestore, ite_false, effects, List.foldl_cons, List.foldl_nil]
+    simp only [noRestore, ite_false, effects, List.foldl_nil]
+
+theorem write_output_queues {limits : Limits} {engine : Engine} {span : Range}
+    (room : engineWriteRoom limits engine) (valid : span.footprint.Fits limits)
+    (choice : Choice) (urgent : Bool) :
+    let next := enqueue engine (step engine.tcb choice engine.tcb.now (.write span urgent))
+    next.ipQueue = engine.ipQueue ∧ next.userQueue = engine.userQueue := by
+  have taken := step_write_taken room.1 valid choice urgent
+  have noRestore : ¬ (engine.tcb.state = .synReceived ∧
+      (step engine.tcb choice engine.tcb.now (.write span urgent)).1.state = .listen) := by
+    rw [taken.2.2.2.2.1]
+    simp_all
+  simp only [enqueue, noRestore, ite_false, taken.2.2.2.2.2.2.2, List.foldl_nil]
+  simp
+
+private def fullResults : Engine := {
+  pair := ⟨⟨.v4 1, 10000⟩, ⟨.v4 2, 80⟩⟩
+  tcb := { state := .established }
+  userQueue := [.ok]
+  userCapacity := 1 }
+
+/-- A full application-result queue does not block acceptance into an
+otherwise empty send buffer, including with a zero peer window. -/
+theorem full_result_queue_write (source : IssSource) :
+    ∃ next, EngineStep source fullResults (.event (.write ⟨[7], 1⟩ false)) .none next ∧
+      next.tcb.unsent = [7] ∧ next.userQueue = [.ok] := by
+  have room : engineWriteRoom ⟨1, 1, 1, 1⟩ fullResults := by
+    unfold engineWriteRoom writeRoom
+    decide +kernel
+  have valid : (⟨[7], 1⟩ : Range).footprint.Fits ⟨1, 1, 1, 1⟩ := by decide +kernel
+  obtain ⟨next, taken, bytes, _, notices⟩ :=
+    public_write_taken room valid source {} (by simp [Allowed]) false
+  exact ⟨next, taken, bytes, notices⟩
 
 /-- Even when the peer advertises a zero receive window, local Room
 continues to admit a write. Dispatch and persist handle that peer limit. -/
@@ -144,7 +173,7 @@ theorem zero_window_write {limits : Limits} {engine : Engine} {span : Range}
   let result := step engine.tcb choice engine.tcb.now (.write span false)
   have tcb := enqueue_tcb_sameState engine result taken.2.2.2.2.1
   refine ⟨enqueue engine result, .event engine _ choice allowed (by trivial)
-    (.inl (.inl room.2.2.1)) (write_output_fits room valid choice false), ?_, ?_⟩
+    (.inl (.inl room.2.2)) (write_output_fits room valid choice false), ?_, ?_⟩
   · rw [tcb]; exact taken.1
   · rw [tcb]
     have noResend : resent engine.tcb (queued engine.tcb span false) = false := by
@@ -159,6 +188,8 @@ theorem zero_window_write {limits : Limits} {engine : Engine} {span : Range}
 #print axioms write_output_fits
 #print axioms public_write_taken
 #print axioms zero_window_write
+#print axioms write_output_queues
+#print axioms full_result_queue_write
 
 end TcpSpec.Owned
 
