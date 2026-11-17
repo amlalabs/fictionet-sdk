@@ -245,6 +245,71 @@ pub fn read_fifo_request(data: &[u8]) -> Result<u16, FifoRequestError> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceIdCode {
+    Basic,
+    Regular,
+    Extended,
+    Specific,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MeiRequest {
+    Canopen { payload: Span },
+    DeviceId { code: DeviceIdCode, object_id: u8 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MeiRequestError {
+    PduTooLong,
+    LengthMismatch,
+    DevIdLengthMismatch,
+    IllegalReadDevIdCode,
+    ReservedMeiType,
+}
+
+/// Decode data after the MEI function byte. The CANopen payload span is
+/// relative to this data slice.
+pub fn read_mei_request(data: &[u8]) -> Result<MeiRequest, MeiRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(MeiRequestError::PduTooLong);
+    }
+    let mei = match byte_at(data, 0) {
+        Some(mei) => mei,
+        None => return Err(MeiRequestError::LengthMismatch),
+    };
+    if mei == 0x0D {
+        return Ok(MeiRequest::Canopen {
+            payload: Span {
+                start: 1,
+                end: data.len(),
+            },
+        });
+    }
+    if mei == 0x0E {
+        if data.len() != 3 {
+            return Err(MeiRequestError::DevIdLengthMismatch);
+        }
+        let code = match byte_at(data, 1) {
+            Some(code) => code,
+            None => return Err(MeiRequestError::DevIdLengthMismatch),
+        };
+        let object_id = match byte_at(data, 2) {
+            Some(object_id) => object_id,
+            None => return Err(MeiRequestError::DevIdLengthMismatch),
+        };
+        let code = match code {
+            1 => DeviceIdCode::Basic,
+            2 => DeviceIdCode::Regular,
+            3 => DeviceIdCode::Extended,
+            4 => DeviceIdCode::Specific,
+            _ => return Err(MeiRequestError::IllegalReadDevIdCode),
+        };
+        return Ok(MeiRequest::DeviceId { code, object_id });
+    }
+    Err(MeiRequestError::ReservedMeiType)
+}
+
 layout! {
     /// Data after the function byte in a primary-table read request.
     pub struct ReadRange {
@@ -463,6 +528,54 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn mei_requests_keep_canopen_data_and_check_device_id_codes() {
+        for payload in [&[][..], &[0x12][..], &[0x12, 0x34][..]] {
+            let mut body = vec![0x0D];
+            body.extend_from_slice(payload);
+            assert!(matches!(
+                read_mei_request(&body),
+                Ok(MeiRequest::Canopen { payload: span })
+                    if span.of(&body) == Some(payload)
+            ));
+        }
+        for (code, decoded) in [
+            (1, DeviceIdCode::Basic),
+            (2, DeviceIdCode::Regular),
+            (3, DeviceIdCode::Extended),
+            (4, DeviceIdCode::Specific),
+        ] {
+            assert!(matches!(
+                read_mei_request(&[0x0E, code, 0xFF]),
+                Ok(MeiRequest::DeviceId { code: found, object_id: 0xFF }) if found == decoded
+            ));
+        }
+        for code in [0, 5, 255] {
+            assert!(matches!(
+                read_mei_request(&[0x0E, code, 0]),
+                Err(MeiRequestError::IllegalReadDevIdCode)
+            ));
+        }
+        for body in [&[0x0E][..], &[0x0E, 1][..], &[0x0E, 1, 0, 0][..]] {
+            assert!(matches!(
+                read_mei_request(body),
+                Err(MeiRequestError::DevIdLengthMismatch)
+            ));
+        }
+        assert!(matches!(
+            read_mei_request(&[]),
+            Err(MeiRequestError::LengthMismatch)
+        ));
+        assert!(matches!(
+            read_mei_request(&[0]),
+            Err(MeiRequestError::ReservedMeiType)
+        ));
+        assert!(matches!(
+            read_mei_request(&[0; 253]),
+            Err(MeiRequestError::PduTooLong)
+        ));
+    }
 
     #[test]
     fn fifo_pointer_reads_two_big_endian_bytes() {
