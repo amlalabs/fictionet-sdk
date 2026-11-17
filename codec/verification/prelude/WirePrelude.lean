@@ -1,5 +1,7 @@
 module
+
 public import Aeneas
+
 @[expose] public section
 
 /-! # The wire prelude
@@ -104,10 +106,12 @@ theorem beNat_beBytes (w n : Nat) : beNat (beBytes w n) = n % 256 ^ w := by
     ring
 
 /-- Only the low `w` bytes of `n` are written. -/
-theorem beBytes_beNat.beBytes_mod (w n : Nat) : beBytes w (n % 256 ^ w) = beBytes w n := by
-  induction w generalizing n with
-  | zero => rfl
+theorem beBytes_beNat.beBytes_mod : ∀ (w n : Nat), beBytes w (n % 256 ^ w) = beBytes w n := by
+  intro w
+  induction w with
+  | zero => intro n; rfl
   | succ w ih =>
+    intro n
     simp only [beBytes]
     congr 1
     · apply UScalar.eq_of_val_eq
