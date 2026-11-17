@@ -12,6 +12,9 @@ No step here assumes anything about the peer or the application.
 
 namespace Http2Spec.Interface.Progress
 
+/-- Whether the connection has failed, and its clock. -/
+def clock (s : State) : Option ErrorCode × Nat := (s.engine.failure, s.engine.now)
+
 /-- What a drain leaves besides its own queue: retained field fragments are
     dropped when no block is open, and content of failed streams is gone. -/
 def settled (s : State) : State :=
@@ -23,30 +26,39 @@ def settled (s : State) : State :=
 theorem drainWire_step (o : Options) (s : State) :
     admitted o s .drainWire = true ∧
     advance o s .drainWire =
-      { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
+      sweep { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
     baseAdvance, enqueue, settled]
-  intro failed unfailed
-  simp [unfailed] at failed
+  have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
+    rintro ⟨failed, unfailed⟩
+    simp [unfailed] at failed
+  simp [live]
 
 theorem drainEvent_step (o : Options) (s : State) :
     admitted o s .drainEvent = true ∧
-    advance o s .drainEvent = { settled s with events := s.events.drop 1 } := by
+    advance o s .drainEvent = sweep { settled s with events := s.events.drop 1 } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
     baseAdvance, enqueue, settled]
-  intro failed unfailed
-  simp [unfailed] at failed
+  have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
+    rintro ⟨failed, unfailed⟩
+    simp [unfailed] at failed
+  have other : (Input.drainEvent == Input.drainWire) = false := by decide
+  simp [live, other]
 
 theorem drainFields_step (o : Options) (s : State) :
     admitted o s .drainFields = true ∧
-    advance o s .drainFields = { settled s with processFields := s.processFields.drop 1 } := by
+    advance o s .drainFields =
+      sweep { settled s with processFields := s.processFields.drop 1 } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
     baseAdvance, enqueue, settled]
-  intro failed unfailed
-  simp [unfailed] at failed
+  have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
+    rintro ⟨failed, unfailed⟩
+    simp [unfailed] at failed
+  have other : (Input.drainFields == Input.drainWire) = false := by decide
+  simp [live, other]
 
 /-- RFC 9113 section 6.5.3: the clock is always accepted. It queues nothing,
     and on a connection that has not failed it moves by the whole amount. -/
@@ -117,7 +129,7 @@ theorem run_drainWire (s : σ) (h : m.ok s) (n : Nat) :
     (m.view (m.run s (List.replicate n .drainWire))).wire = (m.view s).wire.drop n ∧
     (m.view (m.run s (List.replicate n .drainWire))).events = (m.view s).events ∧
     (m.view (m.run s (List.replicate n .drainWire))).processFields = (m.view s).processFields ∧
-    (m.view (m.run s (List.replicate n .drainWire))).engine = (m.view s).engine := by
+    clock (m.view (m.run s (List.replicate n .drainWire))) = clock (m.view s) := by
   induction n generalizing s with
   | zero => simp [accepts, run]
   | succ n ih =>
@@ -135,7 +147,7 @@ theorem run_drainEvent (s : σ) (h : m.ok s) (n : Nat) :
     (m.view (m.run s (List.replicate n .drainEvent))).wire = (m.view s).wire ∧
     (m.view (m.run s (List.replicate n .drainEvent))).events = (m.view s).events.drop n ∧
     (m.view (m.run s (List.replicate n .drainEvent))).processFields = (m.view s).processFields ∧
-    (m.view (m.run s (List.replicate n .drainEvent))).engine = (m.view s).engine := by
+    clock (m.view (m.run s (List.replicate n .drainEvent))) = clock (m.view s) := by
   induction n generalizing s with
   | zero => simp [accepts, run]
   | succ n ih =>
@@ -154,7 +166,7 @@ theorem run_drainFields (s : σ) (h : m.ok s) (n : Nat) :
     (m.view (m.run s (List.replicate n .drainFields))).events = (m.view s).events ∧
     (m.view (m.run s (List.replicate n .drainFields))).processFields =
       (m.view s).processFields.drop n ∧
-    (m.view (m.run s (List.replicate n .drainFields))).engine = (m.view s).engine := by
+    clock (m.view (m.run s (List.replicate n .drainFields))) = clock (m.view s) := by
   induction n generalizing s with
   | zero => simp [accepts, run]
   | succ n ih =>
@@ -175,13 +187,13 @@ def drains (s : State) : List Input :=
     List.replicate s.processFields.length .drainFields
 
 /-- Every drain is accepted and the three queues end empty, with the
-    connection itself untouched. -/
+    connection's failure state and clock untouched. -/
 theorem Stepper.drain_all {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok s) :
     m.accepts s (drains (m.view s)) ∧
     (m.view (m.run s (drains (m.view s)))).wire = [] ∧
     (m.view (m.run s (drains (m.view s)))).events = [] ∧
     (m.view (m.run s (drains (m.view s)))).processFields = [] ∧
-    (m.view (m.run s (drains (m.view s)))).engine = (m.view s).engine := by
+    clock (m.view (m.run s (drains (m.view s)))) = clock (m.view s) := by
   have w := m.run_drainWire s h (m.view s).wire.length
   have hw := m.ok_run s (List.replicate (m.view s).wire.length .drainWire) h
   have e := m.run_drainEvent _ hw (m.view s).events.length
@@ -216,7 +228,9 @@ theorem Stepper.drain_then_tick {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok 
   · rw [← advanced, t.2.2.1, d.2.2.1]
   · rw [← advanced, t.2.2.2.1, d.2.2.2.1]
   · intro live
-    rw [← advanced, t.2.2.2.2 (by rw [d.2.2.2.2]; exact live), d.2.2.2.2]
+    have same := d.2.2.2.2
+    simp only [clock, Prod.mk.injEq] at same
+    rw [← advanced, t.2.2.2.2 (by rw [same.1]; exact live), same.2]
 
 /-- The spec transition itself, under any fixed receiver options, at any state. -/
 noncomputable def specStepper (o : Options) : Stepper State where
@@ -279,11 +293,11 @@ theorem other_accepted (o : Options) (s : State) (i : Input)
     (other : i.localSubmission = false) : admitted o s i = true := by
   simp [admitted, other]
 
-/-- A drained live connection accepts a PING: one descriptor, no new stream
-    record. The only budget facts used are those every reachable state has. -/
+/-- A drained live connection that is within its budgets accepts a PING: one
+    descriptor, no new stream record, no field fragment. -/
 theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
     (drained : outputWork s = 0) (room : 1 ≤ s.outputLimit)
-    (kept : stored s.engine ≤ s.streamLimit) (eight : bytes.length = 8)
+    (within : fits s s = true) (eight : bytes.length = 8)
     (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false) :
     admitted o s (.ping bytes) = true ∧
     (advance o s (.ping bytes)).wire = [.frame (.ping false bytes)] := by
@@ -311,12 +325,19 @@ theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
       emittedError, replaceError, CarriesFields]
   have fit : fits s (proposed o s (.ping bytes)) = true := by
     simp only [proposed, Input.peerDriven, Bool.false_and, Bool.false_eq_true, ↓reduceIte, result]
+    simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at within
     simp only [fits, outputWork, same, empty.2.1, empty.2.2, List.length_cons, List.length_nil,
       Bool.and_eq_true, decide_eq_true_eq]
-    omega
+    refine ⟨⟨⟨by omega, within.1.1.2⟩, ?_⟩, ?_⟩
+    · split
+      · simp
+      · exact within.1.2
+    · split
+      · simp
+      · exact within.2
   refine ⟨fitting_accepted o s _ fit, ?_⟩
   simp only [advance, fitting_accepted o s _ fit, ↓reduceIte, proposed, Input.peerDriven,
-    Bool.false_and, Bool.false_eq_true, result]
+    Bool.false_and, Bool.false_eq_true, result, sweep_wire]
 
 /-- A budget of one descriptor is accepted by the constructor, but a graceful
     finish that still owes its own GOAWAY queues two (RFC 9113 section 6.8:
