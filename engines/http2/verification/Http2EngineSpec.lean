@@ -3786,6 +3786,12 @@ structure State where
   /- RFC 9113 section 10.5: stream records kept, live or closed and not yet
      retired. MAX_CONCURRENT_STREAMS (5.1.2) limits only active streams. -/
   streamLimit : Nat := 4096
+  /- RFC 9113 sections 5.2 and 6.9: storage reserved for unread content
+     and DATA the peer is still entitled to send on connection credit. -/
+  receiveLimit : Nat := 16 * 1024 * 1024
+  /- RFC 9113 sections 5.2.2 and 10.5: bytes retained in pending wire,
+     application and compressed-field work, separately from descriptors. -/
+  outputByteLimit : Nat := 16 * 1024 * 1024
 
 /-- RFC 9113 sections 3 through 8: typed inputs, rather than internal labels. -/
 inductive Input where
@@ -3865,6 +3871,8 @@ def sweep (s : State) : State :=
 @[simp] theorem sweep_outputLimit (s : State) : (sweep s).outputLimit = s.outputLimit := rfl
 @[simp] theorem sweep_blockLimit (s : State) : (sweep s).blockLimit = s.blockLimit := rfl
 @[simp] theorem sweep_streamLimit (s : State) : (sweep s).streamLimit = s.streamLimit := rfl
+@[simp] theorem sweep_receiveLimit (s : State) : (sweep s).receiveLimit = s.receiveLimit := rfl
+@[simp] theorem sweep_outputByteLimit (s : State) : (sweep s).outputByteLimit = s.outputByteLimit := rfl
 @[simp] theorem sweep_authorities (s : State) : (sweep s).authorities = s.authorities := rfl
 @[simp] theorem sweep_failure (s : State) : (sweep s).engine.failure = s.engine.failure := rfl
 @[simp] theorem sweep_transportClosed (s : State) :
@@ -4169,8 +4177,11 @@ def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes)
     (reservedStreamLimit : Nat := 100) (queuedOutputLimit : Nat := 4096)
     (outstandingSettingsLimit : Nat := SettingsLimit)
     (fieldBlockLimit : Nat := 16 * 1024 * 1024)
-    (storedStreamLimit : Nat := 4096) : Option State :=
-  if ours.Valid && 0 < queuedOutputLimit then some {
+    (storedStreamLimit : Nat := 4096)
+    (receiveBufferLimit : Nat := 16 * 1024 * 1024)
+    (queuedOutputByteLimit : Nat := 16 * 1024 * 1024) : Option State :=
+  if ours.Valid && 0 < queuedOutputLimit && InitialWindow ≤ receiveBufferLimit &&
+      36 ≤ queuedOutputByteLimit && 0 < outstandingSettingsLimit then some {
     engine := { Initial role ours with
       rtt := rttMilliseconds
       settingsDelay := settingsProcessingMilliseconds
@@ -4180,6 +4191,8 @@ def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes)
     outputLimit := queuedOutputLimit
     blockLimit := fieldBlockLimit
     streamLimit := storedStreamLimit
+    receiveLimit := receiveBufferLimit
+    outputByteLimit := queuedOutputByteLimit
     wire := [.frame (.settings false ((Entries role ours).map protocolSetting))] }
   else none
 
@@ -4301,7 +4314,7 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
             | none => []
           else []
       let wire := response ++ base.wire.map
-        (replaceError selected (options.debugData.take (c.peerSettings.maxFrameSize - 8)))
+        (replaceError selected (options.debugData.take (min MaxFrame c.peerSettings.maxFrameSize - 8)))
       let invalidPreface := !c.prefaceReceived && (match input with
         | .receive (.settings false _) _ => false
         | .receive _ _ | .decoderError .protocolError => true
@@ -4341,6 +4354,73 @@ def stored (c : Connection) : Nat :=
   ((List.range (max c.localHigh c.remoteHigh + 1)).filter
     fun id => c.streams id != ({} : Stream)).length
 
+/-- RFC 9113 section 6.5.2: decoded field storage uses the header-list
+    accounting, including the per-field overhead used by HPACK. -/
+def fieldBytes (fs : List Field) : Nat :=
+  (fs.map fun f => f.name.length + f.value.length + 32).sum
+
+/-- Pending wire work retains either a protocol payload or uncompressed
+    fields. A frame descriptor is counted separately by `outputWork`. -/
+def transmissionBytes : Transmission → Nat
+  | .frame f => f.payload.length
+  | .headers _ _ fs | .pushPromise _ _ fs => fieldBytes fs
+  | .closeTransport => 0
+
+/-- SETTINGS notifications retain the original ordered entries. -/
+def eventBytes : Event → Nat
+  | .encoderSettings xs | .decoderSettings xs => 6 * xs.length
+  | .transportLost ids => 8 * ids.length
+  | _ => 0
+
+def noticeBytes (n : Notice) : Nat :=
+  n.content.length + n.fields.elim 0 fieldBytes + eventBytes n.event
+
+/-- Every variable-size object in the three output queues, including
+    padding in completed blocks and original SETTINGS entries. -/
+def queuedBytes (s : State) : Nat :=
+  (s.wire.map transmissionBytes).sum + (s.events.map noticeBytes).sum +
+    (s.processFields.map fun fs => (fs.map fun f => f.payload.length).sum).sum
+
+/-- Content stored on identifiers established by this connection. The
+    corresponding support theorem accounts for all other identifiers. -/
+def contentBytes (s : State) : Nat :=
+  ((List.range (max s.engine.localHigh s.engine.remoteHigh + 1)).map
+    fun id => (s.content id).length).sum
+
+/-- RFC 9113 sections 5.2 and 6.9: advertised connection credit reserves
+    storage before the peer uses it. Application delivery releases storage;
+    a WINDOW_UPDATE cannot promise the same bytes twice. -/
+def receiveReservation (s : State) : Nat := contentBytes s + s.engine.recvWindow.toNat
+
+theorem contentBytes_le (s t : State)
+    (localHigh : t.engine.localHigh = s.engine.localHigh)
+    (remoteHigh : t.engine.remoteHigh = s.engine.remoteHigh)
+    (content : ∀ id, (t.content id).length ≤ (s.content id).length) :
+    contentBytes t ≤ contentBytes s := by
+  unfold contentBytes
+  rw [localHigh, remoteHigh]
+  have sum (ids : List Nat) :
+      (ids.map fun id => (t.content id).length).sum ≤
+        (ids.map fun id => (s.content id).length).sum := by
+    induction ids with
+    | nil => exact Nat.le_refl _
+    | cons id ids ih => exact Nat.add_le_add (content id) ih
+  exact sum _
+
+/-- Separate reservations at the protocol's existing refusal points: local
+    calls wait for output or receive room; peer-driven resource exhaustion
+    is a section 10.5 connection error. -/
+def resourceFits (s t : State) : Bool :=
+  decide (queuedBytes t ≤ s.outputByteLimit) &&
+  decide (receiveReservation t ≤ s.receiveLimit)
+
+/-- The descriptor and compressed-fragment budgets, kept separately so
+    their existing proofs do not depend on the additional reservations. -/
+def descriptorsFit (s t : State) : Bool :=
+  decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit) &&
+    decide (t.fragments.length ≤ s.outputLimit) &&
+    decide ((t.fragments.map fragmentSize).sum ≤ s.blockLimit)
+
 /-- Inputs whose content the peer chose: a received frame, and a frame the
     reader rejected for its size (RFC 9113 section 4.2). -/
 def Input.peerDriven : Input → Bool
@@ -4352,9 +4432,19 @@ def Input.peerDriven : Input → Bool
     records, and the fragments of an unfinished field block by count and by
     octets. -/
 def fits (s t : State) : Bool :=
-  decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit) &&
-    decide (t.fragments.length ≤ s.outputLimit) &&
-    decide ((t.fragments.map fragmentSize).sum ≤ s.blockLimit)
+  descriptorsFit s t && resourceFits s t
+
+theorem fits_descriptors (s t : State) (fit : fits s t = true) :
+    descriptorsFit s t = true := by
+  have both : descriptorsFit s t = true ∧ resourceFits s t = true := by
+    simpa only [fits, Bool.and_eq_true] using fit
+  exact both.1
+
+theorem fits_resources (s t : State) (fit : fits s t = true) :
+    resourceFits s t = true := by
+  have both : descriptorsFit s t = true ∧ resourceFits s t = true := by
+    simpa only [fits, Bool.and_eq_true] using fit
+  exact both.2
 
 /-- RFC 9113 sections 5.4.1, 6.8 and 10.5: the connection error for a peer
     input whose effects do not fit. "An endpoint MAY treat activity that is
@@ -4593,7 +4683,7 @@ example :
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
   simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted, baseAdvance, classified]
-  exact ⟨rfl, rfl⟩
+  decide +kernel
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
 example : ¬ Step readyClient (.sendData 1 true none [1])
@@ -5523,6 +5613,8 @@ structure Config where
   outstandingSettingsLimit : Nat := SettingsLimit
   fieldBlockLimit : Nat := 16 * 1024 * 1024
   storedStreamLimit : Nat := 4096
+  receiveBufferLimit : Nat := 16 * 1024 * 1024
+  queuedOutputByteLimit : Nat := 16 * 1024 * 1024
   hpack : Hpack.Limits
 
 /-- The state the configuration starts in, or `none` for invalid settings. -/
@@ -5530,6 +5622,7 @@ def Config.start (cfg : Config) : Option State :=
   initial cfg.role cfg.ours cfg.authorities cfg.rttMilliseconds
     cfg.settingsProcessingMilliseconds cfg.reservedStreamLimit cfg.queuedOutputLimit
     cfg.outstandingSettingsLimit cfg.fieldBlockLimit cfg.storedStreamLimit
+    cfg.receiveBufferLimit cfg.queuedOutputByteLimit
 
 /-- §3.4: a server expects the client magic in front of the peer's first frame:
 while no SETTINGS frame has come and the connection is open. Any other first
