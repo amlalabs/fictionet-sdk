@@ -8,6 +8,7 @@ public import TimersSpec.Dns
 public import TimersSpec.Examples
 public import TimersSpec.Obligations
 public import TimersSpec.Satisfiable
+public import TimersSpec.Runs
 
 @[expose] public section
 
@@ -123,6 +124,14 @@ the bounds of the `Dns` predicates, the slack of `Nd.NsRetransmitOk`, and the
 growth factor and level subject to the named `GrowthProfileOk` choices. Each engine specification states which
 values its engine uses and when, and its own obligations cover them.
 Randomness is a draw passed in by the caller, from its own entropy stream.
+
+**Runs.** `TimersSpec.Runs` states what holds over every sequence of calls:
+the table never holds more than its capacity (`run_bounded`,
+`RequiredRefinement.reaches_bounded`), an implementation's reachable states
+are the table's (`RequiredRefinement.reaches`), the row API's runs are the
+key API's (`rowRun_refines`), a due timer is always returned
+(`popDue_due`, `drain_quiet`), and a refused `arm` is accepted after one pop
+or cancel (`full_then_pop_arms`, `full_then_cancel_arms`).
 
 **Guarantees to the importing specifications.** The facts in
 `TimersSpec.Table` (`TimerTable.arm_valid`, `TimerTable.deadline_arm`,
