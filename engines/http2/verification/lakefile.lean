@@ -20,3 +20,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Memory]
 @[default_target] lean_lib Http2Resources where
   roots := #[`Http2EngineSpec.Resources]
+@[default_target] lean_lib Http2Histories where
+  roots := #[`Http2EngineSpec.Histories]
