@@ -126,7 +126,8 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
   by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
   · refine ⟨_, Abort.alert c { c with outgoingFragment := [] } a _ open_
       (SendRecord.plain _ 21 _ 0x0303
-        (by simpa [recordTraffic] using plain) (by decide) (by omega) (by simp))⟩
+        (by simpa [recordTraffic] using plain) (by decide) (by omega) (by simp)
+        (by simp [SendContentOk, two]))⟩
   by_cases spent : (recordTraffic cfg c 21).sequence ≥ 2 ^ 64
   · exact ⟨_, Abort.exhausted c a plain (Or.inl spent)⟩
   cases known : k.suite (trafficSuite c (recordTraffic cfg c 21)) with
@@ -149,7 +150,8 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
         (SendRecord.encrypted { c with outgoingFragment := [] } 21 (w.alertBytes ⟨2, a⟩) 0 info _
           (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
           (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
-          (by rw [innerLength]; omega) ?_ rfl ?_)⟩
+          (by rw [innerLength]; omega) ?_ rfl ?_
+          (by simp [SendContentOk, two]))⟩
       · intro _ empty
         rw [empty] at two
         cases two

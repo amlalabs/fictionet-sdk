@@ -23,3 +23,9 @@ package tlsSpec where
 
 -- Spec done check 4: no deadlock.
 @[default_target] lean_lib TlsProgress
+
+@[default_target] lean_lib TlsRecordRefinement
+
+@[default_target] lean_lib TlsWireCapacity
+
+@[default_target] lean_lib TlsKeyUpdateFacts
