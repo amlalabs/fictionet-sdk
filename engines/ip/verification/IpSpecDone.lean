@@ -1,4 +1,12 @@
 import IpProgress
+import IpReassemblyContracts4
+import IpReassemblyContracts6
+import IpReassemblyOrder6
+import IpEchoEncoded4
+import IpEchoActionEncoded4
+import IpEchoRebuiltEncoded4
+import IpErrorTrace4
+import IpErrorTrace6
 
 /-!
 # The IP engine spec: the four "spec done" checks
@@ -13,8 +21,18 @@ import IpProgress
    Identification uniqueness (`Interface.Obligations.identification`), the
    ICMPv6 rate limit (`Interface.Obligations.rate_limited`), reassembly
    soundness (`Reassembly4.reassembly_sound`, `Reassembly6.finish_reassembly`),
-   and the ICMP actions and error origination (`IpIcmpResponder`). Open:
-   reassembly contract instances, the encoded Echo Reply, the error causes.
+   the ICMP actions and error origination (`IpIcmpResponder`), retained-set
+   reassembly kernel contracts (`Reassembly4.batch_contract`,
+   `timedBatch_contract`, `Reassembly6.Kernel.batch_contract`), encoded Echo
+   replies (`received4_echo_encoded`, `received6_echo_encoded`), and error
+   causes through every reachable implementation state
+   (`Interface.Obligations.error_causes4`, `error_causes6`). Kernel contracts
+   describe retained-set operations; they do not guarantee that a machine
+   admits every fragment despite congestion or competing slot occupants.
+   The IPv6 projection permits retained-set metadata selection;
+   `Reassembly6.Kernel.Candidate.arrival_kernel` relates it to the actual
+   arrival fold when the selected offset-zero metadata agrees. No arbitrary
+   duplicate-set arrival-order equivalence is claimed.
 3. Interface agreement with the link below and the transports above is not
    proved. The link, UDP and TCP engine specs each declare their own input
    types (`Packet4`, `Packet6`, `Datagram`, `Arrival`), and an IP `Frame` or
