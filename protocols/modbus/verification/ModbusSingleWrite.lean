@@ -146,7 +146,19 @@ theorem read_single_write_spec (function : modbus.SingleWriteFunction) (sl : Sli
             simp [view, ModbusReadSpec.single, ModbusReadSpec.singleFields,
               functionCode, hnff, hnz]
 
+theorem function_clone (f : modbus.SingleWriteFunction) :
+    modbus.SingleWriteFunction.Insts.CoreCloneClone.clone f = ok f := rfl
+
+theorem request_clone (r : modbus.SingleWriteRequest) :
+    modbus.SingleWriteRequest.Insts.CoreCloneClone.clone r = ok r := rfl
+
+theorem error_clone (e : modbus.SingleWriteError) :
+    modbus.SingleWriteError.Insts.CoreCloneClone.clone e = ok e := rfl
+
 #print axioms read_single_write_reads
 #print axioms read_single_write_spec
+#print axioms function_clone
+#print axioms request_clone
+#print axioms error_clone
 
 end ModbusSingleWrite
