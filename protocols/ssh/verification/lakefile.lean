@@ -16,3 +16,7 @@ package protoSsh where
 @[default_target] lean_lib SshPacketFacts
 
 @[default_target] lean_lib SshPacket
+
+@[default_target] lean_lib SshIdentFacts
+
+@[default_target] lean_lib SshIdent
