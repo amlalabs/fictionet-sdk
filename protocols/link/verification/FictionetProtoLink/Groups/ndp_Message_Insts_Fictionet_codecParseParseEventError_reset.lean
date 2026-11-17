@@ -5,8 +5,9 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_Role
+public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_checksum
 public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
@@ -47,6 +48,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.reset
         option_have := 0#usize,
         option_size := 0#usize,
         option_start := 0#usize,
+        option_fields := ndp.option_fixed.Fields.Ignore,
         out := none,
         done := false,
         ended := false

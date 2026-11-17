@@ -5,8 +5,8 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
 public import FictionetProtoLink.Groups.ndp_uses_option
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

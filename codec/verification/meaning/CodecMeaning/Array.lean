@@ -13,6 +13,16 @@ namespace CodecMeaning
 
 variable (N : Usize)
 
+theorem array_new :
+    parse.ReadArray.new N = ok
+      { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := rfl
+
+theorem array_layout_parser :
+    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser N = ok
+      { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := by
+  unfold ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
+  exact array_new N
+
 /-- The translated `ReadArray<N>`. -/
 def arrayParser : Parser (parse.ReadArray N) (Array U8 N) error.Cut where
   bytes := parse.ReadArray.Insts.Fictionet_codecParseBytewise N
@@ -248,4 +258,30 @@ theorem array_ends_again : (arrayParser N).EndsAgain := by
 theorem array_reset (s : parse.ReadArray N) :
     parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut.reset s = parse.ReadArray.new N :=
   rfl
+
+theorem array_next_none_repeat (s t : parse.ReadArray N)
+    (h : (arrayParser N).next s = ok (none, t)) :
+    (arrayParser N).next t = ok (none, t) := by
+  rcases s with ⟨held, count, given, out⟩
+  simp only [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next,
+    Library.option_take] at h
+  split at h
+  · change ok (out, (⟨held, count, given, none⟩ : parse.ReadArray N)) = ok (none, t) at h
+    simp only [ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨ho, ht⟩ := h
+    subst t
+    subst out
+    simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next, *]
+  · split at h
+    · simp at h
+    · change ok (out, (⟨held, count, given, none⟩ : parse.ReadArray N)) = ok (none, t) at h
+      simp only [ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨ho, ht⟩ := h
+      subst t
+      subst out
+      simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next, *]
+
+#print axioms array_new
+#print axioms array_layout_parser
+#print axioms array_next_none_repeat
 
