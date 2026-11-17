@@ -194,6 +194,38 @@ pub fn read_single_write(
     }
 }
 
+layout! {
+    /// Mask Write Register data, in the order defined by the application protocol.
+    pub struct MaskWrite {
+        address: u16 be,
+        and_mask: u16 be,
+        or_mask: u16 be,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MaskWriteError {
+    PduTooLong,
+    LengthMismatch,
+}
+
+/// Decode the six data bytes of Mask Write Register.
+pub fn read_mask_write(data: &[u8]) -> Result<MaskWrite, MaskWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(MaskWriteError::PduTooLong);
+    }
+    if data.len() != 6 {
+        return Err(MaskWriteError::LengthMismatch);
+    }
+    let mut parser = MaskWrite::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(write))) => Ok(write),
+        _ => Err(MaskWriteError::LengthMismatch),
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum EmptyRequest {
     ReadExceptionStatus,
@@ -691,6 +723,43 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn mask_writes_preserve_all_words_and_refuse_inexact_lengths() {
+        for address in [0_u16, 1, 0x1234, u16::MAX] {
+            for and_mask in [0_u16, 0x00F2, u16::MAX] {
+                for or_mask in [0_u16, 0x0025, u16::MAX] {
+                    let [a1, a0] = address.to_be_bytes();
+                    let [n1, n0] = and_mask.to_be_bytes();
+                    let [o1, o0] = or_mask.to_be_bytes();
+                    let bytes = [a1, a0, n1, n0, o1, o0];
+                    let parsed = read_mask_write(&bytes).unwrap();
+                    assert_eq!(parsed.address, address);
+                    assert_eq!(parsed.and_mask, and_mask);
+                    assert_eq!(parsed.or_mask, or_mask);
+                    assert!(
+                        same_however_cut(MaskWrite::parser, &bytes)
+                            .unwrap()
+                            .into_iter()
+                            .all(|fed| fed.found() == parsed)
+                    );
+                    assert_eq!(emit_in(MaskWrite::emitter(&parsed, &[]).unwrap(), 1), bytes);
+                }
+            }
+        }
+        for length in [0, 1, 2, 3, 4, 5, 7, 252] {
+            assert!(matches!(
+                read_mask_write(&vec![0; length]),
+                Err(MaskWriteError::LengthMismatch)
+            ));
+        }
+        for length in [253, 65536] {
+            assert!(matches!(
+                read_mask_write(&vec![0; length]),
+                Err(MaskWriteError::PduTooLong)
+            ));
+        }
+    }
 
     #[test]
     fn diagnostic_requests_check_subfunctions_and_data() {

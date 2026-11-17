@@ -4,6 +4,35 @@ open Wire
 
 namespace ModbusReadSpec
 
+def maskFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | [a1, a0, n1, n0, o1, o0] =>
+      .ok (.maskWriteRegister (Modbus.be16 a1 a0) (Modbus.be16 n1 n0)
+        (Modbus.be16 o1 o0))
+  | _ => .error .lengthMismatch
+
+def maskWrite (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else maskFields data
+
+theorem decode_mask_write (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 22 :: data) = maskWrite data := by
+  have heq : Modbus.decodeRequest (Wire.byte 22 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else maskFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [maskWrite, hl, show 253 < data.length + 1 by omega]
+  · simp only [maskWrite, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | [_, _, _, _, _, _] => rfl
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _]
+      | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _ => rfl
+
+#print axioms decode_mask_write
+
 def request (fc : Nat) (address quantity : Nat) : Modbus.Request :=
   match fc with
   | 1 => .readCoils address quantity

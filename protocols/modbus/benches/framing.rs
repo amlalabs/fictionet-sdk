@@ -2,7 +2,7 @@ use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     EmptyRequest, ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception,
     encode_read, frame, read_diagnostic_request, read_empty_request, read_fifo_request,
-    read_mei_request, read_request, read_response, read_single_write,
+    read_mask_write, read_mei_request, read_request, read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -119,6 +119,16 @@ fn diagnostic_cost(name: &str, bytes: &[u8]) {
 }
 
 fn main() {
+    measure("read mask write", 6, || {
+        read_mask_write(black_box(&[0, 4, 0, 0xF2, 0, 0x25]))
+    });
+    measure("refuse mask write short", 5, || {
+        read_mask_write(black_box(&[0xFF; 5]))
+    });
+    let oversized_mask = [0xFF; 65536];
+    measure("refuse mask write oversized", oversized_mask.len(), || {
+        read_mask_write(black_box(&oversized_mask))
+    });
     diagnostic_cost("read query diagnostic", &[0, 0, 0xAB, 0xCD]);
     diagnostic_cost("read counter diagnostic", &[0, 0x0B, 0, 0]);
     diagnostic_cost("refuse reserved diagnostic", &[0, 5, 0, 0]);

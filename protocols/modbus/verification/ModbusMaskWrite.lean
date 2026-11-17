@@ -1,0 +1,482 @@
+import ModbusRead
+import CodecMeaning.Pull
+
+open Aeneas Aeneas.Std Result
+open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
+
+namespace ModbusMaskWrite
+
+local notation "MF" => modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+local notation "ML" => modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw
+local notation "MW" => modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple
+local notation "W16" => layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+  parse.Be.Insts.Fictionet_codecParseEndian
+local notation "W1" => Pair.Insts.Fictionet_codecLayoutWiresPair W16 Tuple.Insts.Fictionet_codecLayoutWiresTuple
+local notation "W2" => Pair.Insts.Fictionet_codecLayoutWiresPair W16 W1
+local notation "W3" => Pair.Insts.Fictionet_codecLayoutWiresPair W16 W2
+local notation "UP" => parse.Uint.Insts.Fictionet_codecParseParseTUintError
+  2#usize parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber
+local notation "UB" => parse.Uint.Insts.Fictionet_codecParseBytewise
+  2#usize parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber
+local notation "P1" => Pair.Insts.Fictionet_codecLayoutParts UP UB Tuple.Insts.Fictionet_codecLayoutParts
+local notation "P2" => Pair.Insts.Fictionet_codecLayoutParts UP UB P1
+local notation "P3" => Pair.Insts.Fictionet_codecLayoutParts UP UB P2
+
+abbrev Seen := modbus.MaskWrite.CODEC.Seen
+abbrev Parts := modbus.MaskWrite.CODEC.Parts
+
+def word (set : Seen → U16 → Seen)
+    (get : Parts → parse.Uint parse.Be U16 2#usize)
+    (put : Parts → parse.Uint parse.Be U16 2#usize → Parts) :
+    Field error.Flaw Seen Parts where
+  L := layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+    parse.Be.Insts.Fictionet_codecParseEndian
+  fromPart := core.convert.FromSame error.Flaw
+  fromFlaw := core.convert.FromSame error.Flaw
+  start := ModbusHeader.wordStart
+  reads := uintReads 2#usize beNat 65535 (uintOf .U16)
+  into := uintFlaw
+  set := set
+  rule := fun _ => none
+  role := .plain
+  length := fun v => v.val
+  shift := fun v _ => some v
+  get := get
+  put := put
+
+def address := word (fun s v => { s with address := v })
+  (fun p => p.1) (fun p v => (v, p.2))
+def andMask := word (fun s v => { s with and_mask := v })
+  (fun p => p.2.1) (fun p v => (p.1, v, p.2.2))
+def orMask := word (fun s v => { s with or_mask := v })
+  (fun p => p.2.2.1) (fun p v => (p.1, p.2.1, v, ()))
+
+def fields : List (Field error.Flaw Seen Parts) := [address, andMask, orMask]
+def nothing : Seen := modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+def value (s : Seen) : modbus.MaskWrite := ⟨s.address, s.and_mask, s.or_mask⟩
+
+theorem values_spec (v : modbus.MaskWrite) :
+    (MW).values v = ok (v.address, v.and_mask, v.or_mask, ()) := rfl
+theorem from_values_spec (a n o : U16) :
+    (MW).from_values (a, n, o, ()) = ok ⟨a, n, o⟩ := rfl
+theorem value_spec (s : Seen) : (MF).value s = ok (value s) := rfl
+
+theorem empty_spec : (ML).EMPTY = ok ⟨0#u16, 0#u16, 0#u16⟩ := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY,
+    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY]
+
+theorem nothing_spec : (MF).NOTHING = ok (nothing : Seen) := rfl
+theorem name_spec : (MW).NAME = ok (toStr "MaskWrite") := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.NAME]
+theorem names_spec : (MW).NAMES = ok
+    (Array.to_slice (Array.make 3#usize [toStr "address", toStr "and_mask", toStr "or_mask"])) := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.NAMES]
+theorem opens_spec : (MW).OPENS = ok 0#u64 := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.OPENS,
+    lift, zero_shl_u32]
+
+theorem word_sizes (a n o : U16) : WiresSizes W3 (a, n, o, ()) [2, 2, 2] :=
+  wires_pair _ _ a (n, o, ()) 2#usize [2, 2]
+    (int16_size _ a) (wires_pair _ _ n (o, ()) 2#usize [2]
+      (int16_size _ n) (wires_pair _ _ o () 2#usize [] (int16_size _ o) wires_unit))
+
+theorem values_size (v : modbus.MaskWrite) :
+    (MW).WiresInst.size (v.address, v.and_mask, v.or_mask, ()) = ok 6#usize := by
+  obtain ⟨n, hn, hv⟩ := (word_sizes v.address v.and_mask v.or_mask).size
+  have hmax : 6 ≤ Usize.max := by scalar_tac
+  have he : n = 6#usize := UScalar.eq_of_val_eq (by simpa [Nat.min_eq_right hmax] using hv)
+  simpa only [he] using hn
+
+theorem size_spec (v : modbus.MaskWrite) : (ML).size v = ok 6#usize :=
+  record_size_of MW v (v.address, v.and_mask, v.or_mask, ()) 6#usize
+    (values_spec v) (values_size v)
+
+theorem shifted_spec (v : modbus.MaskWrite) (n : Usize) :
+    (ML).shifted v n = ok (.Ok v) := by
+  have hs : (MW).WiresInst.shifted (v.address, v.and_mask, v.or_mask, ()) n =
+      ok (.Ok (v.address, v.and_mask, v.or_mask, ())) :=
+    wires_pair_shifted _ _ v.address (v.and_mask, v.or_mask, ()) n
+      (int16_shifted _ v.address n)
+      (wires_pair_shifted _ _ v.and_mask (v.or_mask, ()) n
+        (int16_shifted _ v.and_mask n)
+        (wires_pair_shifted _ _ v.or_mask () n (int16_shifted _ v.or_mask n)
+          (wires_unit_shifted n)))
+  exact record_shifted_of MW v (v.address, v.and_mask, v.or_mask, ()) n
+    (values_spec v) hs (from_values_spec v.address v.and_mask v.or_mask)
+
+theorem show_total {V : Type} (vv : view.View V) (htotal : ViewTotal vv)
+    (v : modbus.MaskWrite) (nm : view.Name) (pos : Usize)
+    (bytes : Slice U8) (output : V) :
+    ∃ shown, (ML).«show» vv v nm pos bytes output = ok shown := by
+  have h1 : ∀ names nth opens covered pos bytes output, ∃ shown,
+      (W1).«show» vv (v.or_mask, ()) names nth opens covered pos bytes output = ok shown := by
+    intro names nth opens covered pos bytes output
+    exact wires_pair_show_total _ _ vv htotal v.or_mask ()
+      ⟨2#usize, int16_size _ v.or_mask⟩
+      (fun c => let ⟨n, hn, _⟩ := wires_unit.covered c; ⟨n, hn⟩)
+      (fun nm pos bytes output => int16_show_total _ vv htotal v.or_mask nm pos bytes output)
+      (fun names nth opens covered pos bytes output =>
+        ⟨output, wires_unit_show_total vv names nth opens covered pos bytes output⟩)
+      names nth opens covered pos bytes output
+  have hs1 := wires_pair W16 _ v.or_mask () 2#usize [] (int16_size _ v.or_mask) wires_unit
+  have h2 : ∀ names nth opens covered pos bytes output, ∃ shown,
+      (W2).«show» vv (v.and_mask, v.or_mask, ()) names nth opens covered pos bytes output = ok shown := by
+    intro names nth opens covered pos bytes output
+    exact wires_pair_show_total _ _ vv htotal v.and_mask (v.or_mask, ())
+      ⟨2#usize, int16_size _ v.and_mask⟩
+      (fun c => let ⟨n, hn, _⟩ := hs1.covered c; ⟨n, hn⟩)
+      (fun nm pos bytes output => int16_show_total _ vv htotal v.and_mask nm pos bytes output)
+      h1 names nth opens covered pos bytes output
+  have hs2 := wires_pair W16 _ v.and_mask (v.or_mask, ()) 2#usize [2]
+    (int16_size _ v.and_mask) hs1
+  exact record_show_total MW vv htotal v nm pos bytes output
+    (v.address, v.and_mask, v.or_mask, ()) 6#usize
+    (Array.to_slice (Array.make 3#usize [toStr "address", toStr "and_mask", toStr "or_mask"]))
+    0#u64 0#u64 (values_spec v) (values_size v) names_spec opens_spec
+    (by simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED,
+      lift, zero_shl_u32])
+    (fun opened => wires_pair_show_total _ _ vv htotal v.address (v.and_mask, v.or_mask, ())
+      ⟨2#usize, int16_size _ v.address⟩
+      (fun c => let ⟨n, hn, _⟩ := hs2.covered c; ⟨n, hn⟩)
+      (fun nm pos bytes output => int16_show_total _ vv htotal v.address nm pos bytes output)
+      h2 _ _ _ _ _ _ opened)
+
+theorem done_spec : (MF).DONE = ok 3#usize := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE,
+    lift, ModbusHeader.place0, ModbusHeader.place1, ModbusHeader.place2]
+  rfl
+
+theorem covered_spec : (MF).COVERED = ok 0#u64 := by
+  simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.COVERED,
+    lift, zero_shl_u32]
+
+theorem parts_spec : (MF).parts = ok
+    ((ModbusHeader.wordStart, ModbusHeader.wordStart, ModbusHeader.wordStart, ()) : Parts) := by
+  simp only [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    int16_be_parser, bind_ok]
+  rfl
+
+theorem parts_reset_spec (pt : Parts) :
+    (MF).PartsInst.reset pt = ok
+      ((ModbusHeader.wordStart, ModbusHeader.wordStart, ModbusHeader.wordStart, ()) : Parts) := by
+  change modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset pt = _
+  rcases pt with ⟨p, q, r, u⟩
+  unfold modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset
+  have hword (x : parse.Uint parse.Be U16 2#usize) :
+      (UP).reset x = ok ModbusHeader.wordStart := by
+    change parse.Uint.Insts.Fictionet_codecParseParseTUintError.reset
+      parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber x = _
+    rw [uint_reset, uint_new]
+    rfl
+  have hp := pair_parts_reset UP UB P2 p (q, r, u) _ _ (hword p)
+    (pair_parts_reset UP UB P1 q (r, u) _ _ (hword q)
+      (pair_parts_reset UP UB Tuple.Insts.Fictionet_codecLayoutParts r u _ _
+        (hword r) (tuple_parts_reset u)))
+  rw [hp]
+  simp only [bind_ok]
+
+theorem parts_past (pt : Parts) : PartsPast (MF).PartsInst pt 3 := by
+  have h : PartsPast P3 pt 3 := pair_parts_past UP UB P2 pt 2
+    (pair_parts_past UP UB P1 pt.2 1
+      (pair_parts_past UP UB Tuple.Insts.Fictionet_codecLayoutParts pt.2.2 0 tuple_parts_past))
+  refine ⟨?_, ?_, ?_⟩
+  · intro a ha
+    change (P3).full_at pt a = ok false
+    exact h.full a ha
+  · intro a x ha
+    change (do let p ← (P3).byte_at pt a x; ok p) = ok pt
+    rw [h.byte a x ha]
+    simp only [bind_ok]
+  · intro a bytes used limit ha
+    change (do let (n, p) ← (P3).run_at pt a bytes used limit; ok (n, p)) = ok (0#usize, pt)
+    rw [h.run a bytes used limit ha]
+    simp only [bind_ok]
+    cases pt
+    rfl
+
+theorem full_at_spec (i : Nat) (f : Field error.Flaw Seen Parts)
+    (hf : fields[i]? = some f) (pt : Parts) (a : Usize) (ha : a.val = i) :
+    (MF).PartsInst.full_at pt a = f.L.parseBytewiseInst.full (f.get pt) := by
+  show modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at pt a = _
+  unfold modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.full_at
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_full_at_zero _ _ _ pt a ha
+  · obtain ⟨b, hb, h1⟩ := pair_full_at_succ _ _ _ pt a 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    exact pair_full_at_zero _ _ _ pt.2 b hb
+  · obtain ⟨b, hb, h1⟩ := pair_full_at_succ _ _ _ pt a 1 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    obtain ⟨c, hc, h2⟩ := pair_full_at_succ _ _ _ pt.2 b 0 hb
+    rw [h2]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    exact pair_full_at_zero _ _ _ pt.2.2 c hc
+
+theorem byte_at_spec (i : Nat) (f : Field error.Flaw Seen Parts)
+    (hf : fields[i]? = some f) (pt : Parts) (a : Usize) (x : U8) (ha : a.val = i) :
+    (MF).PartsInst.byte_at pt a x =
+      Std.bind (f.L.parseBytewiseInst.byte (f.get pt) x) (fun p => ok (f.put pt p)) := by
+  show modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at pt a x = _
+  unfold modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.byte_at
+  simp only [Std.bind_pure]
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_byte_at_zero _ _ _ pt a x ha
+  · obtain ⟨b, hb, h1⟩ := pair_byte_at_succ _ _ _ pt a x 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_byte_at_zero _ _ _ pt.2 b x hb]
+    simp [andMask, word]
+  · obtain ⟨b, hb, h1⟩ := pair_byte_at_succ _ _ _ pt a x 1 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    obtain ⟨c, hc, h2⟩ := pair_byte_at_succ _ _ _ pt.2 b x 0 hb
+    rw [h2]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_byte_at_zero _ _ _ pt.2.2 c x hc]
+    simp [orMask, word]
+
+theorem run_at_spec (i : Nat) (f : Field error.Flaw Seen Parts)
+    (hf : fields[i]? = some f) (pt : Parts) (a : Usize)
+    (bytes : Slice U8) (used limit : Usize) (ha : a.val = i) :
+    (MF).PartsInst.run_at pt a bytes used limit =
+      Std.bind (layout.run_part f.L.parseBytewiseInst (f.get pt) bytes used limit)
+        (fun np => ok (np.1, f.put pt np.2)) := by
+  show modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at pt a bytes used limit = _
+  unfold modbus.MaskWrite.CODEC.Parts.Insts.Fictionet_codecLayoutParts.run_at
+  rw [bind_pair_ok]
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
+  · exact pair_run_at_zero _ _ _ pt a bytes used limit ha
+  · obtain ⟨b, hb, h1⟩ := pair_run_at_succ _ _ _ pt a bytes used limit 0 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_run_at_zero _ _ _ pt.2 b bytes used limit hb]
+    simp [andMask, word]
+  · obtain ⟨b, hb, h1⟩ := pair_run_at_succ _ _ _ pt a bytes used limit 1 ha
+    rw [h1]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    obtain ⟨c, hc, h2⟩ := pair_run_at_succ _ _ _ pt.2 b bytes used limit 0 hb
+    rw [h2]; dsimp only [Pair.Insts.Fictionet_codecLayoutParts]
+    rw [pair_run_at_zero _ _ _ pt.2.2 c bytes used limit hc]
+    simp [orMask, word]
+
+theorem settle_spec (i : Nat) (f : Field error.Flaw Seen Parts)
+    (hf : fields[i]? = some f) (R : layout.Record modbus.MaskWrite error.Flaw Seen Parts)
+    (ending : Bool) (ha : R.at.val = i) :
+    (MF).settle_field R ending = settleAt f Refusals.flaw R ending := by
+  obtain ⟨a, u, b, lf, sn, ⟨p0, p1, p2, ⟨⟩⟩, o⟩ := R
+  simp only at ha
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
+  all_goals
+    simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.settle_field,
+      settleAt, address, andMask, orMask, word, lift,
+      at_place a 0#isize 0 (by simp) (by omega),
+      at_place a 1#isize 1 (by simp) (by omega),
+      at_place a 2#isize 2 (by simp) (by omega), ha]
+    apply congrArg (Std.bind _)
+    funext x
+    obtain ⟨r, p⟩ := x
+    cases r with
+    | Ok o => cases o <;> simp [moved, uintOf_self]
+    | Err e => rfl
+
+theorem later_spec (i : Nat) (f : Field error.Flaw Seen Parts) (j : Nat)
+    (g : Field error.Flaw Seen Parts) (hf : fields[i]? = some f) (hg : fields[j]? = some g)
+    (hij : i < j) (pt : Parts) (p : f.P) : g.get (f.put pt p) = g.get pt := by
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;>
+    rcases j with _ | _ | _ | j <;> simp [fields] at hg <;>
+    first | omega | (subst hg; rfl)
+
+theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts)
+    (hf : fields[i]? = some f) : f.Laws Refusals.flaw := by
+  rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf
+  all_goals refine {
+    reads := ?_
+    single := ?_
+    opens := ?_
+    shifted := fun _ _ => rfl
+    into := ?_
+    cut := rfl
+    long := rfl
+    short := fun h => by cases h
+    ends_full := fun h => by cases h
+    get_put := fun _ _ => rfl
+    put_get := fun _ => rfl
+    put_put := fun _ _ _ => rfl }
+  all_goals dsimp only [address, andMask, orMask, word]
+  all_goals first
+    | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
+    | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
+    | exact ⟨.nothing, by simp [uintReads]⟩
+    | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
+
+theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some f)
+    (p2 p3 : f.P) (hs : f.parser.stop f.start = ok (.Ok (), p2))
+    (hn : f.parser.next p2 = ok (none, p3)) :
+    ∃ p4, f.parser.next p3 = ok (none, p4) := by
+  simp [fields] at hf
+  subst hf
+  exact ⟨p3, uint_next_none_repeat 2#usize _ _ p2 p3 hn⟩
+
+theorem shape : Shape MW fields value Refusals.flaw nothing where
+  fields := laws_spec
+  nonempty := by simp [fields]
+  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl
+  first_nothing := first_nothing
+  done := ⟨3#usize, done_spec, rfl⟩
+  covered := ⟨0#u64, covered_spec, covered_none (fun i f hf => by
+    rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl)⟩
+  nothing := rfl
+  parts := ⟨_, parts_spec, fun i f hf => by
+    rcases i with _ | _ | _ | i <;> simp [fields] at hf <;> subst hf <;> rfl⟩
+  later := later_spec
+  full_at := full_at_spec
+  byte_at := byte_at_spec
+  run_at := run_at_spec
+  settle := settle_spec
+  value := value_spec
+  long := rfl
+
+theorem parser_spec : ∃ s, (ML).parser = ok s := by
+  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
+    (ModbusHeader.wordStart, ModbusHeader.wordStart, ModbusHeader.wordStart, ()), none⟩, ?_⟩
+  exact record_new MF _ _ parts_spec shape.nothing
+
+theorem parser_reads (s : layout.Record modbus.MaskWrite error.Flaw Seen Parts)
+    (hs : (ML).parser = ok s) :
+    (layoutParser ML).ReadsFrom s (recordReads value Refusals.flaw fields nothing) :=
+  record_reads MW fields value Refusals.flaw nothing shape s hs
+
+theorem layout_emitter (v : modbus.MaskWrite) (bytes : Slice U8) :
+    EmitsAs (ML).emitEmitInst ((ML).emitter v bytes)
+      (.Ok (beBytes 2 v.address.val ++ (beBytes 2 v.and_mask.val ++ beBytes 2 v.or_mask.val))) := by
+  have hc := emits_cons _ id (from_same _) _ _ v.address _ bytes _ _
+    (int16_be_emitter v.address bytes)
+    (emits_cons _ id (from_same _) _ _ v.and_mask _ bytes _ _
+      (int16_be_emitter v.and_mask bytes)
+      (emits_last _ id (from_same _) _ v.or_mask bytes _ (int16_be_emitter v.or_mask bytes)))
+  simp only [mapRefusal, thenOutcome] at hc
+  change EmitsAs _ (modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.emitter v bytes) _
+  unfold modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.emitter
+  have hv : modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.values v =
+      ok (v.address, v.and_mask, v.or_mask, ()) := values_spec v
+  rw [hv, bind_ok]
+  exact hc
+
+def parsed (l : Bytes) : modbus.MaskWrite :=
+  ⟨ModbusHeader.field16 l 0, ModbusHeader.field16 l 2, ModbusHeader.field16 l 4⟩
+
+theorem reads_six (a1 a0 n1 n0 o1 o0 : U8) :
+    recordReads value Refusals.flaw fields nothing [a1, a0, n1, n0, o1, o0] =
+      .last (parsed [a1, a0, n1, n0, o1, o0]) 6 := by
+  have hmax : 6 ≤ Usize.max := by scalar_tac
+  have b0 : beNat [a1, a0] ≤ 65535 := by
+    simpa using ModbusHeader.beNat2 [a1, a0] 0
+  have b2 : beNat [n1, n0] ≤ 65535 := by
+    simpa using ModbusHeader.beNat2 [n1, n0] 0
+  have b4 : beNat [o1, o0] ≤ 65535 := by
+    simpa using ModbusHeader.beNat2 [o1, o0] 0
+  simp [recordReads, fields, readFields_nil, readFields_plain, address, andMask, orMask,
+    word, uintReads, after, capped, parsed, value, ModbusHeader.field16, b0, b2, b4, hmax]
+
+def view : core.result.Result modbus.MaskWrite modbus.MaskWriteError →
+    Except Modbus.RequestError Modbus.Request
+  | .Err .PduTooLong => .error .pduTooLong
+  | .Err .LengthMismatch => .error .lengthMismatch
+  | .Ok v => .ok (.maskWriteRegister v.address.val v.and_mask.val v.or_mask.val)
+
+theorem read_mask_write_reads (sl : Slice U8) :
+    modbus.read_mask_write sl =
+      if 252 < sl.val.length then ok (.Err .PduTooLong)
+      else if sl.val.length ≠ 6 then ok (.Err .LengthMismatch)
+      else ok (.Ok (parsed sl.val)) := by
+  unfold modbus.read_mask_write
+  have hsub : modbus.MAX_PDU - 1#usize = ok 252#usize := by
+    obtain ⟨n, hn, hv⟩ := Library.ok_of_spec
+      (Usize.sub_spec (x := 253#usize) (y := 1#usize) (by decide))
+    have he : n = 252#usize := UScalar.eq_of_val_eq (by simpa using hv)
+    simpa only [modbus.MAX_PDU, he] using hn
+  rw [hsub, bind_ok]
+  by_cases hl : 252 < sl.val.length
+  · have hh : Slice.len sl > 252#usize := hl
+    simp [hl, hh]
+  · have hh : ¬Slice.len sl > 252#usize := hl
+    simp only [hl, hh, ↓reduceIte]
+    by_cases hn : sl.val.length ≠ 6
+    · have hh : Slice.len sl ≠ 6#usize := by intro h; exact hn (congrArg UScalar.val h)
+      simp [hn, hh]
+    · have h6 : sl.val.length = 6 := by omega
+      have hh : Slice.len sl = 6#usize := UScalar.eq_of_val_eq h6
+      have hcheck : (Slice.len sl != 6#usize) = false := by simp [hh]
+      simp only [hn, hcheck, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨s, hs⟩ := parser_spec
+      have hs' : modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.parser = ok s := hs
+      rw [hs', bind_ok]
+      rw [piece_new _ sl sl (borrowed_as_ref sl), bind_ok]
+      have hr := parser_reads s hs
+      have hfifo := piece_fifo (fun s : Slice U8 => s)
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
+      obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser ML).pull_from hr.lawful
+        .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
+      have hstep : layout.Record.Insts.Fictionet_coreSMU8.step MF
+          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+            parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
+            ⟨sl, 0#usize, Slice.len sl⟩ = ok (tick, s1, i1) := hpull
+      rw [hstep, bind_ok]
+      have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
+        simp [pieceHeld, List.slice]
+      rw [hheld] at hfeed
+      obtain ⟨a1, a0, n1, n0, o1, o0, he⟩ :
+          ∃ a1 a0 n1 n0 o1 o0, sl.val = [a1, a0, n1, n0, o1, o0] := by
+        match he : sl.val, h6 with
+        | [a1, a0, n1, n0, o1, o0], _ => exact ⟨_, _, _, _, _, _, rfl⟩
+        | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h
+          | [_, _, _, _, _], h | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, h => simp_all
+      have hm := hr.meets sl.val
+      rw [he, reads_six] at hm
+      obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
+      rw [← he] at hf' hnext
+      have heq : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
+      subst heq
+      have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next MF s1 =
+          ok (some (.Ok (.Last (parsed sl.val))), s2) := hnext
+      simp [hnext']
+
+theorem read_mask_write_spec (sl : Slice U8) :
+    ∃ r, modbus.read_mask_write sl = ok r ∧
+      view r = Modbus.decodeRequest (Wire.byte 22 :: sl.val) := by
+  rw [read_mask_write_reads, ModbusReadSpec.decode_mask_write]
+  by_cases hl : 252 < sl.val.length
+  · exact ⟨.Err .PduTooLong, by simp [hl], by simp [view, ModbusReadSpec.maskWrite, hl]⟩
+  · simp only [hl, ↓reduceIte]
+    by_cases hn : sl.val.length ≠ 6
+    · refine ⟨.Err .LengthMismatch, by simp [hn], ?_⟩
+      simp only [view, ModbusReadSpec.maskWrite, hl, ↓reduceIte]
+      match sl.val, hn with
+      | [], _ | [_], _ | [_, _], _ | [_, _, _], _ | [_, _, _, _], _
+        | [_, _, _, _, _], _ | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, _ => rfl
+    · refine ⟨.Ok (parsed sl.val), by simp [hn], ?_⟩
+      match he : sl.val, hn with
+      | [a1, a0, n1, n0, o1, o0], _ =>
+        simp [view, ModbusReadSpec.maskWrite, ModbusReadSpec.maskFields, parsed,
+          ModbusHeader.field16_val, Modbus.be16]
+      | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h
+        | [_, _, _, _, _], h | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, h => simp_all
+
+theorem clone_spec (v : modbus.MaskWrite) : modbus.MaskWrite.Insts.CoreCloneClone.clone v = ok v := rfl
+theorem seen_clone (v : Seen) : modbus.MaskWrite.CODEC.Seen.Insts.CoreCloneClone.clone v = ok v := rfl
+theorem assert_fields (v : modbus.MaskWrite) :
+    modbus.MaskWrite.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
+theorem eq_spec (v w : modbus.MaskWrite) :
+    ∃ r, modbus.MaskWrite.Insts.CoreCmpPartialEqMaskWrite.eq v w = ok r ∧ (r = true ↔ v = w) := by
+  obtain ⟨a, n, o⟩ := v
+  obtain ⟨a', n', o'⟩ := w
+  by_cases ha : a = a' <;> by_cases hn : n = n' <;>
+    simp [modbus.MaskWrite.Insts.CoreCmpPartialEqMaskWrite.eq, ha, hn, modbus.MaskWrite.mk.injEq]
+theorem error_clone (e : modbus.MaskWriteError) :
+    modbus.MaskWriteError.Insts.CoreCloneClone.clone e = ok e := rfl
+
+#print axioms parser_reads
+#print axioms layout_emitter
+#print axioms read_mask_write_reads
+#print axioms read_mask_write_spec
+#print axioms eq_spec
+#print axioms parts_past
+#print axioms parts_reset_spec
+#print axioms size_spec
+#print axioms shifted_spec
+#print axioms show_total
+
+end ModbusMaskWrite
