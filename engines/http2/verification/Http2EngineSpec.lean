@@ -3459,8 +3459,10 @@ DATA padding unless its padding policy improves the protection (10.7).
 The TCP tunnel adapter relays `tunnelData` and `tunnelFin` in order and emits
 TCP RST for `tunnelReset`; its successful connection and failure are inputs.
 
-Outputs are queues: `advance` appends each batch, and drain inputs remove
-only its head. `processFields` reports complete blocks already processed by
+Outputs are queues: an admitted `advance` appends each batch, and drain inputs
+remove only its head. A busy local submission keeps its complete input with
+the caller and leaves all state unchanged (section 10.5). `processFields`
+reports complete blocks already processed by
 HPACK; it cannot defer the required decompression until an application read.
 The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer;
 the engine receives that decoded list's `field` projection. DATA positions in the kernel refer to the retained original
@@ -4042,13 +4044,15 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     prefaceDrained := s.prefaceDrained || input == .drainWire }
 
 /-- RFC 9113 sections 3.4, 5 and 6: initialization queues the mandatory
-    preface SETTINGS; the transport prepends the client magic when appropriate. -/
+    preface SETTINGS; the transport prepends the client magic when appropriate.
+    A zero output budget is invalid local configuration: the old constructor
+    already exceeded it with the mandatory first transmission. -/
 def initial (role : Role) (ours : Settings) (authorities : List (Bytes × Bytes))
     (rttMilliseconds : Nat := 100) (settingsProcessingMilliseconds : Nat := 5000)
     (reservedStreamLimit : Nat := 100) (queuedOutputLimit : Nat := 4096)
     (outstandingSettingsLimit : Nat := SettingsLimit)
     (fieldBlockLimit : Nat := 16 * 1024 * 1024) : Option State :=
-  if ours.Valid then some {
+  if ours.Valid && 0 < queuedOutputLimit then some {
     engine := { Initial role ours with
       rtt := rttMilliseconds
       settingsDelay := settingsProcessingMilliseconds
@@ -4114,7 +4118,7 @@ def replaceNoticeError (selected : Option ErrorCode) (n : Notice) : Notice :=
     The described two-stage graceful server shutdown waits at least one RTT
     before lowering its initial maximum last-stream identifier. Error GOAWAY
     remains immediate and is not subject to that graceful-shutdown timer. -/
-noncomputable def advance (options : Options) (s : State) (input : Input) : State := by
+noncomputable def proposed (options : Options) (s : State) (input : Input) : State := by
   classical
   exact
     match input with
@@ -4194,6 +4198,42 @@ noncomputable def advance (options : Options) (s : State) (input : Input) : Stat
         processFields := s.processFields ++ base.processFields
         fragments := if engine.failure.isSome || engine.transportClosed then [] else base.fragments }
 
+/-- RFC 9113 sections 5.2.2 and 10.5: ordinary local submissions may wait
+    for the application or transport to drain pending work. This is local
+    admission, not a wire error or a change to the peer's entitlement.
+    Terminal transport facts and protocol timers are not submissions. -/
+def Input.localSubmission : Input → Bool
+  | .sendHeaders .. | .sendData .. | .pushPromise .. | .priority ..
+  | .windowUpdate .. | .reset .. | .ping .. | .extension .. | .settings ..
+  | .deliver .. | .endStream .. | .closed .. | .shutdown .. | .finish
+  | .terminate | .tunnelConnected .. | .tunnelFailed .. => true
+  | _ => false
+
+/-- RFC 9113 sections 4.3 and 10.5: pending output descriptors, including
+    notices and completed field blocks. This counts descriptors, not payload
+    bytes; an empty frame still costs one descriptor. -/
+def outputWork (s : State) : Nat :=
+  s.wire.length + s.events.length + s.processFields.length
+
+/-- RFC 9113 section 10.5: reserve the complete effects of a local call
+    before accepting it. The former interface accepted calls regardless of
+    pending output, so empty extension frames alone exceeded every bound.
+    The result is a busy refusal with input ownership unchanged. -/
+noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
+  !input.localSubmission || decide (outputWork (proposed options s input) ≤ s.outputLimit)
+
+/-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
+    All admitted calls retain the protocol transition and all its effects. -/
+noncomputable def advance (options : Options) (s : State) (input : Input) : State :=
+  if admitted options s input then proposed options s input else s
+
+/-- RFC 9113 section 10.5: whether the engine accepted a call, together
+    with its complete transition. False is an API busy refusal and consumes
+    no input. The old state-only result could not report that refusal. -/
+def Submission (before : State) (input : Input) (accepted : Bool) (after : State) : Prop :=
+  ∃ options : Options, admitted options before input = accepted ∧
+    advance options before input = after
+
 /-- RFC 9113 sections 5.1, 5.4 and 6: allowed receiver choices are quantified,
     not supplied as unchecked facts about the connection. -/
 def Step (before : State) (input : Input) (after : State) : Prop :=
@@ -4260,7 +4300,7 @@ theorem goaway_blocks_informational_push_open :
       streams := fun _ => { state := .reservedLocal } }
       true 2 false [⟨ascii ":status", ascii "103"⟩] = .response 103 none := by
     decide +kernel
-  simp only [advance, baseAdvance, classified]
+  simp only [advance, admitted, Input.localSubmission, proposed, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
@@ -4380,7 +4420,7 @@ example :
   refine ⟨advance {} readyClient simpleSend, ⟨{}, rfl⟩, ?_⟩
   have classified : classify readyClient.engine true 1 false simpleRequest =
       .request false false none := by cbv
-  simp only [simpleSend, advance, baseAdvance, classified]
+  simp only [simpleSend, advance, admitted, Input.localSubmission, proposed, baseAdvance, classified]
   exact ⟨rfl, rfl⟩
 
 /-- A bad trace cannot emit DATA on the idle stream while preserving the state. -/
@@ -4391,7 +4431,10 @@ example : ¬ Step readyClient (.sendData 1 true none [1])
   have blocked : (Advance {} readyClient.engine (.frame .send 1 (.data 1 0 true))).1.wire = [] := by
     rfl
   dsimp only [readyClient] at blocked
-  simp [advance, baseAdvance, readyClient, enqueue, paddingSize, blocked] at hw
+  unfold advance at hw
+  split at hw
+  · simp [proposed, baseAdvance, readyClient, enqueue, paddingSize, blocked] at hw
+  · simp [readyClient] at hw
 
 end Examples
 
@@ -4896,7 +4939,7 @@ def PromptReads (s : State) (pending : List Frame) :
     none. -/
 theorem drainWire_queues_none (o : Options) (s : State) :
     (advance o s .drainWire).wire = s.wire.drop 1 := by
-  simp [advance, baseAdvance, enqueue]
+  simp [advance, admitted, Input.localSubmission, proposed, baseAdvance, enqueue]
   intro failed unfailed
   simp [unfailed] at failed
 
@@ -5285,7 +5328,9 @@ The driver around it:
   `drainEvent`; likewise each block `fields` gives, then `drainFields`;
 * steps `tick` with the milliseconds that pass, and `settingsTimeout` when
   `timer` gives `some 0` (§6.5.3);
-* steps the application's inputs and the transport events.
+* submits the application's inputs, retaining ownership and retrying after
+  output drains when the accepted result is false (section 10.5); transport
+  facts are separate inputs and are not local submissions.
 
 `Obligations`, the last structure in this file, is what such an
 implementation proves. The theorems after it are consequences of it. -/
@@ -5493,8 +5538,9 @@ def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Pr
 
 /-- The engine (Rust: the HTTP/2 engine type `σ`):
 * `start`: the constructor; `none` for a configuration `initial` refuses.
-* `step`: handle one input (the engine accepts every input; `advance` is
-  total).
+* `step`: handle one input and return whether it was accepted. A local
+  submission whose effects do not fit returns false, keeps its input with
+  the caller and leaves the state unchanged. Every call returns.
 * `view`: the spec state the implementation's state stands for. It is the
   proof's abstraction function, not part of the Rust API; every output the
   driver needs has its own field below.
@@ -5516,7 +5562,7 @@ def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Pr
   when no timer runs. -/
 structure Engine (σ : Type) where
   start : Config → Option σ
-  step : σ → Input → σ
+  step : σ → Input → Bool × σ
   view : σ → State
   decoder : σ → Hpack.Ctx
   encoder : σ → Hpack.Ctx
@@ -5529,12 +5575,12 @@ structure Engine (σ : Type) where
 /-- The states an engine reaches from a configuration. -/
 inductive Engine.Reachable {σ : Type} (e : Engine σ) (cfg : Config) : σ → Prop
   | start (s : σ) : e.start cfg = some s → Engine.Reachable e cfg s
-  | step (s : σ) (input : Input) : Engine.Reachable e cfg s → Engine.Reachable e cfg (e.step s input)
+  | step (s : σ) (input : Input) : Engine.Reachable e cfg s → Engine.Reachable e cfg (e.step s input).2
 
 /-- The engine run over a list of inputs. -/
 def Engine.run {σ : Type} (e : Engine σ) (s : σ) : List Input → σ
   | [] => s
-  | i :: is => e.run (e.step s i) is
+  | i :: is => e.run (e.step s i).2 is
 
 /-- Spec states joined by `Step`s over a list of inputs. -/
 inductive Steps : State → List Input → State → Prop
@@ -5592,8 +5638,8 @@ every state reachable from a configuration.
 * `start`: the constructor starts in `Config.start`, and refuses exactly the
   configurations it refuses; both HPACK contexts start empty with 4,096 octets
   (RFC 9113 §4.3.1, RFC 7541 §2.3.2).
-* `step`: every step is a `Step` (the receiver's choices are the
-  implementation's).
+* `step`: every call is a `Submission`, including the accepted or busy
+  result (the receiver's choices are the implementation's).
 * `magic`: a server that expects the client magic and receives octets that
   cannot start with it reads a connection PROTOCOL_ERROR (§3.4).
 * `readMore`: `read` waits only while the octets do not hold the client magic
@@ -5623,7 +5669,8 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
   contexts : ∀ cfg s, e.start cfg = some s →
     e.decoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize ∧
     e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
-  step : ∀ cfg s input, e.Reachable cfg s → Step (e.view s) input (e.view (e.step s input))
+  step : ∀ cfg s input, e.Reachable cfg s →
+    Submission (e.view s) input (e.step s input).1 (e.view (e.step s input).2)
   magic : ∀ cfg s bs, e.Reachable cfg s → MagicRejected (e.view s) bs = true →
     e.read s bs = some (.decoderError .protocolError, Http2.clientMagic.length)
   readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none →
@@ -5638,17 +5685,17 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
           Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
             (bs.drop (magicLength (e.view s))) (.early h v)) ∧
       FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx ∧
-      e.decoder (e.step s input) =
-        (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter ctx
+      e.decoder (e.step s input).2 =
+        (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.decoderAfter ctx
   decoder : ∀ cfg s input, e.Reachable cfg s → (∀ f d, input ≠ .receive f d) →
-    e.decoder (e.step s input) =
-      (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter
+    e.decoder (e.step s input).2 =
+      (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.decoderAfter
         (e.decoder s)
   poll : ∀ cfg s, e.Reachable cfg s →
-    Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire))
+    Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire).2)
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
-    e.encoder (e.step s input) =
-      (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.encoderAfter
+    e.encoder (e.step s input).2 =
+      (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.encoderAfter
         (e.encoder s)
   event : ∀ cfg s, e.Reachable cfg s → e.event s = (e.view s).events.head?
   fields : ∀ cfg s, e.Reachable cfg s → e.fields s = (e.view s).processFields.head?
@@ -5661,8 +5708,9 @@ theorem Obligations.run_steps {σ : Type} {e : Engine σ} (h : Obligations e) (c
       Steps (e.view s) inputs (e.view (e.run s inputs))
   | _, [], _ => .nil _
   | s, i :: is, hs =>
-    .cons _ _ _ i is (h.step cfg s i hs)
-      (Obligations.run_steps h cfg (e.step s i) is (.step s i hs))
+    .cons _ _ _ i is
+      (let ⟨options, _, step⟩ := h.step cfg s i hs; ⟨options, step⟩)
+      (Obligations.run_steps h cfg (e.step s i).2 is (.step s i hs))
 
 /-- An engine that meets the obligations runs, from its start, as the spec does
 from `Config.start`. -/
