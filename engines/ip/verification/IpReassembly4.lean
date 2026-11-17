@@ -25,14 +25,14 @@ pieces of octets and the offset-zero header. This file joins the two.
   engine can take it, and every result the engine relation allows delivers
   the reassembled datagram.
 
-Two things stand between these theorems and an instance of
+One thing stands between these theorems and an instance of
 `Ipv4ReassemblyContract`. The contract is about a function of the held
 fragments; the engine is a relation that chooses among overlapping octets, so
-the theorems speak of every choice. And the contract's `delivers_576` asks
-for delivery of every complete set of fragments that break no must-reject
-rule, which includes More Fragments fragments whose data is not a multiple of
-8 octets; the engine relation lets such a fragment be dropped or cut
-(`Irregular4`, `Shaped4`), so `delivers_576` here asks for an aligned fragment.
+the theorems speak of every choice. The contract's `delivers_576` asks for
+delivery only of sets whose More Fragments fragments carry a multiple of 8
+octets, as `delivers_576` here does: the engine relation lets a misaligned
+fragment be dropped or cut (`Irregular4`, `Shaped4`), which the protocol's
+may-reject rule `fragmentMisaligned` allows.
 -/
 
 namespace IpSpec.Reassembly4

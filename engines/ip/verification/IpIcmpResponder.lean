@@ -953,10 +953,10 @@ theorem error6_allowed {cfg : Config} {c : Control} (long : 8 ≤ c.bytes.length
     (rule : match invokingProtocol (errorQuote c) with
       | some p => act = .toUpperLayer p (icmp6Message c.bytes)
       | none => act = .discard) :
-    Icmp6AllowedAction cfg6 recognizes6 (nodeAddresses cfg) (addr6 c.source)
+    FictionetSpec.Ip.Icmp6MessageAction cfg6 recognizes6 (nodeAddresses cfg) (addr6 c.source)
       (addr6 c.destination) c.bytes (icmp6Message c.bytes) act := by
   have meaning := icmp6Meaning_of_length c.bytes long
-  unfold Icmp6AllowedAction
+  unfold FictionetSpec.Ip.Icmp6MessageAction
   by_cases k1 : byteAt c.bytes 0 = 1
   · obtain ⟨code, message⟩ : ∃ code,
         icmp6Message c.bytes = .destinationUnreachable code (errorQuote c) := by
@@ -1001,21 +1001,22 @@ message, other than answering an Echo Request, is an action the protocol
 spec's `Icmp6AllowedAction` allows: errors go to the upper layer the invoking
 packet names, an Echo Reply to the ICMPv6 user, Multicast Listener Discovery
 messages to their protocol, and an Echo Request from the unspecified address
-is dropped. The one exception is `UnvalidatedTooBig` (RFC 8201 4), which the
-engine drops and `Icmp6AllowedAction` has no clause for. The Echo case names
+is dropped. A Packet Too Big the engine's Path MTU Discovery refuses
+(`UnvalidatedTooBig`, RFC 8201 4) is dropped under the contract's clause for
+it; `refused` is that verdict. The Echo case names
 the reply the engine queues and its source rule. The message came in a packet
 the engine accepted, so its source is not the loopback address
 (`Addressed6`). -/
 theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect : IcmpEffect}
     (v6 : c.ipv6 = true) (valid : ValidIcmp c) (sourceLength : c.source.length = 16)
-    (notLoop : loopback6 c.source = false) (h : IcmpAction cfg s c effect) (cfg6 : Ipv6Config) :
+    (notLoop : loopback6 c.source = false) (h : IcmpAction cfg s c effect) (cfg6 : Ipv6Config)
+    (refused : Bool) (verdict : refused = true ↔ UnvalidatedTooBig cfg s c) :
     (∃ code id sq data source, icmp6Message c.bytes = .echoRequest code id sq data ∧
       EchoSource6 cfg c source ∧ unspecified6 c.source = false ∧
       effect = { outgoing := [echoReply6 s c source id sq data] }) ∨
     ∃ act, Shows6 c effect act ∧
-      (Icmp6AllowedAction cfg6 recognizes6 (nodeAddresses cfg) (addr6 c.source)
-        (addr6 c.destination) c.bytes (icmp6Message c.bytes) act ∨
-       (act = .discard ∧ UnvalidatedTooBig cfg s c)) := by
+      Icmp6AllowedAction cfg6 recognizes6 refused (nodeAddresses cfg) (addr6 c.source)
+        (addr6 c.destination) c.bytes (icmp6Message c.bytes) act := by
   have long := valid.2.1
   have meaning := icmp6Meaning_of_length c.bytes long
   have silent : ∀ o ∈ ({} : IcmpEffect).output,
@@ -1035,7 +1036,7 @@ theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect 
         rcases invalid with zero | loop
         · exact unspecified_addr6 c.source sourceLength zero
         · rw [notLoop] at loop; cases loop
-      unfold Icmp6AllowedAction
+      unfold FictionetSpec.Ip.Icmp6MessageAction
       rw [message] at meaning ⊢
       exact ⟨meaning, Or.inr ⟨rfl, Or.inr (Or.inr zero)⟩⟩
   | error4 family => rw [v6] at family; cases family
@@ -1044,7 +1045,11 @@ theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect 
       classical
       by_cases dropped : UnvalidatedTooBig cfg s c
       · rw [reportReceived6_dropped cfg s c v6 dropped]
-        exact ⟨.discard, .discard silent rfl, Or.inr ⟨rfl, dropped⟩⟩
+        obtain ⟨mtu, message⟩ : ∃ mtu,
+            icmp6Message c.bytes = .packetTooBig mtu (errorQuote c) := by
+          unfold icmp6Message; rw [dropped.1]; exact ⟨_, rfl⟩
+        exact ⟨.discard, .discard silent rfl,
+          Or.inr ⟨verdict.mpr dropped, meaning, ⟨mtu, _, message⟩, rfl⟩⟩
       cases parsed : quotedProtocol6 (errorQuote c) with
       | none =>
           refine ⟨.discard, .discard ?_ (reportReceived_outgoing cfg s c), Or.inl ?_⟩
@@ -1073,7 +1078,7 @@ theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect 
       obtain ⟨code, id, sq, data, message⟩ : ∃ code id sq data,
           icmp6Message c.bytes = .echoReply code id sq data := by
         unfold icmp6Message; rw [kind]; exact ⟨_, _, _, _, rfl⟩
-      unfold Icmp6AllowedAction
+      unfold FictionetSpec.Ip.Icmp6MessageAction
       rw [message] at meaning ⊢
       exact ⟨meaning, rfl⟩
   | service4 family => rw [v6] at family; cases family
@@ -1085,7 +1090,7 @@ theorem icmp6_action_allowed {cfg : Config} {s : Machine} {c : Control} {effect 
       simp only [high, ite_false] at other
       have known : recognizes6 (BitVec.ofNat 8 (byteAt c.bytes 0)).toNat = true := by
         rcases kind with k | k | k | k <;> rw [k] <;> decide
-      unfold Icmp6AllowedAction
+      unfold FictionetSpec.Ip.Icmp6MessageAction
       rw [other] at meaning ⊢
       simp only [known, ite_true]
       exact ⟨meaning, trivial⟩
