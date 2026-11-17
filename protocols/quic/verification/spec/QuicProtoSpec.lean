@@ -1,5 +1,6 @@
 import WirePrelude
 import QuicProtoSpec.Version
+import QuicProtoSpec.Types
 
 /-
 # QUIC wire format: a specification written from the RFCs
@@ -425,12 +426,6 @@ inductive Req | must | may
 
 /-! ## Roles, streams, packet types -/
 
-inductive Role | client | server
-  deriving DecidableEq, Repr
-
-inductive Dir | bidi | uni
-  deriving DecidableEq, Repr
-
 /-- RFC 9000 2.1 (used by the stream rules of section 19): bit 0x01 of a
 stream ID is the initiator (0 client, 1 server). -/
 def streamInitiator (s : Nat) : Role := if s % 2 = 0 then .client else .server
@@ -466,19 +461,6 @@ def PacketType.space : PacketType → Space
   | .oneRtt => .appData
 
 /-! ## Frames (RFC 9000 section 19): the decoded meaning -/
-
-/-- 19.3.1: one Gap / ACK Range Length pair. -/
-structure AckRange where
-  gap : Nat
-  len : Nat
-  deriving DecidableEq, Repr
-
-/-- 19.3.2: the three ECN counts, present only in type 0x03. -/
-structure EcnCounts where
-  ect0 : Nat
-  ect1 : Nat
-  ce : Nat
-  deriving DecidableEq, Repr
 
 /-- The meaning of each frame. Encoding choices (varint lengths, the OFF and
 LEN bits of STREAM) are not part of the meaning; the STREAM offset is 0
