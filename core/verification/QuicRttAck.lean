@@ -106,12 +106,28 @@ theorem sample_spec {N : Usize} (ack : rtt.quic.Ack N) (acknowledged : rtt.quic.
         step* by scalar_tac
         all_goals simp_all [UScalar.eq_equiv]
 
+theorem sample_update_spec (before : rtt.quic.Quic) (policies : rtt.quic.Choice)
+    (numberSpace : rtt.quic.Space) (confirmed : Bool) (measured : Option U64)
+    (delay : U128) (maximum : U64) :
+    rtt.quic.Quic.sample_update before policies numberSpace confirmed measured delay maximum ⦃ result =>
+      state result = match measured with
+        | none => state before
+        | some value => RttSpec.Quic.update (state before) (choice policies)
+          (space numberSpace) confirmed value.val delay.val maximum.val ⦄ := by
+  cases measured with
+  | none => simp [rtt.quic.Quic.sample_update, spec_ok]
+  | some value =>
+    simpa [rtt.quic.Quic.sample_update] using
+      update_spec before policies numberSpace confirmed value delay maximum
+
 theorem receive_spec {N : Usize} (before : rtt.quic.Quic)
     (policies : rtt.quic.Choice) (ack : rtt.quic.Ack N) :
     rtt.quic.Quic.receive before policies ack ⦃ result =>
       state result = RttSpec.Quic.receive (state before) (choice policies) (observation ack) ⦄ := by
   obtain ⟨summary, hf, hfv⟩ := TableProofs.ok_of_spec (stats_spec ack)
   obtain ⟨measured, hm, hmv⟩ := TableProofs.ok_of_spec (sample_spec ack summary hfv)
+  obtain ⟨next, hn, hnv⟩ := TableProofs.ok_of_spec
+    (sample_update_spec before policies ack.space ack.confirmed measured ack.delay ack.max_ack_delay)
   have anyNew : summary.top.isSome = !(RttSpec.Quic.newlyAcknowledged (observation ack)).isEmpty := by
     have h := congrArg (fun s => s.2.isSome) hfv
     simp only [stats, Option.isSome_map] at h
@@ -122,26 +138,27 @@ theorem receive_spec {N : Usize} (before : rtt.quic.Quic)
   simp only [bind_ok]
   rw [hm]
   simp only [bind_ok]
+  rw [hn]
+  simp only [bind_ok]
   unfold RttSpec.Quic.receive
   rw [← hmv, QuicRttFacts.count_form, ← anyNew]
   simp only [observation]
-  clear hf hfv hm hmv anyNew
+  clear hf hfv hm hmv hn anyNew
   cases measured with
   | none =>
+    simp only [Option.map_none] at hnv ⊢
+    rw [← hnv]
     by_cases hclient : ack.client = true <;> by_cases hpeer : ack.peer_validated = true <;>
       cases hany : summary.top <;>
       simp_all [spec_ok, state, core.option.Option.is_some]
   | some value =>
-    obtain ⟨next, hu, huv⟩ := TableProofs.ok_of_spec
-      (update_spec before policies ack.space ack.confirmed value ack.delay ack.max_ack_delay)
     simp only [Option.map_some]
-    rw [hu]
-    simp only [bind_ok]
+    dsimp only at hnv
     have sameCount : next.count.val = before.count.val := by
-      have hc := congrArg RttSpec.Quic.State.count huv
+      have hc := congrArg RttSpec.Quic.State.count hnv
       simpa only [state, QuicRttFacts.update_count] using hc
-    rw [← huv]
-    clear huv
+    rw [← hnv]
+    clear hnv
     by_cases hclient : ack.client = true <;> by_cases hpeer : ack.peer_validated = true <;>
       cases hany : summary.top <;>
       simp_all [spec_ok, state, core.option.Option.is_some]
