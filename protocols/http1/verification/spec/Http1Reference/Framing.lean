@@ -51,7 +51,55 @@ def framingF (ch : Choices) (c : FramingCtx) : Except FramingError BodyKind :=
 
 theorem framingF_iff (ch : Choices) (c : FramingCtx) (r : Except FramingError BodyKind) :
     Framing ch c r ↔ r = framingF ch c := by
-  sorry
+  obtain ⟨isReq, m, st, fs⟩ := c
+  unfold Framing framingF
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq,
+    decide_eq_true_eq]
+  split
+  · split
+    · exact Iff.rfl
+    · split <;> exact Iff.rfl
+  · split
+    · exact Iff.rfl
+    · cases hte : combinedValue fs (str "Transfer-Encoding") with
+      | none =>
+        simp only [contentLengthF_iff]
+        constructor
+        · rintro ⟨cl, rfl, h⟩
+          revert h
+          cases contentLengthF ch fs <;> simp only [] <;> split <;> exact id
+        · intro h
+          refine ⟨_, rfl, ?_⟩
+          revert h
+          cases contentLengthF ch fs <;> simp only [] <;> split <;> exact id
+      | some tv =>
+        simp only []
+        cases hp : parseTransferEncoding tv with
+        | none =>
+          have hno : ¬ ∃ tcs, TransferEncodingValue tv tcs := by
+            rintro ⟨tcs, h⟩
+            rw [← parseTransferEncoding_iff, hp] at h
+            cases h
+          cases hb : ch.bothClTe <;>
+            by_cases hcl : countOf fs (str "Content-Length") > 0 <;>
+            simp [hcl, hno]
+        | some tcs =>
+          have hex : ∀ P : List TransferCoding → Prop,
+              (∃ t, TransferEncodingValue tv t ∧ P t) ↔ P tcs := by
+            intro P
+            constructor
+            · rintro ⟨t, h, hP⟩
+              rw [← parseTransferEncoding_iff, hp] at h
+              cases h
+              exact hP
+            · intro hP
+              exact ⟨tcs, (parseTransferEncoding_iff tv tcs).mp hp, hP⟩
+          have hyes : ∃ t, TransferEncodingValue tv t :=
+            ⟨tcs, (parseTransferEncoding_iff tv tcs).mp hp⟩
+          rw [hex]
+          cases hb : ch.bothClTe <;>
+            by_cases hcl : countOf fs (str "Content-Length") > 0 <;>
+            simp [hcl, hyes]
 
 /-- The Host rules a server enforces (RFC 9112 3.2). -/
 def hostOkB (version : Version) (fields : List Field) : Bool :=
@@ -61,7 +109,9 @@ def hostOkB (version : Version) (fields : List Field) : Bool :=
 
 theorem hostOkB_iff (version : Version) (fields : List Field) :
     hostOkB version fields = true ↔ HostOk version fields := by
-  sorry
+  unfold hostOkB HostOk
+  cases version.atLeast11 <;>
+    simp [List.all_eq_true, hostValueB_iff, and_assoc]
 
 /-- The connection persists after this message (RFC 9112 9.3). -/
 def persistsB (ch : Choices) (version : Version) (fields : List Field) : Bool :=
@@ -71,7 +121,11 @@ def persistsB (ch : Choices) (version : Version) (fields : List Field) : Bool :=
 
 theorem persistsB_iff (ch : Choices) (version : Version) (fields : List Field) :
     persistsB ch version fields = true ↔ persists ch version fields := by
-  sorry
+  unfold persistsB persists
+  rw [← hasConnOptB_iff, ← hasConnOptB_iff]
+  cases hasConnOptB fields (str "close") <;>
+    cases hasConnOptB fields (str "keep-alive") <;>
+    cases version.atLeast11 <;> simp
 
 /-- The server must close after responding to a request with this version and
 these fields (RFC 9112 6.1, 9.3, 9.6). -/
@@ -83,13 +137,16 @@ def closeRequiredB (ch : Choices) (version : Version) (fields : List Field) : Bo
 
 theorem closeRequiredB_iff (ch : Choices) (version : Version) (fields : List Field) :
     closeRequiredB ch version fields = true ↔ closeRequired ch version fields := by
-  sorry
+  unfold closeRequiredB closeRequired
+  rw [← persistsB_iff]
+  cases persistsB ch version fields <;> simp
 
 /-- A CONNECT target port is valid (RFC 9110 9.3.6). -/
 def connectPortValidB (p : Bytes) : Bool := !p.isEmpty && decide (decValue p ≤ 65535)
 
 theorem connectPortValidB_iff (p : Bytes) : connectPortValidB p = true ↔ connectPortValid p := by
-  sorry
+  unfold connectPortValidB connectPortValid
+  cases p <;> simp
 
 /-- An http or https URI has an authority with a host (RFC 9110 4.2.1, 4.2.2). -/
 def httpHostOkB (u : AbsUri) : Bool :=
@@ -99,13 +156,43 @@ def httpHostOkB (u : AbsUri) : Bool :=
     | none => false
 
 theorem httpHostOkB_iff (u : AbsUri) : httpHostOkB u = true ↔ u.httpHostOk := by
-  sorry
+  unfold httpHostOkB AbsUri.httpHostOk
+  cases u.isHttpOrHttps <;> cases u.authority <;> simp
 
 /-- The Transfer-Encoding codings of the fields, when the value parses. -/
 def transferCodingsOf (fields : List Field) : Option (List TransferCoding) :=
   match combinedValue fields (str "Transfer-Encoding") with
   | some tv => parseTransferEncoding tv
   | none => none
+
+/-- Some parsed Transfer-Encoding coding of the fields passes `p`. -/
+theorem transferCodingsOf_any_iff (fields : List Field) (p : TransferCoding → Bool) :
+    (match transferCodingsOf fields with
+      | some tcs => tcs.any p
+      | none => false) = true ↔
+    ∃ tv tcs, combinedValue fields (str "Transfer-Encoding") = some tv ∧
+      TransferEncodingValue tv tcs ∧ ∃ tc ∈ tcs, p tc = true := by
+  unfold transferCodingsOf
+  cases combinedValue fields (str "Transfer-Encoding") with
+  | none => simp
+  | some tv =>
+    cases hp : parseTransferEncoding tv with
+    | none =>
+      simp only [Bool.false_eq_true, false_iff]
+      rintro ⟨tv', tcs, htv, h, -⟩
+      cases htv
+      rw [← parseTransferEncoding_iff, hp] at h
+      cases h
+    | some tcs =>
+      simp only [List.any_eq_true]
+      constructor
+      · intro h
+        exact ⟨tv, tcs, rfl, (parseTransferEncoding_iff tv tcs).mp hp, h⟩
+      · rintro ⟨tv', tcs', htv, h, hex⟩
+        cases htv
+        rw [← parseTransferEncoding_iff, hp] at h
+        cases h
+        exact hex
 
 /-- The chunked coding has parameters (RFC 9112 7.1). -/
 def chunkedHasParamsB (fields : List Field) : Bool :=
@@ -115,7 +202,9 @@ def chunkedHasParamsB (fields : List Field) : Bool :=
 
 theorem chunkedHasParamsB_iff (fields : List Field) :
     chunkedHasParamsB fields = true ↔ chunkedHasParams fields := by
-  sorry
+  unfold chunkedHasParamsB chunkedHasParams
+  simp only [transferCodingsOf_any_iff, Bool.and_eq_true, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff]
 
 /-- A compression coding has parameters (RFC 9112 7.2). -/
 def compressionHasParamsB (fields : List Field) : Bool :=
@@ -125,6 +214,8 @@ def compressionHasParamsB (fields : List Field) : Bool :=
 
 theorem compressionHasParamsB_iff (fields : List Field) :
     compressionHasParamsB fields = true ↔ compressionHasParams fields := by
-  sorry
+  unfold compressionHasParamsB compressionHasParams
+  simp only [transferCodingsOf_any_iff, Bool.and_eq_true, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff]
 
 end Http1Spec.Ref

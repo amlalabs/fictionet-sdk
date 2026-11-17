@@ -86,10 +86,42 @@ def clientConfig : DecoderConfig :=
     choices := clientChoices
     knownStatus := fun c => decide (c = 200 ∨ c = 204 ∨ c = 304 ∨ c = 404) }
 
-theorem serverConfig_ok : RefConfig serverConfig true := by
-  sorry
+theorem serverConfig_ok : RefConfig serverConfig true where
+  lf := rfl
+  cr := rfl
+  lenient := rfl
+  ws := rfl
+  nul := rfl
+  ctl := rfl
+  clte := rfl
+  repeated := rfl
+  invalidTe := rfl
+  fold := rfl
+  empties := rfl
+  chunked := by
+    intro _ tc hc hp
+    simp [serverConfig, hc, hp]
+  requestLines := by
+    intro _
+    simp [serverConfig]
 
-theorem clientConfig_ok : RefConfig clientConfig false := by
-  sorry
+theorem clientConfig_ok : RefConfig clientConfig false where
+  lf := rfl
+  cr := rfl
+  lenient := rfl
+  ws := rfl
+  nul := rfl
+  ctl := rfl
+  clte := rfl
+  repeated := rfl
+  invalidTe := rfl
+  fold := rfl
+  empties := rfl
+  chunked := by
+    intro h
+    cases h
+  requestLines := by
+    intro h
+    cases h
 
 end Http1Spec.Ref
