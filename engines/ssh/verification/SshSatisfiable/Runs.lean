@@ -262,7 +262,7 @@ theorem step5 : impl.step (config, st4) (.transmitted 0 kexBytes) = some (.none,
 
 theorem step6 :
     impl.step (config, st5) (.receive ⟨.kexinit clientKex, clientKexPayload⟩) = some (.none, (config, st6)) :=
-  step_eq config_valid (.receive _ _ rfl rfl rfl (show _ < config.inboxLimit by decide +kernel))
+  step_eq config_valid (.receive _ _ rfl rfl rfl (by constructor <;> decide +kernel : receiveRoom config st5))
     (unique_of_det (fun t h => by cases h; rfl) rfl (by simp) (by simp) (by decide +kernel))
 
 /-- RFC 4253 section 7.1: the negotiation picks the client's first choices. -/
@@ -274,7 +274,7 @@ theorem st6_negotiated : (st6.exchange.bind (·.negotiated)) =
 theorem step7 :
     impl.step (config, st6) (.receive ⟨.kexdhInit clientE, encodeMsg (.kexdhInit clientE)⟩) =
       some (.none, (config, st7)) :=
-  step_eq config_valid (.receive _ _ rfl rfl rfl (show _ < config.inboxLimit by decide +kernel))
+  step_eq config_valid (.receive _ _ rfl rfl rfl (by constructor <;> decide +kernel : receiveRoom config st6))
     (unique_of_det (fun t h => by cases h; rfl) rfl (by simp) (by simp) (by decide +kernel))
 
 /-- RFC 4253 section 8: the server has derived keys and queued KEXDH_REPLY,
