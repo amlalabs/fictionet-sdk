@@ -5,18 +5,22 @@ import NetworkProgress
 
 Spec-only: this file imports no translation.
 
-`RequiredRefinement` asks an implementation for sixteen things. All but
-creation, totality and the two step refinements are facts about the model's
-own runs, so an implementation that follows the model step by step has them
-all. `Simulation` is exactly that: an invariant tying each machine to a model
-state, kept by creation, `step` and `next`, with every timely call answering.
-`RequiredRefinement.of_simulation` turns one into the whole of
-`RequiredRefinement`, with no further premise.
+`RequiredRefinement` asks an implementation for sixteen things. Six are
+about single calls: which byte strings are packets, creation and what it
+gives, totality and the two step refinements. The other ten are facts about
+the model's own runs, so an implementation that follows the model step by
+step has them all. `Simulation` is exactly that: an invariant tying each
+machine to a model state, kept by creation, `step` and `next`, with every
+timely call answering. `RequiredRefinement.of_simulation` turns one into the
+whole of `RequiredRefinement`, with no further premise.
 
 `reference` is the model itself as an implementation, and
 `reference_refines` proves every obligation for it: the obligations can be
 met together. `refusing_fails` is the check the other way: an implementation
-that refuses every configuration is rejected (by `creation`).
+that refuses every configuration is rejected (by `creation`). `realizes`
+says the obligations are about real executions: an implementation that meets
+them makes every run of the model on a small configuration, so none of them
+holds only because nothing ever runs.
 -/
 
 namespace NetworkSpec
@@ -325,6 +329,111 @@ theorem untrusted_cannot_move_trusted {i : Implementation} (r : RequiredRefineme
   refine ⟨c1.of_both c2, ?_⟩
   rw [n1, n2, same]
 
+/-! ## The obligations are about real executions -/
+
+/-- A run every machine can be asked to make: step times are 64-bit and every packet is shorter
+than `2 ^ 32` bytes. -/
+def Askable (history : List Entry) : Prop :=
+  ∀ e ∈ history, ∀ now source packets, e.action = .step now source packets →
+    now < Limit ∧ ∀ bytes ∈ packets, bytes.length < 2 ^ 32
+
+/-- Every run starts at the initial state. -/
+theorem run_start {c : Config} {start : State} {history : List Entry} {last : State}
+    (run : Run c start history last) : start = initial c := by
+  induction run with
+  | empty => rfl
+  | append _ _ ih => exact ih
+
+/-- Implementation packets for a batch of byte strings a machine can index. -/
+theorem packets_cover {i : Implementation} (r : RequiredRefinement i) (packets : List Bytes)
+    (short : ∀ bytes ∈ packets, bytes.length < 2 ^ 32) :
+    ∃ actual : List i.PacketBytes, actual.map i.bytes = packets := by
+  induction packets with
+  | nil => exact ⟨[], rfl⟩
+  | cons b bs ih =>
+    obtain ⟨p, ep⟩ := r.bytes_cover b (short b (by simp))
+    obtain ⟨ps, eps⟩ := ih (fun x m => short x (List.mem_cons_of_mem _ m))
+    exact ⟨p :: ps, by rw [List.map_cons, ep, eps]⟩
+
+/-- An implementation that meets the obligations can make every askable run of the model on a
+small configuration: some execution shows exactly the run's observations and ends in a machine
+that stands for the run's last state. So the trace obligations are about real executions: every
+packet the model delivers, drops or refuses, the implementation does too. -/
+theorem realizes {i : Implementation} (r : RequiredRefinement i) (c : Config) (valid : c.Valid)
+    (small : c.Small) : ∀ history last, Run c (initial c) history last → Askable history →
+      ∃ s, Execution i c s (history.map Entry.erase) ∧ Represents i s last := by
+  intro history last run
+  generalize initial c = start at run
+  induction run with
+  | empty =>
+    intro _
+    obtain ⟨s, made⟩ := r.creation c valid small
+    exact ⟨s, Execution.initial made, r.initialization c s valid made⟩
+  | @append start history before a o after previous transition ih =>
+    intro askable
+    obtain ⟨s, exec, rep⟩ := ih (fun e m => askable e (List.mem_append_left _ m))
+    have run0 : Run c (initial c) history before := run_start previous ▸ previous
+    have given : Matches i c s (history.map Entry.erase) before := ⟨history, run0, rfl, rep⟩
+    unfold Transition evaluate at transition
+    cases a with
+    | step now source packets =>
+      simp only [Prod.mk.injEq] at transition
+      obtain ⟨ea, eo⟩ := transition
+      obtain ⟨timely, short⟩ := askable ⟨before, .step now source packets, o, after⟩
+        (List.mem_append_right _ (List.mem_singleton.2 rfl)) now source packets rfl
+      obtain ⟨actual, covered⟩ := packets_cover r packets short
+      obtain ⟨after', output, invoked⟩ :=
+        r.totality c s _ (Call.step now source actual) valid exec timely
+      have extended := Execution.call exec invoked
+      simp only [invoke, Option.map_eq_some_iff] at invoked
+      obtain ⟨answer, stepped, er⟩ := invoked
+      obtain ⟨rep', out⟩ := r.step_refines c s _ before now source actual answer.1 answer.2
+        valid exec given stepped
+      simp only [Prod.mk.injEq] at er
+      obtain ⟨e1, e2⟩ := er
+      rw [covered, ea] at rep'
+      rw [covered] at out
+      refine ⟨after', ?_, e1 ▸ rep'⟩
+      have same : (⟨(Call.step now source actual : Call i).action, output⟩ : VisibleEntry) =
+          Entry.erase ⟨before, .step now source packets, o, after⟩ := by
+        rw [← e2, out, ← eo]
+        simp only [Call.action, covered, Entry.erase, Observation.erase]
+      rw [same] at extended
+      rw [List.map_append]
+      exact extended
+    | next port =>
+      simp only [Prod.mk.injEq] at transition
+      obtain ⟨ea, eo⟩ := transition
+      obtain ⟨after', output, invoked⟩ :=
+        r.totality c s _ (Call.next port) valid exec trivial
+      have extended := Execution.call exec invoked
+      simp only [invoke, Option.map_eq_some_iff] at invoked
+      obtain ⟨answer, pulled, er⟩ := invoked
+      obtain ⟨rep', out⟩ := r.next_refines c s _ before port answer.1 answer.2
+        valid exec given pulled
+      simp only [Prod.mk.injEq] at er
+      obtain ⟨e1, e2⟩ := er
+      rw [ea] at rep'
+      refine ⟨after', ?_, e1 ▸ rep'⟩
+      have same : (⟨(Call.next port : Call i).action, output⟩ : VisibleEntry) =
+          Entry.erase ⟨before, .next port, o, after⟩ := by
+        rw [← e2, out, ← eo]
+        simp only [Call.action, Entry.erase, Observation.erase]
+      rw [same] at extended
+      rw [List.map_append]
+      exact extended
+
+/-- The spec's example run (a packet taken, due, pulled) is askable. -/
+theorem positive_askable : Askable positiveHistory := by
+  intro e m now source packets act
+  simp only [positiveHistory, List.mem_append, List.mem_singleton] at m
+  rcases m with (rfl | rfl) | rfl
+  · cases act
+    exact ⟨by decide, by decide⟩
+  · cases act
+    exact ⟨by decide, by decide⟩
+  · cases act
+
 /-! ## The model meets its own obligations -/
 
 /-- The model as an implementation: it creates every configuration, packets
@@ -384,6 +493,8 @@ theorem refusing_fails : ¬ RequiredRefinement { reference with create := fun _ 
 #print axioms RequiredRefinement.of_simulation
 #print axioms trusted_fixed
 #print axioms untrusted_cannot_move_trusted
+#print axioms realizes
+#print axioms positive_askable
 #print axioms reference_refines
 #print axioms refusing_fails
 
