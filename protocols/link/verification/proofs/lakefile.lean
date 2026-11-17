@@ -43,6 +43,8 @@ package linkProofs where
 
 @[default_target] lean_lib LinkNdSolicitation
 
+@[default_target] lean_lib LinkNdOptionHeader
+
 @[default_target] lean_lib LinkNdChecksum
 
 @[default_target] lean_lib LinkNdChecksumFacts

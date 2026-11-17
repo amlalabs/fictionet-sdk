@@ -21,7 +21,7 @@ def fresh (mac : Array U8 6#usize) (router : Option Bool) (now : U64) : neighbor
   { mac := some mac, is_router := router.getD false, nud := .Stale,
     due := UScalar.cast .U128 now, probes := 0#u8,
     source := Array.repeat 16#usize 0#u8,
-    last_used := 0#u128, confirmed_at := 0#u128 }
+    last_used := none, confirmed_at := 0#u128 }
 
 theorem existing {B : Type} {N Q : Usize}
     (store : neighbor.Neighbors B N Q) (keys : List (Array U8 16#usize))
