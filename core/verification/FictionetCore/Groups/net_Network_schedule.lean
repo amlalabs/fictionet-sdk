@@ -104,7 +104,12 @@ def net.Network.release_loop.body
         let v := index_mut_back1 o2
         let v1 := index_mut_back { h1 with rows := v }
         net.Network.schedule { self with holds := v1 } target
-          { packet := waiting.packet, ordinal := waiting.ordinal, due }
+          {
+            packet := waiting.packet,
+            source := waiting.source,
+            ordinal := waiting.ordinal,
+            due
+          }
     let at1 ← «at» + 1#usize
     ok (cont (self1, at1))
   else
