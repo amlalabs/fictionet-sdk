@@ -82,8 +82,6 @@ theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩
     (Nat.pos_of_ne_zero hn) hb hs⟩
 
-theorem message_clone (s : ndp.Message) : ndp.Message.Insts.CoreCloneClone.clone s = ok s := rfl
-
 theorem option_reserved_spec (kind : U8) (pos : Usize) (byte : U8) :
     ndp.option_reserved kind pos byte = ok
       (if kind.val = Link.Nd.optPrefixInfo then
