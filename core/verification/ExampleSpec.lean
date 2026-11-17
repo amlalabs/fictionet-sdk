@@ -302,4 +302,46 @@ theorem three_holds_evens {a : (Held × Held) × Held} (h : threeSpec.Inv a) :
   exact ⟨fun x hx => midBelow x (mid.1 x hx), fun x hx => midAbove x (mid.2 x hx),
     fun x hx => topBelow x (top.1 x hx)⟩
 
+/-! Construction has a finite witness too. Its configuration selects
+filtering; its entire stored state consists of two optional bytes. Traces
+remain in the spec state and do not have to be stored by the witness. -/
+
+def holderNew (_ : Bool) : Result (Option (Option U8 × Option U8)) :=
+  .ok (some (none, none))
+
+def holderSpec (filter : Bool) : Spec Held U8 U8 U8 U8 :=
+  if filter then evensSpec else slotSpec
+
+def holderR (s : Option U8 × Option U8) (a : Held) : Prop :=
+  s.1 = a.up ∧ s.2 = a.down
+
+theorem holder_starts : Starts holderNew holderSpec holderR (fun _ => True) := by
+  intro filter
+  refine ⟨some (none, none), rfl, ⟨⟨⟨[], [], [], []⟩, none, none⟩, ?_, rfl, rfl⟩⟩
+  cases filter <;> rfl
+
+/-- The finite holder accepts an actual byte and gives it upward. The
+configuration is valid and its initial relation is inhabited. -/
+theorem holder_delivers :
+    ∃ s a a' a'', holderNew false = .ok (some s) ∧
+      (holderSpec false).init a ∧ holderR s a ∧
+      (holderSpec false).takeBelow a 0#u64 [2#u8] true a' ∧
+      (holderSpec false).up.give a' (some 2#u8) a'' ∧
+      a''.trace.up = [2#u8] := by
+  let a : Held := ⟨⟨[], [], [], []⟩, none, none⟩
+  let a' : Held := ⟨⟨[2#u8], [], [], []⟩, some 2#u8, none⟩
+  let a'' : Held := ⟨⟨[2#u8], [2#u8], [], []⟩, none, none⟩
+  exact ⟨(none, none), a, a', a'', rfl, rfl, ⟨rfl, rfl⟩,
+    Or.inr ⟨2#u8, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl⟩, rfl⟩
+
+theorem holder_rejects_empty_relation :
+    ¬ Starts holderNew holderSpec (fun _ _ => False) (fun _ => True) := by
+  intro h
+  obtain ⟨s, a, -, -, related⟩ := h.related (cfg := false) trivial
+  exact related
+
+#print axioms holder_starts
+#print axioms holder_delivers
+#print axioms holder_rejects_empty_relation
+
 end Machines.Example

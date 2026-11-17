@@ -249,6 +249,20 @@ theorem three_spec : ∃ s, stack.example.three = ok s ∧
   simp [stack.example.three, evens_new_spec, slot_new_spec, stack.StackLUConvert.new,
     stack.Stack.with_adapter, stackR, evensR, slotR, empty]
 
+/-- The translated constructor inhabits the same relation used by the
+three-layer refinement proof. Wrapping its infallible result in `some`
+only converts the constructor's return type. -/
+theorem three_starts :
+    Starts (fun _ : Unit => do
+      let s ← stack.example.three
+      ok (some s)) (fun _ => threeSpec)
+      (stackR (stackR evensR slotR) slotR) (fun _ => True) := by
+  intro _
+  obtain ⟨s, e, related⟩ := three_spec
+  exact ⟨some s, by simp [e], ((empty, empty), empty), ⟨⟨rfl, rfl⟩, rfl⟩, related⟩
+
+#print axioms three_starts
+
 /-- End to end, on the translated stack of three layers. Start from `three`
 and let a world step it from below and from above, on any sources, and pull
 its outputs, in any order and any number of times. Then each byte the middle
@@ -271,5 +285,102 @@ theorem three_layers_hold_evens {s₀ s : Three} (h₀ : stack.example.three = o
   obtain ⟨midUp, midDown, topUp⟩ := three_holds_evens inv
   exact ⟨fun x hx => midUp x (mid.1 ▸ hx), fun x hx => midDown x (mid.2 ▸ hx),
     fun x hx => topUp x (top.1 ▸ hx)⟩
+
+/-! An allowed output need not be the output a source actually supplies.
+The outlet below allows a byte or an empty pull. The concrete source takes
+the empty alternative. Even with room, a consumer cannot take the byte. -/
+
+private def optionalByte : Outlet Bool U8 where
+  K := Nat
+  rank := natRank
+  measure b := if b then 1 else 0
+  give b o b' := (o = none ∧ b' = b) ∨
+    (b = true ∧ o = some 0#u8 ∧ b' = false)
+  some_lt := by
+    rintro b b' x (⟨e, -⟩ | ⟨rfl, -, rfl⟩)
+    · cases e
+    · exact Nat.zero_lt_succ 0
+  none_le := by
+    rintro b b' (⟨-, rfl⟩ | ⟨-, e, -⟩)
+    · exact Or.inr rfl
+    · cases e
+
+private def emptySource : Source Bool U8 where
+  next b := ok (none, b)
+  ready := Source.ready.default U8
+  skip := Source.skip.default U8
+
+private theorem emptySource_refines : SourceRefines emptySource optionalByte Eq := by
+  refine ⟨?_, ready_default rfl rfl⟩
+  rintro b _ rfl
+  exact ⟨none, b, b, rfl, Or.inl ⟨rfl, rfl⟩, rfl⟩
+
+/-- The translated holder has room and its neighbor's outlet allows a
+byte, but the actual neighbor gives nothing. Every matching source run
+takes no bytes. Requiring a pull merely because one is allowed rejects
+this correct translated machine. -/
+theorem slot_allowed_is_not_offered :
+    ∃ (src : Source Bool U8) (O : Outlet Bool U8),
+      SourceRefines src O Eq ∧
+      (∃ x b, O.give true (some x) b) ∧
+      slotBelow.step src ⟨none, none⟩ 0#u64 true =
+        ok (none, ⟨none, none⟩, true) ∧
+      ∀ xs, Gives O.give true xs true → xs = [] := by
+  refine ⟨emptySource, optionalByte, emptySource_refines,
+    ⟨0#u8, false, Or.inr ⟨rfl, rfl, rfl⟩⟩, ?_, ?_⟩
+  · simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, emptySource]
+  intro xs h
+  by_contra ne
+  exact (Nat.lt_irrefl _) ((optionalByte.gives_falls h).2 ne)
+
+/-- Replacing an actual offer by an existential transition makes the
+proposed progress conjunct inconsistent with the translated holder. -/
+theorem slot_rejects_allowed_progress :
+    ¬ (∀ {I B : Type} (src : Source I U8) (O : Outlet B U8) (Rs : I → B → Prop),
+      SourceRefines src O Rs → ∀ (now : Time) s a i b, slotR s a → Rs i b →
+      ∃ w s' i' xs a' b', slotBelow.step src s now i = ok (w, s', i') ∧
+        Gives O.give b xs b' ∧ Rs i' b' ∧
+        slotSpec.takeBelow a now xs (decide (w = some now)) a' ∧ slotR s' a' ∧
+        (a.up = none → (∃ x b₁, O.give b (some x) b₁) → xs ≠ [])) := by
+  intro progress
+  obtain ⟨w, s', i', xs, a', b', e, g, rs, -, -, takes⟩ :=
+    progress emptySource optionalByte Eq emptySource_refines 0#u64
+      ⟨none, none⟩ empty true true ⟨rfl, rfl⟩ rfl
+  have actual : slotBelow.step emptySource ⟨none, none⟩ 0#u64 true =
+      ok (none, ⟨none, none⟩, true) := by
+    simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, emptySource]
+  rw [actual] at e
+  simp only [ok.injEq, Prod.mk.injEq] at e
+  obtain ⟨rfl, rfl, rfl⟩ := e
+  subst b'
+  exact Nat.lt_irrefl _ ((optionalByte.gives_falls g).2
+    (takes rfl ⟨0#u8, false, Or.inr ⟨rfl, rfl, rfl⟩⟩))
+
+/-- With room and an item actually supplied by `next`, the translated
+holder takes it. This uses the same witness as its existing refinement
+proof and covers every source and every byte. -/
+theorem slot_takes_offered {I B : Type} (src : Source I U8) (O : Outlet B U8)
+    (Rs : I → B → Prop) (hs : SourceRefines src O Rs)
+    (now : Time) (s : stack.example.Slot) (a : Held) (i : I) (b : B)
+    (r : slotR s a) (hi : Rs i b) (room : a.up = none)
+    (offered : ∃ x i', src.next i = ok (some x, i')) :
+    ∃ w s' i' xs a' b', slotBelow.step src s now i = ok (w, s', i') ∧
+      Gives O.give b xs b' ∧ Rs i' b' ∧
+      slotSpec.takeBelow a now xs (decide (w = some now)) a' ∧
+      slotR s' a' ∧ xs ≠ [] := by
+  obtain ⟨x, j, offered⟩ := offered
+  obtain ⟨o, i', b', eo, g, hi'⟩ := hs.next i b hi
+  rw [offered] at eo
+  simp only [ok.injEq, Prod.mk.injEq] at eo
+  obtain ⟨rfl, rfl⟩ := eo
+  have emptyUp : s.up = none := r.1.trans room
+  refine ⟨some now, { s with up := some x }, j, [x], _, b', ?_,
+    Gives.some g (Gives.nil _), hi',
+    Or.inr ⟨x, rfl, by simp, room, rfl⟩, ⟨rfl, r.2⟩, by simp⟩
+  simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, emptyUp, offered]
+
+#print axioms slot_allowed_is_not_offered
+#print axioms slot_rejects_allowed_progress
+#print axioms slot_takes_offered
 
 end Machines.Example
