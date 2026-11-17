@@ -2663,6 +2663,54 @@ def quic.ReadTransportParameter.finish
           quic.TransportParameter quic.Error.Insts.CoreConvertFromFlaw residual
       ok (r1, self)
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadTransportParameter}::finish_body_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadTransportParameter.finish_body_byte
+  (self : quic.ReadTransportParameter) (found : Option quic.ParameterValue) :
+  Result ((core.result.Result (Option quic.TransportParameter) quic.Error) ×
+    quic.ReadTransportParameter)
+  := do
+  match found with
+  | none =>
+    if self.left = 0#usize
+    then
+      let (r, self1) ← quic.ReadTransportParameter.finish self
+      match r with
+      | core.result.Result.Ok value =>
+        ok (core.result.Result.Ok (some value), self1)
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, self1)
+    else ok (core.result.Result.Ok none, self)
+  | some found1 =>
+    let r ← quic.ParameterValue.shifted found1 self.start
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if self.left != 0#usize
+      then
+        let e ←
+          core.convert.IntoFrom.into quic.Error.Insts.CoreConvertFromFlaw
+            fictionet_codec.error.Flaw.Spare
+        ok (core.result.Result.Err e, { self with found := (some val) })
+      else
+        if self.left = 0#usize
+        then
+          let (r1, self1) ←
+            quic.ReadTransportParameter.finish
+              { self with found := (some val) }
+          match r1 with
+          | core.result.Result.Ok value =>
+            ok (core.result.Result.Ok (some value), self1)
+          | core.result.Result.Err error =>
+            ok (core.result.Result.Err error, self1)
+        else ok (core.result.Result.Ok none, { self with found := (some val) })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option quic.TransportParameter) quic.Error.Insts.CoreConvertFromFlaw
+          residual
+      ok (r1, self)
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadTransportParameter}::advance_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
 def quic.ReadTransportParameter.advance_byte
@@ -2841,94 +2889,14 @@ def quic.ReadTransportParameter.advance_byte
                 core.option.Option.map
                   P.Insts.CoreOpsFunctionFnOnceTupleVarIntParameterValue o3
                   (quic.ParameterValue.Number.constructor)
-              match found with
-              | none =>
-                if val1 = 0#usize
-                then
-                  let (r3, self1) ←
-                    quic.ReadTransportParameter.finish
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Number p2),
-                          used := val,
-                          left := val1
-                      }
-                  match r3 with
-                  | core.result.Result.Ok value =>
-                    ok (core.result.Result.Ok (some value), self1)
-                  | core.result.Result.Err error =>
-                    ok (core.result.Result.Err error, self1)
-                else
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Number p2),
-                        used := val,
-                        left := val1
-                    })
-              | some found1 =>
-                let r3 ← quic.ParameterValue.shifted found1 self.start
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  if val1 != 0#usize
-                  then
-                    let e ←
-                      core.convert.IntoFrom.into
-                        quic.Error.Insts.CoreConvertFromFlaw
-                        fictionet_codec.error.Flaw.Spare
-                    ok (core.result.Result.Err e,
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Number p2),
-                          found := (some val3),
-                          used := val,
-                          left := val1
-                      })
-                  else
-                    if val1 = 0#usize
-                    then
-                      let (r4, self1) ←
-                        quic.ReadTransportParameter.finish
-                          {
-                            self
-                              with
-                              body := (quic.ParameterBody.Number p2),
-                              found := (some val3),
-                              used := val,
-                              left := val1
-                          }
-                      match r4 with
-                      | core.result.Result.Ok value =>
-                        ok (core.result.Result.Ok (some value), self1)
-                      | core.result.Result.Err error =>
-                        ok (core.result.Result.Err error, self1)
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            body := (quic.ParameterBody.Number p2),
-                            found := (some val3),
-                            used := val,
-                            left := val1
-                        })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.TransportParameter)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Number p2),
-                        used := val,
-                        left := val1
-                    })
+              quic.ReadTransportParameter.finish_body_byte
+                {
+                  self
+                    with
+                    body := (quic.ParameterBody.Number p2),
+                    used := val,
+                    left := val1
+                } found
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -2960,94 +2928,14 @@ def quic.ReadTransportParameter.advance_byte
                 core.option.Option.map
                   P.Insts.CoreOpsFunctionFnOnceTuplePreferredAddressParameterValue
                   o3 (quic.ParameterValue.Preferred.constructor)
-              match found with
-              | none =>
-                if val1 = 0#usize
-                then
-                  let (r3, self1) ←
-                    quic.ReadTransportParameter.finish
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Preferred p2),
-                          used := val,
-                          left := val1
-                      }
-                  match r3 with
-                  | core.result.Result.Ok value =>
-                    ok (core.result.Result.Ok (some value), self1)
-                  | core.result.Result.Err error =>
-                    ok (core.result.Result.Err error, self1)
-                else
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Preferred p2),
-                        used := val,
-                        left := val1
-                    })
-              | some found1 =>
-                let r3 ← quic.ParameterValue.shifted found1 self.start
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  if val1 != 0#usize
-                  then
-                    let e ←
-                      core.convert.IntoFrom.into
-                        quic.Error.Insts.CoreConvertFromFlaw
-                        fictionet_codec.error.Flaw.Spare
-                    ok (core.result.Result.Err e,
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Preferred p2),
-                          found := (some val3),
-                          used := val,
-                          left := val1
-                      })
-                  else
-                    if val1 = 0#usize
-                    then
-                      let (r4, self1) ←
-                        quic.ReadTransportParameter.finish
-                          {
-                            self
-                              with
-                              body := (quic.ParameterBody.Preferred p2),
-                              found := (some val3),
-                              used := val,
-                              left := val1
-                          }
-                      match r4 with
-                      | core.result.Result.Ok value =>
-                        ok (core.result.Result.Ok (some value), self1)
-                      | core.result.Result.Err error =>
-                        ok (core.result.Result.Err error, self1)
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            body := (quic.ParameterBody.Preferred p2),
-                            found := (some val3),
-                            used := val,
-                            left := val1
-                        })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.TransportParameter)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Preferred p2),
-                        used := val,
-                        left := val1
-                    })
+              quic.ReadTransportParameter.finish_body_byte
+                {
+                  self
+                    with
+                    body := (quic.ParameterBody.Preferred p2),
+                    used := val,
+                    left := val1
+                } found
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -3062,19 +2950,8 @@ def quic.ReadTransportParameter.advance_byte
                     left := val1
                 })
           | quic.ParameterBody.Bytes =>
-            if val1 = 0#usize
-            then
-              let (r2, self1) ←
-                quic.ReadTransportParameter.finish
-                  { self with used := val, left := val1 }
-              match r2 with
-              | core.result.Result.Ok value =>
-                ok (core.result.Result.Ok (some value), self1)
-              | core.result.Result.Err error =>
-                ok (core.result.Result.Err error, self1)
-            else
-              ok (core.result.Result.Ok none,
-                { self with used := val, left := val1 })
+            quic.ReadTransportParameter.finish_body_byte
+              { self with used := val, left := val1 } none
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
