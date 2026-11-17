@@ -17,36 +17,74 @@ theorem finish_releases_block (ch : Choice) (c : Connection)
     split <;> rfl
   · simp_all
 
-/-- Reclamation is independent of receiver choices and cannot become busy:
-    it produces no new work. -/
-theorem retirement_step (options : Options) (s : State) (id : Nat) :
-    admitted options s (.retire id) = true ∧
-    advance options s (.retire id) = retire s id := by
-  simp [admitted, Input.localSubmission, advance, proposed]
+/-- The engine's own retirement erases exactly what `retire` erases for each
+    identifier: the record and its content where `retirable` holds, nothing
+    elsewhere. -/
+theorem sweep_at (s : State) (id : Nat) :
+    (sweep s).engine.streams id = (retire s id).engine.streams id ∧
+    (sweep s).content id = (retire s id).content id := by
+  by_cases ready : retirable s id = true
+  · simp [sweep, retire, ready, Put]
+  · simp [sweep, retire, ready]
 
 /-- Cleanup cannot consume content before its delivery or an explicit failure.
-    An ineligible retirement leaves the entire state unchanged. -/
-theorem retirement_waits (options : Options) (s : State) (id : Nat)
-    (waiting : retirable s id = false) :
-    advance options s (.retire id) = s := by
-  rw [(retirement_step options s id).2]
-  simp [retire, waiting]
+    A record that is not yet retirable is kept whole. -/
+theorem sweep_waits (s : State) (id : Nat) (waiting : retirable s id = false) :
+    (sweep s).engine.streams id = s.engine.streams id ∧ (sweep s).content id = s.content id := by
+  simp [sweep, waiting]
 
-/-- Every conforming engine removes the complete record on a ready retirement
-    call. The result specifies all other state as well, including connection
-    credit, queues, and the high-water marks that forbid identifier reuse. -/
-theorem Obligations.retire {σ : Type} {e : Engine σ} (h : Obligations e)
-    (cfg : Config) (s : σ) (id : Nat) (reachable : e.Reachable cfg s)
-    (ready : retirable (e.view s) id = true) :
-    (e.step s (.retire id)).1 = true ∧
-    e.view (e.step s (.retire id)).2 =
-      { e.view s with
-        engine := Put (e.view s).engine id {}
-        content := fun other => if other = id then [] else (e.view s).content other } := by
-  obtain ⟨options, accepted, advanced⟩ := h.step cfg s (.retire id) reachable
-  have step := retirement_step options (e.view s) id
-  exact ⟨accepted.symm.trans step.1, by
-    rw [← advanced, step.2, Http2Spec.Interface.retire, ready]; rfl⟩
+theorem sweep_erases (s : State) (id : Nat) (ready : retirable s id = true) :
+    (sweep s).engine.streams id = ({} : Stream) ∧ (sweep s).content id = [] := by
+  simp [sweep, ready]
+
+/-- `retirable` reads one record, its content, the queues and connection
+    facts; states that agree on those agree on it. -/
+theorem retirable_congr (s t : State) (id : Nat)
+    (record : t.engine.streams id = s.engine.streams id) (content : t.content id = s.content id)
+    (role : t.engine.role = s.engine.role) (lh : t.engine.localHigh = s.engine.localHigh)
+    (rh : t.engine.remoteHigh = s.engine.remoteHigh)
+    (closed : t.engine.transportClosed = s.engine.transportClosed)
+    (failure : t.engine.failure = s.engine.failure)
+    (acked : t.engine.settingsAcked = s.engine.settingsAcked)
+    (rtt : t.engine.rtt = s.engine.rtt) (now : t.engine.now = s.engine.now)
+    (block : t.engine.block = s.engine.block) (wire : t.wire = s.wire)
+    (events : t.events = s.events) (fields : t.processFields = s.processFields)
+    (fragments : t.fragments = s.fragments) : retirable t id = retirable s id := by
+  simp only [retirable, Seen, Local, record, content, role, lh, rh, closed, failure, acked, rtt,
+    now, block, wire, events, fields, fragments]
+  rfl
+
+/-- After the engine's retirement nothing retirable is left: an erased record
+    is idle, and every other record, with everything `retirable` reads, is
+    as it was. -/
+theorem swept_none_retirable (s : State) (id : Nat) : retirable (sweep s) id = false := by
+  by_cases ready : retirable s id = true
+  · have erased := (sweep_erases s id ready).1
+    simp [retirable, erased]
+  · have waiting : retirable s id = false := by simpa using ready
+    have kept := sweep_waits s id waiting
+    rw [retirable_congr s (sweep s) id kept.1 kept.2 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+      rfl rfl]
+    exact waiting
+
+/-- Every accepted step of the spec ends with no retirable record. -/
+theorem advance_none_retirable (options : Options) (s : State) (input : Input)
+    (accepted : admitted options s input = true) (id : Nat) :
+    retirable (advance options s input) id = false := by
+  simp only [advance, accepted, ↓reduceIte]
+  exact swept_none_retirable _ id
+
+/-- Every conforming engine retires finished streams itself: after any step
+    it accepts, no stored record is retirable. The caller names no stream and
+    no call can be forgotten. Keeping a closed record past this point, as
+    the former model did after draining its final notice, is not a step. -/
+theorem Obligations.retires {σ : Type} {e : Engine σ} (h : Obligations e)
+    (cfg : Config) (s : σ) (input : Input) (reachable : e.Reachable cfg s)
+    (accepted : (e.step s input).1 = true) (id : Nat) :
+    retirable (e.view (e.step s input).2) id = false := by
+  obtain ⟨options, admittedAs, advanced⟩ := h.step cfg s input reachable
+  rw [← advanced]
+  exact advance_none_retirable options (e.view s) input (admittedAs.trans accepted) id
 
 /-- An erased record remains RFC-closed through the existing identifier rule.
     It cannot be reopened in either direction. No tombstone is retained. -/
@@ -104,18 +142,6 @@ theorem retirement_preserves_closed_policies (s : State) (id : Nat)
   all_goals simp only [retire, ready, ↓reduceIte, Put]
   all_goals cases stamp : (s.engine.streams id).resetAt <;> simp_all
 
-/-- Retaining the closed record, as the former model did after draining its
-    final notice, is rejected by the repaired contract for every engine. -/
-theorem retaining_closed_record_rejected {σ : Type} {e : Engine σ} (h : Obligations e)
-    (cfg : Config) (s : σ) (id : Nat) (reachable : e.Reachable cfg s)
-    (ready : retirable (e.view s) id = true)
-    (stored : (e.view s).engine.streams id ≠ ({} : Stream)) :
-    e.view (e.step s (.retire id)).2 ≠ e.view s := by
-  intro unchanged
-  have removed := (h.retire cfg s id reachable ready).2
-  rw [unchanged] at removed
-  exact stored (by simpa [Put] using congrArg (fun state => state.engine.streams id) removed)
-
 /-- RFC 9113 sections 5.1 and 6.7: a PING answered after retirement proves
     nothing new about an erased record, and must not store one again. The
     former transition wrote `peerSaw` into every identifier listed with the
@@ -131,12 +157,13 @@ theorem ping_ack_keeps_retired (ch : Choice) (c : Connection) (x id : Nat)
     exact erased
 
 #print axioms ping_ack_keeps_retired
-#print axioms retirement_step
-#print axioms retirement_waits
+#print axioms sweep_at
+#print axioms sweep_waits
+#print axioms swept_none_retirable
+#print axioms advance_none_retirable
 #print axioms finish_releases_block
-#print axioms Obligations.retire
+#print axioms Obligations.retires
 #print axioms retired_identifier_closed
 #print axioms retirement_preserves_closed_policies
-#print axioms retaining_closed_record_rejected
 
 end Http2Spec.Interface
