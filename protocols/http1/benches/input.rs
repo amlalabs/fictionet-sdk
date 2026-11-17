@@ -160,6 +160,22 @@ fn chunk_lines_bytewise(bytes: &[u8]) -> usize {
     chunk_lines_from(&mut fictionet_core::FromIter(bytes.iter().copied()))
 }
 
+/// The field-value block scanner and a scalar scan of the same byte grammar.
+#[inline(never)]
+fn field_value(bytes: &[u8]) -> usize {
+    http1::field_value_run(bytes)
+}
+
+#[inline(never)]
+fn field_value_bytewise(bytes: &[u8]) -> usize {
+    for (at, &byte) in bytes.iter().enumerate() {
+        if byte != b'\t' && (byte < b' ' || byte == 0x7f) {
+            return at;
+        }
+    }
+    bytes.len()
+}
+
 /// A reader under test: it takes the bytes and gives a count that depends on them.
 type Reader = fn(&[u8]) -> usize;
 
@@ -230,6 +246,13 @@ fn main() -> io::Result<()> {
     ];
     let body: &[(&str, Reader)] = &[("SM reader", reader)];
     let chunk: &[(&str, Reader)] = &[("runs", chunk_lines), ("bytewise", chunk_lines_bytewise)];
+    let value: &[(&str, Reader)] = &[("runs", field_value), ("bytewise", field_value_bytewise)];
+    let cookie = long.split(|&b| b == b'\n').nth(2).unwrap();
+    let mut giant_value = vec![0x80; 65536];
+    giant_value.push(0);
+    giant_value.extend_from_slice(b"must remain unread");
+    let mut early_control = vec![b'x'; 65536];
+    early_control[3] = 0;
     let workloads = [
         Workload {
             name: "browser head",
@@ -284,6 +307,30 @@ fn main() -> io::Result<()> {
             bytes: &pipelined,
             rounds: 20_000,
             readers: back_to_back,
+        },
+        Workload {
+            name: "short field value",
+            bytes: b"Mozilla/5.0 (X11; Linux x86_64; rv:134.0) Gecko/20100101 Firefox/134.0\r\n",
+            rounds: 1_000_000,
+            readers: value,
+        },
+        Workload {
+            name: "cookie field value",
+            bytes: cookie,
+            rounds: 200_000,
+            readers: value,
+        },
+        Workload {
+            name: "huge field value",
+            bytes: &giant_value,
+            rounds: 20_000,
+            readers: value,
+        },
+        Workload {
+            name: "early field control",
+            bytes: &early_control,
+            rounds: 1_000_000,
+            readers: value,
         },
     ];
     // `input <workload> [<reader>]` runs only the named ones, for counting
