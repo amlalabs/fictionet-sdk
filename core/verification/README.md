@@ -54,9 +54,8 @@ and every Lean package that requires it.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
-  `timers-spec`) at every capacity, for any key type whose `Ord` is a total
-  order. `TimersFacts.lean`: facts about the spec's table that read no
-  translation.
+  `timers-spec`) at every capacity, keyed by the rows of a table that size.
+  `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
   `core/src/entropy.rs` (`Stream`), for every generator: a generator
   instance that computes the spec generator (`Computes`) is all the proofs
