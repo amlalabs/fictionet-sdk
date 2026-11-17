@@ -21,7 +21,7 @@ from the hardware address.
 | RFC 826, Packet Generation | A missing translation produces a broadcast request with the station's source fields and target protocol address | `Arp.Resolves`, `Arp.IsRequest`, `Arp.EthRequestEncodes` |
 | RFC 826, Packet Reception | Reject unsupported spaces; refresh sender before target/opcode checks; learn targeted senders; unicast swapped replies | `receiveArp`, `receiveArp_receive` |
 | RFC 826, Packet Reception | Check supported spaces; merge before target and opcode tests; add targeted sender; swap fields and unicast replies | `Arp.receive`, `Arp.Receives`, `Arp.EthReplyEncodes` |
-| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `expireCaches`, `Action.arpFailure`, `failArp`, `step` |
+| RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `validateArpEntry_request`, `expireCaches`, `Action.arpFailure`, `failArp`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
 | RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
 | RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
@@ -1488,6 +1488,48 @@ theorem serviceArp_request (s : State) (p : Packet4) (valid : s.config.Valid)
   · simp [Link.Arp.WellFormed, target, sourceLength]
 
 #print axioms serviceArp_request
+
+/-- `validateArpEntry` sends only RFC 826 requests. A unicast validation
+poll (RFC 1122 section 2.3.2.1) for a four-octet address is a well-formed
+request the protocol's station may generate for that address
+(`Arp.IsRequest`), sent to the hardware address the cache holds for it.
+Every other ARP output was already queued. -/
+theorem validateArpEntry_request (s : State) (address : Bytes) (valid : s.config.Valid)
+    (target : address.length = 4) (dst : Bytes) (p : ArpPacket)
+    (sent : Output.arp dst p ∈ (validateArpEntry s address).out) :
+    Output.arp dst p ∈ s.out ∨
+      (Arp.IsRequest (arpStation s) 0x0800 address p ∧ Link.Arp.WellFormed p ∧
+        ∃ e ∈ s.arp, e.spa = address ∧ dst = e.sha) := by
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  unfold validateArpEntry at sent
+  split at sent
+  · split at sent <;> exact Or.inl sent
+  · rename_i attempts entry aging found
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    split at sent
+    · exact Or.inl sent
+    · rename_i source first
+      have member : source ∈ s.config.ipv4 := List.mem_of_mem_head? first
+      have sourceLength : source.length = 4 := by
+        simpa using (List.all_eq_true.mp lengths) source member
+      simp only [emit, markArp, List.mem_append, List.mem_singleton, Output.arp.injEq] at sent
+      rcases sent with old | ⟨rfl, rfl⟩
+      · exact Or.inl old
+      · refine Or.inr ⟨⟨source, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_, rfl⟩, ?_,
+          entry, List.mem_of_find?_eq_some found, ?_, rfl⟩
+        · simpa [arpStation] using member
+        · rw [target, sourceLength]
+        · simp [arpStation]
+        · simp [Link.Arp.WellFormed, target, sourceLength]
+        · simpa using List.find?_some found
+  · exact Or.inl sent
+
+#print axioms validateArpEntry_request
 
 /-- RFC 1122 section 2.3.2.1 "Higher-layer Advice": a delivery failure
 reported for `destination` invalidates its cache entry. The packets that
