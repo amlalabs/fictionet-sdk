@@ -4,6 +4,7 @@ import DnsState
 import DnsDelivery
 import DnsAuthority
 import DnsRetainedServers
+import DnsClientCapacity
 
 namespace DnsEngine.Satisfiable
 
@@ -45,6 +46,9 @@ theorem model_joint_witness : ModelExample ∧
         [none, some unsupportedOut] ∧
     (modelHost.write unsupportedOut).isSome ∧
     ∀ cfg, Admitted cfg → ∀ st, modelEngine.Reachable cfg st →
+      UniqueHandles (modelEngine.view st).lookups ∧
+      TracesBounded cfg (modelEngine.view st) ∧
+      RemovedBound (modelEngine.view st) ∧
       ZoneOperations (modelEngine.view st).zones ∧
       ∀ a ∈ (modelEngine.view st).asked, ZoneOperations a.zones ∧
         ∃ qn, a.query.question = [qn] ∧
@@ -54,7 +58,8 @@ theorem model_joint_witness : ModelExample ∧
     (unsupported_oversized_run model_obligations).2, ?_⟩
   intro cfg hc st hr
   have hz := model_obligations.zoneSnapshotsValid hc hr
-  refine ⟨zoneOperations_of_valid hz.1, ?_⟩
+  refine ⟨model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
+    model_obligations.removed_bound hc hr, zoneOperations_of_valid hz.1, ?_⟩
   intro a ha
   obtain ⟨qn, hqn⟩ := immediateError_none_singleton ((model_obligations.askedStandard hc hr a ha).2)
   exact ⟨zoneOperations_of_valid (hz.2 a ha), qn, hqn,
