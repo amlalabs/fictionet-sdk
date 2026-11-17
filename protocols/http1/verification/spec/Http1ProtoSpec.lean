@@ -4053,10 +4053,12 @@ where it is.
   as the head is complete, the content as it arrives, and the end of the body;
   or a diagnosed error. It stops at the message boundary. The octets after it
   belong to the next message, or to the new protocol after a 101 or a
-  successful CONNECT (RFC 9112 6.3, 9.2; RFC 9110 7.8, 9.3.6). A server
-  decoder that reports an error and closes reads no further, so that report is
-  judged on the octets it had read, not on octets that arrive after them
-  (`ReadTo`; RFC 9112 9.3, 9.5). Rust:
+  successful CONNECT (RFC 9112 6.3, 9.2; RFC 9110 7.8, 9.3.6). A decoder
+  that stops and closes reads no further, so that report is judged on the
+  octets it had read, not on octets that arrive after them (`ReadTo`;
+  RFC 9112 9.3, 9.5). A client decoder may give up on a response it will not
+  hold, a head or a body with its trailer section, and close
+  (`ClientOutcome.abort`; RFC 9112 9.5, RFC 9110 5.4). Rust:
   `Message::<CAP>::request()` or `Message::<CAP>::response(method)`, stepped
   over the stream, with `end()` when the stream ends. Its `Event` spans resolve
   to the octets they name, and its field events make up the head.
@@ -4115,8 +4117,9 @@ inductive Event where
   4, 5, 6.3). -/
   | responseHead (r : Response) (kind : BodyKind)
   /-- A response the client closes the connection on and discards (RFC 9112 6.3
-  items 3 and 5; RFC 9110 5.5, 8.6). `framing` is the framing error when that is
-  the reason. -/
+  items 3 and 5; RFC 9110 5.5, 8.6), or whose head it gives up on because it
+  will not hold it (RFC 9112 9.5; RFC 9110 5.4). `framing` is the framing error
+  when that is the reason; a client that gives up reports `none`. -/
   | rejectedResponse (framing : Option FramingError)
   /-- Content octets, never empty, after removing the final chunked coding
   (RFC 9112 7.1). -/
@@ -4230,8 +4233,8 @@ structure Report where
 
 /-- A decoder, as the obligations see it. `read cfg side input conn` is its
 report when the stream holds `input` from the first octet of a message, and has
-ended when `conn` is not `open`. A server decoder that stopped and closed
-before the end of `input` did not read the rest (`ReadTo`). -/
+ended when `conn` is not `open`. A decoder that stopped and closed before the
+end of `input` did not read the rest (`ReadTo`). -/
 structure Decoder where
   read : DecoderConfig → Side → Bytes → ConnEnd → Report
 
@@ -4350,12 +4353,15 @@ def RequestReportOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (rep 
     ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
   | _ :: _ => False
 
-/-- The octets a report is judged on. A decoder that has stopped and closed reads no
-further (RFC 9112 9.5: "A client, server, or proxy MAY close the transport connection at
-any time"; 9.3: a server reads the entire request body "or close[s] the connection after
-sending its response"), so its report is judged on the octets it had read: `seen`, a proper
-prefix of `input`, with the stream still open after them. Any other report is judged on
-all of `input`. -/
+/-- The octets a report is judged on, for a server decoder and for a client decoder. A
+decoder that has stopped and closed reads no further (RFC 9112 9.5: "A client, server, or
+proxy MAY close the transport connection at any time"; 9.3: a server reads the entire
+request body "or close[s] the connection after sending its response"), so its report is
+judged on the octets it had read: `seen`, a proper prefix of `input`, with the stream still
+open after them. Any other report is judged on all of `input`. A client that gave up on a
+response needs this as much as a server that rejected a request: on a longer input its
+`abort` can stop being allowed, since a framing error may appear in the octets it did not
+read. -/
 def ReadTo (input : Bytes) (conn : ConnEnd) (rep : Report) (seen : Bytes) (conn' : ConnEnd) :
     Prop :=
   (seen = input ∧ conn' = conn) ∨
@@ -4370,7 +4376,14 @@ def ResponseHeadOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List 
       ⟨sl.version, sl.code, sl.reason, fs, [], respCodingsOf kind, []⟩ r
 
 /-- A client decoder's report on the octets of the current response
-(RFC 9112 4-9; RFC 9110 5.4, 5.5, 15). -/
+(RFC 9112 4-9; RFC 9110 5.4, 5.5, 15). The client may give up on a response it
+will not hold and close (RFC 9112 9.5: "A client, server, or proxy MAY close the
+transport connection at any time"): on a head, with `rejectedResponse none`; on
+a body or its trailer section, after the content it reported. Both are
+`ClientOutcome.abort`, which `ClientAllowedUnder` allows while no framing error
+and no failed chunked decoding is known. RFC 9110 5.4 gives a client no other
+bound: it may discard or truncate field lines "larger than the client wishes to
+process" only when that changes neither framing nor semantics. -/
 def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
     (input : Bytes) (conn : ConnEnd) (rep : Report) : Prop :=
   match rep.events with
@@ -4392,10 +4405,16 @@ def ResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : Lis
       -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
       (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
         ResponseContentPrefix cfg method input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
-        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard))
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard) ∨
+      -- RFC 9112 9.5: the client gives up on a body it will not hold (RFC 9110 5.4:
+      -- a trailer section larger than it wishes to process); close
+      (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg method input kind c ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .abort))
   | .rejectedResponse framing :: evs =>
     evs = [] ∧ rep.stop = some .close ∧
-    ClientOk cfg method requestFields input conn .discard ∧
+    (ClientOk cfg method requestFields input conn .discard ∨
+      -- RFC 9112 9.5: the client gives up on a head it will not hold (RFC 9110 5.4)
+      (framing = none ∧ ClientOk cfg method requestFields input conn .abort)) ∧
     ∀ x, framing = some x → ∃ sl fs ah, respHeadDecodes cfg.choices input sl fs ah ∧
       Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.error x)
   | _ :: _ => False
@@ -4475,10 +4494,11 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
   request : server = true →
     ∀ input conn, ∃ seen conn', ReadTo input conn (dec.read cfg .request input conn) seen conn' ∧
       RequestReportOk cfg seen conn' (dec.read cfg .request input conn)
-  /-- Every report on a response. -/
-  response : server = false → ∀ method requestFields input conn,
-    ResponseReportOk cfg method requestFields input conn
-      (dec.read cfg (.response method requestFields) input conn)
+  /-- Every report on a response, judged on the octets the decoder read (`ReadTo`). -/
+  response : server = false → ∀ method requestFields input conn, ∃ seen conn',
+    ReadTo input conn (dec.read cfg (.response method requestFields) input conn) seen conn' ∧
+      ResponseReportOk cfg method requestFields seen conn'
+        (dec.read cfg (.response method requestFields) input conn)
   /-- RFC 9112 6.3: a request head is complete exactly when its kind frames no
   octets after it. -/
   requestHeadOnly : ∀ ctx r kind h st, enc.request ctx r kind = some (h, st) →
