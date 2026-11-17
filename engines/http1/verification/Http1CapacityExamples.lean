@@ -139,12 +139,15 @@ theorem admitted_run_fits (cfg : Config) (facts : ApplicationFacts) {s t : State
   | nil => exact hs
   | cons ht _ ih => exact ih ht.2
 
-theorem drain_user_fits (cfg : Config) (s : State) (h : QueueFits cfg s) :
-    QueueFits cfg { s with user := s.user.drop 1 } := by
+theorem drop_user_fits (cfg : Config) (s : State) (n : Nat) (h : QueueFits cfg s) :
+    QueueFits cfg { s with user := s.user.drop n } := by
   refine ⟨h.1, ?_, h.2.2⟩
   have := h.2.1
   simp only [List.length_drop]
   omega
+
+theorem drain_user_fits (cfg : Config) (s : State) (h : QueueFits cfg s) :
+    QueueFits cfg { s with user := s.user.drop 1 } := drop_user_fits cfg s 1 h
 
 theorem drain_transport_fits (cfg : Config) (s : State) (h : QueueFits cfg s) :
     QueueFits cfg { s with transport := s.transport.drop 1 } := by
@@ -192,7 +195,8 @@ theorem local_pressure_is_busy {σ ε : Type} (facts : ApplicationFacts)
       (Interface.Submission.busy (.app (.request request .none false)) : Interface.Submission σ) := by
   refine ⟨rfl, rfl, ?_, ?_⟩
   · exact ⟨_, _, .move _ _ _ rfl (.clientRequest _ _ _ _ (client_can_send _ _))⟩
-  · rintro ⟨o, t, ht, hf⟩
+  · left
+    rintro ⟨o, t, ht, hf⟩
     cases ht with
     | move _ _ _ hm =>
       cases hm
@@ -210,20 +214,28 @@ theorem outlets_admitted (cfg : Config) (facts : ApplicationFacts) (s : State)
 theorem legal_pipeline_is_blocked {σ ε : Type} (facts : ApplicationFacts)
     (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
     Interface.RefusalOk smallConfig facts sf enc writing (pipeline 1)
-      (.requestHead request .none)
-      (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
+      (.requestHead request .none) (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
   refine ⟨rfl, rfl, ⟨_, _, pipeline_step smallConfig facts 1⟩, ?_⟩
-  exact pipeline_full smallConfig facts 1 (by decide)
+  exact .inl (pipeline_full smallConfig facts 1 (by decide))
 
 /-- An empty receiver cannot use pressure as a reason to refuse its first
 legal head. This rejects a provider that reports blocked unconditionally. -/
 theorem first_head_cannot_be_blocked {σ ε : Type} (facts : ApplicationFacts)
     (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
     ¬ Interface.RefusalOk smallConfig facts sf enc writing (pipeline 0)
-      (.requestHead request .none)
-      (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
+      (.requestHead request .none) (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
   rintro ⟨_, _, _, hn⟩
-  exact hn ⟨_, _, pipeline_admitted smallConfig facts 0 (by decide) (by decide)⟩
+  have ha := pipeline_admitted smallConfig facts 0 (by decide) (by decide)
+  rcases hn with hn | ⟨_, hn⟩
+  · exact hn ⟨_, _, ha⟩
+  · apply hn
+    refine ⟨_, _, ha, ?_⟩
+    intro outs hout
+    obtain ⟨kept, heq, _, _⟩ := hout
+    rw [pipeline_transport] at heq
+    have ho := (List.append_eq_nil_iff.mp heq.symm).2
+    subst outs
+    exact ⟨writing, .nil writing⟩
 
 /-- Pressure cannot turn a rejected pull into an accepted call. -/
 theorem blocked_does_not_take {σ : Type} (input : Input) :
