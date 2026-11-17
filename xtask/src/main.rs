@@ -371,11 +371,9 @@ fn help() -> io::Result<()> {
         \n\
         --remote (aeneas or verify)  Run the same command in a fresh E2B sandbox instead,\n\
         on this checkout as it is: every file git does not ignore, committed or not.\n\
-        That tree is committed, without history, and pushed to\n\
-        refs/heads/ship/<branch>-<commit> of the private build repository (git remote\n\
-        `build`), which is deleted again when the run ends; the branch itself is never\n\
-        pushed, and a tree holding a .env file is refused. The sandbox fetches it with\n\
-        the read-only deploy key $HOME/.ssh/fictionet-build-deploy, runs xtask there with\n\
+        That tree is committed without history and uploaded directly as a Git bundle.\n\
+        No Git push or deploy key is needed, and a tree holding a .env file is refused.\n\
+        The sandbox imports the bundle and runs xtask there with\n\
         the output streamed here, and fails when it fails. What it changed in the tree\n\
         (translations aeneas wrote) is applied here as a patch. Every run starts cold\n\
         and shares nothing with other runs, so any number can run at once. The sandbox\n\
@@ -386,16 +384,12 @@ fn help() -> io::Result<()> {
     )
 }
 
-/// The remote the build repository is reached by, from the SDK checkout.
-const BUILD_REMOTE: &str = "build";
-
 /// A branch whose code must never leave this machine.
 const PRIVATE_BRANCH: &str = "private/modal-sidecar";
 
 /// Runs git in the workspace and returns its output without the final
 /// newline, or an error naming the command, with what git printed to stderr,
-/// if it fails. On success that is dropped: a push to GitHub prints a
-/// pull request link there.
+/// if it fails.
 fn git(root: &Path, arguments: &[&str], index: Option<&Path>) -> io::Result<String> {
     let mut command = Command::new("git");
     command.current_dir(root).args(arguments);
@@ -447,13 +441,26 @@ fn shipped(root: &Path, target: &Path) -> io::Result<(String, String)> {
     Ok((branch, commit))
 }
 
+fn snapshot_bundle(root: &Path, bundle: &Path, commit: &str) -> io::Result<String> {
+    let bundle_path = bundle
+        .to_str()
+        .ok_or_else(|| Error::other("bundle path is not UTF-8"))?;
+    let reference = format!("refs/ci/snapshots/{}", std::process::id());
+    git(root, &["update-ref", &reference, commit], None)?;
+    let created = git(root, &["bundle", "create", bundle_path, &reference], None);
+    let deleted = git(root, &["update-ref", "-d", &reference], None);
+    created?;
+    deleted?;
+    Ok(reference)
+}
+
 /// `aeneas` or `verify` with `arguments` (the subcommand first, without
 /// `--remote`), run in an E2B sandbox by `xtask/remote/run.mjs` on the
 /// checkout as `shipped` takes it. What the run changed in the tree comes
 /// back as a patch and is applied here, whether it passed or not, as a local
 /// run would have left it.
 fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Result<()> {
-    let (branch, commit) = shipped(root, target)?;
+    let (_, commit) = shipped(root, target)?;
     let client = root.join("xtask/remote");
     if !client.join("node_modules").is_dir() {
         let status = Command::new("npm")
@@ -466,35 +473,19 @@ fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Resul
             )));
         }
     }
-    let home = env::var_os("HOME").ok_or_else(|| Error::other("HOME is not set"))?;
-    let key = Path::new(&home).join(".ssh/fictionet-build-deploy");
     let patch = target.join(format!("remote-{}.patch", std::process::id()));
-    // A reference of its own, so runs at once from one branch never meet.
-    let reference = format!("refs/heads/ship/{branch}-{commit}");
-    git(
-        root,
-        &[
-            "push",
-            "--quiet",
-            BUILD_REMOTE,
-            &format!("{commit}:{reference}"),
-        ],
-        None,
-    )?;
+    let bundle = target.join(format!("remote-{}.bundle", std::process::id()));
+    let reference = snapshot_bundle(root, &bundle, &commit)?;
     let status = Command::new("node")
         .arg(client.join("run.mjs"))
+        .arg(&bundle)
         .arg(&reference)
         .arg(&commit)
-        .arg(&key)
         .arg(&patch)
         .args(arguments)
         .stdin(Stdio::null())
         .status();
-    let deleted = git(
-        root,
-        &["push", "--quiet", "--delete", BUILD_REMOTE, &reference],
-        None,
-    );
+    let deleted = fs::remove_file(bundle);
     let status = status?;
     deleted?;
     let changed = match fs::metadata(&patch) {
@@ -2493,6 +2484,67 @@ mod tests {
     fn write(path: &Path, contents: &str) -> io::Result<()> {
         fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
         fs::write(path, contents)
+    }
+
+    #[test]
+    fn remote_bundles_deliver_dirty_snapshots_without_history_or_a_remote() -> io::Result<()> {
+        let root = scratch("snapshot-bundle")?;
+        let source = root.join("source");
+        let destination = root.join("destination");
+        fs::create_dir_all(&source)?;
+        fs::create_dir_all(&destination)?;
+        git(&source, &["init", "-q", "-b", "main"], None)?;
+        git(&source, &["config", "user.name", "Fictionet"], None)?;
+        git(
+            &source,
+            &["config", "user.email", "tests@example.invalid"],
+            None,
+        )?;
+        write(&source.join("content"), "original\n")?;
+        write(&root.join("message"), "Create snapshot fixture\n")?;
+        git(&source, &["add", "--all"], None)?;
+        git(
+            &source,
+            &["commit", "-q", "-F", root.join("message").to_str().unwrap()],
+            None,
+        )?;
+        let original = git(&source, &["rev-parse", "HEAD"], None)?;
+        let index = fs::read(source.join(".git/index"))?;
+        write(&source.join("content"), "edited\n")?;
+        write(&source.join("added"), "new file\n")?;
+        let (_, commit) = shipped(&source, &root)?;
+        let bundle = root.join("snapshot.bundle");
+        let reference = snapshot_bundle(&source, &bundle, &commit)?;
+        assert_eq!(fs::read(source.join(".git/index"))?, index);
+        assert_eq!(git(&source, &["rev-parse", "HEAD"], None)?, original);
+        assert!(git(&source, &["remote"], None)?.is_empty());
+        assert!(git(&source, &["for-each-ref", "refs/ci/snapshots"], None)?.is_empty());
+        git(&destination, &["init", "-q"], None)?;
+        git(
+            &destination,
+            &[
+                "fetch",
+                "--quiet",
+                bundle.to_str().unwrap(),
+                &format!("{reference}:refs/remote"),
+            ],
+            None,
+        )?;
+        assert_eq!(
+            git(&destination, &["rev-parse", "refs/remote"], None)?,
+            commit
+        );
+        assert_eq!(
+            git(&destination, &["rev-list", "--count", &commit], None)?,
+            "1"
+        );
+        assert!(git(&destination, &["cat-file", "-e", &original], None).is_err());
+        git(&destination, &["checkout", "-q", "--detach", &commit], None)?;
+        assert_eq!(fs::read_to_string(destination.join("content"))?, "edited\n");
+        assert_eq!(fs::read_to_string(destination.join("added"))?, "new file\n");
+        git(&source, &["checkout", "-q", "-b", PRIVATE_BRANCH], None)?;
+        assert!(shipped(&source, &root).is_err());
+        fs::remove_dir_all(root)
     }
 
     #[test]
