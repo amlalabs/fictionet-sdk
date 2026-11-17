@@ -644,7 +644,7 @@ theorem probe_allowed : ClientTransition exampleClient exampleEntropy cChecking
 theorem tick_allowed : ClientTransition exampleClient exampleEntropy cBound
     (.tick 1800000) .consumed cRenewing :=
   .step (.tick (.current
-    (.step (.renew _ _ cBound_at_t1 cBound_lease (by decide)) (.done _ cRenewing_quiet))))
+    (.step (.renew _ _ cBound_at_t1 cBound_lease) (.done _ cRenewing_quiet))))
     (.done _ cRenewing_quiet)
 
 theorem client_boot :
@@ -734,7 +734,7 @@ theorem client_probe :
 theorem client_tick :
     clientStep exampleClient exampleEntropy cBound (.tick 1800000) = (.consumed, cRenewing) := by
   have ht : ClientTimer exampleClient exampleEntropy { cBound with now := cBound.now + 1800000 }
-      cRenewing := .renew _ _ cBound_at_t1 cBound_lease (by decide)
+      cRenewing := .renew _ _ cBound_at_t1 cBound_lease
   have huniq : ∀ t, ClientTimer exampleClient exampleEntropy
       { cBound with now := cBound.now + 1800000 } t → t = cRenewing :=
     fun t h => timer_renew cBound_at_t1 cBound_lease h

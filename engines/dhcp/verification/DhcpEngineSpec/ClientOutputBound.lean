@@ -305,6 +305,22 @@ theorem full_expiry :
     .step (.expire _ lease rfl rfl) (.done _ rfl)
   exact .step (.tick (.current pump)) (.done _ rfl)
 
+/-- Preserve the former BOUND expiry case as well: even an undersized
+restored state must stop the address immediately. It cannot pass the new
+setup minimum, but expiry itself does not depend on ordinary admission. -/
+theorem original_bound_expiry :
+    let oldConfig := { config with outputCapacity := 4 }
+    let before : ClientState := {
+      now := 4999, phase := .bound, lease := some lease,
+      outputs := List.replicate 3 (.notice .failedAndRestarting) }
+    let after := expireClient discoveryEntropy { before with now := 5000 } lease
+    ClientTransition oldConfig discoveryEntropy before (.tick 1) .consumed after ∧
+    after.lease = none ∧ after.outputs.length = 4 := by
+  dsimp only
+  refine ⟨?_, rfl, by decide⟩
+  exact .step (.tick (.current
+    (.step (.expire _ lease rfl rfl) (.done _ rfl)))) (.done _ rfl)
+
 private def beforeT1 : ClientState := {
   now := 2499
   phase := .bound
@@ -373,6 +389,7 @@ theorem drain_resume (m : Message) :
 #print axioms old_schedule_rejected
 #print axioms late_start
 #print axioms full_expiry
+#print axioms original_bound_expiry
 #print axioms reserved_deadlines
 #print axioms drain_resume
 
