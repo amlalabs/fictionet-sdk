@@ -7,5 +7,9 @@ require protoDhcp from "../../../protocols/dhcp/verification"
 package dhcpEngineSpec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
+/-- The satisfiability example (spec-only). -/
+@[default_target] lean_lib DhcpEngineSpecSatisfiable where
+  roots := #[`DhcpEngineSpec.Satisfiable]
+
 @[default_target] lean_lib DhcpEngineSpec where
-  roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Satisfiable]
+  roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity]
