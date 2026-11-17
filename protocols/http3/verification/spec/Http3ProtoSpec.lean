@@ -530,13 +530,19 @@ equivalent to H3_NO_ERROR".
   unrelated unidirectional stream.
 
 "However, closing a stream can have other effects regardless of the error code"
-(§8): the meaning of the code does not undo the reset or the close. -/
-def codeMeanings (role : Role) (site : CodeSite) (askedRejected : Bool) (n : Nat) :
+(§8): the meaning of the code does not undo the reset or the close.
+
+The optional CONNECT context is absent when the caller has no request
+metadata. A known non-CONNECT request cannot give H3_CONNECT_ERROR its TCP
+tunnel meaning. Stateful HTTP/3 receivers supply their actual method. -/
+def codeMeanings (role : Role) (site : CodeSite) (askedRejected : Bool) (n : Nat)
+    (connectRequest : Option Bool := none) :
     List H3Error :=
   match knownErrorCode n with
   | none => [.noError]
   | some e =>
-    if unexpectedCode role site askedRejected e then [.noError]
+    if e = .connectError ∧ connectRequest = some false then [.noError]
+    else if unexpectedCode role site askedRejected e then [.noError]
     else if expectedCode role site askedRejected e then [e]
     else [.noError]
 
