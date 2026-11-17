@@ -1,4 +1,8 @@
 import Http1Reference.Config
+import Http1Reference.ServerOk
+import Http1Reference.ClientOk
+import Http1Reference.EncoderRequestOk
+import Http1Reference.EncoderResponseOk
 
 /-!
 # The reference codec meets every codec obligation
@@ -71,50 +75,10 @@ theorem ref_request (h : RefConfig cfg server) : server = true →
   sorry
 
 theorem ref_response (h : RefConfig cfg server) : server = false →
-    ∀ method requestFields input conn,
-      ResponseReportOk cfg method requestFields input conn
-        (refDec.read cfg (.response method requestFields) input conn) := by
-  sorry
-
-/-! ## The encoder fields -/
-
-theorem ref_requestHeadOnly : ∀ ctx r kind h st, refEnc.request ctx r kind = some (h, st) →
-    (st = none ↔ headOnly kind = true) := by
-  sorry
-
-theorem ref_responseHeadOnly :
-    ∀ ctx r kind closes h st, refEnc.response ctx r kind closes = some (h, st) →
-      (st = none ↔ headOnly kind = true) := by
-  sorry
-
-theorem ref_requestSound :
-    ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
-      (∀ p ∈ pieces, p ≠ []) →
-      refEnc.message kind (refEnc.request ctx r kind) pieces trailers = some bytes →
-      RequestSendOk ctx { r with content := concat pieces, trailers } bytes := by
-  sorry
-
-theorem ref_responseSound :
-    ∀ ctx r kind closes pieces trailers bytes, r.content = [] → r.trailers = [] →
-      (∀ p ∈ pieces, p ≠ []) →
-      refEnc.message kind (refEnc.response ctx r kind closes) pieces trailers = some bytes →
-      ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes := by
-  sorry
-
-theorem ref_requestComplete :
-    ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
-      (∀ p ∈ pieces, p ≠ []) → (headOnly kind = true → pieces = [] ∧ trailers = []) →
-      Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind) →
-      RequestSendOk ctx { r with content := concat pieces, trailers } bytes →
-      refEnc.message kind (refEnc.request ctx r kind) pieces trailers ≠ none := by
-  sorry
-
-theorem ref_responseComplete :
-    ∀ ctx r kind closes pieces trailers bytes, r.content = [] → r.trailers = [] →
-      (∀ p ∈ pieces, p ≠ []) → (headOnly kind = true → pieces = [] ∧ trailers = []) →
-      Framing strictChoices ⟨false, ctx.method, r.status, r.headers⟩ (.ok kind) →
-      ResponseSendRecommended ctx { r with content := concat pieces, trailers } bytes closes →
-      refEnc.message kind (refEnc.response ctx r kind closes) pieces trailers ≠ none := by
+    ∀ method requestFields input conn, ∃ seen conn',
+      ReadTo input conn (refDec.read cfg (.response method requestFields) input conn) seen conn' ∧
+        ResponseReportOk cfg method requestFields seen conn'
+          (refDec.read cfg (.response method requestFields) input conn) := by
   sorry
 
 /-! ## All fourteen -/
