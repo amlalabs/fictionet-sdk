@@ -16,7 +16,7 @@ are outside this endpoint's scope.
 
 | RFC section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
-| 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted` |
+| 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted`, `Interface.signalingStep?`, `Interface.completeSignalingAck` |
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding`; at the host, `Interface.TcpAccepts` and `Interface.Parts.tcpEvent` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
@@ -766,8 +766,10 @@ def receiveRemove (s : State) (ids : List UInt8) : State :=
 
 /-- RFC 8684 sections 3 and 4: non-DSS signaling duplicate ACKs are excluded
 from TCP congestion indications. DSS-only duplicate ACKs remain eligible. -/
-def congestionEligible (r : Segment) : Bool :=
-  r.options.all fun o => match o with | .dss _ => true | _ => false
+def congestionOptionsEligible (options : List MptcpOption) : Bool :=
+  options.all fun o => match o with | .dss _ => true | _ => false
+
+def congestionEligible (r : Segment) : Bool := congestionOptionsEligible r.options
 
 /-- RFC 8684 section 3: process each option's concrete meaning, not a verdict. -/
 noncomputable def receiveOption (retainAddress : Bool) (r : Segment) (s : State) : MptcpOption → State
@@ -2073,14 +2075,6 @@ def arrivalOf : TcpSpec.Event → Option TcpSpec.Segment
 def EventIgnored (e : TcpSpec.Event) : Prop :=
   ∃ p, arrivalOf e = some p ∧ SegmentIgnored (tcpFlags p) (rawOptions p)
 
-/-- RFC 6824 §3.1 ("this SYN MUST be silently ignored") and RFC 9293 §3.10:
-TCP on an MPTCP socket, below the engine. An event that brings in an ignored
-segment leaves TCP's state as it was and has no effect: no SYN/ACK, no RST,
-no ACK. Every other event is TCP's own step. -/
-noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
-    (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
-  open Classical in if EventIgnored e then (t, []) else TcpSpec.step t ch time e
-
 /-- RFC 9293 §3.10.7.4 first to fourth steps, RFC 5961 §4 and RFC 7323 §2.4:
 the checks a synchronized TCP state `t` makes on a segment `p` without RST
 before it looks at the acknowledgment. The segment carries no SYN, except in
@@ -2177,6 +2171,72 @@ Only such a segment reaches the engine (RFC 8684 §3). -/
 noncomputable def acceptedArrival (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
     (e : TcpSpec.Event) : Option TcpSpec.Segment :=
   open Classical in if TcpAccepts t c time e then arrivalOf e else none
+
+/-- RFC 8684 sections 3 and 4: complete an accepted signaling duplicate
+ACK without invoking TCP's duplicate-ACK recovery effects. The ACK still
+updates the window and SACK scoreboard and honors an explicit ECN signal.
+The ordinary receive, FIN and acknowledgment primitives remain TCP's. -/
+def completeSignalingAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment)
+    (ack : Int) : TcpSpec.Tcb × List TcpSpec.Effect × Bool :=
+  let started := TcpSpec.ackStart t c ack
+  let accounted := TcpSpec.ackAdvance started c p ack
+  let advanced := TcpSpec.reactEcn started { accounted with congestion := started.congestion } p
+  let u := TcpSpec.ackFin started ack (TcpSpec.ackWindow started p ack advanced)
+  let effects := [TcpSpec.Effect.pathAck (TcpSpec.wireSeq ack)] ++
+    (if u.state = .closed then [.closed] else [])
+  let retained := TcpSpec.retainedData t ack u
+  let v := TcpSpec.receiveData retained.1 p
+  let w := TcpSpec.acknowledge v.1 c (retained.2.2.join v.2.2)
+  (w.1, effects ++ retained.2.1 ++ v.2.1 ++ w.2,
+    decide (t.sndUna ≤ ack ∧ ack ≤ t.sndNext ∧
+      (u.sndUna + (u.sndWindow : Int) < u.sndNext ∨ u.sndWindow = 0)))
+
+/-- The signaling exception is applied only after TCP's complete validity
+checks and only to a duplicate ACK. New acknowledgments, data, SYNs, FINs
+and resets retain TCP's ordinary processing. -/
+noncomputable def signalingStep? (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) : Option (TcpSpec.Tcb × List TcpSpec.Effect) :=
+  open Classical in
+  match e with
+  | .segment a _ =>
+    let t0 := TcpSpec.advance t time
+    let routed := if !t0.routeFromUser && (a.returnRoute.isSome || t0.state == .listen) then
+      { t0 with sourceRoute := a.returnRoute } else t0
+    let routed := TcpSpec.updatePath routed routed.pathMtu
+    let p := a.segment
+    let ack := TcpSpec.liftSeq routed.sndUna (p.ack.getD (TcpSpec.wireSeq routed.sndUna))
+    if TcpAccepts t c time e ∧ p.rst = false ∧ p.ack.isSome = true ∧
+        TcpSpec.isDuplicateAck routed p ack = true ∧
+        congestionOptionsEligible (optionsOf (tcpFlags p) (rawOptions p)) = false then
+      let recent := TcpSpec.updateRecent routed p
+      let u := if routed.ecnActive && !p.syn then
+        { recent with echoCe := (a.ce && !p.data.isEmpty && decide (TcpSpec.acceptable routed p)) ||
+          (routed.echoCe && !p.header.flags.cwr) } else recent
+      let r := completeSignalingAck u c p ack
+      let log := if p.windowScale.any (fun n => 14 < n) then
+        [TcpSpec.Effect.scaleClamped (p.windowScale.getD 0)] else []
+      let r := TcpSpec.holdAcks a.more
+        ({ r.1 with lastReceived := t0.now, keepProbes := 0, keepAt := none }, log ++ r.2.1, r.2.2)
+      some (TcpSpec.finalize t0 c r.2.2 r.1 r.2.1)
+    else none
+  | _ => none
+
+/-- RFC 6824 section 3.1 and RFC 8684 sections 3 and 4: ignored segments
+have no effects; signaling duplicate ACKs bypass congestion-loss accounting
+before any fast recovery effects; all other events use TCP's step. -/
+noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
+  open Classical in if EventIgnored e then (t, []) else
+    match signalingStep? t ch time e with
+    | some result => result
+    | none => TcpSpec.step t ch time e
+
+/-- The ordinary TCP transition is retained outside the two MPTCP exceptions. -/
+theorem tcpStepWith_ordinary (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) (ignored : ¬ EventIgnored e)
+    (ordinary : signalingStep? t ch time e = none) :
+    tcpStepWith t ch time e = TcpSpec.step t ch time e := by
+  simp only [tcpStepWith, ite_eq_right_of_eq_false _ _ (eq_false ignored), ordinary]
 
 /-- `SegmentAccepts` reads no field that TCP's routing bookkeeping before
 `receiveSegment` changes (`TcpSpec.stepCore`, `segment` case). -/
@@ -3407,8 +3467,9 @@ inductive Impl.HostReachable {σ τ ε η Seed : Type} (impl : Impl σ τ ε η 
 * `progress`: the binding reports TCP's actual state.
 * `openSocket`, `tcp`: TCP below, in the implementation's own types and read
   through `tcpView` and `effectView`, opens sockets as the TCP spec does,
-  ignores a `SegmentIgnored` segment as a whole and is TCP's own step
-  otherwise (`Obligations.tcp_ignored`). This is the TCP engine's
+  ignores a `SegmentIgnored` segment as a whole, excludes signaling duplicate
+  ACKs from loss recovery before effects, and otherwise uses TCP's own step
+  (`Obligations.tcp_ignored`, `tcpStepWith_ordinary`). This is the TCP engine's
   refinement, reused on the host's MPTCP sockets.
 * `routeJoin`, `routeEstablished`, `routeOpen`, `liveKeys`: the host routes
   JOIN SYNs by token, segments of a bound subflow by tuple, and the SYN that
@@ -3461,9 +3522,9 @@ structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl
   openSocket : ∀ config passive time,
     impl.tcpView (impl.openSocket config passive time) = socketTcb config passive time
   /-- RFC 6824 §3.1 and RFC 9293 §3.10: TCP on the host's MPTCP sockets
-  silently ignores a segment to ignore, before it processes it, and is
-  otherwise the TCP spec's step, as read through `tcpView` and
-  `effectView`. -/
+  silently ignores a segment to ignore before it processes it,
+  excludes signaling duplicate ACKs from loss recovery, and otherwise uses
+  TCP's step, as read through `tcpView` and `effectView`. -/
   tcp : ∀ t ch time e,
     (impl.tcpView (impl.tcpResult t ch time e).1, (impl.tcpResult t ch time e).2) =
       tcpStepWith (impl.tcpView t) ch time e
@@ -3500,16 +3561,14 @@ structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl
   parts. -/
   host : ∀ h time x, impl.hostView (impl.host h time x) = impl.hostOf (impl.hostView h) time x
 
-/-- RFC 9293 §3.10: on an event that brings in no segment to ignore, TCP's
-step, read through `tcpView` and `effectView`, is the TCP spec's step. -/
+/-- TCP's state and effects obey the complete MPTCP binding, including the
+signaling duplicate-ACK exception, through the implementation's views. -/
 theorem Obligations.tcpResult_step {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
     {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {e : TcpSpec.Event}
-    (he : ¬ EventIgnored e) (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
-    impl.tcpView (impl.tcpResult t ch time e).1 = (TcpSpec.step (impl.tcpView t) ch time e).1 ∧
-      (impl.tcpResult t ch time e).2 = (TcpSpec.step (impl.tcpView t) ch time e).2 := by
+    (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
+    impl.tcpView (impl.tcpResult t ch time e).1 = (tcpStepWith (impl.tcpView t) ch time e).1 ∧
+      (impl.tcpResult t ch time e).2 = (tcpStepWith (impl.tcpView t) ch time e).2 := by
   have := h.tcp t ch time e
-  unfold tcpStepWith at this
-  rw [ite_eq_right_of_eq_false _ _ (eq_false he)] at this
   rw [← this]
   exact ⟨rfl, rfl⟩
 
@@ -3669,8 +3728,8 @@ theorem Impl.afterArrival_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ �
 
 /-- RFC 9293 §3.10 and RFC 8684 §3.3.1: after a TCP event on a socket that
 does not bring in a segment to ignore or a JOIN SYN to refuse, the host keeps
-TCP's step of the state it kept for that socket, whose view is the TCP spec's
-step of the view. The socket's initial receive sequence number is set by an
+TCP's step of the state it kept for that socket, whose view obeys the MPTCP
+TCP binding, including its signaling exception. The socket's initial receive sequence number is set by an
 accepted SYN that starts a receive sequence (`irsAfter`) and kept while TCP
 has one (`keptIrs`). -/
 theorem Obligations.host_tcp {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
@@ -3685,9 +3744,9 @@ theorem Obligations.host_tcp {σ τ ε η Seed : Type} {c : Config} {draws : Nat
         some ⟨sock.tuple, after, keptIrs (impl.tcpView after)
           (irsAfter (impl.tcpView sock.tcb) sock.irs
             (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e))⟩ ∧
-      impl.tcpView after = (TcpSpec.step (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e).1 := by
+      impl.tcpView after = (tcpStepWith (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e).1 := by
   refine ⟨(impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1, ?_,
-    (h.tcpResult_step he sock.tcb ch _).1⟩
+    (h.tcpResult_step sock.tcb ch _).1⟩
   rw [h.host]
   have hlen : k < (impl.hostView hs).sockets.length := (List.getElem?_eq_some_iff.mp hk).1
   have hset : ∀ g : Host σ τ Seed, g.sockets = ((impl.hostView hs).afterTcp k sock
