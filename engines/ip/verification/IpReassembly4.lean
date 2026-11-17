@@ -186,7 +186,21 @@ structure Held (k : Key) (R : Reassembly) (ps : List (Nat × List UInt8)) : Prop
   pieces : ∀ g ∈ R.fragments, ∃ tp ∈ ps, Shaped4 (piece4 tp.2) g
   used : ∀ tp ∈ ps, ∃ g ∈ R.fragments, Shaped4 (piece4 tp.2) g
   last : ∀ n, R.last = some n → ∃ tp ∈ ps, v4MF tp.2 = false ∧ (piece4 tp.2).finish = n
-  zero : ∀ z, R.zero = some z → ∃ tp ∈ ps, v4FragmentOffset tp.2 = 0 ∧ z.header = header4 tp.2
+  zero : ∀ z, R.zero = some z → ∃ tp ∈ ps, v4FragmentOffset tp.2 = 0 ∧
+    z.header = header4 tp.2 ∧ z.invoking = datagram4 tp.2
+
+/-- The retained timeout quote comes from an actual offset-zero fragment,
+including its More Fragments flag. -/
+theorem zero_invoking {k : Key} {R : Reassembly} {ps : List (Nat × List UInt8)}
+    (held : Held k R ps) {z : Zero} (known : R.zero = some z) :
+    ∃ tp ∈ ps, WellFormed4 tp.2 ∧ Clean4 tp.2 ∧ v4FragmentOffset tp.2 = 0 ∧
+      v4MF tp.2 = true ∧ z.invoking = datagram4 tp.2 := by
+  obtain ⟨tp, member, offset, _, invoking⟩ := held.zero z known
+  obtain ⟨ok, clean, _, fragmented, _⟩ := held.packets tp member
+  refine ⟨tp, member, ok, clean, offset, ?_, invoking⟩
+  cases flag : v4MF tp.2 with
+  | false => exact False.elim (fragmented ⟨flag, offset⟩)
+  | true => rfl
 
 /-- What shaping keeps: the flags, the place, the ECN codepoint, and every
 octet it keeps is the fragment's octet at that place. A last fragment is never
@@ -249,7 +263,7 @@ theorem held_start (cfg : Config) (p : List UInt8) (b : Bool) (g : Fragment) (no
         have scaled : 8 * v4FragmentOffset p = 0 := origin
         show v4FragmentOffset p = 0
         omega
-      · cases known; rfl
+      · cases known; exact ⟨rfl, rfl⟩
     · have header : zeroIf4 cfg p b g = none := by simp [zeroIf4, first]
       simp only [accumulate, header] at known
       cases known
@@ -303,7 +317,7 @@ theorem held_add (cfg : Config) (p : List UInt8) (b : Bool) (g : Fragment) (now 
         have scaled : 8 * v4FragmentOffset p = 0 := origin
         show v4FragmentOffset p = 0
         omega
-      · cases known; rfl
+      · cases known; exact ⟨rfl, rfl⟩
     · have header : zeroIf4 cfg p b g = none := by simp [zeroIf4, first]
       simp only [accumulate, header] at known
       obtain ⟨tp, among, facts⟩ := held.zero z known
@@ -788,7 +802,7 @@ theorem held_sound {k : Key} {R : Reassembly} {ps : List (Nat × List UInt8)}
     ∃ r, ipv4Meaning (reassembledEcn4 z.header n code ++ out) = some r ∧
       Ipv4Reassembly (ps.filterMap (fun tp => ipv4Meaning tp.2)) r := by
   obtain ⟨lastKnown, complete, zeroKnown⟩ := done
-  obtain ⟨tp0, among0, offset0, header0⟩ := held.zero z zeroKnown
+  obtain ⟨tp0, among0, offset0, header0, _⟩ := held.zero z zeroKnown
   obtain ⟨tpl, amongl, mfl, finishl⟩ := held.last n lastKnown
   obtain ⟨ok0, clean0, key0, _, _⟩ := held.packets tp0 among0
   have L : (header4 tp0.2).length = v4Ihl tp0.2 * 4 := by
@@ -1214,7 +1228,7 @@ theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
   have minimum := valid.emtu4.1
   have sized : z.header.length + n ≤ limit4 cfg := by unfold limit4; omega
   have headerLen : 20 ≤ z.header.length := by
-    obtain ⟨tp, among, _, eq⟩ := held.zero z done.2.2
+    obtain ⟨tp, among, _, eq, _⟩ := held.zero z done.2.2
     obtain ⟨⟨len, _, ihl, total, fits, _⟩, _⟩ := held.packets tp among
     rw [eq]
     simp only [header4, List.length_take]; omega
@@ -1249,5 +1263,6 @@ theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
 
 #print axioms complete_delivered
 #print axioms delivers_576
+#print axioms zero_invoking
 
 end IpSpec.Reassembly4

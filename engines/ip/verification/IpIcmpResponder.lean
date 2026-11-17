@@ -1207,12 +1207,11 @@ theorem take_source6 (p : List UInt8) (limit : Nat) (h : 40 ≤ limit) :
   congr 1
   omega
 
-/-- How a packet the engine received looks to the protocol spec's ICMPv6 error
-rules: the packet up to its Payload Length, whether it came as a link-layer
-multicast or broadcast (the engine's one flag covers both), and whether its
-source is known to be an anycast address. -/
+/-- How a received packet looks to the ICMPv6 error rules: the declared
+packet, or the received bytes while diagnosing a missing Jumbo field; its
+link-group arrival flag; and whether its source is a known anycast address. -/
 def arrival6 (cfg : Config) (p : List UInt8) (linkMulticast : Bool) : Ipv6Arrival :=
-  ⟨p.take (40 + payloadLength6 p), linkMulticast, false, cfg.anycast6 (source6 p)⟩
+  ⟨p.take (errorLimit6 p (40 + payloadLength6 p)), linkMulticast, false, cfg.anycast6 (source6 p)⟩
 
 /-- RFC 4443 2.4(e): "An ICMPv6 error message MUST NOT be originated as a
 result of receiving" an ICMPv6 error or Redirect, a packet to a multicast
@@ -1228,7 +1227,8 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
     ¬ Icmp6ErrorForbidden (arrival6 cfg p lm) exempt := by
   obtain ⟨long, _, fits⟩ := ok
   obtain ⟨_, _, _, _, scope⟩ := addressed
-  have limit : payloadLength6 p = v6PayloadLength p := by simp [payloadLength6, ordinary]
+  have limit : payloadLength6 p = v6PayloadLength p := by
+    simp [payloadLength6, FictionetSpec.Ip.v6PacketPayloadLength, ordinary]
   rw [limit] at may fits
   have dl : (destination6 p).length = 16 := by
     simp only [destination6, slice, List.length_take, List.length_drop]; omega
@@ -1237,7 +1237,8 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
   obtain ⟨dhead, dsecond⟩ := addr6_head (destination6 p) dl
   obtain ⟨shead, _⟩ := addr6_head (source6 p) sl
   have sround := natBytes_addr6 (source6 p) sl
-  simp only [mayReport6, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at may
+  simp only [mayReport6, errorLimit6, ordinary, false_and, ite_false,
+    Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true] at may
   obtain ⟨⟨⟨⟨notError, link⟩, specified⟩, notGroup⟩, notAny⟩ := may
   simp only [multicast6, beq_eq_false_iff_ne, ne_eq] at notGroup
   simp only [scopeZero6, multicast6, Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at scope
@@ -1245,7 +1246,8 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
   have taken : (p.take (40 + v6PayloadLength p)).length = 40 + v6PayloadLength p := by
     simp only [List.length_take]; omega
   intro forbidden
-  simp only [Icmp6ErrorForbidden, arrival6, limit, v6Dst_addr6, v6Src_addr6,
+  simp only [Icmp6ErrorForbidden, arrival6, errorLimit6, ordinary, false_and, ite_false,
+    limit, v6Dst_addr6, v6Src_addr6,
     take_destination6 p _ (Nat.le_add_right 40 _), take_source6 p _ (Nat.le_add_right 40 _),
     FictionetSpec.Ip.v6IsMulticast, FictionetSpec.Ip.v6MulticastScope, decide_eq_true_eq,
     Bool.false_eq_true, or_false] at forbidden

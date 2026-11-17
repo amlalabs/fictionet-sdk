@@ -599,10 +599,7 @@ theorem receive6_tracked {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {p 
   | headless => exact tracked_of_slots (by simp) tracked
   | atomic s s' p limit nh position field first lm fragmented fp f walked whole rest ih =>
     obtain ⟨after, before, inside⟩ := walk_fragment cfg p limit _ _ _ _ _ _ fld walked
-    refine ih tracked fresh (by omega) before ?_
-    rw [rebuild_length]
-    simp only [zero6of, List.length_set, List.length_take, slice, List.length_drop]
-    omega
+    exact ih tracked fresh (by omega) (by omega) lim
   | oversizeDrop => exact tracked
   | oversizeRemove => exact tracked_put_none _ tracked
   | full => exact tracked
