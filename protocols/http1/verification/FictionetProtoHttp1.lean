@@ -48,6 +48,7 @@ public import FictionetProtoHttp1.Groups.http1_Address_new
 public import FictionetProtoHttp1.Groups.http1_Matches_new
 public import FictionetProtoHttp1.Groups.http1_Target_advance_byte_closure_1
 public import FictionetProtoHttp1.Groups.http1_Target_advance_byte_closure
+public import FictionetProtoHttp1.Groups.http1_Authority_finish_byte
 public import FictionetProtoHttp1.Groups.http1_Address_octet
 public import FictionetProtoHttp1.Groups.http1_Address_clear
 public import FictionetProtoHttp1.Groups.http1_Matches_is

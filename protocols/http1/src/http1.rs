@@ -339,6 +339,10 @@ impl Authority {
         {
             return Err(Error::Host);
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.count = match self.count.checked_add(1) {
             Some(count) => count,
             None => return Err(Error::Host),
