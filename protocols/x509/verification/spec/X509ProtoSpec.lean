@@ -13,9 +13,8 @@ issuer facts, and `Parsed.Must` the mandatory receiver rejections. Their
 respective constructors identify individual rules. `Conforming` and
 `EncoderSpec` require every issuer rule; `ParserSpec` preserves the RFC's
 distinction between issuer duties and mandatory receiver rejections.
-Section 6 path validation, CRL syntax in section 5, and pre-storage IDN/IRI
-conversion are outside the scope stated below; the section 4 extension
-meanings and their comparison dependencies remain in scope.
+Section 6.1 path validation lives in `X509PathSpec`. CRL syntax in section
+5 and pre-storage IDN/IRI conversion are outside the scope stated below.
 
 | RFC 5280 section | Mandatory rule | Definition |
 | --- | --- | --- |
@@ -191,8 +190,8 @@ External dependencies and unresolved coverage:
   uniqueness, subject/issuer encoding, key identifier linkage, SAN
   verification, resource contents and retirement after status maintenance.
   These relations must describe the actual world, not selected subsets.
-* Certification path validation (section 6): outside the sections this
-  spec covers. The usage restrictions that sections 4.2.1.3, 4.2.1.9 and
+* Certification path validation (section 6.1) is in `X509PathSpec`.
+  The usage restrictions that sections 4.2.1.3, 4.2.1.9 and
   4.2.1.12 place on a single certificate are kept (`MayVerifyCertSignatures`,
   `MayVerifyCrlSignatures`, `PurposeMustBeRefused`, `MustNotBeUsed`), and so
   is the name constraint verdict for one constraining CA certificate and
@@ -2050,6 +2049,9 @@ MUST be encoded as in 4.2.1.6", 4.2.1.7). -/
 def Parsed.AltName (p : Parsed) (g : GeneralName) : Prop :=
   ∃ gs, (p.HasV (.subjectAltName gs) ∨ p.HasV (.issuerAltName gs)) ∧ g ∈ gs
 
+def Parsed.SubjectAltName (p : Parsed) (g : GeneralName) : Prop :=
+  ∃ gs, p.HasV (.subjectAltName gs) ∧ g ∈ gs
+
 def Parsed.Subtree (p : Parsed) (t : GeneralSubtree) : Prop :=
   ∃ pe ex, p.HasV (.nameConstraints pe ex) ∧ ((∃ ts, pe = some ts ∧ t ∈ ts) ∨ (∃ ts, ex = some ts ∧ t ∈ ts))
 
@@ -3469,7 +3471,7 @@ be applied to the attribute of type emailAddress in the subject
 distinguished name"). -/
 def Parsed.ConstrainedName (q : Parsed) (g : GeneralName) : Prop :=
   (q.tbs.subject ≠ [] ∧ g = .directoryName q.tbs.subject) ∨
-  (∃ gs, q.HasV (.subjectAltName gs) ∧ g ∈ gs) ∨
+  q.SubjectAltName g ∨
   (¬ q.HasOid oidSubjectAltName ∧ ∃ c, q.SubjectEmail c ∧ g = .rfc822Name c)
 
 /-- `q` holds a name of form `f` that name constraints apply to, for
