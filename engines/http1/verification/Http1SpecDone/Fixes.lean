@@ -1,4 +1,4 @@
-import Http1EngineSpec
+import Http1Satisfiable.Feeds
 
 /-!
 # Spec fixes made for the spec-done checks: the old forms
@@ -101,7 +101,133 @@ theorem serverFinal_body_leaves (cfg : Config) (facts : ApplicationFacts) (s : S
   · exact .inl ⟨_, .sendCloseDelimitedEnd s w hs hw h⟩
   · exact .inr ⟨0, _, .sendData s w [0] hw (ha.trans h) (hc ▸ hd)⟩
 
+/-! ## A client decoder that stops inside a response body (RFC 9112 8, 9.5)
+
+`Http1Spec.Interface.ResponseReportOk` lets a client's decoder stop inside a
+body with no event that ends or breaks it: it gave up on a trailer section or a
+size it will not hold (`ClientOutcome.abort`), or it found the chunked coding
+broken. The earlier `CodecFeeds` gave the engine an input for a stopped report
+only when the stream had ended, so with the stream open the engine stayed in
+`.body` on a connection its decoder had stopped reading: the two specs
+disagreed, and nothing from below left that read state. The feed now ends with
+`.brokenBody .incomplete`, which `Move.bodyFailure` takes: the response is
+recorded incomplete and the client closes.
+-/
+
+open Http1Spec.Interface HttpSpec.Interface
+
+/-- The earlier `CodecFeeds`: nothing follows a report's events while the
+stream is open. -/
+def CodecFeedsOld (dcfg : DecoderConfig) (dec : Decoder) (server : Bool) (side : Option Side)
+    (bytes : Bytes) (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
+  match side with
+  | some side =>
+    let rep := dec.read dcfg side bytes conn
+    ∃ blanks cut evs eof, blanks ≤ dcfg.choices.emptyLinesBefore server ∧
+      Recut rep.events cut ∧ Http1Spec.Each2 (CodecInput side) cut evs ∧
+      (if conn ≠ .open ∧ rep.stop = some .close then
+        ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
+       else eof = []) ∧
+      inputs = List.replicate blanks .blank ++ evs ++ eof
+  | none =>
+    (bytes ≠ [] ∧ inputs = [.extra bytes]) ∨
+    (bytes = [] ∧ conn ≠ .open ∧ ∃ i, EofInput conn false i ∧ inputs = [i])
+
+/-- The fixed feed is the earlier one unless the decoder stopped inside a
+response body with the stream open. -/
+theorem feeds_iff_old {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side : Option Side}
+    {bytes : Bytes} {conn : Http1Spec.ConnEnd} {ins : List Input}
+    (h : ∀ sd, side = some sd → conn = .open → ¬ ((dec.read dcfg sd bytes conn).stop = some .close ∧
+      stoppedInBody sd (dec.read dcfg sd bytes conn).events = true)) :
+    CodecFeeds dcfg dec server side bytes conn ins ↔
+      CodecFeedsOld dcfg dec server side bytes conn ins := by
+  cases side with
+  | none => exact Iff.rfl
+  | some sd =>
+    unfold CodecFeeds CodecFeedsOld
+    dsimp only
+    by_cases hc : conn ≠ .open ∧ (dec.read dcfg sd bytes conn).stop = some .close
+    · simp only [ite_eq_left hc]
+    · have h2 : ¬ ((dec.read dcfg sd bytes conn).stop = some .close ∧
+          stoppedInBody sd (dec.read dcfg sd bytes conn).events = true) :=
+        fun h2 => hc ⟨fun ho => h sd rfl ho h2, h2.1⟩
+      simp only [hc, h2, ↓reduceIte]
+
+/-- A decoder that stops inside every response body: the head of a chunked
+response, one octet of content, then it gives up and closes. -/
+def stoppingDecoder (r : Response) : Decoder :=
+  ⟨fun _ _ _ _ => ⟨[.responseHead r (.chunked []), .content [1]], some .close⟩⟩
+
+/-- The inputs every cut of that report gives: the head, then content. -/
+theorem stopping_inputs {r : Response} {m : Bytes} {fs : List Field} {cut : List Event}
+    {evs : List Input} (hrc : Recut [.responseHead r (.chunked []), .content [1]] cut)
+    (he2 : Http1Spec.Each2 (CodecInput (.response m fs)) cut evs) :
+    ∃ ps : List Bytes, evs = .responseHead r (.chunked []) :: ps.map Input.content := by
+  obtain ⟨r', kind, ps, rfl, _⟩ := stopped_inputs (m := m) (fs := fs) (by rfl) hrc he2
+  obtain ⟨cut0, rfl, _⟩ := recut_cons_other rfl hrc
+  cases he2 with
+  | cons hab _ =>
+    cases hab
+    exact ⟨ps, rfl⟩
+
+/-- The old form: with the stream open, the earlier feed gave the engine the
+head and the content of a response its decoder stopped reading, and nothing
+after them. -/
+theorem old_feed_gives_nothing (dcfg : DecoderConfig) (r : Response) (m : Bytes)
+    (fs : List Field) (bytes : Bytes) (ins : List Input)
+    (h : CodecFeedsOld dcfg (stoppingDecoder r) false (some (.response m fs)) bytes .open ins) :
+    ∃ (b : Nat) (ps : List Bytes),
+      ins = List.replicate b .blank ++ .responseHead r (.chunked []) :: ps.map Input.content := by
+  obtain ⟨blanks, cut, evs, eof, _, hrc, he2, heof, rfl⟩ := h
+  rw [ite_eq_right (by simp)] at heof
+  subst heof
+  obtain ⟨ps, rfl⟩ := stopping_inputs hrc he2
+  exact ⟨blanks, ps, by simp⟩
+
+/-- The fixed form: the feed for that report ends with `.brokenBody
+.incomplete`, in every cut. -/
+theorem fixed_feed_gives_incomplete (dcfg : DecoderConfig) (r : Response) (m : Bytes)
+    (fs : List Field) (bytes : Bytes) (ins : List Input)
+    (h : CodecFeeds dcfg (stoppingDecoder r) false (some (.response m fs)) bytes .open ins) :
+    ∃ (b : Nat) (ps : List Bytes), ins = List.replicate b .blank ++
+      .responseHead r (.chunked []) :: (ps.map Input.content ++ [.brokenBody .incomplete]) := by
+  obtain ⟨blanks, cut, evs, eof, _, hrc, he2, heof, rfl⟩ := h
+  rw [ite_eq_right (by simp), ite_eq_left (by exact ⟨rfl, rfl⟩)] at heof
+  subst heof
+  obtain ⟨ps, rfl⟩ := stopping_inputs hrc he2
+  exact ⟨blanks, ps, by simp⟩
+
+/-- The fixed feed does give those inputs: the head, the content, then
+`.brokenBody .incomplete`. -/
+theorem fixed_feed_exists (dcfg : DecoderConfig) (r : Response) (m : Bytes) (fs : List Field)
+    (bytes : Bytes) :
+    CodecFeeds dcfg (stoppingDecoder r) false (some (.response m fs)) bytes .open
+      [.responseHead r (.chunked []), .content [1], .brokenBody .incomplete] := by
+  refine ⟨0, [.responseHead r (.chunked []), .content [1]],
+    [.responseHead r (.chunked []), .content [1]], [.brokenBody .incomplete], Nat.zero_le _,
+    ⟨rfl, ?_⟩, .cons (.responseHead m fs r _) (.cons (.content _ _) .nil), ?_, rfl⟩
+  · intro d hd
+    simp only [List.mem_cons, reduceCtorEq, Event.content.injEq, List.not_mem_nil, or_false,
+      false_or] at hd
+    subst hd
+    simp
+  · rw [ite_eq_right (by simp), ite_eq_left (by exact ⟨rfl, rfl⟩)]
+
+/-- The engine takes the new input in the body it is reading: the response is
+recorded incomplete and the connection closed (RFC 9112 8). -/
+theorem stopped_body_is_taken (cfg : Config) (facts : ApplicationFacts) (s : State)
+    (rd : Receiving) (hs : s.server = false) (hr : s.read = .body rd) :
+    ∃ t, Move cfg facts s (.brokenBody .incomplete) t ∧ t.live = false ∧
+      UserOut.error rd.exchange.number .incomplete ∈ t.user := by
+  refine ⟨_, .bodyFailure s rd .incomplete 400 hr rfl, ?_, ?_⟩ <;>
+    simp [failBody, hs, close, emit, cancelRequests]
+
 #print axioms old_205_body_stuck
 #print axioms serverFinal_body_leaves
+#print axioms feeds_iff_old
+#print axioms old_feed_gives_nothing
+#print axioms fixed_feed_gives_incomplete
+#print axioms fixed_feed_exists
+#print axioms stopped_body_is_taken
 
 end HttpSpec.SpecDone

@@ -28,7 +28,7 @@ set_option autoImplicit false
 /-! ## The earlier exact form -/
 
 /-- The earlier `CodecFeeds`: the image of the report's events in the report's
-own cut. -/
+own cut. The end of the feed is as in `CodecFeeds`. -/
 def CodecFeedsExact (dcfg : DecoderConfig) (dec : Decoder) (server : Bool) (side : Option Side)
     (bytes : Bytes) (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
   match side with
@@ -38,6 +38,8 @@ def CodecFeedsExact (dcfg : DecoderConfig) (dec : Decoder) (server : Bool) (side
       Http1Spec.Each2 (CodecInput side) rep.events evs ∧
       (if conn ≠ .open ∧ rep.stop = some .close then
         ∃ i, EofInput conn (rep.events.isEmpty && !bytes.isEmpty) i ∧ eof = [i]
+       else if rep.stop = some .close ∧ stoppedInBody side rep.events = true then
+        eof = [.brokenBody .incomplete]
        else eof = []) ∧
       inputs = List.replicate blanks .blank ++ evs ++ eof
   | none =>
@@ -204,7 +206,7 @@ theorem exact_feeds_reject_recut (dcfg : DecoderConfig) (r : Request) (kind : Bo
       simp only [List.mem_cons, reduceCtorEq, Event.content.injEq, List.not_mem_nil, or_false,
         false_or] at hd
       rcases hd with rfl | rfl <;> simp
-    · rw [ite_eq_right (by simp [w])]
+    · rw [ite_eq_right (by simp [w]), ite_eq_right (by rw [hstop]; simp)]
   · rintro ⟨i, h⟩
     unfold OfferedExact at h
     rw [hr] at h
@@ -325,7 +327,7 @@ theorem codecFeeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
         subst hm
         cases hi
-      · rw [heof] at hm; cases hm
+      · split at heof <;> rw [heof] at hm <;> simp at hm
     obtain ⟨e1, e2, rfl, rfl, rfl⟩ := middle_split hA hE heq.symm
     obtain ⟨c1, y, c2, rfl, hc1, hy, hc2⟩ := each2_split_right he2
     have hy' := codecInput_content hy

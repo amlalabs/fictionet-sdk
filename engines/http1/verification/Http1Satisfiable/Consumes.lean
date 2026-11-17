@@ -902,7 +902,9 @@ theorem feeds_not_drain {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
       · obtain ⟨i, hi, rfl⟩ := heof
         simp at hx; subst hx
         cases hi <;> simp
-      · rw [heof] at hx; cases hx
+      · split at heof <;> rw [heof] at hx <;> simp at hx
+        subst hx
+        simp
   · rcases hf with ⟨_, rfl⟩ | ⟨_, _, i, hi, rfl⟩
     · intro x hx; simp at hx; subst hx; simp
     · intro x hx; simp at hx; subst hx; cases hi <;> simp
