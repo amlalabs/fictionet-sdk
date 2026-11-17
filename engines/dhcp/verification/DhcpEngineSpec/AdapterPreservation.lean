@@ -1,12 +1,189 @@
 import DhcpEngineSpec.TranslatedCodec
 
-/-! A sent datagram must come from the FIFO item actually drained by the
-engine, with its real successor state. The model uses the translated receive
-decoder and the specification encoder; these are not Rust engine proofs. -/
+/-! Composition of the existing adapters with the engine API. An accepted
+wire message is passed unchanged to the engine step. A wire send must come
+from the step's actual drained output. The enabled-action premise is the
+domain of `Interface.ClientObligations.step` and its server counterpart;
+these theorems do not supply the outstanding engine progress proof. -/
 
 namespace DhcpEngineSpec.AdapterPreservation
 
-theorem client_send_preserves (c : ClientConfig) (r : Entropy) (s : ClientState)
+def clientReceive {σ : Type} (impl : Interface.Client σ) (r : Entropy)
+    (st : σ) (payload : Dhcp.Bytes) : Option (ClientObservation × σ) :=
+  (impl.receive payload).map (fun m => impl.step r st (.receive m))
+
+def serverReceive {σ : Type} (impl : Interface.Server σ) (r : Entropy)
+    (st : σ) (input : Interface.Inbound) : Option (ServerObservation × σ) :=
+  (impl.receive input).map (fun m => impl.step r st (.receive m))
+
+theorem client_receive_preserves {σ : Type} {impl : Interface.Client σ}
+    {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
+    {r st payload observation after}
+    (reachable : impl.Reachable c r st)
+    (enabled : ∀ m, impl.receive payload = some m →
+      ∃ o t, ClientTransition c r (impl.view st) (.receive m) o t)
+    (result : clientReceive impl r st payload = some (observation, after)) :
+    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
+      ClientTransition c r (impl.view st) (.receive m) observation (impl.view after) := by
+  obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
+  obtain ⟨w, wire, projection⟩ := laws.receiveSound _ _ accepted
+  have step := laws.step sound r st (.receive m) reachable (enabled m accepted)
+  rw [actual] at step
+  exact ⟨m, w, wire, projection, step⟩
+
+theorem server_receive_preserves {σ : Type} {impl : Interface.Server σ}
+    {c : ServerConfig} (laws : Interface.ServerObligations c impl) (sound : c.Sound)
+    {r now committed unavailable st input observation after}
+    (database : DatabaseSound now committed unavailable)
+    (reachable : impl.Reachable c r now committed unavailable st)
+    (enabled : ∀ m, impl.receive input = some m →
+      ∃ o t, ServerTransition c r (impl.view st) (.receive m) o t)
+    (result : serverReceive impl r st input = some (observation, after)) :
+    ∃ m w, Interface.Deliverable input.payload w ∧ Interface.ofWire w = some m.message ∧
+      m.interfaceAddress = input.interfaceAddress ∧
+      m.directUnicastPossible = input.directUnicastPossible ∧
+      ServerTransition c r (impl.view st) (.receive m) observation (impl.view after) := by
+  obtain ⟨m, accepted, actual⟩ := Option.map_eq_some_iff.1 result
+  obtain ⟨⟨w, wire, projection⟩, address, unicast⟩ := laws.receiveSound _ _ accepted
+  have step := laws.step sound r now committed unavailable st (.receive m)
+    database reachable (enabled m accepted)
+  rw [actual] at step
+  exact ⟨m, w, wire, projection, address, unicast, step⟩
+
+/-- Rejection returns before the engine is invoked; it is not represented
+as an invented engine transition that could skip an outstanding timer. -/
+theorem client_rejected {σ : Type} (impl : Interface.Client σ) (r st payload)
+    (rejected : impl.receive payload = none) : clientReceive impl r st payload = none := by
+  simp [clientReceive, rejected]
+
+theorem server_rejected {σ : Type} (impl : Interface.Server σ) (r st input)
+    (rejected : impl.receive input = none) : serverReceive impl r st input = none := by
+  simp [serverReceive, rejected]
+
+def clientEncode {σ : Type} (impl : Interface.Client σ) :
+    ClientObservation → Option Dhcp.Interface.Outgoing
+  | .output (some (.send x)) => impl.send x
+  | _ => none
+
+def serverEncode {σ : Type} (impl : Interface.Server σ) (request : Dhcp.Message) :
+    ServerObservation → Option Dhcp.Interface.Outgoing
+  | .output (some (.send x)) => impl.send request x
+  | _ => none
+
+/-- Encoding the result of a drain neither manufactures a send nor changes
+the engine state or its notices. Every emitted datagram witnesses the
+original drain transition and the message/destination it emitted. -/
+theorem client_send_preserves {σ : Type} {impl : Interface.Client σ}
+    {c : ClientConfig} (laws : Interface.ClientObligations c impl) (sound : c.Sound)
+    {r st datagram} (reachable : impl.Reachable c r st)
+    (enabled : ∃ o t, ClientTransition c r (impl.view st) .drain o t)
+    (emitted : clientEncode impl (impl.step r st .drain).1 = some datagram) :
+    ∃ x, ClientTransition c r (impl.view st) .drain (.output (some (.send x)))
+      (impl.view (impl.step r st .drain).2) ∧ Interface.ClientDatagram x.message x.dest datagram := by
+  have step := laws.step sound r st .drain reachable enabled
+  cases observation : (impl.step r st .drain).1 <;>
+    simp only [observation, clientEncode] at emitted
+  all_goals try contradiction
+  rename_i output
+  cases output
+  all_goals try contradiction
+  rename_i output
+  cases output
+  all_goals try contradiction
+  exact ⟨_, by simpa only [observation] using step, laws.sendSound _ _ emitted⟩
+
+theorem server_send_preserves {σ : Type} {impl : Interface.Server σ}
+    {c : ServerConfig} (laws : Interface.ServerObligations c impl) (sound : c.Sound)
+    {r now committed unavailable st request datagram}
+    (database : DatabaseSound now committed unavailable)
+    (reachable : impl.Reachable c r now committed unavailable st)
+    (enabled : ∃ o t, ServerTransition c r (impl.view st) .drain o t)
+    (emitted : serverEncode impl request (impl.step r st .drain).1 = some datagram) :
+    ∃ x, ServerTransition c r (impl.view st) .drain (.output (some (.send x)))
+      (impl.view (impl.step r st .drain).2) ∧
+      Interface.ServerDatagram request x.message x.dest datagram := by
+  have step := laws.step sound r now committed unavailable st .drain database reachable enabled
+  cases observation : (impl.step r st .drain).1 <;>
+    simp only [observation, serverEncode] at emitted
+  all_goals try contradiction
+  rename_i output
+  cases output
+  all_goals try contradiction
+  rename_i output
+  cases output
+  all_goals try contradiction
+  exact ⟨_, by simpa only [observation] using step, laws.sendSound _ _ _ emitted⟩
+
+/-- The obligations used above are supplied, for every configuration,
+by the actual translated receive adapter and the existing spec encoder.
+The engine step remains the noncomputable specification model. -/
+theorem translated_instances (cc : ClientConfig) (sc : ServerConfig) :
+    Interface.ClientObligations cc (TranslatedCodec.client cc) ∧
+    Interface.ServerObligations sc (TranslatedCodec.server sc) :=
+  ⟨TranslatedCodec.client_obligations cc, TranslatedCodec.server_obligations sc⟩
+
+theorem translated_client_receive (c : ClientConfig) (sound : c.Sound)
+    {r st payload observation after}
+    (reachable : (TranslatedCodec.client c).Reachable c r st)
+    (enabled : ∀ m, TranslatedCodec.receive payload = some m →
+      ∃ o t, ClientTransition c r st (.receive m) o t)
+    (result : clientReceive (TranslatedCodec.client c) r st payload = some (observation, after)) :
+    ∃ m w, Interface.Deliverable payload w ∧ Interface.ofWire w = some m ∧
+      ClientTransition c r st (.receive m) observation after :=
+  client_receive_preserves (TranslatedCodec.client_obligations c) sound reachable enabled result
+
+theorem translated_server_receive (c : ServerConfig) (sound : c.Sound)
+    {r now committed unavailable st input observation after}
+    (database : DatabaseSound now committed unavailable)
+    (reachable : (TranslatedCodec.server c).Reachable c r now committed unavailable st)
+    (enabled : ∀ m, (TranslatedCodec.server c).receive input = some m →
+      ∃ o t, ServerTransition c r st (.receive m) o t)
+    (result : serverReceive (TranslatedCodec.server c) r st input = some (observation, after)) :
+    ∃ m w, Interface.Deliverable input.payload w ∧ Interface.ofWire w = some m.message ∧
+      m.interfaceAddress = input.interfaceAddress ∧
+      m.directUnicastPossible = input.directUnicastPossible ∧
+      ServerTransition c r st (.receive m) observation after :=
+  server_receive_preserves (TranslatedCodec.server_obligations c) sound database reachable enabled result
+
+theorem translated_client_send (c : ClientConfig) (sound : c.Sound)
+    {r st datagram} (reachable : (TranslatedCodec.client c).Reachable c r st)
+    (enabled : ∃ o t, ClientTransition c r st .drain o t)
+    (emitted : clientEncode (TranslatedCodec.client c)
+      ((TranslatedCodec.client c).step r st .drain).1 = some datagram) :
+    ∃ x, ClientTransition c r st .drain (.output (some (.send x)))
+      ((TranslatedCodec.client c).step r st .drain).2 ∧
+      Interface.ClientDatagram x.message x.dest datagram :=
+  client_send_preserves (TranslatedCodec.client_obligations c) sound reachable enabled emitted
+
+theorem translated_server_send (c : ServerConfig) (sound : c.Sound)
+    {r now committed unavailable st request datagram}
+    (database : DatabaseSound now committed unavailable)
+    (reachable : (TranslatedCodec.server c).Reachable c r now committed unavailable st)
+    (enabled : ∃ o t, ServerTransition c r st .drain o t)
+    (emitted : serverEncode (TranslatedCodec.server c) request
+      ((TranslatedCodec.server c).step r st .drain).1 = some datagram) :
+    ∃ x, ServerTransition c r st .drain (.output (some (.send x)))
+      ((TranslatedCodec.server c).step r st .drain).2 ∧
+      Interface.ServerDatagram request x.message x.dest datagram :=
+  server_send_preserves (TranslatedCodec.server_obligations c) sound database reachable enabled emitted
+
+#print axioms client_receive_preserves
+#print axioms server_receive_preserves
+#print axioms client_send_preserves
+#print axioms server_send_preserves
+#print axioms translated_instances
+#print axioms translated_client_receive
+#print axioms translated_server_receive
+#print axioms translated_client_send
+#print axioms translated_server_send
+
+
+/-! A sent datagram from the translated codec must come from the FIFO item
+actually drained by the engine, with its real successor state. These need no
+reachability or enabled-action premise. The model uses the translated receive
+decoder and the specification encoder; these are not Rust engine proofs. -/
+
+theorem translated_client_drain_preserves (c : ClientConfig) (r : Entropy) (s : ClientState)
     (x : Send) (datagram : Dhcp.Interface.Outgoing)
     (drained : ((TranslatedCodec.client c).step r s .drain).1 = .output (some (.send x)))
     (encoded : (TranslatedCodec.client c).send x = some datagram) :
@@ -31,7 +208,7 @@ theorem client_send_preserves (c : ClientConfig) (r : Entropy) (s : ClientState)
     cases operation with
     | drain _ rest head => exact ⟨rest, head, pump⟩
 
-theorem server_send_preserves (c : ServerConfig) (r : Entropy) (s : ServerState)
+theorem translated_server_drain_preserves (c : ServerConfig) (r : Entropy) (s : ServerState)
     (request : Dhcp.Message) (x : Send) (datagram : Dhcp.Interface.Outgoing)
     (drained : ((TranslatedCodec.server c).step r s .drain).1 = .output (some (.send x)))
     (encoded : (TranslatedCodec.server c).send request x = some datagram) :
@@ -54,7 +231,7 @@ theorem server_send_preserves (c : ServerConfig) (r : Entropy) (s : ServerState)
   cases transition with
   | drain _ rest head _ => exact ⟨rest, head, rfl⟩
 
-#print axioms client_send_preserves
-#print axioms server_send_preserves
+#print axioms translated_client_drain_preserves
+#print axioms translated_server_drain_preserves
 
 end DhcpEngineSpec.AdapterPreservation

@@ -318,8 +318,25 @@ def BackoffSound (strategy : Backoff) : Prop :=
 
 /-- RFC 2131 section 4.1 recommended 4, 8, 16, 32, 64 second delays with
 uniform millisecond jitter between minus and plus one second. -/
+def retryCenter (attempt : Nat) : Nat :=
+  if attempt < 4 then 4000 * 2 ^ attempt else 64000
+
+/-- Stop exponentiation once the RFC's recommended interval is reached.
+This preserves every interval without constructing an ever larger power. -/
+@[simp] theorem retryCenter_eq (attempt : Nat) :
+    retryCenter attempt = min (4000 * 2 ^ attempt) 64000 := by
+  unfold retryCenter
+  split
+  · rename_i h
+    have cases : attempt = 0 ∨ attempt = 1 ∨ attempt = 2 ∨ attempt = 3 := by omega
+    rcases cases with h | h | h | h <;> subst attempt <;> decide
+  · rename_i h
+    have hp : 2 ^ 4 ≤ 2 ^ attempt := Nat.pow_le_pow_right (by decide) (by omega)
+    have lower : 64000 ≤ 4000 * 2 ^ attempt := by omega
+    exact (Nat.min_eq_right lower).symm
+
 def recommendedBackoff (attempt : Nat) (draw : Fin 2001) : Nat :=
-  min (4000 * 2 ^ attempt) 64000 - 1000 + draw.val
+  retryCenter attempt - 1000 + draw.val
 
 /-- RFC 2131 section 4.1 SHOULD: double the selected internetwork interval
 up to 64 seconds, with at most one second of jitter. The initial four-second

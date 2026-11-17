@@ -706,6 +706,16 @@ structure ScanResult where
   insts : List (UInt8 × Bytes)
   stop : ScanStop
 
+/-- Check only the advertised prefix, rather than measuring the entire
+remaining area for every option. RFC 2132 section 2 gives the length in
+one octet; no suffix beyond that value needs to be visited. -/
+def hasPrefix (n : Nat) (b : Bytes) : Bool := (b.take n).length == n
+
+@[simp] theorem hasPrefix_iff (n : Nat) (b : Bytes) :
+    hasPrefix n b = true ↔ n ≤ b.length := by
+  simp only [hasPrefix, beq_iff_eq, List.length_take]
+  omega
+
 def scan (b : Bytes) : ScanResult :=
   match b with
   | [] => ⟨[], .unterminated⟩
@@ -716,7 +726,7 @@ def scan (b : Bytes) : ScanResult :=
       match rest with
       | [] => ⟨[], .overrun⟩
       | l :: data =>
-        if l.toNat ≤ data.length then
+        if hasPrefix l.toNat data then
           let r := scan (data.drop l.toNat)
           ⟨(c, data.take l.toNat) :: r.insts, r.stop⟩
         else ⟨[], .overrun⟩
@@ -2026,7 +2036,13 @@ private theorem scan_cons (c : UInt8) (rest : Bytes) :
             ⟨(c, data.take l.toNat) :: (scan (data.drop l.toNat)).insts,
               (scan (data.drop l.toNat)).stop⟩
           else ⟨[], .overrun⟩ := by
-  rw [scan.eq_def]; rfl
+  rw [scan.eq_def]
+  dsimp only
+  by_cases h0 : c = 0
+  · simp [h0]
+  by_cases he : c = 255
+  · simp [he]
+  cases rest <;> simp [h0, he]
 
 /-- A scan that stops at 'end' reads only the octets before the octets
 after 'end': replacing those keeps the options it found. -/

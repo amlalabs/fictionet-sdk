@@ -36,4 +36,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
     `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.DeclineFrame,
     `DhcpEngineSpec.TranslatedCodec, `DhcpEngineSpec.ClientSession,
-    `DhcpEngineSpec.AdapterPreservation]
+    `DhcpEngineSpec.Work, `DhcpEngineSpec.AdapterPreservation,
+    `DhcpEngineSpec.WorkInputDomain]
