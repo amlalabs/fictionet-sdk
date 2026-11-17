@@ -73,8 +73,9 @@ def encEnd : Option Unit → List TransportOut → Option Unit
   | _, .halfClose :: rest => encEnd none rest
   | _, .close :: rest => encEnd none rest
 
-theorem encodes_demo_end {s : State} {wait : Bool} {w w' : Option Unit} {outs : List TransportOut}
-    (h : Encodes demoCfg demoFacts demoSf demoEnc s wait w outs w') : w' = encEnd w outs := by
+theorem encodes_demo_end {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
+    {s : State} {wait : Bool} {w w' : Option Unit} {outs : List TransportOut}
+    (h : Encodes cfg facts sf demoEnc s wait w outs w') : w' = encEnd w outs := by
   induction h with
   | nil => rfl
   | request _ _ _ he _ ih =>
@@ -94,16 +95,17 @@ theorem newWrites_of_append {s t : State} {outs : List TransportOut}
 
 /-- When the spec allows exactly one transition, and its writes encode, the
 engine makes that step. -/
-theorem engine_step {st : State × Option Unit} {i : Input} {o : Observation} {t : State}
+theorem engine_step {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
+    {st : State × Option Unit} {i : Input} {o : Observation} {t : State}
     {w0 : Option Unit}
-    (huniq : ∀ o' t', Transition demoCfg demoFacts st.1 i o' t' → o' = o ∧ t' = t)
-    (ht : Transition demoCfg demoFacts st.1 i o t)
+    (huniq : ∀ o' t', Transition cfg facts st.1 i o' t' → o' = o ∧ t' = t)
+    (ht : Transition cfg facts st.1 i o t)
     (henc : ∀ outs, NewWrites st.1 t outs →
-      Encodes demoCfg demoFacts demoSf demoEnc st.1 (commandWait i) st.2 outs w0)
-    (hfit : QueueFits demoCfg t := by unfold QueueFits; decide) :
-    demo.take st i = some ((t, w0), o) := by
-  have hok : StepOk demoCfg demoFacts demoSf demoEnc st i o t w0 := ⟨ht, henc⟩
-  have hs := satEngine_isSome (cfg := demoCfg) (facts := demoFacts) (sf := demoSf)
+      Encodes cfg facts sf demoEnc st.1 (commandWait i) st.2 outs w0)
+    (hfit : QueueFits cfg t := by unfold QueueFits; decide) :
+    (satEngine cfg facts sf demoEnc).take st i = some ((t, w0), o) := by
+  have hok : StepOk cfg facts sf demoEnc st i o t w0 := ⟨ht, henc⟩
+  have hs := satEngine_isSome (cfg := cfg) (facts := facts) (sf := sf)
     (enc := demoEnc) hok hfit
   obtain ⟨⟨st', o'⟩, h⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨ht', henc'⟩ := satEngine_step_spec h
