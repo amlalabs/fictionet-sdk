@@ -2989,6 +2989,37 @@ theorem copied_questions_conflict (r : Message) :
   rw [hqs] at bound
   exact absurd bound (by decide +kernel)
 
+/-- The former oversized response has no permitted wire representation,
+including any packetization or truncation the writer could choose. -/
+theorem copied_response_unwritable (origin : Origin) :
+    ¬ ∃ out, Writes (.respond serverRoute origin
+      { oversizedMessage with question := oversizedQuestions }
+      (responseBudget modelConfig serverRoute oversizedQuery) []) out := by
+  cases origin with
+  | query q =>
+    rintro ⟨out, full, fb, sent, hp, ht⟩
+    apply copied_questions_conflict full
+    exact ⟨by rw [hp.1]; rfl, hp.2.1, ht.1.2.2.2.2.2.2.2⟩
+  | malformed f =>
+    rintro ⟨out, encoded, _, _⟩
+    exact oversized_unwritable encoded.2.2
+
+/-- For every engine and sound host, emitting the former response and
+requiring delivery of that step's wire output are incompatible. Delivery
+supplies actual bytes; the protocol sender rules reject every such write
+by RFC 9619 section 4. No encoding-existence premise is assumed. -/
+theorem copied_questions_engine_conflict {σ : Type} (impl : Engine σ) (host : Host)
+    (st : σ) (i : Input) (origin : Origin)
+    (sound : ∀ o wire, host.write o = some wire → Sends o wire) :
+    ¬ ((impl.step st i).1 = some (.respond serverRoute origin
+        { oversizedMessage with question := oversizedQuestions }
+        (responseBudget modelConfig serverRoute oversizedQuery) []) ∧
+      ∀ o, (impl.step st i).1 = some o → o.wire?.isSome = true →
+        ∃ wire, host.write o = some wire) := by
+  rintro ⟨emitted, required⟩
+  obtain ⟨wire, hw⟩ := required _ emitted rfl
+  exact copied_response_unwritable origin ⟨wire.2, (sound _ _ hw).2⟩
+
 /-! ## The simultaneous engine witness -/
 
 /-- The simultaneous engine obligations and the concrete progress and
@@ -3135,4 +3166,6 @@ Each final theorem depends on `propext`, `Classical.choice` and
 #print axioms oversizedMessage_response
 #print axioms oversized_writes
 #print axioms copied_questions_conflict
+#print axioms copied_response_unwritable
+#print axioms copied_questions_engine_conflict
 end DnsEngine.Satisfiable
