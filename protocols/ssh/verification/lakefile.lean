@@ -1,14 +1,14 @@
 import Lake
 open Lake DSL
 
-require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoModbus from "../../modbus/verification"
 require protoSshSpec from "spec"
 
 package protoSsh where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoSsh
