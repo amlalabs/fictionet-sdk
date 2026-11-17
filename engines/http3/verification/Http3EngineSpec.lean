@@ -8,6 +8,7 @@ import Http3EngineSpec.StreamService
 import Http3EngineSpec.Opening
 import Http3EngineSpec.Receiving
 import Http3EngineSpec.Sending
+import Http3EngineSpec.Boundary
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
