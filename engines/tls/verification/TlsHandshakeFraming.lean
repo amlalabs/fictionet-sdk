@@ -1,4 +1,4 @@
-import TlsEngineFacts
+import TlsRecordRefinement
 
 /-!
 Handshake bytes consumed by the actual record-processing relation match
@@ -48,6 +48,33 @@ theorem Abort.failed {w : Codec} {k : Crypto} {cfg : Config}
     (aborted : Abort w k cfg c alert d effects) : d.failed = true := by
   cases aborted <;> rfl
 
+/-- Every actually accepted ServerHello or HelloRetryRequest installs the
+hash assigned to its cipher-suite identifier by the protocol. -/
+theorem ReceiveHandshake.suite_hash {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) {c d : State} {hello : ServerHello}
+    {rest : Bytes} {effects : List Effect}
+    (received : ReceiveHandshake w k cfg c (.serverHello hello) rest d effects) :
+    Tls.suiteHash hello.cipherSuite = some d.hash := by
+  cases received with
+  | accept phase order checked boundary =>
+    have known := checked ((k.suite hello.cipherSuite).isSome, 47)
+      (by simp [handshakeChecks, messageChecks, commonHelloChecks])
+    cases found : k.suite hello.cipherSuite with
+    | none => simp [found] at known
+    | some info =>
+      have assigned := supported.recordServices.suiteHash _ info found
+      have applied : (applyMessage w k cfg c cfg.side.peer (.serverHello hello)).hash = info.hash := by
+        simp only [applyMessage]
+        split
+        · simp only [found, Option.map_some, Option.getD_some]
+        · simp only [installHandshake, found]
+      have installed : (commitMessage w k cfg c cfg.side.peer (.serverHello hello) phase).hash =
+          info.hash := by
+        simp only [commitMessage, Bool.false_eq_true, or_false]
+        split <;> exact applied
+      rw [installed]
+      exact assigned
+
 /-- A nonfatal consume partitions exactly its input, in order, into
 accepted handshake encodings and the retained fragment. Its message count
 is bounded by the four-byte headers in that same input. This counts
@@ -88,6 +115,7 @@ theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
 
 #print axioms CodecFraming.message
 #print axioms ReceiveHandshake.body_parses
+#print axioms ReceiveHandshake.suite_hash
 #print axioms Consume.partition
 
 /-- Merely shortening the input did not rule out substituting an entire
@@ -115,6 +143,15 @@ example :
     have lengths := congrArg List.length same
     rw [List.length_append, Codec.encode_length] at lengths
     simp [Tls.Body.enc] at lengths
+
+/-- AES-256-GCM's registered identifier cannot silently use the SHA-256
+metadata of AES-128-GCM, even in a symbolic crypto fixture. -/
+example : ¬ RecordServicesOk HandshakeExample.codec
+    { HandshakeExample.crypto with suite := fun _ => some HandshakeExample.info } := by
+  intro services
+  have assigned := services.suiteHash 0x1302 HandshakeExample.info rfl
+  have different : Tls.suiteHash 0x1302 ≠ some HandshakeExample.info.hash := by decide
+  exact different assigned
 
 end
 
