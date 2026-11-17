@@ -21,7 +21,7 @@ pub use piece::{Piece, take};
 pub use queue::Queue;
 pub use stack::{Adapter, Convert, Down, Stack, Up};
 pub use table::{Matches, Table};
-pub use timers::{TimerHeap, TimerList, Timers};
+pub use timers::TimerTable;
 
 /// A moment on the world's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

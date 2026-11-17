@@ -33,6 +33,7 @@ def transaction : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.1
   put := fun pt p => (p, pt.2)
 
@@ -48,6 +49,7 @@ def protocol : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.1
   put := fun pt p => (pt.1, (p, pt.2.2))
 
@@ -63,6 +65,7 @@ def length : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (p, pt.2.2.2)))
 
@@ -77,6 +80,7 @@ def unit : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (pt.2.2.1, (p, ()))))
 
@@ -284,6 +288,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     shifted := fun _ _ => rfl
     into := ?_
     cut := rfl
+    long := rfl
     short := fun h => by cases h
     ends_full := fun h => by cases h
     get_put := fun _ _ => rfl

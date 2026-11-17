@@ -19,6 +19,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 791 3.1; 1122 3.2.1.8 | Interpret option lengths and pointers; pass options to transports or ICMP | `optionFault`, `Clean4`, `Delivery.header`, `Control.header` |
 | 791 3.1, 3.2 | IPv4 sends have the requested header, total length, payload and checksum | `Sendable4`, `Emits4` |
 | 791 3.2; 1122 3.2.1.4, 3.3.2 | Implement reassembly; key by addresses/protocol/ID, cover every byte and free completed resources | `Key.v4`, `Complete`, `Reassembles`, `Receive4.finish`, `Config.Valid.slots` |
+| 791 3.2 | The reassembled datagram has the offset-zero fragment's header with Total Length set for the whole datagram ("TL <- TDL+(IHL*4)"), More Fragments and Fragment Offset cleared | `reassembled4`, `Receive4.finish` |
 | 791 3.2; 1122 3.3.2 | Support MTU 68 and reassembly 576 or the link MTU if larger | `Config.Valid.mtu4`, `Config.Valid.emtu4`, `limit4` |
 | 791 3.2; 1122 3.3.3; 6864 4.3 | Never fragment DF packets or clear DF; use aligned offsets, MF and copied options on fragmentation | `Fragments4`, `Transition.sendFragments4`, `Sendable4`, `Emits4` |
 | 1122 3.2.1.3 | Support subnet masks; zero-network sources only for initialization, assigned ordinary sources, no broadcast/multicast sources or external loopback | `Config.mask4`, `sameNet4`, `validSource4`, `Sendable4`, `Config.Valid.local4` |
@@ -31,7 +32,9 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.2.1.8 | Transport can specify options and receives all substantive options | `Send.options`, `Delivery.header`, `Control.header`, `options4` |
 | 1122 3.2.1.8(b) | Silently ignore Stream Identifier | `Clean4`, `Dispatch4` (no state change based on Stream Identifier) |
 | 1122 3.2.1.8(c) | Originate source routes, accept completed routes, reverse recorded routes correctly even with an initial source entry; never send multiple source routes | `Send.options`, `Sendable4`, `Clean4`, `returnRoute4`, `echoOptions4` |
-| 1122 3.2.1.8(e) | When Timestamp options are processed, record the destination timestamp where possible using permitted encoding | `reflectOption4`, `echoOptions4` (nonstandard clock with high bit set) |
+| 1122 3.2.1.8(e) | Timestamp is implemented, so the destination adds its timestamp (if possible) before passing the option to the transport or ICMP | `stampHeader4`, `stampArea`, `reflectOption4`, `Dispatch4` (IPsec, ICMP and the transport get the stamped header); `echoOptions4` reflects the stamped option |
+| 1122 3.2.1.8(e) | The originating host records a timestamp in a Timestamp option whose addresses are not pre-specified or whose first pre-specified address is its own | `originOptions4`, `stampArea` (options with pointer 5), `reflectOption4`, `Emits4`, `Fragments4` |
+| 1122 3.2.1.8(e), 3.2.2.8 | A timestamp value follows the ICMP Timestamp rules | `reflectOption4` (the monotonic clock is not UT, so the value is the permitted nonstandard one with its high bit set, `FictionetSpec.Ip.TimestampValue none`) |
 | 1122 3.2.2 | Silently discard unknown ICMP types; preserve quotes unchanged and use their protocol for transport delivery | `ValidIcmp`, `Dispatch4.icmpBad`, `quotedProtocol4`, `reportReceived`, `TransportError` |
 | 1122 3.2.2 | No ICMP error about an error, broadcast/multicast, link broadcast, noninitial fragment or nonspecific source | `mayReport4`, `Machine.report`, `ErrorAction` |
 | 1122 3.2.2.1, 3.2.2.4, 3.2.2.5 | Pass received Destination Unreachable, Time Exceeded and Parameter Problem to transport | `IcmpAction`, `reportReceived`, `TransportError` |
@@ -94,9 +97,11 @@ described below. A contract names what must be proved, not a completed proof.
 | 4303 2.6 | Generate dummy packets with Next Header 59 and all mandatory ESP fields | `FictionetSpec.Ip.EspEncodes`, `FictionetSpec.Ip.EspPlaintextEncodes`, `IpsecServiceContract.sends_dummy`, `IpsecServiceContract.sends`, `IpsecSend` |
 | 8200 4.2; 4302 3.3.3.1, 3.3.3.1.1.1, 3.3.3.1.1.2, 3.3.3.1.2.1, 3.3.3.1.2.2, A1 | AH verification treats every field that may change in transit as zero: the mutable IPv4 and IPv6 base fields, whole mutable IPv4 options and the data of IPv6 options that may change en route | `IpsecServiceContract.ah_zeroes_mutable`, `Delivery.ahZeroMutable`, `FictionetSpec.Ip.ahZeroMutable` |
 | 4302 A2 | AH skips a Fragment header left in place by reassembly and takes its Next Header | `zero6of` (the header handed on stops before the Fragment header, with its Next Header field set to the Fragment header's), `Receive6.atomic`, `Dispatch6.ipsec` |
+| 4302 3.3.3, 3.3.3.1, 3.3.3.1.1, 3.3.3.1.2 | The AH sender computes the ICV with every mutable IP header field zeroed and every mutable but predictable field set to its value at the receiver | `IpsecServiceContract.ah_seals_send_form` (sealing depends on the header only through `FictionetSpec.Ip.ahSendForm`), `IpsecTransforms.sealPacket` (takes the header), `IpsecSend`, `FictionetSpec.Ip.ahPredict4`, `FictionetSpec.Ip.ahPredict6`, `FictionetSpec.Ip.ahZeroMutable` |
+| 4302 A2 (send side) | Before computing the ICV, AH removes (or skips over) an atomic Fragment header (offset 0, More Fragments 0) handed down by IP and takes its Next Header | `IpsecServiceContract.ah_seals_send_form`, `FictionetSpec.Ip.ahSendForm`, `FictionetSpec.Ip.skipAtomicFragment6` |
 | 4303 2.6 | Discard received ESP dummy packets without indicating an error, including tunnel SAs | `IpsecOpenResult`, `IpsecReceive`, `IpsecCleartext.discard` |
 | 4302 3.3.2; 4303 3.3.3 | Sequence starts at one; no wrap with replay enabled; replace SA before exhaustion; authenticate before fragmentation | `IpsecSa.Initial`, `IpsecSend`, `IpsecServiceContract` |
-| 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4`, `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
+| 4302 3.4.1; 4303 3.4.1 | Reassemble before security; verify before releasing clear contents | `Dispatch4` (a reassembled datagram arrives with `reassembled4`, so AH sees its whole Total Length), `Dispatch6`, `IpsecReceive`, `IpsecCleartext` |
 | 4302 3.4.3; 4303 3.4.3 | Replay window starts empty, supports at least 32 entries, defaults to 64; check sequence before acceptance and change window only on successful integrity | `IpsecSa.Valid`, `IpsecSa.Initial`, `IpsecSequenceFits`, `IpsecSa.record`, `IpsecReceive` |
 | 4303 3.4.3 | Never enable ESP anti-replay unless integrity protection is enabled for the same SA | `IpsecSa.Valid` |
 | 4302 3.4.4; 4303 3.4 | Reject failed authentication and resume ordinary IP/transport checks on accepted tunnel/transport contents | `IpsecReceive`, `IpsecOpenResult`, `IpsecServiceContract` |
@@ -1357,6 +1362,70 @@ def SpecDest (cfg : Config) (ipv6 : Bool) (destination : List UInt8)
 
 /-! ## Receiving IPv4 -/
 
+def replace (b : List UInt8) (position : Nat) (data : List UInt8) : List UInt8 :=
+  b.take position ++ data ++ b.drop (position + data.length)
+
+/-- RFC 791 3.1: update one Record Route or Timestamp option at the host.
+The monotonic clock is not UTC, so the permitted nonstandard timestamp has
+its high bit set. Pre-specified timestamp addresses are updated only on a
+match; full timestamp areas increment the overflow field. -/
+def reflectOption4 (now : Nat) (source o : List UInt8) : List UInt8 :=
+  let ptr := octet o 2
+  let len := octet o 1
+  if octet o 0 = 7 then
+    if ptr + 3 ≤ len then
+      replace (replace o (ptr - 1) source) 2 [UInt8.ofNat (ptr + 4)]
+    else o
+  else if octet o 0 = 68 then
+    let flag := octet o 3 % 16
+    let overflow := octet o 3 / 16
+    let stamp := lengthOctets (2 ^ 31 + now % 2 ^ 31)
+    if len < ptr then
+      if overflow < 15 then replace o 3 [UInt8.ofNat ((overflow + 1) * 16 + flag)] else o
+    else if flag = 0 ∧ ptr + 3 ≤ len then
+      replace (replace o (ptr - 1) stamp) 2 [UInt8.ofNat (ptr + 4)]
+    else if flag = 1 ∧ ptr + 7 ≤ len then
+      replace (replace o (ptr - 1) (source ++ stamp)) 2 [UInt8.ofNat (ptr + 8)]
+    else if flag = 3 ∧ ptr + 7 ≤ len ∧ slice o (ptr - 1) (ptr + 3) = source then
+      replace (replace o (ptr + 3) stamp) 2 [UInt8.ofNat (ptr + 8)]
+    else o
+  else o
+
+/-- An IPv4 options area with Timestamp options stamped by this host
+(`reflectOption4`) at time `now`, every octet otherwise kept. `me` is the
+host's address on the interface; with none, only flag 0 options, which record
+no address, can be stamped. With `fresh`, only options in which nothing is
+recorded yet (pointer 5) are stamped. No Operation is one octet, and End of
+Option List ends the options. -/
+def stampArea (now : Nat) (me : Option (List UInt8)) (fresh : Bool) :
+    Nat → List UInt8 → List UInt8
+  | _, [] => []
+  | 0, l => l
+  | fuel + 1, kind :: rest =>
+      if kind.toNat = 0 then kind :: rest
+      else if kind.toNat = 1 then kind :: stampArea now me fresh fuel rest
+      else match rest with
+        | [] => [kind]
+        | length :: data =>
+            let o := kind :: length :: data.take (length.toNat - 2)
+            (if kind.toNat = 68 ∧ (me.isSome ∨ octet o 3 % 16 = 0) ∧
+                (fresh = false ∨ octet o 2 = 5) then
+               reflectOption4 now (me.getD []) o
+             else o) ++
+              stampArea now me fresh fuel (data.drop (length.toNat - 2))
+
+/-- A received IPv4 header as the destination passes it on. RFC 1122
+3.2.1.8(e): "The destination host MUST (if possible) add the current
+timestamp to a Timestamp option before passing the option to the transport
+layer or to ICMP for processing." Every Timestamp option is stamped at `now`
+with the specific destination `me` as this host's address (`stampArea`). A
+full area increments the overflow count; one whose count is already 15 never
+gets here, since `optionFault` rejects it (RFC 791 3.1). The time is the permitted
+nonstandard value with its high bit set (RFC 791 3.1;
+`FictionetSpec.Ip.TimestampValue none`). -/
+def stampHeader4 (now : Nat) (me : Option (List UInt8)) (h : List UInt8) : List UInt8 :=
+  h.take 20 ++ stampArea now me false h.length (h.drop 20)
+
 def control4 (h payload : List UInt8) (fragmented : Bool) (spec : Option (List UInt8)) :
     Control :=
   { ipv6 := false, source := source4 h, destination := destination4 h, hopLimit := ttl4 h,
@@ -1369,17 +1438,20 @@ def delivery4 (h payload invoking : List UInt8) (reportable : Bool)
     invoking := invoking, reportable := reportable }
 
 /-- A whole or reassembled IPv4 datagram goes to its protocol. `h` is the header
-(of the offset-zero fragment, for a reassembled one). -/
+(for a reassembled one, `reassembled4` of the offset-zero fragment's). What
+reaches IPsec, ICMP or the transport carries the header with its Timestamp
+options stamped (`stampHeader4`, RFC 1122 3.2.1.8(e)). -/
 inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportable : Bool)
     (invoking : List UInt8) : Machine → Machine → Prop where
   | ipsec (s spec) (security : protocol4 h = 50 ∨ protocol4 h = 51)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
-        (s.emit (.ipsec (delivery4 h payload invoking reportable spec)))
+        (s.emit (.ipsec (delivery4 (stampHeader4 s.now spec h) payload invoking reportable spec)))
   | icmp (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
-      (valid : ValidIcmp (control4 h payload fragmented spec)) :
+      (valid : ValidIcmp (control4 (stampHeader4 s.now spec h) payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s
-        { s with controls := s.controls ++ [control4 h payload fragmented spec] }
+        { s with controls := s.controls ++
+            [control4 (stampHeader4 s.now spec h) payload fragmented spec] }
   /-- RFC 1122 3.2.2.6: "An ICMP Echo Request destined to an IP broadcast or IP
   multicast address MAY be silently discarded." -/
   | echoBroadcast (s) (protocol : protocol4 h = 1) (echo : octet payload 0 = 8)
@@ -1387,13 +1459,13 @@ inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportab
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.drop .broadcastEcho (h ++ payload))
   | icmpBad (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
-      (bad : ¬ ValidIcmp (control4 h payload fragmented spec)) :
+      (bad : ¬ ValidIcmp (control4 (stampHeader4 s.now spec h) payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s (s.drop .icmp (h ++ payload))
   | upper (s spec) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
       (known : cfg.upper4 (protocol4 h) = true)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
-        (s.deliver (delivery4 h payload invoking reportable spec))
+        (s.deliver (delivery4 (stampHeader4 s.now spec h) payload invoking reportable spec))
   | unknown (s) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
       (unknown : cfg.upper4 (protocol4 h) = false) :
       Dispatch4 cfg h payload fragmented reportable invoking s
@@ -1412,6 +1484,19 @@ def zero4of (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Zero :=
 
 def zeroIf4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) (g : Fragment) : Option Zero :=
   if g.start = 0 then some (zero4of cfg p linkBroadcast) else none
+
+/-- The header of a reassembled IPv4 datagram of `n` data octets, from the
+offset-zero fragment's header `h`. RFC 791 3.2 reassembly: step (11) "put
+header in header buffer", and on completion step (14) "TL <- TDL+(IHL*4)".
+More Fragments and the Fragment Offset are cleared, so the header describes
+the whole datagram (`FictionetSpec.Ip.Ipv4Reassembly`: "mf := false,
+fragmentOffset := 0"); Don't Fragment and the reserved flag are kept. AH
+covers Total Length (RFC 4302 3.3.3.1.1.1, immutable) and verifies the
+reassembled datagram (3.4.1), so it sees this length. -/
+def reassembled4 (h : List UInt8) (n : Nat) : List UInt8 :=
+  let total := h.length + n
+  (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
+    (UInt8.ofNat (octet h 6 / 64 * 64))).set 7 0
 
 /-- Total Length is 16 bits (RFC 791 3.1), and EMTU_R bounds what is
 reassembled (RFC 1122 3.3.2). -/
@@ -1498,7 +1583,8 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (sized : z.header.length + n ≤ limit4 cfg)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
-      (dispatch : Dispatch4 cfg z.header out true z.reportable z.invoking (s.put (key4 p) none) s') :
+      (dispatch : Dispatch4 cfg (reassembled4 z.header n) out true z.reportable z.invoking
+        (s.put (key4 p) none) s') :
       Receive4 cfg s p b s'
   /-- Complete, but the first fragment's header makes it too large. -/
   | finishOversize (s p b g n z) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
@@ -2165,6 +2251,18 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
   Routable cfg s true req.source req.destination req.tos
 
+/-- The options an IPv4 datagram this host originates carries: the requested
+ones, with this host's timestamp recorded in every Timestamp option in which
+nothing is recorded yet (pointer 5). RFC 1122 3.2.1.8(e): "The originating
+host MUST record a timestamp in a Timestamp option whose Internet address
+fields are not pre-specified or whose first pre-specified address is the host's
+interface address." `reflectOption4` records with flags 0 and 1, and with flag
+3 only when the address at the pointer, the first pre-specified one, is the
+source. An option already stamped, such as one reflected in an Echo Reply
+(`echoOptions4`), is sent as it stands. -/
+def originOptions4 (s : Machine) (req : Send) : List UInt8 :=
+  stampArea s.now (some req.source) true req.options.length req.options
+
 /-- The IPv4 datagram on the wire (RFC 791 3.1). Version 4; IHL counts the
 options padded with zeros to a 32-bit boundary; TOS, TTL (the request's, else the
 configured one) and Protocol as asked; Total Length is the whole datagram; the
@@ -2180,7 +2278,8 @@ def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   dontFragment bytes = req.dontFragment ∧ moreFragments bytes = false ∧ fragmentOffset bytes = 0 ∧
   ttl4 bytes = req.hopLimit.getD s.ttl ∧ protocol4 bytes = req.protocol ∧
   source4 bytes = req.source ∧ destination4 bytes = req.destination ∧
-  slice bytes 20 length = req.options ++ List.replicate (length - 20 - req.options.length) 0 ∧
+  slice bytes 20 length =
+    originOptions4 s req ++ List.replicate (length - 20 - req.options.length) 0 ∧
   Sums (bytes.take length) ∧ bytes.drop length = req.payload
 
 /-- Identification, as RFC 6864 (which updates RFC 791 3.2 and RFC 1122
@@ -2229,9 +2328,6 @@ external input transition completes. Generated reports are drained in the same
 way. Neither queue can be consumed through the public receive interface.
 -/
 
-def replace (b : List UInt8) (position : Nat) (data : List UInt8) : List UInt8 :=
-  b.take position ++ data ++ b.drop (position + data.length)
-
 def routeAddresses (o : List UInt8) : List (List UInt8) :=
   (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) (7 + 4 * i))
 
@@ -2250,38 +2346,15 @@ def returnRoute4 (c : Control) : List UInt8 × List (List UInt8) :=
           let data := (rest ++ [c.source]).flatten
           (first, [[UInt8.ofNat (octet o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
 
-/-- RFC 791 3.1: update one Record Route or Timestamp option at the host.
-The monotonic clock is not UTC, so the permitted nonstandard timestamp has
-its high bit set. Pre-specified timestamp addresses are updated only on a
-match; full timestamp areas increment the overflow field. -/
-def reflectOption4 (now : Nat) (source o : List UInt8) : List UInt8 :=
-  let ptr := octet o 2
-  let len := octet o 1
-  if octet o 0 = 7 then
-    if ptr + 3 ≤ len then
-      replace (replace o (ptr - 1) source) 2 [UInt8.ofNat (ptr + 4)]
-    else o
-  else if octet o 0 = 68 then
-    let flag := octet o 3 % 16
-    let overflow := octet o 3 / 16
-    let stamp := lengthOctets (2 ^ 31 + now % 2 ^ 31)
-    if len < ptr then
-      if overflow < 15 then replace o 3 [UInt8.ofNat ((overflow + 1) * 16 + flag)] else o
-    else if flag = 0 ∧ ptr + 3 ≤ len then
-      replace (replace o (ptr - 1) stamp) 2 [UInt8.ofNat (ptr + 4)]
-    else if flag = 1 ∧ ptr + 7 ≤ len then
-      replace (replace o (ptr - 1) (source ++ stamp)) 2 [UInt8.ofNat (ptr + 8)]
-    else if flag = 3 ∧ ptr + 7 ≤ len ∧ slice o (ptr - 1) (ptr + 3) = source then
-      replace (replace o (ptr + 3) stamp) 2 [UInt8.ofNat (ptr + 8)]
-    else o
-  else o
-
 /-- RFC 1122 3.2.2.6: reflected Record Route and Timestamp options retain
-their entire allocated area. No source route is copied without reversal. -/
+their entire allocated area. No source route is copied without reversal.
+Record Route is updated here (`reflectOption4`). A Timestamp option already
+holds this host's stamp, added when the request arrived (`stampHeader4` in
+`Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. -/
 def echoOptions4 (s : Machine) (c : Control) (source : List UInt8) : List UInt8 :=
   ((returnRoute4 c).2 ++
     ((options4 c.header).filter (fun o => octet o 0 == 7 || octet o 0 == 68)).map
-      (reflectOption4 s.now source)).flatten
+      (fun o => if octet o 0 = 7 then reflectOption4 s.now source o else o)).flatten
 
 def errorQuote (c : Control) : List UInt8 := c.bytes.drop 8
 
@@ -2595,7 +2668,7 @@ def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     protocol4 p = req.protocol ∧ octet p 1 = req.tos ∧
     ttl4 p = req.hopLimit.getD s.ttl ∧ identification p = id ∧
     dontFragment p = false ∧ octet p 6 / 128 = 0 ∧
-    (let original := optionList 40 req.options
+    (let original := optionList 40 (originOptions4 s req)
      options4 p = if fragmentOffset p = 0 then original
        else original.filter (fun o => octet o 0 / 128 == 1)) ∧
     let f := piece4 p
@@ -2983,9 +3056,14 @@ inductive IpsecCleartext where
   | discard
   deriving DecidableEq
 
+/-- `openPacket id sequence d` verifies delivery `d` under SA `id`.
+`sealPacket id sequence nextHeader header payload` protects `payload` under SA
+`id`: `header` is the IP header the sealed bytes will follow (the IPv4 header
+with its options, or the IPv6 base header and the extension headers before
+AH or ESP), as the sender emits it. -/
 structure IpsecTransforms where
   openPacket : Nat → Nat → Delivery → Option (Nat × List UInt8)
-  sealPacket : Nat → Nat → Nat → List UInt8 → Option (List UInt8)
+  sealPacket : Nat → Nat → Nat → List UInt8 → List UInt8 → Option (List UInt8)
 
 /-- A delivery as AH verifies it: in its header and its invoking datagram,
 every field that may change in transit is zeros (RFC 4302 3.3.3.1). For IPv4,
@@ -3050,10 +3128,10 @@ With replay disabled the low transmitted bits may cycle as the RFC permits.
 Sealing is complete before the protected IP packet is fragmented (RFC 4302
 section 3.3.4; RFC 4303 section 3.3.4). -/
 def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
-    (nh : Nat) (payload sealed : List UInt8) : Prop :=
+    (nh : Nat) (header payload sealed : List UInt8) : Prop :=
   before.Valid ∧ before.inbound = false ∧
   (before.replay = true → before.sent + 1 < (if before.esn then 2^64 else 2^32)) ∧
-  crypto.sealPacket before.id (before.sent + 1) nh payload = some sealed ∧
+  crypto.sealPacket before.id (before.sent + 1) nh header payload = some sealed ∧
   field32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
   field32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
   after = { before with sent := before.sent + 1 }
@@ -3066,16 +3144,17 @@ No result authorizes bypassing the ordinary IP/transport validity checks. -/
 structure IpsecServiceContract (crypto : IpsecTransforms)
     (install : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receive : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
-    (send : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop where
+    (send : IpsecSa → Nat → List UInt8 → List UInt8 → Option (IpsecSa × List UInt8)) : Prop where
   installs : ∀ sas a after, install sas a = some after →
     a.Initial ∧ (∀ b ∈ sas, b.id ≠ a.id) ∧ after = sas ++ [a]
   installs_when_new : ∀ sas a, a.Initial → (∀ b ∈ sas, b.id ≠ a.id) →
     install sas a = some (sas ++ [a])
   receives : ∀ sas d, IpsecReceive crypto sas d (receive sas d).1 (receive sas d).2
-  sends : ∀ a nh data after sealed, send a nh data = some (after, sealed) →
-    IpsecSend crypto a after nh data sealed
-  sends_when_possible : ∀ a nh data, (∃ after sealed, IpsecSend crypto a after nh data sealed) →
-    ∃ result, send a nh data = some result
+  sends : ∀ a nh header data after sealed, send a nh header data = some (after, sealed) →
+    IpsecSend crypto a after nh header data sealed
+  sends_when_possible : ∀ a nh header data,
+    (∃ after sealed, IpsecSend crypto a after nh header data sealed) →
+    ∃ result, send a nh header data = some result
   /-- RFC 4302 3.3.3.1: "If a field may be modified during transit, the value
   of the field is set to zero for purposes of the ICV computation": the IPv4
   DSCP, ECN, Flags, Fragment Offset, TTL and Header Checksum (3.3.3.1.1.1) and
@@ -3085,16 +3164,29 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
   treated as zero-valued octets when computing or verifying the packet's
   authenticating value" (RFC 4302 3.3.3.1.2.2). AH verification gives the
   result it gives with those fields zeroed, so it cannot depend on them.
-  `sealPacket` takes no IP header. -/
+  `ah_seals_send_form` is the sender's side. -/
   ah_zeroes_mutable : ∀ id sequence d, d.protocol = 51 →
     crypto.openPacket id sequence d = crypto.openPacket id sequence d.ahZeroMutable
+  /-- The AH sender's ICV (RFC 4302 3.3.3, 3.3.3.1): "If a field may be
+  modified during transit, the value of the field is set to zero for purposes
+  of the ICV computation. If a field is mutable, but its value at the (IPsec)
+  receiver is predictable, then that value is inserted into the field". And
+  A2: given an atomic Fragment header, "before doing ICV processing, AH MUST
+  first 'remove' (or skip over) this header and change the previous header's
+  'Next Header' field to be the 'Next Header' field in the Fragmentation
+  Extension Header". Sealing under an AH SA gives the result it gives for the
+  header in that form (`FictionetSpec.Ip.ahSendForm`), so the ICV depends on
+  the header only through it. -/
+  ah_seals_send_form : ∀ (a : IpsecSa) sequence nh header payload, a.protocol = 51 →
+    crypto.sealPacket a.id sequence nh header payload =
+      crypto.sealPacket a.id sequence nh (FictionetSpec.Ip.ahSendForm a.ipv6 header) payload
   /-- RFC 4303 2.6: "A transmitter MUST be capable of generating dummy packets
   marked with this value in the next protocol field". Every outbound ESP SA that
   may still send seals a packet with Next Header 59; through `sends` it is an
   `IpsecSend`, so `crypto.sealPacket` returns it. -/
   sends_dummy : ∀ a, a.Valid → a.inbound = false → a.protocol = 50 →
     (a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) →
-    ∃ data result, send a 59 data = some result
+    ∃ header data result, send a 59 header data = some result
 
 /-! ## Obligations for an implementation -/
 
@@ -3107,7 +3199,8 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
     (interpret : RustState → Machine) (reachable : RustState → Prop)
     (crypto : IpsecTransforms) (installSecurity : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receiveSecurity : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
-    (sendSecurity : IpsecSa → Nat → List UInt8 → Option (IpsecSa × List UInt8)) : Prop :=
+    (sendSecurity : IpsecSa → Nat → List UInt8 → List UInt8 → Option (IpsecSa × List UInt8)) :
+    Prop :=
   IpsecServiceContract crypto installSecurity receiveSecurity sendSecurity ∧
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
@@ -3473,11 +3566,52 @@ example (crypto : IpsecTransforms) install receive send
     (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
     (valid : a.Valid) (outbound : a.inbound = false) (esp : a.protocol = 50)
     (room : a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) :
-    ∃ data sealed, crypto.sealPacket a.id (a.sent + 1) 59 data = some sealed ∧
+    ∃ header data sealed, crypto.sealPacket a.id (a.sent + 1) 59 header data = some sealed ∧
       field32 sealed 4 = (a.sent + 1) % 2^32 := by
-  obtain ⟨data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
-  obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ := contract.sends a 59 data after sealed sent
-  exact ⟨data, sealed, sealedOk, by simpa [esp] using sequenceOk⟩
+  obtain ⟨header, data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
+  obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ :=
+    contract.sends a 59 header data after sealed sent
+  exact ⟨header, data, sealed, sealedOk, by simpa [esp] using sequenceOk⟩
+
+/-- RFC 4302 3.3.3.1, A2: under the service contract, two headers with the
+same form for the ICV (`FictionetSpec.Ip.ahSendForm`), for example ones that
+differ only in TTL, seal to the same result under an AH SA. -/
+example (crypto : IpsecTransforms) install receive send
+    (contract : IpsecServiceContract crypto install receive send) (a : IpsecSa)
+    (ah : a.protocol = 51) (sequence nh : Nat) (h1 h2 payload : List UInt8)
+    (same : FictionetSpec.Ip.ahSendForm a.ipv6 h1 = FictionetSpec.Ip.ahSendForm a.ipv6 h2) :
+    crypto.sealPacket a.id sequence nh h1 payload = crypto.sealPacket a.id sequence nh h2 payload := by
+  rw [contract.ah_seals_send_form a sequence nh h1 payload ah, same,
+    ← contract.ah_seals_send_form a sequence nh h2 payload ah]
+
+/-- RFC 1122 3.2.1.8(e), destination: a received header whose flag 0
+Timestamp option has one free slot is passed on with this host's nonstandard
+timestamp (high bit set) in the slot and the pointer at 9. -/
+def stampBase4 : List UInt8 :=
+  [0x47, 0, 0, 28, 0, 1, 0, 0, 64, 17, 0, 0, 192, 0, 2, 1, 10, 0, 0, 1]
+
+example : stampHeader4 5 (some [10, 0, 0, 1]) (stampBase4 ++ [68, 8, 5, 0, 0, 0, 0, 0]) =
+    stampBase4 ++ [68, 8, 9, 0, 128, 0, 0, 5] := by
+  decide +kernel
+
+/-- RFC 1122 3.2.1.8(e), origination: a requested Timestamp option in which
+nothing is recorded gets this host's timestamp; one already stamped, such as
+one reflected in an Echo Reply, is sent as it stands. -/
+example (s : Machine) (req : Send) (now : s.now = 5) (source : req.source = [10, 0, 0, 1]) :
+    (req.options = [68, 8, 5, 0, 0, 0, 0, 0] →
+      originOptions4 s req = [68, 8, 9, 0, 128, 0, 0, 5]) ∧
+    (req.options = [68, 8, 9, 0, 128, 0, 0, 2] →
+      originOptions4 s req = [68, 8, 9, 0, 128, 0, 0, 2]) := by
+  constructor <;> intro options <;> rw [originOptions4, now, source, options] <;> decide +kernel
+
+/-- RFC 791 3.2 step (14), "TL <- TDL+(IHL*4)": the offset-zero fragment's
+header (Total Length 28, Don't Fragment clear, More Fragments set) for a
+datagram of 100 data octets becomes a header with Total Length 120 and More
+Fragments and Fragment Offset clear. -/
+example : reassembled4 [0x45, 0, 0, 28, 0, 1, 0x20, 0, 64, 51, 0xAB, 0xCD,
+      192, 0, 2, 1, 10, 0, 0, 1] 100 =
+    [0x45, 0, 0, 120, 0, 1, 0, 0, 64, 51, 0xAB, 0xCD, 192, 0, 2, 1, 10, 0, 0, 1] := by
+  decide +kernel
 
 /-- RFC 1122 section 3.2.2.1: a received Destination Unreachable, whatever its
 code, is never proof of a dead gateway. Reporting it leaves the failed-gateway
