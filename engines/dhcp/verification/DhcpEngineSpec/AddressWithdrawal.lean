@@ -4,8 +4,8 @@ import DhcpEngineSpec.ClientLifecycle
 
 Architecture review must-fix 4: DHCP can withdraw an address that the
 layers using it keep. The shared contract is `AddressView` in core
-address-spec: DHCP's view is `ClientState.addresses`, each call reports
-`addressChanges`, and each consumer applies them before any later send.
+address-spec: DHCP's view is `ClientState.addresses`, and after each call
+every consumer takes that view before any later send.
 
 General results, for every client run:
 - `pump_unexpired`, `transition_view_live`, `run_view_live`: after any
@@ -21,9 +21,8 @@ The review's witness, with what each owner does
   host;
 - the lease expires; nobody drains DHCP's queue, so the `stopAddress`
   notice waits behind the old outputs (the delayed observer);
-- DHCP: A leaves the view in the expiry call and the call reports exactly
-  `withdraw A`;
-- IP: its own addresses follow the report, and RFC 1122's own-source rule
+- DHCP: A leaves the view in the expiry call;
+- IP: its own addresses follow the view, and RFC 1122's own-source rule
   refuses both queued sends from A at the transmission boundary;
 - DHCP then acquires B with the same observer still delayed; the view and
   IP's addresses hold B, so a later lookup selects B, and A stays refused.
@@ -36,7 +35,7 @@ on withdraws it, and expiry withdraws it even if the RELEASE never drains.
 
 namespace DhcpEngineSpec.AddressWithdrawal
 
-open AddressesRoutes AddressesRoutes.AddressChange
+open AddressesRoutes
 
 /-! ## Every run -/
 
@@ -120,8 +119,12 @@ def addrB : Dhcp.IPv4 := 0xc000020b
 /-- The view as IP's IPv4 addresses. -/
 def view4 (s : ClientState) : List (BitVec 32) := s.addresses.map UInt32.toBitVec
 
-/-- The host interface, configured from DHCP's view in REBINDING. -/
-def host : Host4 := { own := view4 rebinding, directedBroadcast := [0xc00002ff], groups := [] }
+/-- The host interface with its own addresses set to a DHCP view. -/
+def hostAt (s : ClientState) : Host4 :=
+  { own := view4 s, directedBroadcast := [0xc00002ff], groups := [] }
+
+/-- The host interface in REBINDING. -/
+abbrev host : Host4 := hostAt rebinding
 
 /-- An application datagram from A to 192.0.2.1, queued in the host. -/
 def appSource : BitVec 32 := addrA.toBitVec
@@ -132,12 +135,6 @@ def queuedFrom (s : ClientState) (a : Dhcp.IPv4) : Bool :=
   s.outputs.any fun o => match o with
     | .send x => x.dest.srcIp == some a
     | _ => false
-
-private theorem rebind_due' :
-    timerKind exampleClient { cRenewing with now := cRenewing.now + 1350000 } =
-      some .rebind := by decide
-
-private theorem rebinding_quiet : timerKind exampleClient rebinding = none := by decide
 
 /-- The expiry call. -/
 theorem expiry_step : ClientTransition exampleClient exampleEntropy rebinding
@@ -154,10 +151,6 @@ theorem expiry_run :
         .consumed, .consumed, .consumed] expired :=
   client_lifecycle.1
 
-/-- IP's addresses after the expiry call's changes. -/
-def hostAfterExpiry : Host4 :=
-  host.configure (diff (view4 rebinding) (view4 expired))
-
 /-- What each owner does when the lease on A expires with sends from A
 queued and the notice reader delayed. -/
 theorem expiry_owner_duties :
@@ -165,19 +158,16 @@ theorem expiry_owner_duties :
     -- from A would pass the own-source rule.
     rebinding.addresses = [addrA] ∧ queuedFrom rebinding addrA = true ∧
     MaySend4 host false true false appSource appDestination ∧
-    -- DHCP: A leaves the view in the expiry call, which reports exactly
-    -- its withdrawal. Its own rebinding request from A is still queued,
-    -- and the `stopAddress` notice waits for the delayed reader.
-    expired.addresses = [] ∧ addressChanges rebinding expired = [.withdraw addrA] ∧
-    queuedFrom expired addrA = true ∧
+    -- DHCP: A leaves the view in the expiry call. Its own rebinding
+    -- request from A is still queued, and the `stopAddress` notice waits
+    -- for the delayed reader.
+    expired.addresses = [] ∧ queuedFrom expired addrA = true ∧
     expired.outputs.getLast? = some (.notice (.stopAddress addrA)) ∧
-    -- IP: its addresses are DHCP's new view, and the own-source rule
+    -- IP: with its addresses set to DHCP's new view, the own-source rule
     -- refuses every send from A, the queued datagram and DHCP's request.
-    Current hostAfterExpiry.own (view4 expired) ∧
     (∀ (initializing outside linkBroadcast : Bool) (destination : BitVec 32),
-      ¬ MaySend4 hostAfterExpiry initializing outside linkBroadcast appSource destination) := by
-  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    configure_current (fun _ => Iff.rfl), ?_⟩
+      ¬ MaySend4 (hostAt expired) initializing outside linkBroadcast appSource destination) := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
   intro initializing outside linkBroadcast destination
   exact withdrawn_source_refused4 (by decide) (by decide) _ _ _ _
 
@@ -249,30 +239,19 @@ theorem reacquire_run :
     .step (.clear (.done _ e3_quiet) (by decide) (by decide) (by decide)) (.done _ e4_quiet)
   exact .append (.append (.append (.append expiry_run start) offer) ack) probe
 
-/-- IP's addresses after the four reacquisition calls' changes. -/
-def hostWithB : Host4 :=
-  hostAfterExpiry.configure (diff (view4 e3) (view4 e4))
-
 /-- RFC 2131 section 4.4.5: the client acquires B while the delayed reader
 still has not drained the old `stopAddress` notice. The view and IP's
 addresses hold B and not A; a send from B passes the own-source rule and
 a send from A is still refused. -/
 theorem reacquire_selects_b :
     e1.addresses = [] ∧ e2.addresses = [] ∧ e3.addresses = [] ∧
-    e4.addresses = [addrB] ∧ addressChanges e3 e4 = [.assign addrB] ∧
+    e4.addresses = [addrB] ∧
     .notice (.stopAddress addrA) ∈ e4.outputs ∧
     .notice (.addressChanged addrA addrB) ∈ e4.outputs ∧
-    Current hostWithB.own (view4 e4) ∧
-    MaySend4 hostWithB false true false addrB.toBitVec appDestination ∧
+    MaySend4 (hostAt e4) false true false addrB.toBitVec appDestination ∧
     (∀ (initializing outside linkBroadcast : Bool) (destination : BitVec 32),
-      ¬ MaySend4 hostWithB initializing outside linkBroadcast appSource destination) := by
-  have current : Current hostAfterExpiry.own (view4 e3) := by
-    have h := (expiry_owner_duties).2.2.2.2.2.2.2.1
-    have same : view4 e3 = view4 expired := by decide
-    rw [same]
-    exact h
-  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    configure_current current, by decide, ?_⟩
+      ¬ MaySend4 (hostAt e4) initializing outside linkBroadcast appSource destination) := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
   intro initializing outside linkBroadcast destination
   exact withdrawn_source_refused4 (by decide) (by decide) _ _ _ _
 
@@ -341,17 +320,18 @@ theorem release_run : ∃ o0 o1 o2,
     (drain_step 3 _ h3)
 
 /-- While the RELEASE waits, A stays in the view and IP admits the
-RELEASE from A (RFC 1122 3.2.1.3). The drain that hands it on reports
-exactly `withdraw A`; after it, IP refuses every send from A. -/
+RELEASE from A (RFC 1122 3.2.1.3). The drain that hands it on drops A
+from the view; after it, IP refuses every send from A. -/
 theorem release_drain_withdraws :
     cReleased.lease = none ∧ cReleased.addresses = [addrA] ∧ releaseNext.addresses = [addrA] ∧
     releaseSend.dest.srcIp = some addrA ∧
-    MaySend4 host false true false addrA.toBitVec releaseSend.dest.dstIp.toBitVec ∧
-    releaseSent.addresses = [] ∧ addressChanges releaseNext releaseSent = [.withdraw addrA] ∧
+    MaySend4 (hostAt releaseNext) false true false addrA.toBitVec
+      releaseSend.dest.dstIp.toBitVec ∧
+    releaseSent.addresses = [] ∧
     (∀ (initializing outside linkBroadcast : Bool) (destination : BitVec 32),
-      ¬ MaySend4 (host.configure (diff (view4 releaseNext) (view4 releaseSent)))
-        initializing outside linkBroadcast addrA.toBitVec destination) := by
-  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
+      ¬ MaySend4 (hostAt releaseSent) initializing outside linkBroadcast addrA.toBitVec
+        destination) := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide, by decide, ?_⟩
   intro initializing outside linkBroadcast destination
   exact withdrawn_source_refused4 (by decide) (by decide) _ _ _ _
 
