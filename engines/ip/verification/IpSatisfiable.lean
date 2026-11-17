@@ -6,7 +6,11 @@ Spec-only; this file imports no translation. It gives a plain Lean model of an
 IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). This does not cover the
 protocol host contracts omitted by those structures; `run_input_disagreement`
-exhibits their incompatible receive interpretations:
+exhibits their incompatible receive interpretations. It also does not meet
+the retained-state bound or mandatory ESP framing requirements:
+`IpSpec.Interface.no_discard_bound` rules out a discard bound for every engine
+satisfying the current obligations, and `shortEsp_sent` emits octets that
+`shortEsp_not_encoded` proves cannot satisfy the protocol's ESP encoder:
 
 * the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
   (`codec`): the IPv4, IPv6, ICMP and ICMPv6 receivers reject exactly for real
@@ -623,6 +627,48 @@ theorem security_contract : IpSpec.IpsecServiceContract crypto secInstall secRec
       exact Nat.mod_mod _ _
 
 end Security
+
+/-- The current send rule accepts a nine-octet ESP dummy packet even though
+no protocol ESP encoding can have that length (RFC 4303 sections 2.5, 2.6). -/
+def shortEspSa : IpSpec.IpsecSa :=
+  { id := 0, ipv6 := false, protocol := 50, spi := 256, source := none,
+    destination := none, tunnel := false, esn := false, integrity := true,
+    inbound := false }
+
+def shortEsp : Bytes := [0, 0, 1, 0, 0, 0, 0, 1, 59]
+
+theorem shortEsp_send :
+    IpSpec.IpsecSend crypto shortEspSa { shortEspSa with sent := 1 }
+      59 [] [0, 0, 1, 0, 0, 0, 0, 1] shortEsp := by
+  refine ⟨by simp [IpSpec.IpsecSa.Valid, shortEspSa], rfl, by decide +kernel,
+    rfl, by decide +kernel, by decide +kernel, rfl⟩
+
+/-- The simultaneous witness really emits these malformed octets; this is
+not just an unused permissive branch of its send relation. -/
+theorem shortEsp_sent : ∃ after,
+    secSend shortEspSa 59 [] [0, 0, 1, 0, 0, 0, 0, 1] = some (after, shortEsp) := by
+  obtain ⟨⟨after, sealed⟩, sent⟩ := security_contract.sends_when_possible
+    shortEspSa 59 [] [0, 0, 1, 0, 0, 0, 0, 1] ⟨_, _, shortEsp_send⟩
+  have rule := security_contract.sends _ _ _ _ _ _ sent
+  have produced := rule.2.2.2.1
+  change some shortEsp = some sealed at produced
+  cases produced
+  exact ⟨after, sent⟩
+
+theorem shortEsp_not_encoded : ¬ ∃ p, EspEncodes p shortEsp := by
+  rintro ⟨p, meaning, _, length, _⟩
+  have decoded : espMeaning shortEsp = some ⟨256, 1, [59]⟩ := by decide +kernel
+  rw [decoded] at meaning
+  cases meaning
+  simp at length
+
+theorem shortEsp_no_plaintext : espPlaintextMeaning (shortEsp.drop 8) = none := by
+  decide +kernel
+
+#print axioms shortEsp_send
+#print axioms shortEsp_sent
+#print axioms shortEsp_not_encoded
+#print axioms shortEsp_no_plaintext
 
 /-- The finding behind the provider above: under the contract, for a fixed SA
 id and sequence number, the SPI field of the sealed dummy packet takes every
