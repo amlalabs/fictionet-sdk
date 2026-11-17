@@ -206,7 +206,7 @@ theorem exchange_post (r : heap.Ranked K) (n : Nat) (h : Links r n) (a b : Usize
     by_cases h1 : j = b.val
     · subst h1; simp [hf, show b.val < r.order.val.length by omega]
     · by_cases h2 : j = a.val
-      · subst h2; simp [Ne.symm h1, hs, show a.val < r.order.val.length by omega] <;> (intro e; rw [e])
+      · subst h2; simp [Ne.symm h1, hs, show a.val < r.order.val.length by omega]; intro e; rw [e]
       · simp [Ne.symm h1, Ne.symm h2, h1, h2, ordAt]
   have hrow : ∀ id, rowOf (swapped r a b first second) id = if id = ordAt r a.val then some b.val
       else if id = ordAt r b.val then some a.val else rowOf r id := by
@@ -313,8 +313,8 @@ structure HoleInv (lt : T → T → Bool) (rows : List (Option T)) (len a : Nat)
   alt : a < len
 
 theorem hole_step {T : Type} {lt : T → T → Bool} (o : Order lt) {rows : List (Option T)} {len a : Nat}
-    (inv : HoleInv lt rows len a) (ha : 0 < a) (x y : T) (hx : get rows a = some x)
-    (hy : get rows (par a) = some y) (hlt : lt x y = true) :
+    (inv : HoleInv lt rows len a) (ha : 0 < a) (y : T)
+    (hy : get rows (par a) = some y) :
     HoleInv lt (sw rows a (par a)) len (par a) := by
   have hpa := par_lt a ha
   have hal := inv.alt
@@ -408,7 +408,7 @@ theorem up_loop_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K 
       · rename_i hbt
         have hlt : lt x y = true := by rw [← hb]; exact hbt
         step with exchange_spec copy inst r n h at' parent hal (by omega) as ⟨r1, h1, hl1, hk1, hs1⟩
-        have inv' := hole_step o inv hpos' x y hx hy hlt
+        have inv' := hole_step o inv hpos' y hy
         rw [← hpv, ← hs1, ← hl1] at inv'
         apply WP.spec_mono (ih parent.val (by omega) r1 parent rfl h1 inv')
         intro z ⟨z1, z2, z3, z4, z5⟩
@@ -783,7 +783,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
       obtain ⟨_z2, back2⟩ := p2
       simp only at hp2b; subst hp2b
       step as ⟨len1, hlen1⟩
-      simp only [alloc.vec.Vec.set_val_eq, bind_ok] at *
+      simp only [alloc.vec.Vec.set_val_eq] at *
       apply core (r.order.set r.len id) (by simp; omega) (fun i => ?_) len1 hlen1
       rw [alloc.vec.Vec.set_val_eq]
       exact ordAt_set r r.len.val id hlo' i
@@ -1002,7 +1002,7 @@ def u128Lt (a b : U128) : Bool := decide (a.val < b.val)
 
 theorem u128_pure : PureB U128.Insts.Fictionet_coreHeapBefore u128Lt := by
   intro a b
-  simp [U128.Insts.Fictionet_coreHeapBefore, U128.Insts.Fictionet_coreHeapBefore.before, u128Lt]
+  simp [U128.Insts.Fictionet_coreHeapBefore.before, u128Lt]
 
 theorem u128_order : Order u128Lt := by
   refine ⟨fun a => by simp [u128Lt], fun a b c h1 h2 => ?_, fun a b c h1 h2 => ?_⟩ <;>
