@@ -23,78 +23,6 @@ noncomputable section
 
 namespace fictionet_core
 
-/-- [core::array::{impl core::hash::Hash for [T; N]}::hash]:
-    Source: '/rustc/library/core/src/array/mod.rs'
-    Name pattern: [core::array::{core::hash::Hash<[@T; @N]>}::hash]
-    Visibility: public -/
-@[rust_fun "core::array::{core::hash::Hash<[@T; @N]>}::hash"]
-axiom Array.Insts.CoreHashHash.hash
-  {T : Type _} {H : Type _} {N : Std.Usize} (hashHashInst : core.hash.Hash T)
-  (hashHasherInst : core.hash.Hasher H) :
-  Array T N → H → Result H
-
-/-- [core::fmt::{impl core::fmt::Display for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<!>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<!>}::fmt"]
-axiom Never.Insts.CoreFmtDisplay.fmt
-  :
-  Never → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<!>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<!>"]
-def Never.Insts.CoreFmtDisplay : core.fmt.Display Never := {
-  fmt := Never.Insts.CoreFmtDisplay.fmt
-}
-
-/-- [core::fmt::{impl core::fmt::Debug for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<!>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<!>}::fmt"]
-axiom Never.Insts.CoreFmtDebug.fmt
-  :
-  Never → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<!>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<!>"]
-def Never.Insts.CoreFmtDebug : core.fmt.Debug Never := {
-  fmt := Never.Insts.CoreFmtDebug.fmt
-}
-
-/-- Trait implementation: [core::error::{impl core::error::Error for !}]
-    Source: '/rustc/library/core/src/error.rs'
-    Name pattern: [core::error::Error<!>] -/
-@[reducible, rust_trait_impl "core::error::Error<!>"]
-def Never.Insts.CoreErrorError : core.error.Error Never := {
-  fmtDebugInst := Never.Insts.CoreFmtDebug
-  fmtDisplayInst := Never.Insts.CoreFmtDisplay
-}
-
-/-- [core::hash::impls::{impl core::hash::Hash for u8}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<u8>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<u8>}::hash"]
-axiom U8.Insts.CoreHashHash.hash
-  {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U8 → H → Result H
-
-/-- Trait implementation: [core::hash::impls::{impl core::hash::Hash for u8}]
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::Hash<u8>] -/
-@[reducible, rust_trait_impl "core::hash::Hash<u8>"]
-def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
-  hash := fun {H : Type} (HasherInst : core.hash.Hasher H) =>
-    U8.Insts.CoreHashHash.hash HasherInst
-}
-
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
@@ -102,24 +30,6 @@ def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]
 axiom U64.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U64 → H → Result H
-
-/-- [core::hash::impls::{impl core::hash::Hash for u128}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<u128>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<u128>}::hash"]
-axiom U128.Insts.CoreHashHash.hash
-  {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U128 → H → Result H
-
-/-- [core::hash::impls::{impl core::hash::Hash for [T]}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<[@T]>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<[@T]>}::hash"]
-axiom Slice.Insts.CoreHashHash.hash
-  {T : Type _} {H : Type _} (HashInst : core.hash.Hash T) (HasherInst :
-  core.hash.Hasher H) :
-  Slice T → H → Result H
 
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
@@ -135,14 +45,6 @@ def core.marker.PhantomData (T : Type _) := Unit
 @[rust_fun "core::f64::{f64}::from_bits"]
 axiom core.f64.F64.from_bits : Std.U64 → Result F64
 
-/-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shl"]
-axiom core.num.U64.checked_shl
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
-
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::wrapping_neg]
@@ -151,129 +53,1071 @@ axiom core.num.U64.checked_shl
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
 
-/-- [rand_chacha::chacha::ChaCha20Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::ChaCha20Rng]
+/-- [fictionet_core::byte_stream::OnConflict]
+    Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-@[rust_type "rand_chacha::chacha::ChaCha20Rng"]
-axiom rand_chacha.chacha.ChaCha20Rng : Type
+@[discriminant isize]
+inductive byte_stream.OnConflict where
+| KeepFirst : byte_stream.OnConflict
+| Refuse : byte_stream.OnConflict
 
-/-- Trait declaration: [rand_core::seedable_rng::SeedableRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/seedable_rng.rs'
-    Name pattern: [rand_core::seedable_rng::SeedableRng]
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}::clone]:
+    Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-@[rust_trait "rand_core::seedable_rng::SeedableRng"
-  (parentClauses := ["corecloneCloneInst", "coredefaultDefaultInst", "coreconvertAsRefSelf_SeedSliceU8Inst", "coreconvertAsMutSelf_SeedSliceU8Inst"])]
-structure rand_core.seedable_rng.SeedableRng (Self : Type _) (Self_Seed :
-  Type _) where
-  corecloneCloneInst : core.clone.Clone Self_Seed
-  coredefaultDefaultInst : core.default.Default Self_Seed
-  coreconvertAsRefSelf_SeedSliceU8Inst : core.convert.AsRef Self_Seed (Slice
-    Std.U8)
-  coreconvertAsMutSelf_SeedSliceU8Inst : core.convert.AsMut Self_Seed (Slice
-    Std.U8)
-  from_seed : Self_Seed → Result Self
+def byte_stream.OnConflict.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnConflict) : Result byte_stream.OnConflict := do
+  ok self
 
-/-- [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}::from_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>}::from_seed]
-    Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>}::from_seed"]
-axiom
-  rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-  : Array Std.U8 32#usize → Result rand_chacha.chacha.ChaCha20Rng
-
-/-- Trait implementation: [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>] -/
-@[reducible, rust_trait_impl
-  "rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>"]
-def
-  rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832
-  : rand_core.seedable_rng.SeedableRng rand_chacha.chacha.ChaCha20Rng (Array
-  Std.U8 32#usize) := {
-  corecloneCloneInst := core.clone.CloneArray 32#usize core.clone.CloneU8
-  coredefaultDefaultInst := core.default.DefaultArray 32#usize
-    core.default.DefaultU8
-  coreconvertAsRefSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
-    Std.U8 32#usize
-  coreconvertAsMutSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsMutSlice
-    Std.U8 32#usize
-  from_seed :=
-    rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnConflict := {
+  clone := byte_stream.OnConflict.Insts.CoreCloneClone.clone
 }
 
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]
-    Visibility: public -/
-@[rust_fun "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_seed
-  : rand_chacha.chacha.ChaCha20Rng → Result (Array Std.U8 32#usize)
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnConflict := {
+  cloneInst := byte_stream.OnConflict.Insts.CoreCloneClone
+}
 
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]
-    Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_stream
-  : rand_chacha.chacha.ChaCha20Rng → Result Std.U64
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnConflict := {
+}
 
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}::eq]:
+    Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_word_pos
-  : rand_chacha.chacha.ChaCha20Rng → Result Std.U128
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+  (self : byte_stream.OnConflict) (other : byte_stream.OnConflict) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
 
-/-- Trait declaration: [rand_core::TryRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::TryRng]
-    Visibility: public -/
-@[rust_trait "rand_core::TryRng" (parentClauses := ["coreerrorErrorInst"])]
-structure rand_core.TryRng (Self : Type _) (Self_Error : Type _) where
-  coreerrorErrorInst : core.error.Error Self_Error
-  try_next_u32 : Self → Result ((core.result.Result Std.U32 Self_Error) ×
-    Self)
-  try_next_u64 : Self → Result ((core.result.Result Std.U64 Self_Error) ×
-    Self)
-  try_fill_bytes : Self → Slice Std.U8 → Result ((core.result.Result Unit
-    Self_Error) × Self × (Slice Std.U8))
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict :
+  core.cmp.PartialEq byte_stream.OnConflict byte_stream.OnConflict := {
+  eq := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+}
 
-/-- Trait declaration: [rand_core::Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::Rng]
-    Visibility: public -/
-@[rust_trait "rand_core::Rng" (parentClauses := ["TryRngSelfNeverInst"])]
-structure rand_core.Rng (Self : Type _) where
-  TryRngSelfNeverInst : rand_core.TryRng Self Never
-  next_u32 : Self → Result (Std.U32 × Self)
-  next_u64 : Self → Result (Std.U64 × Self)
-  fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnConflict.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnConflict := {
+  partialEqInst := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnConflict.Insts.CoreCmpEq
+}
 
-/-- Trait declaration: [rand_core::TryCryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::TryCryptoRng]
+/-- [fictionet_core::byte_stream::OnOverflow]
+    Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-@[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
-structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
-  where
-  TryRngInst : rand_core.TryRng Self Self_Clause0_Error
+@[discriminant isize]
+inductive byte_stream.OnOverflow where
+| Trim : byte_stream.OnOverflow
+| Refuse : byte_stream.OnOverflow
 
-/-- Trait declaration: [rand_core::CryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::CryptoRng]
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}::clone]:
+    Source: 'core/src/byte_stream.rs'
     Visibility: public -/
-@[rust_trait "rand_core::CryptoRng"
-  (parentClauses := ["RngInst", "TryCryptoRngInst"])]
-structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
-  Type _) where
-  RngInst : rand_core.Rng Self
-  TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
+def byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnOverflow) : Result byte_stream.OnOverflow := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnOverflow := {
+  clone := byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnOverflow := {
+  cloneInst := byte_stream.OnOverflow.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnOverflow := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+  (self : byte_stream.OnOverflow) (other : byte_stream.OnOverflow) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow :
+  core.cmp.PartialEq byte_stream.OnOverflow byte_stream.OnOverflow := {
+  eq := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnOverflow.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnOverflow := {
+  partialEqInst := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnOverflow.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Choice]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Choice where
+  conflict : byte_stream.OnConflict
+  overflow : byte_stream.OnOverflow
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCloneClone.clone
+  (self : byte_stream.Choice) : Result byte_stream.Choice := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Choice := {
+  clone := byte_stream.Choice.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Choice := {
+  cloneInst := byte_stream.Choice.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Choice := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+  (self : byte_stream.Choice) (other : byte_stream.Choice) : Result Bool := do
+  let b ←
+    byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq self.conflict
+      other.conflict
+  if b
+  then
+    byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq self.overflow
+      other.overflow
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice : core.cmp.PartialEq
+  byte_stream.Choice byte_stream.Choice := {
+  eq := byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Choice) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Choice := {
+  partialEqInst := byte_stream.Choice.Insts.CoreCmpPartialEqChoice
+  assert_fields_are_eq :=
+    byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::Refusal]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.Refusal where
+| Overflow : byte_stream.Refusal
+| Conflict : byte_stream.Refusal
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCloneClone.clone
+  (self : byte_stream.Refusal) : Result byte_stream.Refusal := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Refusal := {
+  clone := byte_stream.Refusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Refusal := {
+  cloneInst := byte_stream.Refusal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Refusal := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  (self : byte_stream.Refusal) (other : byte_stream.Refusal) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
+  byte_stream.Refusal byte_stream.Refusal := {
+  eq := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.Refusal.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Refusal
+  := {
+  partialEqInst := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.Refusal.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::ReceiveBuffer]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.ReceiveBuffer (N : Std.Usize) where
+  bytes : Array Std.U8 N
+  held : Array Bool N
+  head : Std.Usize
+  base : Std.U64
+  right_edge : Std.U64
+  readable_len : Std.Usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.new
+  (N : Std.Usize) (base : Std.U64) : Result (byte_stream.ReceiveBuffer N) := do
+  let a := Array.repeat N 0#u8
+  let a1 := Array.repeat N false
+  let i ← lift (UScalar.cast .U64 N)
+  let i1 ← base + i
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := 0#usize,
+      base,
+      right_edge := i1,
+      readable_len := 0#usize
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::frontier]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.frontier
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  self.base + i
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::right_edge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.impl.right_edge
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  ok self.right_edge
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::window]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.window
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← N - self.readable_len
+  ok (UScalar.cast .U64 i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::slot]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.slot
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (j : Std.Usize) :
+  Result Std.Usize
+  := do
+  let room ← N - self.head
+  if j < room
+  then self.head + j
+  else j - room
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::get]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.get
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) («at» : Std.U64) :
+  Result (Option Std.U8)
+  := do
+  if «at» < self.base
+  then ok none
+  else
+    if «at» >= self.right_edge
+    then ok none
+    else
+      let i ← «at» - self.base
+      let i1 ← lift (UScalar.cast .Usize i)
+      let place ← byte_stream.ReceiveBuffer.slot self i1
+      let b ← Array.index_usize self.held place
+      if b
+      then let i2 ← Array.index_usize self.bytes place
+           ok (some i2)
+      else ok none
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overflows]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overflows
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result Bool
+  := do
+  if length = 0#u64
+  then ok false
+  else
+    if offset >= self.right_edge
+    then ok true
+    else let i ← self.right_edge - offset
+         ok (length > i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overlap]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overlap
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result (Std.Usize × Std.Usize × Std.Usize)
+  := do
+  if offset >= self.right_edge
+  then ok (0#usize, 0#usize, 0#usize)
+  else
+    if offset >= self.base
+    then
+      let i ← offset - self.base
+      let first ← lift (UScalar.cast .Usize i)
+      let room ← N - first
+      let i1 ← lift (UScalar.cast .U64 room)
+      if length < i1
+      then let i2 ← lift (UScalar.cast .Usize length)
+           ok (0#usize, first, i2)
+      else ok (0#usize, first, room)
+    else
+      let gap ← self.base - offset
+      if gap >= length
+      then ok (0#usize, 0#usize, 0#usize)
+      else
+        let rest ← length - gap
+        let i ← lift (UScalar.cast .U64 N)
+        if rest < i
+        then
+          let i1 ← lift (UScalar.cast .Usize gap)
+          let i2 ← lift (UScalar.cast .Usize rest)
+          ok (i1, 0#usize, i2)
+        else let i1 ← lift (UScalar.cast .Usize gap)
+             ok (i1, 0#usize, N)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.conflicts_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i1 ← Array.index_usize self.bytes place
+      let i2 ← skip + k
+      let i3 ← Slice.index_usize data i2
+      if i1 != i3
+      then ok (done true)
+      else let k1 ← k + 1#usize
+           ok (cont k1)
+    else let k1 ← k + 1#usize
+         ok (cont k1)
+  else ok (done false)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.conflicts_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun k1 => byte_stream.ReceiveBuffer.conflicts_loop.body self data skip
+      first count k1)
+    k
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.conflicts
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result Bool
+  := do
+  byte_stream.ReceiveBuffer.conflicts_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.store_loop.body
+  {N : Std.Usize} (data : Slice Std.U8) (skip : Std.Usize) (first : Std.Usize)
+  (count : Std.Usize) (self : byte_stream.ReceiveBuffer N) (k : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N) × Std.Usize)
+    (byte_stream.ReceiveBuffer N))
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then let k1 ← k + 1#usize
+         ok (cont (self, k1))
+    else
+      let i1 ← skip + k
+      let i2 ← Slice.index_usize data i1
+      let a ← Array.update self.bytes place i2
+      let a1 ← Array.update self.held place true
+      let k1 ← k + 1#usize
+      ok (cont ({ self with bytes := a, held := a1 }, k1))
+  else ok (done self)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.store_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  loop
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_loop.body data skip
+      first count self1 k1)
+    (self, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.store
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  byte_stream.ReceiveBuffer.store_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.advance_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (ControlFlow (byte_stream.ReceiveBuffer N) ((Array Std.U8 N) × (Array
+    Bool N) × Std.Usize × Std.U64 × Std.U64 × Std.Usize))
+  := do
+  if self.readable_len < N
+  then
+    let place ← byte_stream.ReceiveBuffer.slot self self.readable_len
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i ← self.readable_len + 1#usize
+      ok (cont { self with readable_len := i })
+    else
+      ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+        self.readable_len))
+  else
+    ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+      self.readable_len))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.advance_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result ((Array Std.U8 N) × (Array Bool N) × Std.Usize × Std.U64 × Std.U64
+    × Std.Usize)
+  := do
+  loop
+    (fun self1 => byte_stream.ReceiveBuffer.advance_loop.body self1)
+    self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.advance
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let (a, a1, i, i1, i2, i3) ← byte_stream.ReceiveBuffer.advance_loop self
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := i,
+      base := i1,
+      right_edge := i2,
+      readable_len := i3
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::insert]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.insert
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N)
+  (choice : byte_stream.Choice) (offset : Std.U64) (data : Slice Std.U8) :
+  Result ((core.result.Result Unit byte_stream.Refusal) ×
+    (byte_stream.ReceiveBuffer N))
+  := do
+  let i := Slice.len data
+  let length ← lift (UScalar.cast .U64 i)
+  match choice.overflow with
+  | byte_stream.OnOverflow.Trim =>
+    let (skip, first, count) ←
+      byte_stream.ReceiveBuffer.overlap self offset length
+    match choice.conflict with
+    | byte_stream.OnConflict.KeepFirst =>
+      let self1 ← byte_stream.ReceiveBuffer.store self data skip first count
+      let self2 ← byte_stream.ReceiveBuffer.advance self1
+      ok (core.result.Result.Ok (), self2)
+    | byte_stream.OnConflict.Refuse =>
+      let b ← byte_stream.ReceiveBuffer.conflicts self data skip first count
+      if b
+      then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+      else
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+  | byte_stream.OnOverflow.Refuse =>
+    let b ← byte_stream.ReceiveBuffer.overflows self offset length
+    if b
+    then ok (core.result.Result.Err byte_stream.Refusal.Overflow, self)
+    else
+      let (skip, first, count) ←
+        byte_stream.ReceiveBuffer.overlap self offset length
+      match choice.conflict with
+      | byte_stream.OnConflict.KeepFirst =>
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+      | byte_stream.OnConflict.Refuse =>
+        let b1 ←
+          byte_stream.ReceiveBuffer.conflicts self data skip first count
+        if b1
+        then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+        else
+          let self1 ←
+            byte_stream.ReceiveBuffer.store self data skip first count
+          let self2 ← byte_stream.ReceiveBuffer.advance self1
+          ok (core.result.Result.Ok (), self2)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::readable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.readable
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let room ← N - self.head
+  if count <= room
+  then
+    let i1 ← self.head + count
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := i1 }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := 0#usize }
+    ok (s, s1)
+  else
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := N }
+    let i1 ← count - room
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := i1 }
+    ok (s, s1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop body 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.skip_loop.body
+  {N : Std.Usize} (a : Array Std.U8 N) (i : Std.Usize) (i1 : Std.U64)
+  (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize) (a1 : Array Bool N)
+  (k : Std.Usize) :
+  Result (ControlFlow ((Array Bool N) × Std.Usize) (Array Bool N))
+  := do
+  if k < count1
+  then
+    let place ←
+      byte_stream.ReceiveBuffer.slot
+        {
+          bytes := a,
+          held := a1,
+          head := i,
+          base := i1,
+          right_edge := i2,
+          readable_len := count
+        } k
+    let a2 ← Array.update a1 place false
+    let k1 ← k + 1#usize
+    ok (cont (a2, k1))
+  else ok (done a1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.skip_loop
+  {N : Std.Usize} (a : Array Std.U8 N) (a1 : Array Bool N) (i : Std.Usize)
+  (i1 : Std.U64) (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize)
+  (k : Std.Usize) :
+  Result (Array Bool N)
+  := do
+  loop
+    (fun (a2, k1) => byte_stream.ReceiveBuffer.skip_loop.body a i i1 i2 count
+      count1 a2 k1)
+    (a1, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.skip
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let i1 ← lift (UScalar.cast .U64 count)
+  let i2 ← self.right_edge + i1
+  let a ←
+    byte_stream.ReceiveBuffer.skip_loop self.bytes self.held self.head
+      self.base i2 self.readable_len count 0#usize
+  let i3 ←
+    byte_stream.ReceiveBuffer.slot { self with held := a, right_edge := i2 }
+      count
+  let i4 ← lift (UScalar.cast .U64 count)
+  let i5 ← self.base + i4
+  let i6 ← self.readable_len - count
+  ok
+    {
+      self
+        with
+        held := a, head := i3, base := i5, right_edge := i2, readable_len := i6
+    }
+
+/-- [fictionet_core::byte_stream::EmptyEndStream]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.EmptyEndStream where
+| Allowed : byte_stream.EmptyEndStream
+| Blocked : byte_stream.EmptyEndStream
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+  (self : byte_stream.EmptyEndStream) : Result byte_stream.EmptyEndStream := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.EmptyEndStream := {
+  clone := byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.EmptyEndStream := {
+  cloneInst := byte_stream.EmptyEndStream.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.EmptyEndStream := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+  (self : byte_stream.EmptyEndStream) (other : byte_stream.EmptyEndStream) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream :
+  core.cmp.PartialEq byte_stream.EmptyEndStream byte_stream.EmptyEndStream := {
+  eq := byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.EmptyEndStream.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.EmptyEndStream := {
+  partialEqInst :=
+    byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.EmptyEndStream.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Credit]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Credit where
+  limit : Std.I64
+  used : Std.U64
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCloneClone.clone
+  (self : byte_stream.Credit) : Result byte_stream.Credit := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Credit := {
+  clone := byte_stream.Credit.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Credit := {
+  cloneInst := byte_stream.Credit.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Credit := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+  (self : byte_stream.Credit) (other : byte_stream.Credit) : Result Bool := do
+  if self.limit = other.limit
+  then ok (self.used = other.used)
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit : core.cmp.PartialEq
+  byte_stream.Credit byte_stream.Credit := {
+  eq := byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Credit) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Credit := {
+  partialEqInst := byte_stream.Credit.Insts.CoreCmpPartialEqCredit
+  assert_fields_are_eq :=
+    byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.new (limit : Std.I64) : Result byte_stream.Credit := do
+  ok { limit, used := 0#u64 }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.limit
+  (self : byte_stream.Credit) : Result Std.I64 := do
+  ok self.limit
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::used]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.used
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  ok self.used
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::available]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.available
+  (self : byte_stream.Credit) : Result Std.I128 := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  i - i1
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::usable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.usable
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  let left ← byte_stream.Credit.available self
+  if left <= 0#i128
+  then ok 0#u64
+  else ok (IScalar.hcast .U64 left)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::allows]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.allows
+  (self : byte_stream.Credit) (n : Std.U64) : Result Bool := do
+  let i ← lift (UScalar.hcast .I128 self.used)
+  let i1 ← lift (UScalar.hcast .I128 n)
+  let i2 ← i + i1
+  let i3 ← lift (IScalar.cast .I128 self.limit)
+  ok (i2 <= i3)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge
+  (self : byte_stream.Credit) (n : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← core.num.U64.MAX - self.used
+  if n > i
+  then ok none
+  else let i1 ← self.used + n
+       ok (some { self with used := i1 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_to]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_to
+  (self : byte_stream.Credit) (stop : Std.U64) :
+  Result byte_stream.Credit
+  := do
+  if stop > self.used
+  then ok { self with used := stop }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_stream]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_stream
+  (conn : byte_stream.Credit) (stream : byte_stream.Credit) (stop : Std.U64) :
+  Result (Option (byte_stream.Credit × byte_stream.Credit))
+  := do
+  let growth ← if stop > stream.used
+                 then stop - stream.used
+                 else ok 0#u64
+  let o ← byte_stream.Credit.charge conn growth
+  match o with
+  | none => ok none
+  | some after =>
+    let c ← byte_stream.Credit.charge_to stream stop
+    ok (some (after, c))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::violated]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.violated (self : byte_stream.Credit) : Result Bool := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  ok (i < i1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::raise]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.raise
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  if limit > self.limit
+  then ok { self with limit }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::set_limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.set_limit
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  ok { self with limit }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::grant]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.grant
+  (self : byte_stream.Credit) (more : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 max)
+  let i1 ← byte_stream.Credit.available self
+  let i2 ← lift (UScalar.hcast .I128 more)
+  let i3 ← i1 + i2
+  if i < i3
+  then ok none
+  else
+    let i4 ← lift (IScalar.cast .I128 self.limit)
+    let i5 ← lift (UScalar.hcast .I128 more)
+    let limit ← i4 + i5
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I64 limit)
+      ok (some { self with limit := i7 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::shift]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.shift
+  (self : byte_stream.Credit) (old : Std.U64) (new : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 new)
+  let i1 ← lift (UScalar.hcast .I128 old)
+  let change ← i - i1
+  let i2 ← lift (UScalar.hcast .I128 max)
+  let i3 ← byte_stream.Credit.available self
+  let i4 ← i3 + change
+  if i2 < i4
+  then ok none
+  else
+    let i5 ← lift (IScalar.cast .I128 self.limit)
+    let limit ← i5 + change
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I128 core.num.I64.MIN)
+      if limit < i7
+      then ok none
+      else
+        let i8 ← lift (IScalar.cast .I64 limit)
+        ok (some { self with limit := i8 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::awaits_positive]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.awaits_positive
+  (self : byte_stream.Credit) (was : Bool) : Result Bool := do
+  let left ← byte_stream.Credit.available self
+  ok ((left < 0#i128) || (was && (left <= 0#i128)))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::may_send]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.may_send
+  (self : byte_stream.Credit) (reading : byte_stream.EmptyEndStream)
+  (awaits_positive : Bool) (n : Std.U64) (last : Bool) :
+  Result Bool
+  := do
+  let b ← byte_stream.Credit.allows self n
+  let empty_end ←
+    match reading with
+    | byte_stream.EmptyEndStream.Allowed => ok ((n = 0#u64) && last)
+    | byte_stream.EmptyEndStream.Blocked => ok false
+  ok (((¬ awaits_positive) && b) || empty_end)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::exceeded_by]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.exceeded_by
+  (self : byte_stream.Credit) (n : Std.U64) (last : Bool) : Result Bool := do
+  let i ← byte_stream.Credit.available self
+  let i1 ← lift (UScalar.hcast .I128 n)
+  ok ((¬ ((n = 0#u64) && last)) && (i < i1))
 
 /-- [fictionet_core::domain_names::fold_case]:
     Source: 'core/src/domain_names.rs'
@@ -471,213 +1315,518 @@ def domain_names.same_name
   then ok false
   else domain_names.same_name_loop LabelBytesInst left right 0#usize
 
+/-- Trait declaration: [fictionet_core::entropy::Generator]
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+structure entropy.Generator (Self : Type _) where
+  coremarkerCopyInst : core.marker.Copy Self
+  block : Self → Array Std.U8 32#usize → Std.U64 → Result (Array Std.U8
+    64#usize)
+
+/-- [fictionet_core::entropy::ChaCha20]
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[reducible]
+def entropy.ChaCha20 := Unit
+
+/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}::clone]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCloneClone.clone
+  (self : entropy.ChaCha20) : Result entropy.ChaCha20 := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCloneClone : core.clone.Clone entropy.ChaCha20
+  := {
+  clone := entropy.ChaCha20.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::marker::Copy for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreMarkerCopy : core.marker.Copy entropy.ChaCha20
+  := {
+  cloneInst := entropy.ChaCha20.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}::default]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreDefaultDefault.default
+  : Result entropy.ChaCha20 := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreDefaultDefault : core.default.Default
+  entropy.ChaCha20 := {
+  default := entropy.ChaCha20.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::marker::StructuralPartialEq for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq entropy.ChaCha20 := {
+}
+
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}::eq]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq
+  (self : entropy.ChaCha20) (other : entropy.ChaCha20) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20 : core.cmp.PartialEq
+  entropy.ChaCha20 entropy.ChaCha20 := {
+  eq := entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq
+}
+
+/-- [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}::assert_fields_are_eq]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : entropy.ChaCha20) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCmpEq : core.cmp.Eq entropy.ChaCha20 := {
+  partialEqInst := entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20
+  assert_fields_are_eq := entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::entropy::quarter_round]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.quarter_round
+  (s : Array Std.U32 16#usize) (a : Std.Usize) (b : Std.Usize) (c : Std.Usize)
+  (d : Std.Usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  let i ← Array.index_usize s a
+  let i1 ← Array.index_usize s b
+  let i2 ← lift (core.num.U32.wrapping_add i i1)
+  let s1 ← Array.update s a i2
+  let i3 ← Array.index_usize s1 d
+  let i4 ← Array.index_usize s1 a
+  let i5 ← lift (i3 ^^^ i4)
+  let i6 ← lift (core.num.U32.rotate_left i5 16#u32)
+  let s2 ← Array.update s1 d i6
+  let i7 ← Array.index_usize s2 c
+  let i8 ← Array.index_usize s2 d
+  let i9 ← lift (core.num.U32.wrapping_add i7 i8)
+  let s3 ← Array.update s2 c i9
+  let i10 ← Array.index_usize s3 b
+  let i11 ← Array.index_usize s3 c
+  let i12 ← lift (i10 ^^^ i11)
+  let i13 ← lift (core.num.U32.rotate_left i12 12#u32)
+  let s4 ← Array.update s3 b i13
+  let i14 ← Array.index_usize s4 a
+  let i15 ← Array.index_usize s4 b
+  let i16 ← lift (core.num.U32.wrapping_add i14 i15)
+  let s5 ← Array.update s4 a i16
+  let i17 ← Array.index_usize s5 d
+  let i18 ← Array.index_usize s5 a
+  let i19 ← lift (i17 ^^^ i18)
+  let i20 ← lift (core.num.U32.rotate_left i19 8#u32)
+  let s6 ← Array.update s5 d i20
+  let i21 ← Array.index_usize s6 c
+  let i22 ← Array.index_usize s6 d
+  let i23 ← lift (core.num.U32.wrapping_add i21 i22)
+  let s7 ← Array.update s6 c i23
+  let i24 ← Array.index_usize s7 b
+  let i25 ← Array.index_usize s7 c
+  let i26 ← lift (i24 ^^^ i25)
+  let i27 ← lift (core.num.U32.rotate_left i26 7#u32)
+  Array.update s7 b i27
+
+/-- [fictionet_core::entropy::double_round]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.double_round
+  (s : Array Std.U32 16#usize) : Result (Array Std.U32 16#usize) := do
+  let s1 ← entropy.quarter_round s 0#usize 4#usize 8#usize 12#usize
+  let s2 ← entropy.quarter_round s1 1#usize 5#usize 9#usize 13#usize
+  let s3 ← entropy.quarter_round s2 2#usize 6#usize 10#usize 14#usize
+  let s4 ← entropy.quarter_round s3 3#usize 7#usize 11#usize 15#usize
+  let s5 ← entropy.quarter_round s4 0#usize 5#usize 10#usize 15#usize
+  let s6 ← entropy.quarter_round s5 1#usize 6#usize 11#usize 12#usize
+  let s7 ← entropy.quarter_round s6 2#usize 7#usize 8#usize 13#usize
+  entropy.quarter_round s7 3#usize 4#usize 9#usize 14#usize
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
+  (seed : Array Std.U8 32#usize) (init : Array Std.U32 16#usize)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Array Std.U32 16#usize) × Std.Usize) (Array Std.U32
+    16#usize))
+  := do
+  if i < 8#usize
+  then
+    let «at» ← 4#usize * i
+    let i1 ← Array.index_usize seed «at»
+    let i2 ← lift (UScalar.cast .U32 i1)
+    let i3 ← «at» + 1#usize
+    let i4 ← Array.index_usize seed i3
+    let i5 ← lift (UScalar.cast .U32 i4)
+    let i6 ← i5 <<< 8#i32
+    let i7 ← lift (i2 ||| i6)
+    let i8 ← «at» + 2#usize
+    let i9 ← Array.index_usize seed i8
+    let i10 ← lift (UScalar.cast .U32 i9)
+    let i11 ← i10 <<< 16#i32
+    let i12 ← lift (i7 ||| i11)
+    let i13 ← «at» + 3#usize
+    let i14 ← Array.index_usize seed i13
+    let i15 ← lift (UScalar.cast .U32 i14)
+    let i16 ← i15 <<< 24#i32
+    let i17 ← 4#usize + i
+    let i18 ← lift (i12 ||| i16)
+    let a ← Array.update init i17 i18
+    let i19 ← i + 1#usize
+    ok (cont (a, i19))
+  else ok (done init)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
+  (seed : Array Std.U8 32#usize) (init : Array Std.U32 16#usize)
+  (i : Std.Usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  loop
+    (fun (init1, i1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
+      seed init1 i1)
+    (init, i)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 1:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
+  (state : Array Std.U32 16#usize) (round : Std.I32) :
+  Result (ControlFlow ((Array Std.U32 16#usize) × Std.I32) (Array Std.U32
+    16#usize))
+  := do
+  if round < 10#i32
+  then
+    let state1 ← entropy.double_round state
+    let round1 ← round + 1#i32
+    ok (cont (state1, round1))
+  else ok (done state)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 1:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1
+  (state : Array Std.U32 16#usize) (round : Std.I32) :
+  Result (Array Std.U32 16#usize)
+  := do
+  loop
+    (fun (state1, round1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
+      state1 round1)
+    (state, round)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 2:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
+  (init : Array Std.U32 16#usize) (state : Array Std.U32 16#usize)
+  (out : Array Std.U8 64#usize) (i : Std.Usize) :
+  Result (ControlFlow ((Array Std.U8 64#usize) × Std.Usize) (Array Std.U8
+    64#usize))
+  := do
+  if i < 16#usize
+  then
+    let i1 ← Array.index_usize state i
+    let i2 ← Array.index_usize init i
+    let word ← lift (core.num.U32.wrapping_add i1 i2)
+    let «at» ← 4#usize * i
+    let i3 ← lift (UScalar.cast .U8 word)
+    let out1 ← Array.update out «at» i3
+    let i4 ← word >>> 8#i32
+    let i5 ← «at» + 1#usize
+    let i6 ← lift (UScalar.cast .U8 i4)
+    let out2 ← Array.update out1 i5 i6
+    let i7 ← word >>> 16#i32
+    let i8 ← «at» + 2#usize
+    let i9 ← lift (UScalar.cast .U8 i7)
+    let out3 ← Array.update out2 i8 i9
+    let i10 ← word >>> 24#i32
+    let i11 ← «at» + 3#usize
+    let i12 ← lift (UScalar.cast .U8 i10)
+    let a ← Array.update out3 i11 i12
+    let i13 ← i + 1#usize
+    ok (cont (a, i13))
+  else ok (done out)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 2:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2
+  (init : Array Std.U32 16#usize) (state : Array Std.U32 16#usize)
+  (out : Array Std.U8 64#usize) (i : Std.Usize) :
+  Result (Array Std.U8 64#usize)
+  := do
+  loop
+    (fun (out1, i1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
+      init state out1 i1)
+    (out, i)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
+  (self : entropy.ChaCha20) (seed : Array Std.U8 32#usize) (counter : Std.U64)
+  :
+  Result (Array Std.U8 64#usize)
+  := do
+  let init := Array.repeat 16#usize 0#u32
+  let init1 ← Array.update init 0#usize 1634760805#u32
+  let init2 ← Array.update init1 1#usize 857760878#u32
+  let init3 ← Array.update init2 2#usize 2036477234#u32
+  let a ← Array.update init3 3#usize 1797285236#u32
+  let init4 ←
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0 seed a
+      0#usize
+  let i ← lift (UScalar.cast .U32 counter)
+  let init5 ← Array.update init4 12#usize i
+  let i1 ← counter >>> 32#i32
+  let i2 ← lift (UScalar.cast .U32 i1)
+  let init6 ← Array.update init5 13#usize i2
+  let state ←
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1 init6
+      0#i32
+  let out := Array.repeat 64#usize 0#u8
+  entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2 init6 state
+    out 0#usize
+
+/-- Trait implementation: [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
+  entropy.ChaCha20 := {
+  coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy
+  block := entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
+}
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-structure entropy.Stream (R : Type _) where
-  rng : R
-  bytes : Array Std.U8 64#usize
-  «at» : Std.Usize
+structure entropy.Stream (G : Type _) where
+  generator : G
+  seed : Array Std.U8 32#usize
+  counter : Std.U64
+  block : Array Std.U8 64#usize
+  used : Std.Usize
 
-/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}::clone]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::with_generator]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.CoreCloneClone.clone
-  {R : Type _} (corecloneCloneInst : core.clone.Clone R)
-  (self : entropy.Stream R) :
-  Result (entropy.Stream R)
-  := do
-  let t ← corecloneCloneInst.clone self.rng
-  let a ← core.array.CloneArray.clone core.clone.CloneU8 self.bytes
-  let i ← lift (core.clone.impls.CloneUsize.clone self.at)
-  ok { rng := t, bytes := a, «at» := i }
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
-  core.clone.Clone R) : core.clone.Clone (entropy.Stream R) := {
-  clone := entropy.Stream.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}::from_seed]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-  {R : Type _} (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize))
+def entropy.Stream.with_generator
+  {G : Type _} (GeneratorInst : entropy.Generator G) (generator : G)
   (seed : Array Std.U8 32#usize) :
-  Result (entropy.Stream R)
+  Result (entropy.Stream G)
   := do
-  let t ← rand_coreseedable_rngSeedableRngRArrayU832Inst.from_seed seed
-  let a := Array.repeat 64#usize 0#u8
-  ok { rng := t, bytes := a, «at» := 64#usize }
+  let block ← GeneratorInst.block generator seed 0#u64
+  ok { generator, seed, counter := 0#u64, block, used := 0#usize }
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::new]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<fictionet_core::entropy::ChaCha20>}::new]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.StreamChaCha20Rng.new
-  {T0 : Type _} (coreconvertIntoT0ArrayU832Inst : core.convert.Into T0 (Array
-  Std.U8 32#usize)) (seed : T0) :
-  Result (entropy.Stream rand_chacha.chacha.ChaCha20Rng)
+def entropy.StreamChaCha20.new
+  (seed : Array Std.U8 32#usize) :
+  Result (entropy.Stream entropy.ChaCha20)
   := do
-  let a ← coreconvertIntoT0ArrayU832Inst.into seed
-  entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-    rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832
-    a
+  entropy.Stream.with_generator
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () seed
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop body 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_byte]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.next_byte
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U8 × (entropy.Stream G))
+  := do
+  massert ((¬ (self.used >= 64#usize)) || (self.counter < core.num.U64.MAX))
+  let (i, a, i1) ←
+    if self.used >= 64#usize
+    then
+      do
+      let i2 ← self.counter + 1#u64
+      let a1 ← GeneratorInst.block self.generator self.seed i2
+      ok (i2, a1, 0#usize)
+    else ok (self.counter, self.block, self.used)
+  let byte ← Array.index_usize a i1
+  let i2 ← i1 + 1#usize
+  ok (byte, { self with counter := i, block := a, used := i2 })
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (out : Slice Std.U8) (written : Std.Usize) :
-  Result (ControlFlow ((entropy.Stream R) × (Slice Std.U8) × Std.Usize)
-    ((entropy.Stream R) × (Slice Std.U8)))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (out : Slice Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((entropy.Stream G) × (Slice Std.U8) × Std.Usize)
+    ((entropy.Stream G) × (Slice Std.U8)))
   := do
-  let i := Slice.len out
-  if written < i
+  let i1 := Slice.len out
+  if i < i1
   then
-    let s ← lift (Array.to_slice self.bytes)
-    let i1 := Slice.len s
-    let (t, a, i2) ←
-      if self.at = i1
-      then
-        do
-        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.bytes)
-        let (t1, s2) ← rand_coreRngInst.fill_bytes self.rng s1
-        let a1 := to_slice_mut_back s2
-        ok (t1, a1, 0#usize)
-      else ok (self.rng, self.bytes, self.at)
-    let i3 := Slice.len out
-    let i4 ← i3 - written
-    let s1 ← lift (Array.to_slice a)
-    let i5 := Slice.len s1
-    let i6 ← i5 - i2
-    let n ← lift (core.cmp.impls.OrdUsize.min i4 i6)
-    let «end» ← written + n
-    let (s2, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-        { start := written, «end» }
-    let i7 ← i2 + n
-    let s3 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a
-        { start := i2, «end» := i7 }
-    let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
-    let out1 := index_mut_back s4
-    ok (cont ({ rng := t, bytes := a, «at» := i7 }, out1, «end»))
+    let (i2, self1) ← entropy.Stream.next_byte GeneratorInst self
+    let s ← Slice.update out i i2
+    let i3 ← i + 1#usize
+    ok (cont (self1, s, i3))
   else ok (done (self, out))
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.fill_loop
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (out : Slice Std.U8) (written : Std.Usize) :
-  Result ((entropy.Stream R) × (Slice Std.U8))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (out : Slice Std.U8) (i : Std.Usize) :
+  Result ((entropy.Stream G) × (Slice Std.U8))
   := do
   loop
-    (fun (self1, out1, written1) => entropy.Stream.fill_loop.body
-      rand_coreRngInst self1 out1 written1)
-    (self, out, written)
+    (fun (self1, out1, i1) => entropy.Stream.fill_loop.body GeneratorInst self1
+      out1 i1)
+    (self, out, i)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[reducible]
 def entropy.Stream.fill
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (out : Slice Std.U8) :
-  Result ((entropy.Stream R) × (Slice Std.U8))
+  Result ((entropy.Stream G) × (Slice Std.U8))
   := do
-  entropy.Stream.fill_loop rand_coreRngInst self out 0#usize
+  entropy.Stream.fill_loop GeneratorInst self out 0#usize
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_u64]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_u32]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.Stream.random_u32
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U32 × (entropy.Stream G))
+  := do
+  let (i, self1) ← entropy.Stream.next_byte GeneratorInst self
+  let b0 ← lift (UScalar.cast .U32 i)
+  let (i1, self2) ← entropy.Stream.next_byte GeneratorInst self1
+  let b1 ← lift (UScalar.cast .U32 i1)
+  let (i2, self3) ← entropy.Stream.next_byte GeneratorInst self2
+  let b2 ← lift (UScalar.cast .U32 i2)
+  let (i3, self4) ← entropy.Stream.next_byte GeneratorInst self3
+  let b3 ← lift (UScalar.cast .U32 i3)
+  let i4 ← b1 * 256#u32
+  let i5 ← b0 + i4
+  let i6 ← b2 * 65536#u32
+  let i7 ← i5 + i6
+  let i8 ← b3 * 16777216#u32
+  let i9 ← i7 + i8
+  ok (i9, self4)
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_u64]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_u64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result (Std.U64 × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U64 × (entropy.Stream G))
   := do
-  let bytes := Array.repeat 8#usize 0#u8
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
-  let bytes1 := to_slice_mut_back s1
-  let i ← lift (core.num.U64.from_le_bytes bytes1)
-  ok (i, self1)
+  let (i, self1) ← entropy.Stream.random_u32 GeneratorInst self
+  let low ← lift (UScalar.cast .U64 i)
+  let (i1, self2) ← entropy.Stream.random_u32 GeneratorInst self1
+  let high ← lift (UScalar.cast .U64 i1)
+  let i2 ← high * 4294967296#u64
+  let i3 ← low + i2
+  ok (i3, self2)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_f64]:
+/-- [fictionet_core::entropy::unit_bits]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.unit_bits (word : Std.U64) : Result Std.U64 := do
+  let value ← word >>> 11#i32
+  if value = 0#u64
+  then ok 0#u64
+  else
+    let zeros ← lift (core.num.U64.leading_zeros value)
+    let i ← lift (UScalar.cast .U64 zeros)
+    let exponent ← 1033#u64 - i
+    let i1 ← zeros - 11#u32
+    let i2 ← value <<< i1
+    let fraction ← lift (i2 &&& 4503599627370495#u64)
+    let i3 ← exponent <<< 52#i32
+    ok (i3 ||| fraction)
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_f64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result (F64 × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (F64 × (entropy.Stream G))
   := do
-  let (i, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
-  let value ← i >>> 11#i32
-  let i1 ← lift (core.num.U64.leading_zeros value)
-  let o ← core.num.U64.checked_shl value i1
-  let (self2, bits) ←
-    match o with
-    | none => ok (self1, 0#u64)
-    | some normalized =>
-      do
-      let i2 ←
-        if value != 0#u64
-        then
-          do
-          let i3 ← lift (core.num.U64.leading_zeros value)
-          let i4 ← lift (core.convert.num.FromU64U32.from i3)
-          let exponent ← lift (core.num.U64.saturating_sub 1033#u64 i4)
-          let i5 ← exponent <<< 52#i32
-          let i6 ← core.num.U64.MAX >>> 1#i32
-          let i7 ← lift (normalized &&& i6)
-          let i8 ← i7 >>> 11#i32
-          ok (i5 ||| i8)
-        else ok 0#u64
-      ok (self1, i2)
-  let fl ← core.f64.F64.from_bits bits
-  ok (fl, self2)
+  let (i, self1) ← entropy.Stream.random_u64 GeneratorInst self
+  let i1 ← entropy.unit_bits i
+  let fl ← core.f64.F64.from_bits i1
+  ok (fl, self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop body 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (threshold : Std.U64)
-  (self : entropy.Stream R) :
-  Result (ControlFlow (entropy.Stream R) ((entropy.Stream R) × Std.U64))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (threshold : Std.U64)
+  (self : entropy.Stream G) :
+  Result (ControlFlow (entropy.Stream G) ((entropy.Stream G) × Std.U64))
   := do
-  let (value, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
+  let (value, self1) ← entropy.Stream.random_u64 GeneratorInst self
   if value >= threshold
   then ok (done (self1, value))
   else ok (cont self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (threshold : Std.U64) :
-  Result ((entropy.Stream R) × Std.U64)
+  Result ((entropy.Stream G) × Std.U64)
   := do
   loop
-    (fun self1 => entropy.Stream.random_below_loop.body rand_coreRngInst
-      threshold self1)
+    (fun self1 => entropy.Stream.random_below_loop.body GeneratorInst threshold
+      self1)
     self
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_below
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (bound : Std.U64) :
-  Result (Std.U64 × (entropy.Stream R))
+  Result (Std.U64 × (entropy.Stream G))
   := do
   if bound = 0#u64
   then ok (0#u64, self)
@@ -685,182 +1834,120 @@ def entropy.Stream.random_below
     let i ← core.num.U64.wrapping_neg bound
     let threshold ← i % bound
     let (self1, value) ←
-      entropy.Stream.random_below_loop rand_coreRngInst self threshold
+      entropy.Stream.random_below_loop GeneratorInst self threshold
     let i1 ← value % bound
     ok (i1, self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fork]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fork]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.fork
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R)
-  (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize))
-  (self : entropy.Stream R) :
-  Result ((entropy.Stream R) × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result ((entropy.Stream G) × (entropy.Stream G))
   := do
   let seed := Array.repeat 32#usize 0#u8
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut seed)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
+  let (self1, s1) ← entropy.Stream.fill GeneratorInst self s
   let seed1 := to_slice_mut_back s1
-  let s2 ←
-    entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-      rand_coreseedable_rngSeedableRngRArrayU832Inst seed1
+  let s2 ← entropy.Stream.with_generator GeneratorInst self1.generator seed1
   ok (s2, self1)
 
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_fill_bytes]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::position]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.position
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result Std.U128
+  := do
+  let i ← lift (UScalar.cast .U128 self.counter)
+  let i1 ← i * 64#u128
+  let i2 ← lift (UScalar.cast .U128 self.used)
+  i1 + i2
+
+/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}::clone]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (bytes : Slice Std.U8) :
-  Result ((core.result.Result Unit Never) × (entropy.Stream R) × (Slice
-    Std.U8))
+def entropy.Stream.Insts.CoreCloneClone.clone
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (entropy.Stream G)
   := do
-  let (self1, bytes1) ← entropy.Stream.fill rand_coreRngInst self bytes
-  ok (core.result.Result.Ok (), self1, bytes1)
+  ok self
 
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u64]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result ((core.result.Result Std.U64 Never) × (entropy.Stream R))
-  := do
-  let (i, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
-  ok (core.result.Result.Ok i, self1)
-
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u32]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result ((core.result.Result Std.U32 Never) × (entropy.Stream R))
-  := do
-  let bytes := Array.repeat 4#usize 0#u8
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
-  let bytes1 := to_slice_mut_back s1
-  let i ← lift (core.num.U32.from_le_bytes bytes1)
-  ok (core.result.Result.Ok i, self1)
-
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}]
+/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
 @[reducible]
-def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
-  rand_core.Rng R) : rand_core.TryRng (entropy.Stream R) Never := {
-  coreerrorErrorInst := Never.Insts.CoreErrorError
-  try_next_u32 := entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
-    rand_coreRngInst
-  try_next_u64 := entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
-    rand_coreRngInst
-  try_fill_bytes := entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
-    rand_coreRngInst
+def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.clone.Clone (entropy.Stream G) := {
+  clone := entropy.Stream.Insts.CoreCloneClone.clone GeneratorInst
 }
 
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryCryptoRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.Rand_coreTryCryptoRngNever {R : Type _}
-  {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngInst : rand_core.Rng R)
-  (rand_coreCryptoRngInst : rand_core.CryptoRng R
-  Clause1_Clause1_Clause0_Error) : rand_core.TryCryptoRng (entropy.Stream R)
-  Never := {
-  TryRngInst := entropy.Stream.Insts.Rand_coreTryRngNever rand_coreRngInst
-}
-
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
-  (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize)) :
-  rand_core.seedable_rng.SeedableRng (entropy.Stream R) (Array Std.U8 32#usize)
-  := {
-  corecloneCloneInst := core.clone.CloneArray 32#usize core.clone.CloneU8
-  coredefaultDefaultInst := core.default.DefaultArray 32#usize
-    core.default.DefaultU8
-  coreconvertAsRefSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
-    Std.U8 32#usize
-  coreconvertAsMutSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsMutSlice
-    Std.U8 32#usize
-  from_seed :=
-    entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-    rand_coreseedable_rngSeedableRngRArrayU832Inst
-}
-
-/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
-  {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
-  (self : entropy.Stream R) (other : entropy.Stream R) :
+@[rust_loop_body]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if i < 32#usize
+  then
+    let i1 ← Array.index_usize self.seed i
+    let i2 ← Array.index_usize other.seed i
+    if i1 != i2
+    then ok (done false)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else
+    let i1 ← entropy.Stream.position GeneratorInst self
+    let i2 ← entropy.Stream.position GeneratorInst other
+    ok (done (i1 = i2))
+
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) (i : Std.Usize) :
   Result Bool
   := do
-  let b ← corecmpPartialEqInst.eq self.rng other.rng
-  if b
-  then
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) self.bytes
-        { start := self.at }
-    let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) other.bytes
-        { start := other.at }
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s s1
-  else ok false
+  loop
+    (fun i1 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+      GeneratorInst self other i1)
+    i
 
-/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
-  (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
-  (entropy.Stream R) (entropy.Stream R) := {
-  eq := entropy.Stream.Insts.CoreCmpPartialEqStream.eq corecmpPartialEqInst
-}
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-impl_def entropy.Stream.Insts.CoreCmpEq {R : Type _} (corecmpEqInst :
-  core.cmp.Eq R) : core.cmp.Eq (entropy.Stream R) := {
-  partialEqInst := entropy.Stream.Insts.CoreCmpPartialEqStream
-    corecmpEqInst.partialEqInst
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (entropy.Stream.Insts.CoreCmpEq corecmpEqInst)
-}
-
-/-- [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::hash]:
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
-  {H : Type _} (corehashHasherInst : core.hash.Hasher H)
-  (self : entropy.Stream rand_chacha.chacha.ChaCha20Rng) (state : H) :
-  Result H
+@[reducible]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) :
+  Result Bool
   := do
-  let a ← rand_chacha.chacha.ChaCha20Rng.get_seed self.rng
-  let state1 ←
-    Array.Insts.CoreHashHash.hash U8.Insts.CoreHashHash corehashHasherInst a
-      state
-  let i ← rand_chacha.chacha.ChaCha20Rng.get_stream self.rng
-  let state2 ← U64.Insts.CoreHashHash.hash corehashHasherInst i state1
-  let i1 ← rand_chacha.chacha.ChaCha20Rng.get_word_pos self.rng
-  let state3 ← U128.Insts.CoreHashHash.hash corehashHasherInst i1 state2
-  let s ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) self.bytes
-      { start := self.at }
-  Slice.Insts.CoreHashHash.hash U8.Insts.CoreHashHash corehashHasherInst s
-    state3
+  entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst self other
+    0#usize
 
-/-- Trait implementation: [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}]
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
 @[reducible]
-def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
-  (entropy.Stream rand_chacha.chacha.ChaCha20Rng) := {
-  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
-    entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash corehashHasherInst
+def entropy.Stream.Insts.CoreCmpPartialEqStream {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.cmp.PartialEq (entropy.Stream G) (entropy.Stream
+  G) := {
+  eq := entropy.Stream.Insts.CoreCmpPartialEqStream.eq GeneratorInst
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<G>}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+impl_def entropy.Stream.Insts.CoreCmpEq {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.cmp.Eq (entropy.Stream G) := {
+  partialEqInst := entropy.Stream.Insts.CoreCmpPartialEqStream GeneratorInst
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    (entropy.Stream.Insts.CoreCmpEq GeneratorInst)
 }
 
 /-- Trait declaration: [fictionet_core::heap::Before]

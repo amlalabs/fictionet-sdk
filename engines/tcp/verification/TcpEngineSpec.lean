@@ -15,7 +15,7 @@ The ISN secret and IP discovery services still require separate implementations.
 | --- | --- | --- |
 | 9293 §3.4 | Process reset and urgent controls at zero window | `receiveSynchronized`, `receiveUrgent` |
 | 9293 §3.4.1 | Use a clock-driven ISN generator (MUST-8) | `IssSource.at`, `IssSource.forPair`, `Event.freshIss` |
-| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | `IssSource`, `IssSource.at`: the ISS is the public clock plus F(key, pair), and the key reaches no output except through F(). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); these specs have no model of adversary computation, so no definition states it |
+| 9293 §3.4.1 | F() is not computable from outside (MUST-9) | NOT STATED. `IssSource` and `IssSource.at` state only the form: the ISS is the public clock plus F(key, pair). OPEN QUESTION for the owner: "not computable" is a computational secrecy property (RFC 6528 §3 suggests a keyed hash, SHLD-1); these specs have no model of adversary computation, so no definition states it |
 | 9293 §3.5 | Support simultaneous open (MUST-10) | `receiveSegment` starts the crossed handshake; `receiveSynchronized` challenges the crossed SYN-ACK (§3.10.7.4 fourth step) and `receiveAccepted` completes the handshake on the peer's challenge ACK |
 | 9293 §3.5 | Remember whether opening was active or passive | `Tcb.passive`, `startSyn`, `receiveReset` |
 | 9293 §3.6 | Report normal versus aborted termination | `takeFin`, `ackFin`, `abort`, `receiveReset`, `poll` |
