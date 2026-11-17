@@ -345,6 +345,8 @@ def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
 
 inductive Rejection where
   | invalidInput
+  /-- A `transmit` whose options the codec cannot write: it was not sent. -/
+  | unsendable
   deriving DecidableEq, Repr
 
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
@@ -3378,15 +3380,24 @@ def Parts.requestOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) : Output
   | .transmit r => (impl.send r).map fun opts => ⟨r.tuple, r, opts⟩
   | _ => none
 
-/-- RFC 8684 §3: hand on the outputs `outs` of incarnation `i`. A `transmit`
-goes to TCP with the options `send` writes (`toTcp`); one whose options
-cannot be written is not sent (`sendComplete`). Every other output goes to
-the application (`toApp`). -/
+/-- What the application is told for output `o` of incarnation `i`: nothing
+for a `transmit` that `send` writes, `refused unsendable` for one it cannot
+write, and every other output itself. -/
+def Parts.reportOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (i : Nat) :
+    Output → Option (Nat × Output)
+  | .transmit r => if (impl.send r).isSome then none else some (i, .refused .unsendable)
+  | o => some (i, o)
+
+/-- RFC 8684 §3 and RFC 9293 §3.1: hand on the outputs `outs` of incarnation
+`i`. A `transmit` goes to TCP with the options `send` writes (`toTcp`). One
+whose options cannot be written is not sent, and the application is told so
+(`refused unsendable`): no output is dropped silently. Every other output
+goes to the application (`toApp`). -/
 def Parts.deliverOne {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (i : Nat) :
     Output → Host σ τ Seed
   | .transmit r => match impl.send r with
     | some opts => { h with toTcp := h.toTcp ++ [⟨r.tuple, r, opts⟩] }
-    | none => h
+    | none => { h with toApp := h.toApp ++ [(i, .refused .unsendable)] }
   | o => { h with toApp := h.toApp ++ [(i, o)] }
 
 /-- `deliverOne` for each output, in order. -/
@@ -4003,6 +4014,42 @@ theorem Impl.deliver_toTcp {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Se
     unfold Parts.deliver
     rw [impl.deliver_toTcp i rest, impl.deliverOne_toTcp]
     cases hq : impl.requestOf o <;> simp [hq]
+
+theorem Impl.deliverOne_toApp {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (i : Nat)
+    (o : Output) : (impl.deliverOne h i o).toApp = h.toApp ++ (impl.reportOf i o).toList := by
+  cases o with
+  | transmit r =>
+    simp only [Parts.deliverOne, Parts.reportOf]
+    cases impl.send r <;> simp
+  | _ => simp [Parts.deliverOne, Parts.reportOf]
+
+/-- RFC 8684 §3: what a delivery tells the application, in order. -/
+theorem Impl.deliver_toApp {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (i : Nat) :
+    ∀ (outs : List Output) (h : Host σ τ Seed),
+      (impl.deliver h i outs).toApp = h.toApp ++ outs.filterMap (impl.reportOf i)
+  | [], _ => by simp [Parts.deliver]
+  | o :: rest, h => by
+    unfold Parts.deliver
+    rw [impl.deliver_toApp i rest, impl.deliverOne_toApp]
+    cases hq : impl.reportOf i o <;> simp [hq]
+
+/-- RFC 8684 §3: no `transmit` is dropped silently. Each one a delivery
+hands on either reaches TCP as a request for that segment, or the
+application is told it was not sent. -/
+theorem Impl.deliver_accounted {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed)
+    (h : Host σ τ Seed) (i : Nat) (outs : List Output) (r : Segment)
+    (emitted : .transmit r ∈ outs) :
+    (∃ request ∈ (impl.deliver h i outs).toTcp, request.segment = r) ∨
+      (i, .refused .unsendable) ∈ (impl.deliver h i outs).toApp := by
+  rw [impl.deliver_toTcp, impl.deliver_toApp]
+  cases hsend : impl.send r with
+  | some opts =>
+    exact .inl ⟨⟨r.tuple, r, opts⟩,
+      List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, emitted, by simp [Parts.requestOf, hsend]⟩),
+      rfl⟩
+  | none =>
+    exact .inr (List.mem_append_right _
+      (List.mem_filterMap.mpr ⟨_, emitted, by simp [Parts.reportOf, hsend]⟩))
 
 /-- RFC 8684 §3: every request a delivery hands to TCP is a `transmit` output
 on its own tuple with the codec's writing of its options, and every
