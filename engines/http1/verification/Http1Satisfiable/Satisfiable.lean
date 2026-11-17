@@ -1,9 +1,10 @@
 import Http1Satisfiable.Wire
 import Http1Satisfiable.Capacity
 import Http1Satisfiable.CodecCounterexample
+import Http1Satisfiable.Retained
 
 /-!
-# The HTTP/1 engine spec is satisfiable
+# HTTP/1 engine witnesses and finite-state obstructions
 
 `http1_satisfiable`: one engine, `satEngine`, meets every field of
 `Interface.Obligations` (`start`, `step`, `writes`, `accepts`, `consumes`) for
@@ -16,10 +17,16 @@ fixed by the engine state. Codec existence remains a separate protocol claim:
 the engine's `consumes` field assumes `CodecObligations`, as its spec requires.
 
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
-the engine acting while the connection is live, and the decoder's events reach
-the application. Accepted calls preserve the configured descriptor bounds;
+the engine acting while the connection is live, and abstract lower inputs reach
+the application. These are not runs through a conforming decoder. Accepted
+calls preserve the configured descriptor bounds;
 the model accepts the first head and blocks a full pipeline. Descriptor
 bounds do not establish the remaining retained-byte bound.
+
+`http1_no_finite_server_model`: no finite state cover can satisfy the current
+joint codec/engine contract, even from one fixed server construction with no
+recovery. One chunked request and immediate application drains force
+unbounded retained content. The proof does not rely on codec nonexistence.
 -/
 
 namespace HttpSpec.Interface
@@ -84,6 +91,18 @@ theorem http1_nonvacuous :
   exact ⟨⟨h1, h2, h3, h4, h5, h6, h7⟩, runA_delivered, ⟨f1, f2, f3, f4, f5⟩, ⟨c1, c2, c3, c4⟩,
     ⟨b1, b2, b3, b4, b5, b6⟩, ⟨d1, d2⟩⟩
 
+theorem http1_no_finite_server_model {ε : Type}
+    (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
+    (enc : Http1Spec.Interface.Encoder ε) :
+    ¬ ∃ (σ : Type) (impl : Engine σ ε),
+      Http1Spec.Interface.CodecObligations dec dcfg true enc ∧
+      Obligations cfg facts sf dcfg dec enc impl ∧
+      ∃ states : List σ, ∀ st, ServerCalls impl st → st ∈ states := by
+  rintro ⟨_, impl, _, h, states, hc⟩
+  exact no_finite_engine_state_cover cfg facts sf dcfg dec enc impl states ⟨h, hc⟩
+
+#print axioms http1_no_finite_server_model
 #print axioms http1_satisfiable
 #print axioms http1_nonvacuous
 
