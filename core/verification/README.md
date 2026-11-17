@@ -42,6 +42,23 @@ and every Lean package that requires it.
   `NetRouteFacts.lean` (spec only): the spec's `route` picks the first
   longest covering route (`route_first_longest`). The
   spec is `network-spec/NetworkSpec.lean`.
+  `NetContainment.lean` (spec only): containment for every run of the spec,
+  for any bytes the ports send. No packet is invented (`run_provenance`),
+  packets leave only where the configured routes send them
+  (`run_contained`), no packet changes a route (`run_routes_fixed`), and
+  taken = delivered + dropped + held (`run_counted`). So with no gateway port,
+  or no route to one, nothing is pulled at a gateway (`run_no_gateway`,
+  `run_no_gateway_ports`, `no_route_to_gateway`). `trace_lift_of_refinement`
+  and the `*_of_trace_lift` theorems carry these to any implementation whose
+  `initialization`, `step_refines` and `next_refines` hold. For the
+  translated network those three are not proved yet, so containment over the
+  translation waits on them.
+
+  **The trusted part.** The edge code that moves bytes between a gateway
+  port and real sockets (or a guest's card) is not translated and is outside
+  every claim above. It must be one function that sends only the bytes
+  `next` pulls at its gateway port, and hands real replies to `step` at that
+  port. No such edge is in the repository yet.
 - `DomainNameProofs.lean`: the shared domain specification's label and wire
   lengths, label boundaries, octet folding and comparison obligations over
   `core/src/domain_names.rs`.
