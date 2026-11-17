@@ -284,7 +284,7 @@ theorem badOption_action_errorFor (cfg : Config) (s : Machine) (p : Bytes) (poin
       Icmp4ErrorFor (errorContext4 cfg) (datagram4 p) cause message := by
   have wf := (datagram4_facts p ok).1
   have fault' : optionsFault4 (datagram4 p) = some pointer := by
-    rw [(datagram4_checks cfg p false ok).1, fault]
+    rw [(datagram4_checks cfg p .unicast ok).1, fault]
   cases action with
   | send source quote sourceValid enabled credit quoted bounded =>
     intro o member
@@ -305,7 +305,7 @@ theorem routeFailed_action_errorFor (cfg : Config) (s : Machine) (p : Bytes)
       o.message = .v4 message ∧
       Icmp4ErrorFor (errorContext4 cfg) (datagram4 p) .sourceRouteFailed message := by
   have wf := (datagram4_facts p ok).1
-  obtain ⟨options, route, _⟩ := datagram4_checks cfg p false ok
+  obtain ⟨options, route, _⟩ := datagram4_checks cfg p .unicast ok
   have sound' : optionsFault4 (datagram4 p) = none := options.trans sound
   have open' : routeOpen4 (datagram4 p) = true := route.trans openRoute
   cases action with

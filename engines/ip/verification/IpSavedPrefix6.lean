@@ -106,8 +106,8 @@ theorem slotPrefixes6_lookup {cfg : Config} {s : Machine} (k : Key)
   rw [pair] at member
   exact saved k r member ipv6 z present
 
-theorem slotPrefixes6_receive4 {cfg : Config} {s s' : Machine} {p : List UInt8} {broadcast : Bool}
-    (received : Receive4 cfg s p broadcast s') (saved : SlotPrefixes6 cfg s) :
+theorem slotPrefixes6_receive4 {cfg : Config} {s s' : Machine} {p : List UInt8} {link : LinkCast}
+    (received : Receive4 cfg s p link s') (saved : SlotPrefixes6 cfg s) :
     SlotPrefixes6 cfg s' := by
   rcases Reassembly4.receive4_slots received with retained | ⟨g, _, _, _, _, slots⟩
   · intro k r member ipv6 z present

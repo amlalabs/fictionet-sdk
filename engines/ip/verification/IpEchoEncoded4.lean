@@ -11,8 +11,8 @@ the received wire packet and the actual reply construction. -/
 theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
     (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
     (queued sending : Machine) (ttl : Ttl.Valid queued) (paths : PathMtuRowsValid cfg queued)
-    (receivedAt : Nat) (p : Bytes) (broadcast : Bool) (specific : Bytes)
-    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p broadcast) (clean : Clean4 p)
+    (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes)
+    (wellFormed : WellFormed4 p) (addressed : Addressed4 cfg p link) (clean : Clean4 p)
     (chosen : SpecDest cfg false (destination4 (header4 p)) (some specific))
     (accepted : ValidIcmp (control4 (stampHeader4 receivedAt (some specific) (header4 p))
       (payload4 p) false (some specific)))
@@ -36,7 +36,7 @@ theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
         (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) := by
   let c := control4 (stampHeader4 receivedAt (some specific) (header4 p)) (payload4 p) false (some specific)
   obtain ⟨request, meaning, received, framed, receivedRoutes, closed⟩ :=
-    received4_whole_routes cfg valid receivedAt p broadcast specific wellFormed addressed clean chosen accepted
+    received4_whole_routes cfg valid receivedAt p link specific wellFormed addressed clean chosen accepted
   have headerLength : (header4 p).length = v4Ihl p * 4 := by
     simp only [header4, List.length_take]
     have := wellFormed.2.2.2.2.1
@@ -60,8 +60,8 @@ theorem received4_echo_encoded (cfg : Config) (valid : cfg.Valid)
 the concrete ICMP/IP encoding and route selected for its generated response. -/
 def Echo4WireContract (cfg : Config) (codec : FictionetSpec.Ip.Interface.Codec)
     (queued sending : Machine) : Prop :=
-  ∀ (receivedAt : Nat) (p : Bytes) (broadcast : Bool) (specific : Bytes),
-    WellFormed4 p → Addressed4 cfg p broadcast → Clean4 p →
+  ∀ (receivedAt : Nat) (p : Bytes) (link : LinkCast) (specific : Bytes),
+    WellFormed4 p → Addressed4 cfg p link → Clean4 p →
     SpecDest cfg false (destination4 (header4 p)) (some specific) →
     ValidIcmp (control4 (stampHeader4 receivedAt (some specific) (header4 p))
       (payload4 p) false (some specific)) →
@@ -100,8 +100,8 @@ theorem Obligations.echo4_wire_contract {State : Type} {engine : Engine State}
 reachable state's TTL and path-MTU guarantees before ICMP dispatch. -/
 theorem Obligations.echo4_wire_contract_after_receive {State : Type} {engine : Engine State}
     (obligations : Obligations engine) (cfg : Config) (state : State)
-    (reachable : engine.Reachable cfg state) (queued sending : Machine) (p : Bytes) (broadcast : Bool)
-    (receive : Receive4 cfg (engine.view state) p broadcast queued) :
+    (reachable : engine.Reachable cfg state) (queued sending : Machine) (p : Bytes) (link : LinkCast)
+    (receive : Receive4 cfg (engine.view state) p link queued) :
     Echo4WireContract cfg engine.codec queued sending := by
   have valid := (obligations.reachable_ready cfg reachable).1
   have ttl := obligations.ttl_valid cfg state reachable
