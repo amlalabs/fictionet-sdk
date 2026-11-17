@@ -1,7 +1,7 @@
 //! RFC 9002 path estimates and connection-lifetime-aware probe timers.
 
 use super::{TimerOutcome, maximum, minimum};
-use crate::{Matches, Table, table::Fold};
+use crate::{Table, table::Fold};
 
 /// The packet number space of an acknowledgment or timer.
 #[derive(Clone, Copy)]
@@ -52,14 +52,17 @@ pub struct Packet {
     pub eliciting: bool,
 }
 
-/// Decoded ACK coverage, prior history, and actual transmission records.
-pub struct Ack<'a, const A: usize, const P: usize, const S: usize> {
+/// One ACK frame's facts and the sent packets it newly acknowledges.
+pub struct Ack<'a, const N: usize> {
     pub space: Space,
     pub path: u64,
+    /// The frame's Largest Acknowledged field.
     pub largest: u64,
-    pub numbers: &'a Table<u64, (), A>,
-    pub previous: &'a Table<u64, (), P>,
-    pub sent: &'a Table<u64, Packet, S>,
+    /// RFC 9002 Appendix A.7 `newly_acked_packets`: the engine's own sent
+    /// records, keyed by packet number, that this ACK acknowledges for the
+    /// first time. The engine finds them once while walking the ACK ranges
+    /// against its sent history and removing them.
+    pub newly: &'a Table<u64, Packet, N>,
     pub received_at: u64,
     pub processed_at: u64,
     pub delayed_for_keys: bool,
@@ -72,84 +75,63 @@ pub struct Ack<'a, const A: usize, const P: usize, const S: usize> {
     pub peer_validated: bool,
 }
 
-struct Number(u64);
-
-impl Matches<u64> for Number {
-    fn matches(&self, key: &u64) -> bool {
-        self.0 == *key
-    }
+/// The highest-numbered newly acknowledged packet seen so far.
+struct Top {
+    number: u64,
+    path: u64,
+    sent_at: u64,
 }
 
-struct Above(u64);
-
-impl Matches<u64> for Above {
-    fn matches(&self, key: &u64) -> bool {
-        self.0 < *key
-    }
-}
-
+/// What one pass over the newly acknowledged packets yields.
 struct Acknowledged {
-    any: bool,
     eliciting: bool,
+    top: Option<Top>,
 }
 
-struct Newly<'a, const A: usize, const P: usize> {
-    numbers: &'a Table<u64, (), A>,
-    previous: &'a Table<u64, (), P>,
-}
+struct Newly;
 
-impl<const A: usize, const P: usize> Fold<u64, Packet, Acknowledged> for Newly<'_, A, P> {
+impl Fold<u64, Packet, Acknowledged> for Newly {
     fn row(&self, acc: Acknowledged, key: &u64, packet: &Packet) -> Acknowledged {
-        if self.numbers.find(&Number(*key)).is_none() {
-            return acc;
-        }
-        if self.previous.find(&Number(*key)).is_some() {
-            return acc;
-        }
+        let eliciting = acc.eliciting | packet.eliciting;
+        let top = match acc.top {
+            Some(top) if *key <= top.number => top,
+            _ => Top {
+                number: *key,
+                path: packet.path,
+                sent_at: packet.sent_at,
+            },
+        };
         Acknowledged {
-            any: true,
-            eliciting: acc.eliciting | packet.eliciting,
+            eliciting,
+            top: Some(top),
         }
     }
 }
 
-fn sample<const A: usize, const P: usize, const S: usize>(
-    ack: &Ack<'_, A, P, S>,
-    eliciting: bool,
-) -> Option<u64> {
+fn sample<const N: usize>(ack: &Ack<'_, N>, acknowledged: &Acknowledged) -> Option<u64> {
     if ack.received_at > ack.processed_at {
         return None;
     }
-    if ack.numbers.find(&Number(ack.largest)).is_none() {
+    if !acknowledged.eliciting {
         return None;
     }
-    if ack.numbers.find(&Above(ack.largest)).is_some() {
-        return None;
-    }
-    if ack.previous.find(&Number(ack.largest)).is_some() {
-        return None;
-    }
-    if !eliciting {
-        return None;
-    }
-    let at = match ack.sent.find(&Number(ack.largest)) {
-        Some(at) => at,
+    let top = match &acknowledged.top {
+        Some(top) => top,
         None => return None,
     };
-    let packet = match ack.sent.get(at) {
-        Some(packet) => packet,
-        None => return None,
-    };
-    if packet.path != ack.path {
+    if top.number != ack.largest {
         return None;
     }
-    if ack.received_at < packet.sent_at {
+    if top.path != ack.path {
+        return None;
+    }
+    if ack.received_at < top.sent_at {
         return None;
     }
     if !ack.confirmed & ack.delayed_for_keys {
-        Some(ack.received_at - packet.sent_at)
+        Some(ack.received_at - top.sent_at)
     } else {
-        Some(ack.processed_at - packet.sent_at)
+        Some(ack.processed_at - top.sent_at)
     }
 }
 
@@ -235,22 +217,15 @@ impl Quic {
     }
 
     /// Admit a sample from actual ACK history and apply the validation-aware reset.
-    pub fn receive<const A: usize, const P: usize, const S: usize>(
-        before: Self,
-        choice: &Choice,
-        ack: &Ack<'_, A, P, S>,
-    ) -> Self {
-        let acknowledged = ack.sent.fold(
-            &Newly {
-                numbers: ack.numbers,
-                previous: ack.previous,
-            },
+    pub fn receive<const N: usize>(before: Self, choice: &Choice, ack: &Ack<'_, N>) -> Self {
+        let acknowledged = ack.newly.fold(
+            &Newly,
             Acknowledged {
-                any: false,
                 eliciting: false,
+                top: None,
             },
         );
-        let mut next = match sample(ack, acknowledged.eliciting) {
+        let mut next = match sample(ack, &acknowledged) {
             None => before,
             Some(value) => Self::update(
                 before,
@@ -262,10 +237,16 @@ impl Quic {
                 ack.max_ack_delay,
             ),
         };
-        if acknowledged.any & (!ack.client | ack.peer_validated) {
+        if acknowledged.top.is_some() & (!ack.client | ack.peer_validated) {
             next.count = 0;
         }
         next
+    }
+
+    /// Discarding Initial or Handshake keys shows progress: clear the backoff.
+    pub fn discard_keys(mut before: Self) -> Self {
+        before.count = 0;
+        before
     }
 
     /// Refresh the minimum from the engine's newest actual RTT observation.
@@ -335,9 +316,6 @@ impl Quic {
             return TimerOutcome::Lifetime(idle);
         }
         let base = self.base_pto(cfg, space, confirmed, cap);
-        if base == 0 {
-            return TimerOutcome::Deadline(start);
-        }
         if self.count >= 64 {
             return TimerOutcome::Lifetime(idle);
         }
@@ -446,18 +424,12 @@ mod tests {
         }
     }
 
-    fn observation<'a>(
-        numbers: &'a Table<u64, (), 2>,
-        previous: &'a Table<u64, (), 1>,
-        sent: &'a Table<u64, Packet, 2>,
-    ) -> Ack<'a, 2, 1, 2> {
+    fn observation(newly: &Table<u64, Packet, 2>) -> Ack<'_, 2> {
         Ack {
             space: Space::Handshake,
             path: 1,
             largest: 7,
-            numbers,
-            previous,
-            sent,
+            newly,
             received_at: 110,
             processed_at: 120,
             delayed_for_keys: true,
@@ -540,24 +512,22 @@ mod tests {
 
     #[test]
     fn sample_provenance_and_client_validation_are_derived_from_history() {
-        let mut numbers = Table::<u64, (), 2>::new();
-        assert!(numbers.insert(7, ()).is_ok());
-        let mut previous = Table::<u64, (), 1>::new();
-        let mut sent = Table::<u64, Packet, 2>::new();
+        let mut newly = Table::<u64, Packet, 2>::new();
         assert!(
-            sent.insert(
-                7,
-                Packet {
-                    path: 1,
-                    sent_at: 10,
-                    eliciting: true
-                }
-            )
-            .is_ok()
+            newly
+                .insert(
+                    7,
+                    Packet {
+                        path: 1,
+                        sent_at: 10,
+                        eliciting: true
+                    }
+                )
+                .is_ok()
         );
         let mut state = Quic::expire(Quic::expire(initial(333)));
         {
-            let mut ack = observation(&numbers, &previous, &sent);
+            let mut ack = observation(&newly);
             state = Quic::receive(state, &policies(), &ack);
             assert_eq!((state.latest, state.count), (100, 2));
             ack.peer_validated = true;
@@ -565,16 +535,35 @@ mod tests {
             state = Quic::receive(state, &policies(), &ack);
             assert_eq!((state.latest, state.count), (100, 0));
         }
-        assert!(previous.insert(7, ()).is_ok());
         {
-            let ack = observation(&numbers, &previous, &sent);
+            let none = Table::<u64, Packet, 2>::new();
+            let ack = observation(&none);
             state = Quic::expire(state);
             state = Quic::receive(state, &policies(), &ack);
             assert_eq!((state.latest, state.count), (100, 1));
         }
-        assert!(numbers.insert(8, ()).is_ok());
-        let ack = observation(&numbers, &previous, &sent);
-        assert!(sample(&ack, true).is_none());
+        assert!(
+            newly
+                .insert(
+                    8,
+                    Packet {
+                        path: 1,
+                        sent_at: 50,
+                        eliciting: false
+                    }
+                )
+                .is_ok()
+        );
+        let mut ack = observation(&newly);
+        ack.peer_validated = true;
+        state = Quic::receive(state, &policies(), &ack);
+        assert_eq!((state.latest, state.count), (100, 0));
+        ack.largest = 8;
+        state = Quic::expire(state);
+        state = Quic::receive(state, &policies(), &ack);
+        assert_eq!((state.latest, state.count), (60, 0));
+        state = Quic::discard_keys(Quic::expire(Quic::expire(state)));
+        assert_eq!((state.latest, state.smoothed, state.count), (60, 95, 0));
     }
 
     #[test]
@@ -597,36 +586,14 @@ mod tests {
             state = Quic::expire(state);
         }
         assert_eq!(state.count, 64);
-        let zero = Quic {
-            count: 64,
-            ..initial(0)
-        };
+        let zero_cfg = Config::new(0, 1).unwrap();
+        let zero = Quic::new(&zero_cfg);
         assert!(matches!(
-            zero.pto(
-                &Config {
-                    initial_rtt: 0,
-                    granularity: 0
-                },
-                Space::Handshake,
-                false,
-                0,
-                100,
-                99
-            ),
+            zero.pto(&zero_cfg, Space::Handshake, false, 0, 100, 98),
             TimerOutcome::Deadline(99)
         ));
         assert!(matches!(
-            zero.pto(
-                &Config {
-                    initial_rtt: 0,
-                    granularity: 0
-                },
-                Space::Handshake,
-                false,
-                0,
-                100,
-                100
-            ),
+            zero.pto(&zero_cfg, Space::Handshake, false, 0, 100, 99),
             TimerOutcome::Lifetime(100)
         ));
         let huge_cfg = Config::new(u64::MAX, u64::MAX).unwrap();
