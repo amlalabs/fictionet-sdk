@@ -82,6 +82,10 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .prefix id kind stop => peerPrefix c s id kind stop
   | .pushId id push => peerPushId c s id push
   | .frame id f duplicates excess repair => receiveFrame c s id f duplicates excess repair
+  | .sectionPrefix id push pfx => receiveSectionPrefix c s id push pfx
+  | .sectionRequired id push encoded => receiveSectionRequired c s id push encoded
+  | .sectionComplete id sec duplicates excess repair => receiveSectionComplete c s id sec duplicates excess repair
+  | .sectionTooLarge id _ => receiveSectionTooLarge c s id
   | .encoder id i => receiveEncoder c s id i
   | .decoder id i => receiveDecoder s id i
   | .malformed id fault => faultResult c s id fault false
@@ -1044,10 +1048,10 @@ resume turn for stream 0 dispatches the resume. -/
 theorem resume_dispatched :
     dispatch serverConfig t6 (.resume 0 false false false) = some (.resume 0 false false false) := by
   have ready : t6.closed = false ∧ InputReady serverConfig t6 (.resume 0 false false false) ∧
-      ∃ r, t6.streams 0 = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
+      ∃ r, t6.streams 0 = some r ∧ r.receivingOpen = true ∧ BatchPending r ∧
         DependenciesPresent t6 r ∧ PushReady t6 r :=
     ⟨t6_table.2.2, ready_of (by decide +kernel) (by decide +kernel), blockedStream, t6_table.2.1,
-      rfl, by simp [blockedStream], blocked_resumes.2.2.2.2.1, blocked_resumes.2.2.2.2.2.1⟩
+      rfl, by simp [BatchPending, blockedStream], blocked_resumes.2.2.2.2.1, blocked_resumes.2.2.2.2.2.1⟩
   simp only [dispatch]
   rw [ite_eq_left ready]
 
@@ -1165,7 +1169,7 @@ theorem closed_by_transport :
 incremental frame, payload, QPACK element, section and DATA readers. -/
 def streaming : StreamingEngine State (Nat × Http3Spec.Streaming.FrameReader)
     Http3Spec.Streaming.Payload.State Qpack.Streaming.State
-    (Qpack.Limits × Qpack.Streaming.Section) (DataIngress.State State) where
+    (Qpack.Limits × Qpack.Streaming.Section) DataIngress.Cursor where
   transitions := model capacity
   frames := Http3Spec.Streaming.FrameReader.reference
   payloads := Http3Spec.Streaming.Payload.reference

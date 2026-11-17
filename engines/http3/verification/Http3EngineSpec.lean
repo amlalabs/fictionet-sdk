@@ -750,10 +750,41 @@ inductive Kind where
   | ignored
   deriving DecidableEq, Repr
 
-/-- RFC 9114 sections 4.1 and 6: ordered blocked content includes FIN. -/
+/-- RFC 9204 section 4.5.1: fixed-size metadata for the section begun on
+this stream. The provider retains the body while its dependencies are absent. -/
+structure RequiredSection where
+  encoded : Nat
+  required : Nat
+  arrival : Nat
+  push : Option Nat
+  deriving DecidableEq, Repr
+
+structure StartedSection where
+  wire : Qpack.Interface.Prefix
+  required : Nat
+  base : Nat
+  arrival : Nat
+  push : Option Nat
+  deriving DecidableEq, Repr
+
+def StartedSection.section (head : StartedSection) (lines : List Rep) : Section :=
+  ⟨head.required, head.base, head.wire.encodedRequired, head.wire.sign, head.wire.delta, lines⟩
+
+def StartedSection.frame (head : StartedSection) (sec : Section) : Frame :=
+  match head.push with
+  | none => .headers sec
+  | some push => .pushPromise push sec
+
+/-- RFC 9114 sections 4.1 and 6: ordered retained state includes FIN and
+the fixed metadata of a section whose bytes still belong to the provider. -/
 inductive Pending where
   | frame (value : Frame)
   | finish
+  /-- One fixed-size prefix while the provider retains the unread body.
+  Arrival-time reconstruction survives later encoder-stream insertions. -/
+  | started (head : StartedSection)
+  /-- RIC is already reconstructed even when Delta Base has not arrived. -/
+  | required (count : RequiredSection)
   deriving DecidableEq, Repr
 
 /-- RFC 9114 sections 4.1 and 6: send and receive halves are independent.
@@ -1207,6 +1238,10 @@ abbrev reconstructRequired := Qpack.decodeRequiredInsertCount
 /-- RFC 9204 section 4.5.1.2: sign and delta cannot produce a negative Base. -/
 abbrev prefixBase := Qpack.decodeBase
 
+def StartedSection.arrive (maximum inserts : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) : StartedSection :=
+  let required := (reconstructRequired maximum inserts pfx.encodedRequired).getD 0
+  ⟨pfx, required, (prefixBase required pfx.sign pfx.delta).getD 0, inserts, push⟩
+
 /-- RFC 9204 section 4.5.1: state-dependent prefix admission at codec arrival. -/
 def PrefixValid (maximum inserts : Nat) (sec : Section) : Prop :=
   reconstructRequired maximum inserts sec.encodedRequired = some sec.required ∧
@@ -1226,15 +1261,23 @@ def Frame.sec : Frame → Option Section
   | .pushPromise _ sec => some sec
   | _ => none
 
-/-- RFC 9204 section 2.2.1: every section already started on a stream must
-have its dependencies present before that stream is unblocked. -/
+/-- Dependencies of the batch reference's retained complete sections.
+Started streaming prefixes have the separate check immediately below. -/
 def DependenciesPresent (s : Connection) (r : Stream) : Prop :=
   ∀ p ∈ r.pending, ∀ f sec, p = .frame f → f.sec = some sec →
     sec.required ≤ s.qpack.decoding.insertCount
 
+/-- RFC 9204 sections 2.2.1 and 4.5.1.1: blockage starts at the prefix,
+before any representations need to be retained or decoded. -/
+def PrefixDependenciesPresent (s : Connection) (r : Stream) : Prop :=
+  ∀ p ∈ r.pending, match p with
+    | .started head => head.required ≤ s.qpack.decoding.insertCount
+    | .required count => count.required ≤ s.qpack.decoding.insertCount
+    | _ => True
+
 /-- RFC 9204 section 2.2.1: a stream with any unavailable started section is blocked. -/
 def Blocked (s : Connection) (id : Nat) : Prop :=
-  ∃ r, s.streams id = some r ∧ ¬ DependenciesPresent s r
+  ∃ r, s.streams id = some r ∧ (¬ DependenciesPresent s r ∨ ¬ PrefixDependenciesPresent s r)
 
 /-- RFC 9204 section 2.1.2: count distinct identities, not sections. A finite
 witness of too many simultaneously blocked streams triggers the limit. -/
@@ -1521,8 +1564,10 @@ def processFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
     | _ => connectionError s .frameUnexpected
   | _ => connectionError s .frameUnexpected
 
-/-- RFC 9114 sections 4.4, 6.2.1 and 7.2: placement and role errors are
-recognized before a forbidden field section can block QPACK decoding. -/
+/-- RFC 9114 sections 4.1, 4.4, 6.2.1 and 7.2: placement, ordering and role
+errors precede QPACK blockage. The old HEADERS branch checked only tunnels,
+allowing another HEADERS after trailers to wait on an irrelevant future RIC
+instead of reporting the already-known H3_FRAME_UNEXPECTED. -/
 def placementError (c : Config) (s : Connection) (r : Stream) (f : Frame) : Option Error := by
   classical
   exact match r.kind with
@@ -1533,7 +1578,9 @@ def placementError (c : Config) (s : Connection) (r : Stream) (f : Frame) : Opti
       | .unknown kind _ => if UnknownFrame kind then none else some .frameUnexpected
       | _ => some .frameUnexpected
   | .request | .push _ => match f with
-    | .headers _ => if r.tunnel then some .frameUnexpected else none
+    | .headers _ =>
+      if r.tunnel || r.receiving.phase == .trailers || r.receiving.phase == .finished ||
+        r.receiving.phase == .abandoned then some .frameUnexpected else none
     | .data _ => none
     | .unknown kind _ => if UnknownFrame kind then none else some .frameUnexpected
     | .pushPromise push _ =>
@@ -1606,6 +1653,106 @@ of a field section within the advertised size limit. -/
 def SectionReady (s : Connection) (id : Nat) : Prop :=
   ∀ r, s.streams id = some r → r.pending = []
 
+/-- RIC processing freezes its value against the insertion count when its
+own integer is available, before Delta Base is read. The blocked-stream limit
+is tested now, not after a potentially enormous field-section body. No
+representations are retained at this transition.
+RFC 9204 sections 2.2.1 and 4.5.1.1; RFC 9114 sections 4.1 and 7.1. -/
+def receiveSectionRequired (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
+    (encoded : Nat) : Connection := by
+  classical
+  let frame := match push with
+    | none => Frame.headers ⟨0, 0, 0, false, 0, []⟩
+    | some p => Frame.pushPromise p ⟨0, 0, 0, false, 0, []⟩
+  exact match s.streams id with
+  | none => connectionError s .streamCreation
+  | some row =>
+    if !row.receivingOpen || row.kind == .ignored then s
+    else match placementError c s row frame with
+    | some error => connectionError s error
+    | none =>
+      match reconstructRequired (settingsValues c.localSettings).table s.qpack.decoding.insertCount encoded with
+      | none => connectionError s .decompression
+      | some required =>
+        let count : RequiredSection := ⟨encoded, required, s.qpack.decoding.insertCount, push⟩
+        let next := putStream s id { row with pending := [.required count] }
+        if BlockedLimitExceeded (settingsValues c.localSettings).blocked (Blocked next) then
+          connectionError next .decompression
+        else next
+
+def PrefixReady (s : Connection) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix) : Prop :=
+  ∃ row count, s.streams id = some row ∧ row.receivingOpen = true ∧ row.pending = [.required count] ∧
+    count.push = push ∧ count.encoded = pfx.encodedRequired ∧
+    count.required ≤ s.qpack.decoding.insertCount ∧ PushReady s row
+
+/-- RIC becomes fixed as soon as its own integer is available. In particular,
+encoder updates between RIC and Delta Base cannot change it. Checking the
+saved count uses its saved arrival snapshot, never the current insertion count.
+RFC 9204 sections 2.2.1, 4.5.1.1 and 4.5.1.2. -/
+def receiveSectionPrefix (c : Config) (s : Connection) (id : Nat) (push : Option Nat)
+    (pfx : Qpack.Interface.Prefix) : Connection := by
+  classical
+  exact match s.streams id with
+  | none => s
+  | some row => match row.pending with
+    | [.required count] =>
+      if ¬ PrefixReady s id push pfx then s
+      else if reconstructRequired (settingsValues c.localSettings).table count.arrival count.encoded ≠ some count.required then
+        connectionError s .decompression
+      else match prefixBase count.required pfx.sign pfx.delta with
+        | none => connectionError s .decompression
+        | some base => putStream s id { row with pending :=
+            [.started ⟨pfx, count.required, base, count.arrival, push⟩] }
+    | _ => s
+
+def SectionCompleteReady (s : Connection) (id : Nat) (sec : Section) : Prop :=
+  ∃ row head, s.streams id = some row ∧ row.receivingOpen = true ∧
+    row.pending = [.started head] ∧ sec = head.section sec.lines ∧
+    head.required ≤ s.qpack.decoding.insertCount ∧ PushReady s row
+
+/-- A completing section uses the previously admitted prefix. Reconstructing
+it at completion can select a different wrap of RIC after insertions, rejecting
+a valid section or interpreting it against the wrong entries (RFC 9204 section
+4.5.1.1). Completion is still atomic with ACK, delivery and all error effects. -/
+def receiveSectionComplete (c : Config) (s : Connection) (id : Nat) (sec : Section)
+    (duplicates excess repair : Bool) : Connection := by
+  classical
+  exact match s.streams id with
+  | none => s
+  | some row => match row.pending with
+    | [.started head] =>
+      if ¬ SectionCompleteReady s id sec then s
+      else
+        let cleared := { row with pending := [] }
+        let next := putStream s id cleared
+        if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < sec.minimumSize then
+          oversizedHeaders c next id cleared
+        else processFrame c next id cleared (head.frame sec) duplicates excess repair
+    | _ => s
+
+/-- RFC 9114 sections 4.2.2 and 10.5.1: a parser can establish that a
+section exceeds the advertised field maximum before its frame ends. That
+prefix is sufficient for oversized-message handling; requiring a fabricated
+complete section would either retain the oversized suffix or misstate its
+wire meaning. The byte reader proves the prefix's necessary decoded size.
+Abandonment retains owed ACKs and queues cancellation under RFC 9204 section
+2.2.2.2. No ACK is manufactured for an incomplete section. -/
+def SectionTooLargeReady (c : Config) (s : Connection) (id minimum : Nat) : Prop :=
+  c.fieldMax < minimum ∧ ∃ row head, s.streams id = some row ∧ row.receivingOpen = true ∧
+    row.pending = [.started head]
+
+def receiveSectionTooLarge (c : Config) (s : Connection) (id : Nat) : Connection :=
+  match s.streams id with
+  | none => s
+  | some row => oversizedHeaders c s id row
+
+/-- Only batch reference frames and FIN are resumed as retained semantic
+values. A started byte section resumes through its actual reader instead. -/
+def BatchPending (row : Stream) : Prop :=
+  match row.pending with
+  | .frame _ :: _ | .finish :: _ => True
+  | _ => False
+
 /-- Whole DATA and field-section events obey the same ordered readiness as
 their streaming counterparts. Unknown frames are counted without retention. -/
 def FrameReady (s : Connection) (id : Nat) : Frame → Prop
@@ -1674,6 +1821,8 @@ def receiveFinish (c : Config) (s : Connection) (id : Nat) : Connection :=
   | none => s
   | some r =>
     if r.receivingOpen = false then s
+    else if r.pending.any (fun p => match p with | .started _ | .required _ => true | _ => false) then
+      connectionError (putStream s id { r with receivingOpen := false, pending := [] }) .frame
     else if r.pending.isEmpty then processFinish c s id r
     else if .finish ∈ r.pending then s
     else putStream s id { r with pending := r.pending ++ [.finish] }
@@ -1686,9 +1835,11 @@ theorem blocked_finish_idempotent (c : Config) (s : Connection) (id : Nat) (row 
     cases held : row.pending with
     | nil => exact False.elim (pending held)
     | cons first rest => rfl
-  by_cases ended : Pending.finish ∈ row.pending
-  · simp [receiveFinish, found, open_, occupied, ended]
-  · simp [receiveFinish, found, open_, occupied, ended, putStream]
+  by_cases started : row.pending.any (fun p => match p with | .started _ | .required _ => true | _ => false) = true
+  · simp [receiveFinish, found, open_, started, connectionError, emit, putStream]
+  · by_cases ended : Pending.finish ∈ row.pending
+    · simp [receiveFinish, found, open_, started, occupied, ended]
+    · simp [receiveFinish, found, open_, started, occupied, ended, putStream]
 
 /-- RFC 9204 section 2.2.1: resumed processing removes exactly the oldest
 queued input; its saved RIC is not reconstructed a second time. -/
@@ -1707,6 +1858,8 @@ def resume (c : Config) (s : Connection) (id : Nat)
       match p with
       | .frame f => processFrame c s' id r' f rejectDuplicates rejectExcess repair
       | .finish => processFinish c s' id r'
+      | .started _ => s
+      | .required _ => s
 
 /-- RFC 9114 sections 6.1 and 6.2: the transport opens only peer streams;
 local streams are opened by constrained engine actions. -/
@@ -2556,6 +2709,10 @@ inductive Event where
   | prefix (stream type : Nat) (stopUnknown : Bool)
   | pushId (stream push : Nat)
   | frame (stream : Nat) (value : Frame) (rejectDuplicates rejectExcess repair : Bool)
+  | sectionPrefix (stream : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix)
+  | sectionRequired (stream : Nat) (push : Option Nat) (encoded : Nat)
+  | sectionComplete (stream : Nat) (value : Section) (rejectDuplicates rejectExcess repair : Bool)
+  | sectionTooLarge (stream minimum : Nat)
   | encoder (stream : Nat) (instruction : EncoderInstr)
   | decoder (stream : Nat) (instruction : DecoderInstr)
   | malformed (stream : Nat) (fault : Fault)
@@ -2678,6 +2835,19 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool)
       (ready : FrameReady s id f) :
       CoreStep c s (.frame id f duplicates excess repair) (receiveFrame c s id f duplicates excess repair)
+  | sectionPrefix (s : Connection) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix)
+      (ready : PrefixReady s id push pfx) :
+      CoreStep c s (.sectionPrefix id push pfx) (receiveSectionPrefix c s id push pfx)
+  | sectionRequired (s : Connection) (id : Nat) (push : Option Nat) (encoded : Nat)
+      (ready : SectionReady s id) :
+      CoreStep c s (.sectionRequired id push encoded) (receiveSectionRequired c s id push encoded)
+  | sectionComplete (s : Connection) (id : Nat) (sec : Section) (duplicates excess repair : Bool)
+      (ready : SectionCompleteReady s id sec) :
+      CoreStep c s (.sectionComplete id sec duplicates excess repair)
+        (receiveSectionComplete c s id sec duplicates excess repair)
+  | sectionTooLarge (s : Connection) (id minimum : Nat)
+      (ready : SectionTooLargeReady c s id minimum) :
+      CoreStep c s (.sectionTooLarge id minimum) (receiveSectionTooLarge c s id)
   | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
   | encoder (s : Connection) (id : Nat) (i : EncoderInstr) :
@@ -2955,6 +3125,7 @@ def InputReady (c : Config) (s : Connection) (event : Event) : Prop :=
     | _ => False
   | none => match event with
     | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _ | .dataChunk _ _
+    | .sectionRequired _ _ _ | .sectionPrefix _ _ _ | .sectionComplete _ _ _ _ _ | .sectionTooLarge _ _
     | .encoder _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ =>
       c.role = .server ∨ s.earlyPending = false
     | _ => True
@@ -3146,7 +3317,7 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
     else none
   | .resume id duplicates excess repair =>
     if s.closed = false ∧ InputReady c s (.resume id duplicates excess repair) ∧
-      ∃ r, s.streams id = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
+      ∃ r, s.streams id = some r ∧ r.receivingOpen = true ∧ BatchPending r ∧
         DependenciesPresent s r ∧ PushReady s r
     then some (.resume id duplicates excess repair) else none
   | .expire push =>
@@ -4023,15 +4194,13 @@ capacity and the insert count when the section arrives. When reconstruction
 or Base fails, the stored values fail `PrefixValid` (`prefixValid_sectionOf`),
 and `receiveFrame` raises connection QPACK_DECOMPRESSION_FAILED. -/
 def sectionOf (maximum inserts : Nat) (p : Prefix) (lines : List Rep) : Section :=
-  let required := (reconstructRequired maximum inserts p.encodedRequired).getD 0
-  { required, base := (prefixBase required p.sign p.delta).getD 0,
-    encodedRequired := p.encodedRequired, sign := p.sign, delta := p.delta, lines }
+  (StartedSection.arrive maximum inserts none p).section lines
 
 theorem prefixValid_sectionOf {maximum inserts : Nat} {p : Prefix} {lines : List Rep} :
     PrefixValid maximum inserts (sectionOf maximum inserts p lines) ↔
       ∃ required base, reconstructRequired maximum inserts p.encodedRequired = some required ∧
         prefixBase required p.sign p.delta = some base := by
-  unfold PrefixValid sectionOf
+  unfold PrefixValid sectionOf StartedSection.arrive StartedSection.section
   constructor
   · rintro ⟨h1, h2⟩
     exact ⟨_, _, h1, h2⟩

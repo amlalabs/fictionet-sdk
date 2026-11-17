@@ -191,9 +191,55 @@ theorem offer_refusal_justified {maximum : Nat} {builder : Builder} {rep : Rep}
   have cache := bounded.1
   omega
 
+/-- A failed builder offer supplies the actual engine refusal guard. Its
+threshold is exactly the advertised maximum, not another parser capacity. -/
+theorem offer_refusal_ready {c : Config} {s : Connection} {id : Nat} {row : Stream}
+    {head : StartedSection} {builder : Builder} {rep : Rep}
+    (found : s.streams id = some row) (open_ : row.receivingOpen = true)
+    (started : row.pending = [.started head])
+    (refused : builder.offer c.fieldMax rep = none) :
+    SectionTooLargeReady c s id (builder.minimum + representationMinimum rep) :=
+  ⟨offer_refuses.1 refused, row, head, found, open_, started⟩
+
+theorem partial_step_ready {c : Config} {before after : Connection} {id minimum : Nat}
+    (step : Step c before (.sectionTooLarge id minimum) after) :
+    SectionTooLargeReady c before id minimum := by
+  rcases step with ⟨_, _, _, _, result, _, _⟩ | ⟨_, _, drain, _⟩
+  · cases result with
+    | core next core => cases core; assumption
+    | escalate next _ _ core => cases core; assumption
+    | errorResponse next _ _ _ _ _ _ core => cases core; assumption
+    | finalInsteadOfContinue next _ _ _ _ _ _ core => cases core; assumption
+    | otherOversizedStatus next _ _ _ _ _ _ core => cases core; assumption
+    | cancelAfterReset _ _ _ input => cases input
+  · cases drain
+
+/-- The implementation's actual gate cannot refuse a size prefix at or
+below the advertised maximum by selecting the early-oversized transition. -/
+theorem entitled_prefix_not_refused {σ : Type} {trust : SetupTrust} {impl : Interface.Engine σ}
+    (correct : Interface.Obligations trust impl) {c : Config} {state : σ} {id minimum : Nat}
+    (valid : ConfigValid c) (reachable : impl.Reachable trust c state) (within : minimum ≤ c.fieldMax) :
+    impl.step state (.sectionTooLarge id minimum) = none := by
+  cases taken : impl.step state (.sectionTooLarge id minimum) with
+  | none => rfl
+  | some next =>
+      have excessive := (partial_step_ready (correct.stepSound c state _ next valid reachable taken)).1
+      omega
+
 namespace Examples
 
 def config : Config := { Http3Engine.Examples.config with role := .server, localSettings := [⟨0x21, 0⟩, ⟨1, 34⟩, ⟨7, 1⟩, ⟨6, 34⟩], maxBidirectional := 100, bidirectionalCredit := 1 }
+
+theorem config_valid : ConfigValid config := by
+  refine ⟨?_, rfl, by decide, by decide, by intro _; decide, ?_,
+    by decide, by decide, by decide, by decide, by decide, by decide +kernel⟩
+  · refine ⟨?_, by decide +kernel, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
+    intro setting member
+    have same : setting = ⟨0x21, 0⟩ ∨ setting = ⟨1, 34⟩ ∨ setting = ⟨7, 1⟩ ∨ setting = ⟨6, 34⟩ := by
+      simpa [config] using member
+    rcases same with same | same | same | same <;> subst setting <;> unfold VarInt <;> decide +kernel
+  · intro scheme valid
+    exact valid
 
 def row : Stream := { kind := .request, isLocal := false }
 def waiting : Connection := putStream (initial config Http3Engine.Examples.negotiated) 0 row
@@ -202,6 +248,51 @@ def two : Section := { one with lines := one.lines ++ one.lines }
 noncomputable def retained : Connection := receiveFrame config waiting 0 (.headers one) false false false
 noncomputable def refused : Connection := receiveFrame config waiting 0 (.headers two) false false false
 def pendingState : Connection := putStream waiting 0 { row with pending := [.frame (.headers one)] }
+
+def partialHead : StartedSection := ⟨⟨0, false, 0⟩, 0, 0, 0, none⟩
+def partialRow : Stream := { row with pending := [.started partialHead] }
+def partialState : Connection := putStream waiting 0 partialRow
+noncomputable def partialRefused : Connection := receiveSectionTooLarge config partialState 0
+
+theorem partial_ready : SectionTooLargeReady config partialState 0 35 := by
+  change SectionTooLargeReady config partialState 0
+    (({} : Builder).minimum + representationMinimum (.literal false [120] [121, 122]))
+  apply offer_refusal_ready (row := partialRow) (head := partialHead)
+  · simp [partialState, putStream]
+  · rfl
+  · rfl
+  · decide +kernel
+
+example : ¬ SectionTooLargeReady config waiting 0 35 := by
+  rintro ⟨_, foundRow, head, found, _, started⟩
+  have same : foundRow = row := by simpa [waiting, putStream] using found.symm
+  subst foundRow
+  cases started
+
+example : ¬ SectionTooLargeReady config partialState 0 34 := by
+  intro ready
+  have impossible := ready.1
+  change 34 < 34 at impossible
+  omega
+
+example : ({} : Builder).offer config.fieldMax (.literal false [120] [121, 122]) = none := by
+  decide +kernel
+
+theorem partial_effects : partialRefused.lower =
+    [.frame 0 (.headers (literalSection (statusFields 431))), .finish 0, .stop 0 .noError] ∧
+    partialRefused.qpack.feedback = [(.streamCancel 0, 0)] ∧
+    (partialRefused.streams 0).map Stream.pending = some [] ∧ partialRefused.closed = false := by
+  decide +kernel
+
+example : Step config partialState (.sectionTooLarge 0 35) partialRefused := by
+  refine Or.inl ⟨by decide +kernel, ?_, partialRefused, partialRefused,
+    .core _ (.sectionTooLarge _ _ _ partial_ready), .inl rfl, ?_⟩
+  · simp [InputReady, partialState, waiting, initial, putStream, config]
+  · simp [closeNotifications, partial_effects.2.2.2]
+
+example : (receiveSectionTooLarge config
+    { partialState with qpack := { partialState.qpack with feedback := [(.sectionAck 4, 1)] } } 0).qpack.feedback =
+      [(.sectionAck 4, 1), (.streamCancel 0, 0)] := by decide +kernel
 
 theorem pending_within : ¬ BlockedLimitExceeded 1 (Blocked pendingState) := by
   rintro ⟨ids, distinct, many, blocked⟩
@@ -295,5 +386,9 @@ end Examples
 #print axioms builder_storage
 #print axioms receive_refused_or_bounded
 #print axioms offer_refusal_justified
+#print axioms offer_refusal_ready
+#print axioms partial_step_ready
+#print axioms entitled_prefix_not_refused
+#print axioms Examples.partial_effects
 
 end Http3Engine.SectionSize
