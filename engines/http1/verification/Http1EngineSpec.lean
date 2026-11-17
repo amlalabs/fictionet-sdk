@@ -1,5 +1,6 @@
 import Http1ProtoSpec
 import Http1EngineSpec.Connection
+import Http1ByteStream
 
 /-!
 # HTTP/1 connection engine
