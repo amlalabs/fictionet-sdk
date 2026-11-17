@@ -1,5 +1,6 @@
 module
 public import DhcpEngineSpec.Behavior
+public import AddressView
 import all Batteries.Data.Except
 @[expose] public section
 
@@ -57,7 +58,8 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other parameters | `clientMessage` |
 | 2131 §4.4.3 | INFORM targets server UDP port | `clientDestination` |
 | 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `Dhcp.ltT`, `leaseFrom`, `serverTimers` |
-| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient` |
+| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient`, `ClientState.addresses` |
+| 2131 §4.4.6 | RELEASE is sent for the released address | `releaseClient`, `ClientState.releasing`, `ClientState.addresses` |
 | 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
 | 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
 | 2132 §9.8 | Try requested option order | `optionOrder`, `Packed` |
@@ -116,6 +118,15 @@ BOOTP extension file, ignoring an extensions-path option inside that file
 (2132 3.20). Vendor data is only interpreted by matching vendor code.
 Configuration removal stops all use of the removed address immediately;
 an expired lease cannot remain in use while an output waits to be drained.
+The address the host may use is `ClientState.addresses`, a projection of
+the state, not an entry in the output queue. After each call the IP and
+transport consumers take that view as `AddressView` says: before any later
+send, queued sends included, and for a drain after the drained output
+reaches the transmission boundary. The `stopAddress` notice is a report
+for local users only. Expiry, NAK and a
+network change withdraw the address in their own call. Release keeps the
+address while its DHCPRELEASE waits in the queue, so the RELEASE leaves
+from it (2131 4.4.6), and never past the lease's expiry.
 Server persistence writes are committed before the corresponding ACK is
 sent. Restart imports committed bindings, never uncommitted offers.
 The storage consumer sends `stored` only after the entire issued snapshot
@@ -512,6 +523,10 @@ structure ClientState where
   this restriction. The former address history incorrectly prohibited
   reusing a later lease of the same address and retained past rejections. -/
   rebootRejected : Bool := false
+  /-- RFC 2131 section 4.4.6: the lease last released. Its address stays
+  in `addresses` only while its DHCPRELEASE is queued and the lease is
+  unexpired. -/
+  releasing : Option Lease := none
   outputs : List ClientOutput := []
   deriving DecidableEq, Repr
 
@@ -945,11 +960,28 @@ def startInform (c : ClientConfig) (r : Entropy) (s : ClientState) (a : IPv4) : 
   let n := newTransaction c r { s with phase := .informing, informAddress := some a, startedAt := s.now, knownTried := false }
   scheduleRetry c r (emitClient c n (.inform a))
 
-/-- RFC 2131 sections 3.1 and 4.4.6: release stops use immediately and is
-unicast to the server identifier, retaining only historical notification data. -/
+/-- RFC 2131 sections 3.1 and 4.4.6: release ends the lease and is unicast
+to the server identifier from the released address. The address stays in
+`addresses` until that DHCPRELEASE is drained (or the lease expires). -/
 def releaseClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
   let n := emitClient c s (.release l)
-  { n with phase := .stopped, lease := none, remembered := none, candidate := none, nextAt := none, outputs := n.outputs ++ [.notice (.stopAddress l.configuration.address)] }
+  { n with phase := .stopped, lease := none, remembered := none, candidate := none, nextAt := none, releasing := some l, outputs := n.outputs ++ [.notice (.stopAddress l.configuration.address)] }
+
+/-- RFC 2131 section 4.4.6: a DHCPRELEASE for `a` waits in the queue. -/
+def releaseQueued (s : ClientState) (a : IPv4) : Bool :=
+  s.outputs.any fun o => match o with
+    | .send x => x.message.msgType == .release && x.message.ciaddr == a
+    | _ => false
+
+/-- RFC 2131 sections 4.4.5 and 4.4.6, RFC 1122 section 3.2.1.3: the
+addresses this client lets the host use now. The bound lease's address,
+and a released address whose DHCPRELEASE is still queued and whose lease
+has not expired. Candidates, remembered leases and INFORM addresses are
+not in it: they are unchecked, unverified or not the client's to give. -/
+def ClientState.addresses (s : ClientState) : List IPv4 :=
+  (s.lease.toList ++ (s.releasing.filter fun l =>
+      releaseQueued s l.configuration.address && !reached s.now l.expires).toList).map
+    (·.configuration.address)
 
 /-- RFC 2131 sections 4.1 and 4.4: accepted inputs after due timers run.
 Every output in these transitions is constructed by the preceding functions. -/
