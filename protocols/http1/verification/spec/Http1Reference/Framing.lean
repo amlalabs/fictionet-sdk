@@ -49,40 +49,41 @@ def framingF (ch : Choices) (c : FramingCtx) : Except FramingError BodyKind :=
       | .absent => if c.isRequest then .ok .none        -- item 7
                    else .ok (.untilClose [])            -- item 8
 
+/-- A choice between two equations for `r` is one equation with the choice on
+the right. -/
+theorem ite_prop_eq {α : Type} (c : Prop) [Decidable c] (r a b : α) :
+    (if c then r = a else r = b) ↔ r = if c then a else b := by
+  by_cases h : c <;> simp [h]
+
 theorem framingF_iff (ch : Choices) (c : FramingCtx) (r : Except FramingError BodyKind) :
     Framing ch c r ↔ r = framingF ch c := by
   obtain ⟨isReq, m, st, fs⟩ := c
   unfold Framing framingF
   simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq,
-    decide_eq_true_eq]
-  split
-  · split
-    · exact Iff.rfl
-    · split <;> exact Iff.rfl
-  · split
-    · exact Iff.rfl
-    · cases hte : combinedValue fs (str "Transfer-Encoding") with
+    decide_eq_true_eq, or_assoc, and_assoc]
+  by_cases h1 : isReq = false ∧
+      (m = str "HEAD" ∨ isInformational st = true ∨ st = 204 ∨ st = 304)
+  · simp only [h1, and_self, ↓reduceIte, ite_prop_eq]
+  · simp only [h1, ↓reduceIte]
+    by_cases h2 : isReq = false ∧ m = str "CONNECT" ∧ isSuccessful st = true
+    · simp only [h2, and_self, ↓reduceIte]
+    · simp only [h2, ↓reduceIte]
+      cases hte : combinedValue fs (str "Transfer-Encoding") with
       | none =>
-        simp only [contentLengthF_iff]
-        constructor
-        · rintro ⟨cl, rfl, h⟩
-          revert h
-          cases contentLengthF ch fs <;> simp only [] <;> split <;> exact id
-        · intro h
-          refine ⟨_, rfl, ?_⟩
-          revert h
-          cases contentLengthF ch fs <;> simp only [] <;> split <;> exact id
+        simp only [contentLengthF_iff, exists_eq_left]
+        generalize contentLengthF ch fs = cl
+        cases cl <;> simp only [ite_prop_eq]
       | some tv =>
         simp only []
         cases hp : parseTransferEncoding tv with
         | none =>
-          have hno : ¬ ∃ tcs, TransferEncodingValue tv tcs := by
-            rintro ⟨tcs, h⟩
+          have hno : ∀ tcs, ¬ TransferEncodingValue tv tcs := by
+            intro tcs h
             rw [← parseTransferEncoding_iff, hp] at h
             cases h
           cases hb : ch.bothClTe <;>
             by_cases hcl : countOf fs (str "Content-Length") > 0 <;>
-            simp [hcl, hno]
+            simp [hcl, hno, ite_prop_eq]
         | some tcs =>
           have hex : ∀ P : List TransferCoding → Prop,
               (∃ t, TransferEncodingValue tv t ∧ P t) ↔ P tcs := by
@@ -99,7 +100,7 @@ theorem framingF_iff (ch : Choices) (c : FramingCtx) (r : Except FramingError Bo
           rw [hex]
           cases hb : ch.bothClTe <;>
             by_cases hcl : countOf fs (str "Content-Length") > 0 <;>
-            simp [hcl, hyes]
+            simp [hcl, hyes, ite_prop_eq]
 
 /-- The Host rules a server enforces (RFC 9112 3.2). -/
 def hostOkB (version : Version) (fields : List Field) : Bool :=
@@ -178,13 +179,13 @@ theorem transferCodingsOf_any_iff (fields : List Field) (p : TransferCoding → 
   | some tv =>
     cases hp : parseTransferEncoding tv with
     | none =>
-      simp only [Bool.false_eq_true, false_iff]
+      simp only [hp, Bool.false_eq_true, false_iff]
       rintro ⟨tv', tcs, htv, h, -⟩
       cases htv
       rw [← parseTransferEncoding_iff, hp] at h
       cases h
     | some tcs =>
-      simp only [List.any_eq_true]
+      simp only [hp, List.any_eq_true]
       constructor
       · intro h
         exact ⟨tv, tcs, rfl, (parseTransferEncoding_iff tv tcs).mp hp, h⟩
