@@ -43,11 +43,12 @@ theorem peerPushId_duplicate (c : Config) (state : Connection) (id push : Nat) (
     · simp [peerPushId, found, kindPrefix, client, retained]
   · simp [Http3Spec.streamStep, member, Http3Spec.errIf]
 
-def attachedPush (state : Connection) (id push : Nat) (row : Stream) : Connection :=
+noncomputable def attachedPush (state : Connection) (id push : Nat) (row : Stream) : Connection :=
   let previous := (state.pushes push).getD { firstSeen := state.now }
   let next := putPush state push { previous with stream := some id }
   let request := (previous.fields.getD []).map fun field => field
-  let next := putStream next id { row with kind := .push push, requestFields := normalize request }
+  let request := if previous.repaired then repairFields (normalize request) else normalize request
+  let next := putStream next id { row with kind := .push push, requestFields := request }
   { next with pushCount := state.pushCount + if previous.fields = none then 1 else 0 }
 
 theorem peerPushId_fresh (c : Config) (state : Connection) (id push : Nat) (row : Stream)

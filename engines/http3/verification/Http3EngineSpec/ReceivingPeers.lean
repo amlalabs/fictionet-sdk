@@ -68,7 +68,7 @@ theorem ReceivingState.peerPushId {state : Connection} (valid : ReceivingState s
         · exact valid
         · have counted : ReceivingState
               { Http3Engine.putStream (Http3Engine.putPush state push { previous with stream := some id }) id
-                { row with kind := .push push, requestFields := normalize ((previous.fields.getD []).map fun f => f) }
+                { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) }
                 with pushCount := state.pushCount + if previous.fields = none then 1 else 0 } := by
             apply valid.putStream
             exact declaration

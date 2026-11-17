@@ -47,13 +47,23 @@ theorem used_increasePush (state : Connection) (maximum push : Nat)
     | none => simp [grantedPushes, old]
     | some value => have := monotone value old; simp [grantedPushes, old]; omega
   have discarded : DiscardedPush (increasePush state maximum) push ↔ DiscardedPush state push := by
-    simp only [DiscardedPush, increasePush, emit, grantedPushes, List.mem_append,
-      List.mem_range', not_or]
-    change (push < maximum + 1 ∧ push ∉ state.pushPermissions ∧
-      ¬ (grantedPushes state ≤ push ∧
-        push < grantedPushes state + (maximum + 1 - grantedPushes state))) ↔
+    have range : push ∈ List.range' (grantedPushes state) (maximum + 1 - grantedPushes state) ↔
+        grantedPushes state ≤ push ∧ push < maximum + 1 := by
+      rw [List.mem_range']
+      constructor
+      · rintro ⟨index, below, same⟩
+        omega
+      · rintro ⟨lower, upper⟩
+        exact ⟨push - grantedPushes state, by omega, by omega⟩
+    change (push < maximum + 1 ∧ push ∉ state.pushPermissions ++
+      List.range' (grantedPushes state) (maximum + 1 - grantedPushes state)) ↔
       (push < grantedPushes state ∧ push ∉ state.pushPermissions)
-    omega
+    simp only [List.mem_append, range, not_or]
+    constructor
+    · rintro ⟨upper, absent, outside⟩
+      exact ⟨by omega, absent⟩
+    · rintro ⟨below, absent⟩
+      exact ⟨by omega, absent, by omega⟩
   exact or_congr discarded Iff.rfl
 
 /-- Retiring a consumed client push changes its representation, but cannot

@@ -306,10 +306,10 @@ theorem EncodingState.peerPushId {state : Connection} (valid : EncodingState sta
             (by intro other equal; cases equal; exact stream)
           have opened := (show EncodingState
               { Http3Engine.putPush state push { previous with stream := some id } with } from named).putStream
-              id { row with kind := .push push, requestFields := normalize ((previous.fields.getD []).map fun f => f) } stream
+              id { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) } stream
           have counted : EncodingState
               { Http3Engine.putStream (Http3Engine.putPush state push { previous with stream := some id }) id
-                { row with kind := .push push, requestFields := normalize ((previous.fields.getD []).map fun f => f) }
+                { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) }
                 with pushCount := state.pushCount + if previous.fields = none then 1 else 0 } := { opened with }
           split
           · exact counted.cancelStream c id .requestCancelled false
