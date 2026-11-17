@@ -198,7 +198,9 @@ theorem required_run : Run config waiting [.sectionRequired 0 none 2] staged := 
   apply Run.cons (next := staged)
   · have permitted : CoreStep config waiting (.sectionRequired 0 none 2) staged := by
       rw [← required_received]
-      exact .sectionRequired waiting 0 none 2 (by simp [SectionReady, waiting, putStream, row])
+      exact .sectionRequired waiting 0 none 2 (by simp)
+        ⟨row, by simp [waiting, putStream], by simp [FramedSource, row]⟩
+        (by simp [SectionReady, waiting, putStream, row])
     exact Or.inl ⟨rfl, by simp [InputReady, config, waiting, initial, putStream],
       staged, staged, .core _ permitted, .inl rfl,
       by simp [closeNotifications, staged, waiting, initial, putStream]⟩
@@ -311,9 +313,9 @@ noncomputable def acknowledged : Connection :=
 theorem completed_result : receiveSectionComplete config prefixed 0 body false false false =
     cancelStream config acknowledged 0 .message := by
   classical
-  have invalid : ∀ authority : Bytes → Prop, ¬ RequestFields [] authority := by
+  have invalid : ∀ authority : Bytes → Prop, ¬ ReceivingRequestFields [] authority := by
     intro authority accepted
-    have bad := accepted.2
+    have bad := accepted.2.1
     change false = true at bad
     cases bad
   rw [completed]
@@ -359,22 +361,28 @@ theorem prefix_run : Run config waiting
     | cons _ _ _ _ _ edge tail => cases tail; exact edge
   refine Run.cons _ staged _ _ _ initialStep ?_
   apply Run.cons (next := sized)
-  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel) (.encoder staged 2 (.setCapacity 64))
+  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (.encoder staged 2 (.setCapacity 64) ⟨encoder, by decide +kernel, rfl, rfl⟩)
   apply Run.cons (next := first)
-  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel) (.encoder sized 2 (.insertLiteral [120] [121]))
+  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (.encoder sized 2 (.insertLiteral [120] [121]) ⟨encoder, by decide +kernel, rfl, rfl⟩)
   apply Run.cons (next := second)
-  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel) (.encoder first 2 (.insertLiteral [120] [121]))
+  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (.encoder first 2 (.insertLiteral [120] [121]) ⟨encoder, by decide +kernel, rfl, rfl⟩)
   apply Run.cons (next := third)
-  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel) (.encoder second 2 (.insertLiteral [120] [121]))
+  · exact live_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
+      (.encoder second 2 (.insertLiteral [120] [121]) ⟨encoder, by decide +kernel, rfl, rfl⟩)
   apply Run.cons (next := advanced)
-  · exact live_edge (by decide +kernel) advanced_table.2.2 (by decide +kernel) (.encoder third 2 (.insertLiteral [120] [121]))
+  · exact live_edge (by decide +kernel) advanced_table.2.2 (by decide +kernel)
+      (.encoder third 2 (.insertLiteral [120] [121]) ⟨encoder, by decide +kernel, rfl, rfl⟩)
   apply Run.cons (next := prefixed)
   · apply live_edge advanced_table.2.2 (by exact advanced_table.2.2) (by decide +kernel)
     rw [← prefix_received]
-    exact .sectionPrefix advanced 0 none wire prefix_ready
+    exact .sectionPrefix advanced 0 none wire (by simp) prefix_ready
   apply Run.cons (next := receiveSectionComplete config prefixed 0 body false false false)
   · exact live_edge (by exact advanced_table.2.2) completed_effects.2.1 (by decide +kernel)
-      (.sectionComplete prefixed 0 body false false false complete_ready)
+      (.sectionComplete prefixed 0 head Qpack.floorLimits [] false false false
+        (by unfold VarInt; decide) (by rfl) complete_ready)
   exact .nil _
 
 example : (receiveFinish config staged 0).closed = true ∧

@@ -43,7 +43,8 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.1.1 | Do not send H3_REQUEST_REJECTED for a processed server request. | `CanCancelRequest`, `CanGoaway`, `cancelStream` |
 | 4.1.1 | A client sends H3_REQUEST_REJECTED only when the server requested it. | `CanCancelRequest`, `receiveStop`, `receiveReset` |
 | 4.1.2 | Detected malformed messages require stream H3_MESSAGE_ERROR; clients never accept malformed responses. | `messageHeaders`, `LengthComplete`, `processFinish`, `faultResult`, `Result` |
-| 4.1.2 | A content-bearing message with Content-Length differing from its total DATA length is malformed. | `LengthApplies`, `LengthComplete`, `messageData`, `processFinish` |
+| 4.1.2, 4.2.2; RFC 9110 5.2, 8.6 | Optional error responses originate in a received message on the affected stream and pass the shared sender checks, including repeated-field and HEAD representation-length rules. | `MessageReceiveEvent`, `Result.errorResponse`, `Result.otherOversizedStatus`, `Http3Spec.Message.sendCheck` |
+| 4.1.2 | A content-bearing message with Content-Length differing from its total DATA length is malformed, including when trailers end its content. | `LengthApplies`, `LengthComplete`, `messageData`, `messageHeaders`, `processFinish` |
 | 4.2 | Encode lowercase names; uppercase names are malformed. | `Token`, `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
 | 4.2 | Never generate connection-specific fields; reject them as malformed. | `Fields`, `messageHeaders`, `sendHeaders`, `CanRequest` |
 | 4.2 | TE is allowed only in request headers with value trailers. | `Fields` |
@@ -57,11 +58,14 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.3.1 | Omit authority and Host when the target has no authority and the scheme does not require it. | `TargetMatches`, `CanRequest` |
 | 4.3.2 | Every response carries status. | `ResponseFields`, `messageHeaders`, `ResponseSendFields` |
 | 4.4 | CONNECT uses method CONNECT, omits scheme and path, and supplies host and explicit port in authority. | `RequestFields`, `AuthorityForm` |
+| 4.4; RFC 9110 9.3.6 | CONNECT requests have no content; their DATA is not compared with Content-Length. | `LengthApplies` |
+| 4.4; RFC 9110 9.3.6 | Ignore Content-Length in a successful CONNECT response, including an invalid value. | `ReceivingResponseFields`, `ReceivedFieldLength`, `messageHeaders` |
 | 4.4 | After CONNECT succeeds, reject other known frame types with connection H3_FRAME_UNEXPECTED. | `placementError`, `sendHeaders`, `CanPromise` |
 | 4.4 | Stream or QUIC error, client reset, or aborted reading closes the owned TCP connection. | `receiveReset`, `receiveStop`, `closeNotifications`, `Upper.tunnelClosed` |
 | 4.6 | A push stream without a permitted push ID requires connection H3_ID_ERROR. | `peerPushId` |
 | 4.6, 7.2.5 | Reused promises have identical fields, order, names and values. | `CanPromise`, `promiseFields` |
 | 4.6 | A server pushes only for an authority it serves. | `PushRequest`, `CanPromise` |
+| 4.6, 7.2.5; RFC 9110 5.2, 7.1 | Locally promised requests satisfy the shared sender rules with no content or trailers. | `CanPromise`, `Http3Spec.Message.sendCheck` |
 | 4.6 | Verify a pushed origin as for requests; failed verification cannot authorize it. | `promiseFields`, `PushRequest`, `HttpServices.authoritative` |
 | 4.6 | Never use or cache pushed responses to unsafe, uncacheable, content-bearing or unauthorized requests. | `PushRequest`, `promiseFields`, `rejectPush`, `PushReady` |
 | 4.6 | Uncacheable pushed responses cannot enter an HTTP cache. | `HttpServices.cacheableResponse`, `Upper.pushedResponse`, `messageHeaders` |
@@ -69,6 +73,10 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.2 | Sent GOAWAY identifiers never increase; increasing receipt requires connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
+| RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing row or retained push backlink; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNoRetainedAlias`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
+| RFC 9000 19.4, 19.5, 19.8 | QUIC reports FIN and RESET only on a receiving direction and STOP_SENDING only on a sending direction; invalid wire directions are QUIC STREAM_STATE_ERROR, not HTTP events. | `ProviderReceiveDirection`, `ProviderSendDirection`, `CoreStep.finish`, `CoreStep.reset`, `CoreStep.stop` |
+| 6.2, 6.2.2; RFC 9000 16 | Decoded stream types and push IDs are variable-length integers. | `CoreStep.prefix`, `CoreStep.pushId`, `Refinement.parsed_varint_admitted` |
+| 6.1, 6.2, 7.1; RFC 9204 4.2, 4.5 | Dispatch bytes by the live receiving stream's grammar; derive frame and section values from their actual protocol parse. | `ParserSource`, `FramedSource`, `decodePeerFrame`, `completedPeerSection`, `Refinement.readNext_frame_admitted` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
 | 6; RFC 9000 4.6 | Peer stream callbacks spend the MAX_STREAMS credit reserved for retained HTTP rows; retirement releases that reservation. | `PeerOpenCredit`, `CoreStep.peerOpen`, `retireStream` |
 | 6.2; RFC 9204 4.2 | Create the decoder stream a non-zero advertised table capacity requires before spending a peer-granted unidirectional stream on application use. | `DecoderRequired`, `CanAllocate` |
@@ -123,7 +131,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | RFC 9204 3.2.2 | Oversized entries require connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoder`, `receiveEncoder` |
 | RFC 9204 3.2.3, 4.3.1 | Capacity stays within the maximum; excess receipt requires connection QPACK_ENCODER_STREAM_ERROR. | `applyEncoder`, `CanEncodeInstruction`, `receiveEncoder` |
 | RFC 9204 3.2.3 | Repeat a nonzero remembered maximum in server SETTINGS. | `EarlyCompatible`, `NegotiatedValid`, `controlFrame` |
-| RFC 9204 3.2.3 | Maximum zero forbids insertions and every encoder instruction. | `applyEncoder`, `CanEncodeInstruction` |
+| RFC 9204 3.2.3 | Maximum zero forbids insertions and every encoder instruction. | `applyEncoder`, `Qpack.applyEncoderInstr`, `CanEncodeInstruction`, `Refinement.zero_capacity_encoder_rejected` |
 | RFC 9204 4.2 | Initiate at most one encoder and one decoder stream; accept the first of each regardless of settings. | `startup`, `CoreStep.startup`, `peerPrefix` |
 | RFC 9204 4.2 | Duplicate critical streams require connection H3_STREAM_CREATION_ERROR. | `peerPrefix` |
 | RFC 9204 4.2 | Do not close critical streams or request their closure; closure requires connection H3_CLOSED_CRITICAL_STREAM. | `finishSending`, `stopReading`, `processFinish`, `receiveReset`, `receiveStop`, `CoreStep` |
@@ -132,8 +140,8 @@ engine's scope. This table names specification rules, not implementation proofs.
 | RFC 9204 4.5.1.1 | An impossible encoded Required Insert Count requires connection QPACK_DECOMPRESSION_FAILED. | `reconstructRequired`, `PrefixValid`, `receiveFrame` |
 | RFC 9204 4.5.1.2 | Base is nonnegative; reject Sign one with Required Insert Count at most Delta Base. | `prefixBase`, `PrefixValid`, `receiveFrame` |
 | RFC 9204 4.5.4, 7.1.3 | Never-indexed occurrences remain literals with the N bit set and cannot authorize insertion. | `resolveLine`, `EncodesFields`, `CanEncodeInstruction` |
-| 7.1, 10.8 | Exact payload fields, redundant lengths and clean-end truncation require H3_FRAME_ERROR at the wire boundary. | `Http3Spec.splitFrame`, `Http3Spec.checkPayload`, `Http3Spec.streamStep`, `CodecFault`, `faultResult` |
-| RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `CodecFault`, `faultResult` |
+| 7.1, 10.8 | Exact payload fields, redundant lengths and clean-end truncation require H3_FRAME_ERROR at the wire boundary. | `Http3Spec.splitFrame`, `Http3Spec.checkPayload`, `Http3Spec.streamStep`, `ReceivingSource`, `CodecFault`, `faultResult` |
+| RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `ReceivingSource`, `CodecFault`, `faultResult` |
 
 INTERFACE
 Inputs: evidenced network or simulation setup, ordered decoded stream events, QPACK
@@ -206,8 +214,24 @@ def ascii (s : String) : Bytes := s.toUTF8.toList
 /-- RFC 9114 sections 6 and 7: QUIC variable integer domain. -/
 def VarInt (n : Nat) : Prop := n ≤ Http3Spec.varintMax
 
+/-- RFC 9000 section 2.1: QUIC supplies stream identifiers in its
+sixty-two-bit domain, including implicitly opened peer streams. -/
+def ProviderStreamId (id : Nat) : Prop := VarInt id
+
 /-- RFC 9114 sections 6.1 and 6.2: endpoint roles, from the protocol specification. -/
 abbrev Role := Http3Spec.Role
+
+/-- RFC 9000 sections 2.1, 19.4 and 19.8: a FIN or RESET callback
+belongs to a bidirectional stream or a peer-initiated unidirectional stream.
+QUIC handles a frame naming a send-only stream as STREAM_STATE_ERROR. -/
+def ProviderReceiveDirection (role : Role) (id : Nat) : Prop :=
+  id % 4 < 2 ∨ id % 4 = if role = .client then 3 else 2
+
+/-- RFC 9000 sections 2.1 and 19.5: STOP_SENDING requests closure of
+our sending direction. A receive-only stream never supplies this callback;
+the QUIC provider handles the corresponding transport error. -/
+def ProviderSendDirection (role : Role) (id : Nat) : Prop :=
+  id % 4 < 2 ∨ id % 4 = if role = .client then 2 else 3
 
 /-- RFC 9114 section 8.1 and RFC 9204 section 6: semantic error codes. -/
 inductive Error where
@@ -242,6 +266,32 @@ def Error.code : Error → Nat
   | .encoderStream => 0x201
   | .decoderStream => 0x202
   | .unknown code => code
+
+/-- The shared HTTP error vocabulary embedded in the endpoint's HTTP and QPACK
+error vocabulary. Incoming codes are interpreted by their numeric value. -/
+def Error.ofHttpError : Http3Spec.H3Error → Error
+  | .noError => .noError
+  | .generalProtocolError => .general
+  | .internalError => .internal
+  | .streamCreationError => .streamCreation
+  | .closedCriticalStream => .closedCritical
+  | .frameUnexpected => .frameUnexpected
+  | .frameError => .frame
+  | .excessiveLoad => .excessiveLoad
+  | .idError => .id
+  | .settingsError => .settings
+  | .missingSettings => .missingSettings
+  | .requestRejected => .requestRejected
+  | .requestCancelled => .requestCancelled
+  | .requestIncomplete => .requestIncomplete
+  | .messageError => .message
+  | .connectError => .connect
+  | .versionFallback => .versionFallback
+
+/-- RFC 9000 sections 19.4 and 19.5: the stream provider reports a QUIC
+application error code, whose wire domain is a variable-length integer.
+Unknown HTTP error meanings do not enlarge that transport domain. -/
+def ProviderApplicationError (error : Error) : Prop := VarInt error.code
 
 /-- RFC 9114 section 8: stream faults can be escalated to connection faults. -/
 inductive Scope where
@@ -279,10 +329,7 @@ def normalize (fs : List FieldLine) : List FieldLine :=
 
 /- RFC 9114 section 4.1.2: Content-Length is a nonnegative decimal number. -/
 def decimal (bs : Bytes) : Option Nat :=
-  if bs.isEmpty then none else
-    bs.foldlM (fun n b =>
-      if 48 ≤ b.toNat ∧ b.toNat ≤ 57 then some (10 * n + (b.toNat - 48))
-      else none) 0
+  HttpSemantics.decimal (Http3Spec.semanticsBytes bs)
 
 /- RFC 9114 sections 4.3.1, 4.3.2: at most one value for each pseudo-header. -/
 def values (fs : List FieldLine) («name» : String) : List Bytes :=
@@ -375,6 +422,37 @@ def ResponseFields (fs : List FieldLine) (status : Nat) : Prop :=
   ∃ raw, HttpSemantics.evaluatedValues (Http3Spec.Fields.projectFields fs) (HttpSemantics.ascii ":status") = [raw] ∧
     HttpSemantics.parseStatus raw = some status
 
+/-- RFC 9114 sections 4.1.2 and 4.3: receiving retains the common field
+grammar independently of whether Content-Length defines message content. -/
+def ReceivingFields (fs : List FieldLine) (response : Bool) : Prop :=
+  HttpSemantics.sectionFields .http3 (if response then .response else .request)
+    (fun _ => false) (Http3Spec.Fields.projectFields fs) = true ∧
+  HttpSemantics.pseudoUnique (Http3Spec.Fields.projectFields fs) = true
+
+/-- RFC 9114 section 4.1.2 and RFC 9110 section 9.3.6: the receiver chooses
+to reject optional malformed length declarations, but ignores declarations
+for messages with no content. In particular, successful CONNECT responses
+MUST ignore every Content-Length field, including an invalid value. -/
+def ReceivedFieldLength (kind : Http3Spec.MsgKind) (method : Option Bytes)
+    (status : Option Nat) (fs : List FieldLine) : Prop :=
+  let checked := Http3Spec.contentLengthRule (Http3Spec.definedWithContent kind method status)
+    (HttpSemantics.contentLength .http3 (Http3Spec.Fields.projectFields fs))
+  checked.1.must = false ∧ checked.1.may = false
+
+def ReceivingRequestFields (fs : List FieldLine) (requiresAuthority : Bytes → Prop) : Prop := by
+  classical
+  exact ReceivingFields fs false ∧
+    HttpSemantics.requestPseudo .http3
+      (fun scheme => decide (requiresAuthority (Http3Spec.protocolBytes scheme)))
+      (Http3Spec.Fields.projectFields fs) = true ∧
+    ReceivedFieldLength .request (values fs ":method").head? none fs
+
+def ReceivingResponseFields (method : Option Bytes) (fs : List FieldLine) (status : Nat) : Prop :=
+  ReceivingFields fs true ∧ HttpSemantics.responsePseudo (Http3Spec.Fields.projectFields fs) = true ∧
+  (∃ raw, HttpSemantics.evaluatedValues (Http3Spec.Fields.projectFields fs) (HttpSemantics.ascii ":status") = [raw] ∧
+    HttpSemantics.parseStatus raw = some status) ∧
+  ReceivedFieldLength .response method (some status) fs
+
 def grammarGet : List FieldLine :=
   [⟨ascii ":method", ascii "GET", false⟩, ⟨ascii ":scheme", ascii "https", false⟩,
     ⟨ascii ":authority", ascii "[::1]:443", false⟩, ⟨ascii ":path", ascii "/p?q=%20", false⟩]
@@ -416,9 +494,13 @@ example : ¬ ResponseFields [⟨ascii ":status", ascii "101", false⟩] 101 := b
   revert status
   decide +kernel
 
-/-- RFC 9114 section 4.1.2: Content-Length after header normalization. -/
+/-- RFC 9114 section 4.1.2, RFC 9110 section 8.6: retain the declaration
+classified by the shared field grammar. `Fields` admits only absent or
+single-value declarations; permitted repeated-value repair happens first. -/
 def contentLength (fs : List FieldLine) : Option Nat :=
-  (values fs "content-length").head?.bind decimal
+  match HttpSemantics.contentLength .http3 (Http3Spec.Fields.projectFields fs) with
+  | .value amount | .repeated amount => some amount
+  | .absent | .invalid => none
 
 /-- RFC 9114 section 4.2.1: generic HTTP applications receive joined cookies;
 never-index protection survives joining. -/
@@ -510,6 +592,16 @@ def normativeStaticTable : List FieldLine :=
 /-- RFC 9204 section 3.1: the codec dictionary is fixed, not configurable. -/
 def StaticTable (table : List FieldLine) : Prop := table = normativeStaticTable
 
+/-- RFC 9204 sections 3.2.4 and 3.2.5: live entries are consecutive,
+oldest first. Resolve an absolute index through its offset from the current
+insertion count, rejecting an index that has not been inserted. Indexed
+representations never inherit a literal representation's N bit. -/
+def Table.dynamicField (t : Table) (absolute : Nat) : Option FieldLine :=
+  if absolute < t.insertCount then
+    (t.entries.reverse[t.insertCount - 1 - absolute]?).map
+      (fun entry => { entry.field with neverIndex := false })
+  else none
+
 /-- RFC 9204 sections 3.1, 3.2.4 and 3.2.6: absolute resolution is checked
 against the declared RIC and the live dynamic table, never saturating an
 underflowing relative reference. -/
@@ -518,15 +610,15 @@ def resolveReference (staticTable : List FieldLine) (t : Table) (s : Section) :
   | .static i => (staticTable[i]?).map fun f => ({ f with neverIndex := false }, none)
   | .relative i =>
     if i < s.base then
-      let a := s.base - i - 1
+      let a := s.base - 1 - i
       if a < s.required then
-        (t.entries.find? fun e => e.absolute == a).map fun e => (e.field, some a)
+        (t.dynamicField a).map fun field => (field, some a)
       else none
     else none
   | .postBase i =>
     let a := s.base + i
     if a < s.required then
-      (t.entries.find? fun e => e.absolute == a).map fun e => (e.field, some a)
+      (t.dynamicField a).map fun field => (field, some a)
     else none
 
 /-- RFC 9204 sections 4.5 and 7.1.3: names, values, order and the N bit are
@@ -595,9 +687,7 @@ def EvictionAllowed (q : QpackState) (next : Table) : Prop :=
 to the most recently inserted entry and never pin entries. -/
 def nameReference (staticTable : List FieldLine) (t : Table) : InsRef → Option FieldLine
   | .static i => staticTable[i]?
-  | .dynamic i => if i < t.insertCount then
-      (t.entries.find? fun e => e.absolute == t.insertCount - i - 1).map Entry.field
-    else none
+  | .dynamic i => (t.entries.reverse[i]?).map Entry.field
 
 /-- RFC 9204 sections 3.2.2 and 4.3: capacity violations, oversized insertions
 and unavailable references are encoder-stream errors. Maximum zero forbids
@@ -820,6 +910,9 @@ says those associations do not affect protocol operation; the old parents list
 duplicated application observations and grew with every referencing request. -/
 structure Push where
   fields : Option (List FieldLine) := none
+  /-- Preserve the accepted receiver choice without retaining a second field
+  list. Raw fields still support exact duplicate-promise comparison. -/
+  repaired : Bool := false
   stream : Option Nat := none
   cancelled : Bool := false
   usable : Bool := false
@@ -1349,12 +1442,13 @@ def PushRequest (c : Config) (fields : List FieldLine) : Prop :=
   c.http.safe fields ∧ c.http.cacheableRequest fields ∧ c.http.authoritative fields ∧
   (contentLength fields = none ∨ contentLength fields = some 0)
 
-/-- RFC 9114 sections 4.1.2 and 4.4: HEAD, 304 and a CONNECT tunnel do not
-compare DATA lengths against the descriptive Content-Length value. -/
+/-- RFC 9114 sections 4.1.2 and 4.4, RFC 9110 section 9.3.6: HEAD, 304,
+CONNECT requests and established tunnels do not compare DATA lengths
+against the descriptive Content-Length value. -/
 def LengthApplies (r : Stream) (m : Message) : Prop :=
-  r.tunnel = false ∧ (m.status = none ∨
-    (values r.requestFields ":method" ≠ [ascii "HEAD"] ∧
-      ∀ status, m.status = some status → 200 ≤ status ∧ status ≠ 204 ∧ status ≠ 304))
+  r.tunnel = false ∧
+    Http3Spec.definedWithContent (if m.status = none then .request else .response)
+      (values r.requestFields ":method").head? m.status ≠ some false
 
 /-- RFC 9114 section 4.1.2: an actual content-bearing message must match its
 declared length at end of stream. -/
@@ -1364,7 +1458,8 @@ def LengthComplete (r : Stream) (m : Message) : Prop :=
 /-- RFC 9114 sections 4.3.2 and 4.4: only a final successful CONNECT switches
 the stream into a tunnel. -/
 def SuccessfulConnect (r : Stream) (status : Nat) : Prop :=
-  values r.requestFields ":method" = [ascii "CONNECT"] ∧ 200 ≤ status ∧ status < 300
+  r.kind = .request ∧ (values r.requestFields ":method").head? = some (ascii "CONNECT") ∧
+    200 ≤ status ∧ status < 300
 
 /-- RFC 9114 sections 4.1 and 4.6: response versus request receiving direction. -/
 def ReceivingResponse (c : Config) (r : Stream) : Prop :=
@@ -1405,7 +1500,10 @@ def oversizedHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream) : Con
 def messageData (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (bytes : Bytes) : Connection := by
   classical
-  exact if r.receiving.phase ≠ .body then connectionError s .frameUnexpected
+  -- RFC 9114 section 4.4: once CONNECT succeeds, DATA carries tunnel
+  -- bytes rather than HTTP message content, regardless of the old phase.
+  exact if r.tunnel then emit s [] [.data id bytes]
+  else if r.receiving.phase ≠ .body then connectionError s .frameUnexpected
   else
     let next := { r.receiving with content := r.receiving.content + bytes.length }
     if LengthApplies r next ∧ ∃ n, next.length = some n ∧ n < next.content then
@@ -1432,7 +1530,8 @@ def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
       match (values fs ":status").head?.bind decimal with
       | none => cancelStream c s id .message
       | some status =>
-        if ¬ ResponseFields fs status then cancelStream c s id .message
+        if ¬ ReceivingResponseFields (values r.requestFields ":method").head? fs status then
+          cancelStream c s id .message
         else if status < 200 then
           emit s [] [.informational id status (applicationFields fs)]
         else
@@ -1444,7 +1543,7 @@ def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
             | _ => [.response id status (applicationFields fs)]
           emit (putStream s id { r with receiving := m, tunnel := tunnel }) []
             (delivery ++ if tunnel then [.tunnel id] else [])
-    else if RequestFields fs c.http.mandatoryAuthority then
+    else if ReceivingRequestFields fs c.http.mandatoryAuthority then
       let m : Message := { phase := .body, fields := fs, length := contentLength fs }
       emit (putStream s id { r with receiving := m, requestFields := fs, processed := true })
         (if ExpectsContinue fs ∧ r.sending.phase = .initial then
@@ -1452,7 +1551,9 @@ def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
         [.request id (applicationFields fs)]
     else cancelStream c s id .message
   | .body =>
-    if Fields fs (decide (ReceivingResponse c r)) true then
+    -- RFC 9114 sections 4.1 and 4.1.2: trailers end the content, so a
+    -- declared length must already match before the trailers are delivered.
+    if Fields fs (decide (ReceivingResponse c r)) true ∧ LengthComplete r r.receiving then
       emit (putStream s id { r with receiving := { r.receiving with phase := .trailers } })
         [] [.trailers id (applicationFields fs)]
     else cancelStream c s id .message
@@ -1473,12 +1574,12 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
   else if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < fieldSize raw then
     cancelStream c s parent .message
-  else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
+  else if ¬ ReceivingRequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
       (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
       ∀ bound, s.sentGoaway = some bound → push < bound)
-    let p := { previous with fields := some raw, usable := usable, cancelled := previous.cancelled || !usable }
+    let p := { previous with fields := some raw, repaired := repair, usable := usable, cancelled := previous.cancelled || !usable }
     let s' := putPush s push p
     let s' := { s' with pushCount := s.pushCount + if previous.fields = none ∧ previous.stream = none then 1 else 0 }
     let s' := match p.stream with
@@ -1557,11 +1658,13 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
       (rejectDuplicateSettings = true ∧ ¬ (ss.map Http3Spec.Setting.id).Nodup) then connectionError s .settings
     else
       let fresh := settingsValues ss
-      if c.role = .client ∧ s.negotiated.earlyAccepted = true ∧
-        ∃ old, s.negotiated.remembered = some old ∧ old.table ≠ 0 ∧ fresh.table ≠ old.table then
+      -- RFC 9204 section 3.2.3: the active nonzero maximum is either the
+      -- remembered early-data maximum or the already received setting.
+      -- SETTINGS cannot change that maximum after encoding has used it.
+      if s.peerSettings.table ≠ 0 ∧ fresh.table ≠ s.peerSettings.table then
         connectionError s .decoderStream
       else if c.role = .client ∧ s.negotiated.earlyAccepted = true ∧
-        ∃ old, s.negotiated.remembered = some old ∧ ¬ EarlyCompatible old fresh then
+        ¬ EarlyCompatible (s.negotiated.remembered.getD {}) fresh then
         connectionError s .settings
       else { putStream s id { r with settingsSeen := true } with
         settingsReceived := true, peerSettings := fresh }
@@ -1857,8 +1960,11 @@ def processFinish (c : Config) (s : Connection) (id : Nat) (r : Stream) : Connec
     if r.receivingOpen = false then s
     else if r.receiving.phase = .initial then cancelStream c (putStream s id
       { r with receivingOpen := false }) id
-      (if c.role = .server then .requestIncomplete else .message)
-    else if ¬ LengthComplete r r.receiving then
+      (if ReceivingResponse c r then .message else .requestIncomplete)
+    -- RFC 9114 sections 4.1 and 4.1.2: FIN ends a body only if trailers
+    -- have not already ended it. Trailer arrival performs its own length
+    -- check in messageHeaders; do not revalidate ended content here.
+    else if r.receiving.phase = .body ∧ ¬ LengthComplete r r.receiving then
       cancelStream c (putStream s id { r with receivingOpen := false }) id .message
     else
       let next := putStream s id { r with receivingOpen := false, receiving := { r.receiving with phase := .finished, complete := true } }
@@ -1956,8 +2062,9 @@ def peerPrefix (c : Config) (s : Connection) (id kind : Nat) (stopUnknown : Bool
     | _ => emit (putStream s id { r with kind := .ignored })
         (if stopUnknown then [.stop id .streamCreation] else []) []
 
-/-- RFC 9114 section 6.2.2: every push stream has a unique permitted push ID,
-including when its promise has not yet arrived. -/
+/-- RFC 9114 sections 6.2.2 and 5.2: every push stream has a unique permitted
+push ID. Cancel arrivals at or above our GOAWAY bound promptly, including
+when their promises have not yet arrived. -/
 def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
   classical
   exact match s.streams id with
@@ -1972,9 +2079,11 @@ def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
       else
         let next := putPush s push { p with stream := some id }
         let request := (p.fields.getD []).map fun f => f
-        let next := putStream next id { r with kind := .push push, requestFields := normalize request }
+        let request := if p.repaired then repairFields (normalize request) else normalize request
+        let next := putStream next id { r with kind := .push push, requestFields := request }
         let next := { next with pushCount := s.pushCount + if p.fields = none then 1 else 0 }
-        if p.cancelled then cancelStream c next id .requestCancelled else next
+        if p.cancelled = true ∨ ∃ bound, s.sentGoaway = some bound ∧ bound ≤ push then
+          cancelStream c next id .requestCancelled else next
 
 /-- RFC 9204 sections 3.2.2 and 4.3: peer encoder instructions update the
 decoder's table and allow held sections to resume. -/
@@ -1995,16 +2104,13 @@ def receiveDecoder (s : Connection) (id : Nat) (i : DecoderInstr) : Connection :
 /-- RFC 9114 sections 4.1.1 and 8: unknown or contextually unexpected peer
 codes have H3_NO_ERROR semantics. The client's rejected echo is permitted. -/
 def peerCode (c : Config) (r : Stream) (error : Error) : Error :=
-  match error with
-  | .noError | .general | .internal | .excessiveLoad | .requestCancelled
-  | .message | .decompression => error
-  | .connect => if c.role = .client ∧ r.kind = .request ∧
-      values r.requestFields ":method" = [ascii "CONNECT"] then error else .noError
-  | .requestRejected =>
-    if r.kind = .request ∧ (c.role = .client ∨ r.peerAskedRejected = true) then error else .noError
-  | .requestIncomplete | .versionFallback =>
-    if c.role = .client ∧ r.kind = .request then error else .noError
-  | _ => .noError
+  if error.code = 0x200 then .decompression
+  else
+    let kind := if r.kind = .request then Http3Spec.AbortStream.request else .push
+    let meaning := (Http3Spec.codeMeanings c.role (.resetStream kind)
+      r.peerAskedRejected error.code
+      (some ((values r.requestFields ":method").head? == some (ascii "CONNECT")))).headD .noError
+    Error.ofHttpError meaning
 
 /-- RFC 9114 section 4.1: a reset request body does not abort a complete
 response, or the server's independently writable response direction. -/
@@ -2030,11 +2136,11 @@ def receiveReset (c : Config) (s : Connection) (id : Nat) (error : Error) : Conn
 /-- RFC 9114 sections 8 and 8.1: unknown and request-only connection-close
 codes have no error semantics. Version fallback is meaningful from a server. -/
 def peerConnectionCode (c : Config) (error : Error) : Error :=
-  match error with
-  | .unknown _ => .noError
-  | .requestRejected | .requestIncomplete | .connect | .versionFallback =>
-    if c.role = .client then error else .noError
-  | _ => error
+  if error.code = 0x200 then .decompression
+  else if error.code = 0x201 then .encoderStream
+  else if error.code = 0x202 then .decoderStream
+  else Error.ofHttpError
+    ((Http3Spec.codeMeanings c.role .connClose false error.code).headD .noError)
 
 /-- RFC 9114 sections 4.1 and 4.1.1: STOP_SENDING terminates only the sending
 direction; a rejected echo is remembered and complete responses survive. -/
@@ -2565,7 +2671,10 @@ theorem finishSending_shared {c : Config} {s next : Connection} {id : Nat} {expe
   exact ⟨r, found, fun content count => senderComplete_shared checked content count⟩
 
 /-- RFC 9114 sections 4.6 and 7.2.5: promises are server-only, bounded,
-identical on reuse, and cease entirely after peer GOAWAY. -/
+identical on reuse, and cease entirely after peer GOAWAY. A promised request
+has no body or trailers; its fields pass the shared sender's complete-message
+check, including repeated-field and request-target rules (RFC 9110 sections
+5.2 and 7.1). Receiving field grammar alone does not establish those rules. -/
 def CanPromise (c : Config) (s : Connection) (parent push : Nat)
     (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
   c.role = .server ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
@@ -2576,7 +2685,10 @@ def CanPromise (c : Config) (s : Connection) (parent push : Nat)
     old.map (fun f => (f.«name», f.value)) = fields.map (fun f => (f.«name», f.value))) ∧
   EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
   SectionFits s.peerSettings.table sec (Http3Spec.Writing.integer push).length ∧
-  (s.pushes push = none → push = s.pushCount)
+  (s.pushes push = none → push = s.pushCount) ∧
+  Http3Spec.Message.sendCheck (sendContext c fields none)
+    (.request (Http3Spec.semanticsBytes ((values fields ":method").headD []))) none
+    (Http3Spec.Fields.projectFields fields) 0 [] = true
 
 /-- RFC 9114 sections 4.6 and 7.2.5: exact ordered promises are retained. -/
 def sendPromise (c : Config) (s : Connection) (parent push : Nat)
@@ -2856,6 +2968,13 @@ def CodecFault (s : Connection) (id : Nat) (fault : Fault) : Prop :=
      (fault.error = .decompression ∧
        (r.kind = .request ∨ ∃ p, r.kind = .push p)))
 
+/-- The byte driver reports codec input only for a receiving half it still
+reads. After cancellation it discards remaining octets rather than parsing
+another HTTP/QPACK error (RFC 9000 section 3.5; RFC 9114 section 4.1.1).
+This does not recheck placement of an already admitted partial field section. -/
+def ReceivingSource (s : Connection) (id : Nat) : Prop :=
+  ∃ row, s.streams id = some row ∧ row.receivingOpen = true
+
 /-- RFC 9114 sections 4.1 and 5.2: graceful closure waits until admitted
 exchanges are complete, cancelled, or excluded by GOAWAY. -/
 def Drained (s : Connection) : Prop :=
@@ -2863,6 +2982,89 @@ def Drained (s : Connection) : Prop :=
     r.sendingOpen = false ∧ r.receivingOpen = false) ∧
   (∀ push p, s.pushes push = some p → p.fields ≠ none →
     p.cancelled = true ∨ p.delivered = true)
+
+/-- The frame with its field section replaced. -/
+def Frame.withSection : Frame → Section → Frame
+  | .headers _, sec => .headers sec
+  | .pushPromise push _, sec => .pushPromise push sec
+  | f, _ => f
+
+/-- Decode a field section only where the receiver will interpret it.
+The reconstructed count and base are computed from the actual prefix at
+arrival, including the invalid-prefix values that require decompression
+failure. They are not supplied by a caller (RFC 9204 section 4.5.1). -/
+def decodePeerFields (limits : Qpack.Limits) (c : Config) (s : Connection) (row : Stream)
+    (frame : Frame) (bytes : Bytes) : Except Fault Frame :=
+  if (match row.kind with | .request | .push _ => true | _ => false) &&
+      row.receivingOpen && (placementError c s row frame).isNone then
+    match Qpack.Interface.readSection limits bytes with
+    | .error _ => .error ⟨.decompression, .connection⟩
+    | .ok (pfx, lines) => .ok (frame.withSection
+        ((StartedSection.arrive (settingsValues c.localSettings).table
+          s.qpack.decoding.insertCount none pfx).section lines))
+  else .ok frame
+
+/-- The complete-frame semantic input is computed by the protocol parsers.
+Previously `CoreStep.frame` accepted an arbitrary `Frame`, including a known
+type disguised as unknown and invented field-section count/base metadata.
+Raw type and payload length have separate framing bounds at admission;
+payload errors retain their specified error instead of being filtered out.
+RFC 9114 sections 7.1, 7.2 and 7.2.8; RFC 9204 section 4.5. -/
+def decodePeerFrame (limits : Qpack.Limits) (c : Config) (s : Connection) (row : Stream)
+    (raw : Http3Spec.RawFrame) : Except Fault Frame :=
+  if Http3Spec.isReservedH2FrameType raw.type then .ok (.unknown raw.type raw.payload)
+  else match (Http3Spec.checkPayload raw).frame with
+  | none => .error ⟨.frame, .connection⟩
+  | some (.data bytes) => .ok (.data bytes)
+  | some (.headers bytes) => decodePeerFields limits c s row (.headers ⟨0, 0, 0, false, 0, []⟩) bytes
+  | some (.cancelPush push) => .ok (.cancelPush push)
+  | some (.settings settings) => .ok (.settings settings)
+  | some (.pushPromise push bytes) =>
+      decodePeerFields limits c s row (.pushPromise push ⟨0, 0, 0, false, 0, []⟩) bytes
+  | some (.goaway bound) => .ok (.goaway bound)
+  | some (.maxPushId push) => .ok (.maxPushId push)
+  | some (.unknown kind bytes) => .ok (.unknown kind bytes)
+
+/-- Successful complete-frame decoding supplies this value. The fallback
+is unreachable at `CoreStep.frame` admission. -/
+def decodedPeerFrame (limits : Qpack.Limits) (c : Config) (s : Connection) (row : Stream)
+    (raw : Http3Spec.RawFrame) : Frame :=
+  (decodePeerFrame limits c s row raw).toOption.getD (.data [])
+
+/-- The byte adapter dispatches an element only from a live receiving
+stream of its grammar. These are internal parser conditions, not new peer
+restrictions. QUIC announces the stream before supplying its bytes.
+RFC 9114 sections 6.1 and 6.2; RFC 9204 section 4.2. -/
+def ParserSource (s : Connection) (id : Nat) (kind : Kind) : Prop :=
+  ∃ row, s.streams id = some row ∧ row.receivingOpen = true ∧ row.kind = kind
+
+/-- RFC 9000 section 2.1: a peer-open notification names a stream initiated
+by the peer, including implicit openings. This is QUIC callback provenance;
+server-initiated bidirectional streams still reach HTTP's rejection rule. -/
+def ProviderPeerStream (c : Config) (id : Nat) : Prop :=
+  ProviderStreamId id ∧ id % 2 = (if c.role = .client then 1 else 0)
+
+/-- RFC 9000 section 2.1: an opened identity cannot reuse a stream still
+named by retained push state, even after its HTTP stream row was retired.
+This is a bounded consequence of the provider's lifetime non-reuse duty. -/
+def ProviderNoRetainedAlias (s : Connection) (id : Nat) : Prop :=
+  ∀ push previous, s.pushes push = some previous → previous.stream ≠ some id
+
+/-- A newly opened stream has no existing row or retained push backlink.
+Lifetime non-reuse remains the separate ProviderNames trace duty; HTTP does
+not keep an unbounded set of previously opened identities. -/
+def ProviderFreshStream (s : Connection) (id : Nat) : Prop :=
+  s.streams id = none ∧ ProviderNoRetainedAlias s id
+
+def FramedSource (row : Stream) : Prop :=
+  row.receivingOpen = true ∧
+    (row.kind = .control ∨ row.kind = .request ∨ ∃ push, row.kind = .push push)
+
+/-- The source octets are ghost input, not retained state. Completion uses
+the count and base frozen at prefix arrival and the representations actually
+read from the remaining payload (RFC 9204 sections 4.5.1 through 4.5.6). -/
+def completedPeerSection (head : StartedSection) (limits : Qpack.Limits) (bytes : Bytes) : Section :=
+  head.section ((Qpack.Interface.readReps limits bytes).toOption.getD [])
 
 /-- RFC 9114 sections 4.1, 5.2 and 6: stateful transitions. Local commands
 have no transition when they would violate sender requirements. -/
@@ -2902,42 +3104,68 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (pending : s.opening = some request) (current : request.epoch = s.epoch)
       (dispatched : .requestOpen request ∉ s.lower) :
       CoreStep c s (.openFailed request reason) (startupFailed s reason)
-  | peerOpen (s : Connection) (id : Nat) (credit : PeerOpenCredit c s id) :
+  | peerOpen (s : Connection) (id : Nat) (provider : ProviderPeerStream c id)
+      (fresh : ProviderFreshStream s id) (credit : PeerOpenCredit c s id) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
-  | prefix (s : Connection) (id kind : Nat) (stop : Bool) :
+  | prefix (s : Connection) (id kind : Nat) (stop : Bool) (wire : VarInt kind)
+      (source : ParserSource s id .prefix) :
       CoreStep c s (.prefix id kind stop) (peerPrefix c s id kind stop)
-  | pushId (s : Connection) (id push : Nat) :
+  | pushId (s : Connection) (id push : Nat) (wire : VarInt push)
+      (source : ParserSource s id .pushPrefix) :
       CoreStep c s (.pushId id push) (peerPushId c s id push)
-  | frame (s : Connection) (id : Nat) (f : Frame) (duplicates excess repair : Bool)
-      (ready : FrameReady s id f) :
-      CoreStep c s (.frame id f duplicates excess repair) (receiveFrame c s id f duplicates excess repair)
+  | frame (s : Connection) (id : Nat) (raw : Http3Spec.RawFrame) (limits : Qpack.Limits)
+      (row : Stream) (duplicates excess repair : Bool) (found : s.streams id = some row)
+      (source : FramedSource row)
+      (typeBound : VarInt raw.type) (lengthBound : VarInt raw.payload.length)
+      (decoded : (decodePeerFrame limits c s row raw).toOption.isSome = true)
+      (ready : FrameReady s id (decodedPeerFrame limits c s row raw)) :
+      CoreStep c s (.frame id (decodedPeerFrame limits c s row raw) duplicates excess repair)
+        (receiveFrame c s id (decodedPeerFrame limits c s row raw) duplicates excess repair)
   | sectionPrefix (s : Connection) (id : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix)
+      (pushBound : ∀ value, push = some value → VarInt value)
       (ready : PrefixReady s id push pfx) :
       CoreStep c s (.sectionPrefix id push pfx) (receiveSectionPrefix c s id push pfx)
   | sectionRequired (s : Connection) (id : Nat) (push : Option Nat) (encoded : Nat)
+      (pushBound : ∀ value, push = some value → VarInt value)
+      (source : ∃ row, s.streams id = some row ∧ FramedSource row)
       (ready : SectionReady s id) :
       CoreStep c s (.sectionRequired id push encoded) (receiveSectionRequired c s id push encoded)
-  | sectionComplete (s : Connection) (id : Nat) (sec : Section) (duplicates excess repair : Bool)
-      (ready : SectionCompleteReady s id sec) :
-      CoreStep c s (.sectionComplete id sec duplicates excess repair)
-        (receiveSectionComplete c s id sec duplicates excess repair)
-  | sectionTooLarge (s : Connection) (id minimum : Nat)
-      (ready : SectionTooLargeReady c s id minimum) :
-      CoreStep c s (.sectionTooLarge id minimum) (receiveSectionTooLarge c s id)
-  | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
+  | sectionComplete (s : Connection) (id : Nat) (head : StartedSection)
+      (limits : Qpack.Limits) (bytes : Bytes) (duplicates excess repair : Bool)
+      (lengthBound : VarInt bytes.length)
+      (decoded : (Qpack.Interface.readReps limits bytes).toOption.isSome = true)
+      (ready : SectionCompleteReady s id (completedPeerSection head limits bytes)) :
+      CoreStep c s (.sectionComplete id (completedPeerSection head limits bytes) duplicates excess repair)
+        (receiveSectionComplete c s id (completedPeerSection head limits bytes) duplicates excess repair)
+  /-- Refusal is justified by an actually parsed representation prefix.
+  These source octets are ghost evidence and are not retained. RFC 9114
+  sections 4.2.2 and 10.5.1; RFC 9204 sections 4.5 and 7.3. -/
+  | sectionTooLarge (s : Connection) (id : Nat) (limits : Qpack.Limits)
+      (bytes : Bytes) (lines : List Rep) (lengthBound : VarInt bytes.length)
+      (parsed : Qpack.Interface.readReps limits bytes = .ok lines)
+      (ready : SectionTooLargeReady c s id (lines.map representationMinimum).sum) :
+      CoreStep c s (.sectionTooLarge id (lines.map representationMinimum).sum)
+        (receiveSectionTooLarge c s id)
+  | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (lengthBound : VarInt bytes.length)
+      (source : ∃ row, s.streams id = some row ∧ FramedSource row) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
-  | encoder (s : Connection) (id : Nat) (i : EncoderInstr) :
+  | encoder (s : Connection) (id : Nat) (i : EncoderInstr) (source : ParserSource s id .encoder) :
       CoreStep c s (.encoder id i) (receiveEncoder c s id i)
-  | decoder (s : Connection) (id : Nat) (i : DecoderInstr) :
+  | decoder (s : Connection) (id : Nat) (i : DecoderInstr) (source : ParserSource s id .decoder) :
       CoreStep c s (.decoder id i) (receiveDecoder s id i)
   | malformed (s : Connection) (id : Nat) (fault : Fault)
-      (valid : CodecFault s id fault) (escalate : Bool) :
+      (valid : CodecFault s id fault) (escalate : Bool) (source : ReceivingSource s id) :
       CoreStep c s (.malformed id fault) (faultResult c s id fault escalate)
-  | finish (s : Connection) (id : Nat) :
+  | finish (s : Connection) (id : Nat) (provider : ProviderStreamId id)
+      (direction : ProviderReceiveDirection c.role id) :
       CoreStep c s (.finish id) (receiveFinish c s id)
-  | reset (s : Connection) (id : Nat) (error : Error) :
+  | reset (s : Connection) (id : Nat) (error : Error)
+      (provider : ProviderStreamId id) (wire : ProviderApplicationError error)
+      (direction : ProviderReceiveDirection c.role id) :
       CoreStep c s (.reset id error) (receiveReset c s id error)
-  | stop (s : Connection) (id : Nat) (error : Error) :
+  | stop (s : Connection) (id : Nat) (error : Error)
+      (provider : ProviderStreamId id) (wire : ProviderApplicationError error)
+      (direction : ProviderSendDirection c.role id) :
       CoreStep c s (.stop id error) (receiveStop c s id error)
   | ignored (s : Connection) (id : Nat) (bytes : Bytes)
       (valid : ∃ r, s.streams id = some r ∧ r.kind = .ignored) :
@@ -3052,6 +3280,16 @@ def DetectedStreamError (before result : Connection) (id : Nat) (error : Error) 
   ∃ added, result.lower = before.lower ++ added ∧
     (.reset id error ∈ added ∨ .stop id error ∈ added)
 
+/-- RFC 9114 sections 4.1.2 and 4.2.2 permit a replacement error response
+for a received message. An application send or a peer STOP_SENDING is not
+such a message, even when it happens to produce the same command or code. -/
+def MessageReceiveEvent (event : Event) (id : Nat) : Prop :=
+  match event with
+  | .frame stream _ _ _ _ | .dataChunk stream _
+  | .sectionComplete stream _ _ _ _ | .sectionTooLarge stream _
+  | .finish stream | .resume stream _ _ _ => stream = id
+  | _ => False
+
 /-- RFC 9114 sections 4.1 and 4.1.2: an atomic complete response uses the
 same checked HEADERS, DATA and FIN transitions as a streaming response. -/
 def completeResponse (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
@@ -3099,7 +3337,9 @@ theorem completeResponse_shared {c : Config} {s next : Connection} {id : Nat}
 /-- RFC 9114 sections 4.1.1, 4.1.2, 4.2.2 and 8; RFC 9110 section
 10.1.1: permitted alternatives preserve the detected cause and checked output.
 No alternative invents a field list, changes an unrelated stream, or demotes
-a mandatory connection error to a stream error. -/
+a mandatory connection error to a stream error. A replacement response is
+checked against the encoder state after the triggering input: that is the
+state which will write its section (RFC 9204 sections 2.1.1 and 4.5). -/
 inductive Result (c : Config) (before : Connection) (event : Event) : Connection → Prop where
   | core (next : Connection) (valid : CoreStep c before event next) : Result c before event next
   | escalate (next : Connection) (id : Nat) (error : Error)
@@ -3116,7 +3356,11 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
       (outputValid : ResponseSendFields r fields status)
       (errorStatus : 400 ≤ status ∧ status ≤ 499)
       (emptyLength : contentLength fields = none ∨ contentLength fields = some 0)
-      (encoding : EncodesFields c before id fields sec) :
+      (encoding : EncodesFields c next id fields sec)
+      (shared : Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
+        (.response (requestMethod r) status) (c.http.representation r.requestFields fields)
+        (Http3Spec.Fields.projectFields fields) 0 [] = true)
+      (incoming : MessageReceiveEvent event id) :
       Result c before event
         (emit (afterSendSection c { next with lower := before.lower } id sec)
           ([.frame id (.headers sec)] ++
@@ -3139,7 +3383,11 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
       (outputValid : ResponseSendFields r fields status)
       (errorStatus : 400 ≤ status ∧ status ≤ 499)
       (emptyLength : contentLength fields = none ∨ contentLength fields = some 0)
-      (encoding : EncodesFields c before id fields sec) :
+      (encoding : EncodesFields c next id fields sec)
+      (shared : Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
+        (.response (requestMethod r) status) (c.http.representation r.requestFields fields)
+        (Http3Spec.Fields.projectFields fields) 0 [] = true)
+      (incoming : MessageReceiveEvent event id) :
       Result c before event
         (afterSendSection c { next with lower := before.lower ++ added.map (fun out =>
           if out = .frame id (.headers (literalSection (statusFields 431))) then
@@ -3147,7 +3395,8 @@ inductive Result (c : Config) (before : Connection) (event : Event) : Connection
   | cancelAfterReset (id : Nat) (r : Stream) (error : Error)
       (input : event = .reset id error) (server : c.role = .server)
       (found : before.streams id = some r) (request : r.kind = .request)
-      (openHalf : r.receivingOpen = true) :
+      (openHalf : r.receivingOpen = true) (provider : ProviderStreamId id)
+      (wire : ProviderApplicationError error) (direction : ProviderReceiveDirection c.role id) :
       Result c before event
         (cancelStream c (receiveReset c before id error) id
           (if r.processed then .requestCancelled else .requestRejected) (!r.processed))
@@ -4196,7 +4445,9 @@ any of its octets.
 * Receive: `readNext` turns the front of one stream's buffered octets into
   the next `Event`, by the stream's kind in the engine state, and
   `finishInput` turns a clean end into one. Each fault it reports is one
-  the engine accepts (`readNext_codecFault`, `finishInput_codecFault`).
+  the engine accepts (`readNext_malformed_admitted` and
+  `finishInput_malformed_admitted` in `MalformedAdmission`, combining codec
+  classification and live-source provenance).
 * Send: `StreamBytes` gives the octets a drained `Lower` command writes on
   its stream. Field sections are written for the peer's maximum table
   capacity, which `EncodesFields` also uses.
@@ -4322,12 +4573,6 @@ theorem prefixValid_sectionOf {maximum inserts : Nat} {p : Prefix} {lines : List
 engine never decodes it: `placementError` rejects the frame, the stream is
 no longer read, or the stream kind carries no messages. -/
 def unread : Section := ⟨0, 0, 0, false, 0, []⟩
-
-/-- The frame with its field section replaced. -/
-def _root_.Http3Engine.Frame.withSection : Frame → Section → Frame
-  | .headers _, sec => .headers sec
-  | .pushPromise push _, sec => .pushPromise push sec
-  | f, _ => f
 
 /-- Placement does not look at a field section, so the adapter can decide
 whether to read one before reading it (RFC 9114 sections 4.4, 6.2.1, 7.2). -/
@@ -4475,8 +4720,8 @@ private theorem fieldInput_fault {a : Adapter} {c : Config} {s : Connection} {id
     · cases h
   · cases h
 
-/-- Every fault the adapter reports for a frame is one the engine accepts
-(`CoreStep.malformed`). -/
+/-- Every frame-adapter fault has the engine's codec classification.
+Admission through `CoreStep.malformed` additionally requires a live receiving source. -/
 theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
     {r : Stream} {raw : Http3Spec.RawFrame} {fault : Fault}
     (hs : s.streams id = some r) (hk : r.kind.framed = true)
@@ -4492,8 +4737,8 @@ theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id
       | cases h
       | exact fieldInput_fault hs h
 
-/-- Every fault `readNext` reports is one the engine accepts
-(`CoreStep.malformed`). -/
+/-- Codec classification of every `readNext` fault. The live-source proof
+and combined admission theorem are in `MalformedAdmission`. -/
 theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
     {bytes rest : Bytes} {fault : Fault}
     (h : readNext a c s id bytes = .input (.malformed id' fault) rest) :
@@ -4513,7 +4758,8 @@ theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' 
           | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩))⟩⟩
           | exact frameInput_codecFault hs (by simp_all [Kind.framed]) (Read.input.inj h).1
 
-/-- Every fault `finishInput` reports is one the engine accepts. -/
+/-- Codec classification of every `finishInput` fault; `MalformedAdmission`
+combines it with live-source provenance to prove core admission. -/
 theorem finishInput_codecFault {s : Connection} {id id' : Nat} {left : Bytes} {fault : Fault}
     (h : finishInput s id left = .malformed id' fault) : id' = id ∧ CodecFault s id fault := by
   unfold finishInput at h
