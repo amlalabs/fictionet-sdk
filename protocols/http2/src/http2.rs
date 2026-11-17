@@ -34,28 +34,25 @@ pub enum ErrorCode {
     Http11Required,
 }
 impl ErrorCode {
+    /// The registered name of an error code, RFC 9113 section 7.
     pub fn name(code: u32) -> Option<&'static str> {
-        const NAMES: [u8; 202] = *b"NO_ERRORPROTOCOL_ERRORINTERNAL_ERRORFLOW_CONTROL_ERRORSETTINGS_TIMEOUTSTREAM_CLOSEDFRAME_SIZE_ERRORREFUSED_STREAMCANCELCOMPRESSION_ERRORCONNECT_ERRORENHANCE_YOUR_CALMINADEQUATE_SECURITYHTTP_1_1_REQUIRED";
-        const ROWS: [(u8, u8); 14] = [
-            (0, 8),
-            (8, 14),
-            (22, 14),
-            (36, 18),
-            (54, 16),
-            (70, 13),
-            (83, 16),
-            (99, 14),
-            (113, 6),
-            (119, 17),
-            (136, 13),
-            (149, 17),
-            (166, 19),
-            (185, 17),
-        ];
-        let &(start, len) = ROWS.get(usize::try_from(code).ok()?)?;
-        let start = usize::from(start);
-        let end = start.checked_add(usize::from(len))?;
-        core::str::from_utf8(NAMES.get(start..end)?).ok()
+        match code {
+            0 => Some("NO_ERROR"),
+            1 => Some("PROTOCOL_ERROR"),
+            2 => Some("INTERNAL_ERROR"),
+            3 => Some("FLOW_CONTROL_ERROR"),
+            4 => Some("SETTINGS_TIMEOUT"),
+            5 => Some("STREAM_CLOSED"),
+            6 => Some("FRAME_SIZE_ERROR"),
+            7 => Some("REFUSED_STREAM"),
+            8 => Some("CANCEL"),
+            9 => Some("COMPRESSION_ERROR"),
+            10 => Some("CONNECT_ERROR"),
+            11 => Some("ENHANCE_YOUR_CALM"),
+            12 => Some("INADEQUATE_SECURITY"),
+            13 => Some("HTTP_1_1_REQUIRED"),
+            _ => None,
+        }
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,7 +272,8 @@ impl Parse for HeaderParser {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum Payload {
     Data {
         data: Span,
@@ -307,7 +305,8 @@ pub enum Payload {
         bytes: Span,
     },
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub struct Frame {
     pub stream: u32,
     pub flags: u8,
@@ -532,13 +531,13 @@ impl Bytewise for FrameParser {
             .len()
             .min(self.left)
             .min(usize::MAX.saturating_sub(self.read));
-        let Some(part) = bytes.get(..count) else {
+        if count == 0 {
+            return 0;
+        }
+        let skipped = count - 1;
+        let Some(last) = bytes.get(skipped) else {
             return 0;
         };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
         self.read = self.read.saturating_add(skipped);
         self.left = self.left.saturating_sub(skipped);
         self.byte(*last);
@@ -741,7 +740,10 @@ impl Frame {
             }
             if let Some(span) = span {
                 padding = span.of(storage).ok_or(Error::Shape(Flaw::Span))?;
-                let n = u8::try_from(padding.len()).map_err(|_| Error::Padding)?;
+                if padding.len() > usize::from(u8::MAX) {
+                    return Err(Error::Padding);
+                }
+                let n = padding.len() as u8;
                 let mut nonzero = false;
                 for &byte in padding {
                     nonzero |= byte != 0;
@@ -828,10 +830,12 @@ impl Frame {
                 kind
             }
         };
-        let length = len
-            .checked_add(content.len())
-            .and_then(|n| n.checked_add(padding.len()))
-            .ok_or(Error::Length)?;
+        let Some(length) = len.checked_add(content.len()) else {
+            return Err(Error::Length);
+        };
+        let Some(length) = length.checked_add(padding.len()) else {
+            return Err(Error::Length);
+        };
         let header = FrameHeader {
             length: u32::try_from(length).map_err(|_| Error::Length)?,
             kind,
