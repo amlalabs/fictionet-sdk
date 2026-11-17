@@ -99,11 +99,12 @@ theorem engine_step {st : State × Option Unit} {i : Input} {o : Observation} {t
     (huniq : ∀ o' t', Transition demoCfg demoFacts st.1 i o' t' → o' = o ∧ t' = t)
     (ht : Transition demoCfg demoFacts st.1 i o t)
     (henc : ∀ outs, NewWrites st.1 t outs →
-      Encodes demoCfg demoFacts demoSf demoEnc st.1 (commandWait i) st.2 outs w0) :
-    demo.step st i = some ((t, w0), o) := by
+      Encodes demoCfg demoFacts demoSf demoEnc st.1 (commandWait i) st.2 outs w0)
+    (hfit : QueueFits demoCfg t := by unfold QueueFits; decide) :
+    demo.take st i = some ((t, w0), o) := by
   have hok : StepOk demoCfg demoFacts demoSf demoEnc st i o t w0 := ⟨ht, henc⟩
   have hs := satEngine_isSome (cfg := demoCfg) (facts := demoFacts) (sf := demoSf)
-    (enc := demoEnc) hok
+    (enc := demoEnc) hok hfit
   obtain ⟨⟨st', o'⟩, h⟩ := Option.isSome_iff_exists.mp hs
   obtain ⟨ht', henc'⟩ := satEngine_step_spec h
   obtain ⟨rfl, hst⟩ := huniq o' st'.1 ht'
