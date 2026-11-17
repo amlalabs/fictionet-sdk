@@ -1067,7 +1067,8 @@ Provider ID non-reuse is a trace duty, not a lifetime HTTP allocation bitmap. -/
 def Retirable (c : Config) (s : Connection) (id : Nat) : Prop :=
   ∃ r, s.streams id = some r ∧ r.receivingOpen = false ∧ r.sendingOpen = false ∧
     r.pending = [] ∧ r.kind ≠ .control ∧ r.kind ≠ .encoder ∧ r.kind ≠ .decoder ∧
-    (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored)
+    (c.role = .server ∨ r.receiving.complete = true ∨ r.cancellationNotified = true ∨ r.kind = .ignored) ∧
+    id ∈ s.streamIds
 
 def retireStream (s : Connection) (id : Nat) : Connection :=
   { s with
@@ -1107,7 +1108,7 @@ def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
     (if c.role = .client then
       p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none ∧ .complete id ∉ s.upper
     else (p.delivered = true ∨ p.cancelled = true) ∧
-      ∀ id, p.stream = some id → s.streams id = none)
+      ∀ id, p.stream = some id → s.streams id = none) ∧ push ∈ s.pushIds
 
 def retirePush (s : Connection) (push : Nat) : Connection :=
   { s with
@@ -3012,45 +3013,68 @@ happen only when an outside scheduler guessed a retirable identity, so a
 correct driver could keep every finished row forever. -/
 noncomputable def retireCandidate (c : Config) (s : Connection) : Option Nat := by
   classical
-  exact if found : ∃ id, Retirable c s id then some (Classical.choose found) else none
+  exact s.streamIds.find? fun id => decide (Retirable c s id)
 
 noncomputable def retirePushCandidate (c : Config) (s : Connection) : Option Nat := by
   classical
-  exact if found : ∃ push, PushRetirable c s push then some (Classical.choose found) else none
+  exact s.pushIds.find? fun push => decide (PushRetirable c s push)
 
 theorem retireCandidate_some {c : Config} {s : Connection} {id : Nat}
     (chosen : retireCandidate c s = some id) : Retirable c s id := by
-  unfold retireCandidate at chosen
-  split at chosen
-  · rename_i found
-    cases chosen
-    exact Classical.choose_spec found
-  · cases chosen
+  classical
+  have matched : decide (Retirable c s id) = true :=
+    List.find?_some (p := fun key => decide (Retirable c s key)) chosen
+  exact of_decide_eq_true matched
 
 theorem retireCandidate_none {c : Config} {s : Connection}
     (none_ : retireCandidate c s = none) (id : Nat) : ¬ Retirable c s id := by
-  unfold retireCandidate at none_
-  split at none_
-  · cases none_
-  · rename_i absent
-    exact fun ready => absent ⟨id, ready⟩
+  classical
+  rw [retireCandidate, List.find?_eq_none] at none_
+  intro ready
+  have member : id ∈ s.streamIds := by
+    obtain ⟨_, _, _, _, _, _, _, _, _, member⟩ := ready
+    exact member
+  exact none_ id member (decide_eq_true ready)
 
 theorem retirePushCandidate_some {c : Config} {s : Connection} {push : Nat}
     (chosen : retirePushCandidate c s = some push) : PushRetirable c s push := by
-  unfold retirePushCandidate at chosen
-  split at chosen
-  · rename_i found
-    cases chosen
-    exact Classical.choose_spec found
-  · cases chosen
+  classical
+  have matched : decide (PushRetirable c s push) = true :=
+    List.find?_some (p := fun key => decide (PushRetirable c s key)) chosen
+  exact of_decide_eq_true matched
 
 theorem retirePushCandidate_none {c : Config} {s : Connection}
     (none_ : retirePushCandidate c s = none) (push : Nat) : ¬ PushRetirable c s push := by
-  unfold retirePushCandidate at none_
-  split at none_
-  · cases none_
-  · rename_i absent
-    exact fun ready => absent ⟨push, ready⟩
+  classical
+  rw [retirePushCandidate, List.find?_eq_none] at none_
+  intro ready
+  have member : push ∈ s.pushIds := by
+    obtain ⟨_, _, _, member⟩ := ready
+    exact member
+  exact none_ push member (decide_eq_true ready)
+
+/-- Only the live index is scanned. Every selected retirement strictly
+reduces its physical row bound, including when the queues are full. This is
+not a lifetime identity history (RFC 9114 sections 4.1 and 4.6). -/
+def liveRows (s : Connection) : Nat := s.streamIds.length + s.pushIds.length
+
+theorem retireCandidate_decreases {c : Config} {s : Connection} {id : Nat}
+    (chosen : retireCandidate c s = some id) : liveRows (retireStream s id) < liveRows s := by
+  classical
+  have member : id ∈ s.streamIds := List.mem_of_find?_eq_some chosen
+  have decrease : (s.streamIds.filter fun other => other != id).length < s.streamIds.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨id, member, by simp⟩
+  simp only [liveRows, retireStream]
+  omega
+
+theorem retirePushCandidate_decreases {c : Config} {s : Connection} {push : Nat}
+    (chosen : retirePushCandidate c s = some push) : liveRows (retirePush s push) < liveRows s := by
+  classical
+  have member : push ∈ s.pushIds := List.mem_of_find?_eq_some chosen
+  have decrease : (s.pushIds.filter fun other => other != push).length < s.pushIds.length :=
+    List.length_filter_lt_length_iff_exists.mpr ⟨push, member, by simp⟩
+  simp only [liveRows, retirePush]
+  omega
 
 /-- Only the permitted prefix is offered during startup. Testing the whole
 outlet would incorrectly hide an open request behind a later application write. -/
@@ -3388,6 +3412,17 @@ theorem finished_retirable : Retirable config awaitingRetirement 0 := by
   refine ⟨finishedRow, ?_⟩
   decide +kernel
 
+example : retireCandidate config awaitingRetirement = some 0 := by
+  simp [awaitingRetirement, putStream, fresh, initial, retireCandidate, Retirable, finishedRow]
+
+example : liveRows (retireStream awaitingRetirement 0) < liveRows awaitingRetirement := by
+  decide +kernel
+
+/-- A stale function row absent from the live index is not a traversable
+retirement candidate. Actual insertion uses putStream and maintains the index. -/
+example : retireCandidate config { fresh with streams := fun _ => some finishedRow } = none := by
+  simp [retireCandidate, fresh, initial]
+
 example : Run config awaitingRetirement [.retireStream 0] (retireStream awaitingRetirement 0) := by
   refine .cons _ _ _ _ _ ?_ (.nil _)
   refine Or.inl ⟨rfl, ?_, _, _, .core _ (.retireStream _ _ finished_retirable), .inl rfl, ?_⟩
@@ -3560,7 +3595,7 @@ def consumedPush : Connection := putPush (increasePush started 0) 0
     stream := some 3, usable := true, delivered := true }
 
 theorem consumed_push_retirable : PushRetirable config consumedPush 0 := by
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, ?_, by decide +kernel⟩
   simp only [config, ite_true]
   exact ⟨trivial, 3, rfl, rfl, by decide +kernel⟩
 
@@ -5271,6 +5306,65 @@ theorem drive_retires {σ : Type} {trust : SetupTrust} {impl : Engine σ}
     simp [Engine.dispatch, chosen, retire_ready ob valid reachable live current retirable]
   · cases drain
 
+theorem retirePush_successor {c : Config} {s after : Connection} {push : Nat}
+    (step : Step c s (.retirePush push) after) : after = retirePush s push := by
+  rcases step with ⟨_, _, intermediate, chosen, result, choices, rfl⟩ | ⟨_, _, drain, _⟩
+  · have core : intermediate = retirePush s push := by
+      cases result with
+      | core next valid => cases valid; rfl
+      | escalate next _ error valid live detected kind =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retirePush] at produced
+        subst added
+        simp at member
+      | errorResponse next _ r status fields sec clean valid live detected =>
+        cases valid
+        rcases detected with ⟨added, produced, member⟩
+        simp [retirePush] at produced
+        subst added
+        simp at member
+      | finalInsteadOfContinue next base response _ fields sec body valid continued =>
+        cases valid
+        simp [retirePush] at continued
+      | otherOversizedStatus next _ r status fields sec added valid found produced oversized =>
+        cases valid
+        simp [retirePush] at produced
+        subst added
+        simp at oversized
+      | cancelAfterReset _ r error input => cases input
+    subst core
+    have same : chosen = retirePush s push := by
+      rcases choices with same | ⟨old, fresh, produced, lengths, _, rfl⟩
+      · exact same
+      · simp [retirePush] at produced
+        subst old
+        have empty : fresh = [] := List.eq_nil_of_length_eq_zero (by simpa using lengths.symm)
+        subst empty
+        simp [retirePush]
+    subst same
+    simp [closeNotifications, retirePush]
+  · cases drain
+
+theorem retirePush_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
+    (ob : Obligations trust impl) {config : Config} {st : σ} {push : Nat}
+    (valid : ConfigValid config) (reachable : impl.Reachable trust config st)
+    (live : (impl.view st).closed = false) (current : (impl.view st).restartPending = none)
+    (ready : PushRetirable config (impl.view st) push) :
+    impl.ready st (.retirePush push) = true := by
+  have legal : Step config (impl.view st) (.retirePush push) (retirePush (impl.view st) push) :=
+    Or.inl ⟨live, by simp [InputReady, current], _, _, .core _ (.retirePush _ push ready), .inl rfl,
+      by simp [closeNotifications, retirePush]⟩
+  have previewed := ob.prepareComplete config _ _ _ valid reachable legal
+  unfold Engine.ready
+  cases prepared : impl.prepare st (.retirePush push) with
+  | none => simp [prepared] at previewed
+  | some plan =>
+    obtain ⟨step, realizes, _⟩ := ob.prepareSound config _ _ plan valid reachable prepared
+    apply (Output.reserve_iff_bounded realizes).2
+    rw [retirePush_successor step]
+    exact ob.reachableBounded config st valid reachable
+
 /-- An engine meeting the obligations does open its control stream: from
 its start, the startup turn is ready. With capacity ⟨0, 0, 0, 0⟩ this was
 false while every old obligation held (RFC 9114 sections 6.2.1 and 7.2.4.2). -/
@@ -5311,6 +5405,10 @@ theorem startup_ready {σ : Type} {trust : SetupTrust} {impl : Engine σ}
 #print axioms retire_successor
 #print axioms retire_ready
 #print axioms drive_retires
+#print axioms retireCandidate_decreases
+#print axioms retirePushCandidate_decreases
+#print axioms retirePush_successor
+#print axioms retirePush_ready
 #print axioms Output.reserve_iff_bounded
 #print axioms Output.drained_feedback_fits
 #print axioms admitted_headers_encodable
