@@ -57,7 +57,7 @@ theorem former_overflow_seconds :
 theorem former_overflow_rejected (htype : UInt8) (hw : Dhcp.Bytes)
     (known : Option Dhcp.IPv4) (s t : Dhcp.ClientState) (e : Dhcp.ClientEvent)
     (addr server : Dhcp.IPv4) (m : Dhcp.Message) (b : Dhcp.Bytes) (d : Dhcp.Dest)
-    (clock : t.processStartedAt = 0) (time : e.time = 65536)
+    (clock : t.processStartedAt = 0) (time : e.time = 65536000)
     (seconds : m.secs = 65535) :
     ¬ Dhcp.ClientStepOk htype hw known s e t
       [(.requestRenewing addr server, m, b, d)] := by
