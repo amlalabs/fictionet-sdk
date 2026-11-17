@@ -28,3 +28,5 @@ package modbusEngineSpec where
 @[default_target] lean_lib ModbusOpenCapacity
 
 @[default_target] lean_lib ModbusProgress
+
+@[default_target] lean_lib ModbusDriver

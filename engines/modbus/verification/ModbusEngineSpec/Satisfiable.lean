@@ -5,7 +5,9 @@ import ModbusEngineSpec.Reach
 `satisfiable` shows that `EngineObligations c (engine c)` holds for every
 configuration `c`: one engine meets the start, step, identifier, internal
 step, progress, reading and writing obligations together, so the spec's
-obligations can all hold at the same time.
+obligations can all hold at the same time. `driver_exists` adds the
+interface obligation `Interface.Engine.Driver` on every connection, for
+every engine, and `obligations_satisfiable` states all of them together.
 
 The engine is a plain Lean model, not the Rust. Its state is the spec's
 `State` together with an agenda of the engine's own pending work:
@@ -29,9 +31,10 @@ step keeps the queue's old ADUs in order and appends new ones at the end
 places admitted work holds (`Reach.room_of_slot`, `Reach.room_of_pending`,
 `Reach.room_of_stream`).
 
-`runs` at the end shows the obligations are not vacuous: concrete runs in
+The runs at the end show the obligations are not vacuous: concrete runs in
 which this engine sends a queued request, retries one, hands a ready reply to
-TCP, answers a failing request, and continues an identification stream. -/
+TCP, answers a failing request, and continues an identification stream, and
+in which every driver delivers an arriving request (`run_driver`). -/
 
 namespace Spec.Satisfiable
 
@@ -698,6 +701,202 @@ theorem progress (ht : (engine c).Trace c data states inputs)
 
 end Trace
 
+/-! ## The layer below: a driver for every engine
+
+`Interface.Engine.Driver` is what a connection's driver meets when bytes
+arrive. `read_exists` builds one read from any buffer a driver keeps: it
+feeds each complete ADU while `ReadRoom` admits it, keeps an incomplete tail,
+and stops at backpressure, a frame error or the end of the bytes [TCP 3.1.2,
+4.1, 4.3.2]. It holds for every engine, so `driver_exists` gives a driver for
+the engine below too. -/
+
+section Driver
+
+variable {σ : Type}
+
+/-- A frame error always has an input the driver may feed. -/
+theorem frameErrorInput_exists (conn : Nat) (hd : Header) (role : Role) :
+    ∃ i, FrameErrorInput conn hd role i := by
+  cases role with
+  | server => exact ⟨_, .serverUnusable⟩
+  | client => exact ⟨_, .clientDiscard⟩
+
+/-- From an incomplete buffer, a read takes a prefix of the arriving bytes
+and stops only at the end of them, at backpressure or at a frame error. -/
+theorem read_exists (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
+    ∀ (more : Bytes) (s : σ) (b : RecvBuffer), b.Incomplete →
+      ∃ taken rem s' b', more = taken ++ rem ∧ e.Read c role conn s b taken s' b' ∧
+        (rem = [] ∨ ¬ReadRoom c role (e.view s') ∨ b' = .stopped) := by
+  intro more
+  induction more using (measure List.length).wf.induction with
+  | h more ih =>
+  intro s b hb
+  cases b with
+  | stopped => exact ⟨[], more, s, .stopped, rfl, .stopped s, Or.inr (Or.inr rfl)⟩
+  | bytes b =>
+  by_cases room : ReadRoom c role (e.view s)
+  swap
+  · exact ⟨[], more, s, .bytes b, rfl, .blocked s _ room, Or.inr (Or.inl room)⟩
+  have hb : Modbus.decodeFrame b = .needMore := hb
+  match hf : Modbus.decodeFrame (b ++ more) with
+  | .needMore =>
+    exact ⟨more, [], s, .bytes (b ++ more), by simp,
+      .needMore s b more [] (b ++ more) room trivial (Or.inr room) (readStream_of_needMore hf),
+      Or.inl rfl⟩
+  | .error fe =>
+    obtain ⟨_, _, _, _, _, _, _, _, -, he⟩ := readStream_of_error hf
+    have he' : ∃ hd, readStream (b ++ more) = ([], .error fe hd) := ⟨_, he⟩
+    obtain ⟨hd, he'⟩ := he'
+    obtain ⟨i, hi⟩ := frameErrorInput_exists conn hd role
+    exact ⟨more, [], _, .stopped, by simp,
+      .error s b more [] fe hd i room trivial room he' hi, Or.inl rfl⟩
+  | .adu a r =>
+    obtain ⟨hw, hbm⟩ := decodeFrame_adu hf
+    rcases List.append_eq_append_iff.mp hbm with ⟨m1, hm1, hmore⟩ | ⟨c', hbc, -⟩
+    · have hne : m1 ≠ [] := by
+        rintro rfl
+        rw [List.append_nil] at hm1
+        have := decodeFrame_encodeAdu a [] hw
+        rw [List.append_nil, hm1, hb] at this
+        cases this
+      have first : e.Read c role conn s (.bytes b) m1 (e.feed role conn s [a]) (.bytes []) := by
+        refine .needMore s b m1 [a] [] room ⟨room, trivial⟩ (Or.inl rfl) ?_
+        have := readStream_encodeAdu a [] hw
+        rw [List.append_nil] at this
+        rw [← hm1, this, readStream_of_needMore (bs := []) rfl]
+      by_cases room1 : ReadRoom c role (e.view (e.feed role conn s [a]))
+      · have shorter : r.length < more.length := by
+          have := List.length_pos_of_ne_nil hne
+          rw [hmore, List.length_append]
+          omega
+        obtain ⟨taken, rem, s', b', hsplit, hr, hend⟩ :=
+          ih r shorter (e.feed role conn s [a]) (.bytes []) RecvBuffer.incomplete_nil
+        exact ⟨m1 ++ taken, rem, s', b', by rw [hmore, hsplit, List.append_assoc],
+          first.append hr, hend⟩
+      · exact ⟨m1, r, _, _, hmore, first, Or.inr (Or.inl room1)⟩
+    · rw [hbc, decodeFrame_encodeAdu a c' hw] at hb
+      cases hb
+
+/-- Every engine has a driver that meets `Interface.Engine.Driver` on every
+connection. -/
+theorem driver_exists (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
+    ∃ read, e.Driver c role conn read := by
+  have H : ∀ s buf more, ∃ res : σ × RecvBuffer × Bytes, buf.Incomplete →
+      ∃ taken, more = taken ++ res.2.2 ∧ e.Read c role conn s buf taken res.1 res.2.1 ∧
+        (res.2.2 = [] ∨ ¬ReadRoom c role (e.view res.1) ∨ res.2.1 = .stopped) := by
+    intro s buf more
+    by_cases hb : buf.Incomplete
+    · obtain ⟨taken, rem, s', b', h1, h2, h3⟩ := read_exists c e role conn more s buf hb
+      exact ⟨(s', b', rem), fun _ => ⟨taken, h1, h2, h3⟩⟩
+    · exact ⟨(s, buf, more), fun h => absurd h hb⟩
+  exact ⟨fun s buf more => Classical.choose (H s buf more),
+    fun s buf more hb => Classical.choose_spec (H s buf more) hb⟩
+
+/-- A driver hands a whole arriving ADU to an engine with room for it, and
+keeps nothing [TCP 3.1.2]. -/
+theorem driver_feeds {c : Config} {e : Engine σ} {role : Role} {conn : Nat}
+    {read : σ → RecvBuffer → Bytes → σ × RecvBuffer × Bytes} (hd : e.Driver c role conn read)
+    {s : σ} {a : Modbus.Adu} (hw : a.WellFormed) (room : ReadRoom c role (e.view s)) :
+    read s (.bytes []) (Modbus.encodeAdu a) = (e.feed role conn s [a], .bytes [], []) := by
+  have hs : readStream (Modbus.encodeAdu a) = ([a], .needMore []) := by
+    have := readStream_encodeAdu a [] hw
+    rw [List.append_nil] at this
+    rw [this, readStream_of_needMore (bs := []) rfl]
+  have H := hd s (.bytes []) (Modbus.encodeAdu a) RecvBuffer.incomplete_nil
+  generalize read s (.bytes []) (Modbus.encodeAdu a) = res at H ⊢
+  obtain ⟨s', b', rem⟩ := res
+  obtain ⟨taken, hsplit, hr, hend⟩ := H
+  dsimp only at hsplit hr hend
+  cases hr with
+  | blocked _ full => exact absurd room full
+  | needMore _ _ adus rest _ _ _ h =>
+    rw [List.nil_append] at h
+    have hall := readStream_append_needMore h rem
+    rw [← hsplit, hs] at hall
+    simp only [Prod.mk.injEq] at hall
+    have hb := (readStream_bytes h).2
+    have hx := hall.1
+    rcases adus with _ | ⟨x, _ | ⟨y, ys⟩⟩
+    · simp only [List.flatMap_nil, List.nil_append] at hb
+      subst hb
+      rcases hend with rfl | full | stop
+      · rw [List.append_nil] at hsplit
+        rw [← hsplit, hs] at h
+        simp at h
+      · exact absurd room full
+      · cases stop
+    · simp only [List.singleton_append, List.cons.injEq] at hx
+      obtain ⟨rfl, -⟩ := hx
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at hb
+      subst hb
+      have hlen := congrArg List.length hsplit
+      simp only [List.length_append] at hlen
+      have h1 : rest = [] := List.eq_nil_of_length_eq_zero (by omega)
+      have h2 : rem = [] := List.eq_nil_of_length_eq_zero (by omega)
+      subst h1 h2
+      rfl
+    · simp at hx
+  | error _ _ adus fe hdr i _ _ _ h _ =>
+    rw [List.nil_append] at h
+    have hall := readStream_append_error h rem
+    rw [← hsplit, hs] at hall
+    simp at hall
+
+/-- Backpressure: when the first of two arriving ADUs takes the engine's
+last room, a driver feeds it and leaves the second in TCP, unread
+[TCP 3.1.2, 4.1, 4.3.2]. -/
+theorem driver_backpressure {c : Config} {e : Engine σ} {role : Role} {conn : Nat}
+    {read : σ → RecvBuffer → Bytes → σ × RecvBuffer × Bytes} (hd : e.Driver c role conn read)
+    {s : σ} {a a' : Modbus.Adu} (hw : a.WellFormed) (hw' : a'.WellFormed)
+    (room : ReadRoom c role (e.view s)) (full : ¬ReadRoom c role (e.view (e.feed role conn s [a]))) :
+    read s (.bytes []) (Modbus.encodeAdu a ++ Modbus.encodeAdu a') =
+      (e.feed role conn s [a], .bytes [], Modbus.encodeAdu a') := by
+  have hs : readStream (Modbus.encodeAdu a ++ Modbus.encodeAdu a') = ([a, a'], .needMore []) := by
+    have := readStream_encodeAdu a' [] hw'
+    rw [List.append_nil] at this
+    rw [readStream_encodeAdu a _ hw, this, readStream_of_needMore (bs := []) rfl]
+  have H := hd s (.bytes []) (Modbus.encodeAdu a ++ Modbus.encodeAdu a') RecvBuffer.incomplete_nil
+  generalize read s (.bytes []) (Modbus.encodeAdu a ++ Modbus.encodeAdu a') = res at H ⊢
+  obtain ⟨s', b', rem⟩ := res
+  obtain ⟨taken, hsplit, hr, hend⟩ := H
+  dsimp only at hsplit hr hend
+  cases hr with
+  | blocked _ full' => exact absurd room full'
+  | needMore _ _ adus rest _ admitted tailRoom h =>
+    rw [List.nil_append] at h
+    have hall := readStream_append_needMore h rem
+    rw [← hsplit, hs] at hall
+    simp only [Prod.mk.injEq] at hall
+    have hb := (readStream_bytes h).2
+    have hx := hall.1
+    rcases adus with _ | ⟨x, _ | ⟨y, _ | ⟨z, zs⟩⟩⟩
+    · simp only [List.flatMap_nil, List.nil_append] at hb
+      subst hb
+      rcases hend with rfl | full' | stop
+      · rw [List.append_nil] at hsplit
+        rw [← hsplit, hs] at h
+        simp at h
+      · exact absurd room full'
+      · cases stop
+    · simp only [List.singleton_append, List.cons.injEq] at hx
+      obtain ⟨rfl, -⟩ := hx
+      have h1 : rest = [] := tailRoom.resolve_right full
+      subst h1
+      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil] at hb
+      subst hb
+      rw [List.append_cancel_left hsplit]
+    · simp only [List.cons_append, List.cons.injEq] at hx
+      obtain ⟨rfl, -⟩ := hx
+      exact absurd admitted.2.1 full
+    · simp at hx
+  | error _ _ adus fe hdr i _ _ _ h _ =>
+    rw [List.nil_append] at h
+    have hall := readStream_append_error h rem
+    rw [← hsplit, hs] at hall
+    simp at hall
+
+end Driver
+
 /-! ## Every obligation at once -/
 
 /-- One engine meets every field of `EngineObligations`, for every
@@ -729,11 +928,18 @@ theorem satisfiable (c : Config) : EngineObligations c (engine c) where
     · rfl
     · next h => exact absurd hw h
 
-/-- The spec's obligations can all hold at once. -/
+/-- The spec's obligations can all hold at once: the engine's obligations
+and, on every connection of either role, the driver's interface obligation
+`Interface.Engine.Driver`. -/
 theorem obligations_satisfiable (c : Config) :
-    ∃ (σ : Type) (e : Engine σ), EngineObligations c e :=
-  ⟨_, engine c, satisfiable c⟩
+    ∃ (σ : Type) (e : Engine σ), EngineObligations c e ∧
+      ∀ role conn, ∃ read, e.Driver c role conn read :=
+  ⟨_, engine c, satisfiable c, driver_exists c (engine c)⟩
 
+#print axioms read_exists
+#print axioms driver_exists
+#print axioms driver_feeds
+#print axioms driver_backpressure
 #print axioms satisfiable
 #print axioms obligations_satisfiable
 
@@ -960,6 +1166,34 @@ theorem run_reply :
     rw [(drain_step x3).1, e3]; rfl
   · show (((engine cfg).step x3 .drainTcp).2).1.slots = []
     rw [(drain_step x3).2, e3]; rfl
+
+/-! ### A driver delivers an arriving request (`Interface.Engine.Driver`) -/
+
+/-- The bytes of the serial-only request `srvAsk` carries. -/
+def srvAdu : Modbus.Adu := ⟨0, 0, 0xFF, [0x07]⟩
+
+theorem srvAdu_valid : srvAdu.WellFormed := by decide
+
+/-- On a fresh server connection, every driver that meets
+`Interface.Engine.Driver` reads the arriving request whole, keeps nothing,
+and feeds it to the engine, which then holds the request's slot with its
+ready reply [TCP 3.1.2, 4.4.2.2]. -/
+theorem run_driver (read : State × List Work → RecvBuffer → Bytes →
+      (State × List Work) × RecvBuffer × Bytes)
+    (hd : (engine cfg).Driver cfg .server 0 read) :
+    let x1 := ((engine cfg).step ((engine cfg).start dev) (.opened 0 0 502 1025 .server)).2
+    read x1 (.bytes []) (Modbus.encodeAdu srvAdu) =
+        ((engine cfg).feed .server 0 x1 [srvAdu], .bytes [], []) ∧
+      ((engine cfg).view ((engine cfg).feed .server 0 x1 [srvAdu])).slots = [slot0] := by
+  intro x1
+  have e1 : x1 = (srvOpened, refresh cfg [] srvOpened) := step_of srv_open srv_open_only
+  have room : ReadRoom cfg .server ((engine cfg).view x1) := by
+    rw [e1]; simp [ReadRoom, TcpRoom, held, engine, srvOpened, initial, cfg]
+  refine ⟨driver_feeds hd srvAdu_valid room, ?_⟩
+  have ask : (engine cfg).inbound .server 0 x1 srvAdu = srvAsk := rfl
+  show (((engine cfg).step x1 ((engine cfg).inbound .server 0 x1 srvAdu)).2).1.slots = _
+  rw [ask, e1, step_of srv_ask srv_ask_only]
+  exact srvReady_slots
 
 /-! ### A failing request is answered (progress, fourth clause) -/
 
@@ -1475,6 +1709,7 @@ theorem driver_progress (c : Config) (data : DataModel)
 #print axioms fair_driver
 #print axioms driver_progress
 #print axioms run_reply
+#print axioms run_driver
 #print axioms run_error
 #print axioms run_send_retry
 #print axioms run_stream
