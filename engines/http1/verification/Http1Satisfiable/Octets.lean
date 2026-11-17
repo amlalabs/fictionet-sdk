@@ -383,7 +383,7 @@ theorem offered_content_nonempty {dcfg : DecoderConfig} {dec : Decoder} {s : Sta
           subst hm
           obtain ⟨c, hc⟩ := eofInput_eof hi
           cases hc
-        · rw [heof] at hm; cases hm
+        · split at heof <;> rw [heof] at hm <;> simp at hm
     · rcases hf with ⟨_, rfl⟩ | ⟨_, _, i, hi, rfl⟩
       · simp at hm
       · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm

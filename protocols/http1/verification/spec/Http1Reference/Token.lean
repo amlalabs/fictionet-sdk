@@ -287,4 +287,26 @@ theorem parseTokenOrQuoted_iff (raw v : Bytes) :
       ⟨raw, by simp, h, fun _ x r hr => by cases hr⟩
     simp [parseTokenOrQuoted, hq]
 
+/-! ## Checks
+
+Each check runs a scanner on a short input, evaluated by the kernel. -/
+
+/-- A token ends at the first octet that is not a tchar. -/
+example : scanToken (str "gzip, x") = (str "gzip", str ", x") := by decide +kernel
+
+/-- A quoted-pair stands for its second octet (RFC 9110 5.6.4). -/
+example : scanQuoted (str "a\\\"b\" x") = some (str "a\"b", str " x") := by decide +kernel
+
+example : parseQuoted (str "\"a b\"") = some (str "a b") := by decide +kernel
+
+/-- An unclosed quoted-string, and one that ends inside a quoted-pair. -/
+example : parseQuoted (str "\"a") = none := by decide +kernel
+example : parseQuoted (str "\"a\\") = none := by decide +kernel
+
+/-- A quoted-string ends at its closing DQUOTE; a token at its last tchar. -/
+example : scanTokenOrQuoted (str "\"a\"b") = some (str "a", str "b") := by decide +kernel
+example : scanTokenOrQuoted (str "ab=c") = some (str "ab", str "=c") := by decide +kernel
+example : scanTokenOrQuoted (str "=c") = none := by decide +kernel
+example : parseTokenOrQuoted (str "a b") = none := by decide +kernel
+
 end Http1Spec.Ref
