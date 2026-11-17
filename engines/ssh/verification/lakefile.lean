@@ -28,3 +28,5 @@ package sshProofs where
 @[default_target] lean_lib SshPacketCipher
 
 @[default_target] lean_lib SshPacketOpening
+
+@[default_target] lean_lib SshPacketReceiver
