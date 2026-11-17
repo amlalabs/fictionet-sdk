@@ -4098,7 +4098,8 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .tunnelConnected id => Advance {} c (.tunnelConnected id)
     | .tunnelFailed id => Advance {} c (.tunnelFailed id)
     | .frameSizeError id fault => Advance ch c (.sizeError id fault)
-    | .decoderError e => Advance {} c (.connectionError e)
+    | .decoderError e =>
+      Advance {} c (.connectionError (if codeValid e then e else .internalError))
     | .compressionFailure => Advance {} c (.connectionError .compressionError)
     | .drainWire | .drainEvent | .drainFields => ({}, c)
   let (o, c') := result
