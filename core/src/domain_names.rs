@@ -1,4 +1,4 @@
-//! DNS label limits, ASCII hostname syntax and comparison without allocation.
+//! DNS and URI name syntax and ASCII comparison without allocation.
 
 /// Fold ASCII uppercase letters for comparison, preserving all other octets.
 pub fn fold_case(byte: u8) -> u8 {
@@ -338,13 +338,111 @@ pub fn sni_list_valid<N: ServerNameView>(names: &[N]) -> bool {
     true
 }
 
+fn hex(byte: u8) -> bool {
+    if digit(byte) {
+        return true;
+    }
+    let folded = fold_case(byte);
+    if folded < b'a' {
+        return false;
+    }
+    folded <= b'f'
+}
+
+fn reg_name_character(byte: u8) -> bool {
+    if alnum(byte) {
+        return true;
+    }
+    matches!(
+        byte,
+        b'-' | b'.'
+            | b'_'
+            | b'~'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'='
+    )
+}
+
+/// Check a URI registered name, including complete percent-encoded octets.
+pub fn reg_name(bytes: &[u8]) -> bool {
+    let mut position = 0;
+    while position < bytes.len() {
+        let byte = bytes[position];
+        if byte == b'%' {
+            if bytes.len() - position < 3 {
+                return false;
+            }
+            if !hex(bytes[position + 1]) {
+                return false;
+            }
+            if !hex(bytes[position + 2]) {
+                return false;
+            }
+            position += 3;
+        } else {
+            if !reg_name_character(byte) {
+                return false;
+            }
+            position += 1;
+        }
+    }
+    true
+}
+
+/// Compare valid registered names without case, preserving percent escapes.
+pub fn same_reg_name(left: &[u8], right: &[u8]) -> bool {
+    if !reg_name(left) {
+        return false;
+    }
+    if !reg_name(right) {
+        return false;
+    }
+    case_equal(left, right)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         Label, ServerName, absolute_host_name, case_equal, fold_case, host_label, host_name,
-        label_valid, name_valid, preferred_label, preferred_name, same_name, sni_host_name,
-        sni_list_valid, uncompressed,
+        label_valid, name_valid, preferred_label, preferred_name, reg_name, same_name,
+        same_reg_name, sni_host_name, sni_list_valid, uncompressed,
     };
+
+    #[test]
+    fn registered_names_preserve_uri_syntax_and_escape_boundaries() {
+        for name in [b"".as_slice(), b"a_b", b"-.", b"!$&'()*+,;=~", b"%00%aF%FF"] {
+            assert!(reg_name(name));
+        }
+        for name in [
+            b"%".as_slice(),
+            b"%0",
+            b"%gg",
+            b"a:b",
+            b"a@b",
+            b"a b",
+            &[255],
+        ] {
+            assert!(!reg_name(name));
+        }
+        assert!(reg_name(&[b'a'; 4096]));
+        for byte in 0..=255u8 {
+            let expected = byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&byte);
+            assert_eq!(reg_name(&[byte]), expected);
+        }
+        assert!(same_reg_name(b"A_B.%aF", b"a_b.%Af"));
+        assert!(!same_reg_name(b"%41", b"a"));
+        assert!(!same_reg_name(b"%2f", b"/"));
+        assert!(!same_reg_name(b"%gg", b"%GG"));
+    }
 
     #[test]
     fn sni_lists_validate_types_without_interpreting_unknown_payloads() {
