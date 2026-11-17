@@ -838,8 +838,6 @@ structure Config where
   idleTimeoutMilliseconds : Nat
   maximumRememberedPushes : Nat
   maximumUnknownBytes : Nat
-  maximumInstructions : Nat
-  receiveFieldLimit : Option Nat
 
 /-- RFC 9114 sections 6.1, 6.2, 7.2.4.1 and 10.5: SHOULD-level transport
 and resource provisions are part of conformance. -/
@@ -849,7 +847,7 @@ def ConfigValid (c : Config) : Prop :=
   (c.role = .server → 100 ≤ c.maxBidirectional ∧ 0 < c.bidirectionalCredit) ∧
   (∀ scheme, HttpScheme scheme → c.http.mandatoryAuthority scheme) ∧
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
-  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧ 0 < c.maximumInstructions
+  0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes
 
 inductive Critical where
   | control | encoder | decoder
@@ -1026,7 +1024,6 @@ structure Connection where
   qpack : QpackState := {}
   now : Nat := 0
   lastActivity : Nat := 0
-  instructions : Nat := 0
   unknownBytes : Nat := 0
   pushCount : Nat := 0
   closed : Bool := false
@@ -1221,12 +1218,17 @@ def messageData (c : Config) (s : Connection) (id : Nat) (r : Stream)
     else emit (putStream s id { r with receiving := next }) [] [.data id bytes]
 
 /-- RFC 9114 sections 4.1 through 4.4: ordered decoded HEADERS drive the
-message state; informational responses leave the final response pending. -/
+message state; informational responses leave the final response pending.
+The receive threshold is the advertised field-section size, not a second
+private cap. Sections 4.2.2 and 10.5.1 make that setting advisory and permit
+the oversized-message handling below; exceeding it is not automatically a
+connection error. The old independent receive limit could refuse sections
+within the allowance we told the peer to use. -/
 def messageHeaders (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (raw : List FieldLine) (repair : Bool) : Connection := by
   classical
   let fs := if repair then repairFields (normalize raw) else normalize raw
-  exact if ∃ maximum, c.receiveFieldLimit = some maximum ∧ maximum < fieldSize raw then
+  exact if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < fieldSize raw then
     oversizedHeaders c s id r
   else if r.tunnel then connectionError s .frameUnexpected
   else match r.receiving.phase with
@@ -1273,7 +1275,7 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
   else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
-      (∀ maximum, c.receiveFieldLimit = some maximum → fieldSize raw ≤ maximum) ∧
+      (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
       ∀ bound, s.sentGoaway = some bound → push < bound)
     let p := { previous with fields := some raw, usable := usable, parents := if parent ∈ previous.parents then previous.parents else previous.parents ++ [parent], cancelled := previous.cancelled || !usable }
     let s' := putPush s push p
@@ -1564,7 +1566,7 @@ def receiveEncoder (c : Config) (s : Connection) (id : Nat) (i : EncoderInstr) :
   if s.peerEncoder ≠ some id then connectionError s .frameUnexpected
   else match applyEncoder c.staticTable (settingsValues c.localSettings).table s.qpack.decoding i with
   | none => connectionError s .encoderStream
-  | some t => { s with qpack := { s.qpack with decoding := t }, instructions := s.instructions + 1 }
+  | some t => { s with qpack := { s.qpack with decoding := t } }
 
 /-- RFC 9204 sections 2.1.4 and 4.4: peer feedback is applied to the local
 encoder only, on the peer's unique decoder stream. -/
@@ -1572,7 +1574,7 @@ def receiveDecoder (s : Connection) (id : Nat) (i : DecoderInstr) : Connection :
   if s.peerDecoder ≠ some id then connectionError s .frameUnexpected
   else match applyDecoder s.qpack i with
   | none => connectionError s .decoderStream
-  | some q => { s with qpack := q, instructions := s.instructions + 1 }
+  | some q => { s with qpack := q }
 
 /-- RFC 9114 sections 4.1.1 and 8: unknown or contextually unexpected peer
 codes have H3_NO_ERROR semantics. The client's rejected echo is permitted. -/
@@ -1639,11 +1641,29 @@ def receiveStop (c : Config) (s : Connection) (id : Nat) (error : Error) : Conne
             rejectPush c next push else next
         | _ => next
 
-/-- RFC 9114 sections 10.5 and 10.5.1: excessive-load closure is tied to
-tracked resource use, never merely to an unknown stream type. -/
+/-- RFC 9114 section 10.5 permits refusal of push and unknown-input abuse.
+RFC 9204 sections 3.2.2 and 5 already bound the dynamic table. The former
+lifetime instruction counter incorrectly made a sequence of legal insertions
+an excessive-load trigger even when every insertion fit advertised capacity.
+There is no additional instruction-count cap. -/
 def Excessive (c : Config) (s : Connection) : Prop :=
-  c.maximumRememberedPushes < s.pushCount ∨ c.maximumUnknownBytes < s.unknownBytes ∨
-  c.maximumInstructions < s.instructions
+  c.maximumRememberedPushes < s.pushCount ∨ c.maximumUnknownBytes < s.unknownBytes
+
+/-- A valid peer insertion is accepted independently of how many previous
+instructions have been processed. Backpressure belongs before this transition,
+while its source bytes remain owned by the stream provider. -/
+theorem receiveEncoder_accepted (c : Config) (s : Connection) (id : Nat) (i : EncoderInstr)
+    (next : Table) (stream : s.peerEncoder = some id)
+    (accepted : applyEncoder c.staticTable (settingsValues c.localSettings).table s.qpack.decoding i = some next) :
+    receiveEncoder c s id i = { s with qpack := { s.qpack with decoding := next } } := by
+  simp [receiveEncoder, stream, accepted]
+
+theorem receiveEncoder_preserves_abuse (c : Config) (s : Connection) (id : Nat) (i : EncoderInstr)
+    (next : Table) (stream : s.peerEncoder = some id)
+    (accepted : applyEncoder c.staticTable (settingsValues c.localSettings).table s.qpack.decoding i = some next) :
+    Excessive c (receiveEncoder c s id i) ↔ Excessive c s := by
+  rw [receiveEncoder_accepted c s id i next stream accepted]
+  rfl
 
 /-- RFC 9204 sections 2.2.2 and 4.4: flush insert acknowledgements before
 section ACKs, so the tracked count includes exactly every acknowledged insert.
@@ -2663,8 +2683,6 @@ def config : Config where
   idleTimeoutMilliseconds := 1000
   maximumRememberedPushes := 1
   maximumUnknownBytes := 1024
-  maximumInstructions := 1024
-  receiveFieldLimit := none
 
 def negotiated : Negotiated := ⟨.simulation ⟨0, false⟩, false, false, none, false⟩
 
@@ -2698,6 +2716,23 @@ example :
   simp [NegotiatedValid, config, negotiated, Http3Stream.counterBound, ascii]
   decide +kernel
 def fresh : Connection := initial config negotiated
+
+def tableConfig : Config := { config with localSettings := [⟨1, 34⟩] }
+def tableReady : Connection := { fresh with peerEncoder := some 3 }
+def tableSized : Connection := receiveEncoder tableConfig tableReady 3 (.setCapacity 34)
+def tableInserted : Connection := receiveEncoder tableConfig tableSized 3 (.insertLiteral [120] [121])
+def tableReplaced : Connection := receiveEncoder tableConfig tableInserted 3 (.insertLiteral [97] [98])
+
+example : tableInserted.qpack.decoding.size = 34 ∧ tableReplaced.qpack.decoding.size = 34 ∧
+    tableReplaced.qpack.decoding.insertCount = 2 ∧ tableReplaced.closed = false := by decide +kernel
+
+example : (receiveEncoder tableConfig tableReady 3 (.setCapacity 35)).closed = true ∧
+    (receiveEncoder tableConfig tableSized 3 (.insertLiteral [120] [121, 122])).closed = true := by decide +kernel
+
+example : ¬ Excessive tableConfig tableReplaced := by
+  unfold Excessive
+  decide +kernel
+
 def controlWaiting : Connection := flushFeedback (requestStartup fresh)
 def controlReady : Connection := { controlWaiting with lower := [] }
 def controlStarted : Connection := flushFeedback (startup config controlReady .control 2)
@@ -2715,7 +2750,7 @@ def startupRun : List Event :=
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
   · refine ⟨?_, rfl, by decide, by decide, ?_, ?_, by decide, by decide,
-      by decide, by decide, by decide⟩
+      by decide, by decide⟩
     · refine ⟨?_, by decide, ⟨⟨0x21, 0⟩, by simp [config], rfl⟩⟩
       intro setting member
       have same : setting = ⟨0x21, 0⟩ := by simpa [config] using member
