@@ -81,6 +81,20 @@ theorem timestamp_minimum (position length : Nat) (data : List UInt8)
 
 /-- Framing a complete type/length option followed by more options keeps
 its exact data and continues at its declared end. -/
+private theorem frame_tlv_details (position : Nat) (kind length : UInt8) (data rest : List UInt8)
+    (notEnd : kind.toNat ≠ 0) (notNop : kind.toNat ≠ 1)
+    (minimum : 2 ≤ length.toNat) (size : data.length = length.toNat - 2) :
+    frameIpv4Options position (kind :: length :: (data ++ rest)) =
+      { frameIpv4Options (position + length.toNat) rest with
+        items := (position, .tlv kind.toNat length.toNat data) ::
+          (frameIpv4Options (position + length.toNat) rest).items } := by
+  have fits : ¬ (length.toNat < 2 ∨ length.toNat - 2 > (data ++ rest).length) := by
+    simp only [List.length_append]
+    omega
+  rw [frameIpv4Options.eq_def]
+  simp only [notEnd, notNop, ite_false, fits]
+  rw [← size, List.take_left, List.drop_left]
+
 private theorem frame_tlv_append (position : Nat) (kind length : UInt8) (data rest : List UInt8)
     (notEnd : kind.toNat ≠ 0) (notNop : kind.toNat ≠ 1)
     (minimum : 2 ≤ length.toNat) (size : data.length = length.toNat - 2) :
@@ -89,13 +103,18 @@ private theorem frame_tlv_append (position : Nat) (kind length : UInt8) (data re
         (frameIpv4Options (position + length.toNat) rest).items ∧
     (frameIpv4Options position (kind :: length :: (data ++ rest))).error =
       (frameIpv4Options (position + length.toNat) rest).error := by
-  have fits : ¬ (length.toNat < 2 ∨ length.toNat - 2 > (data ++ rest).length) := by
-    simp only [List.length_append]
-    omega
+  have details := frame_tlv_details position kind length data rest notEnd notNop minimum size
+  have items := congrArg OptionFraming.items details
+  have errors := congrArg OptionFraming.error details
+  exact ⟨items, errors⟩
+
+private theorem frame_nop_details (position : Nat) (kind : UInt8) (rest : List UInt8)
+    (nop : kind.toNat = 1) :
+    frameIpv4Options position (kind :: rest) =
+      { frameIpv4Options (position + 1) rest with
+        items := (position, .single 1) :: (frameIpv4Options (position + 1) rest).items } := by
   rw [frameIpv4Options.eq_def]
-  simp only [notEnd, notNop, ite_false, fits]
-  rw [← size, List.take_left, List.drop_left]
-  exact ⟨rfl, rfl⟩
+  simp only [nop, Nat.reduceEqDiff, ite_false, ite_true]
 
 theorem frame_nop (position : Nat) (kind : UInt8) (rest : List UInt8) (nop : kind.toNat = 1) :
     (frameIpv4Options position (kind :: rest)).items =
@@ -122,7 +141,7 @@ def reflectedRawOption (now : Nat) (source : List UInt8) : RawOption → RawOpti
 def StampedItem (now : Nat) (source : List UInt8) (before after : Nat × RawOption) : Prop :=
   before.1 = after.1 ∧ (after.2 = before.2 ∨ after.2 = reflectedRawOption now source before.2)
 
-theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
+theorem stampArea_details (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
     (area : List UInt8) (position fuel : Nat) (fresh sending : Bool) (enough : area.length ≤ fuel)
     (framed : (frameIpv4Options position area).error = none)
     (clear : ∀ item ∈ (frameIpv4Options position area).items,
@@ -131,8 +150,10 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
     (frameIpv4Options position (stampArea now (some source) fresh fuel area)).error = none ∧
     framedSourceRoutes position (stampArea now (some source) fresh fuel area) =
       framedSourceRoutes position area ∧
-    ∀ item ∈ (frameIpv4Options position (stampArea now (some source) fresh fuel area)).items,
-      ∃ original ∈ (frameIpv4Options position area).items, StampedItem now source original item := by
+    (∀ item ∈ (frameIpv4Options position (stampArea now (some source) fresh fuel area)).items,
+      ∃ original ∈ (frameIpv4Options position area).items, StampedItem now source original item) ∧
+    (frameIpv4Options position (stampArea now (some source) fresh fuel area)).padding =
+      (frameIpv4Options position area).padding := by
   match area with
   | [] => simp [stampArea, framedSourceRoutes, frameIpv4Options]
   | kind :: rest =>
@@ -146,7 +167,7 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
               StampedItem now source original item := by
           intro item member
           exact ⟨item, member, rfl, Or.inl rfl⟩
-        simpa only [ending, ite_true, true_and] using And.intro framed unchanged
+        simpa only [ending, ite_true, true_and, and_true] using And.intro framed unchanged
       · by_cases nop : kind.toNat = 1
         · have beforeFrame := frame_nop position kind rest nop
           have tailFrame : (frameIpv4Options (position + 1) rest).error = none :=
@@ -155,10 +176,10 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
               ipv4OptionErrors item.1 item.2 sending = [] := by
             intro item member
             exact clear item (by rw [beforeFrame.1]; exact List.mem_cons_of_mem _ member)
-          obtain ⟨length, sound, routes, provenance⟩ := stampArea_routes_provenance now source sourceLength rest
+          obtain ⟨length, sound, routes, provenance, padding⟩ := stampArea_details now source sourceLength rest
             (position + 1) fuel fresh sending (by simpa using enough) tailFrame tailClear
           simp only [nop, Nat.reduceEqDiff, ite_true, ite_false]
-          refine ⟨by simp [length], ?_, ?_, ?_⟩
+          refine ⟨by simp [length], ?_, ?_, ?_, ?_⟩
           · exact (frame_nop position kind _ nop).2.trans sound
           · unfold framedSourceRoutes
             rw [(frame_nop position kind _ nop).1, beforeFrame.1]
@@ -173,6 +194,8 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
             · obtain ⟨original, originalMember, related⟩ := provenance item later
               exact ⟨original, by rw [beforeFrame.1]; exact List.mem_cons_of_mem _ originalMember,
                 related⟩
+          · exact (congrArg OptionFraming.padding (frame_nop_details position kind _ nop)).trans
+              (padding.trans (congrArg OptionFraming.padding (frame_nop_details position kind rest nop)).symm)
         · simp only [ending, nop, ite_false]
           cases rest with
           | nil => simp [frameIpv4Options, ending, nop] at framed
@@ -195,7 +218,10 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
                 omega
               have bodyParts : body ++ tail = data := List.take_append_drop _ _
               have originalFrame := frame_tlv_append position kind length body tail ending nop minimum bodyLength
+              have originalPadding := congrArg OptionFraming.padding
+                (frame_tlv_details position kind length body tail ending nop minimum bodyLength)
               rw [bodyParts] at originalFrame
+              rw [bodyParts] at originalPadding
               have tailFrame : (frameIpv4Options (position + length.toNat) tail).error = none :=
                 originalFrame.2.symm.trans framed
               have optionClear : ipv4OptionErrors position (.tlv kind.toNat length.toNat body) sending = [] := by
@@ -212,8 +238,8 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
                 simp only [tail, List.length_drop]
                 simp only [List.length_cons] at enough
                 omega
-              obtain ⟨tailLength, tailSound, tailRoutes, tailProvenance⟩ :=
-                stampArea_routes_provenance now source sourceLength tail
+              obtain ⟨tailLength, tailSound, tailRoutes, tailProvenance, tailPadding⟩ :=
+                stampArea_details now source sourceLength tail
                 (position + length.toNat) fuel fresh sending tailRoom tailFrame tailClear
               have changedShape : changed.length = length.toNat ∧ changed.take 2 = [kind, length] := by
                 by_cases stamping : kind.toNat = 68 ∧ (fresh = false ∨ byteAt original 2 = 5)
@@ -240,16 +266,25 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
                   ((kind :: length :: changed.drop 2) ++ stampArea now (some source) fresh fuel tail)).error = _
                 at changedFrame
               rw [← changedParts] at changedFrame
+              have changedPadding := congrArg OptionFraming.padding
+                (frame_tlv_details position kind length (changed.drop 2)
+                  (stampArea now (some source) fresh fuel tail) ending nop minimum changedBodyLength)
+              change (frameIpv4Options position
+                  ((kind :: length :: changed.drop 2) ++ stampArea now (some source) fresh fuel tail)).padding = _
+                at changedPadding
+              rw [← changedParts] at changedPadding
               simp only [Option.isSome_some, Option.getD_some, true_or, true_and]
               change (changed ++ stampArea now (some source) fresh fuel tail).length =
                   (kind :: length :: data).length ∧
                 (frameIpv4Options position (changed ++ stampArea now (some source) fresh fuel tail)).error = none ∧
                 framedSourceRoutes position (changed ++ stampArea now (some source) fresh fuel tail) =
                   framedSourceRoutes position (kind :: length :: data) ∧
-                ∀ item ∈ (frameIpv4Options position (changed ++ stampArea now (some source) fresh fuel tail)).items,
+                (∀ item ∈ (frameIpv4Options position (changed ++ stampArea now (some source) fresh fuel tail)).items,
                   ∃ original ∈ (frameIpv4Options position (kind :: length :: data)).items,
-                    StampedItem now source original item
-              refine ⟨?_, changedFrame.2.trans tailSound, ?_, ?_⟩
+                    StampedItem now source original item) ∧
+                (frameIpv4Options position (changed ++ stampArea now (some source) fresh fuel tail)).padding =
+                  (frameIpv4Options position (kind :: length :: data)).padding
+              refine ⟨?_, changedFrame.2.trans tailSound, ?_, ?_, ?_⟩
               · rw [List.length_append, changedShape.1, tailLength]
                 simp only [tail, List.length_drop, List.length_cons]
                 omega
@@ -278,9 +313,25 @@ theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLen
                 · obtain ⟨original, originalMember, related⟩ := tailProvenance item later
                   exact ⟨original, by rw [originalFrame.1]; exact List.mem_cons_of_mem _ originalMember,
                     related⟩
+              · exact changedPadding.trans (tailPadding.trans originalPadding.symm)
 termination_by fuel
 decreasing_by
   all_goals omega
+
+theorem stampArea_routes_provenance (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
+    (area : List UInt8) (position fuel : Nat) (fresh sending : Bool) (enough : area.length ≤ fuel)
+    (framed : (frameIpv4Options position area).error = none)
+    (clear : ∀ item ∈ (frameIpv4Options position area).items,
+      ipv4OptionErrors item.1 item.2 sending = []) :
+    (stampArea now (some source) fresh fuel area).length = area.length ∧
+    (frameIpv4Options position (stampArea now (some source) fresh fuel area)).error = none ∧
+    framedSourceRoutes position (stampArea now (some source) fresh fuel area) =
+      framedSourceRoutes position area ∧
+    ∀ item ∈ (frameIpv4Options position (stampArea now (some source) fresh fuel area)).items,
+      ∃ original ∈ (frameIpv4Options position area).items, StampedItem now source original item := by
+  obtain ⟨length, sound, routes, provenance, _⟩ := stampArea_details now source sourceLength area
+    position fuel fresh sending enough framed clear
+  exact ⟨length, sound, routes, provenance⟩
 
 theorem stampArea_routes_mode (now : Nat) (source : List UInt8) (sourceLength : source.length = 4)
     (area : List UInt8) (position fuel : Nat) (fresh sending : Bool) (enough : area.length ≤ fuel)
@@ -348,6 +399,7 @@ theorem stampHeader4_routes (now : Nat) (source h : List UInt8)
 #print axioms reflect_timestamp_shape
 #print axioms stampArea_routes
 #print axioms stampArea_routes_mode
+#print axioms stampArea_details
 #print axioms stampArea_routes_provenance
 #print axioms stampHeader4_routes
 
