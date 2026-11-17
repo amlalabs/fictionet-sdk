@@ -289,6 +289,7 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms retire_noncesHeld
 #print axioms receiveJoinSyn_liveCount
 #print axioms retire_reset_fresh
+#print axioms drain_then_tick
 #print axioms Parts.advertise_invalid_address
 #print axioms tcpStepWith_ordinary
 #print axioms Obligations.drain_step
