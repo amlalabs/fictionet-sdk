@@ -477,6 +477,25 @@ theorem distinct_insert [DecidableEq K] (rows : List (Option (K × V))) (hd : Di
     exact absurd hka (hno a hla)
   · exact hd a b hla hlb k' hka hkb
 
+theorem get_mut_value (t : table.Table K V N) (index : Usize) (original : V)
+    (back : Option V → table.Table K V N)
+    (call : table.Table.get_mut t index = ok (some original, back))
+    (updated : V) : table.Table.get (back (some updated)) index = ok (some updated) := by
+  obtain ⟨otherBack, otherCall, changed⟩ := get_mut_spec t index
+  have same := otherCall.symm.trans call
+  simp only [ok.injEq, Prod.mk.injEq] at same
+  have oldValue := same.1
+  have sameBack := same.2
+  subst otherBack
+  rw [get_spec, changed, List.getElem?_modify]
+  cases row : t.rows.val[index.val]? with
+  | none => simp [row] at oldValue
+  | some value =>
+    cases value with
+    | none => simp [row, valueOf] at oldValue
+    | some pair => simp [putValue, valueOf]
+
+#print axioms get_mut_value
 #print axioms find_spec
 #print axioms insert_spec
 #print axioms get_mut_only_its_row
