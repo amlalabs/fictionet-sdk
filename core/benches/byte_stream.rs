@@ -73,6 +73,23 @@ fn hostile() -> u64 {
     taken
 }
 
+/// A peer resending data the buffer holds, under the conflict check: the
+/// window filled once, then sent again whole, as QUIC retransmissions are.
+fn retransmit() -> u64 {
+    let window = [5u8; N];
+    let mut buffer: Box<ReceiveBuffer<N, WORDS>> = Box::new(ReceiveBuffer::new(0));
+    let _ = black_box(buffer.insert(STRICT, 0, &window[..N - 1]));
+    let mut checked = 0;
+    let rounds = ROUNDS * SEGMENT as u64 / N as u64;
+    let mut r = 0;
+    while r < rounds {
+        let _ = black_box(buffer.insert(STRICT, 0, &window[..N - 1]));
+        checked += (N - 1) as u64;
+        r += 1;
+    }
+    checked
+}
+
 /// HTTP/2-style flow control: charge each frame against a stream and the
 /// connection, refill with WINDOW_UPDATE, check what may be sent.
 fn credit() -> u64 {
@@ -101,7 +118,8 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("normal") => println!("{}", normal()),
         Some("hostile") => println!("{}", hostile()),
+        Some("retransmit") => println!("{}", retransmit()),
         Some("credit") => println!("{}", credit()),
-        _ => println!("{} {} {}", normal(), hostile(), credit()),
+        _ => println!("{} {} {} {}", normal(), hostile(), retransmit(), credit()),
     }
 }

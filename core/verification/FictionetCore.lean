@@ -630,6 +630,54 @@ def byte_stream.ReceiveBuffer.differs
   byte_stream.ReceiveBuffer.differs_loop self data «from» «at» n held
     0#usize
 
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.matches_loop.body
+  (n : Std.Usize) (kept : Slice Std.U8) (sent : Slice Std.U8) (same : Bool)
+  (i : Std.Usize) :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  if i < n
+  then
+    let i1 ← Slice.index_usize kept i
+    let i2 ← Slice.index_usize sent i
+    let i3 ← i + 1#usize
+    ok (cont (same && (i1 = i2), i3))
+  else ok (done same)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.matches_loop
+  (n : Std.Usize) (kept : Slice Std.U8) (sent : Slice Std.U8) (same : Bool)
+  (i : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (same1, i1) => byte_stream.ReceiveBuffer.matches_loop.body n kept sent
+      same1 i1)
+    (same, i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::matches]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.matches
+  {N : Std.Usize} {WORDS : Std.Usize}
+  (self : byte_stream.ReceiveBuffer N WORDS) (data : Slice Std.U8)
+  («from» : Std.Usize) («at» : Std.Usize) (n : Std.Usize) :
+  Result Bool
+  := do
+  let i ← «at» + n
+  let kept ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+      { start := «at», «end» := i }
+  let i1 ← «from» + n
+  let sent ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) data { start := «from», «end» := i1 }
+  byte_stream.ReceiveBuffer.matches_loop n kept sent true 0#usize
+
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop body 0:
     Source: 'core/src/byte_stream.rs' -/
 @[rust_loop_body]
@@ -646,21 +694,30 @@ def byte_stream.ReceiveBuffer.conflicts_run_loop.body
     let i ← len - k
     let n ← byte_stream.chunk «at» i
     let bit ← «at» % byte_stream.WORD_BITS
+    let mask ← byte_stream.bits bit n
     let i1 ← «at» / byte_stream.WORD_BITS
     let i2 ← Array.index_usize self.held i1
-    let i3 ← byte_stream.bits bit n
-    let held ← lift (i2 &&& i3)
-    if held != 0#u64
+    let held ← lift (i2 &&& mask)
+    if held = mask
     then
-      let i4 ← «from» + k
-      let i5 ← held >>> bit
-      let b ← byte_stream.ReceiveBuffer.differs self data i4 «at» n i5
+      let i3 ← «from» + k
+      let b ← byte_stream.ReceiveBuffer.matches self data i3 «at» n
       if b
-      then ok (done true)
+      then let k1 ← k + n
+           ok (cont k1)
+      else ok (done true)
+    else
+      if held != 0#u64
+      then
+        let i3 ← «from» + k
+        let i4 ← held >>> bit
+        let b ← byte_stream.ReceiveBuffer.differs self data i3 «at» n i4
+        if b
+        then ok (done true)
+        else let k1 ← k + n
+             ok (cont k1)
       else let k1 ← k + n
            ok (cont k1)
-    else let k1 ← k + n
-         ok (cont k1)
   else ok (done false)
 
 /-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N, WORDS>}::conflicts_run]: loop 0:
