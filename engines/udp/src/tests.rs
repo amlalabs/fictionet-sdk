@@ -94,6 +94,24 @@ fn arrive(udp: &mut Engine, source: Address, destination: Address, bytes: Vec<u8
 }
 
 #[test]
+fn diagnostic_counts_wrap_without_blocking_or_changing_other_reasons() {
+    let mut udp = engine();
+    udp.drops[DropReason::FamilyMismatch.index()] = u64::MAX;
+    udp.drops[DropReason::BadChecksum.index()] = 7;
+
+    arrive(&mut udp, Address::V6(1), HERE, Vec::new());
+
+    assert_eq!(udp.drops(DropReason::FamilyMismatch), 0);
+    assert_eq!(udp.drops(DropReason::BadChecksum), 7);
+    assert!(Source::<Answer>::next(&mut udp).is_none());
+    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+
+    arrive(&mut udp, Address::V6(1), HERE, Vec::new());
+    assert_eq!(udp.drops(DropReason::FamilyMismatch), 1);
+    assert_eq!(udp.drops(DropReason::BadChecksum), 7);
+}
+
+#[test]
 fn a_sent_datagram_checks_with_another_stack_and_is_received() {
     let mut a = engine();
     let mut b = engine();
