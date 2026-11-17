@@ -107,6 +107,11 @@ theorem expire_spec (before : rtt.quic.Quic) (bounded : (state before).Bounded) 
   all_goals simp_all [state, RttSpec.Quic.expireWithin]
   all_goals omega
 
+theorem discard_spec (before : rtt.quic.Quic) :
+    rtt.quic.Quic.discard_keys before ⦃ result =>
+      state result = RttSpec.Quic.discardKeys (state before) ⦄ := by
+  simp [rtt.quic.Quic.discard_keys, spec_ok, state, RttSpec.Quic.discardKeys]
+
 theorem latest_spec (before : rtt.quic.Quic) :
     rtt.quic.Quic.latest_rtt before ⦃ result =>
       result.map (·.val) = if before.sampled then some before.latest.val else none ⦄ := by
@@ -130,5 +135,6 @@ theorem variation_spec (before : rtt.quic.Quic) :
 #print axioms update_spec
 #print axioms initial_spec
 #print axioms expire_spec
+#print axioms discard_spec
 
 end QuicRttProofs
