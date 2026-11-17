@@ -1,0 +1,281 @@
+import QuicRttAck
+import QuicRttTimers
+import RttAdapter
+
+open Aeneas Aeneas.Std Result
+open fictionet_core QuicRttProofs RttAdapter
+
+namespace QuicRttAdapter
+
+def encodeConfig (cfg : RttSpec.Quic.Config) : rtt.quic.Config :=
+  ⟨word .U64 cfg.initialRtt, word .U64 cfg.granularity⟩
+
+def encodeState (before : RttSpec.Quic.State) : rtt.quic.Quic :=
+  ⟨before.sampled, word .U64 before.latest, word .U64 before.minimum,
+    word .U64 before.smoothed, word .U64 before.variation, word .U8 before.count⟩
+
+def encodeSpace : RttSpec.Quic.Space → rtt.quic.Space
+  | .initial => .Initial
+  | .handshake => .Handshake
+  | .application => .Application
+
+def encodeChoice (policies : RttSpec.Quic.Choice) : rtt.quic.Choice :=
+  ⟨policies.ignoreInitialDelay, policies.skipUndercut⟩
+
+def encodePacket (record : RttSpec.Quic.Packet) : U64 × rtt.quic.Packet :=
+  ⟨word .U64 record.number, ⟨word .U64 record.path, word .U64 record.sentAt, record.eliciting⟩⟩
+
+def encodeAck (ack : RttSpec.Quic.Ack) :
+    Option (Σ A : Usize, Σ P : Usize, Σ S : Usize, rtt.quic.Ack A P S) :=
+  match encodeRows (ack.numbers.map (fun n => (word .U64 n, ()))),
+      encodeRows (ack.previous.map (fun n => (word .U64 n, ()))),
+      encodeRows (ack.sent.map encodePacket) with
+  | some ⟨_, covered⟩, some ⟨_, previous⟩, some ⟨_, sent⟩ =>
+    some ⟨_, _, _, ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest,
+      covered, previous, sent, word .U64 ack.receivedAt, word .U64 ack.processedAt,
+      ack.delayedForKeys, ack.confirmed, word .U128 ack.delay, word .U64 ack.maxAckDelay,
+      ack.client, ack.peerValidated⟩⟩
+  | _, _, _ => none
+
+def encodeCandidates (candidates : List RttSpec.Quic.TimerCandidate) :
+    Option (table.Table rtt.quic.Space U64 3#usize) :=
+  if fits : candidates.length ≤ 3 then
+    some { rows := Aeneas.Std.Array.from (
+      candidates.map (fun candidate => some (encodeSpace candidate.space, word .U64 candidate.lastSent)) ++
+        List.replicate (3-candidates.length) none) (by
+          simp only [List.length_append, List.length_map, List.length_replicate]
+          change candidates.length + (3-candidates.length) = 3
+          omega) }
+  else none
+
+def implementation : RttSpec.QuicImplementation where
+  initial cfg := fromResult state {} (rtt.quic.Quic.new (encodeConfig cfg))
+  receive before policies ack :=
+    match encodeAck ack with
+    | none => before
+    | some ⟨_, _, _, view⟩ => fromResult state {}
+      (rtt.quic.Quic.receive (encodeState before) (encodeChoice policies) view)
+  refreshMinimum before newest := fromResult state {}
+    (rtt.quic.Quic.refresh_minimum (encodeState before) (word .U64 newest))
+  pto cfg before numberSpace confirmed cap idle start :=
+    fromResult RttProofs.outcome (.lifetime idle)
+      (rtt.quic.Quic.pto (encodeState before) (encodeConfig cfg) (encodeSpace numberSpace)
+        confirmed (word .U64 cap) (word .U64 idle) (word .U64 start))
+  expire before := fromResult state {} (rtt.quic.Quic.expire (encodeState before))
+  arm cfg before confirmed cap loss candidates idle :=
+    match encodeCandidates candidates with
+    | none => none
+    | some storage => fromResult (fun result => result.map QuicRttTimers.outcome) none
+      (rtt.quic.Quic.arm (encodeState before) (encodeConfig cfg) confirmed (word .U64 cap)
+        (loss.map (word .U64)) storage (word .U64 idle))
+  ackDelayMillis exponent field := fromResult (fun result => result.map (·.val)) none
+    (rtt.quic.decode_ack_delay (word .U8 exponent) (word .U64 field))
+
+theorem config_roundtrip (cfg : RttSpec.Quic.Config)
+    (initial : cfg.initialRtt < RttSpec.clockLimit) (granularity : cfg.granularity < RttSpec.clockLimit) :
+    config (encodeConfig cfg) = cfg := by
+  cases cfg
+  simp_all [encodeConfig, config, word_val, RttSpec.clockLimit, Nat.mod_eq_of_lt]
+
+theorem state_roundtrip (before : RttSpec.Quic.State) (bounded : before.Bounded) :
+    state (encodeState before) = before := by
+  rcases bounded with ⟨latest, minimum, smoothed, variation, count⟩
+  have countFits : before.count < 2^8 := by omega
+  cases before
+  simp_all [encodeState, state, word_val, RttSpec.clockLimit, Nat.mod_eq_of_lt]
+
+theorem space_roundtrip (numberSpace : RttSpec.Quic.Space) : space (encodeSpace numberSpace) = numberSpace := by
+  cases numberSpace <;> rfl
+
+theorem choice_roundtrip (policies : RttSpec.Quic.Choice) : choice (encodeChoice policies) = policies := by
+  cases policies
+  rfl
+
+theorem packet_roundtrip (record : RttSpec.Quic.Packet)
+    (number : record.number < RttSpec.clockLimit) (path : record.path < RttSpec.clockLimit)
+    (sent : record.sentAt < RttSpec.clockLimit) :
+    packet (encodePacket record).1 (encodePacket record).2 = record := by
+  cases record
+  simp_all [encodePacket, packet, word_val, RttSpec.clockLimit, Nat.mod_eq_of_lt]
+
+private theorem numbers_roundtrip {N : Usize} (source : List Nat) (storage : table.Table U64 Unit N)
+    (rows : storage.rows.val = (source.map (fun n => (word .U64 n, ()))).map some)
+    (fits : ∀ n ∈ source, n < RttSpec.clockLimit) : QuicRttAck.numbers storage = source := by
+  unfold QuicRttAck.numbers QuicRttAck.numberRows
+  rw [rows]
+  simp only [List.filterMap_map, Function.comp_def, Option.map_some, List.filterMap_eq_map']
+  calc
+    source.map (fun n => (word .U64 n).val) = source.map id := by
+      apply List.map_congr_left
+      intro n member
+      simp only [word_val]
+      exact Nat.mod_eq_of_lt (fits n member)
+    _ = source := List.map_id source
+
+private theorem packets_roundtrip {N : Usize} (source : List RttSpec.Quic.Packet)
+    (storage : table.Table U64 rtt.quic.Packet N)
+    (rows : storage.rows.val = (source.map encodePacket).map some)
+    (fits : ∀ p ∈ source, p.number < RttSpec.clockLimit ∧
+      p.path < RttSpec.clockLimit ∧ p.sentAt < RttSpec.clockLimit) :
+    QuicRttAck.packetRows storage.rows.val = source := by
+  unfold QuicRttAck.packetRows
+  rw [rows]
+  simp only [List.filterMap_map, Function.comp_def, Option.map_some, List.filterMap_eq_map']
+  calc
+    source.map (fun p => packet (encodePacket p).1 (encodePacket p).2) = source.map id := by
+      apply List.map_congr_left
+      intro p member
+      exact packet_roundtrip p (fits p member).1 (fits p member).2.1 (fits p member).2.2
+    _ = source := List.map_id source
+
+theorem ack_encoding (ack : RttSpec.Quic.Ack) (fits : ack.Representable) :
+    ∃ A P S view, encodeAck ack = some ⟨A, P, S, view⟩ ∧ QuicRttAck.observation view = ack := by
+  rcases fits with ⟨path, largest, received, processed, delay, cap,
+    numbersLength, previousLength, sentLength, coveredFits, previousFits, sentFits⟩
+  obtain ⟨A, covered, hc, hcv⟩ := rows_encoding (ack.numbers.map (fun n => (word .U64 n, ())))
+    (by simpa only [List.length_map] using numbersLength)
+  obtain ⟨P, previous, hp, hpv⟩ := rows_encoding (ack.previous.map (fun n => (word .U64 n, ())))
+    (by simpa only [List.length_map] using previousLength)
+  obtain ⟨S, sent, hs, hsv⟩ := rows_encoding (ack.sent.map encodePacket)
+    (by simpa only [List.length_map] using sentLength)
+  let view : rtt.quic.Ack A P S :=
+    ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest, covered, previous, sent,
+      word .U64 ack.receivedAt, word .U64 ack.processedAt, ack.delayedForKeys, ack.confirmed,
+      word .U128 ack.delay, word .U64 ack.maxAckDelay, ack.client, ack.peerValidated⟩
+  refine ⟨A, P, S, view, ?_, ?_⟩
+  · simp only [encodeAck, hc, hp, hs, view]
+  · have coveredRound := numbers_roundtrip ack.numbers covered hcv coveredFits
+    have previousRound := numbers_roundtrip ack.previous previous hpv previousFits
+    have sentRound := packets_roundtrip ack.sent sent hsv sentFits
+    cases ack
+    simp_all [view, QuicRttAck.observation, word_val, space_roundtrip,
+      RttSpec.clockLimit, Nat.mod_eq_of_lt]
+
+theorem candidates_encoding (candidates : List RttSpec.Quic.TimerCandidate)
+    (lengthFits : candidates.length ≤ 3)
+    (times : ∀ candidate ∈ candidates, candidate.lastSent < RttSpec.clockLimit) :
+    ∃ storage, encodeCandidates candidates = some storage ∧
+      QuicRttTimers.candidateRows storage.rows.val = candidates := by
+  simp only [encodeCandidates, lengthFits, ↓reduceDIte]
+  refine ⟨_, rfl, ?_⟩
+  simp only [QuicRttTimers.candidateRows, Aeneas.Std.Array.from_val,
+    List.filterMap_append, List.filterMap_map, Function.comp_def, List.filterMap_replicate, Option.map_none,
+    Option.map_some, List.filterMap_eq_map', List.append_nil]
+  calc
+    candidates.map (fun c => ⟨space (encodeSpace c.space), (word .U64 c.lastSent).val⟩) = candidates.map id := by
+      apply List.map_congr_left
+      intro c member
+      have time : (word .U64 c.lastSent).val = c.lastSent := by
+        simp only [word_val]
+        exact Nat.mod_eq_of_lt (times c member)
+      cases c
+      simp only [space_roundtrip, time, id_eq]
+    _ = candidates := List.map_id candidates
+
+theorem quic_receive (before : RttSpec.Quic.State) (policies : RttSpec.Quic.Choice)
+    (ack : RttSpec.Quic.Ack) (bounded : before.Bounded) (fits : ack.Representable) :
+    implementation.receive before policies ack = RttSpec.Quic.receive before policies ack := by
+  obtain ⟨A, P, S, view, he, hv⟩ := ack_encoding ack fits
+  obtain ⟨result, hr, hrv⟩ := TableProofs.ok_of_spec
+    (QuicRttAck.receive_spec (encodeState before) (encodeChoice policies) view)
+  simpa only [implementation, he, hr, fromResult_ok, state_roundtrip before bounded,
+    choice_roundtrip, hv] using hrv
+
+theorem quic_arm (cfg : RttSpec.Quic.Config) (before : RttSpec.Quic.State)
+    (confirmed : Bool) (cap : Nat) (loss : Option Nat) (candidates : List RttSpec.Quic.TimerCandidate) (idle : Nat)
+    (initial : cfg.initialRtt < RttSpec.clockLimit) (granularity : cfg.granularity < RttSpec.clockLimit)
+    (bounded : before.Bounded) (capFits : cap < RttSpec.clockLimit)
+    (lossFits : ∀ time, loss = some time → time < RttSpec.clockLimit)
+    (lengthFits : candidates.length ≤ 3)
+    (times : ∀ c ∈ candidates, c.lastSent < RttSpec.clockLimit) (idleFits : idle < RttSpec.clockLimit) :
+    implementation.arm cfg before confirmed cap loss candidates idle =
+      RttSpec.Quic.armWithin cfg before confirmed cap loss candidates idle := by
+  obtain ⟨storage, he, hv⟩ := candidates_encoding candidates lengthFits times
+  obtain ⟨result, hr, hrv⟩ := TableProofs.ok_of_spec
+    (QuicRttTimers.arm_spec (encodeState before) (encodeConfig cfg) confirmed (word .U64 cap)
+      (loss.map (word .U64)) storage (word .U64 idle))
+  have hc : (word .U64 cap).val = cap := by simp only [word_val]; exact Nat.mod_eq_of_lt capFits
+  have hi : (word .U64 idle).val = idle := by simp only [word_val]; exact Nat.mod_eq_of_lt idleFits
+  have hl : (loss.map (word .U64)).map (·.val) = loss := by
+    cases h : loss with
+    | none => rfl
+    | some time =>
+      have ht : (word .U64 time).val = time := by
+        simp only [word_val]
+        exact Nat.mod_eq_of_lt (lossFits time h)
+      simp only [Option.map_some, ht]
+  simpa only [implementation, he, hr, fromResult_ok, config_roundtrip cfg initial granularity,
+    state_roundtrip before bounded, hc, hi, hl, hv] using hrv
+
+theorem quic_initial (cfg : RttSpec.Quic.Config)
+    (initial : cfg.initialRtt < RttSpec.clockLimit) (granularity : cfg.granularity < RttSpec.clockLimit) :
+    implementation.initial cfg = RttSpec.Quic.initial cfg := by
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec (initial_spec (encodeConfig cfg))
+  simpa only [implementation, hr, fromResult_ok, config_roundtrip cfg initial granularity] using hv
+
+theorem quic_refresh (before : RttSpec.Quic.State) (newest : Nat)
+    (bounded : before.Bounded) (fits : newest < RttSpec.clockLimit) :
+    implementation.refreshMinimum before newest = RttSpec.Quic.refreshMinimum before newest := by
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec (refresh_spec (encodeState before) (word .U64 newest))
+  have value : (word .U64 newest).val = newest := by
+    simp only [word_val]; exact Nat.mod_eq_of_lt fits
+  simpa only [implementation, hr, fromResult_ok, state_roundtrip before bounded, value] using hv
+
+theorem quic_expire (before : RttSpec.Quic.State) (bounded : before.Bounded) :
+    implementation.expire before = RttSpec.Quic.expireWithin before := by
+  have nativeBounded : (state (encodeState before)).Bounded := by
+    rw [state_roundtrip before bounded]
+    exact bounded
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec (expire_spec (encodeState before) nativeBounded)
+  simpa only [implementation, hr, fromResult_ok, state_roundtrip before bounded] using hv
+
+theorem quic_pto (cfg : RttSpec.Quic.Config) (before : RttSpec.Quic.State)
+    (numberSpace : RttSpec.Quic.Space) (confirmed : Bool) (cap idle start : Nat)
+    (initial : cfg.initialRtt < RttSpec.clockLimit) (granularity : cfg.granularity < RttSpec.clockLimit)
+    (bounded : before.Bounded) (capFits : cap < RttSpec.clockLimit)
+    (idleFits : idle < RttSpec.clockLimit) (startFits : start < RttSpec.clockLimit) :
+    implementation.pto cfg before numberSpace confirmed cap idle start =
+      RttSpec.Quic.ptoWithin cfg before numberSpace confirmed cap idle start := by
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec
+    (QuicRttTimers.pto_spec (encodeState before) (encodeConfig cfg) (encodeSpace numberSpace)
+      confirmed (word .U64 cap) (word .U64 idle) (word .U64 start))
+  have hc : (word .U64 cap).val = cap := by simp only [word_val]; exact Nat.mod_eq_of_lt capFits
+  have hi : (word .U64 idle).val = idle := by simp only [word_val]; exact Nat.mod_eq_of_lt idleFits
+  have hs : (word .U64 start).val = start := by simp only [word_val]; exact Nat.mod_eq_of_lt startFits
+  simpa only [implementation, hr, fromResult_ok, config_roundtrip cfg initial granularity,
+    state_roundtrip before bounded, space_roundtrip, hc, hi, hs] using hv
+
+theorem quic_ack_delay (exponent field : Nat) (exponentFits : exponent < 256)
+    (fieldFits : field < RttSpec.clockLimit) :
+    implementation.ackDelayMillis exponent field = RttSpec.decodeAckDelay exponent field := by
+  obtain ⟨result, hr, hv⟩ := TableProofs.ok_of_spec
+    (QuicRttTimers.ack_delay_spec (word .U8 exponent) (word .U64 field))
+  have he : (word .U8 exponent).val = exponent := by
+    simp only [word_val]; exact Nat.mod_eq_of_lt exponentFits
+  have hf : (word .U64 field).val = field := by
+    simp only [word_val]; exact Nat.mod_eq_of_lt fieldFits
+  simpa only [implementation, hr, fromResult_ok, he, hf] using hv
+
+theorem conforms : RttSpec.Conforms RttAdapter.tcpImplementation implementation where
+  tcpCheck := RttAdapter.tcp_check
+  tcpInitial := RttAdapter.tcp_initial
+  tcpObserve := RttAdapter.tcp_observe
+  tcpSelect := RttAdapter.tcp_select
+  tcpExpire := RttAdapter.tcp_expire
+  tcpBeginData := RttAdapter.tcp_beginData
+  tcpClear := RttAdapter.tcp_clear
+  tcpRetransmit := RttAdapter.tcp_retransmit
+  tcpTimer := RttAdapter.tcp_timer
+  quicInitial := quic_initial
+  quicReceive := quic_receive
+  quicRefresh := quic_refresh
+  quicPto := quic_pto
+  quicExpire := quic_expire
+  quicArm := quic_arm
+  quicAckDelay := quic_ack_delay
+
+#print axioms quic_pto
+#print axioms quic_ack_delay
+#print axioms conforms
+
+end QuicRttAdapter

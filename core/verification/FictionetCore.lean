@@ -6010,14 +6010,338 @@ def queue.Queue.pop
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
-/-- [fictionet_core::rtt::SCALE]
-    Source: 'core/src/rtt.rs' -/
-@[global_simps, irreducible] def rtt.SCALE : Std.U128 := 65536#u128
+/-- [fictionet_core::rtt::quic::Space]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive rtt.quic.Space where
+| Initial : rtt.quic.Space
+| Handshake : rtt.quic.Space
+| Application : rtt.quic.Space
 
-/-- [fictionet_core::rtt::HORIZON]
-    Source: 'core/src/rtt.rs' -/
-@[global_simps, irreducible]
-def rtt.HORIZON : Std.U128 := 18446744073709551616#u128
+/-- [fictionet_core::rtt::quic::{impl core::clone::Clone for fictionet_core::rtt::quic::Space}::clone]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Space.Insts.CoreCloneClone.clone
+  (self : rtt.quic.Space) : Result rtt.quic.Space := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl core::clone::Clone for fictionet_core::rtt::quic::Space}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Space.Insts.CoreCloneClone : core.clone.Clone rtt.quic.Space := {
+  clone := rtt.quic.Space.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl core::marker::Copy for fictionet_core::rtt::quic::Space}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Space.Insts.CoreMarkerCopy : core.marker.Copy rtt.quic.Space := {
+  cloneInst := rtt.quic.Space.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::rtt::quic::Config]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+structure rtt.quic.Config where
+  initial_rtt : Std.U64
+  granularity : Std.U64
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Config}::new]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Config.new
+  (initial_rtt : Std.U64) (granularity : Std.U64) :
+  Result (Option rtt.quic.Config)
+  := do
+  if granularity = 0#u64
+  then ok none
+  else ok (some { initial_rtt, granularity })
+
+/-- [fictionet_core::rtt::quic::{impl core::default::Default for fictionet_core::rtt::quic::Config}::default]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Config.Insts.CoreDefaultDefault.default
+  : Result rtt.quic.Config := do
+  ok { initial_rtt := 333#u64, granularity := 1#u64 }
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl core::default::Default for fictionet_core::rtt::quic::Config}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Config.Insts.CoreDefaultDefault : core.default.Default
+  rtt.quic.Config := {
+  default := rtt.quic.Config.Insts.CoreDefaultDefault.default
+}
+
+/-- [fictionet_core::rtt::quic::Choice]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+structure rtt.quic.Choice where
+  ignore_initial_delay : Bool
+  skip_undercut : Bool
+
+/-- [fictionet_core::rtt::quic::Packet]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+structure rtt.quic.Packet where
+  path : Std.U64
+  sent_at : Std.U64
+  eliciting : Bool
+
+/-- [fictionet_core::table::Table]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
+  rows : Array (Option (K × V)) N
+
+/-- [fictionet_core::rtt::quic::Ack]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+structure rtt.quic.Ack (A : Std.Usize) (P : Std.Usize) (S : Std.Usize) where
+  space : rtt.quic.Space
+  path : Std.U64
+  largest : Std.U64
+  numbers : table.Table Std.U64 Unit A
+  previous : table.Table Std.U64 Unit P
+  sent : table.Table Std.U64 rtt.quic.Packet S
+  received_at : Std.U64
+  processed_at : Std.U64
+  delayed_for_keys : Bool
+  confirmed : Bool
+  delay : Std.U128
+  max_ack_delay : Std.U64
+  client : Bool
+  peer_validated : Bool
+
+/-- [fictionet_core::rtt::quic::Number]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Number := Std.U64
+
+/-- Trait declaration: [fictionet_core::table::Matches]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Matches (Self : Type _) (K : Type _) where
+  «matches» : Self → K → Result Bool
+
+/-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Matches<u64> for fictionet_core::rtt::quic::Number}::matches]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64.matches
+  (self : rtt.quic.Number) (key : Std.U64) : Result Bool := do
+  ok (self = key)
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl fictionet_core::table::Matches<u64> for fictionet_core::rtt::quic::Number}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64 : table.Matches
+  rtt.quic.Number Std.U64 := {
+  «matches» := rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64.matches
+}
+
+/-- [fictionet_core::rtt::quic::Above]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Above := Std.U64
+
+/-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Matches<u64> for fictionet_core::rtt::quic::Above}::matches]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Above.Insts.Fictionet_coreTableMatchesU64.matches
+  (self : rtt.quic.Above) (key : Std.U64) : Result Bool := do
+  ok (self < key)
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl fictionet_core::table::Matches<u64> for fictionet_core::rtt::quic::Above}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Above.Insts.Fictionet_coreTableMatchesU64 : table.Matches
+  rtt.quic.Above Std.U64 := {
+  «matches» := rtt.quic.Above.Insts.Fictionet_coreTableMatchesU64.matches
+}
+
+/-- [fictionet_core::rtt::quic::Acknowledged]
+    Source: 'core/src/rtt/quic.rs' -/
+structure rtt.quic.Acknowledged where
+  any : Bool
+  eliciting : Bool
+
+/-- [fictionet_core::rtt::quic::Newly]
+    Source: 'core/src/rtt/quic.rs' -/
+structure rtt.quic.Newly (A : Std.Usize) (P : Std.Usize) where
+  numbers : table.Table Std.U64 Unit A
+  previous : table.Table Std.U64 Unit P
+
+/-- Trait declaration: [fictionet_core::table::Fold]
+    Source: 'core/src/table.rs' -/
+structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
+  where
+  row : Self → A → K → V → Result A
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.find_loop.body
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (key, _) := p
+                  MatchesInst.«matches» wanted key
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.Table.find_loop
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[reducible]
+def table.Table.find
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find_loop MatchesInst self wanted 0#usize
+
+/-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<u64, fictionet_core::rtt::quic::Packet, fictionet_core::rtt::quic::Acknowledged> for fictionet_core::rtt::quic::Newly<'_0, A, P>}::row]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
+  {A : Std.Usize} {P : Std.Usize} (self : rtt.quic.Newly A P)
+  (acc : rtt.quic.Acknowledged) (key : Std.U64) (packet : rtt.quic.Packet) :
+  Result rtt.quic.Acknowledged
+  := do
+  let o ←
+    table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+      self.numbers key
+  let b := core.option.Option.is_none o
+  if b
+  then ok acc
+  else
+    let o1 ←
+      table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+        self.previous key
+    let b1 := core.option.Option.is_some o1
+    if b1
+    then ok acc
+    else ok { any := true, eliciting := (acc.eliciting || packet.eliciting) }
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<u64, fictionet_core::rtt::quic::Packet, fictionet_core::rtt::quic::Acknowledged> for fictionet_core::rtt::quic::Newly<'_0, A, P>}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged (A :
+  Std.Usize) (P : Std.Usize) : table.Fold (rtt.quic.Newly A P) Std.U64
+  rtt.quic.Packet rtt.quic.Acknowledged := {
+  row := rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged.row
+}
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+def table.Table.get
+  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
+  («at» : Std.Usize) :
+  Result (Option V)
+  := do
+  if «at» >= N
+  then ok none
+  else
+    let o ← Array.index_usize self.rows «at»
+    match o with
+    | none => ok none
+    | some p => let (_, value) := p
+                ok (some value)
+
+/-- [fictionet_core::rtt::quic::sample]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.sample
+  {A : Std.Usize} {P : Std.Usize} {S : Std.Usize} (ack : rtt.quic.Ack A P S)
+  (eliciting : Bool) :
+  Result (Option Std.U64)
+  := do
+  if ack.received_at > ack.processed_at
+  then ok none
+  else
+    let o ←
+      table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+        ack.numbers ack.largest
+    let b := core.option.Option.is_none o
+    if b
+    then ok none
+    else
+      let o1 ←
+        table.Table.find rtt.quic.Above.Insts.Fictionet_coreTableMatchesU64
+          ack.numbers ack.largest
+      let b1 := core.option.Option.is_some o1
+      if b1
+      then ok none
+      else
+        let o2 ←
+          table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+            ack.previous ack.largest
+        let b2 := core.option.Option.is_some o2
+        if b2
+        then ok none
+        else
+          if eliciting
+          then
+            let o3 ←
+              table.Table.find
+                rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64 ack.sent
+                ack.largest
+            match o3 with
+            | none => ok none
+            | some «at» =>
+              let o4 ← table.Table.get ack.sent «at»
+              match o4 with
+              | none => ok none
+              | some packet =>
+                if packet.path != ack.path
+                then ok none
+                else
+                  if ack.received_at < packet.sent_at
+                  then ok none
+                  else
+                    if (¬ ack.confirmed) && ack.delayed_for_keys
+                    then let i ← ack.received_at - packet.sent_at
+                         ok (some i)
+                    else
+                      let i ← ack.processed_at - packet.sent_at
+                      ok (some i)
+          else ok none
+
+/-- [fictionet_core::rtt::quic::Quic]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+structure rtt.quic.Quic where
+  sampled : Bool
+  latest : Std.U64
+  minimum : Std.U64
+  smoothed : Std.U64
+  variation : Std.U64
+  count : Std.U8
 
 /-- [fictionet_core::rtt::minimum]:
     Source: 'core/src/rtt.rs' -/
@@ -6026,12 +6350,458 @@ def rtt.minimum (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
   then ok a
   else ok b
 
+/-- [fictionet_core::rtt::quic::used_delay]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.used_delay
+  (choice : rtt.quic.Choice) (space : rtt.quic.Space) (confirmed : Bool)
+  (delay : Std.U128) (cap : Std.U64) :
+  Result Std.U128
+  := do
+  let initial ←
+    match space with
+    | rtt.quic.Space.Initial => ok true
+    | rtt.quic.Space.Handshake => ok false
+    | rtt.quic.Space.Application => ok false
+  if initial && choice.ignore_initial_delay
+  then ok 0#u128
+  else
+    if confirmed
+    then let i ← lift (UScalar.cast .U128 cap)
+         rtt.minimum delay i
+    else ok delay
+
+/-- [fictionet_core::rtt::quic::adjusted_value]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.adjusted_value
+  (sample : Std.U64) (gap : Std.U64) (delay : Std.U128) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U128 gap)
+  if delay <= i
+  then let i1 ← lift (UScalar.cast .U64 delay)
+       sample - i1
+  else ok sample
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::new]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.new (cfg : rtt.quic.Config) : Result rtt.quic.Quic := do
+  let i ← lift (UScalar.cast .U128 cfg.initial_rtt)
+  let i1 ← i + 1#u128
+  let i2 ← i1 / 2#u128
+  let i3 ← lift (UScalar.cast .U64 i2)
+  ok
+    {
+      sampled := false,
+      latest := 0#u64,
+      minimum := 0#u64,
+      smoothed := cfg.initial_rtt,
+      variation := i3,
+      count := 0#u8
+    }
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::average]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Quic.average
+  (before : rtt.quic.Quic) (value : Std.U64) : Result rtt.quic.Quic := do
+  let difference ←
+    if before.smoothed < value
+    then value - before.smoothed
+    else before.smoothed - value
+  let i ← lift (UScalar.cast .U128 before.variation)
+  let i1 ← 3#u128 * i
+  let i2 ← lift (UScalar.cast .U128 difference)
+  let i3 ← i1 + i2
+  let i4 ← i3 / 4#u128
+  let i5 ← lift (UScalar.cast .U64 i4)
+  let i6 ← lift (UScalar.cast .U128 before.smoothed)
+  let i7 ← 7#u128 * i6
+  let i8 ← lift (UScalar.cast .U128 value)
+  let i9 ← i7 + i8
+  let i10 ← i9 / 8#u128
+  let i11 ← lift (UScalar.cast .U64 i10)
+  ok { before with smoothed := i11, variation := i5 }
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::update]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Quic.update
+  (before : rtt.quic.Quic) (choice : rtt.quic.Choice) (space : rtt.quic.Space)
+  (confirmed : Bool) (sample : Std.U64) (delay : Std.U128) (cap : Std.U64) :
+  Result rtt.quic.Quic
+  := do
+  if before.sampled
+  then
+    let i ← lift (UScalar.cast .U128 before.minimum)
+    let i1 ← lift (UScalar.cast .U128 sample)
+    let i2 ← rtt.minimum i i1
+    let i3 ← lift (UScalar.cast .U64 i2)
+    let used ← rtt.quic.used_delay choice space confirmed delay cap
+    let gap ← sample - i3
+    let i4 ← lift (UScalar.cast .U128 gap)
+    if ((¬ confirmed) && choice.skip_undercut) && (used > i4)
+    then ok { before with latest := sample, minimum := i3 }
+    else
+      let value ← rtt.quic.adjusted_value sample gap used
+      rtt.quic.Quic.average { before with latest := sample, minimum := i3 }
+        value
+  else
+    let i ← sample / 2#u64
+    ok
+      {
+        before
+          with
+          sampled := true,
+          latest := sample,
+          minimum := sample,
+          smoothed := sample,
+          variation := i
+      }
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
+    Source: 'core/src/table.rs' -/
+@[rust_loop_body]
+def table.Table.fold_loop.body
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
+  («at» : Std.Usize) :
+  Result (ControlFlow (A × Std.Usize) A)
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let acc1 ←
+      match o with
+      | none => ok acc
+      | some p => let (key, value) := p
+                  FoldInst.row step acc key value
+    let at1 ← «at» + 1#usize
+    ok (cont (acc1, at1))
+  else ok (done acc)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop 0:
+    Source: 'core/src/table.rs' -/
+@[rust_loop]
+def table.Table.fold_loop
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
+  («at» : Std.Usize) :
+  Result A
+  := do
+  loop
+    (fun (acc1, at1) => table.Table.fold_loop.body FoldInst self step acc1 at1)
+    (acc, «at»)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
+    Source: 'core/src/table.rs' -/
+@[reducible]
+def table.Table.fold
+  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
+  : table.Fold F K V A) (self : table.Table K V N) (step : F) (start : A) :
+  Result A
+  := do
+  table.Table.fold_loop FoldInst self step start 0#usize
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::receive]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.receive
+  {A : Std.Usize} {P : Std.Usize} {S : Std.Usize} (before : rtt.quic.Quic)
+  (choice : rtt.quic.Choice) (ack : rtt.quic.Ack A P S) :
+  Result rtt.quic.Quic
+  := do
+  let acknowledged ←
+    table.Table.fold
+      (rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged A P)
+      ack.sent { numbers := ack.numbers, previous := ack.previous }
+      { any := false, eliciting := false }
+  let o ← rtt.quic.sample ack acknowledged.eliciting
+  match o with
+  | none =>
+    if acknowledged.any && ((¬ ack.client) || ack.peer_validated)
+    then ok { before with count := 0#u8 }
+    else ok before
+  | some value =>
+    let next ←
+      rtt.quic.Quic.update before choice ack.space ack.confirmed value
+        ack.delay ack.max_ack_delay
+    if acknowledged.any && ((¬ ack.client) || ack.peer_validated)
+    then ok { next with count := 0#u8 }
+    else ok next
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::refresh_minimum]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.refresh_minimum
+  (before : rtt.quic.Quic) (newest : Std.U64) : Result rtt.quic.Quic := do
+  ok { before with minimum := newest }
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::latest_rtt]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.latest_rtt
+  (self : rtt.quic.Quic) : Result (Option Std.U64) := do
+  if self.sampled
+  then ok (some self.latest)
+  else ok none
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::minimum_rtt]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.minimum_rtt
+  (self : rtt.quic.Quic) : Result (Option Std.U64) := do
+  if self.sampled
+  then ok (some self.minimum)
+  else ok none
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::smoothed_rtt]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.smoothed_rtt (self : rtt.quic.Quic) : Result Std.U64 := do
+  ok self.smoothed
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::rtt_variation]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.rtt_variation (self : rtt.quic.Quic) : Result Std.U64 := do
+  ok self.variation
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::expire]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.expire (before : rtt.quic.Quic) : Result rtt.quic.Quic := do
+  if before.count < 64#u8
+  then let i ← before.count + 1#u8
+       ok { before with count := i }
+  else ok before
+
 /-- [fictionet_core::rtt::maximum]:
     Source: 'core/src/rtt.rs' -/
 def rtt.maximum (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
   if a < b
   then ok b
   else ok a
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::base_pto]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Quic.base_pto
+  (self : rtt.quic.Quic) (cfg : rtt.quic.Config) (space : rtt.quic.Space)
+  (confirmed : Bool) (cap : Std.U64) :
+  Result Std.U128
+  := do
+  let i ← lift (UScalar.cast .U128 self.smoothed)
+  let i1 ← lift (UScalar.cast .U128 self.variation)
+  let i2 ← 4#u128 * i1
+  let i3 ← lift (UScalar.cast .U128 cfg.granularity)
+  let i4 ← rtt.maximum i2 i3
+  let base ← i + i4
+  let application ←
+    match space with
+    | rtt.quic.Space.Initial => ok false
+    | rtt.quic.Space.Handshake => ok false
+    | rtt.quic.Space.Application => ok true
+  if application && confirmed
+  then let i5 ← lift (UScalar.cast .U128 cap)
+       base + i5
+  else ok base
+
+/-- [fictionet_core::rtt::TimerOutcome]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive rtt.TimerOutcome where
+| Deadline : Std.U64 → rtt.TimerOutcome
+| Lifetime : Std.U64 → rtt.TimerOutcome
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::pto]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.pto
+  (self : rtt.quic.Quic) (cfg : rtt.quic.Config) (space : rtt.quic.Space)
+  (confirmed : Bool) (cap : Std.U64) (idle : Std.U64) (start : Std.U64) :
+  Result rtt.TimerOutcome
+  := do
+  if start >= idle
+  then ok (rtt.TimerOutcome.Lifetime idle)
+  else
+    let base ← rtt.quic.Quic.base_pto self cfg space confirmed cap
+    if base = 0#u128
+    then ok (rtt.TimerOutcome.Deadline start)
+    else
+      if self.count >= 64#u8
+      then ok (rtt.TimerOutcome.Lifetime idle)
+      else
+        let factor ← 1#u128 <<< self.count
+        let i ← idle - start
+        let i1 ← i - 1#u64
+        let room ← lift (UScalar.cast .U128 i1)
+        let i2 ← room / factor
+        if base > i2
+        then ok (rtt.TimerOutcome.Lifetime idle)
+        else
+          let i3 ← lift (UScalar.cast .U128 start)
+          let i4 ← base * factor
+          let i5 ← i3 + i4
+          let i6 ← lift (UScalar.cast .U64 i5)
+          ok (rtt.TimerOutcome.Deadline i6)
+
+/-- [fictionet_core::rtt::quic::Arm]
+    Source: 'core/src/rtt/quic.rs' -/
+structure rtt.quic.Arm where
+  state : rtt.quic.Quic
+  cfg : rtt.quic.Config
+  confirmed : Bool
+  cap : Std.U64
+  idle : Std.U64
+
+/-- [fictionet_core::rtt::quic::ArmOutcome]
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive rtt.quic.ArmOutcome where
+| Deadline : rtt.quic.Space → Std.U64 → rtt.quic.ArmOutcome
+| Lifetime : Std.U64 → rtt.quic.ArmOutcome
+
+/-- [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<fictionet_core::rtt::quic::Space, u64, core::option::Option<fictionet_core::rtt::quic::ArmOutcome>> for fictionet_core::rtt::quic::Arm<'_0>}::row]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
+  (self : rtt.quic.Arm) (acc : Option rtt.quic.ArmOutcome)
+  (space : rtt.quic.Space) (last : Std.U64) :
+  Result (Option rtt.quic.ArmOutcome)
+  := do
+  match space with
+  | rtt.quic.Space.Initial =>
+    if false && (¬ self.confirmed)
+    then ok acc
+    else
+      let next ←
+        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Initial
+          self.confirmed self.cap self.idle last
+      match next with
+      | rtt.TimerOutcome.Deadline time =>
+        match acc with
+        | none =>
+          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial time))
+        | some ao =>
+          match ao with
+          | rtt.quic.ArmOutcome.Deadline _ earlier =>
+            if earlier <= time
+            then ok acc
+            else
+              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial
+                time))
+          | rtt.quic.ArmOutcome.Lifetime _ =>
+            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Initial
+              time))
+      | rtt.TimerOutcome.Lifetime time =>
+        match acc with
+        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
+        | some _ => ok acc
+  | rtt.quic.Space.Handshake =>
+    if false && (¬ self.confirmed)
+    then ok acc
+    else
+      let next ←
+        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Handshake
+          self.confirmed self.cap self.idle last
+      match next with
+      | rtt.TimerOutcome.Deadline time =>
+        match acc with
+        | none =>
+          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
+            time))
+        | some ao =>
+          match ao with
+          | rtt.quic.ArmOutcome.Deadline _ earlier =>
+            if earlier <= time
+            then ok acc
+            else
+              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
+                time))
+          | rtt.quic.ArmOutcome.Lifetime _ =>
+            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Handshake
+              time))
+      | rtt.TimerOutcome.Lifetime time =>
+        match acc with
+        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
+        | some _ => ok acc
+  | rtt.quic.Space.Application =>
+    if true && (¬ self.confirmed)
+    then ok acc
+    else
+      let next ←
+        rtt.quic.Quic.pto self.state self.cfg rtt.quic.Space.Application
+          self.confirmed self.cap self.idle last
+      match next with
+      | rtt.TimerOutcome.Deadline time =>
+        match acc with
+        | none =>
+          ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
+            time))
+        | some ao =>
+          match ao with
+          | rtt.quic.ArmOutcome.Deadline _ earlier =>
+            if earlier <= time
+            then ok acc
+            else
+              ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
+                time))
+          | rtt.quic.ArmOutcome.Lifetime _ =>
+            ok (some (rtt.quic.ArmOutcome.Deadline rtt.quic.Space.Application
+              time))
+      | rtt.TimerOutcome.Lifetime time =>
+        match acc with
+        | none => ok (some (rtt.quic.ArmOutcome.Lifetime time))
+        | some _ => ok acc
+
+/-- Trait implementation: [fictionet_core::rtt::quic::{impl fictionet_core::table::Fold<fictionet_core::rtt::quic::Space, u64, core::option::Option<fictionet_core::rtt::quic::ArmOutcome>> for fictionet_core::rtt::quic::Arm<'_0>}]
+    Source: 'core/src/rtt/quic.rs' -/
+@[reducible]
+def rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome :
+  table.Fold rtt.quic.Arm rtt.quic.Space Std.U64 (Option rtt.quic.ArmOutcome)
+  := {
+  row := rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome.row
+}
+
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::arm]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.Quic.arm
+  (self : rtt.quic.Quic) (cfg : rtt.quic.Config) (confirmed : Bool)
+  (cap : Std.U64) (loss : Option Std.U64)
+  (candidates : table.Table rtt.quic.Space Std.U64 3#usize) (idle : Std.U64) :
+  Result (Option rtt.quic.ArmOutcome)
+  := do
+  let b := core.option.Option.is_some loss
+  if b
+  then ok none
+  else
+    table.Table.fold
+      rtt.quic.Arm.Insts.Fictionet_coreTableFoldSpaceU64OptionArmOutcome
+      candidates { state := self, cfg, confirmed, cap, idle } none
+
+/-- [fictionet_core::rtt::quic::decode_ack_delay]:
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
+def rtt.quic.decode_ack_delay
+  (exponent : Std.U8) (field : Std.U64) : Result (Option Std.U128) := do
+  if exponent > 20#u8
+  then ok none
+  else
+    if field >= 4611686018427387904#u64
+    then ok none
+    else
+      let i ← lift (UScalar.cast .U128 field)
+      let i1 ← 1#u128 <<< exponent
+      let i2 ← i * i1
+      let i3 ← i2 / 1000#u128
+      ok (some i3)
+
+/-- [fictionet_core::rtt::SCALE]
+    Source: 'core/src/rtt.rs' -/
+@[global_simps, irreducible] def rtt.SCALE : Std.U128 := 65536#u128
+
+/-- [fictionet_core::rtt::HORIZON]
+    Source: 'core/src/rtt.rs' -/
+@[global_simps, irreducible]
+def rtt.HORIZON : Std.U128 := 18446744073709551616#u128
 
 /-- [fictionet_core::rtt::subtract]:
     Source: 'core/src/rtt.rs' -/
@@ -6212,12 +6982,6 @@ def rtt.eligible (observation : rtt.TcpSample) : Result Bool := do
 @[reducible]
 def rtt.Eligible := Unit
 
-/-- Trait declaration: [fictionet_core::table::Matches]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Matches (Self : Type _) (K : Type _) where
-  «matches» : Self → K → Result Bool
-
 /-- [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}::matches]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/
@@ -6233,61 +6997,6 @@ def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample : table.Matches
   «matches» := rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
 }
 
-/-- [fictionet_core::table::Table]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
-  rows : Array (Option (K × V)) N
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def table.Table.find_loop.body
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < N
-  then
-    let o ← Array.index_usize self.rows «at»
-    let found ←
-      match o with
-      | none => ok false
-      | some p => let (key, _) := p
-                  MatchesInst.«matches» wanted key
-    if found
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop]
-def table.Table.find_loop
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
-    «at»
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[reducible]
-def table.Table.find
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M) :
-  Result (Option Std.Usize)
-  := do
-  table.Table.find_loop MatchesInst self wanted 0#usize
-
 /-- [fictionet_core::rtt::select_tcp]:
     Source: 'core/src/rtt.rs'
     Visibility: public -/
@@ -6297,14 +7006,6 @@ def rtt.select_tcp
   := do
   table.Table.find rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample
     available ()
-
-/-- [fictionet_core::rtt::TimerOutcome]
-    Source: 'core/src/rtt.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive rtt.TimerOutcome where
-| Deadline : Std.U64 → rtt.TimerOutcome
-| Lifetime : Std.U64 → rtt.TimerOutcome
 
 /-- [fictionet_core::rtt::deadline]:
     Source: 'core/src/rtt.rs' -/
@@ -7569,12 +8270,6 @@ def stack.Stack.impl.upper
   := do
   ok self.upper.machine
 
-/-- Trait declaration: [fictionet_core::table::Fold]
-    Source: 'core/src/table.rs' -/
-structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
-  where
-  row : Self → A → K → V → Result A
-
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
     Source: 'core/src/table.rs' -/
 @[reducible]
@@ -7652,50 +8347,6 @@ def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
   default := table.Table.Insts.CoreDefaultDefault.default K V N
 }
 
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
-    Source: 'core/src/table.rs' -/
-@[rust_loop_body]
-def table.Table.fold_loop.body
-  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
-  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
-  («at» : Std.Usize) :
-  Result (ControlFlow (A × Std.Usize) A)
-  := do
-  if «at» < N
-  then
-    let o ← Array.index_usize self.rows «at»
-    let acc1 ←
-      match o with
-      | none => ok acc
-      | some p => let (key, value) := p
-                  FoldInst.row step acc key value
-    let at1 ← «at» + 1#usize
-    ok (cont (acc1, at1))
-  else ok (done acc)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop 0:
-    Source: 'core/src/table.rs' -/
-@[rust_loop]
-def table.Table.fold_loop
-  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
-  : table.Fold F K V A) (self : table.Table K V N) (step : F) (acc : A)
-  («at» : Std.Usize) :
-  Result A
-  := do
-  loop
-    (fun (acc1, at1) => table.Table.fold_loop.body FoldInst self step acc1 at1)
-    (acc, «at»)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]:
-    Source: 'core/src/table.rs' -/
-@[reducible]
-def table.Table.fold
-  {K : Type _} {V : Type _} {A : Type _} {F : Type _} {N : Std.Usize} (FoldInst
-  : table.Fold F K V A) (self : table.Table K V N) (step : F) (start : A) :
-  Result A
-  := do
-  table.Table.fold_loop FoldInst self step start 0#usize
-
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::vacant]: loop body 0:
     Source: 'core/src/table.rs'
     Visibility: public -/
@@ -7754,23 +8405,6 @@ def table.Table.key
     | none => ok none
     | some p => let (key, _) := p
                 ok (some key)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-def table.Table.get
-  {K : Type _} {V : Type _} {N : Std.Usize} (self : table.Table K V N)
-  («at» : Std.Usize) :
-  Result (Option V)
-  := do
-  if «at» >= N
-  then ok none
-  else
-    let o ← Array.index_usize self.rows «at»
-    match o with
-    | none => ok none
-    | some p => let (_, value) := p
-                ok (some value)
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::get_mut]:
     Source: 'core/src/table.rs'
