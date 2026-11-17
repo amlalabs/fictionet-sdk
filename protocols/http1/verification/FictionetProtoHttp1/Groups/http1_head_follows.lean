@@ -12,8 +12,12 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_head_span
+public import FictionetProtoHttp1.Groups.http1_field_Connection
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_field_Protocols
+public import FictionetProtoHttp1.Groups.http1_field_Options
+public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
-public import FictionetProtoHttp1.Groups.http1_head_lines_of
 public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
@@ -86,9 +90,13 @@ def http1.head.response_head
       let i1 ← lift (core.num.Usize.wrapping_add base line.reason)
       let i2 ← lift (UScalar.cast .Usize lines.start.end)
       let s ← http1.head.span i1 i2
-      let b ← http1.start.Version.is_10 line.version
       let i3 ← http1.head.lines_of «section» http1.field.TRANSFER_ENCODING
-      let keeps ← http1.head.persists bytes rows1 «section» line.version
+      let b ← http1.start.Version.is_10 line.version
+      let i4 ← http1.head.first_of «section» http1.field.CONNECTION
+      let options ← http1.field.connection bytes rows1 i4 false
+      let keeps ← http1.head.persists options line.version
+      let i5 ← http1.head.first_of «section» http1.field.UPGRADE
+      let b1 ← http1.field.upgrade bytes rows1 i5
       let o1 ← http1.head.bodiless asked line.code
       match o1 with
       | none =>
@@ -101,7 +109,13 @@ def http1.head.response_head
             {
               http1.head.ResponseHead.EMPTY
                 with
-                version := line.version, status := line.code, reason := s
+                version := line.version,
+                status := line.code,
+                reason := s,
+                connection_close := options.close,
+                connection_upgrade := options.upgrade,
+                upgrade := b1,
+                transfer_encoding := (i3 != 0#usize)
             })
         else
           match framed.kind with
@@ -114,14 +128,24 @@ def http1.head.response_head
                 reason := s,
                 kind,
                 codings := framed.codings,
-                after := a
+                after := a,
+                connection_close := options.close,
+                connection_upgrade := options.upgrade,
+                upgrade := b1,
+                transfer_encoding := (i3 != 0#usize)
               })
           | core.result.Result.Err error =>
             ok (core.result.Result.Err (some error), rows1,
               {
                 http1.head.ResponseHead.EMPTY
                   with
-                  version := line.version, status := line.code, reason := s
+                  version := line.version,
+                  status := line.code,
+                  reason := s,
+                  connection_close := options.close,
+                  connection_upgrade := options.upgrade,
+                  upgrade := b1,
+                  transfer_encoding := (i3 != 0#usize)
               })
       | some kind =>
         let a ← http1.head.follows kind (b && (i3 != 0#usize)) keeps
@@ -133,7 +157,11 @@ def http1.head.response_head
               status := line.code,
               reason := s,
               kind,
-              after := a
+              after := a,
+              connection_close := options.close,
+              connection_upgrade := options.upgrade,
+              upgrade := b1,
+              transfer_encoding := (i3 != 0#usize)
           })
 
 end fictionet_proto_http1

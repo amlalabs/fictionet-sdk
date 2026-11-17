@@ -40,6 +40,7 @@ inductive http1.lines.Found where
 | BareLf : http1.lines.Found
 | Start : http1.lines.StartFlaw → http1.lines.Found
 | TooLarge : http1.lines.Found
+| BareLfOver : http1.lines.Found
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::judge]:
     Source: 'protocols/http1/src/http1/lines.rs' -/

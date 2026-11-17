@@ -7,7 +7,9 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_semicolon
+public import FictionetProtoHttp1.Groups.http1_field_END
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_token
+public import FictionetProtoHttp1.Groups.http1_field_Member
 public import FictionetProtoHttp1.Groups.http1_field_transfer_parameter
 public import FictionetProtoHttp1.Groups.http1_field_Codings
 public import FictionetProtoHttp1.Groups.http1_field_compression

@@ -67,61 +67,41 @@ def http1.lines.Scanner.close
     then ok self.first_cr
     else ok (core.num.Usize.wrapping_sub «end» self.line)
   let first ← http1.class.at bytes self.line
-  if self.started
-  then
-    if «end» = self.line
+  let b ← http1.lines.Scanner.line_over self bounds length first
+  if (self.started && (¬ («end» = self.line))) && b
+  then ok (http1.lines.Found.TooLarge, self, rows)
+  else
+    if self.started
     then
-      let size ← if bounds.counts_end
-                   then ok next
-                   else ok self.line
-      let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
-      if i2 > bounds.max_section
+      if «end» = self.line
       then
-        ok (http1.lines.Found.EndOver next,
-          {
-            self
-              with
-              «at» := next,
-              line := next,
-              phase := http1.lines.Phase.Plain,
-              dirty := false,
-              bare := false
-          }, rows)
-      else
-        ok (http1.lines.Found.End next,
-          {
-            self
-              with
-              «at» := next,
-              line := next,
-              phase := http1.lines.Phase.Plain,
-              dirty := false,
-              bare := false
-          }, rows)
-    else
-      let b ←
-        http1.lines.Scanner.line_over
-          {
-            self
-              with
-              «at» := next,
-              line := next,
-              phase := http1.lines.Phase.Plain,
-              dirty := false,
-              bare := false
-          } bounds length first
-      if b
-      then
-        ok (http1.lines.Found.TooLarge,
-          {
-            self
-              with
-              «at» := next,
-              line := next,
-              phase := http1.lines.Phase.Plain,
-              dirty := false,
-              bare := false
-          }, rows)
+        let size ← if bounds.counts_end
+                     then ok next
+                     else ok self.line
+        let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
+        if i2 > bounds.max_section
+        then
+          ok (http1.lines.Found.EndOver next,
+            {
+              self
+                with
+                «at» := next,
+                line := next,
+                phase := http1.lines.Phase.Plain,
+                dirty := false,
+                bare := false
+            }, rows)
+        else
+          ok (http1.lines.Found.End next,
+            {
+              self
+                with
+                «at» := next,
+                line := next,
+                phase := http1.lines.Phase.Plain,
+                dirty := false,
+                bare := false
+            }, rows)
       else
         let i2 ← lift (UScalar.cast .U16 32#u8)
         let i3 ← lift (UScalar.cast .U16 9#u8)
@@ -168,56 +148,97 @@ def http1.lines.Scanner.close
                 proper := b1,
                 count := i4
             }, rows1)
-  else
-    if («end» = self.line) && (self.empties < bounds.empties)
-    then
-      let i2 ← lift (core.num.Usize.wrapping_add self.empties 1#usize)
-      ok (http1.lines.Found.More,
-        {
-          self
-            with
-            «at» := next,
-            line := next,
-            phase := http1.lines.Phase.Plain,
-            dirty := false,
-            bare := false,
-            empties := i2,
-            «section» := next,
-            words_at := next
-        }, rows)
     else
-      if bounds.words
+      if («end» = self.line) && (self.empties < bounds.empties)
       then
-        let self1 ←
-          http1.lines.Scanner.words
-            {
-              self
-                with
-                «at» := next,
-                line := next,
-                phase := http1.lines.Phase.Plain,
-                dirty := false,
-                bare := false
-            } bytes «end»
-        let (self2, cr_at) ←
-          if self.bare
-          then
-            do
-            let cr_at1 ←
-              lift (core.num.Usize.wrapping_add self.line self1.first_cr)
-            ok (self1, cr_at1)
-          else ok (self1, core.num.Usize.MAX)
-        let o ←
-          http1.lines.Scanner.start_flaw self2 bytes bounds self.line «end»
-            cr_at
-        match o with
-        | none =>
+        let i2 ← lift (core.num.Usize.wrapping_add self.empties 1#usize)
+        ok (http1.lines.Found.More,
+          {
+            self
+              with
+              «at» := next,
+              line := next,
+              phase := http1.lines.Phase.Plain,
+              dirty := false,
+              bare := false,
+              empties := i2,
+              «section» := next,
+              words_at := next
+          }, rows)
+      else
+        if bounds.words
+        then
+          let self1 ←
+            http1.lines.Scanner.words
+              {
+                self
+                  with
+                  «at» := next,
+                  line := next,
+                  phase := http1.lines.Phase.Plain,
+                  dirty := false,
+                  bare := false
+              } bytes «end»
+          let (self2, cr_at) ←
+            if self.bare
+            then
+              do
+              let cr_at1 ←
+                lift (core.num.Usize.wrapping_add self.line self1.first_cr)
+              ok (self1, cr_at1)
+            else ok (self1, core.num.Usize.MAX)
+          let o ←
+            http1.lines.Scanner.start_flaw self2 bytes bounds self.line «end»
+              cr_at
+          match o with
+          | none =>
+            if bounds.whole
+            then
+              ok (http1.lines.Found.More,
+                {
+                  self2
+                    with
+                    started := true,
+                    start :=
+                      {
+                        http1.lines.Row.EMPTY
+                          with
+                          start := i,
+                          «end» := i1,
+                          clean := ((¬ self.dirty) && (¬ self.bare)),
+                          bare_cr := self.bare
+                      }
+                }, rows)
+            else
+              ok (http1.lines.Found.More,
+                {
+                  self2
+                    with
+                    started := true,
+                    «section» := next,
+                    start :=
+                      {
+                        http1.lines.Row.EMPTY
+                          with
+                          start := i,
+                          «end» := i1,
+                          clean := ((¬ self.dirty) && (¬ self.bare)),
+                          bare_cr := self.bare
+                      }
+                }, rows)
+          | some flaw => ok (http1.lines.Found.Start flaw, self2, rows)
+        else
           if bounds.whole
           then
             ok (http1.lines.Found.More,
               {
-                self2
+                self
                   with
+                  «at» := next,
+                  line := next,
+                  phase := http1.lines.Phase.Plain,
+                  dirty := false,
+                  bare := false,
                   started := true,
                   start :=
                     {
@@ -232,8 +253,13 @@ def http1.lines.Scanner.close
           else
             ok (http1.lines.Found.More,
               {
-                self2
+                self
                   with
+                  «at» := next,
+                  line := next,
+                  phase := http1.lines.Phase.Plain,
+                  dirty := false,
+                  bare := false,
                   started := true,
                   «section» := next,
                   start :=
@@ -246,52 +272,6 @@ def http1.lines.Scanner.close
                         bare_cr := self.bare
                     }
               }, rows)
-        | some flaw => ok (http1.lines.Found.Start flaw, self2, rows)
-      else
-        if bounds.whole
-        then
-          ok (http1.lines.Found.More,
-            {
-              self
-                with
-                «at» := next,
-                line := next,
-                phase := http1.lines.Phase.Plain,
-                dirty := false,
-                bare := false,
-                started := true,
-                start :=
-                  {
-                    http1.lines.Row.EMPTY
-                      with
-                      start := i,
-                      «end» := i1,
-                      clean := ((¬ self.dirty) && (¬ self.bare)),
-                      bare_cr := self.bare
-                  }
-            }, rows)
-        else
-          ok (http1.lines.Found.More,
-            {
-              self
-                with
-                «at» := next,
-                line := next,
-                phase := http1.lines.Phase.Plain,
-                dirty := false,
-                bare := false,
-                started := true,
-                «section» := next,
-                start :=
-                  {
-                    http1.lines.Row.EMPTY
-                      with
-                      start := i,
-                      «end» := i1,
-                      clean := ((¬ self.dirty) && (¬ self.bare)),
-                      bare_cr := self.bare
-                  }
-            }, rows)
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::advance]:
     Source: 'protocols/http1/src/http1/lines.rs' -/

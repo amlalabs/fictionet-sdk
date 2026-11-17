@@ -9,10 +9,9 @@ public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
-public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
-public import FictionetProtoHttp1.Groups.http1_head_lines_of
-public import FictionetProtoHttp1.Groups.http1_field_Expect
+public import FictionetProtoHttp1.Groups.http1_field_Options
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
+public import FictionetProtoHttp1.Groups.http1_field_CONNECTION
 public import FictionetProtoHttp1.Groups.http1_field_TRANSFER_ENCODING
 public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_field_HOST

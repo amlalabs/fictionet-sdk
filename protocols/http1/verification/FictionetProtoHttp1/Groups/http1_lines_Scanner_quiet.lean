@@ -5,6 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
+public import FictionetProtoHttp1.Groups.http1_class_WordByte
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
@@ -44,15 +45,16 @@ def http1.lines.Scanner.quiet
   else
     if bounds.words
     then
-      let least ←
-        if bounds.max_method < 8#usize
-        then ok bounds.max_method
-        else ok 8#usize
-      let least1 ←
-        if bounds.max_target < least
-        then ok bounds.max_target
-        else ok least
-      ok (core.num.Usize.saturating_add self.line least1)
+      if self.spaces = 0#usize
+      then ok (core.num.Usize.saturating_add self.line bounds.max_method)
+      else
+        if self.spaces = 1#usize
+        then
+          let i ←
+            lift (core.num.Usize.saturating_add self.first_sp
+              bounds.max_target)
+          ok (core.num.Usize.saturating_add i 1#usize)
+        else ok (core.num.Usize.saturating_add self.second_sp 9#usize)
     else ok «section»
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::scan]:
@@ -73,16 +75,21 @@ def http1.lines.Scanner.scan
   let i1 ← http1.lines.Scanner.quiet { self with phase := p } bounds
   if b && (i <= i1)
   then
-    let i2 ←
-      http1.class.scan http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
-        bytes self.at
-    let i3 ← lift (core.num.Usize.wrapping_add self.at i2)
-    let i4 := Slice.len bytes
-    if i3 >= i4
+    let run ←
+      if self.started || (¬ bounds.words)
+      then
+        http1.class.scan http1.class.FieldByte.Insts.Fictionet_codecAsciiClass
+          bytes self.at
+      else
+        http1.class.scan http1.class.WordByte.Insts.Fictionet_codecAsciiClass
+          bytes self.at
+    let i2 ← lift (core.num.Usize.wrapping_add self.at run)
+    let i3 := Slice.len bytes
+    if i2 >= i3
     then
-      ok (http1.lines.Found.More, { self with «at» := i3, phase := p }, rows)
+      ok (http1.lines.Found.More, { self with «at» := i2, phase := p }, rows)
     else
-      http1.lines.Scanner.lines { self with «at» := i3, phase := p } bytes
+      http1.lines.Scanner.lines { self with «at» := i2, phase := p } bytes
         rows bounds
   else http1.lines.Scanner.lines { self with phase := p } bytes rows bounds
 

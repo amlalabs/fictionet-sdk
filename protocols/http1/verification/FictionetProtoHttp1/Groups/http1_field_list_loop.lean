@@ -5,10 +5,10 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
-public import FictionetProtoHttp1.Groups.http1_field_Connection
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_ows
-public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
 public import FictionetProtoHttp1.Groups.http1_field_END
+public import FictionetProtoHttp1.Groups.http1_field_Cursor_line
+public import FictionetProtoHttp1.Groups.http1_field_Member
+public import FictionetProtoHttp1.Groups.http1_field_Expect
 public import FictionetProtoHttp1.Groups.http1_field_Cursor_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -79,25 +79,25 @@ def http1.field.list
   http1.field.list_loop MemberInst «section» rows members sender cursor true
     true true true true
 
-/-- [fictionet_proto_http1::http1::field::connection]:
+/-- [fictionet_proto_http1::http1::field::expect]:
     Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.connection
+def http1.field.expect
   («section» : Slice Std.U8) (rows : Slice http1.lines.Row)
   (first : Std.Usize) (sender : Bool) :
-  Result http1.field.Connection
+  Result http1.field.Expect
   := do
   if first = 0#usize
-  then ok { valid := true, close := false, keep_alive := false }
+  then ok { valid := true, continue_100 := false, other := false }
   else
-    let (valid, options) ←
+    let (valid, members) ←
       http1.field.list
-        http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember
-        «section» rows first { close := false, keep_alive := false } sender
+        http1.field.Expectations.Insts.Fictionet_proto_http1Http1FieldMember
+        «section» rows first { continue_100 := false, other := false } sender
     ok
       {
         valid,
-        close := (valid && options.close),
-        keep_alive := (valid && options.keep_alive)
+        continue_100 := (valid && members.continue_100),
+        other := (valid && members.other)
       }
 
 end fictionet_proto_http1

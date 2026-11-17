@@ -29,5 +29,6 @@ inductive http1.head.Extent where
 | Over : http1.head.Extent
 | Cut : http1.head.Extent
 | Unsplittable : http1.head.Extent
+| UnsplittableOver : http1.head.Extent
 
 end fictionet_proto_http1

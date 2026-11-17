@@ -44,6 +44,10 @@ structure http1.head.RequestHead where
   kind : http1.head.BodyKind
   codings : Std.Usize
   close : Bool
+  connection_close : Bool
+  connection_upgrade : Bool
+  upgrade : Bool
+  transfer_encoding : Bool
   expect_continue : Bool
   expect_other : Bool
 
