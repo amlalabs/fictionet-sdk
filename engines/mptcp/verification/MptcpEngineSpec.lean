@@ -16,11 +16,11 @@ are outside this endpoint's scope.
 
 | RFC section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
-| 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted` |
+| 3, 3.4.1, 4 | Do not count non-DSS signaling duplicate ACKs as congestion | `congestionEligible`, `TcpBinding.intercepted`, `Interface.signalingStep?`, `Interface.completeSignalingAck` |
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding`; at the host, `Interface.TcpAccepts` and `Interface.Parts.tcpEvent` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
-| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` draw keys only from `RandomSource.keys` |
+| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` check `RandomSource.keyAvailable` before every draw |
 | 3.1 | Send MP_CAPABLE on the first ACK even without data | `receiveCapable` |
 | 3.1 | Compromised negotiation stops MPTCP and future options | `receiveCapable`, `Allowed`, `act`, `plain` |
 | 3.1 | Do not establish new paths before DSS is received | `JoinAllowed`, `receiveJoinSyn` |
@@ -32,7 +32,8 @@ are outside this endpoint's scope.
 | 3.1 | Either checksum requirement enables checksums, including A=0 then A=1 | `receiveSyn`, `receiveCapable` |
 | 3.1 | Reject a checksum requirement the host will not honor | `usable`, `receiveSyn`, `receiveCapable` |
 | 3.1 | Unsupported proposals get no MP_CAPABLE response | `receiveSyn` |
-| 3.1 | Missing capability on any handshake leg causes regular TCP | `receiveSyn`, `receiveCapable`, `plainEstablished` |
+| 3.1 | Missing capability on a completed handshake causes regular TCP | `receiveSyn`, `receiveCapable`, `plainEstablished` |
+| 3, RFC 9293 sections 3.10.7.3 and 3.10.7.4 | An opening reset fails an active open or returns a passive open to LISTEN, without establishment | `receive`, `resetOpening`, `act` |
 | 3.2 | Store Address ID to address mappings, including initial ID zero | `observe`, `receiveJoinSyn`, `receiveJoin`, `receiveAddress` |
 | 3.2 | ACK the final JOIN packet | `receiveJoin` |
 | 3.2 | Retransmit the final JOIN packet until ACK or TCP retry limit | `joinTimeout`, `TimersServiced` |
@@ -312,16 +313,28 @@ an implementation binds this source to its cryptographic entropy service. -/
 structure RandomSource where
   keys : Nat → UInt64
   nonces : Nat → UInt32
+  /-- The entropy provider can refuse a key draw. A refused index is never
+  consumed, installed or transmitted, including on collision retries. -/
+  keyAvailable : Nat → Bool := fun _ => true
 
 /-- RFC 8684 section 3.1: "The key MUST be hard to guess." The assumption on
 the entropy service behind `RandomSource`: it is a family of sources over
 equally likely seeds, and each of the first `draws` key draws is hard to
 guess from the keys drawn before it and from every nonce (`keysHardToGuess`).
-A run that ends in state `s` has used `s.keyDraw` key draws. An implementation
-binds `RandomSource` to an entropy service that meets it. -/
+A run that ends in state `s` has used `s.keyDraw` key draws. Availability
+implies an index within that protected range. Both key generators check it
+before every draw and retry; exhaustion fails the active open or refuses
+the passive SYN. An implementation binds `RandomSource` to this service. -/
 def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
     (source : Seed → RandomSource) : Prop :=
-  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces)
+  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces) ∧
+  (∀ seed ∈ seeds, ∀ n, (source seed).keyAvailable n = true → n < draws) ∧
+  ∀ seed ∈ seeds, ∀ other ∈ seeds, ∀ n,
+    (source seed).keyAvailable n = (source other).keyAvailable n
+
+inductive Rejection where
+  | invalidInput
+  deriving DecidableEq, Repr
 
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
 inductive Output where
@@ -332,6 +345,7 @@ inductive Output where
   | eof
   | closed
   | failed
+  | refused (reason : Rejection)
   | keepalive (path : Nat)
   | congestionAck (path : Nat) (subAck : Nat)
   deriving DecidableEq, Repr
@@ -477,6 +491,18 @@ def plainEstablished (s : State) (p : Path) (r : Segment) : State :=
   let s := { s with output := s.output ++ [.opened p.tuple false] }
   if r.syn then emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt }
   else s
+
+/-- RFC 9293 sections 3.10.7.3 and 3.10.7.4: a failed active handshake
+reports failure; a passive handshake returns to listening. Neither reports
+establishment. Consumed entropy remains consumed when the socket is reused. -/
+def resetOpening (s : State) : State :=
+  let fresh := { Initial s.config s.liveKeys with
+    now := s.now
+    keyDraw := s.keyDraw
+    nonceDraw := s.nonceDraw
+    output := s.output }
+  if s.initiator then { fresh with output := s.output ++ [.failed] }
+  else { fresh with phase := .listen }
 
 /-- RFC 8684 section 3.1: no extension, supported version and SHA256 proposal. -/
 def usable (s : State) (f : FlagsV1) : Bool :=
@@ -740,8 +766,10 @@ def receiveRemove (s : State) (ids : List UInt8) : State :=
 
 /-- RFC 8684 sections 3 and 4: non-DSS signaling duplicate ACKs are excluded
 from TCP congestion indications. DSS-only duplicate ACKs remain eligible. -/
-def congestionEligible (r : Segment) : Bool :=
-  r.options.all fun o => match o with | .dss _ => true | _ => false
+def congestionOptionsEligible (options : List MptcpOption) : Bool :=
+  options.all fun o => match o with | .dss _ => true | _ => false
+
+def congestionEligible (r : Segment) : Bool := congestionOptionsEligible r.options
 
 /-- RFC 8684 section 3: process each option's concrete meaning, not a verdict. -/
 noncomputable def receiveOption (retainAddress : Bool) (r : Segment) (s : State) : MptcpOption → State
@@ -852,14 +880,23 @@ noncomputable def capableMapping (s : State) (r : Segment) (length : UInt16)
 /-- RFC 8684 section 3.1: a listener selects SHA256 and an available key;
 unsupported negotiation or stateless-key collision falls back to TCP. -/
 def receiveSyn (random : RandomSource) (s : State) (r : Segment) : State :=
+  let needsKey := (capable? r).any fun c => match c with
+    | .synV1 version f => 1 ≤ version && usable s f
+    | _ => false
+  if needsKey && !random.keyAvailable s.keyDraw then
+    emit (resetOpening s) {
+      path := r.path, tuple := r.tuple, rst := true,
+      seq := 0, subAck := r.seq + 1, options := [.tcpRst false .lackOfResources] }
+  else
   let p : Path := { id := r.path, tuple := r.tuple, phase := .initial, window := r.window }
   let s := observe (putPath { s with original := some r.tuple, initialPath := some r.path } p) p
   match capable? r with
   | some (.synV1 version f) =>
-    let key := random.keys s.keyDraw
     if version < 1 || !usable s f then
       emit (plain s) { path := r.path, tuple := r.tuple, syn := true, seq := 0 }
-    else if s.liveKeys.contains key || s.liveTokens.contains (token key) then
+    else
+    let key := random.keys s.keyDraw
+    if s.liveKeys.contains key || s.liveTokens.contains (token key) then
       { s with keyDraw := s.keyDraw + 1, pendingSyn := some r }
     else
       let s := { s with phase := .synReceived, pendingSyn := none, localKey := key, keyDraw := s.keyDraw + 1, checksums := (flags s).checksumRequired || f.checksumRequired, peerNoJoin := f.noNewSubflowsToSource }
@@ -985,9 +1022,14 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
       else s
     else if p.phase == .joinSent || p.phase == .joinReceived || p.phase == .preEstablished then
       if r.rst then
+        let transient := r.options.findSome? fun o => match o with
+          | .tcpRst transient _ => some transient
+          | _ => none
+        let p := { p with retryAllowed := transient.getD p.retryAllowed }
         let s := putPath s { p with phase := .failed, functioning := false, due := none }
         { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd], joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) }
       else receiveJoin s p r
+    else if r.rst && p.phase == .initial then resetOpening s
     else
       let previousAck := s.rcvNxt
       let s := bufferSubflow s p r
@@ -1159,6 +1201,8 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
 /-- RFC 8684 section 3.1: a colliding key or token is discarded and another
 draw is consumed before any key is exposed on the wire. -/
 def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
+  if !random.keyAvailable s.keyDraw then resetOpening { s with initiator := true }
+  else
   let key := random.keys s.keyDraw
   if s.liveKeys.contains key || s.liveTokens.contains (token key) then
     { s with keyDraw := s.keyDraw + 1, pendingOpen := some tuple }
@@ -1166,6 +1210,69 @@ def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
     let p : Path := { id := 0, tuple := tuple }
     let s := observe (putPath { s with phase := .synSent, original := some tuple, initialPath := some p.id, localKey := key, keyDraw := s.keyDraw + 1, initiator := true, pendingOpen := none, checksums := (flags s).checksumRequired } p) p
     emit s { path := 0, tuple := tuple, syn := true, ack := false, seq := 0, options := [.capable (.synV1 1 (flags s))] }
+
+/-- No emission consumes another key. -/
+@[simp] theorem emit_keyDraw (s : State) (r : Segment) : (emit s r).keyDraw = s.keyDraw := by
+  unfold emit
+  dsimp only
+  split_ifs <;> rfl
+
+/-- Returning to a listener or reporting a failed open never refunds entropy. -/
+@[simp] theorem resetOpening_keyDraw (s : State) : (resetOpening s).keyDraw = s.keyDraw := by
+  unfold resetOpening
+  split <;> rfl
+
+/-- RFC 8684 section 3.1: an active draw, including a collision retry, is
+within the entropy provider's protected budget, or fails without a draw. -/
+theorem startOpen_draw_bound (random : RandomSource) (s : State) (tuple : Tuple) (draws : Nat)
+    (before : s.keyDraw ≤ draws)
+    (available : ∀ n, random.keyAvailable n = true → n < draws) :
+    (startOpen random s tuple).keyDraw ≤ draws := by
+  unfold startOpen
+  dsimp only
+  split
+  · simpa only [resetOpening_keyDraw] using before
+  · next h =>
+    have hn : s.keyDraw < draws := available _ (by simpa using h)
+    split
+    · exact Nat.succ_le_of_lt hn
+    · rw [emit_keyDraw]
+      change s.keyDraw + 1 ≤ draws
+      exact Nat.succ_le_of_lt hn
+
+/-- RFC 8684 section 3.1: passive handshakes and their collision retries
+also stop before drawing outside the protected budget. -/
+theorem receiveSyn_draw_bound (random : RandomSource) (s : State) (r : Segment) (draws : Nat)
+    (before : s.keyDraw ≤ draws)
+    (available : ∀ n, random.keyAvailable n = true → n < draws) :
+    (receiveSyn random s r).keyDraw ≤ draws := by
+  unfold receiveSyn
+  dsimp only
+  split
+  · simpa only [emit_keyDraw, resetOpening_keyDraw] using before
+  · next hex =>
+    split
+    · next version f hc =>
+      split
+      · rw [emit_keyDraw]
+        exact before
+      · next hu =>
+        change ¬ (version < 1 || !usable s f) = true at hu
+        have hv : 1 ≤ version := by
+          by_contra h
+          have : version < 1 := by omega
+          simp [this] at hu
+        have hf : usable s f = true := by
+          cases h : usable s f <;> simp_all
+        have hav : random.keyAvailable s.keyDraw = true := by
+          cases h : random.keyAvailable s.keyDraw <;> simp_all
+        have hn := Nat.succ_le_of_lt (available _ hav)
+        split
+        · exact hn
+        · rw [emit_keyDraw]
+          exact hn
+    · rw [emit_keyDraw]
+      exact before
 
 /-- RFC 8684 section 3.5: two allowed fast-close mechanisms. -/
 inductive FastMode where
@@ -1329,11 +1436,12 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
       ∃ p, getPath s id = some p ∧ p.phase = .established
   | .fastClose .rst => s.phase ≠ .closed ∧ s.phase ≠ .infinite ∧ s.phase ≠ .tcp
   | .advertise path a =>
+      a.addr.Valid ∧
       (s.phase = .established ∨ s.phase = .closing) ∧
       a.echo = false ∧ a.truncHmac = some (addressMac s.localKey s.peerKey a) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       (∀ old ∈ s.localAddresses, old.id = a.addrId → old.address = a.addr)
-  | .remove path ids => ids ≠ [] ∧
+  | .remove path ids => ids ≠ [] ∧ ids.length ≤ 37 ∧
       (s.phase = .established ∨ s.phase = .closing) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       ((∀ p ∈ s.paths, p.functioning = true → p.phase = .established → ids.contains p.localId = true) →
@@ -1432,8 +1540,10 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
     match getPath s id with
     | none => s
     | some p =>
-      let s := reset s p .unacceptablePerformance
-      { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd] }
+      if p.phase == .initial then resetOpening s
+      else
+        let s := reset s p .unacceptablePerformance
+        { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd] }
   | .pathClosed id =>
     match getPath s id with
     | none => s
@@ -1456,6 +1566,16 @@ def finish (s : State) : State :=
   if s.finAcknowledged && s.peerFinAcknowledged && s.phase != .timeWait && s.phase != .closed then
     { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs), output := s.output ++ [.closed] }
   else s
+
+theorem finish_idempotent (s : State) : finish (finish s) = finish s := by
+  unfold finish
+  split_ifs <;> simp_all
+
+theorem finish_clear_output (s : State) :
+    finish { finish s with output := [] } = { finish s with output := [] } := by
+  unfold finish
+  dsimp only
+  split_ifs <;> simp_all
 
 /-- RFC 8684 sections 3.1 to 3.7: timed transition, outputs are queue suffix. -/
 def Step (random : RandomSource) (before : State) (time : Nat) (input : Input)
@@ -1486,8 +1606,11 @@ structure TcpBinding (trace : List Event) : Prop where
     e.input = .packet r keep → congestionEligible r = false →
     .congestionAck r.path r.subAck ∉ e.state.output.drop before.state.output.length
   connectionWindow : ∀ e ∈ trace, e.state.rcvNxt ≤ e.state.receiveEdge
+  /-- The initial tuple stays fixed until the incarnation closes or returns
+  to LISTEN, where RFC 9293 section 3.10.7.4 permits a new handshake. -/
   originalTuple : ∀ i e next, (trace)[i]? = some e → (trace)[i + 1]? = some next →
-    e.state.original.isSome = true → next.state.original = e.state.original
+    e.state.original.isSome = true → next.state.phase ≠ .closed → next.state.phase ≠ .listen →
+    next.state.original = e.state.original
 
 /-- RFC 8684 section 3.3.6: retransmission on another path never cancels
 the original TCP retransmission queue. Acknowledgment or declared failure
@@ -1642,7 +1765,7 @@ private def addressBefore : State :=
     paths := [initialPath],
     localAddresses := [{ id := 0, address := b1.address, port := b1.port }],
     remoteAddresses := [{ id := 0, address := a1.address, port := a1.port, observed := [a1] }] }
-private def addressRandom : RandomSource := ⟨fun _ => 2, fun _ => 4⟩
+private def addressRandom : RandomSource := ⟨fun _ => 2, fun _ => 4, fun _ => true⟩
 private def incomingJoin : Segment :=
   { path := 1, tuple := ⟨b1, a2⟩, syn := true, ack := false, seq := 0,
     options := [.joinSyn false 2 (token 2) 3] }
@@ -1773,8 +1896,11 @@ and keys (`route`, `liveKeys`), and the entropy service (`seeds`,
   (`Parts.refuse`). It gives each new incarnation the keys of the live ones
   and its own seed.
 * The host's step (`Host`, `HostInput`, `hostOf`) holds the incarnations
-  and the TCP sockets of their subflows. A TCP event on a socket runs TCP's
-  step (`tcp`) on the state the host keeps for that socket. The segment it
+  and the TCP sockets of their subflows. The implementation keeps the
+  incarnations, TCP's state and effects, and the host in its own types
+  (`σ`, `τ`, `ε`, `η`); the spec reads them through `view`, `tcpView`,
+  `effectView` and `hostView`. A TCP event on a socket runs TCP's step
+  (`tcp`) on the state the host keeps for that socket. The segment it
   brings in, when TCP accepts it (`acceptedArrival`), is received (`receive`), routed (`route`) and given to the
   incarnation as a `packet`; TCP's state after the event goes to the
   incarnation that holds the subflow as `tcpProgress` (`progress`). Every
@@ -1896,12 +2022,18 @@ processes it (RFC 9293 §3.3.1). `irs` is the initial receive sequence number
 in TCP's frame: `(seq.toNat : Int)` of the SYN that opens the subflow, which
 is TCP's `rcvNext - 1` once it has processed that SYN
 (`TcpSpec.receiveSegment` sets `rcvNext := seq.toNat + 1`). `TcpSpec.Tcb`
-does not keep it. -/
-structure Subflow where
+does not keep it. `tcb` is TCP's state for the subflow in the
+implementation's own type `τ`; the spec reads it as `TcpSpec.Tcb` through
+the implementation's view (`Subflow.view`, `Parts.tcpView`). -/
+structure Subflow (τ : Type) where
   path : Nat
   tuple : Tuple
-  tcb : TcpSpec.Tcb
+  tcb : τ
   irs : Int
+
+/-- Subflow `sub` with its TCP state read through `view`. -/
+def Subflow.view {τ : Type} (view : τ → TcpSpec.Tcb) (sub : Subflow τ) : Subflow TcpSpec.Tcb :=
+  ⟨sub.path, sub.tuple, view sub.tcb, sub.irs⟩
 
 /-- RFC 8684 §3.3.1 and RFC 9293 §3.4: a relative subflow position (the SYN is
 position 0), lifted near `base`. -/
@@ -1915,7 +2047,7 @@ opening SYN its `rcvNext` is not yet in the peer's frame), every other
 segment near `rcvNext`. The send window is scaled (`TcpSpec.offeredWindow`;
 a SYN's is not, RFC 7323 §2.2). The urgent pointer is the position it names:
 the octet after the urgent data (RFC 9293 §3.1, §3.8.5). -/
-def segmentOf (sub : Subflow) (seg : TcpSpec.Segment)
+def segmentOf (sub : Subflow TcpSpec.Tcb) (seg : TcpSpec.Segment)
     (options : List MptcpEngine.MptcpOption) : Segment :=
   let seq := relative sub.irs (if seg.syn then sub.irs else sub.tcb.rcvNext) seg.seq
   { path := sub.path, tuple := sub.tuple, syn := seg.syn, ack := seg.header.flags.ack,
@@ -1952,14 +2084,6 @@ def arrivalOf : TcpSpec.Event → Option TcpSpec.Segment
 /-- An event that brings in a segment the whole of which is ignored. -/
 def EventIgnored (e : TcpSpec.Event) : Prop :=
   ∃ p, arrivalOf e = some p ∧ SegmentIgnored (tcpFlags p) (rawOptions p)
-
-/-- RFC 6824 §3.1 ("this SYN MUST be silently ignored") and RFC 9293 §3.10:
-TCP on an MPTCP socket, below the engine. An event that brings in an ignored
-segment leaves TCP's state as it was and has no effect: no SYN/ACK, no RST,
-no ACK. Every other event is TCP's own step. -/
-noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
-    (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
-  open Classical in if EventIgnored e then (t, []) else TcpSpec.step t ch time e
 
 /-- RFC 9293 §3.10.7.4 first to fourth steps, RFC 5961 §4 and RFC 7323 §2.4:
 the checks a synchronized TCP state `t` makes on a segment `p` without RST
@@ -2057,6 +2181,72 @@ Only such a segment reaches the engine (RFC 8684 §3). -/
 noncomputable def acceptedArrival (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
     (e : TcpSpec.Event) : Option TcpSpec.Segment :=
   open Classical in if TcpAccepts t c time e then arrivalOf e else none
+
+/-- RFC 8684 sections 3 and 4: complete an accepted signaling duplicate
+ACK without invoking TCP's duplicate-ACK recovery effects. The ACK still
+updates the window and SACK scoreboard and honors an explicit ECN signal.
+The ordinary receive, FIN and acknowledgment primitives remain TCP's. -/
+def completeSignalingAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment)
+    (ack : Int) : TcpSpec.Tcb × List TcpSpec.Effect × Bool :=
+  let started := TcpSpec.ackStart t c ack
+  let accounted := TcpSpec.ackAdvance started c p ack
+  let advanced := TcpSpec.reactEcn started { accounted with congestion := started.congestion } p
+  let u := TcpSpec.ackFin started ack (TcpSpec.ackWindow started p ack advanced)
+  let effects := [TcpSpec.Effect.pathAck (TcpSpec.wireSeq ack)] ++
+    (if u.state = .closed then [.closed] else [])
+  let retained := TcpSpec.retainedData t ack u
+  let v := TcpSpec.receiveData retained.1 p
+  let w := TcpSpec.acknowledge v.1 c (retained.2.2.join v.2.2)
+  (w.1, effects ++ retained.2.1 ++ v.2.1 ++ w.2,
+    decide (t.sndUna ≤ ack ∧ ack ≤ t.sndNext ∧
+      (u.sndUna + (u.sndWindow : Int) < u.sndNext ∨ u.sndWindow = 0)))
+
+/-- The signaling exception is applied only after TCP's complete validity
+checks and only to a duplicate ACK. New acknowledgments, data, SYNs, FINs
+and resets retain TCP's ordinary processing. -/
+noncomputable def signalingStep? (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) : Option (TcpSpec.Tcb × List TcpSpec.Effect) :=
+  open Classical in
+  match e with
+  | .segment a _ =>
+    let t0 := TcpSpec.advance t time
+    let routed := if !t0.routeFromUser && (a.returnRoute.isSome || t0.state == .listen) then
+      { t0 with sourceRoute := a.returnRoute } else t0
+    let routed := TcpSpec.updatePath routed routed.pathMtu
+    let p := a.segment
+    let ack := TcpSpec.liftSeq routed.sndUna (p.ack.getD (TcpSpec.wireSeq routed.sndUna))
+    if TcpAccepts t c time e ∧ p.rst = false ∧ p.ack.isSome = true ∧
+        TcpSpec.isDuplicateAck routed p ack = true ∧
+        congestionOptionsEligible (optionsOf (tcpFlags p) (rawOptions p)) = false then
+      let recent := TcpSpec.updateRecent routed p
+      let u := if routed.ecnActive && !p.syn then
+        { recent with echoCe := (a.ce && !p.data.isEmpty && decide (TcpSpec.acceptable routed p)) ||
+          (routed.echoCe && !p.header.flags.cwr) } else recent
+      let r := completeSignalingAck u c p ack
+      let log := if p.windowScale.any (fun n => 14 < n) then
+        [TcpSpec.Effect.scaleClamped (p.windowScale.getD 0)] else []
+      let r := TcpSpec.holdAcks a.more
+        ({ r.1 with lastReceived := t0.now, keepProbes := 0, keepAt := none }, log ++ r.2.1, r.2.2)
+      some (TcpSpec.finalize t0 c r.2.2 r.1 r.2.1)
+    else none
+  | _ => none
+
+/-- RFC 6824 section 3.1 and RFC 8684 sections 3 and 4: ignored segments
+have no effects; signaling duplicate ACKs bypass congestion-loss accounting
+before any fast recovery effects; all other events use TCP's step. -/
+noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
+  open Classical in if EventIgnored e then (t, []) else
+    match signalingStep? t ch time e with
+    | some result => result
+    | none => TcpSpec.step t ch time e
+
+/-- The ordinary TCP transition is retained outside the two MPTCP exceptions. -/
+theorem tcpStepWith_ordinary (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+    (e : TcpSpec.Event) (ignored : ¬ EventIgnored e)
+    (ordinary : signalingStep? t ch time e = none) :
+    tcpStepWith t ch time e = TcpSpec.step t ch time e := by
+  simp only [tcpStepWith, ite_eq_right_of_eq_false _ _ (eq_false ignored), ordinary]
 
 /-- `SegmentAccepts` reads no field that TCP's routing bookkeeping before
 `receiveSegment` changes (`TcpSpec.stepCore`, `segment` case). -/
@@ -2474,7 +2664,7 @@ def SendWire (r : Segment) (opts : List TcpSpec.TcpOption) : Prop :=
 processed an event on subflow `sub`, read from TCP's state `after`. It holds
 the acknowledged and next expected relative positions and the scaled send
 window. -/
-def progressOf (sub : Subflow) (after : TcpSpec.Tcb) : TcpProgress :=
+def progressOf (sub : Subflow TcpSpec.Tcb) (after : TcpSpec.Tcb) : TcpProgress :=
   { acknowledged := (after.sndUna - after.iss).toNat,
     receiveNext := (after.rcvNext - sub.irs).toNat,
     sendWindow := after.sndWindow }
@@ -2600,10 +2790,11 @@ def ListenRouted (states : List State) (t : Tuple) : Option State → Prop
 /-- RFC 9293 §3.4 and RFC 8684 §3.2: one TCP socket below the host, for one
 subflow: the subflow's tuple, TCP's state for it, and its initial receive
 sequence number (`Subflow.irs`) while TCP has a receive sequence (`irsAfter`,
-`keptIrs`). -/
-structure Socket where
+`keptIrs`). TCP's state is the implementation's own (`τ`, read through
+`Parts.tcpView`). -/
+structure Socket (τ : Type) where
   tuple : Tuple
-  tcb : TcpSpec.Tcb
+  tcb : τ
   irs : Option Int := none
 
 /-- RFC 8684 §3 and RFC 9293 §3.9.1.2: a `transmit` output on its way to TCP:
@@ -2616,16 +2807,20 @@ structure TcpRequest where
   segment : Segment
   options : List TcpSpec.TcpOption
 
-/-- The host: its incarnations, in order, each with the seed of its random
-source; the TCP sockets of their subflows; and the queues it hands on. The
-driver takes the queues (`HostInput.drain`).
+/-- The host as the spec reads it: its incarnations, in order, each with the
+seed of its random source; the TCP sockets of their subflows; and the queues
+it hands on. The driver takes the queues (`HostInput.drain`). An
+implementation keeps its host in its own type and reads it as this record
+(`Impl.hostView`). The incarnations and sockets hold the parts' own states
+(`σ`, `τ`), which the parts step; the queues hold what the spec reads.
 
 * `toTcp`: the incarnations' `transmit` outputs, for TCP to send.
-* `tcpEffects`: TCP's effects on each socket (segments for IP and reports).
+* `tcpEffects`: TCP's effects on each socket (segments for IP and reports),
+  read through `Parts.effectView`.
 * `toApp`: the incarnations' other outputs, each with its incarnation. -/
-structure Host (σ Seed : Type) where
+structure Host (σ τ Seed : Type) where
   conns : List (Seed × σ) := []
-  sockets : List Socket := []
+  sockets : List (Socket τ) := []
   toTcp : List TcpRequest := []
   tcpEffects : List (Tuple × TcpSpec.Effect) := []
   toApp : List (Nat × Output) := []
@@ -2657,7 +2852,8 @@ inductive HostInput (Seed : Type) where
   `handshakeAckError`, `failed` and `pathClosed`, in `Parts.tcpEvent`);
   given here, they are ignored (`fromApplication`). -/
   | input (i : Nat) (input : Input)
-  /-- The driver takes the host's queues. -/
+  /-- The driver takes the host's queues and consumes the copies already
+  handed on from the incarnations. This does not advance their clocks. -/
   | drain
 
 /-- RFC 8684 §3, §3.1, §3.3.3 and §3.7: the inputs that come from the
@@ -2674,8 +2870,13 @@ def fromApplication : Input → Bool
 /-! ### The implementation -/
 
 /-- The parts of an implementation of one MPTCP endpoint. `σ` is one
-incarnation's state, and `view` reads it as the spec `State`. -/
-structure Parts (σ Seed : Type) where
+incarnation's state, and `view` reads it as the spec `State`. `τ` is TCP's
+state for one socket and `ε` one of TCP's effects, in the implementation's
+own types (RFC 8684 §3: MPTCP runs over TCP subflows; a Rust host whose TCP
+is the TCP engine's translation keeps TCP's state in that engine's types).
+`tcpView` and `effectView` read them as the TCP spec's `TcpSpec.Tcb` and
+`TcpSpec.Effect`, as `view` does for the engine. -/
+structure Parts (σ τ ε Seed : Type) where
   /-- A new incarnation, from its configuration and the host's live keys. -/
   start : Config → List UInt64 → σ
   /-- One input at a millisecond time. -/
@@ -2683,14 +2884,22 @@ structure Parts (σ Seed : Type) where
   view : σ → State
   /-- The `packet` input for a segment TCP accepted, or `none` when the
   segment is ignored. -/
-  receive : Subflow → TcpSpec.Segment → Option Segment
+  receive : Subflow τ → TcpSpec.Segment → Option Segment
   /-- The TCP options to send a `transmit` output with, or `none`. -/
   send : Segment → Option (List TcpSpec.TcpOption)
-  /-- The `tcpProgress` input after TCP processed an event. -/
-  progress : Subflow → TcpSpec.Tcb → TcpProgress
+  /-- The `tcpProgress` input after TCP processed an event, from TCP's state
+  after it. -/
+  progress : Subflow τ → τ → TcpProgress
+  /-- TCP's state for a new socket from TCP configuration `config`, passive
+  or active, at a millisecond time (`socketTcb`). -/
+  openSocket : TcpSpec.Tcb → Bool → Nat → τ
   /-- TCP's step on this host's MPTCP sockets (listeners and subflows), with
   the binding's check of each arriving segment before TCP processes it. -/
-  tcp : TcpSpec.Tcb → TcpSpec.Choice → Rat → TcpSpec.Event → TcpSpec.Tcb × List TcpSpec.Effect
+  tcp : τ → TcpSpec.Choice → Rat → TcpSpec.Event → τ × List ε
+  /-- TCP's state as the TCP spec's. -/
+  tcpView : τ → TcpSpec.Tcb
+  /-- TCP's effect as the TCP spec's. -/
+  effectView : ε → TcpSpec.Effect
   /-- The incarnation a segment belongs to, as an index into the host's list.
   It reads the segment's tuple, flags and options; the host receives the
   segment on path 0 and picks the path after routing (`Parts.dispatch`). -/
@@ -2701,16 +2910,28 @@ structure Parts (σ Seed : Type) where
   seeds : List Seed
   entropy : Seed → RandomSource
 
-/-- An implementation of one MPTCP endpoint: its parts and the host's step,
-which `Obligations.host` asks to be the composition of the parts
-(`Parts.hostOf`). -/
-structure Impl (σ Seed : Type) extends Parts σ Seed where
+/-- TCP's step `tcp` with its effects read as the TCP spec's: the new state,
+in the implementation's type, and the effects. -/
+def Parts.tcpResult {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (t : τ) (ch : TcpSpec.Choice)
+    (time : Rat) (e : TcpSpec.Event) : τ × List TcpSpec.Effect :=
+  let r := impl.tcp t ch time e
+  (r.1, r.2.map impl.effectView)
+
+/-- An implementation of one MPTCP endpoint: its parts and the host, whose
+state `η` is the implementation's own. `hostView` reads it as a `Host`;
+`Obligations.empty` and `Obligations.host` ask the host to start empty and
+its step to be the composition of the parts (`Parts.hostOf`), as read. -/
+structure Impl (σ τ ε η Seed : Type) extends Parts σ τ ε Seed where
+  /-- The host before any input. -/
+  empty : η
   /-- The host's step at a millisecond time. -/
-  host : Host σ Seed → Nat → HostInput Seed → Host σ Seed
+  host : η → Nat → HostInput Seed → η
+  /-- The host as the spec reads it. -/
+  hostView : η → Host σ τ Seed
 
 
 /-- The states reached from `start c keys` by admitted inputs. -/
-inductive Impl.Reachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
+inductive Impl.Reachable {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (c : Config)
     (keys : List UInt64) (random : RandomSource) : σ → Prop where
   | start : impl.Reachable c keys random (impl.start c keys)
   | step {st : σ} {time : Nat} {input : Input} : impl.Reachable c keys random st →
@@ -2719,7 +2940,7 @@ inductive Impl.Reachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
       impl.Reachable c keys random (impl.step random st time input)
 
 /-- The events of applying `(time, input)` pairs in turn from `st`. -/
-def Impl.events {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
+def Impl.events {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (random : RandomSource) :
     σ → List (Nat × Input) → List Event
   | _, [] => []
   | st, (time, input) :: rest =>
@@ -2727,7 +2948,7 @@ def Impl.events {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
     ⟨time, input, impl.view next⟩ :: impl.events random next rest
 
 /-- Each input is admitted where it is applied. -/
-def Impl.Admits {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
+def Impl.Admits {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (random : RandomSource) :
     σ → List (Nat × Input) → Prop
   | _, [] => True
   | st, (time, input) :: rest =>
@@ -2737,7 +2958,7 @@ def Impl.Admits {σ Seed : Type} (impl : Impl σ Seed) (random : RandomSource) :
 
 /-- The adapter's receive with decoder `dec`: ignore the segment, or decode
 its options and project it. -/
-noncomputable def receiveWith (dec : Decoder) (sub : Subflow) (seg : TcpSpec.Segment) :
+noncomputable def receiveWith (dec : Decoder) (sub : Subflow TcpSpec.Tcb) (seg : TcpSpec.Segment) :
     Option Segment :=
   if ∃ b ∈ rawOptions seg, ∃ e, dec (tcpFlags seg) b = .error e ∧
       ¬ CapableErrorReaction (tcpFlags seg) e .ignoreOption then
@@ -2820,7 +3041,7 @@ def newOutputs (before after : State) : List Output := after.output.drop before.
 
 /-- The `TcpRequest` for output `o`, when `o` is a `transmit` whose options
 `send` writes. -/
-def Parts.requestOf {σ Seed : Type} (impl : Parts σ Seed) : Output → Option TcpRequest
+def Parts.requestOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) : Output → Option TcpRequest
   | .transmit r => (impl.send r).map fun opts => ⟨r.tuple, r, opts⟩
   | _ => none
 
@@ -2828,24 +3049,24 @@ def Parts.requestOf {σ Seed : Type} (impl : Parts σ Seed) : Output → Option 
 goes to TCP with the options `send` writes (`toTcp`); one whose options
 cannot be written is not sent (`sendComplete`). Every other output goes to
 the application (`toApp`). -/
-def Parts.deliverOne {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (i : Nat) :
-    Output → Host σ Seed
+def Parts.deliverOne {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (i : Nat) :
+    Output → Host σ τ Seed
   | .transmit r => match impl.send r with
     | some opts => { h with toTcp := h.toTcp ++ [⟨r.tuple, r, opts⟩] }
     | none => h
   | o => { h with toApp := h.toApp ++ [(i, o)] }
 
 /-- `deliverOne` for each output, in order. -/
-def Parts.deliver {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (i : Nat) :
-    List Output → Host σ Seed
+def Parts.deliver {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (i : Nat) :
+    List Output → Host σ τ Seed
   | [] => h
   | o :: rest => impl.deliver (impl.deliverOne h i o) i rest
 
-/-- Apply input `x` at `time` to incarnation `i`, with the random source of
-its seed, when the incarnation admits it, and hand on its new outputs. An
-input it does not admit leaves the host as it was. -/
-noncomputable def Parts.feed {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (time : Nat)
-    (i : Nat) (x : Input) : Host σ Seed :=
+/-- Apply an admitted input and hand on its new outputs. A rejected
+application command leaves the incarnation and TCP queues unchanged and
+reports `refused invalidInput`; an inadmissible TCP notification is ignored. -/
+noncomputable def Parts.feed {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
+    (i : Nat) (x : Input) : Host σ τ Seed :=
   match h.conns[i]? with
   | none => h
   | some e =>
@@ -2854,13 +3075,49 @@ noncomputable def Parts.feed {σ Seed : Type} (impl : Parts σ Seed) (h : Host �
       let st := impl.step (impl.entropy e.1) e.2 time x
       impl.deliver { h with conns := h.conns.set i (e.1, st) } i
         (newOutputs (impl.view e.2) (impl.view st))
+    else if fromApplication x then
+      { h with toApp := h.toApp ++ [(i, .refused .invalidInput)] }
     else h
+
+/-- Invalid application commands have an observable refusal and no protocol
+state or TCP request change. TCP-derived notifications have their own rules. -/
+theorem Parts.denied_application_input {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (input : Input) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (application : fromApplication input = true)
+    (invalid : ¬ Allowed (impl.entropy entry.1) (impl.view entry.2) input) :
+    let after := impl.feed h time i input
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] := by
+  have denied : ¬ Admitted (impl.entropy entry.1) (impl.view entry.2) time input := by
+    rintro ⟨_, _, admitted⟩
+    exact invalid admitted
+  simp [Parts.feed, present, denied, application]
+
+/-- RFC 8684 section 3.4.2 and RFC 9293 section 3.1: an oversized removal
+command is refused before changing an incarnation or queuing a TCP request. -/
+theorem Parts.remove_too_long {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i path : Nat) (ids : Bytes) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (tooLong : 37 < ids.length) :
+    let after := impl.feed h time i (.remove path ids)
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
+  impl.denied_application_input h time i _ entry present rfl
+    (fun admitted => Nat.not_le_of_lt tooLong admitted.2.1)
+
+/-- RFC 8684 section 3.4.1: a malformed address has the same checked refusal. -/
+theorem Parts.advertise_invalid_address {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i path : Nat) (address : AddAddr) (entry : Seed × σ)
+    (present : h.conns[i]? = some entry) (invalid : ¬ address.addr.Valid) :
+    let after := impl.feed h time i (.advertise path address)
+    after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
+      after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
+  impl.denied_application_input h time i _ entry present rfl (fun admitted => invalid admitted.1)
 
 /-- Give input `x` to incarnation `i` at `time`: an incarnation behind `time`
 is ticked to `time` first, so that it admits an input other than `tick`
 then. -/
-noncomputable def Parts.give {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (time : Nat)
-    (i : Nat) (x : Input) : Host σ Seed :=
+noncomputable def Parts.give {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
+    (i : Nat) (x : Input) : Host σ τ Seed :=
   match h.conns[i]? with
   | none => h
   | some e =>
@@ -2872,7 +3129,7 @@ incarnation it goes to. The segment is received (`receive`, on path 0),
 routed (`route`), and given to the incarnation on the path its tuple has
 there (`pathFor`). `none` when the segment is ignored or no incarnation
 takes it. -/
-def Parts.dispatch {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (sub : Subflow)
+def Parts.dispatch {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (sub : Subflow τ)
     (seg : TcpSpec.Segment) (keep : Bool) : Option (Nat × Input) :=
   (impl.receive { sub with path := 0 } seg).bind fun r =>
     (impl.route (h.conns.map (·.2)) r).bind fun i =>
@@ -2934,25 +3191,27 @@ position the engine expects (`tcpAcceptable`). -/
 def frameBase (t : TcpSpec.Tcb) (irs : Option Int) : Int := irs.getD (t.rcvNext - 1)
 
 /-- The subflow an event on socket `sock` is read against, with initial
-receive sequence number `irs` (`frameBase`). Its path is set by `dispatch`. -/
-def Socket.subflow (sock : Socket) (irs : Option Int) : Subflow :=
-  ⟨0, sock.tuple, sock.tcb, frameBase sock.tcb irs⟩
+receive sequence number `irs` (`frameBase`), with TCP's state read through
+`view`. Its path is set by `dispatch`. -/
+def Socket.subflow {τ : Type} (view : τ → TcpSpec.Tcb) (sock : Socket τ) (irs : Option Int) :
+    Subflow τ :=
+  ⟨0, sock.tuple, sock.tcb, frameBase (view sock.tcb) irs⟩
 
 /-- A reset accepted at TCP's receive position before any SYN projects to
 the initial path's receive position, independent of the old TCP counters. -/
-theorem segmentOf_beforeSyn_reset (sock : Socket) (seg : TcpSpec.Segment)
-    (options : List MptcpEngine.MptcpOption) (hs : seg.syn = false)
-    (hr : TcpSpec.liftSeq sock.tcb.rcvNext seg.seq = sock.tcb.rcvNext) :
-    (segmentOf (sock.subflow none) seg options).seq = 1 := by
-  simp only [segmentOf, Socket.subflow, frameBase, Option.getD_none, hs, Bool.false_eq_true,
-    ↓reduceIte, relative, hr]
+theorem segmentOf_beforeSyn_reset {τ : Type} (view : τ → TcpSpec.Tcb) (sock : Socket τ)
+    (seg : TcpSpec.Segment) (options : List MptcpEngine.MptcpOption) (hs : seg.syn = false)
+    (hr : TcpSpec.liftSeq (view sock.tcb).rcvNext seg.seq = (view sock.tcb).rcvNext) :
+    (segmentOf ((sock.subflow view none).view view) seg options).seq = 1 := by
+  simp only [segmentOf, Socket.subflow, Subflow.view, frameBase, Option.getD_none, hs,
+    Bool.false_eq_true, ↓reduceIte, relative, hr]
   omega
 
 /-- RFC 8684 §3.2: TCP segment `seg` on subflow `sub` is a JOIN SYN that no
 incarnation of host `h` takes: received as a JOIN SYN, it is routed to none.
 `Obligations.unknownJoin_iff` proves that this holds exactly when no keyed
 incarnation has the token it names. -/
-def Parts.unknownJoin {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (sub : Subflow)
+def Parts.unknownJoin {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (sub : Subflow τ)
     (seg : TcpSpec.Segment) : Bool :=
   match impl.receive { sub with path := 0 } seg with
   | none => false
@@ -2961,7 +3220,7 @@ def Parts.unknownJoin {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
 
 /-- The JOIN SYN the host refuses on subflow `sub`: the accepted arrival
 `arrival`, when it is a JOIN SYN no incarnation takes (`unknownJoin`). -/
-def Parts.joinRefused {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (sub : Subflow) :
+def Parts.joinRefused {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (sub : Subflow τ) :
     Option TcpSpec.Segment → Option TcpSpec.Segment
   | some seg => if impl.unknownJoin h sub seg then some seg else none
   | none => none
@@ -2992,30 +3251,30 @@ host refuses JOIN SYN `seg` on tuple `t`. It queues TCP's reset for a closed
 port (`TcpSpec.resetReply`), with the MP_TCPRST option of `refusalSegment` as
 `send` writes it. TCP does not process the SYN, so the socket's state is
 unchanged and no SYN/ACK is sent; no incarnation is told. -/
-def Parts.refuse {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (t : Tuple)
-    (seg : TcpSpec.Segment) : Host σ Seed :=
+def Parts.refuse {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (t : Tuple)
+    (seg : TcpSpec.Segment) : Host σ τ Seed :=
   { h with tcpEffects := h.tcpEffects ++ refusalEffects t ((impl.send (refusalSegment t)).getD []) seg }
 
 /-- Give the `packet` input for TCP segment `seg` on subflow `sub` to its
 incarnation (`dispatch`), when there is one. -/
-noncomputable def Parts.arrive {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) (sub : Subflow) (seg : TcpSpec.Segment) (keep : Bool) : Host σ Seed :=
+noncomputable def Parts.arrive {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) (sub : Subflow τ) (seg : TcpSpec.Segment) (keep : Bool) : Host σ τ Seed :=
   match impl.dispatch h sub seg keep with
   | none => h
   | some (i, x) => impl.give h time i x
 
 /-- RFC 8684 §3, §3.3.4 and §3.3.5: report TCP's state `after` on the subflow
 with tuple `t` to the incarnation that holds it. -/
-noncomputable def Parts.report {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) (t : Tuple) (after : TcpSpec.Tcb) (irs : Int) : Host σ Seed :=
+noncomputable def Parts.report {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) (t : Tuple) (after : τ) (irs : Int) : Host σ τ Seed :=
   match ownerOf (h.conns.map fun c => impl.view c.2) t with
   | none => h
   | some (i, path) => impl.give h time i (.tcpProgress path (impl.progress ⟨path, t, after, irs⟩ after))
 
 /-- The host after TCP's step on socket `k`: TCP's new state and initial
 receive sequence number kept, its effects queued. -/
-def Host.afterTcp {σ Seed : Type} (h : Host σ Seed) (k : Nat) (sock : Socket)
-    (result : TcpSpec.Tcb × List TcpSpec.Effect) (irs : Option Int) : Host σ Seed :=
+def Host.afterTcp {σ τ Seed : Type} (h : Host σ τ Seed) (k : Nat) (sock : Socket τ)
+    (result : τ × List TcpSpec.Effect) (irs : Option Int) : Host σ τ Seed :=
   { h with
     sockets := h.sockets.set k ⟨sock.tuple, result.1, irs⟩,
     tcpEffects := h.tcpEffects ++ result.2.map fun effect => (sock.tuple, effect) }
@@ -3069,8 +3328,8 @@ def rtoInput (after : TcpSpec.Tcb) (p : Path) : Option Input :=
 /-- RFC 8684 §3: give the incarnation that holds the live subflow with tuple
 `t` (`ownerOf`) the input `f` makes from that subflow's path, when `f` makes
 one. -/
-noncomputable def Parts.tell {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (time : Nat)
-    (t : Tuple) (f : Path → Option Input) : Host σ Seed :=
+noncomputable def Parts.tell {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
+    (t : Tuple) (f : Path → Option Input) : Host σ τ Seed :=
   match ownerOf (h.conns.map fun c => impl.view c.2) t with
   | none => h
   | some (i, id) =>
@@ -3080,8 +3339,8 @@ noncomputable def Parts.tell {σ Seed : Type} (impl : Parts σ Seed) (h : Host �
 
 /-- RFC 8684 §3.3.3 and §3.7: tell the incarnation that holds the subflow
 with tuple `t` that TCP's connection for it ended (`endInput`). -/
-noncomputable def Parts.endPath {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) (t : Tuple) : Option PathEnd → Host σ Seed
+noncomputable def Parts.endPath {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) (t : Tuple) : Option PathEnd → Host σ τ Seed
   | none => h
   | some e => impl.tell h time t fun p => some (endInput p e)
 
@@ -3089,15 +3348,25 @@ noncomputable def Parts.endPath {σ Seed : Type} (impl : Parts σ Seed) (h : Hos
 socket `sock` (index `k`) after TCP's step `result` and before the segment
 the event brings in goes to the engine. It keeps TCP's new state and the
 initial receive sequence number while TCP has a receive sequence (`keptIrs`),
-and queues TCP's effects. When the segment opens a new receive sequence
-(`reopens`: a SYN that reopens TIME-WAIT), the old connection's end goes
-first (`endPath`), so that the SYN belongs to the new one. A handshake ACK
-TCP rejected (`ack`, `handshakeAckOf`) goes as `handshakeAckError`. -/
-noncomputable def Parts.beforeArrival {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time k : Nat) (sock : Socket) (result : TcpSpec.Tcb × List TcpSpec.Effect)
-    (irs : Option Int) (reopens : Bool) (ack : Option Nat) : Host σ Seed :=
-  let h := h.afterTcp k sock result (keptIrs result.1 irs)
-  let h := if reopens then impl.endPath h time sock.tuple (pathEndOf sock.tcb result.1 result.2)
+and queues TCP's effects.
+
+`reopens` is set when the segment is an accepted SYN that starts a new
+receive sequence (`opensReceive`): on a closed socket or a listener, in
+SYN-SENT, and when it reopens TIME-WAIT (RFC 9293 §3.10.7.2, §3.10.7.3, RFC
+6191 §2). Then the end of TCP's connection, if its step ends one, goes before
+the SYN (`endPath`), so that the SYN belongs to the new connection. Only the
+TIME-WAIT reopen has an end to tell: in CLOSED and LISTEN TCP holds no
+connection, so there is none (`pathEndOf_notConnected`); in SYN-SENT an
+accepted SYN continues the connection TCP opened, so it has no old
+connection end to report. A handshake ACK TCP rejected (`ack`,
+`handshakeAckOf`) goes as `handshakeAckError`. -/
+noncomputable def Parts.beforeArrival {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time k : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect)
+    (irs : Option Int) (reopens : Bool) (ack : Option Nat) : Host σ τ Seed :=
+  let h := h.afterTcp k sock result (keptIrs (impl.tcpView result.1) irs)
+  let h := if reopens then
+      impl.endPath h time sock.tuple
+        (pathEndOf (impl.tcpView sock.tcb) (impl.tcpView result.1) result.2)
     else h
   match ack with
   | none => h
@@ -3109,14 +3378,16 @@ after the step goes as `tcpProgress` when the socket has an initial receive
 sequence number (`report`), TCP's retransmission timeout as `tcpRto` when it
 changed (`rtoInput`), and the end of TCP's connection, unless it went first
 (`reopens`), as `pathClosed` or `failed` (`endPath`). -/
-noncomputable def Parts.afterArrival {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) (sock : Socket) (result : TcpSpec.Tcb × List TcpSpec.Effect)
-    (irs : Option Int) (reopens : Bool) : Host σ Seed :=
+noncomputable def Parts.afterArrival {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect)
+    (irs : Option Int) (reopens : Bool) : Host σ τ Seed :=
   let h := match irs with
     | none => h
     | some irs => impl.report h time sock.tuple result.1 irs
-  let h := impl.tell h time sock.tuple (rtoInput result.1)
-  if reopens then h else impl.endPath h time sock.tuple (pathEndOf sock.tcb result.1 result.2)
+  let h := impl.tell h time sock.tuple (rtoInput (impl.tcpView result.1))
+  if reopens then h
+  else impl.endPath h time sock.tuple
+    (pathEndOf (impl.tcpView sock.tcb) (impl.tcpView result.1) result.2)
 
 /-- RFC 8684 §3, §3.1, §3.2, §3.3.3 to §3.3.5 and §3.7, RFC 6824 §3.1 and RFC
 9293 §3.10: TCP event `e` on socket `k` at `time`. An event that brings in a
@@ -3130,10 +3401,14 @@ an accepted SYN that starts a receive sequence sets it.
 
 * An accepted JOIN SYN that no incarnation takes (`joinRefused`) is refused:
   the host sends a RST with MP_TCPRST (`refuse`), and TCP does not step.
-* Otherwise TCP steps (`tcp`) on the state the host keeps for the socket,
-  and the engine learns from TCP everything it takes as input from it:
-  1. `beforeArrival`: TCP's new state and effects are kept. The end of a
-     TIME-WAIT connection that a SYN reopens is told. A handshake ACK TCP
+* Otherwise TCP steps (`tcp`, read through `tcpResult`) on the state the
+  host keeps for the socket, and the engine learns from TCP everything it
+  takes as input from it. The checks below read TCP's state through
+  `tcpView`.
+  1. `beforeArrival`: TCP's new state and effects are kept. For an accepted
+     SYN that starts a receive sequence (`reopens`), the end of TCP's
+     connection goes before it: the TIME-WAIT connection the SYN reopens. A
+     handshake ACK TCP
      rejected (`handshakeAckOf`, RFC 8684 §3.1) goes as
      `handshakeAckError`.
   2. Every accepted segment goes to its incarnation as a `packet`
@@ -3144,49 +3419,54 @@ an accepted SYN that starts a receive sequence sets it.
      initial receive sequence number, its retransmission timeout as `tcpRto`
      when it changed, and the end of its connection (`pathEndOf`: a reset, a
      timeout, a close, a return to LISTEN) as `pathClosed` or `failed`. -/
-noncomputable def Parts.tcpEvent {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time k : Nat) (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) : Host σ Seed :=
+noncomputable def Parts.tcpEvent {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time k : Nat) (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) : Host σ τ Seed :=
   open Classical in
   if EventIgnored e then h else
   match h.sockets[k]? with
   | none => h
   | some sock =>
-    let arrival := acceptedArrival sock.tcb ch ((time : Rat) / 1000) e
-    let irs := irsAfter sock.tcb sock.irs arrival
-    match impl.joinRefused h (sock.subflow irs) arrival with
+    let t := impl.tcpView sock.tcb
+    let arrival := acceptedArrival t ch ((time : Rat) / 1000) e
+    let irs := irsAfter t sock.irs arrival
+    match impl.joinRefused h (sock.subflow impl.tcpView irs) arrival with
     | some seg => impl.refuse h sock.tuple seg
     | none =>
-      let result := impl.tcp sock.tcb ch ((time : Rat) / 1000) e
-      let reopens := arrival.any (opensReceive sock.tcb)
+      let result := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      let reopens := arrival.any (opensReceive t)
       let g := impl.beforeArrival h time k sock result irs reopens
-        (handshakeAckOf sock.tcb ((time : Rat) / 1000) e)
+        (handshakeAckOf t ((time : Rat) / 1000) e)
       let g := match arrival with
         | none => g
-        | some seg => impl.arrive g time (sock.subflow irs) seg keep
+        | some seg => impl.arrive g time (sock.subflow impl.tcpView irs) seg keep
       impl.afterArrival g time sock result irs reopens
 
 /-- RFC 8684 §3 to §3.3.5: the host's step as the composition of the parts.
 A new incarnation starts with the keys of the live ones (`liveKeys`) and its
 own seed. -/
-noncomputable def Parts.hostOf {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) : HostInput Seed → Host σ Seed
+noncomputable def Parts.hostOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) : HostInput Seed → Host σ τ Seed
   | .start c seed =>
     { h with conns := h.conns ++ [(seed, impl.start c (impl.liveKeys (h.conns.map (·.2))))] }
   | .socket t config passive =>
     if h.sockets.any (·.tuple == t) then h
-    else { h with sockets := h.sockets ++ [{ tuple := t, tcb := socketTcb config passive time }] }
+    else { h with sockets := h.sockets ++ [{ tuple := t, tcb := impl.openSocket config passive time }] }
   | .tcp k ch e keep => impl.tcpEvent h time k ch e keep
   | .input i x => if fromApplication x then impl.give h time i x else h
-  | .drain => { h with toTcp := [], tcpEffects := [], toApp := [] }
+  | .drain =>
+    { h with
+      conns := h.conns.map (fun (seed, st) =>
+        (seed, impl.step (impl.entropy seed) st (impl.view st).now .drain))
+      toTcp := [], tcpEffects := [], toApp := [] }
 
 /-- The hosts reached from the empty host by host inputs, every incarnation
 with configuration `c`. A seed comes from the entropy service (`seeds`). -/
-inductive Impl.HostReachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config) :
-    Host σ Seed → Prop where
-  | empty : impl.HostReachable c {}
-  | start {h : Host σ Seed} {time : Nat} {seed : Seed} : impl.HostReachable c h →
+inductive Impl.HostReachable {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (c : Config) :
+    η → Prop where
+  | empty : impl.HostReachable c impl.empty
+  | start {h : η} {time : Nat} {seed : Seed} : impl.HostReachable c h →
       seed ∈ impl.seeds → impl.HostReachable c (impl.host h time (.start c seed))
-  | step {h : Host σ Seed} {time : Nat} {x : HostInput Seed} : impl.HostReachable c h →
+  | step {h : η} {time : Nat} {x : HostInput Seed} : impl.HostReachable c h →
       (∀ c' seed, x ≠ .start c' seed) → impl.HostReachable c (impl.host h time x)
 
 /-- What an implementation proves, for configuration `c` and runs of at most
@@ -3200,15 +3480,21 @@ inductive Impl.HostReachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
 * `sendSound`, `sendComplete`: the options sent are the codec's writing of
   the engine's options, and an output whose options can be written is sent.
 * `progress`: the binding reports TCP's actual state.
-* `tcp`: TCP below ignores a `SegmentIgnored` segment as a whole and is
-  TCP's own step otherwise (`Obligations.tcp_ignored`).
+* `openSocket`, `tcp`: TCP below, in the implementation's own types and read
+  through `tcpView` and `effectView`, opens sockets as the TCP spec does,
+  ignores a `SegmentIgnored` segment as a whole, excludes signaling duplicate
+  ACKs from loss recovery before effects, and otherwise uses TCP's own step
+  (`Obligations.tcp_ignored`, `tcpStepWith_ordinary`). This is the TCP engine's
+  refinement, reused on the host's MPTCP sockets.
 * `routeJoin`, `routeEstablished`, `routeOpen`, `liveKeys`: the host routes
   JOIN SYNs by token, segments of a bound subflow by tuple, and the SYN that
   opens a connection to a listening incarnation; it gives each new
   incarnation the live keys.
 * `entropy`: the keys are hard to guess.
-* `host`: the host's step is `hostOf`, the composition of the parts above. It
-  is what makes the other fields constrain a run: TCP's state is what `tcp`
+* `empty`, `host`: the host, in the implementation's own type and read
+  through `hostView`, starts empty and steps as `hostOf`, the composition of
+  the parts above. It is what makes the other fields constrain a run: TCP's
+  state is what `tcp`
   computes (`Obligations.host_tcp`), arriving segments reach the engine
   through `receive` and `route` (`Obligations.dispatch_segment`), every
   segment TCP accepts does, the RST that answers our SYN included
@@ -3219,7 +3505,7 @@ inductive Impl.HostReachable {σ Seed : Type} (impl : Impl σ Seed) (c : Config)
   reach TCP through `send` (`Obligations.deliver_toTcp`), and the live keys
   and seeds reach the incarnations (`Obligations.host_start`,
   `Obligations.hostReachable`). -/
-structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl σ Seed) :
+structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl : Impl σ τ ε η Seed) :
     Prop where
   /-- RFC 8684 §3.1 and §3.3: a new incarnation is `Initial`. -/
   start : ∀ keys, impl.view (impl.start c keys) = Initial c keys
@@ -3232,7 +3518,7 @@ structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl �
   /-- RFC 8684 §3 and §4: a delivered segment is the projection of the TCP
   segment with its decoded options. -/
   receiveSound : ∀ sub seg r, impl.receive sub seg = some r →
-    r = segmentOf sub seg (optionsOf (tcpFlags seg) (rawOptions seg))
+    r = segmentOf (sub.view impl.tcpView) seg (optionsOf (tcpFlags seg) (rawOptions seg))
   /-- RFC 8684 §3.1 and RFC 6824 §3.1: a segment to ignore is not delivered. -/
   receiveIgnored : ∀ sub seg, SegmentIgnored (tcpFlags seg) (rawOptions seg) →
     impl.receive sub seg = none
@@ -3244,10 +3530,19 @@ structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl �
   /-- An output whose options can be written is sent. -/
   sendComplete : ∀ r, (∃ opts, SendWire r opts) → (impl.send r).isSome
   /-- RFC 8684 §3, §3.3.4 and §3.3.5: TCP's actual state after an event. -/
-  progress : ∀ sub after, impl.progress sub after = progressOf sub after
+  progress : ∀ sub after,
+    impl.progress sub after = progressOf (sub.view impl.tcpView) (impl.tcpView after)
+  /-- RFC 9293 §3.9.1.1 and §3.10.1: a new socket's TCP state is the TCP
+  spec's (`socketTcb`). -/
+  openSocket : ∀ config passive time,
+    impl.tcpView (impl.openSocket config passive time) = socketTcb config passive time
   /-- RFC 6824 §3.1 and RFC 9293 §3.10: TCP on the host's MPTCP sockets
-  silently ignores a segment to ignore, before it processes it. -/
-  tcp : ∀ t ch time e, impl.tcp t ch time e = tcpStepWith t ch time e
+  silently ignores a segment to ignore before it processes it,
+  excludes signaling duplicate ACKs from loss recovery, and otherwise uses
+  TCP's step, as read through `tcpView` and `effectView`. -/
+  tcp : ∀ t ch time e,
+    (impl.tcpView (impl.tcpResult t ch time e).1, (impl.tcpResult t ch time e).2) =
+      tcpStepWith (impl.tcpView t) ch time e
   /-- RFC 8684 §3.2: a JOIN SYN goes to the incarnation whose token it names,
   and to none when no keyed incarnation has that token; the host then refuses
   it (`Parts.refuse`, `Obligations.host_refuse`). -/
@@ -3275,31 +3570,47 @@ structure Obligations {σ Seed : Type} (c : Config) (draws : Nat) (impl : Impl �
   liveKeys : ∀ conns, impl.liveKeys conns = liveKeysOf (conns.map impl.view)
   /-- RFC 8684 §3.1: "The key MUST be hard to guess." -/
   entropy : RandomSourceHardToGuess impl.seeds draws impl.entropy
+  /-- The host starts with no incarnation, socket or queued item. -/
+  empty : impl.hostView impl.empty = {}
   /-- RFC 8684 §3 to §3.3.5: the host's step is the composition of the
   parts. -/
-  host : ∀ h time x, impl.host h time x = impl.hostOf h time x
+  host : ∀ h time x, impl.hostView (impl.host h time x) = impl.hostOf (impl.hostView h) time x
+
+/-- TCP's state and effects obey the complete MPTCP binding, including the
+signaling duplicate-ACK exception, through the implementation's views. -/
+theorem Obligations.tcpResult_step {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {e : TcpSpec.Event}
+    (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
+    impl.tcpView (impl.tcpResult t ch time e).1 = (tcpStepWith (impl.tcpView t) ch time e).1 ∧
+      (impl.tcpResult t ch time e).2 = (tcpStepWith (impl.tcpView t) ch time e).2 := by
+  have := h.tcp t ch time e
+  rw [← this]
+  exact ⟨rfl, rfl⟩
 
 /-- RFC 8684 §3.1: a new incarnation starts as `Initial` with the keys of the
 host's live incarnations. -/
-theorem Obligations.host_start {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) (hs : Host σ Seed) (time : Nat) (seed : Seed) :
-    (impl.host hs time (.start c seed)).conns =
-      hs.conns ++ [(seed, impl.start c (impl.liveKeys (hs.conns.map (·.2))))] ∧
-    impl.view (impl.start c (impl.liveKeys (hs.conns.map (·.2)))) =
-      Initial c (liveKeysOf ((hs.conns.map (·.2)).map impl.view)) := by
+theorem Obligations.host_start {σ τ ε η Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ τ ε η Seed}
+    (h : Obligations c draws impl) (hs : η) (time : Nat) (seed : Seed) :
+    (impl.hostView (impl.host hs time (.start c seed))).conns =
+      (impl.hostView hs).conns ++
+        [(seed, impl.start c (impl.liveKeys ((impl.hostView hs).conns.map (·.2))))] ∧
+    impl.view (impl.start c (impl.liveKeys ((impl.hostView hs).conns.map (·.2)))) =
+      Initial c (liveKeysOf (((impl.hostView hs).conns.map (·.2)).map impl.view)) := by
   refine ⟨by rw [h.host]; rfl, ?_⟩
   rw [h.start, h.liveKeys]
 
 /-- RFC 8684 §3 and §3.2: a segment reaches an incarnation of the host as the
 projection of the TCP segment, with its decoded options, on the path its
 tuple has in that incarnation. -/
-theorem Obligations.dispatch_segment {σ Seed : Type} {c : Config} {draws : Nat}
-    {impl : Impl σ Seed} (h : Obligations c draws impl) {hs : Host σ Seed} {sub : Subflow}
+theorem Obligations.dispatch_segment {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {hs : Host σ τ Seed} {sub : Subflow τ}
     {seg : TcpSpec.Segment} {keep : Bool} {i : Nat} {input : Input}
     (hd : impl.dispatch hs sub seg keep = some (i, input)) :
     ∃ e, hs.conns[i]? = some e ∧ impl.route (hs.conns.map (·.2))
-        (segmentOf { sub with path := 0 } seg (optionsOf (tcpFlags seg) (rawOptions seg))) = some i ∧
-      input = .packet (segmentOf { sub with path := pathFor (impl.view e.2) sub.tuple } seg
+        (segmentOf ({ sub with path := 0 }.view impl.tcpView) seg
+          (optionsOf (tcpFlags seg) (rawOptions seg))) = some i ∧
+      input = .packet (segmentOf
+        ({ sub with path := pathFor (impl.view e.2) sub.tuple }.view impl.tcpView) seg
         (optionsOf (tcpFlags seg) (rawOptions seg))) keep := by
   simp only [Parts.dispatch, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hd
   obtain ⟨r, hr, j, hj, e, he, hie⟩ := hd
@@ -3308,8 +3619,8 @@ theorem Obligations.dispatch_segment {σ Seed : Type} {c : Config} {draws : Nat}
   subst this
   exact ⟨e, he, hj, rfl⟩
 
-theorem Impl.deliver_conns {σ Seed : Type} (impl : Impl σ Seed) (i : Nat) :
-    ∀ (outs : List Output) (h : Host σ Seed),
+theorem Impl.deliver_conns {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (i : Nat) :
+    ∀ (outs : List Output) (h : Host σ τ Seed),
       (impl.deliver h i outs).conns = h.conns ∧ (impl.deliver h i outs).sockets = h.sockets
   | [], _ => ⟨rfl, rfl⟩
   | o :: rest, h => by
@@ -3322,7 +3633,7 @@ theorem Impl.deliver_conns {σ Seed : Type} (impl : Impl σ Seed) (i : Nat) :
     have := impl.deliver_conns i rest (impl.deliverOne h i o)
     exact ⟨this.1.trans hone.1, this.2.trans hone.2⟩
 
-theorem Impl.deliverOne_toTcp {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (i : Nat)
+theorem Impl.deliverOne_toTcp {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (i : Nat)
     (o : Output) : (impl.deliverOne h i o).toTcp = h.toTcp ++ (impl.requestOf o).toList := by
   cases o with
   | transmit r =>
@@ -3332,8 +3643,8 @@ theorem Impl.deliverOne_toTcp {σ Seed : Type} (impl : Impl σ Seed) (h : Host �
 
 /-- RFC 8684 §3: the requests a delivery hands to TCP are the `transmit`
 outputs, in order, each with the options `send` writes. -/
-theorem Impl.deliver_toTcp {σ Seed : Type} (impl : Impl σ Seed) (i : Nat) :
-    ∀ (outs : List Output) (h : Host σ Seed),
+theorem Impl.deliver_toTcp {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (i : Nat) :
+    ∀ (outs : List Output) (h : Host σ τ Seed),
       (impl.deliver h i outs).toTcp = h.toTcp ++ outs.filterMap impl.requestOf
   | [], _ => by simp [Parts.deliver]
   | o :: rest, h => by
@@ -3344,8 +3655,8 @@ theorem Impl.deliver_toTcp {σ Seed : Type} (impl : Impl σ Seed) (i : Nat) :
 /-- RFC 8684 §3: every request a delivery hands to TCP is a `transmit` output
 on its own tuple with the codec's writing of its options, and every
 `transmit` whose options can be written is handed to TCP. -/
-theorem Obligations.deliver_toTcp {σ Seed : Type} {c : Config} {draws : Nat}
-    {impl : Impl σ Seed} (h : Obligations c draws impl) (hs : Host σ Seed) (i : Nat)
+theorem Obligations.deliver_toTcp {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : Host σ τ Seed) (i : Nat)
     (outs : List Output) :
     (∀ q ∈ (impl.deliver hs i outs).toTcp, q ∈ hs.toTcp ∨
       (.transmit q.segment ∈ outs ∧ q.tuple = q.segment.tuple ∧ SendWire q.segment q.options)) ∧
@@ -3365,39 +3676,39 @@ theorem Obligations.deliver_toTcp {σ Seed : Type} {c : Config} {draws : Nat}
     refine ⟨⟨r.tuple, r, opts⟩, List.mem_append_right _ (List.mem_filterMap.mpr ⟨_, hr, ?_⟩), rfl⟩
     simp [Parts.requestOf, hopts]
 
-theorem Impl.feed_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time i : Nat)
+theorem Impl.feed_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.feed h time i x).sockets = h.sockets := by
   unfold Parts.feed
   split
   · rfl
   · split
     · exact (impl.deliver_conns i _ _).2
-    · rfl
+    · split <;> rfl
 
-theorem Impl.give_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time i : Nat)
+theorem Impl.give_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.give h time i x).sockets = h.sockets := by
   unfold Parts.give
   split
   · rfl
   · split <;> simp only [Impl.feed_sockets]
 
-theorem Impl.arrive_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat)
-    (sub : Subflow) (seg : TcpSpec.Segment) (keep : Bool) :
+theorem Impl.arrive_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
+    (sub : Subflow τ) (seg : TcpSpec.Segment) (keep : Bool) :
     (impl.arrive h time sub seg keep).sockets = h.sockets := by
   unfold Parts.arrive
   split
   · rfl
   · exact impl.give_sockets _ _ _ _
 
-theorem Impl.report_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat)
-    (t : Tuple) (after : TcpSpec.Tcb) (irs : Int) :
+theorem Impl.report_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
+    (t : Tuple) (after : τ) (irs : Int) :
     (impl.report h time t after irs).sockets = h.sockets := by
   unfold Parts.report
   split
   · rfl
   · exact impl.give_sockets _ _ _ _
 
-theorem Impl.tell_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat)
+theorem Impl.tell_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
     (t : Tuple) (f : Path → Option Input) : (impl.tell h time t f).sockets = h.sockets := by
   unfold Parts.tell
   split
@@ -3406,24 +3717,24 @@ theorem Impl.tell_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Se
     · rfl
     · exact impl.give_sockets _ _ _ _
 
-theorem Impl.endPath_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed) (time : Nat)
+theorem Impl.endPath_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
     (t : Tuple) (e : Option PathEnd) : (impl.endPath h time t e).sockets = h.sockets := by
   unfold Parts.endPath
   split
   · rfl
   · exact impl.tell_sockets _ _ _ _
 
-theorem Impl.beforeArrival_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed)
-    (time k : Nat) (sock : Socket) (result : TcpSpec.Tcb × List TcpSpec.Effect)
+theorem Impl.beforeArrival_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed)
+    (time k : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect)
     (irs : Option Int) (reopens : Bool) (ack : Option Nat) :
     (impl.beforeArrival h time k sock result irs reopens ack).sockets =
-      (h.afterTcp k sock result (keptIrs result.1 irs)).sockets := by
+      (h.afterTcp k sock result (keptIrs (impl.tcpView result.1) irs)).sockets := by
   cases reopens <;> cases ack <;>
     simp only [Parts.beforeArrival, Bool.false_eq_true, ↓reduceIte, Impl.tell_sockets,
       Impl.endPath_sockets]
 
-theorem Impl.afterArrival_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Host σ Seed)
-    (time : Nat) (sock : Socket) (result : TcpSpec.Tcb × List TcpSpec.Effect)
+theorem Impl.afterArrival_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed)
+    (time : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect)
     (irs : Option Int) (reopens : Bool) :
     (impl.afterArrival h time sock result irs reopens).sockets = h.sockets := by
   cases irs <;> cases reopens <;>
@@ -3432,36 +3743,40 @@ theorem Impl.afterArrival_sockets {σ Seed : Type} (impl : Impl σ Seed) (h : Ho
 
 /-- RFC 9293 §3.10 and RFC 8684 §3.3.1: after a TCP event on a socket that
 does not bring in a segment to ignore or a JOIN SYN to refuse, the host keeps
-TCP's own step of the state it kept for that socket. The socket's initial
-receive sequence number is set by an accepted SYN that starts a receive
-sequence (`irsAfter`) and kept while TCP has one (`keptIrs`). -/
-theorem Obligations.host_tcp {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
-    (e : TcpSpec.Event) (keep : Bool) (sock : Socket) (hk : hs.sockets[k]? = some sock)
-    (he : ¬ EventIgnored e)
-    (hn : impl.joinRefused hs
-      (sock.subflow (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
-      (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e) = none) :
-    (impl.host hs time (.tcp k ch e keep)).sockets[k]? =
-      some ⟨sock.tuple, (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1,
-        keptIrs (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1
-          (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))⟩ := by
+TCP's step of the state it kept for that socket, whose view obeys the MPTCP
+TCP binding, including its signaling exception. The socket's initial receive sequence number is set by an
+accepted SYN that starts a receive sequence (`irsAfter`) and kept while TCP
+has one (`keptIrs`). -/
+theorem Obligations.host_tcp {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
+    (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
+    (hn : impl.joinRefused (impl.hostView hs)
+      (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs
+        (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))
+      (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) = none) :
+    ∃ after, (impl.hostView (impl.host hs time (.tcp k ch e keep))).sockets[k]? =
+        some ⟨sock.tuple, after, keptIrs (impl.tcpView after)
+          (irsAfter (impl.tcpView sock.tcb) sock.irs
+            (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e))⟩ ∧
+      impl.tcpView after = (tcpStepWith (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e).1 := by
+  refine ⟨(impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1, ?_,
+    (h.tcpResult_step sock.tcb ch _).1⟩
   rw [h.host]
-  have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
-      TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
-    rw [h.tcp]; unfold tcpStepWith; simp [he]
-  have hlen : k < hs.sockets.length := (List.getElem?_eq_some_iff.mp hk).1
-  have hset : ∀ g : Host σ Seed, g.sockets = (hs.afterTcp k sock
-      (impl.tcp sock.tcb ch ((time : Rat) / 1000) e)
-      (keptIrs (impl.tcp sock.tcb ch ((time : Rat) / 1000) e).1
-        (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))).sockets →
+  have hlen : k < (impl.hostView hs).sockets.length := (List.getElem?_eq_some_iff.mp hk).1
+  have hset : ∀ g : Host σ τ Seed, g.sockets = ((impl.hostView hs).afterTcp k sock
+      (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e)
+      (keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1)
+        (irsAfter (impl.tcpView sock.tcb) sock.irs
+          (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))).sockets →
       g.sockets[k]? =
-        some ⟨sock.tuple, (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1,
-          keptIrs (TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e).1
-            (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e))⟩ := by
+        some ⟨sock.tuple, (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1,
+          keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1)
+            (irsAfter (impl.tcpView sock.tcb) sock.irs
+              (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e))⟩ := by
     intro g hg
     rw [hg]
-    simp [Host.afterTcp, ht, hlen]
+    simp [Host.afterTcp, hlen]
   simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, hn]
   apply hset
   rw [Impl.afterArrival_sockets]
@@ -3471,10 +3786,10 @@ theorem Obligations.host_tcp {σ Seed : Type} {c : Config} {draws : Nat} {impl :
 
 /-- The incarnations of a host each run with the random source of a seed
 from the entropy service, from a state reachable from `start`. -/
-def Impl.HostInv {σ Seed : Type} (impl : Impl σ Seed) (c : Config) (h : Host σ Seed) : Prop :=
+def Impl.HostInv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (c : Config) (h : Host σ τ Seed) : Prop :=
   ∀ e ∈ h.conns, e.1 ∈ impl.seeds ∧ ∃ keys, impl.Reachable c keys (impl.entropy e.1) e.2
 
-theorem Impl.feed_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : Host σ Seed}
+theorem Impl.feed_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.feed h time i x) := by
   unfold Parts.feed
   split
@@ -3490,9 +3805,9 @@ theorem Impl.feed_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : H
         obtain ⟨hseed, keys, hreach⟩ := hi old (List.mem_of_getElem? hold)
         obtain ⟨hle, ht, ha⟩ := hadm
         exact ⟨hseed, keys, .step hreach hle ht ha⟩
-    · exact hi
+    · split <;> exact hi
 
-theorem Impl.give_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : Host σ Seed}
+theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
   unfold Parts.give
   split
@@ -3501,7 +3816,7 @@ theorem Impl.give_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : H
     · exact impl.feed_inv (impl.feed_inv hi _ _ _) _ _ _
     · exact impl.feed_inv hi _ _ _
 
-theorem Impl.tell_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : Host σ Seed}
+theorem Impl.tell_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time : Nat) (t : Tuple) (f : Path → Option Input) :
     impl.HostInv c (impl.tell h time t f) := by
   unfold Parts.tell
@@ -3511,7 +3826,7 @@ theorem Impl.tell_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : H
     · exact hi
     · exact impl.give_inv hi _ _ _
 
-theorem Impl.endPath_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : Host σ Seed}
+theorem Impl.endPath_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time : Nat) (t : Tuple) (e : Option PathEnd) :
     impl.HostInv c (impl.endPath h time t e) := by
   unfold Parts.endPath
@@ -3519,13 +3834,13 @@ theorem Impl.endPath_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h 
   · exact hi
   · exact impl.tell_inv hi _ _ _
 
-theorem Impl.tcpEvent_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h : Host σ Seed}
+theorem Impl.tcpEvent_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time k : Nat) (ch : TcpSpec.Choice) (e : TcpSpec.Event)
     (keep : Bool) : impl.HostInv c (impl.tcpEvent h time k ch e keep) := by
   have before : ∀ sock result irs reopens ack,
       impl.HostInv c (impl.beforeArrival h time k sock result irs reopens ack) := by
     intro sock result irs reopens ack
-    have h1 : impl.HostInv c (h.afterTcp k sock result (keptIrs result.1 irs)) := hi
+    have h1 : impl.HostInv c (h.afterTcp k sock result (keptIrs (impl.tcpView result.1) irs)) := hi
     cases reopens <;> cases ack <;>
       simp only [Parts.beforeArrival, Bool.false_eq_true, ↓reduceIte]
     · exact h1
@@ -3567,11 +3882,11 @@ theorem Impl.tcpEvent_inv {σ Seed : Type} (impl : Impl σ Seed) {c : Config} {h
 /-- RFC 8684 §3.1: every incarnation of a reachable host runs with the random
 source of a seed from the entropy service, and is a reachable state of the
 engine from `start`. -/
-theorem Obligations.hostReachable {σ Seed : Type} {c : Config} {draws : Nat}
-    {impl : Impl σ Seed} (h : Obligations c draws impl) {hs : Host σ Seed}
-    (hr : impl.HostReachable c hs) : impl.HostInv c hs := by
+theorem Obligations.hostReachable {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {hs : η}
+    (hr : impl.HostReachable c hs) : impl.HostInv c (impl.hostView hs) := by
   induction hr with
-  | empty => intro e he; cases he
+  | empty => intro e he; rw [h.empty] at he; cases he
   | @start hs time seed _ hseed ih =>
     intro e he
     rw [(h.host_start hs time seed).1] at he
@@ -3591,10 +3906,56 @@ theorem Obligations.hostReachable {σ Seed : Type} {c : Config} {draws : Nat}
       split
       · exact impl.give_inv ih _ _ _
       · exact ih
-    | drain => exact ih
+    | drain =>
+      intro e he
+      simp only [Parts.hostOf] at he
+      obtain ⟨old, hold, rfl⟩ := List.mem_map.mp he
+      obtain ⟨hseed, keys, reached⟩ := ih old hold
+      exact ⟨hseed, keys, .step reached (Nat.le_refl _) (fun _ => rfl) True.intro⟩
+
+/-- Every admitted transition returns a state in which finalization has
+already run, so consuming its output cannot trigger a second close. -/
+theorem Obligations.reachable_finished {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {keys : List UInt64} {random : RandomSource} {st : σ}
+    (reached : impl.Reachable c keys random st) : finish (impl.view st) = impl.view st := by
+  cases reached with
+  | start => rw [h.start]; rfl
+  | step hr hle ht ha =>
+    rw [h.step valid _ _ _ _ _ hr hle ht ha]
+    exact finish_idempotent _
+
+/-- Consuming an incarnation's output preserves its complete protocol state. -/
+theorem Obligations.drain_step {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {keys : List UInt64} {random : RandomSource} {st : σ}
+    (reached : impl.Reachable c keys random st) :
+    impl.view (impl.step random st (impl.view st).now .drain) =
+      { impl.view st with output := [] } := by
+  rw [h.step valid keys random st (impl.view st).now .drain reached
+    (Nat.le_refl _) (fun _ => rfl) True.intro]
+  change finish { impl.view st with output := [] } = _
+  have normalized := h.reachable_finished valid reached
+  calc
+    _ = finish { finish (impl.view st) with output := [] } := by rw [normalized]
+    _ = { finish (impl.view st) with output := [] } := finish_clear_output _
+    _ = { impl.view st with output := [] } := by rw [normalized]
+
+/-- Host queue consumption also consumes every incarnation's handed-on
+outputs; the engine cannot retain an ever-growing copy of that history. -/
+theorem Obligations.host_drain {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {hs : η} (reached : impl.HostReachable c hs) (time : Nat) :
+    ∀ e ∈ (impl.hostView (impl.host hs time .drain)).conns, (impl.view e.2).output = [] := by
+  rw [h.host]
+  intro e he
+  simp only [Parts.hostOf] at he
+  obtain ⟨old, hold, rfl⟩ := List.mem_map.mp he
+  obtain ⟨_, keys, hr⟩ := h.hostReachable reached old hold
+  rw [h.drain_step valid hr]
 
 /-- An admitted input on a reachable state is a `Step`. -/
-theorem Obligations.step_Step {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+theorem Obligations.step_Step {σ τ ε η Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ τ ε η Seed}
     (h : Obligations c draws impl) (hc : ValidConfig c) {keys : List UInt64}
     {random : RandomSource} {st : σ} {time : Nat} {input : Input}
     (hr : impl.Reachable c keys random st) (hle : (impl.view st).now ≤ time)
@@ -3604,7 +3965,7 @@ theorem Obligations.step_Step {σ Seed : Type} {c : Config} {draws : Nat} {impl 
   ⟨hle, ht, ha, h.step hc keys random st time input hr hle ht ha⟩
 
 /-- The implementation's events are a spec `Run` from `Initial`. -/
-theorem Obligations.run {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
+theorem Obligations.run {σ τ ε η Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ τ ε η Seed}
     (h : Obligations c draws impl) (hc : ValidConfig c) (keys : List UInt64)
     (random : RandomSource) (steps : List (Nat × Input))
     (ha : impl.Admits random (impl.start c keys) steps) :
@@ -3622,7 +3983,7 @@ theorem Obligations.run {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl
   rwa [h.start] at this
 
 /-- The spec's own transition system meets `start` and `step`. -/
-theorem start_step_of_spec {Seed : Type} (impl : Impl State Seed) (c : Config)
+theorem start_step_of_spec {τ ε η Seed : Type} (impl : Impl State τ ε η Seed) (c : Config)
     (hs : impl.start = Initial) (hv : impl.view = id)
     (ht : impl.step = fun random s time input => finish (act random { s with now := time } input)) :
     (∀ keys, impl.view (impl.start c keys) = Initial c keys) ∧
@@ -3634,44 +3995,46 @@ theorem start_step_of_spec {Seed : Type} (impl : Impl State Seed) (c : Config)
   refine ⟨fun keys => by simp [hs, hv], fun keys random st time input _ _ _ _ => by simp [hv, ht]⟩
 
 /-- RFC 6824 §3.1: an event that brings in a segment to ignore leaves TCP's
-state as it was and sends nothing. -/
-theorem Obligations.tcp_ignored {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) {e : TcpSpec.Event} (he : EventIgnored e)
-    (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat) : impl.tcp t ch time e = (t, []) := by
-  rw [h.tcp]
-  unfold tcpStepWith
-  simp [he]
+state as it was, as read, and sends nothing. -/
+theorem Obligations.tcp_ignored {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {e : TcpSpec.Event}
+    (he : EventIgnored e) (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
+    impl.tcpView (impl.tcp t ch time e).1 = impl.tcpView t ∧ (impl.tcp t ch time e).2 = [] := by
+  have := h.tcp t ch time e
+  unfold tcpStepWith at this
+  rw [ite_eq_left_of_eq_true _ _ (eq_true he)] at this
+  simp only [Parts.tcpResult, Prod.mk.injEq, List.map_eq_nil_iff] at this
+  exact this
 
 /-- RFC 6824 §3.1: a TCP event that brings in a segment to ignore leaves the
 host as it was: no incarnation, socket or queue changes. -/
-theorem Obligations.host_ignored {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
-    (e : TcpSpec.Event) (keep : Bool) (he : EventIgnored e) :
-    impl.host hs time (.tcp k ch e keep) = hs := by
+theorem Obligations.host_ignored {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (he : EventIgnored e) :
+    impl.hostView (impl.host hs time (.tcp k ch e keep)) = impl.hostView hs := by
   rw [h.host]
   simp [Parts.hostOf, Parts.tcpEvent, he]
 
 /-- RFC 8684 §3, §3.1 and RFC 5961: a TCP event whose segment TCP does not
 accept gives no incarnation a `packet`. The host keeps TCP's step and its
-effects, tells a rejected handshake ACK, and then reports TCP's state, its
-retransmission timeout and the end of its connection to the incarnation
-holding the subflow, as for an event that brings in no segment. -/
-theorem Obligations.host_dropped {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
-    (e : TcpSpec.Event) (keep : Bool) (sock : Socket) (hk : hs.sockets[k]? = some sock)
-    (he : ¬ EventIgnored e) (hd : ¬ TcpAccepts sock.tcb ch ((time : Rat) / 1000) e) :
-    impl.host hs time (.tcp k ch e keep) =
-      let step := TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e
-      impl.afterArrival (impl.beforeArrival hs time k sock step sock.irs false
-          (handshakeAckOf sock.tcb ((time : Rat) / 1000) e))
+effects (the TCP spec's step, as read: `Obligations.tcpResult_step`), tells a
+rejected handshake ACK, and then reports TCP's state, its retransmission
+timeout and the end of its connection to the incarnation holding the
+subflow, as for an event that brings in no segment. -/
+theorem Obligations.host_dropped {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
+    (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
+    (hd : ¬ TcpAccepts (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) :
+    impl.hostView (impl.host hs time (.tcp k ch e keep)) =
+      let step := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      impl.afterArrival (impl.beforeArrival (impl.hostView hs) time k sock step sock.irs false
+          (handshakeAckOf (impl.tcpView sock.tcb) ((time : Rat) / 1000) e))
         time sock step sock.irs false := by
-  have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
-      TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
-    rw [h.tcp]; unfold tcpStepWith; simp [he]
-  have ha : acceptedArrival sock.tcb ch ((time : Rat) / 1000) e = none := by
+  have ha : acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e = none := by
     simp [acceptedArrival, hd]
   rw [h.host]
-  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, ht, irsAfter,
+  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, irsAfter,
     Parts.joinRefused, Option.any_none]
 
 /-- RFC 8684 §3, §3.2 and §3.6: a TCP event whose segment `seg` TCP accepts,
@@ -3681,37 +4044,38 @@ event. This holds before TCP has a receive sequence too: the RST that answers
 our SYN in SYN-SENT reaches the engine. No handshake ACK error is told (TCP
 took the ACK, `acceptedArrival_handshakeAck`). TCP's state, its
 retransmission timeout and the end of its connection follow
-(`afterArrival`); a SYN that reopens TIME-WAIT has the old connection's end
-told before it (`beforeArrival`). -/
-theorem Obligations.host_accepted {σ Seed : Type} {c : Config} {draws : Nat}
-    {impl : Impl σ Seed} (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat)
-    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket)
-    (hk : hs.sockets[k]? = some sock) (he : ¬ EventIgnored e) (seg : TcpSpec.Segment)
-    (ha : acceptedArrival sock.tcb ch ((time : Rat) / 1000) e = some seg)
-    (hn : impl.unknownJoin hs (sock.subflow (irsAfter sock.tcb sock.irs (some seg))) seg = false) :
-    impl.host hs time (.tcp k ch e keep) =
-      let step := TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e
-      let irs := irsAfter sock.tcb sock.irs (some seg)
-      let reopens := opensReceive sock.tcb seg
+(`afterArrival`); for a SYN that starts a receive sequence (`opensReceive`),
+the end of TCP's connection, which only a TIME-WAIT reopen has, is told
+before it (`beforeArrival`). -/
+theorem Obligations.host_accepted {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
+    (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
+    (seg : TcpSpec.Segment)
+    (ha : acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e = some seg)
+    (hn : impl.unknownJoin (impl.hostView hs)
+      (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs (some seg))) seg =
+        false) :
+    impl.hostView (impl.host hs time (.tcp k ch e keep)) =
+      let step := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      let irs := irsAfter (impl.tcpView sock.tcb) sock.irs (some seg)
+      let reopens := opensReceive (impl.tcpView sock.tcb) seg
       impl.afterArrival
-        (impl.arrive (impl.beforeArrival hs time k sock step irs reopens none) time
-          (sock.subflow irs) seg keep)
+        (impl.arrive (impl.beforeArrival (impl.hostView hs) time k sock step irs reopens none)
+          time (sock.subflow impl.tcpView irs) seg keep)
         time sock step irs reopens := by
-  have ht : impl.tcp sock.tcb ch ((time : Rat) / 1000) e =
-      TcpSpec.step sock.tcb ch ((time : Rat) / 1000) e := by
-    rw [h.tcp]; unfold tcpStepWith; simp [he]
-  have hh : handshakeAckOf sock.tcb ((time : Rat) / 1000) e = none :=
+  have hh : handshakeAckOf (impl.tcpView sock.tcb) ((time : Rat) / 1000) e = none :=
     Classical.byContradiction fun hx => by
-      rw [acceptedArrival_handshakeAck sock.tcb ch _ e hx] at ha
+      rw [acceptedArrival_handshakeAck _ ch _ e hx] at ha
       cases ha
   rw [h.host]
-  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, ht, Parts.joinRefused, hn,
+  simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, Parts.joinRefused, hn,
     Bool.false_eq_true, hh, Option.any_some]
 
 /-- RFC 8684 §3.3.3 and §3.7: telling the end of TCP's connection gives the
 incarnation that holds the live subflow (`ownerOf`) the input for that
 subflow's path (`endInput`). -/
-theorem Parts.endPath_owner {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed) (time : Nat)
+theorem Parts.endPath_owner {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
     (t : Tuple) (e : PathEnd) (i id : Nat) (st : Seed × σ) (p : Path)
     (ho : ownerOf (h.conns.map fun c => impl.view c.2) t = some (i, id))
     (hi : h.conns[i]? = some st) (hp : getPath (impl.view st.2) id = some p) :
@@ -3721,8 +4085,8 @@ theorem Parts.endPath_owner {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ
 /-- When no incarnation holds a live subflow with the socket's tuple and the
 socket has no initial receive sequence number, nothing after the arrival
 reaches an incarnation. -/
-theorem Parts.afterArrival_noOwner {σ Seed : Type} (impl : Parts σ Seed) (h : Host σ Seed)
-    (time : Nat) (sock : Socket) (result : TcpSpec.Tcb × List TcpSpec.Effect) (reopens : Bool)
+theorem Parts.afterArrival_noOwner {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
+    (time : Nat) (sock : Socket τ) (result : τ × List TcpSpec.Effect) (reopens : Bool)
     (ho : ownerOf (h.conns.map fun c => impl.view c.2) sock.tuple = none) :
     impl.afterArrival h time sock result none reopens = h := by
   cases reopens
@@ -3760,10 +4124,17 @@ theorem pathEndOf_none (before after : TcpSpec.Tcb) (effects : List TcpSpec.Effe
     pathEndOf before after effects = none := by
   simp [pathEndOf, ha, hb]
 
+/-- RFC 9293 §3.3.2: a step from CLOSED or LISTEN, where TCP holds no
+connection, ends nothing. So for an accepted SYN on a closed socket or a
+listener, `beforeArrival` has no end to tell before it. -/
+theorem pathEndOf_notConnected (before after : TcpSpec.Tcb) (effects : List TcpSpec.Effect)
+    (hb : connected before = false) : pathEndOf before after effects = none := by
+  simp [pathEndOf, hb]
+
 /-- RFC 8684 §3.2: the host refuses exactly the JOIN SYNs whose token no keyed
 incarnation has. -/
-theorem Obligations.unknownJoin_iff {σ Seed : Type} {c : Config} {draws : Nat}
-    {impl : Impl σ Seed} (h : Obligations c draws impl) (hs : Host σ Seed) (sub : Subflow)
+theorem Obligations.unknownJoin_iff {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : Host σ τ Seed) (sub : Subflow τ)
     (seg : TcpSpec.Segment) :
     impl.unknownJoin hs sub seg = true ↔
       ∃ r b id tok nonce, impl.receive { sub with path := 0 } seg = some r ∧
@@ -3829,16 +4200,19 @@ theorem refusal_sendWire (t : Tuple) : SendWire (refusalSegment t) [tcpOptionOf 
 reset for a closed port, carrying the codec's writing of MP_TCPRST with
 reason "MPTCP specific error". No incarnation, socket or other queue
 changes, so TCP sends no SYN/ACK. -/
-theorem Obligations.host_refuse {σ Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ Seed}
-    (h : Obligations c draws impl) (hs : Host σ Seed) (time k : Nat) (ch : TcpSpec.Choice)
-    (e : TcpSpec.Event) (keep : Bool) (sock : Socket) (hk : hs.sockets[k]? = some sock)
-    (he : ¬ EventIgnored e) (seg : TcpSpec.Segment)
-    (hr : impl.joinRefused hs
-      (sock.subflow (irsAfter sock.tcb sock.irs (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e)))
-      (acceptedArrival sock.tcb ch ((time : Rat) / 1000) e) = some seg) :
+theorem Obligations.host_refuse {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
+    (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
+    (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
+    (seg : TcpSpec.Segment)
+    (hr : impl.joinRefused (impl.hostView hs)
+      (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs
+        (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))
+      (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) = some seg) :
     ∃ opts, SendWire (refusalSegment sock.tuple) opts ∧
-      impl.host hs time (.tcp k ch e keep) =
-        { hs with tcpEffects := hs.tcpEffects ++ refusalEffects sock.tuple opts seg } := by
+      impl.hostView (impl.host hs time (.tcp k ch e keep)) =
+        { impl.hostView hs with
+          tcpEffects := (impl.hostView hs).tcpEffects ++ refusalEffects sock.tuple opts seg } := by
   obtain ⟨opts, hopts⟩ := Option.isSome_iff_exists.mp
     (h.sendComplete (refusalSegment sock.tuple) ⟨_, refusal_sendWire sock.tuple⟩)
   refine ⟨opts, h.sendSound _ _ hopts, ?_⟩
@@ -3977,24 +4351,29 @@ theorem routeBy_open {σ : Type} (view : σ → State) (conns : List σ) (r : Se
 /-- The parts of the spec's own engine, with the adapter built from a
 codec. -/
 noncomputable def specParts {Seed : Type} (dec : Decoder) (enc : Encoder) (seeds : List Seed)
-    (entropy : Seed → RandomSource) : Parts State Seed where
+    (entropy : Seed → RandomSource) : Parts State TcpSpec.Tcb TcpSpec.Effect Seed where
   start := Initial
   step := fun random s time input => finish (act random { s with now := time } input)
   view := id
   receive := receiveWith dec
   send := sendWith enc
   progress := progressOf
+  openSocket := socketTcb
   tcp := tcpStepWith
+  tcpView := id
+  effectView := id
   route := routeBy id
   liveKeys := liveKeysOf
   seeds := seeds
   entropy := entropy
 
-/-- The spec's own engine, with the host composed from its parts. -/
+/-- The spec's own engine, with the host composed from its parts and kept as
+the `Host` record itself. -/
 noncomputable def specImpl {Seed : Type} (dec : Decoder) (enc : Encoder) (seeds : List Seed)
-    (entropy : Seed → RandomSource) : Impl State Seed :=
+    (entropy : Seed → RandomSource) :
+    Impl State TcpSpec.Tcb TcpSpec.Effect (Host State TcpSpec.Tcb Seed) Seed :=
   let parts := specParts dec enc seeds entropy
-  { toParts := parts, host := parts.hostOf }
+  { toParts := parts, empty := {}, host := parts.hostOf, hostView := id }
 
 /-- Every obligation can be met together: the spec's own engine, a codec that
 meets `CodecObligations` and an entropy service whose keys are hard to guess
@@ -4014,12 +4393,14 @@ theorem obligations_of_spec {Seed : Type} {dec : Decoder} {enc : Encoder}
       sendSound := ss
       sendComplete := sc
       progress := fun _ _ => rfl
-      tcp := fun _ _ _ _ => rfl
+      openSocket := fun _ _ _ => rfl
+      tcp := fun _ _ _ _ => by simp [Parts.tcpResult, specImpl, specParts]
       routeJoin := fun conns r b aid tok nonce hs ha hj => ?_
       routeEstablished := fun conns r hj ho hb => ?_
       routeOpen := fun conns r ho hn => ?_
       liveKeys := fun conns => by simp [specImpl, specParts]
       entropy := hent
+      empty := rfl
       host := fun h time x => rfl }
   · have := routeBy_join id conns r b aid tok nonce hs ha hj
     simpa [specImpl, specParts] using this
@@ -4054,7 +4435,7 @@ example : (segmentOf ⟨0, tuple, {}, 1000⟩ synSegment []).seq = 0 := by decid
 -- `TcpSpec.receiveSegment` on a listener.
 private def highIsn : TcpSpec.Segment :=
   { header := { seq := 2147483653, flags := { syn := true } } }
-private def highSub : Subflow := ⟨0, tuple, { state := .listen }, 2147483653⟩
+private def highSub : Subflow TcpSpec.Tcb := ⟨0, tuple, { state := .listen }, 2147483653⟩
 private def afterHighIsn : TcpSpec.Tcb :=
   (TcpSpec.receiveSegment { state := .listen } {} highIsn 0).1
 
@@ -4081,7 +4462,7 @@ example : isOpeningSyn openingSyn = true := by decide
 example : routeBy id [Initial {} [], listener] openingSyn = some 1 := by decide
 example : routeBy id [Initial {} []] openingSyn = none := by decide
 -- The listener then takes the SYN (`receiveSyn`): it leaves `listen`.
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ listener openingSyn false).phase = .synReceived := by
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ listener openingSyn false).phase = .synReceived := by
   decide
 
 -- RFC 6824 §3.1: a v0 SYN with B = 1 is ignored as a whole.
@@ -4157,15 +4538,17 @@ example : keptIrs (TcpSpec.returnToListen synRcvdTcb) (some 1000) = none := rfl
 example : irsAfter { state := .listen } none (some (synAt 5000)) = some 5000 := by decide
 
 -- The listener of the earlier example took the opening SYN on path 0 and is
--- in `synReceived`. Told `failed` for that path, the engine fails it.
+-- in `synReceived`. TCP's return to LISTEN returns the engine to its listener.
 private noncomputable def openedListener : State :=
-  receive ⟨fun _ => 7, fun _ => 0⟩ listener openingSyn false
+  receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ listener openingSyn false
 
 example : ∃ p, getPath openedListener 0 = some p ∧
-    endInput p .failed = .failed 0 ∧ Allowed ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0) :=
+    endInput p .failed = .failed 0 ∧ Allowed ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0) :=
   ⟨_, rfl, rfl, _, rfl⟩
-example : ((act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).paths.map (·.phase)) =
-    [.failed] := by rfl
+example : (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).phase = .listen ∧
+    (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).paths = [] ∧
+    (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).output = openedListener.output := by
+  exact ⟨rfl, rfl, rfl⟩
 
 -- A SYN before the window (at 1000, with one data octet at 1001 and an ACK
 -- of our SYN) is accepted: TCP trims the SYN off, takes the rest and
@@ -4218,7 +4601,7 @@ private def joinRefusal : TcpSpec.Segment :=
     options := [.unknown 30 [0x80, 1]] }
 private def joinSentPath : Path := { id := 0, tuple := tuple, phase := .joinSent }
 private def refusalRead : Segment :=
-  segmentOf (Socket.subflow ⟨tuple, synSentTcb, none⟩ none) joinRefusal
+  segmentOf (Socket.subflow id ⟨tuple, synSentTcb, none⟩ none) joinRefusal
     (optionsOf (tcpFlags joinRefusal) (rawOptions joinRefusal))
 
 example : SegmentAccepts synSentTcb {} joinRefusal 0 := by
@@ -4235,7 +4618,7 @@ private def reusable : TcpSpec.Tcb :=
   { state := .timeWait, iss := 100, sndNext := 101, rcvNext := 1001 }
 private def reopened : TcpSpec.Tcb :=
   (TcpSpec.receiveSegment reusable { reopenTimeWait := true } (synAt 5000) 200).1
-private def reopenedSub : Subflow :=
+private def reopenedSub : Subflow TcpSpec.Tcb :=
   ⟨0, tuple, reusable, (irsAfter reusable (some 1000) (some (synAt 5000))).getD 0⟩
 
 example : SegmentAccepts reusable { reopenTimeWait := true } (synAt 5000) 200 := by
@@ -4260,7 +4643,7 @@ private def listeningAgain : TcpSpec.Tcb :=
 example : listeningAgain.state = .listen ∧ keptIrs listeningAgain (some 1000) = none := by
   decide
 example : let irs := irsAfter listeningAgain (keptIrs listeningAgain (some 1000)) (some (synAt 5000))
-    let sub : Subflow := ⟨0, tuple, listeningAgain, irs.getD 0⟩
+    let sub : Subflow TcpSpec.Tcb := ⟨0, tuple, listeningAgain, irs.getD 0⟩
     let after := (TcpSpec.receiveSegment listeningAgain {} (synAt 5000) 200).1
     (segmentOf sub (synAt 5000) []).seq = 0 ∧
       (progressOf sub after).receiveNext = 1 := by decide
@@ -4274,7 +4657,7 @@ private def newSynAck : TcpSpec.Segment :=
 
 example : activeAgain.state = .synSent ∧ keptIrs activeAgain (some 1000) = none := by decide
 example : let irs := irsAfter activeAgain (keptIrs activeAgain (some 1000)) (some newSynAck)
-    let sub : Subflow := ⟨0, tuple, activeAgain, irs.getD 0⟩
+    let sub : Subflow TcpSpec.Tcb := ⟨0, tuple, activeAgain, irs.getD 0⟩
     let after := (TcpSpec.receiveSegment activeAgain {} newSynAck 200).1
     after.state = .established ∧ (segmentOf sub newSynAck []).seq = 0 ∧
       (progressOf sub after).receiveNext = 1 := by decide
@@ -4297,21 +4680,59 @@ private def joinState : State :=
   { Initial {} [] with phase := .established, paths := [joinSentPath] }
 
 example : routeBy id [joinState] refusalRead = some 0 := by decide
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).failedEndpoints =
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).failedEndpoints =
     [tuple.remoteEnd] := by rfl
-example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).paths.map (·.phase)) =
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).paths.map (·.phase)) =
     [.failed] := by rfl
 
-private noncomputable def refusalParts : Parts State Unit :=
-  specParts decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0⟩)
-private def refusalHost : Host State Unit :=
+private noncomputable def refusalParts : Parts State TcpSpec.Tcb TcpSpec.Effect Unit :=
+  specParts decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0, fun _ => true⟩)
+private def refusalHost : Host State TcpSpec.Tcb Unit :=
   { conns := [((), joinState)], sockets := [⟨tuple, synSentTcb, none⟩] }
 
+-- RFC 8684 section 3.6: a permanent refusal prevents another JOIN to the
+-- same endpoint even after address discovery refreshes failedEndpoints.
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).paths.map
+    (·.retryAllowed)) = [false] := rfl
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState
+    { refusalRead with options := [.tcpRst true .mptcpSpecific] } false).paths.map
+    (·.retryAllowed)) = [true] := rfl
+
+private def openingState (active : Bool) : State :=
+  { Initial {} [] with
+    phase := if active then .synSent else .synReceived
+    initiator := active
+    original := some tuple
+    initialPath := some 0
+    paths := [{ id := 0, tuple }] }
+
+private def openingHost (active : Bool) : Host State TcpSpec.Tcb Unit :=
+  { conns := [((), openingState active)], sockets :=
+    [if active then ⟨tuple, synSentTcb, none⟩ else ⟨tuple, passiveTcb, some 1000⟩] }
+
+-- A reset is handled before plain-TCP negotiation fallback.
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState true) refusalRead false).phase = .closed ∧
+    (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState true) refusalRead false).output = [.failed] :=
+  ⟨rfl, rfl⟩
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState false) refusalRead false).phase = .listen ∧
+    (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState false) refusalRead false).output = [] :=
+  ⟨rfl, rfl⟩
+
 -- Exercise the composition from a TCP event with no IRS all the way to
--- the JOIN failure, including the endpoint recorded for retry policy.
-example : ((refusalParts.tcpEvent refusalHost 0 0 {}
-    (.segment { segment := joinRefusal } 0) false).conns.map
-      (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]] := by
+-- failure. Once the path has ended, TCP's end report cannot process it again.
+private theorem refusal_result (st : State)
+    (route : routeBy id [st] refusalRead = some 0)
+    (hpath : pathFor st tuple = 0)
+    (hadm : Admitted ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))
+    (hno : ownerOf [refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0
+      (.packet refusalRead false)] tuple = none) :
+    (refusalParts.tcpEvent { refusalHost with conns := [((), st)] } 0 0 {}
+      (.segment { segment := joinRefusal } 0) false).conns =
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))] := by
+  let refusalHost : Host State TcpSpec.Tcb Unit :=
+    { conns := [((), st)], sockets := [⟨tuple, synSentTcb, none⟩] }
+  change (refusalParts.tcpEvent refusalHost 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns = _
   have hi : ¬ SegmentIgnored (tcpFlags joinRefusal) (rawOptions joinRefusal) := by
     rintro ⟨b, hb, e, he, _⟩
     have hb' : b = [30, 4, 0x80, 1] := by
@@ -4333,7 +4754,7 @@ example : ((refusalParts.tcpEvent refusalHost 0 0 {}
       unfold SegmentAccepts
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by decide))]
       exact ⟨by decide, by decide⟩
-  let sub := (Socket.mk tuple synSentTcb none).subflow none
+  let sub := (Socket.mk tuple synSentTcb none).subflow id none
   have hr : refusalParts.receive sub joinRefusal = some refusalRead := by
     change receiveWith decode sub joinRefusal = some refusalRead
     unfold receiveWith
@@ -4350,53 +4771,71 @@ example : ((refusalParts.tcpEvent refusalHost 0 0 {}
             refusalHost.conns[i]?).isNone) = true then some joinRefusal else none) = none
     rw [hr]
     rfl
-  let result := refusalParts.tcp synSentTcb {} (((0 : Nat) : Rat) / 1000)
+  let result := refusalParts.tcpResult synSentTcb {} (((0 : Nat) : Rat) / 1000)
     (.segment { segment := joinRefusal } 0)
-  let g := refusalHost.afterTcp 0 ⟨tuple, synSentTcb, none⟩ result (keptIrs result.1 none)
+  let g := refusalHost.afterTcp 0 ⟨tuple, synSentTcb, none⟩ result
+    (keptIrs (refusalParts.tcpView result.1) none)
   have hd : refusalParts.dispatch g sub joinRefusal false =
       some (0, .packet refusalRead false) := by
     unfold Parts.dispatch
     change (refusalParts.receive sub joinRefusal).bind _ = _
     rw [hr]
     simp only [Option.bind_some]
-    have route : refusalParts.route (g.conns.map (·.2)) refusalRead = some 0 := by
-      change routeBy id [joinState] refusalRead = some 0
-      decide
-    rw [route]
+    have hrouting : refusalParts.route (g.conns.map (·.2)) refusalRead = some 0 := route
+    rw [hrouting]
+    change some (0, Input.packet { refusalRead with path := pathFor st tuple } false) = _
+    rw [hpath]
     rfl
   have hh : handshakeAckOf synSentTcb (((0 : Nat) : Rat) / 1000)
       (.segment { segment := joinRefusal } 0) = none :=
     Classical.byContradiction fun hx => by
       rw [acceptedArrival_handshakeAck synSentTcb {} _ _ hx] at ha
       cases ha
-  simp only [Parts.tcpEvent, he, ↓reduceIte, refusalHost, List.getElem?_cons_zero]
+  have hv : refusalParts.tcpView synSentTcb = synSentTcb := rfl
+  simp only [Parts.tcpEvent, he, ↓reduceIte, refusalHost, List.getElem?_cons_zero, hv]
   rw [ha]
   have hirs : irsAfter synSentTcb none (some joinRefusal) = none := rfl
   rw [hirs, hh]
-  change ((match refusalParts.joinRefused refusalHost sub (some joinRefusal) with
+  change (match refusalParts.joinRefused refusalHost sub (some joinRefusal) with
     | some seg => refusalParts.refuse refusalHost tuple seg
     | none => refusalParts.afterArrival (refusalParts.arrive g 0 sub joinRefusal false) 0
-        ⟨tuple, synSentTcb, none⟩ result none false).conns.map
-      (fun (e : Unit × State) => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
+        ⟨tuple, synSentTcb, none⟩ result none false).conns = _
   rw [hj]
   simp only [Parts.arrive, hd]
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
-    ⟨tuple, synSentTcb, none⟩ result none false).conns.map
-    (fun e => e.2.failedEndpoints)) = [[tuple.remoteEnd]]
-  have hadm : Admitted ⟨fun _ => 7, fun _ => 0⟩ joinState 0 (.packet refusalRead false) :=
-    ⟨by decide, fun _ => rfl, by change Phase.established ≠ .closed; decide⟩
+    ⟨tuple, synSentTcb, none⟩ result none false).conns) = _
   have hX : (refusalParts.feed g 0 0 (.packet refusalRead false)).conns =
-      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ joinState 0 (.packet refusalRead false))] := by
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))] := by
     simp only [Parts.feed, g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
     split
-    · exact (Impl.deliver_conns ⟨refusalParts, refusalParts.hostOf⟩ 0 _ _).1
+    · exact (Impl.deliver_conns (specImpl decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0, fun _ => true⟩)) 0 _ _).1
     · next hn => exact False.elim (hn hadm)
   -- After the RST the JOIN path has failed, so the subflow has no live owner
   -- left: the reset that TCP reports (`pathEndOf`) and its timeout change
   -- reach no incarnation a second time.
   rw [Parts.afterArrival_noOwner]
-  · rw [hX]; rfl
-  · rw [hX]; rfl
+  · exact hX
+  · rw [hX]; exact hno
+
+example : ((refusalParts.tcpEvent refusalHost 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map
+    (fun e => (e.2.failedEndpoints, e.2.paths.map (·.retryAllowed)))) =
+    [([tuple.remoteEnd], [false])] := by
+  change ((refusalParts.tcpEvent { refusalHost with conns := [((), joinState)] } 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map _) = _
+  rw [refusal_result joinState (by decide) rfl
+    ⟨by decide, fun _ => rfl, by change Phase.established ≠ .closed; decide⟩ (by rfl)]
+  rfl
+
+-- The TCP event delivers the accepted reset before reporting TCP's close.
+example : ((refusalParts.tcpEvent (openingHost true) 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map
+    (fun e => (e.2.phase, e.2.output))) = [(.closed, [.failed])] := by
+  change ((refusalParts.tcpEvent { refusalHost with conns := [((), openingState true)] } 0 0 {}
+    (.segment { segment := joinRefusal } 0) false).conns.map _) = _
+  rw [refusal_result (openingState true) (by decide) rfl
+    ⟨by decide, fun _ => rfl, by change Phase.synSent ≠ .closed; decide⟩ (by rfl)]
+  rfl
 
 end Examples
 

@@ -1,7 +1,7 @@
 import MptcpEngineSpec
 
 /-!
-# The MPTCP engine obligations can all be met
+# A witness for the MPTCP interface operations
 
 `MptcpEngine.Interface.obligations_of_spec` meets the whole `Obligations`
 structure with the spec's own engine, given a codec that meets
@@ -18,8 +18,12 @@ hypothesis:
   guess": whatever a guesser does with the keys before draw `n` and with every
   nonce, it hits key `n` for at most one seed in 2^64 (`hardToGuess`).
 
-`satisfiable` is the witness for every configuration and every number of key
-draws. The examples at the end show that it is not vacuous: the source's keys
+`satisfiable` witnesses `Interface.Obligations` for every configuration and
+draw count. That structure does not require `ConformsExecution`, and its
+entropy field is attached to the provider's availability test at every draw,
+including retries. An exhausted active open reports failure; an exhausted
+listener refuses the SYN. Full execution conformance remains separate from
+this local interface witness. The examples exercise the interface operations: the source's keys
 differ between seeds, a guess at the first key hits exactly one seed in 2^64
 when there is one draw, the engine takes an RFC 8684 §3.1 Figure 4 SYN as a
 segment with its MP_CAPABLE, and it writes the MP_TCPRST that refuses an
@@ -73,16 +77,25 @@ theorem codec : CodecObligations decode encChoice where
   encodeComplete ctx m h := by
     simp [encChoice, h]
 
+/-- The actual protocol primitives, rather than uninterpreted crypto calls. -/
+def crypto : MptcpSpec.Interface.Crypto :=
+  { sha256 := MptcpSpec.sha256, hmacSha256 := MptcpSpec.hmacSha256 }
+
+theorem protocol_satisfiable : MptcpSpec.Interface.Obligations decode encChoice crypto where
+  toCodecObligations := codec
+  toCryptoObligations := { sha256 := fun _ => rfl, hmacSha256 := fun _ _ => rfl }
+
 /-! ## The entropy service -/
 
 /-- A seed for `d` draws: the `d` keys and `d` nonces it gives. -/
 abbrev Seed (d : Nat) := Fin d → UInt64 × UInt32
 
-/-- Draw `n` of a seed reads its `n`-th key and nonce. Past the `d` draws the
-source gives 0; `RandomSourceHardToGuess` says nothing about those draws. -/
+/-- Draw `n` reads its `n`-th key and nonce. Past the `d` protected key
+draws the provider refuses the draw, so its placeholder value is never used. -/
 def source (d : Nat) (x : Seed d) : RandomSource where
   keys n := if h : n < d then (x ⟨n, h⟩).1 else 0
   nonces n := if h : n < d then (x ⟨n, h⟩).2 else 0
+  keyAvailable n := decide (n < d)
 
 /-- Every seed, each once: the seeds are equally likely. -/
 noncomputable def seeds (d : Nat) : List (Seed d) := (Finset.univ : Finset (Seed d)).toList
@@ -135,8 +148,9 @@ theorem guess_injective (d n : Nat) (hn : n < d)
 
 /-- RFC 8684 §3.1, "The key MUST be hard to guess": the source over `seeds d`
 meets `RandomSourceHardToGuess` for its `d` draws. -/
-theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) := by
-  unfold RandomSourceHardToGuess keysHardToGuess
+theorem keysUnpredictable (d : Nat) : keysHardToGuess (seeds d) d
+    (fun x => (source d x).keys) (fun x => (source d x).nonces) := by
+  unfold keysHardToGuess
   refine ⟨?_, ?_⟩
   · intro h
     have : (Finset.univ : Finset (Seed d)) = ∅ := Finset.toList_eq_nil.mp h
@@ -182,20 +196,232 @@ theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) :
         congr 1
         ring
 
+/-- Every key the provider makes available is within the proved entropy
+budget. Exhaustion is observed by both opening paths before they draw. -/
+theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) :=
+  ⟨keysUnpredictable d, (by intro seed _ n h; simpa [source] using h),
+    (by intro seed _ other _ n; rfl)⟩
+
 /-! ## The witness -/
 
 /-- The spec's own engine with this codec and entropy service. -/
-noncomputable def impl (d : Nat) : Impl State (Seed d) :=
+noncomputable def impl (d : Nat) :
+    Impl State TcpSpec.Tcb TcpSpec.Effect (Host State TcpSpec.Tcb (Seed d)) (Seed d) :=
   specImpl decode encChoice (seeds d) (source d)
 
-/-- Every obligation of `Obligations` holds at once, for every configuration
-`c` and every number of key draws `d`, with no hypothesis. -/
+/-- Every field of the local interface structure holds together, including
+the availability bound on entropy. Full execution conformance is separate. -/
 theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
   obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
+
+/-- Both complete local interface structures hold together. This assertion
+does not replace the separate full-execution conformance requirement. -/
+theorem local_interfaces_satisfiable (c : Config) (d : Nat) :
+    MptcpSpec.Interface.Obligations decode encChoice crypto ∧
+      MptcpEngine.Interface.Obligations c d (impl d) :=
+  ⟨protocol_satisfiable, satisfiable c d⟩
+
+/-- The same engine with distinct TCP state, effect and host types. The
+views unwrap their representations; they contain no protocol decisions. -/
+noncomputable def abstractImpl (d : Nat) :
+    Impl State (ULift TcpSpec.Tcb) (ULift TcpSpec.Effect)
+      (ULift (Host State (ULift TcpSpec.Tcb) (Seed d))) (Seed d) :=
+  let base := impl d
+  let parts : Parts State (ULift TcpSpec.Tcb) (ULift TcpSpec.Effect) (Seed d) :=
+    { start := base.start
+      step := base.step
+      view := base.view
+      receive := fun sub => base.receive (sub.view ULift.down)
+      send := base.send
+      progress := fun sub after => base.progress (sub.view ULift.down) after.down
+      openSocket := fun config passive time => ⟨base.openSocket config passive time⟩
+      tcp := fun t ch time e =>
+        let r := base.tcp t.down ch time e
+        (⟨r.1⟩, r.2.map ULift.up)
+      tcpView := ULift.down
+      effectView := ULift.down
+      route := base.route
+      liveKeys := base.liveKeys
+      seeds := base.seeds
+      entropy := base.entropy }
+  { toParts := parts
+    empty := ⟨{}⟩
+    host := fun h time x => ⟨parts.hostOf h.down time x⟩
+    hostView := ULift.down }
+
+/-- Every obligation also holds with representations distinct from the
+TCP spec's records and the host record. -/
+theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractImpl d) := by
+  have h := satisfiable c d
+  refine
+    { start := h.start
+      step := fun _ _ _ _ _ _ _ _ _ _ => rfl
+      receiveSound := fun sub seg r hr => h.receiveSound (sub.view ULift.down) seg r hr
+      receiveIgnored := fun sub seg hi => h.receiveIgnored (sub.view ULift.down) seg hi
+      receiveComplete := fun sub seg hi => h.receiveComplete (sub.view ULift.down) seg hi
+      sendSound := h.sendSound
+      sendComplete := h.sendComplete
+      progress := fun sub after => h.progress (sub.view ULift.down) after.down
+      openSocket := h.openSocket
+      tcp := ?_
+      routeJoin := h.routeJoin
+      routeEstablished := h.routeEstablished
+      routeOpen := h.routeOpen
+      liveKeys := h.liveKeys
+      entropy := h.entropy
+      empty := rfl
+      host := fun _ _ _ => rfl }
+  intro t ch time e
+  simp [Parts.tcpResult, abstractImpl, impl, specImpl, specParts, Function.comp_def]
+
+#print axioms codec
+#print axioms protocol_satisfiable
+#print axioms local_interfaces_satisfiable
+#print axioms hardToGuess
+#print axioms satisfiable
+#print axioms abstract_satisfiable
+#print axioms startOpen_draw_bound
+#print axioms receiveSyn_draw_bound
+#print axioms MptcpSpec.removeAddr_encodes
+#print axioms Parts.remove_too_long
+#print axioms Parts.advertise_invalid_address
+#print axioms tcpStepWith_ordinary
+#print axioms Obligations.drain_step
+#print axioms Obligations.host_drain
 
 /-! ## Not vacuous -/
 
 namespace Examples
+
+/-- An actual open produces a SYN request, whose copied output is consumed
+when the driver takes the host queues. The incarnation and path survive. -/
+theorem consumed_open_output (tuple : Tuple) :
+    let seed : Seed 1 := fun _ => (7, 0)
+    let opened := startOpen (source 1 seed) (Initial {} []) tuple
+    let produced := (impl 1).deliver { conns := [(seed, opened)] } 0 opened.output
+    let taken := (impl 1).host produced 0 .drain
+    opened.output.length = 1 ∧
+      taken.conns.map (fun e => (e.2.phase, e.2.keyDraw, e.2.paths.length, e.2.output)) =
+        [(.synSent, 1, 1, [])] ∧ taken.toTcp = [] ∧ taken.toApp = [] := by
+  let seed : Seed 1 := fun _ => (7, 0)
+  let opened := startOpen (source 1 seed) (Initial {} []) tuple
+  let produced := (impl 1).deliver { conns := [(seed, opened)] } 0 opened.output
+  have hc : produced.conns = [(seed, opened)] := (Impl.deliver_conns (impl 1) 0 _ _).1
+  change opened.output.length = 1 ∧
+    ((impl 1).hostOf produced 0 .drain).conns.map
+      (fun e => (e.2.phase, e.2.keyDraw, e.2.paths.length, e.2.output)) =
+        [(.synSent, 1, 1, [])] ∧
+    ((impl 1).hostOf produced 0 .drain).toTcp = [] ∧
+    ((impl 1).hostOf produced 0 .drain).toApp = []
+  dsimp only [Parts.hostOf]
+  rw [hc]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+#print axioms consumed_open_output
+
+private def duplicateState : TcpSpec.Tcb :=
+  { state := .established, sndUna := 100, sndNext := 101, sndWindow := 1000,
+    rcvNext := 1000, rcvWindow := 1000, maxRcvRight := 2000,
+    outstanding := [{ start := 100, data := [7] }], congestion := { duplicateAcks := 2 } }
+
+private def signalingAck : TcpSpec.Segment :=
+  { header := { seq := 1000, ack := 100, window := 1000, flags := { ack := true } },
+    options := [.unknown 30 [0x50]] }
+
+-- The ordinary TCP step demonstrates the former premature fast recovery.
+example : (TcpSpec.step duplicateState {} 0
+    (.segment { segment := signalingAck } 0)).1.congestion.fastRecovery = true := by
+  decide +kernel
+
+-- The MPTCP binding preserves the outstanding original transmission and
+-- emits only the ordinary path acknowledgment for the same accepted ACK.
+theorem signaling_ack_does_not_recover : (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).1.congestion.duplicateAcks = 2 ∧
+    (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).1.congestion.fastRecovery = false ∧
+    (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).2 = [.pathAck 100] := by
+  have hi : ¬ EventIgnored (.segment { segment := signalingAck } 0) := by
+    simp [EventIgnored, arrivalOf, SegmentIgnored, rawOptions, optionBytes, signalingAck,
+      tcpFlags, mptcpKind, decode, stCapable, stJoin, stDss, stAddAddr, stRemoveAddr, stPrio]
+  have ha : TcpAccepts duplicateState {} 0 (.segment { segment := signalingAck } 0) := by
+    unfold TcpAccepts SegmentAccepts SynchronizedAccepts SynchronizedSeqAccepts
+    simp only [duplicateState, signalingAck, TcpSpec.advance,
+      Bool.false_eq_true, and_false, ↓reduceIte]
+    decide +kernel
+  simp only [tcpStepWith, ite_eq_right_of_eq_false _ _ (eq_false hi), signalingStep?, ha]
+  norm_num [duplicateState, signalingAck, optionsOf, congestionOptionsEligible,
+    tcpFlags, rawOptions, optionBytes, mptcpKind, decode, stCapable, stJoin,
+    stDss, stAddAddr, stRemoveAddr, stPrio, ofWire]
+  decide +kernel
+
+#print axioms signaling_ack_does_not_recover
+
+private def dssAck : TcpSpec.Segment :=
+  { signalingAck with options := [.unknown 30 [0x20, 1, 0, 0, 0, 0]] }
+
+-- RFC 8684 section 3.4.1: a DSS-only duplicate still participates in TCP
+-- loss recovery; the exception does not suppress every MPTCP ACK.
+example : (tcpStepWith duplicateState {} 0 (.segment { segment := dssAck } 0)).1.congestion.fastRecovery = true := by
+  have hc : congestionOptionsEligible (optionsOf (tcpFlags dssAck) (rawOptions dssAck)) = true := by
+    decide +kernel
+  have hs : signalingStep? duplicateState {} 0 (.segment { segment := dssAck } 0) = none := by
+    simp only [signalingStep?, hc, Bool.true_eq_false, and_false, ↓reduceIte]
+  have hi : ¬ EventIgnored (.segment { segment := dssAck } 0) := by
+    rintro ⟨p, hp, b, hb, err, hd, _⟩
+    simp only [arrivalOf, Option.some.injEq] at hp
+    subst p
+    have hb' : b = [30, 8, 0x20, 1, 0, 0, 0, 0] := by
+      simpa [rawOptions, optionBytes, dssAck, signalingAck, mptcpKind] using hb
+    subst b
+    change (Except.ok (.dss { dataAck := some (.short 0) }) : Except DecodeError MptcpSpec.MptcpOption) = .error err at hd
+    cases hd
+  rw [tcpStepWith_ordinary _ _ _ _ hi hs]
+  decide +kernel
+
+-- The former oversized command cannot be admitted at any state or time.
+example (random : RandomSource) (state : State) (path : Nat) :
+    ¬ Allowed random state (.remove path (List.replicate 38 0)) := by
+  intro admitted
+  have limit := admitted.2.1
+  simp at limit
+
+-- An empty IPv4 address is rejected even if its other fields are supplied.
+example (random : RandomSource) (state : State) (path : Nat) :
+    ¬ Allowed random state (.advertise path { addrId := 0, addr := .v4 [], port := none }) := by
+  intro admitted
+  have length := admitted.1
+  simp [IpAddr.Valid] at length
+
+-- The wire limit itself is usable: all 37 identifiers survive encoding.
+example : Encodes ⟨false, true, false⟩ (.removeAddr (List.replicate 37 0))
+    ([30, 40, 0x40] ++ List.replicate 37 0) :=
+  removeAddr_encodes _ _ (by decide) (by decide)
+
+-- The same service accepts an available protected draw and really starts
+-- an MPTCP open; exhaustion is not implemented by refusing all opens.
+example (tuple : Tuple) :
+    let opened := startOpen (source 1 (fun _ => (7, 0))) (Initial {} []) tuple
+    opened.phase = .synSent ∧ opened.keyDraw = 1 ∧ opened.localKey = 7 ∧
+    opened.output.any (fun
+      | .transmit packet => packet.syn && packet.options.any (fun
+          | .capable (.synV1 ..) => true
+          | _ => false)
+      | _ => false) = true := ⟨rfl, rfl, rfl, rfl⟩
+
+-- No entropy is available, so an initial open cannot install the source's
+-- zero placeholder or advertise MP_CAPABLE.
+example (seed : Seed 0) (tuple : Tuple) :
+    (startOpen (source 0 seed) (Initial {} []) tuple).phase = .closed ∧
+    (startOpen (source 0 seed) (Initial {} []) tuple).keyDraw = 0 ∧
+    (startOpen (source 0 seed) (Initial {} []) tuple).output = [.failed] :=
+  ⟨rfl, rfl, rfl⟩
+
+-- A colliding last protected key is consumed once. The retry observes
+-- exhaustion and reports failure rather than installing an unprotected key.
+example (tuple : Tuple) :
+    let random := source 1 (fun _ => (7, 0))
+    let pending := startOpen random (Initial {} [7]) tuple
+    pending.keyDraw = 1 ∧ pending.pendingOpen = some tuple ∧
+    (tick random pending).keyDraw = 1 ∧ (tick random pending).pendingOpen = none ∧
+    (tick random pending).output = [.failed] := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 -- The keys differ between seeds: two seeds give different first keys.
 example : (source 1 fun _ => (0, 0)).keys 0 ≠ (source 1 fun _ => (1, 0)).keys 0 := by decide
@@ -225,8 +451,35 @@ private def synSegment : TcpSpec.Segment :=
 
 private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
 
+-- An exhausted passive open remains a listener and sends only a refusal.
+example (seed : Seed 0) :
+    let r : MptcpEngine.Segment := {
+      path := 0, tuple, syn := true, ack := false, seq := 0,
+      options := [.capable (.synV1 1 ⟨false, false, 1⟩)] }
+    let next := receiveSyn (source 0 seed) { Initial {} [] with phase := .listen } r
+    next.phase = .listen ∧ next.keyDraw = 0 ∧ next.paths = [] ∧
+    next.output.any (fun | .opened .. => true | _ => false) = false ∧
+    next.output.any (fun | .transmit packet => packet.rst | _ => false) = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+-- The host opens a real listener while keeping its socket in a distinct type.
+example (d : Nat) :
+    let engine := abstractImpl d
+    (engine.hostView (engine.host engine.empty 0 (.socket tuple {} true))).sockets =
+      [⟨tuple, ULift.up (socketTcb {} true 0), none⟩] := rfl
+
+-- TCP enters SYN-SENT and emits effects in its own type on an active open.
+example (d : Nat) :
+    let r := (abstractImpl d).tcp ⟨socketTcb {} false 0⟩ {} 0 (.activeOpen 100 false)
+    r.1.down.state = .synSent ∧ r.2.isEmpty = false := by
+  have he : ¬ EventIgnored (.activeOpen 100 false) := by simp [EventIgnored, arrivalOf]
+  change (tcpStepWith (socketTcb {} false 0) {} 0 (.activeOpen 100 false)).1.state = .synSent ∧
+    ((tcpStepWith (socketTcb {} false 0) {} 0 (.activeOpen 100 false)).2.map ULift.up).isEmpty = false
+  simp only [tcpStepWith, he, ↓reduceIte]
+  decide
+
 -- The engine takes the SYN as a segment that carries the MP_CAPABLE.
-example (d : Nat) (sub : Subflow) : (impl d).receive sub synSegment =
+theorem receive_syn (d : Nat) (sub : Subflow TcpSpec.Tcb) : (impl d).receive sub synSegment =
     some (segmentOf sub synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) := by
   have hraw : rawOptions synSegment = [[30, 4, 1, 1]] := by decide
   have hdec : decode (tcpFlags synSegment) [30, 4, 1, 1] =
@@ -244,6 +497,12 @@ example (d : Nat) (sub : Subflow) : (impl d).receive sub synSegment =
   unfold receiveWith
   rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
   simp only [hraw, List.filterMap_cons, hdec, hof, List.filterMap_nil]
+
+example (d : Nat) (sub : Subflow (ULift TcpSpec.Tcb)) : (abstractImpl d).receive sub synSegment =
+    some (segmentOf (sub.view ULift.down) synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) :=
+  receive_syn d (sub.view ULift.down)
+
+#print axioms receive_syn
 
 -- RFC 8684 §3.2: the engine writes the MP_TCPRST that refuses an
 -- unknown-token JOIN.
