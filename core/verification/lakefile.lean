@@ -8,6 +8,7 @@ require domainNamesSpec from "../../specs/domain-names"
 require serialArithmeticSpec from "serial-spec"
 require sharedRttSpec from "rtt-spec"
 require byteStreamSpec from "byte-stream-spec"
+require cryptoSpec from "crypto-spec"
 
 package coreProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -81,3 +82,13 @@ package coreProofs where
 @[default_target] lean_lib ReceiveBufferFacts
 
 @[default_target] lean_lib ReceiveBufferProofs
+
+@[default_target] lean_lib Crypto
+
+@[default_target] lean_lib CryptoTls13
+
+@[default_target] lean_lib CryptoObligations
+
+@[default_target] lean_lib CryptoVectors
+
+@[default_target] lean_lib CryptoSha1
