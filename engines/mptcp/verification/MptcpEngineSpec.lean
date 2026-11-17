@@ -2089,7 +2089,8 @@ def EventIgnored (e : TcpSpec.Event) : Prop :=
 the checks a synchronized TCP state `t` makes on a segment `p` without RST
 before it looks at the acknowledgment. The segment carries no SYN, except in
 a passive SYN-RECEIVED, and there only a SYN before the window, which TCP
-trims off (a SYN in the window returns TCP to LISTEN and is not taken). It is
+trims off (a SYN in the window returns TCP to LISTEN and is not taken; the
+window is `TcpSpec.honoredWindow`, RFC 7323 §2.4 rule 1). It is
 not a retransmitted FIN in TIME-WAIT, and it is in TCP's window, or the
 window is zero and it carries an ACK at `rcvNext` or an urgent pointer. -/
 def SynchronizedSeqAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
@@ -2099,7 +2100,8 @@ def SynchronizedSeqAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
     (TcpSpec.acceptable t p ∨ (t.rcvWindow = 0 ∧
       ((TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome = true) ∨
         p.urgent.isSome = true))) ∧
-    ¬ (p.syn = true ∧ TcpSpec.inWindow t.rcvNext t.rcvWindow (TcpSpec.liftSeq t.rcvNext p.seq))
+    ¬ (p.syn = true ∧
+      TcpSpec.inWindow t.rcvNext (TcpSpec.honoredWindow t) (TcpSpec.liftSeq t.rcvNext p.seq))
 
 /-- RFC 8684 §3 ("ensuring the sequence number and acknowledgment number are
 within the window"), RFC 9293 §3.10.7.4 fifth step and RFC 5961 §5: a
