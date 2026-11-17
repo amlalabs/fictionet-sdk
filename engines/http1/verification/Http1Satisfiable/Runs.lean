@@ -39,11 +39,24 @@ def demoSf : SendFacts :=
   ⟨fun _ => false, fun _ => false, fun _ => false, fun _ => false, false, fun _ => none, false,
     fun _ => false, fun _ => none, fun _ _ => false, fun _ _ => false, [], fun _ => false⟩
 
-/-- An encoder that takes every message. -/
+/-- The field lines used by the concrete, nonchunked examples. -/
+def demoLines (fs : List Field) : List Bytes :=
+  fs.map (fun f => f.name ++ bytes ": " ++ f.value)
+
+def demoRequestHead (r : Request) : Bytes :=
+  (Http1Spec.RequestLine.mk r.method r.target r.version).render ++ Http1Spec.CRLF ++
+    Http1Spec.joinLines (demoLines r.headers) ++ Http1Spec.CRLF
+
+def demoResponseHead (r : Response) : Bytes :=
+  (Http1Spec.StatusLine.mk r.version r.status r.reason).render ++ Http1Spec.CRLF ++
+    Http1Spec.joinLines (demoLines r.headers) ++ Http1Spec.CRLF
+
+/-- The encoder used by the concrete nonchunked runs. The universal engine
+theorem does not restrict encoders to these examples. -/
 def demoEnc : Encoder Unit where
-  request _ _ k := some ([], if headOnly k then none else some ())
-  response _ _ k _ := some ([], if headOnly k then none else some ())
-  content _ _ := some ([], ())
+  request _ r k := some (demoRequestHead r, if headOnly k then none else some ())
+  response _ r k _ := some (demoResponseHead r, if headOnly k then none else some ())
+  content _ data := some (data, ())
   finish _ _ := some []
 
 noncomputable abbrev demo := satEngine demoCfg demoFacts demoSf demoEnc

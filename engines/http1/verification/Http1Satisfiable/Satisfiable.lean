@@ -1,4 +1,4 @@
-import Http1Satisfiable.RunBC
+import Http1Satisfiable.Wire
 
 /-!
 # The HTTP/1 engine spec is satisfiable
@@ -8,13 +8,15 @@ import Http1Satisfiable.RunBC
 every configuration, application facts, sender facts, decoder configuration,
 decoder and encoder; and the runs it makes meet the progress obligations of
 `Live` (`InternalLive`, `ContinueLive`, `FinalLive`, `ErrorLive`,
-`ClosureLive`).
+`ClosureLive`). The same theorem checks the concrete requests and responses
+against the protocol's sender and receiver relations, using the sender contexts
+fixed by the engine state. Codec existence remains a separate protocol claim:
+the engine's `consumes` field assumes `CodecObligations`, as its spec requires.
 
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
 the engine acting while the connection is live, and the decoder's events reach
-the application. The engine spec has no capacity obligation: what a peer can
-make it hold (pipelined requests) is left to transport flow control, which
-belongs to the provider.
+the application. The current engine obligation structure has no capacity field;
+this example proves no retained-memory bound.
 -/
 
 namespace HttpSpec.Interface
@@ -26,9 +28,23 @@ theorem http1_satisfiable :
       (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
       (ε : Type) (enc : Http1Spec.Interface.Encoder ε),
       Obligations cfg facts sf dcfg dec enc (satEngine cfg facts sf enc)) ∧
-    Live runA ∧ Live runB ∧ Live runC :=
+    Live runA ∧ Live runB ∧ Live runC ∧
+    Http1Spec.ResponseSendRecommended (respCtx dflt) continueResponse
+      (bytes "HTTP/1.1 100 \r\n\r\n") false ∧
+    Http1Spec.ResponseSendRecommended (respCtx e6) { okClose with content := bytes "ok" }
+      (bytes "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok") true ∧
+    Http1Spec.ResponseSendRecommended (respCtx eB) r400
+      (bytes "HTTP/1.1 400 \r\nContent-Length: 0\r\nConnection: close\r\n\r\n") true ∧
+    Http1Spec.RequestSendOk reqCtx getReq (bytes "GET / HTTP/1.1\r\nHost: a\r\n\r\n") ∧
+    Http1Spec.RecvRequest Http1Spec.bigLimits Http1Spec.strictChoices
+      (demoRequestHead postReq ++ bytes "hello") .open
+      { postReq with content := bytes "hello" } []
+      (Http1Spec.closeRequired Http1Spec.strictChoices Http1Spec.http11 postReq.headers) ∧
+    Http1Spec.RecvResponse Http1Spec.strictChoices (bytes "GET")
+      (demoResponseHead ok2 ++ bytes "ok") .open { ok2 with content := bytes "ok" } (.next []) :=
   ⟨fun cfg facts sf dcfg dec _ enc => satEngine_obligations cfg facts sf dcfg dec enc,
-    runA_live, runB_live, runC_live⟩
+    runA_live, runB_live, runC_live, continue_sender, final_sender, error_sender,
+    request_sender, post_receiver, response_receiver⟩
 
 theorem http1_nonvacuous :
     -- InternalLive, ContinueLive: 100 sent on `drive`, while live
