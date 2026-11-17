@@ -71,7 +71,7 @@ theorem step_output_bound (s : State) (a : Action) (c : Choices)
   cases a <;> simp only [step]
   all_goals first
   | (split_ifs with fit <;> first | exact fit.2 | exact before)
-  | (simp only [effects]
+  | (simp only [effects, rawEffects]
      cases h : s.out with
      | nil => simp [h]
      | cons head tail => simp only [h, List.length_cons] at before ⊢; omega)
@@ -94,7 +94,7 @@ theorem step_work_bound (s : State) (a : Action) (c : Choices)
   cases a <;> simp only [step]
   all_goals first
   | (split_ifs with fit <;> first | exact fit.1 | exact before)
-  | (simp only [effects]
+  | (simp only [effects, rawEffects]
      cases h : s.out with
      | nil => exact before
      | cons head tail => exact before)
@@ -127,6 +127,9 @@ theorem initial_output (config : Config) (c : Choices) : (initial config c).out.
   split
   · simp
   · split_ifs <;> simp_all [emit, reportAssigned, alive]
+    all_goals
+      change 4 < 5
+      decide
 
 theorem initial_config (config : Config) (c : Choices) : (initial config c).config = config := by
   unfold initial installAddress
@@ -174,7 +177,7 @@ theorem tick_after_drain (s : State) (c : Choices)
       change (tick drained c).out.length ≤ 0 + workReserve s at count
       omega
   change step drained .tick c = (none, tick drained c)
-  simp only [step, effects]
+  simp only [step, effects, rawEffects]
   exact ite_eq_left fit
 
 theorem drain_then_tick (s : State) (c : Choices)
@@ -257,7 +260,11 @@ theorem nd_after_drain (s : State) (c : Choices)
         0 + workReserve s + 4 * message.options.length + s.config.queueCapacity + 5 at count
       omega
   change step drained (.nd ip message authenticated) c = (none, receiveNd drained ip message authenticated c)
-  simp only [step, effects]
+  simp only [step]
+  rw [effects_eq_raw _ _ _ (show workReserve (rawEffects drained
+    (.nd ip message authenticated) c).2 ≤
+    (rawEffects drained (.nd ip message authenticated) c).2.config.workCapacity from fit.1)]
+  simp only [rawEffects]
   exact ite_eq_left fit
 
 theorem arp_after_drain (s : State) (p : ArpPacket) (c : Choices)
@@ -279,7 +286,10 @@ theorem arp_after_drain (s : State) (p : ArpPacket) (c : Choices)
       change (receiveArp drained p).out.length ≤ 0 + s.arpPending.length + 1 at count
       omega
   change step drained (.arp p) c = (none, receiveArp drained p)
-  simp only [step, effects]
+  simp only [step]
+  rw [effects_eq_raw _ _ _ (show workReserve (rawEffects drained (.arp p) c).2 ≤
+    (rawEffects drained (.arp p) c).2.config.workCapacity from fit.1)]
+  simp only [rawEffects]
   exact ite_eq_left fit
 
 /-- Reachable wire ND needs only enough work storage at admission;
@@ -331,6 +341,10 @@ def queueState (n : Nat) : State :=
 
 theorem queue_effects (n : Nat) (c : Choices) :
     effects (queueState n) (.arp incoming) c = (none, queueState (n + 1)) := by
+  rw [effects_eq_raw _ _ _ (show workReserve (rawEffects (queueState n) (.arp incoming) c).2 ≤
+    (rawEffects (queueState n) (.arp incoming) c).2.config.workCapacity by
+      change workReserve (queueState 0) ≤ (queueState 0).config.workCapacity
+      decide)]
   change (none, { queueState 0 with out := List.replicate n response ++ [response] }) =
     (none, { queueState 0 with out := List.replicate (n + 1) response })
   rw [List.replicate_succ']
@@ -362,10 +376,13 @@ theorem queue_blocked (c : Choices) :
     change Examples.config.outputCapacity + 1 ≤ Examples.config.outputCapacity at length
     omega
   simp [step, queue_effects, full, Action.trusted]
+  simp only [queueState, List.length_replicate]
+  change Examples.config.outputCapacity < Examples.config.outputCapacity + 1
+  omega
 
 theorem queue_drain (n : Nat) (c : Choices) :
     step (queueState (n + 1)) .drain c = (some response, queueState n) := by
-  simp only [step, effects, queueState, List.replicate_succ]
+  simp only [step, effects, rawEffects, queueState, List.replicate_succ]
 
 /-- Start by draining the initial membership notifications. The targeted
 request is accepted, answered, and its reply drained in order. -/
@@ -415,7 +432,11 @@ theorem step_overflow (s : State) (a : Action) (c : Choices) (notDrain : a ≠ .
       (effects s a c).2.out.length ≤ (effects s a c).2.config.outputCapacity) := by
     intro fit
     omega
-  cases a <;> simp_all [step]
+  have outputUnavailable : ¬ (effects s a c).2.out.length ≤
+      (effects s a c).2.config.outputCapacity := by omega
+  cases a <;> first
+  | exact False.elim (notDrain rfl)
+  | simp only [step, ite_eq_right unavailable, ite_eq_right outputUnavailable]
 
 theorem trusted_full_busy (c : Choices) :
     step (queueState Examples.config.outputCapacity) (.send6 Examples.data6) c =
@@ -484,7 +505,7 @@ theorem queue_tick_outputs (n : Nat) :
 theorem queue_tick_blocked : step (queueState Examples.config.outputCapacity) .tick Examples.choices =
     (some .blocked, queueState Examples.config.outputCapacity) := by
   apply step_overflow _ _ _ (by decide)
-  simp only [effects, (LinkWorkCapacity.tick_storage _ _).1, queue_tick_outputs,
+  simp only [effects, rawEffects, (LinkWorkCapacity.tick_storage _ _).1, queue_tick_outputs,
     List.length_append, List.length_replicate, List.length_cons, List.length_nil]
   change Examples.config.outputCapacity < Examples.config.outputCapacity + 3
   omega
@@ -743,7 +764,7 @@ example : ¬ Run afterFirst [.nd (routerIp routerTwo) secondRa false] [none] for
   | cons head tail =>
     cases tail
     obtain ⟨c, h⟩ := head
-    have raw : effects afterFirst (.nd (routerIp routerTwo) secondRa false) c =
+    have raw : rawEffects afterFirst (.nd (routerIp routerTwo) secondRa false) c =
         (none, afterSecond) := by
       have room : ¬ afterFirst.routers.length ≥ afterFirst.config.routerCapacity := by decide
       have available : afterFirst.routers.length < afterFirst.config.routerCapacity := by decide
@@ -757,13 +778,17 @@ example : ¬ Run afterFirst [.nd (routerIp routerTwo) secondRa false] [none] for
       have configuration (s : State) (p : PrefixInfo) : (onLinkPrefix s p).config = s.config := by
         unfold onLinkPrefix
         split <;> rfl
-      simp [afterSecond, effects, receiveNd, receiveRa, sourceMac, secondRa, advertisement,
+      simp [afterSecond, rawEffects, receiveNd, receiveRa, sourceMac, secondRa, advertisement,
         routerIp, room, available, fresh, neighbor, empty, raOption, autonomousPrefix, addresses,
         configuration, full]
     have fit : workReserve afterSecond ≤ afterSecond.config.workCapacity ∧
         afterSecond.out.length ≤ afterSecond.config.outputCapacity := by decide
+    have actual : effects afterFirst (.nd (routerIp routerTwo) secondRa false) c =
+        (none, afterSecond) := by
+      rw [effects_eq_raw _ _ _ (by rw [raw]; exact fit.1)]
+      exact raw
     have fixed : step afterFirst (.nd (routerIp routerTwo) secondRa false) c =
-        (none, afterSecond) := by simp [step, raw, fit]
+        (none, afterSecond) := by simp [step, actual, fit]
     have length := congrArg (fun result => result.2.addresses.length) (fixed.symm.trans h)
     have good : afterSecond.addresses.length = 2 := by decide
     simp only [formerAddressAppend, List.length_append, List.length_cons, List.length_nil, good] at length

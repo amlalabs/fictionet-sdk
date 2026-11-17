@@ -69,7 +69,7 @@ theorem fold_histories {α : Type} (f : State → α → State)
 @[simp] theorem reportAssigned_histories (s : State) (a : LocalAddress) :
     histories (reportAssigned s a) = histories s := by
   unfold reportAssigned
-  split <;> simp
+  split <;> simp [histories, emit]
 
 @[simp] theorem installAddress_histories (s : State) (a : LocalAddress) (c : Choices)
     (multicastRa : Bool) : histories (installAddress s a c multicastRa) = histories s := by
@@ -227,7 +227,7 @@ theorem ite_histories (b : Bool) (t e : State)
     histories (collectNeighbor s a) = histories s := by
   unfold collectNeighbor
   split
-  · split <;> simp
+  · split <;> rfl
   · rfl
 
 @[simp] theorem expireAddress_histories (s : State) (a : Ip6) :
@@ -475,9 +475,9 @@ theorem linkAddressChanged_unique (s : State) (mac : Mac) (c : Choices) (old : U
   unfold linkAddressChanged
   split <;> exact old
 
-theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
-    Unique (effects s a c).2 := by
-  cases a <;> simp only [effects]
+theorem rawEffects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
+    Unique (rawEffects s a c).2 := by
+  cases a <;> simp only [rawEffects]
   · exact tick_unique _ _ old
   · exact send4_unique _ _ old
   · exact unique_frame (receiveArp_histories _ _) old
@@ -499,6 +499,18 @@ theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
   · exact reinitialize_unique _ _ old
   · exact linkAddressChanged_unique _ _ _ old
   · split <;> exact old
+
+theorem collectFor_unique (fuel : Nat) (s : State) (a : Action) (c : Choices)
+    (old : Unique s) : Unique (collectFor fuel s a c) := by
+  obtain ⟨_, _, arp, ns, na⟩ := LinkCollection.collectFor_frame fuel s a c
+  exact unique_frame (by simp only [histories, arp, ns, na]) old
+
+theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
+    Unique (effects s a c).2 := by
+  cases a <;> simp only [effects]
+  all_goals first
+  | exact rawEffects_unique _ _ _ (collectFor_unique _ _ _ _ old)
+  | exact rawEffects_unique _ _ _ old
 
 theorem step_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
     Unique (step s a c).2 := by
