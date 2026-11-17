@@ -1185,11 +1185,13 @@ authoritative, unspecified values preserved, and stop only after an RS was sent.
 Section 6.3.4 records the source link-layer address "in the Neighbor Cache
 entry for the router (creating an entry if necessary)" and sets IsRouter.
 An existing entry is always updated, new or changed addresses becoming STALE
-as in section 7.2.3. A new entry is created only for a source this host
-keeps in its Default Router List after this advertisement. A source it
-does not keep (Router Lifetime zero, or a full list under section 5.3) is
-not a router this host uses, so its advertisement creates no entry.
-`receiveRa_creates` in `Capacity` proves it. -/
+as in section 7.2.3; a created entry is STALE with IsRouter TRUE. This
+holds whatever the Router Lifetime: lifetime zero only keeps the source out
+of the Default Router List, and a host may still need the router as a
+neighbor. The neighbor cache bounds the new row by its own admission
+(`roomRows`, with section 5.3 collection in `effects`), as for an NS.
+`receiveRa_creates` in `Capacity` proves the RA adds at most its source's
+row. -/
 def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) : State :=
@@ -1225,9 +1227,7 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     sawRa := true,
     rsStopped := s.rsStopped || (s.rsSent > 0 && lifetime > 0) }
   let s := match sourceMac m c with
-    | some mac =>
-      if (neighbor s ip.src).isSome || s.routers.any (fun r => r.address == ip.src)
-      then learn s ip.src mac (some true) else s
+    | some mac => learn s ip.src mac (some true)
     | none => match neighbor s ip.src with
       | some n => putNeighbor s { n with isRouter := true }
       | none => s
@@ -1365,6 +1365,17 @@ def serviceRs (s : State) : State :=
     let p : Packet6 := { source, destination := allRouters, content := .nd { body := .rs, options } }
     emit { s with rsSent := s.rsSent + 1, rsDue := s.now + (if s.rsSent + 1 = s.config.rsLimit then 1000 else 4000) }
       (.ipv6 (multicastMac allRouters) p)
+
+/-- RFC 4861 section 6.3.7: "A host sends Router Solicitations to the
+all-routers multicast address", the destination `Link.Nd.Encodes` requires
+of a solicitation. Every solicitation this host sends goes there, in a frame
+to the mapped all-routers MAC. -/
+theorem serviceRs_allRouters (s : State) :
+    (serviceRs s).out = s.out ∨ (serviceRs s).out = s.out ++ [.noRouters] ∨
+    ∃ p : Packet6, (serviceRs s).out = s.out ++ [.ipv6 (multicastMac allRouters) p]
+      ∧ p.destination = allRouters ∧ ∃ options, p.content = .nd { body := .rs, options } := by
+  unfold serviceRs
+  split_ifs <;> simp [emit, currentLinkAddress] <;> exact ⟨_, rfl⟩
 
 /-- RFC 4861 section 7.2.6 unsolicited NAs have S and R clear and TLLA.
 The section literally says RetransTimer seconds, although section 6.3.2

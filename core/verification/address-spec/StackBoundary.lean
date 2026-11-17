@@ -7,10 +7,23 @@ address representation without a second serialization. -/
 
 namespace StackBoundary
 
-/-- A demultiplexed IP packet. The group flag comes from the link header,
-including for malformed IP bytes. -/
+/-- How a received frame was addressed: "The classification of the packet's
+destination physical address as a Link Layer unicast, broadcast, or
+multicast" (RFC 1812 section 3.2). The link's own codec classifies it. -/
+inductive LinkCast where
+  | unicast
+  | multicast
+  | broadcast
+  deriving DecidableEq, Repr
+
+/-- A demultiplexed IP packet. The link metadata comes from the link header,
+including for malformed IP bytes. IPv4 keeps the full classification, since
+a router must tell link multicast from link broadcast and unicast (RFC 1812
+section 4.3.2.7) and a host link broadcast from both (RFC 1122 sections
+3.2.2 and 3.3.6). IPv6 treats link multicast and link broadcast alike (RFC
+4443 section 2.4 (e.4) and (e.5)), so one group flag suffices. -/
 inductive IpInput (Bytes : Type) (Arp : Type) where
-  | ipv4 (bytes : Bytes) (broadcast : Bool)
+  | ipv4 (bytes : Bytes) (link : LinkCast)
   | ipv6 (bytes : Bytes) (multicast : Bool)
   | arp (packet : Arp)
 

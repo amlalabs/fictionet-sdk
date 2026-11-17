@@ -224,7 +224,7 @@ theorem shaped_facts {f g : Fragment} (h : Shaped4 f g) :
       · exact kept
       · cases kept
 
-theorem held_start (cfg : Config) (p : List UInt8) (b : Bool) (g : Fragment) (now : Nat)
+theorem held_start (cfg : Config) (p : List UInt8) (b : LinkCast) (g : Fragment) (now : Nat)
     (ok : WellFormed4 p) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
     (shape : Shaped4 (piece4 p) g) :
@@ -268,7 +268,7 @@ theorem held_start (cfg : Config) (p : List UInt8) (b : Bool) (g : Fragment) (no
       simp only [accumulate, header] at known
       cases known
 
-theorem held_add (cfg : Config) (p : List UInt8) (b : Bool) (g : Fragment) (now : Nat)
+theorem held_add (cfg : Config) (p : List UInt8) (b : LinkCast) (g : Fragment) (now : Nat)
     (r : Reassembly) (ps : List (Nat × List UInt8)) (held : Held (key4 p) r ps)
     (ok : WellFormed4 p) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
@@ -365,7 +365,7 @@ theorem icmpDrain_slots {cfg : Config} {s s' : Machine}
 
 /-- One received IPv4 datagram either adds no reassembly, or is a fragment
 that passed the checks and whose piece was added to its key's reassembly. -/
-theorem receive4_slots {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_slots {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     (h : Receive4 cfg s p b s') :
     (∀ e ∈ s'.slots, e ∈ s.slots) ∨
     (∃ g, WellFormed4 p ∧ Clean4 p ∧ ¬ (v4MF p = false ∧ v4FragmentOffset p = 0) ∧
@@ -943,7 +943,7 @@ by the fragments received for it, none of which arrived in the future, and
 its timer has not run out. -/
 theorem held_arriving {cfg : Config} (valid : cfg.Valid) {s : Machine}
     {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
-    {p : List UInt8} (b : Bool) {g : Fragment} (ok : WellFormed4 p) (clean : Clean4 p)
+    {p : List UInt8} (b : LinkCast) {g : Fragment} (ok : WellFormed4 p) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
     (shape : Shaped4 (piece4 p) g) :
     Held (key4 p) (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))
@@ -993,7 +993,7 @@ those all arrived within the reassembly timeout. This is the `sound` field of
 place of a function. -/
 theorem reassembly_sound {cfg : Config} (valid : cfg.Valid) {s : Machine}
     {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
-    {p : List UInt8} (b : Bool) {g : Fragment} {n : Nat} {z : Zero} {out : List UInt8}
+    {p : List UInt8} (b : LinkCast) {g : Fragment} {n : Nat} {z : Zero} {out : List UInt8}
     {code : Nat} (ok : WellFormed4 p) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
     (shape : Shaped4 (piece4 p) g)
@@ -1124,7 +1124,7 @@ theorem finish_le {now : Nat} {old : Option Reassembly} {g : Fragment} {zero : O
 codepoints may be combined, and the fragment is not one `Irregular4` lets the
 engine drop, every result the engine relation allows is delivery of the
 reassembled datagram. -/
-theorem complete_delivered {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem complete_delivered {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     {n : Nat} {z : Zero} (h : Receive4 cfg s p b s') (ok : WellFormed4 p)
     (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
@@ -1203,7 +1203,7 @@ it dispatches octets whose meaning is an `Ipv4Reassembly` of the fragments
 received for the key, all within the timeout. The size never stops it. -/
 theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
     {hist : Key → List (Nat × List UInt8)} (inv : Inv s hist) (fresh : Fresh cfg s)
-    {p : List UInt8} (b : Bool) {n : Nat} {z : Zero} (ok : WellFormed4 p)
+    {p : List UInt8} (b : LinkCast) {n : Nat} {z : Zero} (ok : WellFormed4 p)
     (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
     (aligned : Aligned (piece4 p))

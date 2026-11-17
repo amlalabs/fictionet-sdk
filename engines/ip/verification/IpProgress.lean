@@ -187,7 +187,7 @@ theorem dispatch4_ready {cfg : Config} {h payload : List UInt8} {fragmented repo
         simpa only [control4, stamp_destination4] using group
   | _ => first | exact ready | simpa only [ControlsReady, Machine.drop, controls_report] using ready
 
-theorem receive4_total (cfg : Config) (s : Machine) (p : List UInt8) (b : Bool) :
+theorem receive4_total (cfg : Config) (s : Machine) (p : List UInt8) (b : LinkCast) :
     ∃ after, Receive4 cfg s p b after := by
   classical
   by_cases ok : WellFormed4 p
@@ -239,7 +239,7 @@ theorem receive4_total (cfg : Config) (s : Machine) (p : List UInt8) (b : Bool) 
     · exact ⟨_, .misaddressed s p b ok addressed⟩
   · exact ⟨_, .malformed s p b ok⟩
 
-theorem receive4_ready {cfg : Config} {s after : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_ready {cfg : Config} {s after : Machine} {p : List UInt8} {b : LinkCast}
     (step : Receive4 cfg s p b after) (ready : ControlsReady cfg s) : ControlsReady cfg after := by
   cases step with
   | whole s middle p b ok addressed clean whole flush dispatch =>
@@ -451,7 +451,7 @@ theorem transition_ready {cfg : Config} {s after : Machine} {message : Message}
     | exact ready
 
 theorem packet4_total (cfg : Config) (valid : cfg.Valid) (s : Machine)
-    (ready : ControlsReady cfg s) (p : List UInt8) (b : Bool) :
+    (ready : ControlsReady cfg s) (p : List UInt8) (b : LinkCast) :
     ∃ after, Transition cfg s (.packet4 p b) after := by
   obtain ⟨middle, receive⟩ := receive4_total cfg s p b
   obtain ⟨after, drain⟩ := icmpDrain_total cfg valid middle (receive4_ready receive ready)

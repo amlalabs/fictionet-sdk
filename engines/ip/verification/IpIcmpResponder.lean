@@ -14,6 +14,7 @@ engine's.
 | Protocol contract | Theorem here |
 | --- | --- |
 | `Icmp4ErrorForbidden` (RFC 1122 3.2.2) | `mayReport4_not_forbidden` |
+| `Icmp4ErrorSuppressed` for a host; link classification kept (RFC 1812 3.2, 4.3.2.7) | `mayReport4_not_suppressed`, `arrival4_link_multicast` |
 | `Icmp4Quote`, own source, no Source Quench (RFC 1122 3.2.2; RFC 6633 3) | `errorAction4` |
 | `Icmp6ErrorForbidden` (RFC 4443 2.4(e)) | `mayReport6_not_forbidden` |
 | `Icmp6Quote`, `Icmp6SourceAddress`, rate-limit token (RFC 4443 2.2, 2.4(c), 2.4(f)) | `errorAction6` |
@@ -36,16 +37,17 @@ namespace IpSpec.Interface
 
 open FictionetSpec.Ip (byteAt be16 be32 slice natBytes v4Ihl v4TotalLength v4Protocol
   v4FragmentOffset Icmp4Message Icmp6Message)
-open FictionetSpec.Ip (Icmp4ErrorForbidden Icmp4Quote Ipv4Arrival v4IsThisNetwork
+open FictionetSpec.Ip (Icmp4ErrorForbidden Icmp4ErrorSuppressed Icmp4Quote Ipv4Arrival v4IsThisNetwork
   v4IsLimitedBroadcast v4IsMulticast v4IsLoopback v4IsClassE)
 
 /-! ## Originating ICMP errors (RFC 1122 3.2.2) -/
 
 /-- How a datagram the engine received looks to the protocol spec's error
-rules: its octets, whether it came as a link-layer broadcast, and whether its
+rules: its octets, whether it came as a link-layer broadcast or multicast
+(the link classification the engine received, RFC 1812 3.2), and whether its
 destination is an IP broadcast address (`broadcastTo4`). -/
-def arrival4 (cfg : Config) (d : List UInt8) (linkBroadcast : Bool) : Ipv4Arrival :=
-  ⟨d, linkBroadcast, broadcastTo4 cfg (destination4 d)⟩
+def arrival4 (cfg : Config) (d : List UInt8) (link : LinkCast) : Ipv4Arrival :=
+  ⟨d, link == .broadcast, link == .multicast, broadcastTo4 cfg (destination4 d)⟩
 
 theorem thisNetwork4_iff (a : List UInt8) (h : a.length = 4) :
     v4IsThisNetwork (addr4 a) ↔ byteAt a 0 = 0 := by
@@ -67,7 +69,7 @@ IP multicast address, or a datagram sent as a link-layer broadcast, or a
 non-initial fragment, or a datagram whose source address does not define a
 single host". Whenever the engine's `mayReport4` allows an error about a
 datagram, the protocol spec's `Icmp4ErrorForbidden` does not forbid it. -/
-theorem mayReport4_not_forbidden (cfg : Config) (d : List UInt8) (b : Bool)
+theorem mayReport4_not_forbidden (cfg : Config) (d : List UInt8) (b : LinkCast)
     (long : 20 ≤ d.length) (may : mayReport4 cfg d b = true) :
     ¬ Icmp4ErrorForbidden (hostAddresses cfg).directedBroadcast (arrival4 cfg d b) := by
   have dl : (destination4 d).length = 4 := by
@@ -81,7 +83,27 @@ theorem mayReport4_not_forbidden (cfg : Config) (d : List UInt8) (b : Bool)
   simp only [mayReport4, singleHost4, icmpError4, broadcastTo4] at may
   generalize destination4 d = dst at *
   generalize source4 d = src at *
-  grind
+  cases b <;> grind
+
+/-- The engine is a host (RFC 1122), so its error rule is the protocol's
+`Icmp4ErrorSuppressed` with `isRouter` false: whatever `mayReport4` allows,
+that rule allows. -/
+theorem mayReport4_not_suppressed (cfg : Config) (d : List UInt8) (b : LinkCast)
+    (long : 20 ≤ d.length) (may : mayReport4 cfg d b = true) :
+    ¬ Icmp4ErrorSuppressed false (hostAddresses cfg).directedBroadcast (arrival4 cfg d b) := by
+  rintro (forbidden | ⟨router, -⟩)
+  · exact mayReport4_not_forbidden cfg d b long may forbidden
+  · cases router
+
+/-- RFC 1812 3.2 and 4.3.2.7: two arrivals with the same IPv4 octets, one in
+a link-layer unicast frame and one in a link-layer multicast frame, stay
+distinct in the protocol's arrival, and a router's rule tells them apart:
+it suppresses errors about the multicast one. -/
+theorem arrival4_link_multicast (cfg : Config) (d : List UInt8) :
+    arrival4 cfg d .unicast ≠ arrival4 cfg d .multicast ∧
+    Icmp4ErrorSuppressed true (hostAddresses cfg).directedBroadcast (arrival4 cfg d .multicast) :=
+  ⟨fun h => by simpa [arrival4] using congrArg Ipv4Arrival.linkLayerMulticast h,
+    Or.inr ⟨rfl, rfl⟩⟩
 
 open FictionetSpec.Ip (Icmp6Quote Icmp6SourceAddress Icmp6NotForCongestion Icmp4Action
   Icmp4AllowedAction Icmp4HasError icmp4Meaning icmpType icmpCode icmp4MinLength quotedProtocol
@@ -1369,7 +1391,7 @@ message to ICMP processing: the datagram passed the header, address and
 option checks, `spec` is its specific-destination address, and the message is
 valid. The datagram's protocol meaning `d` exists and the two agree. -/
 theorem received4_whole (cfg : Config) (valid : cfg.Valid) (now : Nat) (p : List UInt8)
-    (b : Bool) (specific : List UInt8) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b)
+    (b : LinkCast) (specific : List UInt8) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b)
     (clean : Clean4 p)
     (spec : SpecDest cfg false (destination4 (header4 p)) (some specific))
     (accepted : ValidIcmp (control4 (stampHeader4 now (some specific) (header4 p)) (payload4 p)
@@ -1421,6 +1443,8 @@ theorem received4_whole (cfg : Config) (valid : cfg.Valid) (now : Nat) (p : List
       rw [stampedDestination, destination]; exact dst }
 
 #print axioms mayReport4_not_forbidden
+#print axioms mayReport4_not_suppressed
+#print axioms arrival4_link_multicast
 #print axioms mayReport6_not_forbidden
 #print axioms errorAction4
 #print axioms errorAction6

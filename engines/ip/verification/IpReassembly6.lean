@@ -637,7 +637,7 @@ theorem dispatch4_slots {cfg h payload fr rp inv} {s s' : Machine}
   cases d <;> first | rfl | simp
 
 /-- Receiving an IPv4 datagram touches only IPv4 reassemblies. -/
-theorem receive4_tracked {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+theorem receive4_tracked {cfg : Config} {s s' : Machine} {p : List UInt8} {b : LinkCast}
     (h : Receive4 cfg s p b s') (t : Tracked cfg s) : Tracked cfg s' := by
   cases h with
   | malformed => exact t

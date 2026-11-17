@@ -189,7 +189,7 @@ theorem datagram4_facts (p : List UInt8) (ok : WellFormed4 p) :
   · simp only [v4FragmentOffset, be16_eq, byte 6 (by omega), byte 7 (by omega)]
   · simp only [v4MF, byte 6 (by omega)]
 
-theorem datagram4_checks (cfg : Config) (p : List UInt8) (b : Bool) (ok : WellFormed4 p) :
+theorem datagram4_checks (cfg : Config) (p : List UInt8) (b : LinkCast) (ok : WellFormed4 p) :
     optionsFault4 (datagram4 p) = optionsFault4 p ∧
     routeOpen4 (datagram4 p) = routeOpen4 p ∧
     (Addressed4 cfg (datagram4 p) b ↔ Addressed4 cfg p b) := by
@@ -197,7 +197,7 @@ theorem datagram4_checks (cfg : Config) (p : List UInt8) (b : Bool) (ok : WellFo
   exact ⟨by simp only [optionsFault4, optionFault, header],
     by simp only [routeOpen4, header], by simp only [Addressed4, source, dest]⟩
 
-theorem unreachable4_errorFor (cfg : Config) (p quote : List UInt8) (b : Bool)
+theorem unreachable4_errorFor (cfg : Config) (p quote : List UInt8) (b : LinkCast)
     (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (initial : v4FragmentOffset p = 0) (notIcmp : v4Protocol p ≠ 1)
     (unsupported : cfg.upper4 (v4Protocol p) = false) :
@@ -219,7 +219,7 @@ theorem unreachable4_errorFor (cfg : Config) (p quote : List UInt8) (b : Bool)
   exact ⟨⟨d, meaning, accepted, initial'⟩, by simpa only [proto] using notIcmp,
     by simpa only [errorContext4, proto] using unsupported, quote, rfl⟩
 
-theorem port4_errorFor (cfg : Config) (p quote : List UInt8) (b : Bool)
+theorem port4_errorFor (cfg : Config) (p quote : List UInt8) (b : LinkCast)
     (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
     (initial : v4FragmentOffset p = 0)
     (supported : cfg.upper4 (v4Protocol p) = true) :

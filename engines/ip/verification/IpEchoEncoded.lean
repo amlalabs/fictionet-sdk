@@ -530,7 +530,7 @@ def timestampRequest : List UInt8 :=
 option reaches overflow fifteen when the destination records its arrival. -/
 theorem timestamp_request_accepted :
     WellFormed4 timestampRequest ∧
-    Addressed4 IpSpec.RfcExamples.config timestampRequest false ∧
+    Addressed4 IpSpec.RfcExamples.config timestampRequest .unicast ∧
     Clean4 timestampRequest ∧
     let c := control4 (stampHeader4 0 (some [198, 51, 100, 2])
       (header4 timestampRequest)) (payload4 timestampRequest) false
@@ -551,7 +551,7 @@ def duplicateRecordRequest : List UInt8 :=
 reply retains one complete area, respecting the sender's at-most-once rule. -/
 theorem duplicate_record_reflected_once :
     WellFormed4 duplicateRecordRequest ∧
-    Addressed4 IpSpec.RfcExamples.config duplicateRecordRequest false ∧
+    Addressed4 IpSpec.RfcExamples.config duplicateRecordRequest .unicast ∧
     Clean4 duplicateRecordRequest ∧
     let c := control4 (header4 duplicateRecordRequest) (payload4 duplicateRecordRequest)
       false (some [198, 51, 100, 2])
@@ -571,7 +571,7 @@ Receiving it and forming the return route do not authorize sending to an
 address in this network. -/
 theorem zero_return_gateway_received :
     WellFormed4 zeroGatewayRequest ∧
-    Addressed4 IpSpec.RfcExamples.config zeroGatewayRequest false ∧
+    Addressed4 IpSpec.RfcExamples.config zeroGatewayRequest .unicast ∧
     Clean4 zeroGatewayRequest ∧
     let c := control4 (header4 zeroGatewayRequest) (payload4 zeroGatewayRequest)
       false (some [198, 51, 100, 2])
