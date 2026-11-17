@@ -573,6 +573,92 @@ fn read_code(function: ReadFunction) -> u8 {
     }
 }
 
+/// The two functions that write a run of values from a start address.
+#[derive(Clone, Copy, Debug)]
+pub enum MultipleWriteFunction {
+    Coils,
+    Registers,
+}
+
+/// Write Multiple Coils or Registers data. The values stay in the input:
+/// `values` is their range in the data after the function byte, packed
+/// bits for coils and big endian words for registers.
+#[derive(Clone, Copy, Debug)]
+pub struct MultipleWrite {
+    pub start: u16,
+    pub quantity: u16,
+    pub values: Span,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum MultipleWriteError {
+    PduTooLong,
+    LengthMismatch,
+    QuantityOutOfRange,
+    ByteCountMismatch,
+    AddressOutOfRange,
+}
+
+fn multiple_limit(function: MultipleWriteFunction) -> u16 {
+    match function {
+        MultipleWriteFunction::Coils => 1968,
+        MultipleWriteFunction::Registers => 123,
+    }
+}
+
+fn multiple_bytes(function: MultipleWriteFunction, quantity: u16) -> usize {
+    match function {
+        MultipleWriteFunction::Coils => (quantity as usize + 7) / 8,
+        MultipleWriteFunction::Registers => quantity as usize * 2,
+    }
+}
+
+/// Decode data after function 15 or 16: start address, quantity, byte
+/// count, values. The checks run in the order of the function diagrams:
+/// quantity, byte count, length, then the address span.
+pub fn read_multiple_write(
+    function: MultipleWriteFunction,
+    data: &[u8],
+) -> Result<MultipleWrite, MultipleWriteError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(MultipleWriteError::PduTooLong);
+    }
+    let count = match byte_at(data, 4) {
+        Some(count) => count,
+        None => return Err(MultipleWriteError::LengthMismatch),
+    };
+    let mut parser = ReadRange::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    let range = match parser.next() {
+        Some(Ok(Fed::Last(range))) => range,
+        _ => return Err(MultipleWriteError::LengthMismatch),
+    };
+    if range.quantity == 0 {
+        return Err(MultipleWriteError::QuantityOutOfRange);
+    }
+    if range.quantity > multiple_limit(function) {
+        return Err(MultipleWriteError::QuantityOutOfRange);
+    }
+    if count as usize != multiple_bytes(function, range.quantity) {
+        return Err(MultipleWriteError::ByteCountMismatch);
+    }
+    if data.len() != 5 + count as usize {
+        return Err(MultipleWriteError::LengthMismatch);
+    }
+    if range.start as u32 + range.quantity as u32 > 65536 {
+        return Err(MultipleWriteError::AddressOutOfRange);
+    }
+    Ok(MultipleWrite {
+        start: range.start,
+        quantity: range.quantity,
+        values: Span {
+            start: 5,
+            end: data.len(),
+        },
+    })
+}
+
 /// A read function byte followed by its start address and quantity.
 pub type ReadEmitter =
     Seq<<u8 as Layout<'static>>::Emitter, <ReadRange as Layout<'static>>::Emitter>;
@@ -898,6 +984,72 @@ mod tests {
             assert!(matches!(
                 read_empty_request(request, &[0; 253]),
                 Err(EmptyRequestError::PduTooLong)
+            ));
+        }
+    }
+
+    #[test]
+    fn multiple_writes_check_quantity_count_length_and_span() {
+        fn body(start: u16, quantity: u16, count: u8, values: usize) -> std::vec::Vec<u8> {
+            let mut bytes = start.to_be_bytes().to_vec();
+            bytes.extend_from_slice(&quantity.to_be_bytes());
+            bytes.push(count);
+            bytes.resize(5 + values, 0xA5);
+            bytes
+        }
+        let cases = [
+            (MultipleWriteFunction::Coils, 1968_u16, 246_usize),
+            (MultipleWriteFunction::Registers, 123, 246),
+        ];
+        for (function, max, max_bytes) in cases {
+            let bytes_for = |q: u16| match function {
+                MultipleWriteFunction::Coils => (q as usize + 7) / 8,
+                MultipleWriteFunction::Registers => 2 * q as usize,
+            };
+            assert_eq!(bytes_for(max), max_bytes);
+            for quantity in [1_u16, 2, 7, 8, 9, max - 1, max] {
+                let n = bytes_for(quantity);
+                let start = 65536 - quantity as u32;
+                for start in [0_u16, 0x1234, start as u16] {
+                    let data = body(start, quantity, n as u8, n);
+                    let write = read_multiple_write(function, &data).unwrap();
+                    assert_eq!(write.start, start);
+                    assert_eq!(write.quantity, quantity);
+                    assert_eq!((write.values.start, write.values.end), (5, 5 + n));
+                }
+                let over = 65536 - quantity as u32 + 1;
+                if over <= u16::MAX as u32 {
+                    assert!(matches!(
+                        read_multiple_write(function, &body(over as u16, quantity, n as u8, n)),
+                        Err(MultipleWriteError::AddressOutOfRange)
+                    ));
+                }
+                assert!(matches!(
+                    read_multiple_write(function, &body(0, quantity, n as u8 + 1, n + 1)),
+                    Err(MultipleWriteError::ByteCountMismatch)
+                ));
+                for values in [n - 1, n + 1] {
+                    assert!(matches!(
+                        read_multiple_write(function, &body(0, quantity, n as u8, values)),
+                        Err(MultipleWriteError::LengthMismatch)
+                    ));
+                }
+            }
+            for quantity in [0_u16, max + 1, u16::MAX] {
+                assert!(matches!(
+                    read_multiple_write(function, &body(0xFFFF, quantity, 0, 0)),
+                    Err(MultipleWriteError::QuantityOutOfRange)
+                ));
+            }
+            for length in [0, 1, 4] {
+                assert!(matches!(
+                    read_multiple_write(function, &vec![0; length]),
+                    Err(MultipleWriteError::LengthMismatch)
+                ));
+            }
+            assert!(matches!(
+                read_multiple_write(function, &vec![0; 253]),
+                Err(MultipleWriteError::PduTooLong)
             ));
         }
     }

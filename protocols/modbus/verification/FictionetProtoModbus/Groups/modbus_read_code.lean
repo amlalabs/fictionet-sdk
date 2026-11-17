@@ -4,9 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoModbus.Groups.modbus_ReadFunction
-public import FictionetProtoModbus.Groups.modbus_ReadRange
-public import FictionetProtoModbus.Groups.modbus_ReadRange_Insts_Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple_values
-public import FictionetProtoModbus.Groups.modbus_read_limit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,37 +29,5 @@ def modbus.read_code (function : modbus.ReadFunction) : Result Std.U8 := do
   | modbus.ReadFunction.DiscreteInputs => ok 2#u8
   | modbus.ReadFunction.HoldingRegisters => ok 3#u8
   | modbus.ReadFunction.InputRegisters => ok 4#u8
-
-/-- [fictionet_proto_modbus::modbus::encode_read]:
-    Source: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def modbus.encode_read
-  (function : modbus.ReadFunction) (range : modbus.ReadRange) :
-  Result (Option (fictionet_codec.parse.Seq (fictionet_codec.emit.PutUint
-    fictionet_codec.parse.Be 1#usize) (fictionet_codec.parse.Seq
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize)
-    (fictionet_codec.emit.PutUint fictionet_codec.parse.Be 2#usize))))
-  := do
-  let r ← modbus.validate_read function range
-  match r with
-  | core.result.Result.Ok range1 =>
-    let code ← modbus.read_code function
-    let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-    let r1 ←
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
-        code s
-    match r1 with
-    | core.result.Result.Ok head =>
-      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let r2 ←
-        modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.emitter
-          range1 s1
-      match r2 with
-      | core.result.Result.Ok body =>
-        let s2 ← fictionet_codec.parse.Seq.new head body
-        ok (some s2)
-      | core.result.Result.Err _ => ok none
-    | core.result.Result.Err _ => ok none
-  | core.result.Result.Err _ => ok none
 
 end fictionet_proto_modbus
