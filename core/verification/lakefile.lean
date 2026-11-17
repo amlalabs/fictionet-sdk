@@ -91,6 +91,8 @@ package coreProofs where
 
 @[default_target] lean_lib ReceiveBufferProofs
 
+@[default_target] lean_lib OctetsProofs
+
 @[default_target] lean_lib Crypto
 
 @[default_target] lean_lib CryptoTls13

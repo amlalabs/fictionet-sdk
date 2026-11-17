@@ -136,6 +136,31 @@ def byte_stream.octets.Octets.is_empty
   let i ← byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst self
   ok (i = 0#usize)
 
+/-- [fictionet_core::piece::{fictionet_core::piece::Piece<B>}::buffer]:
+    Source: 'core/src/piece.rs'
+    Visibility: public -/
+def piece.Piece.buffer
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : piece.Piece B) :
+  Result B
+  := do
+  ok self.bytes
+
+/-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Octets<B>}::backing_len]:
+    Source: 'core/src/byte_stream/octets.rs'
+    Visibility: public -/
+def byte_stream.octets.Octets.backing_len
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : byte_stream.octets.Octets B) :
+  Result Std.Usize
+  := do
+  match self with
+  | byte_stream.octets.Octets.Range whole =>
+    let t ← piece.Piece.buffer coreconvertAsRefBSliceU8Inst whole
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref t
+    ok (Slice.len s)
+  | byte_stream.octets.Octets.Short _ => ok 0#usize
+
 /-- [fictionet_core::piece::{impl core::convert::AsRef<[u8]> for fictionet_core::piece::Piece<B>}::as_ref]:
     Source: 'core/src/piece.rs'
     Visibility: public -/
