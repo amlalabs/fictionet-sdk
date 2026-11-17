@@ -26,3 +26,5 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsRetransmission
 
 @[default_target] lean_lib QuicStreamsScheduling
+
+@[default_target] lean_lib QuicStreamsReceive

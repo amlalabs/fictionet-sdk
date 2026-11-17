@@ -232,7 +232,7 @@ inductive Event where
   | opened (id : Nat) (isLocal : Bool)
   | readable (id : Nat)
   | writeBlocked (id : Nat)
-  | data (id offset : Nat) (bytes : List UInt8)
+  | data (id offset : Nat) (span : ByteStream.Service.Range)
   | «end» (id : Nat)
   | reset (id : Nat) (sending : Bool) (error : Nat)
   | peerStopped (id error : Nat)
@@ -280,7 +280,7 @@ structure Parameters.Valid (p : Parameters) : Prop where
 
 /-- RFC 9000 sections 2.2, 3, 4.5 and 13.3: offsets are absolute, byte
 histories persist, and sparse acknowledgement is distinct from the highest
-offset sent. Owned writes and read credit describe the application interface
+offset sent. Owned writes and reads describe the application interface
 of section 2.4. `limitKnown` is the largest MAX_STREAM_DATA (or initial limit)
 the peer has acknowledged; `stopAcknowledged` records that a STOP_SENDING
 reached the peer. `finSent` records that a STREAM frame with FIN was sent, so
@@ -307,7 +307,8 @@ structure Stream where
   high : Nat
   finalSize : Option Nat
   read : Nat
-  readCredit : Nat
+  /-- Configured receive-window replenishment target, not a read grant. -/
+  receiveWindow : UInt64
   receiveLimit : Nat
   limitKnown : Nat
   stopped : Bool
@@ -360,6 +361,8 @@ structure Machine where
   blockedPeriodMs : Nat := 1000
   /-- RFC 9000 sections 4.6 and 13.3: a failed open still awaiting credit. -/
   openDemand : Dir → Bool := fun _ => false
+  /-- Local receive-window target used as consumed storage becomes available. -/
+  receiveWindow : UInt64 := 65536
 
 /-- RFC 9000 section 2.1: the initiator bit is relative to the local endpoint. -/
 def Local (m : Machine) (id : Nat) : Bool := (id % 2 == 1) == m.server
@@ -391,7 +394,7 @@ def initial (m : Machine) (id : Nat) : Stream :=
     finAcknowledged := false, resetRequested := none,
     peerLimit := initialSendLimit m id,
     receiveBytes := fun _ => none, high := 0, finalSize := none,
-    read := 0, readCredit := 0, receiveLimit := initialReceiveLimit m id,
+    read := 0, receiveWindow := m.receiveWindow, receiveLimit := initialReceiveLimit m id,
     limitKnown := initialReceiveLimit m id, stopped := false,
     stopAcknowledged := false, sendError := 0, receiveError := 0 }
 
@@ -407,7 +410,9 @@ def initialNameLimit (server : Bool) (lp pp : Parameters) (kind : Nat) : Nat :=
 before any stream exists. initial_max_data is equivalent to a
 MAX_DATA frame, and initial_max_streams to a MAX_STREAMS frame, that the peer
 has already received. -/
-def init (server : Bool) (lp pp : Parameters) (periodMs : Nat := 1000) : Machine where
+def init (server : Bool) (lp pp : Parameters) (periodMs : Nat := 1000)
+    (window : UInt64 := 65536) : Machine where
+  receiveWindow := window
   blockedPeriodMs := periodMs
   server
   localParameters := lp
@@ -949,10 +954,9 @@ inductive Action where
   | write (id : Nat) (span : ByteStream.Service.Range)
   | finish (id : Nat)
   | reset (id error : Nat)
-  | read (id more : Nat)
   | stop (id error : Nat)
-  | deliver (id : Nat) (bytes : List UInt8)
-  | deliverAt (id offset : Nat) (bytes : List UInt8)
+  | deliver (id : Nat) (span : ByteStream.Service.Range)
+  | deliverAt (id offset : Nat) (span : ByteStream.Service.Range)
   | endRead (id : Nat)
   | readReset (id : Nat)
   | acknowledge (sentAt : Nat) (frame : Frame)
@@ -1032,11 +1036,8 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   /-- 13.3: RESET_STREAM is resent unchanged in Reset Sent. -/
   | retransmitReset (phase : s.send = .resetSent) :
       StreamStep s (.transmit (resetFrame s)) [.wire (resetFrame s)] s
-  /-- 2.4: the application asks to read more bytes. -/
-  | read (enabled : ¬ ReceiveTerminal s.receive) :
-      StreamStep s (.read s.id more) [] { s with readCredit := s.readCredit + more }
-  /-- 2.4: notify a contiguous available prefix before the application asks
-  to read it, so an application can wait for readiness without deadlock. -/
+  /-- 2.4: optional notification of a contiguous available prefix. Pulling
+  owned data does not require a preceding notification or read request. -/
   | notifyReadable (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived)
       (accepting : s.stopped = false) (available : DeliveryAvailable s)
       (first : s.readableNotified = false) :
@@ -1050,29 +1051,28 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   | deliver (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
         s.receive = .resetReceived)
       (ordered : s.ordered = true)
-      (accepting : s.stopped = false) (credit : bytes.length ≤ s.readCredit)
-      (nonempty : bytes ≠ [])
-      (content : ∀ i b, bytes[i]? = some b → s.receiveBytes (s.read + i) = some b)
-      (range : s.read + bytes.length ≤ s.high) :
-      StreamStep s (.deliver s.id bytes) [.deliver (.data s.id s.read bytes)]
+      (accepting : s.stopped = false)
+      (nonempty : span.bytes ≠ [])
+      (content : ∀ i b, span.bytes[i]? = some b → s.receiveBytes (s.read + i) = some b)
+      (range : s.read + span.bytes.length ≤ s.high) :
+      StreamStep s (.deliver s.id span) [.deliver (.data s.id s.read span)]
         { s with
-          read := s.read + bytes.length, readCredit := s.readCredit - bytes.length,
-          readableNotified := false, deliveredCount := s.deliveredCount + bytes.length,
-          delivered := fun i => s.delivered i ∨ s.read ≤ i ∧ i < s.read + bytes.length }
+          read := s.read + span.bytes.length,
+          readableNotified := false, deliveredCount := s.deliveredCount + span.bytes.length,
+          delivered := fun i => s.delivered i ∨ s.read ≤ i ∧ i < s.read + span.bytes.length }
   /-- 2.2 MAY: unordered delivery can consume any buffered, unread range.
   Prefix completion still controls Data Read and the final notification. -/
   | deliverAt (live : s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived ∨
         s.receive = .resetReceived) (unordered : s.ordered = false)
-      (accepting : s.stopped = false) (credit : bytes.length ≤ s.readCredit)
-      (nonempty : bytes ≠ []) (range : offset + bytes.length ≤ s.high)
-      (content : ∀ i b, bytes[i]? = some b → s.receiveBytes (offset + i) = some b)
-      (unread : ∀ i, offset ≤ i → i < offset + bytes.length → ¬ s.delivered i) :
-      StreamStep s (.deliverAt s.id offset bytes) [.deliver (.data s.id offset bytes)]
+      (accepting : s.stopped = false)
+      (nonempty : span.bytes ≠ []) (range : offset + span.bytes.length ≤ s.high)
+      (content : ∀ i b, span.bytes[i]? = some b → s.receiveBytes (offset + i) = some b)
+      (unread : ∀ i, offset ≤ i → i < offset + span.bytes.length → ¬ s.delivered i) :
+      StreamStep s (.deliverAt s.id offset span) [.deliver (.data s.id offset span)]
         { s with
-          read := readPrefix (fun i => s.delivered i ∨ offset ≤ i ∧ i < offset + bytes.length) s.high,
-          readCredit := s.readCredit - bytes.length,
-          deliveredCount := s.deliveredCount + bytes.length,
-          delivered := fun i => s.delivered i ∨ offset ≤ i ∧ i < offset + bytes.length,
+          read := readPrefix (fun i => s.delivered i ∨ offset ≤ i ∧ i < offset + span.bytes.length) s.high,
+          deliveredCount := s.deliveredCount + span.bytes.length,
+          delivered := fun i => s.delivered i ∨ offset ≤ i ∧ i < offset + span.bytes.length,
           readableNotified := false }
   /-- 3.2: Data Read once the application has read up to the final size. -/
   | endRead (phase : s.receive = .dataReceived) (complete : s.finalSize = some s.read) :
@@ -1290,7 +1290,8 @@ def Inv (m : Machine) : Prop := Valid m ∧ Names m ∧ FlowControl m
 /-- RFC 9000 sections 7.4 and 18.2: a machine with usable, validated initial stream
 parameters. -/
 def Initial (m : Machine) : Prop :=
-  ∃ server lp pp periodMs, lp.Valid ∧ pp.Valid ∧ 0 < periodMs ∧ m = init server lp pp periodMs
+  ∃ server lp pp periodMs window, lp.Valid ∧ pp.Valid ∧ 0 < periodMs ∧
+    m = init server lp pp periodMs window
 
 /-- RFC 9000 sections 2.2 and 3: an infinite execution from the start of the
 connection, with its actual inputs, outputs and states. -/
@@ -1501,35 +1502,35 @@ def EndNeeded (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.send = .ready ∨ s.send = .send) ∧
     s.sendFinal.isSome ∧ ∀ i, i < s.sendBytes.length → s.sent i
 
-/-- RFC 9000 section 3.2: only a contiguous available byte with application
-credit is currently deliverable. Aborted reading creates no delivery
+/-- RFC 9000 section 3.2: a contiguous available byte can be pulled as an
+owned range when the application has room. Aborted reading creates no delivery
 obligation, and neither does Reset Recvd (3.2: "An implementation MAY
 interrupt delivery of stream data"). -/
 def Readable (m : Machine) (id i : Nat) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.ordered = true → s.read = i) ∧
-    i < s.high ∧ s.readCredit > 0 ∧ s.stopped = false ∧
+    i < s.high ∧ s.stopped = false ∧
     (s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived) ∧
     ¬ s.delivered i ∧ ∃ b, s.receiveBytes i = some b
 
-/-- RFC 9000 sections 2.2, 3.2 and 4.2: the application asks for bytes beyond
+/-- RFC 9000 sections 2.2, 3.2 and 4.2: consumed bytes free receive storage beyond
 the advertised stream credit. Updates can start before credit is exhausted;
 they never depend on receiving STREAM_DATA_BLOCKED. -/
 def StreamStarved (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ s.receive = .receive ∧ s.stopped = false ∧
-    s.receiveLimit < min (bound - 1) (s.deliveredCount + s.readCredit)
+    s.receiveLimit < min (bound - 1) (s.deliveredCount + s.receiveWindow.toNat)
 
 /-- RFC 9000 section 4.1: data a stream has used that the application has
 consumed or discarded (after reset or abort the whole final size). -/
 def consumed (s : Stream) : Nat :=
   if s.stopped = true ∨ s.receive = .resetReceived ∨ s.receive = .resetRead then s.high else s.read
 
-/-- RFC 9000 sections 2.4 and 4.2: an application's pending reads are a
-request for receive capacity. Known final sizes cap that request. Terminated
+/-- RFC 9000 sections 2.4 and 4.2: the configured window target replenishes
+receive capacity after consumption. Known final sizes cap that target. Terminated
 and aborted directions retain their high-water charge without demanding
 more bytes. This quantity is independent of BLOCKED reception. -/
 def receiveDemand (s : Stream) : Nat :=
   if s.stopped = false ∧ (s.receive = .receive ∨ s.receive = .sizeKnown) then
-    max s.high (min (s.finalSize.getD (bound - 1)) (s.deliveredCount + s.readCredit))
+    max s.high (min (s.finalSize.getD (bound - 1)) (s.deliveredCount + s.receiveWindow.toNat))
   else s.high
 
 /-- RFC 9000 sections 4.1 and 4.2: pending receive demand exceeds connection
@@ -1633,10 +1634,11 @@ structure EngineDuties (r : Run) : Prop where
   sendEnd : ∀ id, Answers r (EndNeeded id)
     (fun k => ∃ g, Carries (.fin id) g ∧ .wire g ∈ r.effects k)
   /-- 2.2 (RFC MUST be able to deliver as an ordered byte stream): readable
-  data with application credit is delivered. -/
+  data is delivered at the application output boundary. A bounded concrete
+  adapter must connect scheduling here to the receiver's Room. -/
   deliver : ∀ id i, Answers r (fun m => Readable m id i)
-    (fun k => ∃ offset bytes, .deliver (.data id offset bytes) ∈ r.effects k ∧
-      offset ≤ i ∧ i < offset + bytes.length)
+    (fun k => ∃ offset span, .deliver (.data id offset span) ∈ r.effects k ∧
+      offset ≤ i ∧ i < offset + span.bytes.length)
   /-- 2.2, 3.2 and 4.2: a starved stream gets a larger MAX_STREAM_DATA. -/
   extendStream : ∀ id, Answers r (StreamStarved id)
     (fun k => ∃ s v, (r.state k).streams id = some s ∧ s.receiveLimit < v ∧
@@ -1756,13 +1758,13 @@ theorem reset_forbids_data :
     ¬ MaySend .resetSent (.streamDataBlocked id maximum) := by
   simp [MaySend]
 
-/-- RFC 9000 sections 2.2 and 4.1: delivery uses only the contiguous prefix
-requested by the application, advancing its read position exactly once. -/
-theorem deliver_ordered (h : StreamStep s (.deliver id bytes) effects t) :
-    t.read = s.read + bytes.length ∧ bytes.length ≤ s.readCredit ∧
-    (∀ i b, bytes[i]? = some b → s.receiveBytes (s.read + i) = some b) := by
+/-- RFC 9000 sections 2.2 and 4.1: an owned pull advances the read
+position exactly once and exposes the exact buffered prefix. -/
+theorem deliver_ordered (h : StreamStep s (.deliver id span) effects t) :
+    t.read = s.read + span.bytes.length ∧ span.bytes ≠ [] ∧
+    (∀ i b, span.bytes[i]? = some b → s.receiveBytes (s.read + i) = some b) := by
   cases h with
-  | deliver _ _ _ credit _ content _ => exact ⟨rfl, credit, content⟩
+  | deliver _ _ _ nonempty content _ => exact ⟨rfl, nonempty, content⟩
 
 /-- RFC 9000 section 2.2: duplicate bytes preserve the first received copy. -/
 theorem insert_preserves (h : old i = some byte) :
@@ -1890,7 +1892,7 @@ credit before every buffered byte has been consumed. -/
 example (s : Stream) :
     receiveDemand { s with
       receive := .receive, stopped := false,
-      high := 10, read := 5, deliveredCount := 5, readCredit := 10, finalSize := none } = 15 := by
+      high := 10, read := 5, deliveredCount := 5, receiveWindow := 10, finalSize := none } = 15 := by
   norm_num [receiveDemand, bound]
 
 /-- RFC 9000 sections 4.2 and 4.6: BLOCKED inputs grant no credit. -/

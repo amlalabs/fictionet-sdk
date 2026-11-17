@@ -150,16 +150,15 @@ theorem streamStep_bounded {s t : Stream} {a : Action} {e : List Effect}
   case blocked => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case reset => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case retransmitReset => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
-  case read => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case notifyReadable => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
-  case deliver bytes live ordered accepting credit nonempty content range =>
+  case deliver span live ordered accepting nonempty content range =>
     refine ⟨⟨b1, b2, b3, b4, range, ?_, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
     intro i hi
     simp only at hi ⊢
     rcases hi with hi | hi
     · exact b6 i hi
     · omega
-  case deliverAt offset bytes live unordered accepting credit nonempty range content unread =>
+  case deliverAt offset span live unordered accepting nonempty range content unread =>
     refine ⟨⟨b1, b2, b3, b4, read_prefix_bounded, ?_, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
     intro i hi
     simp only at hi ⊢
@@ -637,7 +636,7 @@ theorem lose_bounded {m : Machine} (f : Frame) (b : Bounded m) : Bounded (lose m
     | streamsBlocked dir maximum => exact b
 
 theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
-  obtain ⟨server, lp, pp, period, lpv, ppv, -, rfl⟩ := h
+  obtain ⟨server, lp, pp, period, window, lpv, ppv, -, rfl⟩ := h
   refine ⟨⟨lpv, ppv⟩, ⟨?_, ?_, ?_⟩, ?_, ?_, lpv.maxData⟩
   · intro id s hs
     simp [init] at hs
@@ -655,7 +654,7 @@ theorem initial_machine_bounded {m : Machine} (h : Initial m) : Bounded m := by
     simp [init] at hn
   · intro id s hs
     simp [init] at hs
-  · have zero : received (init server lp pp period) = 0 := by
+  · have zero : received (init server lp pp period window) = 0 := by
       unfold received total
       apply Finset.sum_eq_zero
       intro i _
