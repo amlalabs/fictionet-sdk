@@ -105,7 +105,7 @@ Receive admission precedes ownership transfer of the next packet. When
 `receiveRoom` is false, the adapter leaves the packet in the lower stream;
 it does not call `receive`, reject the packet, or change a sequence number.
 RFC 4253 sections 4 and 6 place this transport over an ordered byte stream.
-The inbox and notice bounds do not reserve the other effects of processing.
+The inbox bound alone does not reserve the other effects of processing.
 
 The protocol adapter implements SshProtoSpec: Ssh.Ident,
 Ssh.KexInit, Ssh.Msg, Ssh.AuthMethod, Ssh.GlobalReq, Ssh.ChanType and Ssh.ChanReq.
@@ -808,6 +808,12 @@ def canContinue (c : Config) (a : Authentication) : List Bytes :=
   (((c.plans a.user a.service).map (fun p => remaining p a.completed)).flatten.filter
     (fun m => m != «name» "none")).eraseDups
 
+/-- RFC 4252 section 5.1: retain a successful method only while a plan
+still requires it. Removing another occurrence after every plan has
+exhausted that method cannot change any remaining requirement. -/
+def methodNeeded (c : Config) (a : Authentication) (method : Bytes) : Bool :=
+  (c.plans a.user a.service).any (fun p => method ∈ remaining p a.completed)
+
 /-- RFC 4252 sections 5, 5.1: only one request's response is committed before the next
 request is processed. A continuation is abandoned by the next request with no extra
 failure for the abandoned method. -/
@@ -817,7 +823,8 @@ def authReply (s : State) (m : Message) (continuation : Bool := false) : State :
 /-- RFC 4252 sections 5.1, 7-9: successful method versus complete login. Partial success is
 true exactly when this method succeeded. -/
 def authResult (c : Config) (s : State) (method : Bytes) (ok : Bool) : State :=
-  let s := if ok then { s with auth := { s.auth with completed := s.auth.completed ++ [method] } } else s
+  let s := if ok && methodNeeded c s.auth method then
+    { s with auth := { s.auth with completed := s.auth.completed ++ [method] } } else s
   if ok && authComplete c s.auth then authReply s .userauthSuccess
   else authReply s (.userauthFailure (canContinue c s.auth) ok)
 
