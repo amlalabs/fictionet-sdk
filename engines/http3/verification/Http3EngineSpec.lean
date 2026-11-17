@@ -1730,6 +1730,22 @@ def receiveSectionComplete (c : Config) (s : Connection) (id : Nat) (sec : Secti
         else processFrame c next id cleared (head.frame sec) duplicates excess repair
     | _ => s
 
+/-- RFC 9114 sections 4.2.2 and 10.5.1: a parser can establish that a
+section exceeds the advertised field maximum before its frame ends. That
+prefix is sufficient for oversized-message handling; requiring a fabricated
+complete section would either retain the oversized suffix or misstate its
+wire meaning. The byte reader proves the prefix's necessary decoded size.
+Abandonment retains owed ACKs and queues cancellation under RFC 9204 section
+2.2.2.2. No ACK is manufactured for an incomplete section. -/
+def SectionTooLargeReady (c : Config) (s : Connection) (id minimum : Nat) : Prop :=
+  c.fieldMax < minimum ∧ ∃ row head, s.streams id = some row ∧ row.receivingOpen = true ∧
+    row.pending = [.started head]
+
+def receiveSectionTooLarge (c : Config) (s : Connection) (id : Nat) : Connection :=
+  match s.streams id with
+  | none => s
+  | some row => oversizedHeaders c s id row
+
 /-- Only batch reference frames and FIN are resumed as retained semantic
 values. A started byte section resumes through its actual reader instead. -/
 def BatchPending (row : Stream) : Prop :=
@@ -2696,6 +2712,7 @@ inductive Event where
   | sectionPrefix (stream : Nat) (push : Option Nat) (pfx : Qpack.Interface.Prefix)
   | sectionRequired (stream : Nat) (push : Option Nat) (encoded : Nat)
   | sectionComplete (stream : Nat) (value : Section) (rejectDuplicates rejectExcess repair : Bool)
+  | sectionTooLarge (stream minimum : Nat)
   | encoder (stream : Nat) (instruction : EncoderInstr)
   | decoder (stream : Nat) (instruction : DecoderInstr)
   | malformed (stream : Nat) (fault : Fault)
@@ -2828,6 +2845,9 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (ready : SectionCompleteReady s id sec) :
       CoreStep c s (.sectionComplete id sec duplicates excess repair)
         (receiveSectionComplete c s id sec duplicates excess repair)
+  | sectionTooLarge (s : Connection) (id minimum : Nat)
+      (ready : SectionTooLargeReady c s id minimum) :
+      CoreStep c s (.sectionTooLarge id minimum) (receiveSectionTooLarge c s id)
   | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)
   | encoder (s : Connection) (id : Nat) (i : EncoderInstr) :
@@ -3105,7 +3125,7 @@ def InputReady (c : Config) (s : Connection) (event : Event) : Prop :=
     | _ => False
   | none => match event with
     | .peerOpen _ | .prefix _ _ _ | .pushId _ _ | .frame _ _ _ _ _ | .dataChunk _ _
-    | .sectionRequired _ _ _ | .sectionPrefix _ _ _ | .sectionComplete _ _ _ _ _
+    | .sectionRequired _ _ _ | .sectionPrefix _ _ _ | .sectionComplete _ _ _ _ _ | .sectionTooLarge _ _
     | .encoder _ _ | .decoder _ _ | .malformed _ _ | .finish _ | .reset _ _ | .stop _ _ =>
       c.role = .server ∨ s.earlyPending = false
     | _ => True
