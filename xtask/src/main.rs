@@ -1617,7 +1617,13 @@ impl LakeSession {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(fs::OpenOptions::new().append(true).open(&startup)?)
-            .spawn()?;
+            .spawn()
+            .map_err(|error| {
+                Error::new(
+                    error.kind(),
+                    format!("could not start {}: {error}", lake.display()),
+                )
+            })?;
         let input = child.stdin.take();
         let output = BufReader::new(
             child
