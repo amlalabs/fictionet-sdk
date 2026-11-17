@@ -39,3 +39,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.ContextMemory]
 @[default_target] lean_lib Http2Histories where
   roots := #[`Http2EngineSpec.Histories]
+@[default_target] lean_lib Http2HpackWork where
+  roots := #[`Http2EngineSpec.HpackWork]
