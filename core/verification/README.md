@@ -38,7 +38,9 @@ and every Lean package that requires it.
   insertion of `core/src/sorted.rs` (`place_of_spec`, `insert_spec`).
   `NetLookup.lean`: the route lookup of `core/src/net/lookup.rs` returns the
   port of the deepest node with one on the destination's path (`find_spec`,
-  `port_for_spec`); building the trees (`grow`, `add`) is not proved yet. The
+  `port_for_spec`); building the trees (`grow`, `add`) is not proved yet.
+  `NetRouteFacts.lean` (spec only): the spec's `route` picks the first
+  longest covering route (`route_first_longest`). The
   spec is `network-spec/NetworkSpec.lean`.
 - `DomainNameProofs.lean`: the shared domain specification's label length,
   octet folding and byte comparison obligations over `core/src/domain_names.rs`.
