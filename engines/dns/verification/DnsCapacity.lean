@@ -250,9 +250,29 @@ theorem malformed_flood_rejected {cfg : Config} {s : State}
   intro h
   exact Nat.not_lt_of_ge hs h.1
 
+/-- A reserved poll cannot create an adapter queue of decoded pipelined
+messages. Every further frame stays in the exact provider-owned suffix. -/
+theorem Obligations.read_bounded {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) (key : Nat) (b : Dns.Bytes) :
+    (host.read key b).1.length ≤ 1 ∧ (host.read key b).2 = streamRest b := by
+  obtain ⟨hin, hrest⟩ := h.read key b
+  refine ⟨?_, hrest⟩
+  unfold StreamDelivers at hin
+  cases hframe : nextFrame b with
+  | some p =>
+    rw [hframe] at hin
+    obtain ⟨i, hi, _⟩ := hin
+    rw [hi]
+    exact Nat.le_refl 1
+  | none =>
+    rw [hframe] at hin
+    rw [hin]
+    split <;> simp
+
 #print axioms transition_serverRetained
 #print axioms Obligations.serverRetained_bound
 #print axioms tcp_flood_rejected
 #print axioms malformed_flood_rejected
+#print axioms Obligations.read_bounded
 
 end DnsEngine.Interface
