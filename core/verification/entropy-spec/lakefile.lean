@@ -27,3 +27,6 @@ package entropySpec where
 
 @[default_target] lean_lib EntropyModelRuns where
   roots := #[`EntropySpec.ModelRuns]
+
+@[default_target] lean_lib EntropyWork where
+  roots := #[`EntropySpec.Work]
