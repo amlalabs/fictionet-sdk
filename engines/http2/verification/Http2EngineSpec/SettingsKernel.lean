@@ -1,5 +1,6 @@
 import Http2EngineSpec.HpackMemory
 import Http2EngineSpec.Refines
+import Http2EngineSpec.Histories
 
 namespace Http2Spec.Interface.SettingsMemory
 
@@ -16,6 +17,8 @@ structure Within (c : Connection) : Prop where
   pending : ∀ v ∈ c.unacked, v.headerTableSize ≤ Limit
   instructions : ∀ entries ∈ c.unackedEntries, SettingsWithin Limit entries
   waiting : ∀ v, c.waiting = some v → v.headerTableSize ≤ Limit
+  peerFrame : c.peerSettings.maxFrameSize ≤ MaxFrame
+  metadata : Histories.SettingsBounded c
 
 def EventWithin : Event → Prop
   | .encoderSettings entries | .decoderSettings entries => SettingsWithin Limit entries
@@ -52,13 +55,18 @@ theorem valid_header (v : Settings) (h : v.Valid = true) : v.headerTableSize ≤
 
 theorem Within.same {c next : Connection} (h : Within c)
     (header : next.localSettings = c.localSettings) (pending : next.unacked = c.unacked)
-    (entries : next.unackedEntries = c.unackedEntries) (waiting : next.waiting = c.waiting) :
+    (entries : next.unackedEntries = c.unackedEntries) (waiting : next.waiting = c.waiting)
+    (times : next.settingsSentAt = c.settingsSentAt := by rfl)
+    (limit : next.settingsLimit = c.settingsLimit := by rfl)
+    (frame : next.peerSettings.maxFrameSize = c.peerSettings.maxFrameSize := by rfl) :
     Within next := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [header] using h.header
   · simpa [pending] using h.pending
   · simpa [entries] using h.instructions
   · simpa [waiting] using h.waiting
+  · simpa [frame] using h.peerFrame
+  · exact h.metadata.same pending times entries limit waiting
 
 theorem Within.put {c : Connection} (h : Within c) (id : Nat) (s : Stream) :
     Within (Put c id s) := h.same rfl rfl rfl rfl
@@ -116,7 +124,12 @@ theorem applySetting_within (c next : Connection) (entry : Http2Spec.Setting)
   all_goals repeat' split at applied
   all_goals first
     | cases applied
-  all_goals exact h.same rfl rfl rfl rfl
+  all_goals first
+    | exact h.same rfl rfl rfl rfl
+    | refine ⟨h.header, h.pending, h.instructions, h.waiting, ?_,
+        h.metadata.same rfl rfl rfl rfl rfl⟩
+  all_goals
+    simp_all only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, not_or, not_lt]
 
 theorem applySettings_within (c next : Connection) (entries : List Http2Spec.Setting)
     (h : Within c) (applied : ApplySettings c entries = .ok next) : Within next := by
@@ -159,26 +172,13 @@ theorem good_receiveAck (c : Connection) (h : Within c) : Good (ReceiveAck c) :=
       | nil => exact settings_nil
       | cons xs rest => exact h.instructions xs (by simp [instructions])
     cases waiting : c.waiting with
-    | none => exact ⟨⟨header, remaining, entries, by simp [LocalWindow, waiting]⟩,
+    | none => exact ⟨⟨header, remaining, entries, by simp [LocalWindow, waiting], h.peerFrame,
+        by simpa only [ReceiveAck, pending, waiting] using Histories.ack_settings_bounded c h.metadata⟩,
         by intro event member; simp only [List.mem_cons, List.not_mem_nil, or_false] at member
            rcases member with rfl | rfl; trivial; exact head⟩
     | some w =>
-      refine ⟨⟨header, ?_, ?_, by simp [LocalWindow]⟩, ?_⟩
-      · intro value member
-        simp only [List.mem_append, List.mem_singleton] at member
-        rcases member with member | rfl
-        · exact remaining value member
-        · exact h.waiting value waiting
-      · intro xs member
-        simp only [LocalWindow, List.mem_append, List.mem_singleton] at member
-        rcases member with member | rfl
-        · exact entries xs member
-        · exact entries_within c.role w (h.waiting w waiting)
-      · intro event member
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-        rcases member with rfl | rfl
-        · trivial
-        · exact head
+      rw [h.metadata.waiting] at waiting
+      cases waiting
 
 theorem good_receiveGoaway (c : Connection) (last : Nat) (e : ErrorCode) (h : Within c) :
     Good (ReceiveGoaway c last e) := by
@@ -415,7 +415,7 @@ theorem good_sendSettings (c : Connection) (entries : List Setting) (h : Within 
         | none => exact h.header
         | some value => exact h.pending value (List.mem_of_getLast? last)
       have nextBound := advertised_header c.role (entries.map settingValue) _ next previous within result
-      refine ⟨⟨h.header, ?_, ?_, h.waiting⟩, ?_⟩
+      refine ⟨⟨h.header, ?_, ?_, h.waiting, h.peerFrame, ?_⟩, ?_⟩
       · intro value member
         rcases List.mem_append.mp member with member | member
         · exact h.pending value member
@@ -425,6 +425,8 @@ theorem good_sendSettings (c : Connection) (entries : List Setting) (h : Within 
         · exact h.instructions xs member
         · cases List.mem_singleton.mp member
           exact within
+      · simpa only [sendSettings, result, condition, ↓reduceIte] using
+          Histories.send_settings_bounded c entries h.metadata h.peerFrame
       · simp
 
 theorem good_update {out : Output} {next : Connection} {guard : Bool} {id : Nat} {stream : Stream}
