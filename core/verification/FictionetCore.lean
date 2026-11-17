@@ -53,6 +53,1072 @@ axiom core.f64.F64.from_bits : Std.U64 → Result F64
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
 
+/-- [fictionet_core::byte_stream::OnConflict]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.OnConflict where
+| KeepFirst : byte_stream.OnConflict
+| Refuse : byte_stream.OnConflict
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnConflict.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnConflict) : Result byte_stream.OnConflict := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnConflict := {
+  clone := byte_stream.OnConflict.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnConflict := {
+  cloneInst := byte_stream.OnConflict.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnConflict := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+  (self : byte_stream.OnConflict) (other : byte_stream.OnConflict) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict :
+  core.cmp.PartialEq byte_stream.OnConflict byte_stream.OnConflict := {
+  eq := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnConflict.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnConflict := {
+  partialEqInst := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnConflict.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::OnOverflow]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.OnOverflow where
+| Trim : byte_stream.OnOverflow
+| Refuse : byte_stream.OnOverflow
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnOverflow) : Result byte_stream.OnOverflow := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnOverflow := {
+  clone := byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnOverflow := {
+  cloneInst := byte_stream.OnOverflow.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnOverflow := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+  (self : byte_stream.OnOverflow) (other : byte_stream.OnOverflow) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow :
+  core.cmp.PartialEq byte_stream.OnOverflow byte_stream.OnOverflow := {
+  eq := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnOverflow.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnOverflow := {
+  partialEqInst := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnOverflow.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Choice]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Choice where
+  conflict : byte_stream.OnConflict
+  overflow : byte_stream.OnOverflow
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCloneClone.clone
+  (self : byte_stream.Choice) : Result byte_stream.Choice := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Choice := {
+  clone := byte_stream.Choice.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Choice := {
+  cloneInst := byte_stream.Choice.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Choice := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+  (self : byte_stream.Choice) (other : byte_stream.Choice) : Result Bool := do
+  let b ←
+    byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq self.conflict
+      other.conflict
+  if b
+  then
+    byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq self.overflow
+      other.overflow
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice : core.cmp.PartialEq
+  byte_stream.Choice byte_stream.Choice := {
+  eq := byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Choice) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Choice := {
+  partialEqInst := byte_stream.Choice.Insts.CoreCmpPartialEqChoice
+  assert_fields_are_eq :=
+    byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::Refusal]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.Refusal where
+| Overflow : byte_stream.Refusal
+| Conflict : byte_stream.Refusal
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCloneClone.clone
+  (self : byte_stream.Refusal) : Result byte_stream.Refusal := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Refusal := {
+  clone := byte_stream.Refusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Refusal := {
+  cloneInst := byte_stream.Refusal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Refusal := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  (self : byte_stream.Refusal) (other : byte_stream.Refusal) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
+  byte_stream.Refusal byte_stream.Refusal := {
+  eq := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.Refusal.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Refusal
+  := {
+  partialEqInst := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.Refusal.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::ReceiveBuffer]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.ReceiveBuffer (N : Std.Usize) where
+  bytes : Array Std.U8 N
+  held : Array Bool N
+  head : Std.Usize
+  base : Std.U64
+  right_edge : Std.U64
+  readable_len : Std.Usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.new
+  (N : Std.Usize) (base : Std.U64) : Result (byte_stream.ReceiveBuffer N) := do
+  let a := Array.repeat N 0#u8
+  let a1 := Array.repeat N false
+  let i ← lift (UScalar.cast .U64 N)
+  let i1 ← base + i
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := 0#usize,
+      base,
+      right_edge := i1,
+      readable_len := 0#usize
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::frontier]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.frontier
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  self.base + i
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::right_edge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.impl.right_edge
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  ok self.right_edge
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::window]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.window
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← N - self.readable_len
+  ok (UScalar.cast .U64 i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::slot]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.slot
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (j : Std.Usize) :
+  Result Std.Usize
+  := do
+  let room ← N - self.head
+  if j < room
+  then self.head + j
+  else j - room
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::get]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.get
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) («at» : Std.U64) :
+  Result (Option Std.U8)
+  := do
+  if «at» < self.base
+  then ok none
+  else
+    if «at» >= self.right_edge
+    then ok none
+    else
+      let i ← «at» - self.base
+      let i1 ← lift (UScalar.cast .Usize i)
+      let place ← byte_stream.ReceiveBuffer.slot self i1
+      let b ← Array.index_usize self.held place
+      if b
+      then let i2 ← Array.index_usize self.bytes place
+           ok (some i2)
+      else ok none
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overflows]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overflows
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result Bool
+  := do
+  if length = 0#u64
+  then ok false
+  else
+    if offset >= self.right_edge
+    then ok true
+    else let i ← self.right_edge - offset
+         ok (length > i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overlap]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overlap
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result (Std.Usize × Std.Usize × Std.Usize)
+  := do
+  if offset >= self.right_edge
+  then ok (0#usize, 0#usize, 0#usize)
+  else
+    if offset >= self.base
+    then
+      let i ← offset - self.base
+      let first ← lift (UScalar.cast .Usize i)
+      let room ← N - first
+      let i1 ← lift (UScalar.cast .U64 room)
+      if length < i1
+      then let i2 ← lift (UScalar.cast .Usize length)
+           ok (0#usize, first, i2)
+      else ok (0#usize, first, room)
+    else
+      let gap ← self.base - offset
+      if gap >= length
+      then ok (0#usize, 0#usize, 0#usize)
+      else
+        let rest ← length - gap
+        let i ← lift (UScalar.cast .U64 N)
+        if rest < i
+        then
+          let i1 ← lift (UScalar.cast .Usize gap)
+          let i2 ← lift (UScalar.cast .Usize rest)
+          ok (i1, 0#usize, i2)
+        else let i1 ← lift (UScalar.cast .Usize gap)
+             ok (i1, 0#usize, N)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.conflicts_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i1 ← Array.index_usize self.bytes place
+      let i2 ← skip + k
+      let i3 ← Slice.index_usize data i2
+      if i1 != i3
+      then ok (done true)
+      else let k1 ← k + 1#usize
+           ok (cont k1)
+    else let k1 ← k + 1#usize
+         ok (cont k1)
+  else ok (done false)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.conflicts_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun k1 => byte_stream.ReceiveBuffer.conflicts_loop.body self data skip
+      first count k1)
+    k
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.conflicts
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result Bool
+  := do
+  byte_stream.ReceiveBuffer.conflicts_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.store_loop.body
+  {N : Std.Usize} (data : Slice Std.U8) (skip : Std.Usize) (first : Std.Usize)
+  (count : Std.Usize) (self : byte_stream.ReceiveBuffer N) (k : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N) × Std.Usize)
+    (byte_stream.ReceiveBuffer N))
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then let k1 ← k + 1#usize
+         ok (cont (self, k1))
+    else
+      let i1 ← skip + k
+      let i2 ← Slice.index_usize data i1
+      let a ← Array.update self.bytes place i2
+      let a1 ← Array.update self.held place true
+      let k1 ← k + 1#usize
+      ok (cont ({ self with bytes := a, held := a1 }, k1))
+  else ok (done self)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.store_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  loop
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_loop.body data skip
+      first count self1 k1)
+    (self, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.store
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  byte_stream.ReceiveBuffer.store_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.advance_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (ControlFlow (byte_stream.ReceiveBuffer N) ((Array Std.U8 N) × (Array
+    Bool N) × Std.Usize × Std.U64 × Std.U64 × Std.Usize))
+  := do
+  if self.readable_len < N
+  then
+    let place ← byte_stream.ReceiveBuffer.slot self self.readable_len
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i ← self.readable_len + 1#usize
+      ok (cont { self with readable_len := i })
+    else
+      ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+        self.readable_len))
+  else
+    ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+      self.readable_len))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.advance_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result ((Array Std.U8 N) × (Array Bool N) × Std.Usize × Std.U64 × Std.U64
+    × Std.Usize)
+  := do
+  loop
+    (fun self1 => byte_stream.ReceiveBuffer.advance_loop.body self1)
+    self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.advance
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let (a, a1, i, i1, i2, i3) ← byte_stream.ReceiveBuffer.advance_loop self
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := i,
+      base := i1,
+      right_edge := i2,
+      readable_len := i3
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::insert]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.insert
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N)
+  (choice : byte_stream.Choice) (offset : Std.U64) (data : Slice Std.U8) :
+  Result ((core.result.Result Unit byte_stream.Refusal) ×
+    (byte_stream.ReceiveBuffer N))
+  := do
+  let i := Slice.len data
+  let length ← lift (UScalar.cast .U64 i)
+  match choice.overflow with
+  | byte_stream.OnOverflow.Trim =>
+    let (skip, first, count) ←
+      byte_stream.ReceiveBuffer.overlap self offset length
+    match choice.conflict with
+    | byte_stream.OnConflict.KeepFirst =>
+      let self1 ← byte_stream.ReceiveBuffer.store self data skip first count
+      let self2 ← byte_stream.ReceiveBuffer.advance self1
+      ok (core.result.Result.Ok (), self2)
+    | byte_stream.OnConflict.Refuse =>
+      let b ← byte_stream.ReceiveBuffer.conflicts self data skip first count
+      if b
+      then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+      else
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+  | byte_stream.OnOverflow.Refuse =>
+    let b ← byte_stream.ReceiveBuffer.overflows self offset length
+    if b
+    then ok (core.result.Result.Err byte_stream.Refusal.Overflow, self)
+    else
+      let (skip, first, count) ←
+        byte_stream.ReceiveBuffer.overlap self offset length
+      match choice.conflict with
+      | byte_stream.OnConflict.KeepFirst =>
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+      | byte_stream.OnConflict.Refuse =>
+        let b1 ←
+          byte_stream.ReceiveBuffer.conflicts self data skip first count
+        if b1
+        then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+        else
+          let self1 ←
+            byte_stream.ReceiveBuffer.store self data skip first count
+          let self2 ← byte_stream.ReceiveBuffer.advance self1
+          ok (core.result.Result.Ok (), self2)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::readable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.readable
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let room ← N - self.head
+  if count <= room
+  then
+    let i1 ← self.head + count
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := i1 }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := 0#usize }
+    ok (s, s1)
+  else
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := N }
+    let i1 ← count - room
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := i1 }
+    ok (s, s1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop body 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.skip_loop.body
+  {N : Std.Usize} (a : Array Std.U8 N) (i : Std.Usize) (i1 : Std.U64)
+  (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize) (a1 : Array Bool N)
+  (k : Std.Usize) :
+  Result (ControlFlow ((Array Bool N) × Std.Usize) (Array Bool N))
+  := do
+  if k < count1
+  then
+    let place ←
+      byte_stream.ReceiveBuffer.slot
+        {
+          bytes := a,
+          held := a1,
+          head := i,
+          base := i1,
+          right_edge := i2,
+          readable_len := count
+        } k
+    let a2 ← Array.update a1 place false
+    let k1 ← k + 1#usize
+    ok (cont (a2, k1))
+  else ok (done a1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.skip_loop
+  {N : Std.Usize} (a : Array Std.U8 N) (a1 : Array Bool N) (i : Std.Usize)
+  (i1 : Std.U64) (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize)
+  (k : Std.Usize) :
+  Result (Array Bool N)
+  := do
+  loop
+    (fun (a2, k1) => byte_stream.ReceiveBuffer.skip_loop.body a i i1 i2 count
+      count1 a2 k1)
+    (a1, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.skip
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let i1 ← lift (UScalar.cast .U64 count)
+  let i2 ← self.right_edge + i1
+  let a ←
+    byte_stream.ReceiveBuffer.skip_loop self.bytes self.held self.head
+      self.base i2 self.readable_len count 0#usize
+  let i3 ←
+    byte_stream.ReceiveBuffer.slot { self with held := a, right_edge := i2 }
+      count
+  let i4 ← lift (UScalar.cast .U64 count)
+  let i5 ← self.base + i4
+  let i6 ← self.readable_len - count
+  ok
+    {
+      self
+        with
+        held := a, head := i3, base := i5, right_edge := i2, readable_len := i6
+    }
+
+/-- [fictionet_core::byte_stream::EmptyEndStream]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.EmptyEndStream where
+| Allowed : byte_stream.EmptyEndStream
+| Blocked : byte_stream.EmptyEndStream
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+  (self : byte_stream.EmptyEndStream) : Result byte_stream.EmptyEndStream := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.EmptyEndStream := {
+  clone := byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.EmptyEndStream := {
+  cloneInst := byte_stream.EmptyEndStream.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.EmptyEndStream := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+  (self : byte_stream.EmptyEndStream) (other : byte_stream.EmptyEndStream) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream :
+  core.cmp.PartialEq byte_stream.EmptyEndStream byte_stream.EmptyEndStream := {
+  eq := byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.EmptyEndStream.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.EmptyEndStream := {
+  partialEqInst :=
+    byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.EmptyEndStream.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Credit]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Credit where
+  limit : Std.I64
+  used : Std.U64
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCloneClone.clone
+  (self : byte_stream.Credit) : Result byte_stream.Credit := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Credit := {
+  clone := byte_stream.Credit.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Credit := {
+  cloneInst := byte_stream.Credit.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Credit := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+  (self : byte_stream.Credit) (other : byte_stream.Credit) : Result Bool := do
+  if self.limit = other.limit
+  then ok (self.used = other.used)
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit : core.cmp.PartialEq
+  byte_stream.Credit byte_stream.Credit := {
+  eq := byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Credit) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Credit := {
+  partialEqInst := byte_stream.Credit.Insts.CoreCmpPartialEqCredit
+  assert_fields_are_eq :=
+    byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.new (limit : Std.I64) : Result byte_stream.Credit := do
+  ok { limit, used := 0#u64 }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.limit
+  (self : byte_stream.Credit) : Result Std.I64 := do
+  ok self.limit
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::used]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.used
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  ok self.used
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::available]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.available
+  (self : byte_stream.Credit) : Result Std.I128 := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  i - i1
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::usable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.usable
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  let left ← byte_stream.Credit.available self
+  if left <= 0#i128
+  then ok 0#u64
+  else ok (IScalar.hcast .U64 left)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::allows]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.allows
+  (self : byte_stream.Credit) (n : Std.U64) : Result Bool := do
+  let i ← lift (UScalar.hcast .I128 self.used)
+  let i1 ← lift (UScalar.hcast .I128 n)
+  let i2 ← i + i1
+  let i3 ← lift (IScalar.cast .I128 self.limit)
+  ok (i2 <= i3)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge
+  (self : byte_stream.Credit) (n : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← core.num.U64.MAX - self.used
+  if n > i
+  then ok none
+  else let i1 ← self.used + n
+       ok (some { self with used := i1 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_to]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_to
+  (self : byte_stream.Credit) (stop : Std.U64) :
+  Result byte_stream.Credit
+  := do
+  if stop > self.used
+  then ok { self with used := stop }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_stream]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_stream
+  (conn : byte_stream.Credit) (stream : byte_stream.Credit) (stop : Std.U64) :
+  Result (Option (byte_stream.Credit × byte_stream.Credit))
+  := do
+  let growth ← if stop > stream.used
+                 then stop - stream.used
+                 else ok 0#u64
+  let o ← byte_stream.Credit.charge conn growth
+  match o with
+  | none => ok none
+  | some after =>
+    let c ← byte_stream.Credit.charge_to stream stop
+    ok (some (after, c))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::violated]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.violated (self : byte_stream.Credit) : Result Bool := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  ok (i < i1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::raise]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.raise
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  if limit > self.limit
+  then ok { self with limit }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::set_limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.set_limit
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  ok { self with limit }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::grant]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.grant
+  (self : byte_stream.Credit) (more : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 max)
+  let i1 ← byte_stream.Credit.available self
+  let i2 ← lift (UScalar.hcast .I128 more)
+  let i3 ← i1 + i2
+  if i < i3
+  then ok none
+  else
+    let i4 ← lift (IScalar.cast .I128 self.limit)
+    let i5 ← lift (UScalar.hcast .I128 more)
+    let limit ← i4 + i5
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I64 limit)
+      ok (some { self with limit := i7 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::shift]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.shift
+  (self : byte_stream.Credit) (old : Std.U64) (new : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 new)
+  let i1 ← lift (UScalar.hcast .I128 old)
+  let change ← i - i1
+  let i2 ← lift (UScalar.hcast .I128 max)
+  let i3 ← byte_stream.Credit.available self
+  let i4 ← i3 + change
+  if i2 < i4
+  then ok none
+  else
+    let i5 ← lift (IScalar.cast .I128 self.limit)
+    let limit ← i5 + change
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I128 core.num.I64.MIN)
+      if limit < i7
+      then ok none
+      else
+        let i8 ← lift (IScalar.cast .I64 limit)
+        ok (some { self with limit := i8 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::awaits_positive]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.awaits_positive
+  (self : byte_stream.Credit) (was : Bool) : Result Bool := do
+  let left ← byte_stream.Credit.available self
+  ok ((left < 0#i128) || (was && (left <= 0#i128)))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::may_send]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.may_send
+  (self : byte_stream.Credit) (reading : byte_stream.EmptyEndStream)
+  (awaits_positive : Bool) (n : Std.U64) (last : Bool) :
+  Result Bool
+  := do
+  let b ← byte_stream.Credit.allows self n
+  let empty_end ←
+    match reading with
+    | byte_stream.EmptyEndStream.Allowed => ok ((n = 0#u64) && last)
+    | byte_stream.EmptyEndStream.Blocked => ok false
+  ok (((¬ awaits_positive) && b) || empty_end)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::exceeded_by]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.exceeded_by
+  (self : byte_stream.Credit) (n : Std.U64) (last : Bool) : Result Bool := do
+  let i ← byte_stream.Credit.available self
+  let i1 ← lift (UScalar.hcast .I128 n)
+  ok ((¬ ((n = 0#u64) && last)) && (i < i1))
+
 /-- [fictionet_core::domain_names::fold_case]:
     Source: 'core/src/domain_names.rs'
     Visibility: public -/
@@ -6004,449 +7070,308 @@ def table.Table.remove
 /-- [fictionet_core::timers::TimerTable]
     Source: 'core/src/timers.rs'
     Visibility: public -/
-structure timers.TimerTable (K : Type _) (N : Std.Usize) where
-  slots : Array (Option (K × Time)) N
+structure timers.TimerTable (N : Std.Usize) where
+  heap : Array Std.Usize N
+  slot_of : Array Std.Usize N
+  deadlines : Array Time N
   len : Std.Usize
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerTable.new.closure (K : Type _) (N : Std.Usize) := Unit
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_mut]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
-  (tupled_args : Std.Usize) :
-  Result ((Option (K × Time)) × (timers.TimerTable.new.closure K N))
-  := do
-  ok (none, c)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_once]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
-  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
-  (i : Std.Usize) :
-  Result (Option (K × Time))
-  := do
-  let (o, _) ←
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-      c i
-  ok o
-
-/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
-  (K : Type _) (N : Std.Usize) : core.ops.function.FnOnce
-  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
-  call_once :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
-}
-
-/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
-  (K : Type _) (N : Std.Usize) : core.ops.function.FnMut
-  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
-  FnOnceInst :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
-    K N
-  call_mut :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-}
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerTable.new
-  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
-  let a ←
-    core.array.from_fn N
-      (timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
-      K N) ()
-  ok { slots := a, len := 0#usize }
+def timers.TimerTable.new (N : Std.Usize) : Result (timers.TimerTable N) := do
+  let a := Array.repeat N 0#usize
+  let a1 := Array.repeat N N
+  let a2 := Array.repeat N 0#u64
+  ok { heap := a, slot_of := a1, deadlines := a2, len := 0#usize }
 
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}::default]:
+/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}::default]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.Insts.CoreDefaultDefault.default
-  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
-  timers.TimerTable.new K N
+  (N : Std.Usize) : Result (timers.TimerTable N) := do
+  timers.TimerTable.new N
 
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}]
+/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}]
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerTable.Insts.CoreDefaultDefault (K : Type _) (N : Std.Usize) :
-  core.default.Default (timers.TimerTable K N) := {
-  default := timers.TimerTable.Insts.CoreDefaultDefault.default K N
+def timers.TimerTable.Insts.CoreDefaultDefault (N : Std.Usize) :
+  core.default.Default (timers.TimerTable N) := {
+  default := timers.TimerTable.Insts.CoreDefaultDefault.default N
 }
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::len]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::len]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.impl.len
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result Std.Usize
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result Std.Usize := do
   ok self.len
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::is_empty]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::is_empty]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.is_empty
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result Bool
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result Bool := do
   ok (self.len = 0#usize)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::next_deadline]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::next_deadline]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.next_deadline
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result (Option Time)
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result (Option Time) := do
   if self.len = 0#usize
   then ok none
   else
-    let i ← self.len - 1#usize
-    let o ← Array.index_usize self.slots i
-    match o with
-    | none => ok none
-    | some p => let (_, deadline) := p
-                ok (some deadline)
+    let i ← Array.index_usize self.heap 0#usize
+    let t ← Array.index_usize self.deadlines i
+    ok (some t)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::pop_due]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::holds]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.holds
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result Bool
+  := do
+  if row < N
+  then let i ← Array.index_usize self.slot_of row
+       ok (i < self.len)
+  else ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.deadline
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result (Option Time)
+  := do
+  let b ← timers.TimerTable.holds self row
+  if b
+  then let t ← Array.index_usize self.deadlines row
+       ok (some t)
+  else ok none
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::fires_before]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.fires_before
+  {N : Std.Usize} (self : timers.TimerTable N) (a : Std.Usize) (b : Std.Usize)
+  :
+  Result Bool
+  := do
+  let t ← Array.index_usize self.deadlines a
+  let t1 ← Array.index_usize self.deadlines b
+  if t != t1
+  then ok (t < t1)
+  else ok (a < b)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::swap]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.swap
+  {N : Std.Usize} (self : timers.TimerTable N) (i : Std.Usize) (j : Std.Usize)
+  :
+  Result (timers.TimerTable N)
+  := do
+  let a ← Array.index_usize self.heap i
+  let b ← Array.index_usize self.heap j
+  let a1 ← Array.update self.heap i b
+  let a2 ← Array.update a1 j a
+  let a3 ← Array.update self.slot_of b i
+  let a4 ← Array.update a3 a j
+  ok { self with heap := a2, slot_of := a4 }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.sift_down_loop.body
+  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) ((Array Std.Usize N)
+    × (Array Std.Usize N) × (Array Time N) × Std.Usize))
+  := do
+  let i ← self.len / 2#usize
+  if parent < i
+  then
+    let i1 ← 2#usize * parent
+    let left ← i1 + 1#usize
+    let right ← left + 1#usize
+    let child ←
+      if right < self.len
+      then
+        do
+        let i2 ← Array.index_usize self.heap right
+        let i3 ← Array.index_usize self.heap left
+        let b ← timers.TimerTable.fires_before self i2 i3
+        if b
+        then ok right
+        else ok left
+      else ok left
+    let i2 ← Array.index_usize self.heap child
+    let i3 ← Array.index_usize self.heap parent
+    let first ← timers.TimerTable.fires_before self i2 i3
+    if first
+    then
+      let self1 ← timers.TimerTable.swap self child parent
+      ok (cont (self1, child))
+    else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
+  else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.sift_down_loop
+  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
+  Result ((Array Std.Usize N) × (Array Std.Usize N) × (Array Time N) ×
+    Std.Usize)
+  := do
+  loop
+    (fun (self1, parent1) => timers.TimerTable.sift_down_loop.body self1
+      parent1)
+    (self, parent)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.sift_down
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let (a, a1, a2, i) ← timers.TimerTable.sift_down_loop self «at»
+  ok { heap := a, slot_of := a1, deadlines := a2, len := i }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.sift_up_loop.body
+  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) (timers.TimerTable
+    N))
+  := do
+  if child > 0#usize
+  then
+    let i ← child - 1#usize
+    let parent ← i / 2#usize
+    let i1 ← Array.index_usize self.heap child
+    let i2 ← Array.index_usize self.heap parent
+    let first ← timers.TimerTable.fires_before self i1 i2
+    if first
+    then
+      let self1 ← timers.TimerTable.swap self child parent
+      ok (cont (self1, parent))
+    else ok (done self)
+  else ok (done self)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.sift_up_loop
+  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  loop
+    (fun (self1, child1) => timers.TimerTable.sift_up_loop.body self1 child1)
+    (self, child)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]:
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.sift_up
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  timers.TimerTable.sift_up_loop self «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::arm]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.arm
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize)
+  (deadline : Time) :
+  Result ((core.result.Result Unit Std.Usize) × (timers.TimerTable N))
+  := do
+  if row >= N
+  then ok (core.result.Result.Err row, self)
+  else
+    let «at» ← Array.index_usize self.slot_of row
+    if «at» < self.len
+    then
+      let t ← Array.index_usize self.deadlines row
+      let (_, index_mut_back) ← Array.index_mut_usize self.deadlines row
+      if deadline < t
+      then
+        let a := index_mut_back deadline
+        let self1 ←
+          timers.TimerTable.sift_up { self with deadlines := a } «at»
+        ok (core.result.Result.Ok (), self1)
+      else
+        let a := index_mut_back deadline
+        let self1 ←
+          timers.TimerTable.sift_down { self with deadlines := a } «at»
+        ok (core.result.Result.Ok (), self1)
+    else
+      let a ← Array.update self.heap self.len row
+      let a1 ← Array.update self.slot_of row self.len
+      let a2 ← Array.update self.deadlines row deadline
+      let i ← self.len + 1#usize
+      let self1 ←
+        timers.TimerTable.sift_up
+          { heap := a, slot_of := a1, deadlines := a2, len := i } self.len
+      ok (core.result.Result.Ok (), self1)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::remove]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.remove
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let row ← Array.index_usize self.heap «at»
+  let last ← self.len - 1#usize
+  let (_, index_mut_back) ← Array.index_mut_usize self.slot_of row
+  if «at» = last
+  then let a := index_mut_back N
+       ok { self with slot_of := a, len := last }
+  else
+    let moved ← Array.index_usize self.heap last
+    let a ← Array.update self.heap «at» moved
+    let a1 := index_mut_back N
+    let a2 ← Array.update a1 moved «at»
+    let b ←
+      timers.TimerTable.fires_before
+        { self with heap := a, slot_of := a2, len := last } moved row
+    if b
+    then
+      timers.TimerTable.sift_up
+        { self with heap := a, slot_of := a2, len := last } «at»
+    else
+      timers.TimerTable.sift_down
+        { self with heap := a, slot_of := a2, len := last } «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::cancel]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.cancel
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let b ← timers.TimerTable.holds self row
+  if b
+  then
+    let «at» ← Array.index_usize self.slot_of row
+    timers.TimerTable.remove self «at»
+  else ok self
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::pop_due]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.pop_due
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) (now : Time) :
-  Result ((Option (K × Time)) × (timers.TimerTable K N))
+  {N : Std.Usize} (self : timers.TimerTable N) (now : Time) :
+  Result ((Option (Std.Usize × Time)) × (timers.TimerTable N))
   := do
   if self.len = 0#usize
   then ok (none, self)
   else
-    let last ← self.len - 1#usize
-    let o ← Array.index_usize self.slots last
-    let due ←
-      match o with
-      | none => ok false
-      | some p => let (_, deadline) := p
-                  ok (deadline <= now)
-    if due
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots last
-      let (o2, o3) := core.option.Option.take o1
-      let a := index_mut_back o3
-      ok (o2, { slots := a, len := last })
-    else ok (none, self)
-
-/-- [fictionet_core::timers::fires_before]:
-    Source: 'core/src/timers.rs' -/
-def timers.fires_before
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (deadline : Time)
-  (other : K) (other_deadline : Time) :
-  Result Bool
-  := do
-  if deadline < other_deadline
-  then ok true
-  else
-    if deadline > other_deadline
-    then ok false
+    let row ← Array.index_usize self.heap 0#usize
+    let deadline ← Array.index_usize self.deadlines row
+    if deadline > now
+    then ok (none, self)
     else
-      let o ← corecmpOrdInst.cmp key other
-      match o with
-      | Ordering.lt => ok true
-      | Ordering.eq => ok false
-      | Ordering.gt => ok false
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.place_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
-  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize)
-    ((timers.TimerTable K N) × Std.Usize))
-  := do
-  if «at» > 0#usize
-  then
-    let previous ← «at» - 1#usize
-    let o ← Array.index_usize self.slots previous
-    let first ←
-      match o with
-      | none => ok false
-      | some p =>
-        let (other, other_deadline) := p
-        timers.fires_before corecmpOrdInst other other_deadline key deadline
-    if first
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots previous
-      let (moved, o2) := core.option.Option.take o1
-      massert («at» < N)
-      let a := index_mut_back o2
-      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
-      let a1 := index_mut_back1 o3
-      let a2 ← Array.update a1 «at» moved
-      ok (cont ({ self with slots := a2 }, previous))
-    else ok (done (self, «at»))
-  else ok (done (self, «at»))
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.place_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time)
-  («at» : Std.Usize) :
-  Result ((timers.TimerTable K N) × Std.Usize)
-  := do
-  loop
-    (fun (self1, at1) => timers.TimerTable.place_loop.body corecmpOrdInst key
-      deadline self1 at1)
-    (self, «at»)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.place
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
-  :
-  Result (timers.TimerTable K N)
-  := do
-  let (self1, «at») ←
-    timers.TimerTable.place_loop corecmpOrdInst self key deadline hole
-  massert («at» < N)
-  let (o, index_mut_back) ← Array.index_mut_usize self1.slots «at»
-  let a := index_mut_back o
-  let a1 ← Array.update a «at» (some (key, deadline))
-  ok { self1 with slots := a1 }
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.advance_hole_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
-  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize) ((Array (Option (K
-    × Time)) N) × Std.Usize × Std.Usize))
-  := do
-  let i ← «at» + 1#usize
-  if i < self.len
-  then
-    let o ← Array.index_usize self.slots i
-    let later ←
-      match o with
-      | none => ok false
-      | some p =>
-        let (other, other_deadline) := p
-        timers.fires_before corecmpOrdInst key deadline other other_deadline
-    if later
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots i
-      let (moved, o2) := core.option.Option.take o1
-      massert («at» < N)
-      let a := index_mut_back o2
-      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
-      let a1 := index_mut_back1 o3
-      let a2 ← Array.update a1 «at» moved
-      ok (cont ({ self with slots := a2 }, i))
-    else ok (done (self.slots, self.len, «at»))
-  else ok (done (self.slots, self.len, «at»))
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.advance_hole_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time)
-  («at» : Std.Usize) :
-  Result ((Array (Option (K × Time)) N) × Std.Usize × Std.Usize)
-  := do
-  loop
-    (fun (self1, at1) => timers.TimerTable.advance_hole_loop.body
-      corecmpOrdInst key deadline self1 at1)
-    (self, «at»)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.advance_hole
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
-  :
-  Result (Std.Usize × (timers.TimerTable K N))
-  := do
-  let (a, i, «at») ←
-    timers.TimerTable.advance_hole_loop corecmpOrdInst self key deadline hole
-  ok («at», { slots := a, len := i })
-
-/-- [fictionet_core::timers::same]:
-    Source: 'core/src/timers.rs' -/
-def timers.same
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (other : K) :
-  Result Bool
-  := do
-  let o ← corecmpOrdInst.cmp key other
-  match o with
-  | Ordering.lt => ok false
-  | Ordering.eq => ok true
-  | Ordering.gt => ok false
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.position_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < self.len
-  then
-    let o ← Array.index_usize self.slots «at»
-    let found ←
-      match o with
-      | none => ok false
-      | some p => let (other, _) := p
-                  timers.same corecmpOrdInst key other
-    if found
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.position_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => timers.TimerTable.position_loop.body corecmpOrdInst self key
-      at1)
-    «at»
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]:
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerTable.position
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (Option Std.Usize)
-  := do
-  timers.TimerTable.position_loop corecmpOrdInst self key 0#usize
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::arm]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.arm
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time) :
-  Result ((core.result.Result Unit K) × (timers.TimerTable K N))
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none =>
-    if self.len >= N
-    then ok (core.result.Result.Err key, self)
-    else
-      let i ← self.len + 1#usize
-      let self1 ←
-        timers.TimerTable.place corecmpOrdInst { self with len := i } 
-          self.len key deadline
-      ok (core.result.Result.Ok (), self1)
-  | some «at» =>
-    let (hole, self1) ←
-      timers.TimerTable.advance_hole corecmpOrdInst self «at» key deadline
-    let self2 ←
-      timers.TimerTable.place corecmpOrdInst self1 hole key deadline
-    ok (core.result.Result.Ok (), self2)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.remove_loop.body
-  {K : Type _} {N : Std.Usize} (last : Std.Usize)
-  (a : Array (Option (K × Time)) N) (hole : Std.Usize) :
-  Result (ControlFlow ((Array (Option (K × Time)) N) × Std.Usize) (Array
-    (Option (K × Time)) N))
-  := do
-  if hole < last
-  then
-    let next ← hole + 1#usize
-    let (o, index_mut_back) ← Array.index_mut_usize a next
-    let (moved, o1) := core.option.Option.take o
-    massert (hole < N)
-    let a1 := index_mut_back o1
-    let (o2, index_mut_back1) ← Array.index_mut_usize a1 hole
-    let a2 := index_mut_back1 o2
-    let a3 ← Array.update a2 hole moved
-    ok (cont (a3, next))
-  else ok (done a)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.remove_loop
-  {K : Type _} {N : Std.Usize} (a : Array (Option (K × Time)) N)
-  (last : Std.Usize) (hole : Std.Usize) :
-  Result (Array (Option (K × Time)) N)
-  := do
-  loop
-    (fun (a1, hole1) => timers.TimerTable.remove_loop.body last a1 hole1)
-    (a, hole)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.remove
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (timers.TimerTable K N)
-  := do
-  let last ← self.len - 1#usize
-  let a ← timers.TimerTable.remove_loop self.slots last «at»
-  massert (last < N)
-  let (o, index_mut_back) ← Array.index_mut_usize a last
-  let a1 := index_mut_back o
-  let a2 ← Array.update a1 last none
-  ok { slots := a2, len := last }
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.cancel
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (timers.TimerTable K N)
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none => ok self
-  | some «at» => timers.TimerTable.remove corecmpOrdInst self «at»
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::deadline]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.deadline
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (Option Time)
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none => ok none
-  | some «at» =>
-    let o1 ← Array.index_usize self.slots «at»
-    match o1 with
-    | none => ok none
-    | some p => let (_, deadline) := p
-                ok (some deadline)
+      let self1 ← timers.TimerTable.remove self 0#usize
+      ok (some (row, deadline), self1)
 
 end fictionet_core

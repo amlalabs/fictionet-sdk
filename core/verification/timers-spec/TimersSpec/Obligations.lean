@@ -19,8 +19,9 @@ Two things are the caller's, not the implementation's:
 * The capacity. `RequiredRefinement cmp capacity i` is for the capacity the
   caller asks for; `new` must give an empty table of exactly that size. A
   table whose size is a type parameter (Rust's `const N: usize`) is a family
-  of implementations, one per size, and `RequiredRefinementAtEveryCapacity` asks for every size
-  a 32-bit `usize` holds.
+  of implementations, one per size. `RequiredRefinementAtEveryCapacity`
+  asks it for every size a 32-bit `usize` holds, with the rows `0..N` of an
+  `N`-row table as the keys.
 * The clock. Times are the world clock's `u64` ticks: `ticks` must read
   distinct times as distinct tick counts and reach every count below
   `tickLimit`. A `Time` that cannot tell two deadlines apart fails this.
@@ -87,12 +88,14 @@ structure RequiredRefinement {K : Type} [DecidableEq K] (cmp : K → K → Order
     i.view s' = (popDue (i.view s) (i.ticks now)).1 ∧
     r.map (fun e => (Timer.mk e.1 (i.ticks e.2))) = (popDue (i.view s) (i.ticks now)).2
 
-/-- What `fictionet_core`'s table proves: for a table sized by a type
-parameter, `impl N` is the table of size `N`, and it meets the obligations
-at every size a 32-bit `usize` holds. An engine whose specification needs
-`N` timers uses `RequiredRefinement cmp N (impl N)`. -/
-def RequiredRefinementAtEveryCapacity {K : Type} [DecidableEq K] (cmp : K → K → Ordering)
-    [Std.TransCmp cmp] [Std.LawfulEqCmp cmp] (impl : Nat → Implementation K) : Prop :=
-  ∀ N, N < capacityLimit → RequiredRefinement cmp N (impl N)
+/-- What `fictionet_core`'s table proves: `impl N` is the table of size `N`,
+keyed by the rows `0..N` of an `N`-row `core::Table` in ascending order, and
+it meets the obligations at every size a 32-bit `usize` holds. An engine
+keeps each entry in a row and its timer under that row, so equal deadlines
+fire in row order; it uses `RequiredRefinement compare N (impl N)`. With as
+many keys as slots, `arm` never reports `full`: the bound on entries is the
+row table's. -/
+def RequiredRefinementAtEveryCapacity (impl : (N : Nat) → Implementation (Fin N)) : Prop :=
+  ∀ N, N < capacityLimit → RequiredRefinement (compare : Fin N → Fin N → Ordering) N (impl N)
 
 end TimersSpec

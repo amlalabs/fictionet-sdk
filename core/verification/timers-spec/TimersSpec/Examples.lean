@@ -285,7 +285,7 @@ example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5
 /-! ## Implementations the obligations reject -/
 
 /-- A table that holds nothing: every arm reports `full`. -/
-def alwaysFull : Implementation Nat where
+def alwaysFull (N : Nat) : Implementation (Fin N) where
   State := Unit
   Time := Nat
   ticks := id
@@ -300,15 +300,15 @@ def alwaysFull : Implementation Nat where
   Inv := fun _ => True
 
 /-- It is not the table of any positive capacity the caller asks for. -/
-theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity compare (fun _ => alwaysFull) := by
+theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity alwaysFull := by
   intro h
-  have r : RequiredRefinement compare 1 alwaysFull := h 1 (by decide)
+  have r : RequiredRefinement compare 1 (alwaysFull 1) := h 1 (by decide)
   obtain ⟨s, _, hinv, hview⟩ := r.new_refines
   obtain ⟨t, ht⟩ := (r.ticks_range 0).mp (by decide)
   obtain ⟨s', o, harm, _, heq⟩ := r.arm_refines s 0 t hinv
   have ho : o = .full := (congrArg Prod.snd (Option.some.inj harm)).symm
   rw [hview, ht, ho] at heq
-  have h2 : ArmOutcome.full = (arm compare (empty 1) (0 : Nat) 0).2 := congrArg Prod.snd heq
+  have h2 : ArmOutcome.full = (arm compare (empty 1) (0 : Fin 1) 0).2 := congrArg Prod.snd heq
   exact absurd h2 (by decide)
 
 /-- A table whose times cannot tell deadlines apart: every time is tick 0,
