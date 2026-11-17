@@ -2,6 +2,9 @@ import Lake
 open Lake DSL
 
 require protoHttp2Spec from "../../../protocols/http2/verification/spec"
+require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require httpSemanticsSpec from "../../../specs/http-semantics"
+require httpEngineProofs from "../../http1/verification"
 
 package http2Spec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -22,3 +25,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.AllSatisfiable]
 @[default_target] lean_lib Http2HpackMemory where
   roots := #[`Http2EngineSpec.HpackMemory]
+@[default_target] lean_lib Http2Agreement where
+  roots := #[`Http2EngineSpec.Agreement]
