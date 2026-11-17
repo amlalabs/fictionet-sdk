@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Message
@@ -22,9 +21,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::{impl fictionet_codec::parse::Parse<fictionet_proto_link::ndp::Event, fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Message}::show]:
@@ -79,7 +75,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
       let view1 ←
         fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
           (toStr "neighbor_solicitation")) place.at
-      let a ← core.net.ip_addr.Ipv6Addr.octets target
+      let a ← lift (core.num.U128.to_be_bytes target)
       let s ← lift (Array.to_slice a)
       let view2 ←
         fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
@@ -100,7 +96,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
         fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
           (toStr "overrides")) place.at (fictionet_codec.view.Value.Flag
           overrides)
-      let a ← core.net.ip_addr.Ipv6Addr.octets target
+      let a ← lift (core.num.U128.to_be_bytes target)
       let s ← lift (Array.to_slice a)
       let view5 ←
         fictionet_codecviewViewInst.field view4 (fictionet_codec.view.Name.Is
@@ -110,12 +106,12 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
       let view1 ←
         fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
           (toStr "redirect")) place.at
-      let a ← core.net.ip_addr.Ipv6Addr.octets target
+      let a ← lift (core.num.U128.to_be_bytes target)
       let s ← lift (Array.to_slice a)
       let view2 ←
         fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
           (toStr "target")) place.at (fictionet_codec.view.Value.Bytes s)
-      let a1 ← core.net.ip_addr.Ipv6Addr.octets destination
+      let a1 ← lift (core.num.U128.to_be_bytes destination)
       let s1 ← lift (Array.to_slice a1)
       let view3 ←
         fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
@@ -161,7 +157,7 @@ def ndp.Message.Insts.Fictionet_codecParseParseEventError.show
         fictionet_codecviewViewInst.field view5 (fictionet_codec.view.Name.Is
           (toStr "autonomous")) place.at (fictionet_codec.view.Value.Flag
           «prefix».autonomous)
-      let a ← core.net.ip_addr.Ipv6Addr.octets «prefix».prefix
+      let a ← lift (core.num.U128.to_be_bytes «prefix».prefix)
       let s ← lift (Array.to_slice a)
       let view7 ←
         fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is

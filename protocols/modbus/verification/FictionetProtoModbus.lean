@@ -10,3 +10,4 @@ public import FictionetProtoModbus.Groups.modbus_ReadFunction
 public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_ReadError
 public import FictionetProtoModbus.Groups.modbus_read_limit
+public import FictionetProtoModbus.Groups.modbus_read_code

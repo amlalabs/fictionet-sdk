@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,9 +19,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Header]
     Source: 'protocols/link/src/ndp.rs'
@@ -38,17 +34,9 @@ inductive ndp.Header where
   Std.U32 →
   Std.U32 →
   ndp.Header
-| NeighborSolicitation : core.net.ip_addr.Ipv6Addr → ndp.Header
-| NeighborAdvertisement :
-  Bool →
-  Bool →
-  Bool →
-  core.net.ip_addr.Ipv6Addr →
-  ndp.Header
-| Redirect :
-  core.net.ip_addr.Ipv6Addr →
-  core.net.ip_addr.Ipv6Addr →
-  ndp.Header
+| NeighborSolicitation : Std.U128 → ndp.Header
+| NeighborAdvertisement : Bool → Bool → Bool → Std.U128 → ndp.Header
+| Redirect : Std.U128 → Std.U128 → ndp.Header
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Header}::clone]:
     Source: 'protocols/link/src/ndp.rs'
@@ -125,8 +113,7 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
       | ndp.Header.RouterSolicitation => ok true
       | ndp.Header.RouterAdvertisement _ _ _ _ _ _ => ok true
       | ndp.Header.NeighborSolicitation __arg1_0 =>
-        core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq __self_0
-          __arg1_0
+        lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
       | ndp.Header.NeighborAdvertisement _ _ _ _ => ok true
       | ndp.Header.Redirect _ _ => ok true
     | ndp.Header.NeighborAdvertisement __self_0 __self_1 __self_2 __self_3 =>
@@ -143,9 +130,7 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
           then
             let b2 ← core.cmp.impls.PartialEqBool.eq __self_2 __arg1_2
             if b2
-            then
-              core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
-                __self_3 __arg1_3
+            then lift (core.cmp.impls.PartialEqU128.eq __self_3 __arg1_3)
             else ok false
           else ok false
         else ok false
@@ -157,24 +142,18 @@ def ndp.Header.Insts.CoreCmpPartialEqHeader.eq
       | ndp.Header.NeighborSolicitation _ => ok true
       | ndp.Header.NeighborAdvertisement _ _ _ _ => ok true
       | ndp.Header.Redirect __arg1_0 __arg1_1 =>
-        let b ←
-          core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq __self_0
-            __arg1_0
+        let b ← lift (core.cmp.impls.PartialEqU128.eq __self_0 __arg1_0)
         if b
-        then
-          core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq __self_1
-            __arg1_1
+        then lift (core.cmp.impls.PartialEqU128.eq __self_1 __arg1_1)
         else ok false
   else ok false
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Header> for fictionet_proto_link::ndp::Header}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq
-  ndp.Header ndp.Header := {
+def ndp.Header.Insts.CoreCmpPartialEqHeader : core.cmp.PartialEq ndp.Header
+  ndp.Header := {
   eq := ndp.Header.Insts.CoreCmpPartialEqHeader.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.Header.Insts.CoreCmpPartialEqHeader
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Header}::assert_fields_are_eq]:

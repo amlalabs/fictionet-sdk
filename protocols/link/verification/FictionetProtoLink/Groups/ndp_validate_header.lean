@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetProtoLink.Groups.ndp_Error
@@ -23,9 +22,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::validate_header]:
     Source: 'protocols/link/src/ndp.rs' -/
@@ -36,67 +32,48 @@ def ndp.validate_header
   match header with
   | ndp.Header.RouterSolicitation => ok (core.result.Result.Ok ())
   | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-    let b ← core.net.ip_addr.Ipv6Addr.is_unicast_link_local envelope.source
-    if b
-    then ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err ndp.Error.Source)
+    let i ← envelope.source >>> 118#i32
+    if i != 1018#u128
+    then ok (core.result.Result.Err ndp.Error.Source)
+    else ok (core.result.Result.Ok ())
   | ndp.Header.NeighborSolicitation target =>
-    let b ← core.net.ip_addr.Ipv6Addr.is_multicast target
-    if b
+    let i ← target >>> 120#i32
+    if i = 255#u128
     then ok (core.result.Result.Err ndp.Error.Target)
     else
-      let b1 ← core.net.ip_addr.Ipv6Addr.is_unspecified envelope.source
-      if b1
+      if envelope.source = 0#u128
       then
-        let a ← core.net.ip_addr.Ipv6Addr.octets target
-        let i ← Array.index_usize a 13#usize
-        let i1 ← Array.index_usize a 14#usize
-        let i2 ← Array.index_usize a 15#usize
+        let i1 ← lift (target &&& 16777215#u128)
         let wanted ←
-          core.net.ip_addr.Ipv6Addr.Insts.CoreConvertFromArrayU816.from
-            (Array.make 16#usize [
-              255#u8, 2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8,
-              0#u8, 1#u8, 255#u8, i, i1, i2
-              ])
-        let b2 ←
-          core.cmp.PartialEq.ne.trait_default
-            core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr
-            envelope.destination wanted
-        if b2
+          lift (338963523518870617245727861372719464448#u128 ||| i1)
+        if envelope.destination != wanted
         then ok (core.result.Result.Err ndp.Error.Destination)
         else ok (core.result.Result.Ok ())
       else ok (core.result.Result.Ok ())
   | ndp.Header.NeighborAdvertisement _ solicited _ target =>
-    let b ← core.net.ip_addr.Ipv6Addr.is_multicast target
-    if b
+    let i ← target >>> 120#i32
+    if i = 255#u128
     then ok (core.result.Result.Err ndp.Error.Target)
     else
       if solicited
       then
-        let b1 ← core.net.ip_addr.Ipv6Addr.is_multicast envelope.destination
-        if b1
+        let i1 ← envelope.destination >>> 120#i32
+        if i1 = 255#u128
         then ok (core.result.Result.Err ndp.Error.SolicitedToMulticast)
         else ok (core.result.Result.Ok ())
       else ok (core.result.Result.Ok ())
   | ndp.Header.Redirect target destination =>
-    let b ← core.net.ip_addr.Ipv6Addr.is_unicast_link_local envelope.source
-    if b
-    then
-      let b1 ← core.net.ip_addr.Ipv6Addr.is_multicast destination
-      if b1
+    let i ← envelope.source >>> 118#i32
+    if i != 1018#u128
+    then ok (core.result.Result.Err ndp.Error.Source)
+    else
+      let i1 ← destination >>> 120#i32
+      if i1 = 255#u128
       then ok (core.result.Result.Err ndp.Error.Destination)
       else
-        let b2 ← core.net.ip_addr.Ipv6Addr.is_unicast_link_local target
-        if b2
-        then ok (core.result.Result.Ok ())
-        else
-          let b3 ←
-            core.cmp.PartialEq.ne.trait_default
-              core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr target
-              destination
-          if b3
-          then ok (core.result.Result.Err ndp.Error.Target)
-          else ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err ndp.Error.Source)
+        let i2 ← target >>> 118#i32
+        if (i2 != 1018#u128) && (target != destination)
+        then ok (core.result.Result.Err ndp.Error.Target)
+        else ok (core.result.Result.Ok ())
 
 end fictionet_proto_link

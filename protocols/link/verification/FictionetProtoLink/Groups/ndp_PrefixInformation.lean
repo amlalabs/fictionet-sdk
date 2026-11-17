@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetProtoLink.Groups.ndp_Header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,9 +20,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::PrefixInformation]
     Source: 'protocols/link/src/ndp.rs'
@@ -34,7 +30,7 @@ structure ndp.PrefixInformation where
   autonomous : Bool
   valid_lifetime : Std.U32
   preferred_lifetime : Std.U32
-  «prefix» : core.net.ip_addr.Ipv6Addr
+  «prefix» : Std.U128
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::PrefixInformation}::clone]:
     Source: 'protocols/link/src/ndp.rs'
@@ -82,9 +78,7 @@ def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
         if self.valid_lifetime = other.valid_lifetime
         then
           if self.preferred_lifetime = other.preferred_lifetime
-          then
-            core.net.ip_addr.Ipv6Addr.Insts.CoreCmpPartialEqIpv6Addr.eq
-              self.prefix other.prefix
+          then ok (self.prefix = other.prefix)
           else ok false
         else ok false
       else ok false
@@ -94,11 +88,9 @@ def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::PrefixInformation> for fictionet_proto_link::ndp::PrefixInformation}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
+def ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation :
   core.cmp.PartialEq ndp.PrefixInformation ndp.PrefixInformation := {
   eq := ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::PrefixInformation}::assert_fields_are_eq]:
@@ -237,11 +229,9 @@ def ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::NdOption> for fictionet_proto_link::ndp::NdOption}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
+def ndp.NdOption.Insts.CoreCmpPartialEqNdOption : core.cmp.PartialEq
   ndp.NdOption ndp.NdOption := {
   eq := ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.NdOption.Insts.CoreCmpPartialEqNdOption
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::NdOption}::assert_fields_are_eq]:
@@ -324,11 +314,9 @@ def ndp.Event.Insts.CoreCmpPartialEqEvent.eq
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Event> for fictionet_proto_link::ndp::Event}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-impl_def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
+def ndp.Event.Insts.CoreCmpPartialEqEvent : core.cmp.PartialEq ndp.Event
   ndp.Event := {
   eq := ndp.Event.Insts.CoreCmpPartialEqEvent.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    ndp.Event.Insts.CoreCmpPartialEqEvent
 }
 
 /-- [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Event}::assert_fields_are_eq]:

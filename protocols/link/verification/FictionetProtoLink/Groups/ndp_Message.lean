@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoLink.Groups.core_option_Option_Insts_CoreCloneClone_clone
-public import FictionetProtoLink.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Header
@@ -27,9 +25,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_link
 /-- [fictionet_proto_link::ndp::Message]
     Source: 'protocols/link/src/ndp.rs'
@@ -50,49 +45,14 @@ structure ndp.Message where
     ndp.Error)
   done : Bool
   ended : Bool
+  sending : Bool
 
 /-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}::clone]:
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.CoreCloneClone.clone
   (self : ndp.Message) : Result ndp.Message := do
-  let e ← ndp.Envelope.Insts.CoreCloneClone.clone self.envelope
-  let i ←
-    fictionet_codec.checksum.Internet.Insts.CoreCloneClone.clone self.sum
-  let i1 ← lift (core.clone.impls.CloneUsize.clone self.total)
-  let h ← ndp.Header.Insts.CoreCloneClone.clone self.header
-  let i2 ← lift (core.clone.impls.CloneUsize.clone self.have)
-  let i3 ← lift (core.clone.impls.CloneUsize.clone self.need)
-  let b ← lift (core.clone.impls.CloneBool.clone self.header_done)
-  let no ← ndp.NdOption.Insts.CoreCloneClone.clone self.option
-  let i4 ← lift (core.clone.impls.CloneUsize.clone self.option_have)
-  let i5 ← lift (core.clone.impls.CloneUsize.clone self.option_size)
-  let i6 ← lift (core.clone.impls.CloneUsize.clone self.option_start)
-  let o ←
-    core.option.Option.Insts.CoreCloneClone.clone
-      (core.result.Result.Insts.CoreCloneClone
-      (fictionet_codec.parse.Fed.Insts.CoreCloneClone
-      ndp.Event.Insts.CoreCloneClone) ndp.Error.Insts.CoreCloneClone) 
-      self.out
-  let b1 ← lift (core.clone.impls.CloneBool.clone self.done)
-  let b2 ← lift (core.clone.impls.CloneBool.clone self.ended)
-  ok
-    {
-      envelope := e,
-      sum := i,
-      total := i1,
-      header := h,
-      «have» := i2,
-      need := i3,
-      header_done := b,
-      option := no,
-      option_have := i4,
-      option_size := i5,
-      option_start := i6,
-      out := o,
-      done := b1,
-      ended := b2
-    }
+  ok self
 
 /-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Message}]
     Source: 'protocols/link/src/ndp.rs' -/
@@ -127,7 +87,8 @@ def ndp.Message.new
         option_start := 0#usize,
         out := none,
         done := false,
-        ended := false
+        ended := false,
+        sending := false
       })
 
 end fictionet_proto_link
