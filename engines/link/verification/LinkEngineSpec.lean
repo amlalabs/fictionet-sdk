@@ -402,13 +402,23 @@ structure Config where
   used for autoconfiguration. This limits new global SLAAC addresses;
   link-local and trusted manual configuration do not consume this budget. -/
   slaacCapacity : Nat := 16
+  /-- Runtime work and pending output storage. Trusted configuration lists
+  remain unrestricted; runtime API requests can return busy. Receive
+  admission reserves every mandatory effect (RFC 826 Packet Reception;
+  RFC 4861 sections 5.3, 7.2.2 and 7.2.4). -/
+  workCapacity : Nat := 256
+  outputCapacity : Nat := 65536
   manualMtu : Option Nat := none
   idleRetention : Nat := 600000
   deriving DecidableEq, Repr
 
 /-- RFC 1122 section 2.3.2.1 expiration cannot be disabled by a zero timeout.
 RFC 4861 section 5.3 retains at least two routers and permits finite prefix
-storage; RFC 8981 section 4 permits finite global SLAAC creation budgets. -/
+storage; RFC 8981 section 4 permits finite global SLAAC creation budgets.
+The runtime and output minima are implementation storage policy: they
+reserve initialization and every admitted timer or receive effect under
+RFC 4861 sections 6.3, 7.2 and 7.3 and RFC 4862 section 5.4. RFC 8200
+section 3 and RFC 4861 section 4.6 bound a wire packet's option count. -/
 def Config.Valid (c : Config) : Prop :=
   0 < c.arpTimeout ∧ 1000 ≤ c.arpRequestInterval ∧
   c.arpRequestInterval ≤ c.arpPollInterval ∧ 0 < c.arpQueueCapacity ∧
@@ -416,6 +426,8 @@ def Config.Valid (c : Config) : Prop :=
   c.ipv4.all (fun a => a.length == 4) = true ∧
   0 < c.queueCapacity ∧ 1 ≤ c.rsLimit ∧ c.rsLimit ≤ 3 ∧
   2 ≤ c.routerCapacity ∧ 0 < c.prefixCapacity ∧ 0 < c.slaacCapacity ∧
+  11 ≤ c.workCapacity ∧
+  c.workCapacity + 4 * 8191 + c.queueCapacity + 5 ≤ c.outputCapacity ∧
   (∀ n, c.manualMtu = some n → 1280 ≤ n ∧ n ≤ 1500) ∧
   c.mac[0].toNat % 2 = 0 ∧ c.defaultHopLimit < 256 ∧ 0 < c.idleRetention
 
@@ -548,6 +560,12 @@ inductive Output where
   | parameters (hopLimit mtu reachable retrans : Nat)
   | configurationFlags (managed other : Bool)
   | noRouters
+  /-- Immediate API result: the trusted request was not consumed. This
+  indication is returned directly, never appended to the output queue. -/
+  | busy
+  /-- Immediate admission result: the input or tick was not consumed.
+  The caller retains it and can drain outputs before retrying. -/
+  | blocked
   deriving DecidableEq, Repr
 
 /-- RFC 4861 sections 5 and 6.3.2 and RFC 4862 section 5.2 state.
@@ -585,6 +603,36 @@ structure State where
   out : List Output := []
   deriving DecidableEq, Repr
 
+/-- Reserve cooldown keys before admitting the work that can send a
+solicitation. Timers consequently need no new unreserved key (RFC 1122
+section 2.3.2.1; RFC 4861 sections 5.3, 7.2.2, 7.2.6 and 7.3.3).
+These are derived sets, not additional stored tables. -/
+def arpReservations (s : State) : List Bytes :=
+  (s.lastArp.map (·.1) ++ s.arp.map (·.spa) ++ s.arpPending.map (·.destination)).eraseDups
+
+/-- DAD, neighbor resolution and delayed replies reserve their NS cooldown
+keys before timer service (RFC 4861 section 7.3.3; RFC 4862 section 5.4). -/
+def nsReservations (s : State) : List Ip6 :=
+  (s.lastNs.map (·.1) ++ s.neighbors.map (·.address) ++ s.addresses.map (·.address) ++
+    s.delayed.map (·.packet.destination)).eraseDups
+
+/-- Local addresses and pending announcement series reserve NA cooldown
+keys (RFC 4861 section 7.2.6). -/
+def naReservations (s : State) : List Ip6 :=
+  (s.lastNa.map (·.1) ++ s.addresses.map (·.address) ++ s.announcements.map (·.target)).eraseDups
+
+/-- Runtime storage and timer-output reservation. A delayed response can
+become a neighbor plus a queued packet, so it reserves the same amount as
+a neighbor. Four events cover address expiry and DAD service. Configuration
+such as the world's IPv4 address list is not runtime work and is not capped
+(RFC 4861 sections 5.3, 7.2.2 and 7.2.4; RFC 4862 sections 5.4 and 5.5.4). -/
+def workReserve (s : State) : Nat :=
+  s.arp.length + s.arpPending.length + 4 * s.addresses.length +
+    (s.neighbors.length + s.delayed.length) * (s.config.queueCapacity + 1) +
+    s.announcements.length + s.destinations.length + s.prefixes.length +
+    s.routers.length + s.routerTried.length + (arpReservations s).length +
+    (nsReservations s).length + (naReservations s).length + 5
+
 /-- RFC 2464 section 6 and RFC 4861 section 4.6.1 an outgoing control
 packet carries the interface's link address at transmission time, including
 packets that were queued or delayed across a link-address change. -/
@@ -613,9 +661,11 @@ def neighbor (s : State) (a : Ip6) : Option Neighbor :=
 def putNeighbor (s : State) (n : Neighbor) : State :=
   { s with neighbors := s.neighbors.filter (fun x => x.address != n.address) ++ [n] }
 
-/-- RFC 4861 section 6.3.5 invalidate every destination using a removed router. -/
+/-- RFC 4861 sections 5.3, 6.3.5 and 6.3.6 invalidate every destination
+using a removed router and retain selection order only for live routers. -/
 def removeRouter (s : State) (a : Ip6) : State :=
   { s with routers := s.routers.filter (fun r => r.address != a)
+           routerTried := s.routerTried.filter (fun r => r != a)
            destinations := s.destinations.filter (fun d => d.nextHop != a) }
 
 /-- RFC 4861 section 7.3.3 failed neighbors force next-hop determination again. -/
@@ -709,8 +759,8 @@ def serviceNeighbor (s : State) (a : Ip6) : State :=
 
 /-- RFC 4861 section 6.3.6 prefer routers not in INCOMPLETE. When none are
 probably reachable, select an untried router or the least recently selected
-current router. Selection history survives removal and admission, and lifetime
-refresh does not change selection order. -/
+current router. Lifetime refresh does not change selection order; removal
+forgets that router's place, and readmission makes it untried. -/
 def selectRouter (s : State) : Option Ip6 :=
   let known := s.routers.filter fun r =>
     match neighbor s r.address with
@@ -991,7 +1041,9 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (.parameters s.curHopLimit s.linkMtu s.reachableTime s.retransTimer)
 
 /-- RFC 4862 sections 5.4.5 and 5.5.4 remove an address, leaving a shared
-solicited-node membership only when the last address using it disappears. -/
+solicited-node membership only when the last address using it disappears.
+Its pending announcement series leaves too (RFC 4861 section 7.2.6);
+the independent cooldown still protects any later readmission. -/
 def removeAddress (s : State) (a : Ip6) : State :=
   let group := solicitedNode a
   let wasJoined := s.addresses.any fun old => old.address == a && old.joined
@@ -1001,6 +1053,7 @@ def removeAddress (s : State) (a : Ip6) : State :=
   let s := { s with
     addresses,
     neighbors := s.neighbors.map (fun n => { n with queue := n.queue.filter (fun p => p.source != a) }),
+    announcements := s.announcements.filter (fun announcement => announcement.target != a),
     delayed := s.delayed.filter (fun d => d.packet.source != a) }
   if shared then s else emit s (.leave group)
 
@@ -1246,10 +1299,24 @@ def expireCaches (s : State) : State :=
   let expired := s.routers.filter fun r => r.expires ≤ s.now
   expired.foldl (fun acc r => removeRouter acc r.address) s
 
+/-- Expired cooldown records leave runtime storage without allowing a
+flood after cache deletion (RFC 1122 section 2.3.2.1; RFC 4861 sections
+4.2, 7.2.6 and 7.3.3). A later valid RA may increase RetransTimer, so ND
+history survives the largest 32-bit wire timer, not just today's timer.
+The maximum also preserves a currently larger raw semantic timer. Future
+timer preservation is claimed for wire-valid RAs; arbitrary raw semantic
+actions remain representable without a wire-validity precondition. -/
+def expireHistory (s : State) : State :=
+  let horizon := max 4294967295 s.retransTimer
+  { s with
+    lastArp := s.lastArp.filter (fun entry => s.now < entry.2 + s.config.arpRequestInterval)
+    lastNs := s.lastNs.filter (fun entry => s.now < entry.2 + horizon)
+    lastNa := s.lastNa.filter (fun entry => s.now < entry.2 + 1000 * horizon) }
+
 /-- RFC 4861 sections 6.3.2, 6.3.7, 7.2 and 7.3 and RFC 4862 section 5.4
 one elapsed millisecond runs every due timer, with no fairness escape hatch. -/
 def tick (s : State) (c : Choices) : State :=
-  let s := expireCaches { s with now := s.now + 1 }
+  let s := expireCaches (expireHistory { s with now := s.now + 1 })
   let s := s.arpPending.foldl serviceArp s
   if !s.ipv6Enabled then s else
   let s := if s.randomizeAt ≤ s.now then
@@ -1337,7 +1404,7 @@ def reinitialize (s : State) (c : Choices) : State :=
 
 /-- RFC 4861 sections 5 through 8 and RFC 4862 section 5 total runnable
 transition function. Drain removes exactly the oldest output. -/
-def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
+def effects (s : State) (a : Action) (c : Choices) : Option Output × State :=
   match a with
   | .tick => (none, tick s c)
   | .send4 p => (none, send4 s p)
@@ -1359,9 +1426,35 @@ def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
     | [] => (none, s)
     | output :: rest => (some output, { s with out := rest })
 
+/-- Trusted runtime requests can be refused to the caller. Frames and clock
+events instead remain unconsumed at admission (RFC 826 Packet Reception;
+RFC 4861 sections 7.2.2 and 7.2.4). This is not a peer-visible error packet. -/
+def Action.trusted : Action → Bool
+  | .arp _ | .nd _ _ _ | .tick => false
+  | _ => true
+
+/-- All mandatory effects are admitted together; none are truncated or
+silently discarded after consuming an input. Output draining is always
+available. The runtime budget is configurable with no fixed upper bound;
+trusted configuration lists are outside it. A wire ND message has at
+most 8191 options by RFC 8200 section 3 and RFC 4861 section 4.6, and each
+option can require at most four address events. The configured output
+reserve covers that burst in addition to admitted live timer work.
+Arbitrary semantic actions remain representable: an oversized attempt
+waits unconsumed instead of claiming to be a valid received frame. -/
+def step (s : State) (a : Action) (c : Choices) : Option Output × State :=
+  let next := effects s a c
+  match a with
+  | .drain => next
+  | _ =>
+    if workReserve next.2 ≤ next.2.config.workCapacity ∧
+        next.2.out.length ≤ next.2.config.outputCapacity then next
+    else (some (if a.trusted then .busy else .blocked), s)
+
 /-- RFC 4861 host behavior is exactly the computed result for the premise.
 Bounded choices select permitted timing, repeated link-address options,
-router retention and optional announcements; mandatory effects remain fixed. -/
+router retention and optional announcements; admitted mandatory effects remain
+fixed. Busy and blocked observations explicitly leave the attempt unconsumed. -/
 def Transition (s : State) (a : Action) (output : Option Output) (s' : State) : Prop :=
   ∃ c : Choices, step s a c = (output, s')
 
@@ -1371,7 +1464,9 @@ here, rather than from arbitrary records with disabled requirements. -/
 def Initial (s : State) : Prop :=
   ∃ config c, config.Valid ∧ s = initial config c
 
-/-- RFC 4861 sections 5 through 8 finite executions of the transition relation. -/
+/-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
+A blocked or busy observation leaves its action with the caller; it is not
+a consumed packet, clock event or trusted request. -/
 inductive Run : State → List Action → List (Option Output) → State → Prop where
   | nil (s : State) : Run s [] [] s
   | cons {s s' s'' : State} {a : Action} {«as» : List Action}
@@ -1437,7 +1532,7 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
   | cons first rest =>
     obtain ⟨c, first⟩ := first
     have h : step start (.send4 data4) c = (none, requested) := by
-      change (none, send4 start data4) = (none, requested)
+      change step start (.send4 data4) choices = (none, requested)
       decide
     have same := (h.symm.trans first)
     cases Prod.mk.inj same with
@@ -1447,7 +1542,7 @@ example : ¬ Run start [.send4 data4, .arp reply] [none, none] requested := by
       | cons second last =>
         obtain ⟨c, second⟩ := second
         have h : step requested (.arp reply) c = (none, resolved) := by
-          change (none, receiveArp requested reply) = (none, resolved)
+          change step requested (.arp reply) choices = (none, resolved)
           decide
         have same := h.symm.trans second
         cases Prod.mk.inj same with
@@ -1999,7 +2094,8 @@ structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop 
   /-- With a valid configuration it starts in the initial state. -/
   start : ∀ config c, config.Valid → impl.view (impl.start config c) = initial config c
   /-- At every reachable state each action computes the spec's step, with
-  the same choices. -/
+  the same choices. Busy and blocked are immediate results: the caller
+  retains the request or input, and receive decoding alone consumes no frame. -/
   refines : ∀ config st a c, config.Valid → impl.Reachable config st →
     ((impl.step st a c).1, impl.view (impl.step st a c).2) = LinkEngineSpec.step (impl.view st) a c
   /-- A frame is received as an ARP packet it carries, or as an ND message

@@ -10,4 +10,16 @@ package linkEngineSpec where
 
 @[default_target] lean_lib Capacity
 
+@[default_target] lean_lib WorkCapacity
+
+@[default_target] lean_lib TimerCapacity
+
+@[default_target] lean_lib QueueCapacity
+
+@[default_target] lean_lib WireCapacity
+
+@[default_target] lean_lib ReceiveCapacity
+
+@[default_target] lean_lib HistoryCapacity
+
 @[default_target] lean_lib LinkSatisfiable

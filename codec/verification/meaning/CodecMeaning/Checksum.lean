@@ -142,6 +142,50 @@ theorem u32_from_be_bytes (a : Array U8 4#usize) :
   dsimp only
   rw [BitVec.toNat_cast, fromBEBytes_toNat]
 
+/-- A 128-bit number read big-endian from sixteen bytes. -/
+theorem u128_from_be_bytes (a : Array U8 16#usize) :
+    (core.num.U128.from_be_bytes a).val = beNat a.val := by
+  rw [← UScalar.bv_toNat]
+  unfold core.num.U128.from_be_bytes
+  dsimp only
+  rw [BitVec.toNat_cast, fromBEBytes_toNat]
+
+/-- A word's bytes are its four network-order digits. -/
+theorem u32_to_be_bytes (x : U32) :
+    (core.num.U32.to_be_bytes x).val = beBytes 4 x.val := by
+  have number : beNat (core.num.U32.to_be_bytes x).val = x.val := by
+    have digits := core.num.U32.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 32) (by decide)]
+    rfl
+  have bytes := beBytes_beNat (core.num.U32.to_be_bytes x).val
+  have size : (core.num.U32.to_be_bytes x).val.length = 4 := by simp
+  rw [size, number] at bytes
+  exact bytes.symm
+
+/-- An IPv6-sized number's bytes are its sixteen network-order digits. -/
+theorem u128_to_be_bytes (x : U128) :
+    (core.num.U128.to_be_bytes x).val = beBytes 16 x.val := by
+  have number : beNat (core.num.U128.to_be_bytes x).val = x.val := by
+    have digits := core.num.U128.to_be_bytes.step_spec x
+    simp only [lift, WP.spec_ok] at digits
+    have mapped : (x.bv.toBEBytes.map (@UScalar.mk .U8)).map U8.bv = x.bv.toBEBytes := by
+      rw [List.map_map]
+      exact List.map_id _
+    rw [digits, ← fromBEBytes_toNat, mapped]
+    rw [BitVec.fromBEBytes, BitVec.toNat_cast, BitVec.toBEBytes, List.reverse_reverse]
+    rw [BitVec.fromLEBytes_toLEBytes (w := 128) (by decide)]
+    rfl
+  have bytes := beBytes_beNat (core.num.U128.to_be_bytes x).val
+  have size : (core.num.U128.to_be_bytes x).val.length = 16 := by simp
+  rw [size, number] at bytes
+  exact bytes.symm
+
 /-! ## The functions -/
 
 /-- `new` starts with no words and no pending byte. -/
@@ -596,6 +640,27 @@ theorem step_spec {I : Type} (src : fictionet_core.Source I U8) (held : I → Li
   rw [internet_feed] at hf
   exact ⟨tick, s1, i1, hpull, hv, (Prod.mk.inj hf).2.symm, (Prod.mk.inj hf).1.symm⟩
 
+/-- Constructing a piece and stepping the checksum consumes its whole buffer.
+The state is the same byte fold used for arbitrary chunk boundaries. -/
+theorem step_buffer {B : Type} (view : B → Slice U8)
+    (asRef : core.convert.AsRef B (Slice U8))
+    (hv : ∀ b, asRef.as_ref b = ok (view b)) (s : checksum.Internet)
+    (now : fictionet_core.Time) (b : B) :
+    ∃ p tick rest,
+      fictionet_core.piece.Piece.new asRef b = ok p ∧
+      checksum.Internet.Insts.Fictionet_coreSMU8.step
+        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef) s now p =
+        ok (tick, (view b).val.foldl ibyte s, rest) := by
+  let p : fictionet_core.piece.Piece B := ⟨b, 0#usize, Slice.len (view b)⟩
+  have hp : pieceValid view p := by simp [pieceValid, p]
+  obtain ⟨tick, next, rest, hs, _, _, he⟩ := step_spec
+    (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8 asRef)
+    (pieceHeld view) (pieceValid view) (piece_fifo view asRef hv) s now p hp
+  have held : pieceHeld view p = (view b).val := by simp [pieceHeld, p, List.slice]
+  rw [held] at he
+  subst next
+  exact ⟨p, tick, rest, piece_new asRef b (view b) (hv b), hs⟩
+
 /-- From `Internet::new()`, one `step` over any ordered source, then `value`:
 the Internet checksum of the bytes the source held. -/
 theorem step_checksum {I : Type} (src : fictionet_core.Source I U8) (held : I → List U8)
@@ -671,6 +736,9 @@ theorem calls_checksum (cs : List Call) :
 #print axioms fold_to_16_spec
 #print axioms add_spec
 #print axioms new_spec
+#print axioms u128_from_be_bytes
+#print axioms u32_to_be_bytes
+#print axioms u128_to_be_bytes
 #print axioms default_spec
 #print axioms full_spec
 #print axioms value_spec
@@ -682,6 +750,7 @@ theorem calls_checksum (cs : List Call) :
 #print axioms run_spec
 #print axioms internet_lawful
 #print axioms step_spec
+#print axioms step_buffer
 #print axioms internet_checksum
 #print axioms step_checksum
 #print axioms calls_checksum

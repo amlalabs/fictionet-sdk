@@ -7,7 +7,7 @@ import CodecMeaning.Fields
 
 /-! # Fields of the common wire types
 
-A `layout!` field of type `[u8; N]`, `u8`, `u16 be` or `bytes`, as a
+A `layout!` field of type `[u8; N]`, `u8`, `u16 be`, `u32 be` or `bytes`, as a
 `Field` of the record theorem, with its laws: its part's theorem from
 `Array.lean`, `Uint.lean` or `Tail.lean`, the conversions `layout!` applies
 (the struct's `From<Flaw>`, which turns a flaw `f` into `conv f`), how its
@@ -82,6 +82,26 @@ def u16Field (FF : core.convert.From E error.Flaw) (conv : error.Flaw → E) (se
   fromFlaw := FF
   start := uintStart U16 2#usize
   reads := uintReads 2#usize beNat 65535 (uintOf .U16)
+  into := fun e => conv (uintFlaw e)
+  set := set
+  rule := rule
+  role := role
+  length := fun v => v.val
+  shift := fun v _ => some v
+  get := get
+  put := put
+
+/-- A `u32 be` field. A length counts its value. -/
+def u32Field (FF : core.convert.From E error.Flaw) (conv : error.Flaw → E) (set : S → U32 → S)
+    (rule : S → Option E) (get : PT → parse.Uint parse.Be U32 4#usize)
+    (put : PT → parse.Uint parse.Be U32 4#usize → PT) (role : Role := .plain) :
+    Field E S PT where
+  L := layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+    parse.Be.Insts.Fictionet_codecParseEndian
+  fromPart := FF
+  fromFlaw := FF
+  start := uintStart U32 4#usize
+  reads := uintReads 4#usize beNat 4294967295 (uintOf .U32)
   into := fun e => conv (uintFlaw e)
   set := set
   rule := rule
@@ -177,6 +197,28 @@ theorem u16_laws (hc : FromIs FF conv) (set : S → U16 → S) (rule : S → Opt
   get_put := hl.get_put
   put_get := hl.put_get
   put_put := hl.put_put
+
+theorem u32_laws (hc : FromIs FF conv) (set : S → U32 → S) (rule : S → Option E)
+    (get : PT → parse.Uint parse.Be U32 4#usize) (put : PT → parse.Uint parse.Be U32 4#usize → PT)
+    (role : Role) (hl : Lens get put) : (u32Field FF conv set rule get put role).Laws (Refusals.of conv) where
+  reads := (u32_be_reads (uintStart U32 4#usize) rfl)
+  single := fun l v n rest => by
+    simp only [u32Field]; unfold uintReads; repeat' split
+    all_goals simp
+  opens := by simp [u32Field, uintReads]
+  shifted := fun _ _ => rfl
+  into := fun e => by
+    cases e <;> simp [u32Field, uintFlaw, core.convert.IntoFrom.into,
+      error.Flaw.Insts.CoreConvertFromUintError.from, hc _]
+  cut := hc _
+  long := hc _
+  short := fun _ => hc _
+  ends_full := fun _ => uint_ends_full 4#usize _ _ (uintStart U32 4#usize) rfl
+  get_put := hl.get_put
+  put_get := hl.put_get
+  put_put := hl.put_put
+
+#print axioms u32_laws
 
 theorem tail_laws (hc : FromIs FF conv) (set : S → parse.Span → S) (rule : S → Option E)
     (get : PT → layout.Tail) (put : PT → layout.Tail → PT) (role : Role) (hl : Lens get put) :
