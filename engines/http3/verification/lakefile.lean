@@ -10,3 +10,5 @@ package httpThreeSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http3EngineSpec
+@[default_target] lean_lib Http3EngineStreaming where
+  roots := #[`Http3EngineSpec.Streaming]
