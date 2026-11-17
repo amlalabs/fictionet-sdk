@@ -8,6 +8,8 @@
 //! event or the end of the stream), `takes_command` (an application
 //! command) and `drive` (the engine's own work).
 
+use crate::fields::at;
+use crate::{Clock, RequestContext, RequestFacts, ResponseContext};
 use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
 use fictionet_core::Piece;
@@ -25,10 +27,13 @@ use crate::{Octets, Short, StreamCommand, StreamEvent};
 use fictionet_core::byte_stream::service::ReceiveEnd;
 use fictionet_core::{Down, Time};
 
-/// The most writes one rule queues: three. A chunk of content is the
-/// chunk-size line, the content and its CRLF; a closing response with no
-/// body is its head, the end of writing and the close.
-pub(crate) const RULE_WRITES: usize = 3;
+/// The most writes one rule queues: four. A generated error with a Date
+/// uses two inline head pieces, the end of writing and the close.
+pub(crate) const RULE_WRITES: usize = 4;
+
+/// Input processing can need a response and a close even while application
+/// output is blocked. Application admission leaves these slots available.
+pub(crate) const READ_WRITES: usize = 2;
 
 /// The most events a command or the engine's own work queues: a local
 /// close on a client reports the response it abandons, the recovery record
@@ -152,8 +157,8 @@ fn method_facts(method: &[u8]) -> (Asked, bool, bool) {
 /// Writes the field lines of `head` through the encoder. A line the head
 /// does not have is given to the encoder as an empty name, which it
 /// refuses, so a refusal always leaves the encoder between messages.
-fn write_fields<H: Head, const LINES: usize>(
-    encoder: &mut proto::Encoder<LINES>,
+fn write_fields<H: Head, K: proto::Knowledge, const LINES: usize>(
+    encoder: &mut proto::Encoder<K, LINES>,
     out: &mut [u8],
     head: &H,
 ) -> bool {
@@ -199,6 +204,114 @@ fn append_offer(out: &mut Vec<u8>, value: &[u8]) {
     }
 }
 
+fn value_bytes(value: &Option<Vec<u8>>) -> Option<&[u8]> {
+    match value {
+        Some(bytes) => Some(bytes),
+        None => None,
+    }
+}
+
+fn response_context<'a>(
+    request: &'a RequestFacts,
+    octets: &'a [u8],
+    context: ResponseContext,
+    date: &'a Option<[u8; 29]>,
+    closes: bool,
+    received: bool,
+) -> proto::ServerSendCtx<'a> {
+    proto::ServerSendCtx {
+        method: &request.method,
+        request_version: request.version,
+        request_te: value_bytes(&request.te),
+        request_upgrade: value_bytes(&request.upgrade),
+        get_length: context.get_length,
+        upgrade_acceptable: part(
+            octets,
+            context.upgrade_acceptable.start,
+            context.upgrade_acceptable.end,
+        ),
+        persistent: true,
+        has_clock: date.is_some(),
+        clock_now: match date {
+            Some(bytes) => Some(bytes),
+            None => None,
+        },
+        before_content_read: !received,
+        client_needs_downgrade: context.client_needs_downgrade,
+        closes,
+    }
+}
+
+/// Internally generated responses have an empty selected representation
+/// and no application-specific upgrade protocol.
+fn automatic_context() -> ResponseContext {
+    ResponseContext {
+        get_length: Some(0),
+        upgrade_acceptable: Span { start: 0, end: 0 },
+        client_needs_downgrade: false,
+    }
+}
+
+fn error_head<K: proto::Knowledge, const LINES: usize>(
+    encoder: &mut proto::Encoder<K, LINES>,
+    request: &RequestFacts,
+    date: Option<[u8; 29]>,
+    received: bool,
+    status: u16,
+    kind: BodyKind,
+) -> Option<(Short, Short)> {
+    let ctx = response_context(request, &[], automatic_context(), &date, true, received);
+    let mut storage = [0u8; 128];
+    let out = &mut storage[..];
+    let mut ok = encoder
+        .status_line(out, Version::HTTP_11, status, &[])
+        .is_ok();
+    if ok {
+        ok = encoder.field(out, b"Content-Length", b"0").is_ok();
+    }
+    if ok {
+        if let Some(date) = date {
+            ok = encoder.field(out, b"Date", &date).is_ok();
+        }
+    }
+    if ok {
+        ok = encoder.field(out, b"Connection", b"close").is_ok();
+    }
+    let length = if ok {
+        match encoder.head(out, proto::SendContext::Response(ctx), kind) {
+            Ok(length) => length,
+            Err(_) => 0,
+        }
+    } else {
+        0
+    };
+    if length == 0 {
+        return None;
+    }
+    let split = if length > crate::SHORT {
+        crate::SHORT
+    } else {
+        0
+    };
+    let prefix = short_copy(part(&storage, 0, split));
+    let head = short_copy(part(&storage, split, length));
+    Some((prefix, head))
+}
+
+fn short_copy(bytes: &[u8]) -> Short {
+    let mut out = Short::new();
+    let length = bytes.len().min(crate::SHORT);
+    let mut i = 0;
+    while i < length {
+        if let Some(place) = out.room().get_mut(i) {
+            *place = at(bytes, i) as u8;
+        }
+        i += 1;
+    }
+    out.keep(length);
+    out
+}
+
 /// Every selected protocol must occur in the request's combined offer.
 fn selected_from(offered: &[u8], selected: &[u8]) -> bool {
     let mut all = true;
@@ -219,7 +332,9 @@ impl<
     const PENDING: usize,
     const USER: usize,
     const WIRE: usize,
-> Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
+    K: proto::Knowledge,
+    C: Clock,
+> Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
 {
     // ---- Room ----
 
@@ -238,7 +353,7 @@ impl<
     /// writes of any rule, one content piece of octets, and on a client
     /// that could start a request a free exchange.
     pub(crate) fn command_room(&self) -> bool {
-        if !self.room(RULE_EVENTS, RULE_WRITES) {
+        if !self.room(RULE_EVENTS, RULE_WRITES + READ_WRITES) {
             return false;
         }
         let octets = self.config.transport_octets;
@@ -346,7 +461,12 @@ impl<
             Exchange {
                 info,
                 head,
-                offered: Vec::new(),
+                request: RequestFacts {
+                    method: Vec::new(),
+                    version: Version::HTTP_11,
+                    te: None,
+                    upgrade: None,
+                },
             },
         ) {
             Ok(row) => {
@@ -464,23 +584,44 @@ impl<
 
     /// Only Upgrade values outlive the decoder's head. The decoder's
     /// header limit bounds them before this request can be admitted.
-    fn offered_protocols(&self) -> Vec<u8> {
-        let mut offered = Vec::new();
-        let count = self.decoder.fields();
-        let mut i = 0usize;
-        while i < count {
+    fn request_field_values(&self, name: &[u8]) -> Option<Vec<u8>> {
+        let mut values = Vec::new();
+        let mut found = false;
+        let mut i = 0;
+        while i < self.decoder.fields() {
             if let Some(field) = self.decoder.field(i) {
-                let octets = self.octets();
-                if same(part(octets, field.name.start, field.name.end), b"upgrade") {
-                    append_offer(
-                        &mut offered,
-                        part(octets, field.value.start, field.value.end),
-                    );
+                let bytes = self.octets();
+                if same(part(bytes, field.name.start, field.name.end), name) {
+                    if found {
+                        values.push(b',');
+                    }
+                    let value = part(bytes, field.value.start, field.value.end);
+                    let mut j = 0;
+                    while j < value.len() {
+                        values.push(at(value, j) as u8);
+                        j += 1;
+                    }
+                    found = true;
                 }
             }
             i += 1;
         }
-        offered
+        if found { Some(values) } else { None }
+    }
+
+    fn received_request(&self) -> RequestFacts {
+        let head = self.decoder.request_head();
+        let mut method = Vec::new();
+        append_offer(
+            &mut method,
+            part(self.octets(), head.method.start, head.method.end),
+        );
+        RequestFacts {
+            method,
+            version: head.version,
+            te: self.request_field_values(b"te"),
+            upgrade: self.request_field_values(b"upgrade"),
+        }
     }
 
     fn selected_line_offered(&self, head: &H, index: usize) -> bool {
@@ -493,10 +634,12 @@ impl<
             return true;
         }
         match self.exchanges.get(self.oldest) {
-            Some(exchange) => selected_from(
-                &exchange.offered,
-                part(octets, field.value.start, field.value.end),
-            ),
+            Some(exchange) => match &exchange.request.upgrade {
+                Some(offered) => {
+                    selected_from(offered, part(octets, field.value.start, field.value.end))
+                }
+                None => false,
+            },
             None => false,
         }
     }
@@ -672,30 +815,27 @@ impl<
     /// about the stream's own storage and shutdown change nothing here.
     pub(crate) fn take_below(&mut self, event: StreamEvent<B>) {
         match event {
-            StreamEvent::Data { span, lease } => {
-                if self.segment.is_some() {
-                    // The engine asks for one segment at a time: the
-                    // stream gives none before the last is released.
+            StreamEvent::Data { span } => {
+                if self.segment.is_some()
+                    | (span.len() > self.config.stream_segment)
+                    | (span.backing_len() > self.config.stream_backing)
+                {
                     self.overrun = true;
+                    self.below = Below::Failed;
                 } else {
-                    self.segment = Some(Held {
-                        lease,
-                        bytes: span,
-                        at: 0,
-                    });
+                    self.segment = Some(Held { bytes: span, at: 0 });
                 }
-            }
-            StreamEvent::WriteGrant { lease, capacity } => {
-                self.grant = Some((lease, capacity));
-                self.demanded = false;
             }
             StreamEvent::Ended(ending) => {
                 if matches!(self.below, Below::Open) {
                     self.below = Below::Ended(ending);
                 }
             }
-            StreamEvent::Failed(_) => self.below = Below::Failed,
-            StreamEvent::WriteReleased(_) => {}
+            // HTTP cannot continue an exchange after either direction
+            // fails. Its closure is a user of the stream's half failures.
+            StreamEvent::ReadFailed(_) | StreamEvent::WriteFailed(_) | StreamEvent::Failed(_) => {
+                self.below = Below::Failed
+            }
             StreamEvent::WriteFinished => {}
             StreamEvent::Closed => {}
         }
@@ -764,14 +904,9 @@ impl<
         if !self.releasable(whole) {
             return false;
         }
-        let lease = match &self.segment {
-            Some(held) => held.lease,
-            None => return false,
-        };
         self.segment = None;
         self.carry = None;
         self.again = false;
-        self.release = Some(lease);
         true
     }
 
@@ -800,7 +935,7 @@ impl<
         } else {
             HEAD_EVENTS
         };
-        self.room(events, 2)
+        self.room(events, READ_WRITES)
     }
 
     /// Whether `receive` does something.
@@ -1061,11 +1196,9 @@ impl<
             Some(row) => row,
             None => return,
         };
-        if info.upgrade {
-            let offered = self.offered_protocols();
-            if let Some(exchange) = self.exchanges.get_mut(row) {
-                exchange.offered = offered;
-            }
+        let request = self.received_request();
+        if let Some(exchange) = self.exchanges.get_mut(row) {
+            exchange.request = request;
         }
         self.expose_request_fields(matches!(head.form, proto::Form::Absolute));
         self.peer11 |= modern;
@@ -1119,7 +1252,12 @@ impl<
             upgrade: false,
             error: Some((reason, status)),
         };
-        let _ = self.insert(info, None);
+        let request = self.received_request();
+        if let Some(row) = self.insert(info, None) {
+            if let Some(exchange) = self.exchanges.get_mut(row) {
+                exchange.request = request;
+            }
+        }
         self.read = Read::Discard;
         self.stop_requests = true;
     }
@@ -1553,22 +1691,24 @@ impl<
         let done = match command {
             Command::Request {
                 head,
+                context,
                 method,
                 target,
                 version,
                 room,
                 kind,
                 wait,
-            } => self.client_request(head, method, target, version, room, kind, wait),
+            } => self.client_request(head, method, target, version, room, kind, wait, context),
             Command::Response {
                 head,
+                context,
                 version,
                 status,
                 reason,
                 room,
                 kind,
                 drain,
-            } => self.respond(head, version, status, reason, room, kind, drain),
+            } => self.respond(head, version, status, reason, room, kind, drain, context),
             Command::Content(bytes) => self.send_data(bytes),
             Command::Finish => {
                 let to_close = match self.write {
@@ -1587,6 +1727,7 @@ impl<
             Command::Close => self.application_close(),
         };
         if !done {
+            self.encoder.cancel_pending();
             self.emit(Event::Refused {
                 reason: Refusal::Invalid,
             });
@@ -1606,6 +1747,7 @@ impl<
         mut room: B,
         kind: BodyKind,
         wait: bool,
+        context: RequestContext,
     ) -> bool {
         if self.server | self.stop_requests | !matches!(self.write, Write::Ready) {
             return false;
@@ -1648,7 +1790,19 @@ impl<
         if !written {
             return false;
         }
-        let length = match self.encoder.head(out, Asked::Other, kind) {
+        let length = match self.encoder.head(
+            out,
+            proto::SendContext::Request(proto::ClientSendCtx {
+                target_uri: part(octets, context.target_uri.start, context.target_uri.end),
+                peer_is_11: self.config.peer_known_11 | self.peer11,
+                to_proxy: context.to_proxy,
+                server_wide: context.server_wide,
+                persistent: true,
+                waits_for_100: wait,
+                server_rejected_higher_version: context.server_rejected_higher_version,
+            }),
+            kind,
+        ) {
             Ok(length) => length,
             Err(_) => return false,
         };
@@ -1716,6 +1870,7 @@ impl<
         room: B,
         kind: BodyKind,
         drain: bool,
+        context: ResponseContext,
     ) -> bool {
         if !self.server | !matches!(self.write, Write::Ready) {
             return false;
@@ -1729,17 +1884,21 @@ impl<
         }
         let facts = facts_of(&head);
         if status == 101 {
-            return self.server_upgrade(exchange, facts, head, version, reason, room, kind);
+            return self
+                .server_upgrade(exchange, facts, head, version, reason, room, kind, context);
         }
         if (status >= 100) & (status <= 199) {
-            return self.server_interim(exchange, facts, head, version, status, reason, room, kind);
+            return self.server_interim(
+                exchange, facts, head, version, status, reason, room, kind, context,
+            );
         }
         let success = (status >= 200) & (status <= 299);
         if matches!(exchange.asked, Asked::Connect) & success {
-            return self.server_tunnel(exchange, head, version, status, reason, room, kind);
+            return self
+                .server_tunnel(exchange, head, version, status, reason, room, kind, context);
         }
         self.server_final(
-            exchange, facts, head, version, status, reason, room, kind, drain,
+            exchange, facts, head, version, status, reason, room, kind, drain, context,
         )
     }
 
@@ -1753,9 +1912,9 @@ impl<
         status: u16,
         reason: Span,
         mut room: B,
-        asked: Asked,
         kind: BodyKind,
-        close: bool,
+        closes: bool,
+        context: ResponseContext,
     ) -> Option<Octets<B>> {
         let octets = head.octets();
         let out = room.as_mut();
@@ -1769,12 +1928,28 @@ impl<
         if !lines {
             return None;
         }
-        if close {
+        if closes & !facts_of(head).close {
             if let Err(_) = self.encoder.field(out, b"Connection", b"close") {
                 return None;
             }
         }
-        let length = match self.encoder.head(out, asked, kind) {
+        let request = match self.exchanges.get(self.oldest) {
+            Some(exchange) => exchange,
+            None => return None,
+        };
+        let date = self.clock.date(Time(self.now));
+        let ctx = response_context(
+            &request.request,
+            head.octets(),
+            context,
+            &date,
+            closes,
+            request.info.received,
+        );
+        let length = match self
+            .encoder
+            .head(out, proto::SendContext::Response(ctx), kind)
+        {
             Ok(length) => length,
             Err(_) => return None,
         };
@@ -1795,6 +1970,7 @@ impl<
         reason: Span,
         room: B,
         kind: BodyKind,
+        context: ResponseContext,
     ) -> bool {
         if !exchange.modern | !matches!(kind, BodyKind::None) {
             return false;
@@ -1808,9 +1984,9 @@ impl<
             status,
             reason,
             room,
-            exchange.asked,
             kind,
-            false,
+            facts.close,
+            context,
         ) {
             Some(bytes) => bytes,
             None => return false,
@@ -1847,6 +2023,7 @@ impl<
         room: B,
         kind: BodyKind,
         drain: bool,
+        context: ResponseContext,
     ) -> bool {
         if matches!(kind, BodyKind::Tunnel | BodyKind::Switched) {
             return false;
@@ -1871,19 +2048,11 @@ impl<
         if cl & !self.may_close_locally() {
             return false;
         }
-        let bytes = match self.encode_response(
-            &head,
-            version,
-            status,
-            reason,
-            room,
-            exchange.asked,
-            kind,
-            cl & !facts.close,
-        ) {
-            Some(bytes) => bytes,
-            None => return false,
-        };
+        let bytes =
+            match self.encode_response(&head, version, status, reason, room, kind, cl, context) {
+                Some(bytes) => bytes,
+                None => return false,
+            };
         let number = self.first;
         self.resume_after_connect(matches!(exchange.asked, Asked::Connect));
         self.remove_oldest();
@@ -1959,6 +2128,7 @@ impl<
         reason: Span,
         room: B,
         kind: BodyKind,
+        context: ResponseContext,
     ) -> bool {
         let asked_for = exchange.modern & exchange.upgrade & facts.upgrade & facts.protocols;
         if !asked_for | !matches!(kind, BodyKind::Switched) {
@@ -1970,19 +2140,11 @@ impl<
         if (exchange.expects & !exchange.sent100) | !self.may_close_locally() {
             return false;
         }
-        let bytes = match self.encode_response(
-            &head,
-            version,
-            101,
-            reason,
-            room,
-            exchange.asked,
-            kind,
-            false,
-        ) {
-            Some(bytes) => bytes,
-            None => return false,
-        };
+        let bytes =
+            match self.encode_response(&head, version, 101, reason, room, kind, false, context) {
+                Some(bytes) => bytes,
+                None => return false,
+            };
         let number = self.first;
         self.remove_oldest();
         self.send(Wire::Octets {
@@ -1999,27 +2161,21 @@ impl<
     /// `Move.serverTunnel`: a 2xx to CONNECT (RFC 9110 9.3.6).
     fn server_tunnel(
         &mut self,
-        exchange: Info,
+        _exchange: Info,
         head: H,
         version: Version,
         status: u16,
         reason: Span,
         room: B,
         kind: BodyKind,
+        context: ResponseContext,
     ) -> bool {
         if !matches!(kind, BodyKind::Tunnel) | !self.may_close_locally() {
             return false;
         }
-        let bytes = match self.encode_response(
-            &head,
-            version,
-            status,
-            reason,
-            room,
-            exchange.asked,
-            kind,
-            false,
-        ) {
+        let bytes = match self
+            .encode_response(&head, version, status, reason, room, kind, false, context)
+        {
             Some(bytes) => bytes,
             None => return false,
         };
@@ -2345,18 +2501,36 @@ impl<
 
     /// `Move.continueNow` (`sendContinue`): 100 for a request that waits
     /// for it, without waiting for the application (RFC 9110 10.1.1).
-    fn continue_now(&mut self, exchange: Info) {
+    fn continue_now(&mut self, _exchange: Info) {
         if let Some(oldest) = self.exchanges.get_mut(self.oldest) {
             oldest.info.continue_due = false;
             oldest.info.sent100 = true;
         }
+        let request = match self.exchanges.get(self.oldest) {
+            Some(exchange) => exchange,
+            None => return,
+        };
+        let date = self.clock.date(Time(self.now));
+        let ctx = response_context(
+            &request.request,
+            &[],
+            automatic_context(),
+            &date,
+            false,
+            request.info.received,
+        );
         let mut head = Short::new();
         let out = head.room();
         let length = match self.encoder.status_line(out, Version::HTTP_11, 100, &[]) {
-            Ok(()) => match self.encoder.head(out, exchange.asked, BodyKind::None) {
-                Ok(length) => length,
-                Err(_) => 0,
-            },
+            Ok(()) => {
+                match self
+                    .encoder
+                    .head(out, proto::SendContext::Response(ctx), BodyKind::None)
+                {
+                    Ok(length) => length,
+                    Err(_) => 0,
+                }
+            }
             Err(_) => 0,
         };
         if length == 0 {
@@ -2373,8 +2547,8 @@ impl<
 
     /// `Move.sendError`: the response to a request the decoder refused,
     /// in its turn: no content, and the connection closes after it (RFC
-    /// 9112 3.2, 6.3). The engine has no clock service, so it sends no
-    /// Date (RFC 9110 6.6.1).
+    /// 9112 3.2, 6.3). Date comes from the connection's UTC service
+    /// (RFC 9110 6.6.1), including when the application never saw a head.
     fn send_error(&mut self, exchange: Info) {
         let status = match exchange.error {
             Some((_, status)) => status,
@@ -2385,30 +2559,31 @@ impl<
         } else {
             BodyKind::Length(0)
         };
-        let mut head = Short::new();
-        let out = head.room();
-        let mut ok = self
-            .encoder
-            .status_line(out, Version::HTTP_11, status, &[])
-            .is_ok();
-        if ok {
-            ok = self.encoder.field(out, b"Content-Length", b"0").is_ok();
-        }
-        if ok {
-            ok = self.encoder.field(out, b"Connection", b"close").is_ok();
-        }
-        let length = if ok {
-            match self.encoder.head(out, exchange.asked, kind) {
-                Ok(length) => length,
-                Err(_) => 0,
-            }
-        } else {
-            0
+        let request = match self.exchanges.get(self.oldest) {
+            Some(exchange) => exchange,
+            None => return,
         };
-        if length == 0 {
-            self.overrun = true;
+        let date = self.clock.date(Time(self.now));
+        let (prefix, head) = match error_head(
+            &mut self.encoder,
+            &request.request,
+            date,
+            request.info.received,
+            status,
+            kind,
+        ) {
+            Some(head) => head,
+            None => {
+                self.overrun = true;
+                return;
+            }
+        };
+        if !prefix.is_empty() {
+            self.send(Wire::Octets {
+                bytes: Octets::Short(prefix),
+                content: false,
+            });
         }
-        head.keep(length);
         let number = self.first;
         self.resume_after_connect(matches!(exchange.asked, Asked::Connect));
         self.remove_oldest();
@@ -2492,10 +2667,9 @@ impl<
         }
     }
 
-    /// Whether a step takes a stream event now. Each has its own place,
-    /// so always.
+    /// Reserve the owned segment slot before pulling any stream event.
     pub fn room_below(&self) -> bool {
-        true
+        !self.handed & self.segment.is_none()
     }
 
     /// Whether a step takes a command now.
@@ -2510,99 +2684,41 @@ impl<
 
     /// Whether a pull gives the stream a command now.
     pub fn holds_down(&self) -> bool {
-        if self.release.is_some() {
-            return true;
-        }
-        match &self.front {
-            Some(Wire::Octets { .. }) => self.grant.is_some() | !self.demanded,
-            Some(_) => true,
-            None => !self.live & self.grant.is_some(),
-        }
+        self.front.is_some()
     }
 
-    // ---- Downward (`drainTransport`, as octets under grants) ----
-
-    /// The next command for the stream: a release first, then the queued
-    /// writes in order, each under a grant.
+    /// Transfer the next range, cutting it without copying to the joint
+    /// segment limit. Controls remain ordered after all preceding bytes.
     pub(crate) fn give_down(&mut self) -> Option<Down<StreamCommand<B>>> {
-        if let Some(lease) = self.release.take() {
-            return Some(Down(StreamCommand::ReleaseRx(lease)));
-        }
         match self.front.take() {
-            Some(Wire::Octets { bytes, content }) => self.write_under_grant(bytes, content),
-            Some(end) => self.end_under_grant(end),
-            None => {
-                // A grant that came after the last write goes back.
-                if self.live {
-                    return None;
+            Some(Wire::Octets { bytes, content }) => {
+                let length = bytes.len();
+                let count = length.min(self.config.stream_segment);
+                if content {
+                    self.wire_octets -= count;
                 }
-                match self.grant.take() {
-                    Some((lease, _)) => Some(Down(StreamCommand::ReturnWrite(lease))),
-                    None => None,
-                }
+                let span = if count < length {
+                    let first = bytes.part(0, count);
+                    self.front = Some(Wire::Octets {
+                        bytes: bytes.part(count, length),
+                        content,
+                    });
+                    first
+                } else {
+                    self.front = self.wire.pop();
+                    bytes
+                };
+                Some(Down(StreamCommand::Write { span }))
             }
-        }
-    }
-
-    /// The next octets of a queued write, under the grant held; without
-    /// one, the demand for it, once.
-    fn write_under_grant(
-        &mut self,
-        bytes: Octets<B>,
-        content: bool,
-    ) -> Option<Down<StreamCommand<B>>> {
-        let length = bytes.len();
-        let (lease, amount) = match self.grant.take() {
-            Some(grant) => grant,
-            None => {
-                self.front = Some(Wire::Octets { bytes, content });
-                if self.demanded {
-                    return None;
-                }
-                self.demanded = true;
-                return Some(Down(StreamCommand::RequestWrite { maximum: length }));
+            Some(Wire::Finish) => {
+                self.front = self.wire.pop();
+                Some(Down(StreamCommand::FinishWrite))
             }
-        };
-        if amount == 0 {
-            self.front = Some(Wire::Octets { bytes, content });
-            return Some(Down(StreamCommand::ReturnWrite(lease)));
-        }
-        let count = if amount < length { amount } else { length };
-        if content {
-            self.wire_octets = if count < self.wire_octets {
-                self.wire_octets - count
-            } else {
-                0
-            };
-        }
-        if count < length {
-            let first = bytes.part(0, count);
-            self.front = Some(Wire::Octets {
-                bytes: bytes.part(count, length),
-                content,
-            });
-            return Some(Down(StreamCommand::Write {
-                span: first,
-                grant: lease,
-            }));
-        }
-        self.front = self.wire.pop();
-        Some(Down(StreamCommand::Write {
-            span: bytes,
-            grant: lease,
-        }))
-    }
-
-    /// The end of writing or the close, after any grant goes back unused.
-    fn end_under_grant(&mut self, wire: Wire<B>) -> Option<Down<StreamCommand<B>>> {
-        if let Some((lease, _)) = self.grant.take() {
-            self.front = Some(wire);
-            return Some(Down(StreamCommand::ReturnWrite(lease)));
-        }
-        self.front = self.wire.pop();
-        match wire {
-            Wire::Close => Some(Down(StreamCommand::Close)),
-            _ => Some(Down(StreamCommand::FinishWrite)),
+            Some(Wire::Close) => {
+                self.front = self.wire.pop();
+                Some(Down(StreamCommand::Close))
+            }
+            None => None,
         }
     }
 }

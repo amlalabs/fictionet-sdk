@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require quicConnectionProofs from "../../quic-conn/verification"
 
@@ -15,3 +16,11 @@ package quicStreamProofs where
 @[default_target] lean_lib QuicStreamsConnInterface
 @[default_target] lean_lib QuicStreamsWire
 @[default_target] lean_lib QuicStreamsProtocol
+
+@[default_target] lean_lib QuicStreamsOwned
+
+@[default_target] lean_lib QuicStreamsStorage
+
+@[default_target] lean_lib QuicStreamsStorageRefinement
+
+@[default_target] lean_lib QuicStreamsRetransmission

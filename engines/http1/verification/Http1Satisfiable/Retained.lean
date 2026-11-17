@@ -257,7 +257,7 @@ theorem retained_request_bytes_no_capacity {σ ε : Type} (cfg : Config)
       retainingDataState (retainingState n) (receiving n) [97] =
         { retainingState (n + 1) with user := [.content 0 [97]] } := by
     have hr : List.replicate n (97 : UInt8) ++ [97] = List.replicate (n + 1) 97 := by
-      simpa only [List.replicate_one] using (List.replicate_add n 1 (97 : UInt8)).symm
+      exact List.replicate_succ'.symm
     have h100 : expects100 chunkedRequest = false := by decide
     simp [retainingDataState, retainingState, bodyState, receiving, entry, update,
       emit, active, first, receiveRequest, exchange, initial, hr, h100]
@@ -282,6 +282,7 @@ theorem retained_request_bytes_no_capacity {σ ε : Type} (cfg : Config)
   have hn := hb st hc
   rw [hv] at hn
   simp [retainedRequestContent, retainingState, bodyState] at hn
+  omega
 
 /-- The former retention contract cannot be represented by any fixed finite
 set of implementation states, including encodings that compress the history. -/

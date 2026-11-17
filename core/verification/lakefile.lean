@@ -91,6 +91,10 @@ package coreProofs where
 
 @[default_target] lean_lib ReceiveBufferProofs
 
+@[default_target] lean_lib OctetsProofs
+
+@[default_target] lean_lib BuffersProofs
+
 @[default_target] lean_lib Crypto
 
 @[default_target] lean_lib CryptoTls13
@@ -100,3 +104,5 @@ package coreProofs where
 @[default_target] lean_lib CryptoVectors
 
 @[default_target] lean_lib CryptoSha1
+
+@[default_target] lean_lib PipeProofs

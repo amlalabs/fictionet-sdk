@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table_remove
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Sending
@@ -27,14 +29,14 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::clear_pending]: loop 0:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::clear_pending]: loop 0:
     Source: 'engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.clear_pending_loop
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (row : Std.Usize) :
-  Result (Http1 B H HEAD LINES PENDING USER WIRE)
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Std.Usize) :
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   if row < PENDING
   then
@@ -44,32 +46,36 @@ def rules.Http1.clear_pending_loop
   else ok self
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::clear_pending]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::clear_pending]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.clear_pending
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Http1 B H HEAD LINES PENDING USER WIRE)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let self1 ← rules.Http1.clear_pending_loop self 0#usize
   ok
     { self1 with pending := 0#usize, errors := 0#usize, unrepeatable := 0#usize
     }
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::close]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::close]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.close
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Http1 B H HEAD LINES PENDING USER WIRE)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let self1 ←
     if self.server
@@ -78,7 +84,8 @@ def rules.Http1.close
       do
       let self2 ←
         rules.Http1.cancel_requests coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       let (r, b) ←
         match self2.read with
         | Read.Head => ok (Read.Head, false)
@@ -95,18 +102,22 @@ def rules.Http1.close
       let i1 ← lift (core.num.U64.wrapping_add self2.first i)
       rules.Http1.emit coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
         { self2 with read := r } (Event.Recovery «from» i1 self2.pipelined
         (self2.pipelined && (¬ self2.last_complete_closed))
         self2.last_complete_closed)
   let self2 ←
     rules.Http1.clear_pending coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
       { self1 with read := Read.Ended, write := Write.Ended, live := false }
   let self3 ←
     rules.Http1.send coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst { self2 with stop_requests := true }
-      Wire.Close
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+      { self2 with stop_requests := true } Wire.Close
   rules.Http1.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst fieldsHeadInst self3 Event.Closed
+    corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self3 Event.Closed
 
 end fictionet_engine_http1

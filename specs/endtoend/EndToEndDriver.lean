@@ -15,15 +15,16 @@ def Driver.executes (d : Driver S) (h : History) : Prop :=
   ∃ s, Path d.call d.start h.calls s ∧ h.persisted = d.persisted s
 
 /-- One projected call either advances this machine or leaves it alone. -/
-def Projects {V E : Type} (d : Driver S) (view : S → V) (observe : TimedCall → Option E)
-    (step : V → E → V → Prop) : Prop :=
-  ∀ {s e t}, d.call s e t → match observe e with
+def ProjectsCall {S C V E : Type} (call : S → C → S → Prop) (view : S → V)
+    (observe : C → Option E) (step : V → E → V → Prop) : Prop :=
+  ∀ {s e t}, call s e t → match observe e with
     | none => view t = view s
     | some event => step (view s) event (view t)
 
-theorem project_calls {d : Driver S} {V E : Type} {view : S → V}
-    {observe : TimedCall → Option E} {step : V → E → V → Prop} (contract : Projects d view observe step)
-    (run : Path d.call s h t) : Path step (view s) (h.filterMap observe) (view t) := by
+theorem project_history {S C V E : Type} {call : S → C → S → Prop} {view : S → V}
+    {observe : C → Option E} {step : V → E → V → Prop}
+    {s t : S} {h : List C} (contract : ProjectsCall call view observe step) (run : Path call s h t) :
+    Path step (view s) (h.filterMap observe) (view t) := by
   induction run with
   | nil => exact .nil
   | @cons s e m rest t called _ ih =>
@@ -31,6 +32,14 @@ theorem project_calls {d : Driver S} {V E : Type} {view : S → V}
     cases val : observe e with
     | none => simp only [val] at move; simpa [val, move] using ih
     | some x => simp only [val] at move; simpa [val] using Path.cons move ih
+
+abbrev Projects {V E : Type} (d : Driver S) (view : S → V) (observe : TimedCall → Option E)
+    (step : V → E → V → Prop) := ProjectsCall d.call view observe step
+
+theorem project_calls {d : Driver S} {V E : Type} {view : S → V}
+    {observe : TimedCall → Option E} {step : V → E → V → Prop} (contract : Projects d view observe step)
+    (run : Path d.call s h t) : Path step (view s) (h.filterMap observe) (view t) :=
+  project_history contract run
 
 def NetCall (s : NetRefines.translated.Machine) (e : NetworkSpec.VisibleEntry)
     (t : NetRefines.translated.Machine) : Prop :=
@@ -64,7 +73,7 @@ structure DriverLayers (d : Driver S) where
   dnsCall : Projects d dns dnsEvent
     (fun x p y => DnsEngine.Transition DnsEngine.Satisfiable.modelConfig x p.1 p.2 y)
 
-private theorem net_path (run : Path NetCall s events t)
+theorem net_path (run : Path NetCall s events t)
     (before : NetworkSpec.Execution NetRefines.translated medium s pre) :
     NetworkSpec.Execution NetRefines.translated medium t (pre ++ events) := by
   induction run generalizing pre with
@@ -122,11 +131,17 @@ structure RecorderContract (d : Driver S) : Prop where
   start : d.persisted d.start = []
   append : ∀ {s e t}, d.call s e t → d.persisted t = d.persisted s ++ capture e
 
-theorem RecorderContract.path {d : Driver S} (recorder : RecorderContract d)
-    (run : Path d.call s events t) : d.persisted t = d.persisted s ++ events.flatMap capture := by
+theorem persisted_path {S C R : Type} {call : S → C → S → Prop}
+    {persisted : S → List R} {capture : C → List R}
+    {s t : S} {events : List C} (append : ∀ {s e t}, call s e t → persisted t = persisted s ++ capture e)
+    (run : Path call s events t) : persisted t = persisted s ++ events.flatMap capture := by
   induction run with
   | nil => simp
-  | cons called _ ih => simp [ih, recorder.append called, List.append_assoc]
+  | cons called _ ih => simp [ih, append called, List.append_assoc]
+
+theorem RecorderContract.path {d : Driver S} (recorder : RecorderContract d)
+    (run : Path d.call s events t) : d.persisted t = d.persisted s ++ events.flatMap capture :=
+  persisted_path (@recorder.append) run
 
 theorem RecorderContract.log {d : Driver S} (recorder : RecorderContract d) (exec : d.executes h) :
     h.persisted = h.calls.flatMap capture := by

@@ -117,12 +117,12 @@ With an open write side the alert record is sent under the current key, or
 the sequence space of that key is spent; with a closed one there is nothing
 to send. -/
 theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
-    (framing : CodecFraming w) (aead : AeadServicesOk k) (c : State) (a : UInt8) :
+    (_framing : CodecFraming w) (aead : AeadServicesOk k) (c : State) (a : UInt8) :
     ∃ effects, Abort w k cfg c a (erase c) effects := by
   by_cases closed : c.writeClosed = true
   · exact ⟨_, Abort.closed c a closed⟩
   have open_ : c.writeClosed = false := by simpa using closed
-  have two : (w.alertBytes ⟨2, a⟩).length = 2 := framing.2.2 _
+  have two : (Tls.alertG.enc ⟨2, a⟩).length = 2 := rfl
   by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
   · refine ⟨_, Abort.alert c { c with outgoingFragment := [] } a _ open_
       (SendRecord.plain _ 21 _ 0x0303
@@ -144,10 +144,10 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
       have same : recordTraffic cfg { c with outgoingFragment := [] } 21 = recordTraffic cfg c 21 := rfl
       have suite : trafficSuite { c with outgoingFragment := [] } (recordTraffic cfg c 21) =
           trafficSuite c (recordTraffic cfg c 21) := rfl
-      have innerLength : (inner 21 (w.alertBytes ⟨2, a⟩) 0).length = 3 := by
+      have innerLength : (inner 21 (Tls.alertG.enc ⟨2, a⟩) 0).length = 3 := by
         simp [inner, two]
       refine ⟨_, Abort.alert c _ a _ open_
-        (SendRecord.encrypted { c with outgoingFragment := [] } 21 (w.alertBytes ⟨2, a⟩) 0 info _
+        (SendRecord.encrypted { c with outgoingFragment := [] } 21 (Tls.alertG.enc ⟨2, a⟩) 0 info _
           (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
           (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
           (by rw [innerLength]; omega) ?_ rfl ?_

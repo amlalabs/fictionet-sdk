@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.table_Table_get
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
@@ -11,6 +12,8 @@ public import FictionetEngineHttp1.Groups.fields_lower
 public import FictionetEngineHttp1.Groups.fields_member_loop0
 public import FictionetEngineHttp1.Groups.fields_name_length_loop
 public import FictionetEngineHttp1.Groups.fields_Facts
+public import FictionetEngineHttp1.Groups.Clock
+public import FictionetEngineHttp1.Groups.ResponseContext
 public import FictionetEngineHttp1.Groups.Work
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Http1
@@ -61,15 +64,17 @@ def rules.selected_from
   (offered : Slice Std.U8) (selected : Slice Std.U8) : Result Bool := do
   rules.selected_from_loop offered selected true 0#usize
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::selected_line_offered]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::selected_line_offered]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.selected_line_offered
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (head : H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (head : H)
   (index : Std.Usize) :
   Result Bool
   := do
@@ -91,21 +96,26 @@ def rules.Http1.selected_line_offered
       match o1 with
       | none => ok false
       | some exchange =>
-        let s2 := alloc.vec.Vec.deref exchange.offered
-        let s3 ← fields.part octets field.value.start field.value.end
-        rules.selected_from s2 s3
+        match exchange.request.upgrade with
+        | none => ok false
+        | some offered =>
+          let s2 := alloc.vec.Vec.deref offered
+          let s3 ← fields.part octets field.value.start field.value.end
+          rules.selected_from s2 s3
     else ok true
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::response_selects_offered]: loop 0:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::response_selects_offered]: loop 0:
     Source: 'engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.response_selects_offered_loop
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (head : H) (all : Bool)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (head : H) (all : Bool)
   (i : Std.Usize) :
   Result Bool
   := do
@@ -114,45 +124,51 @@ def rules.Http1.response_selects_offered_loop
   then
     let all1 ←
       rules.Http1.selected_line_offered coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        head i
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self head i
     let i2 ← i + 1#usize
     rules.Http1.response_selects_offered_loop coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self head
-      all1 i2
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self head all1 i2
   else ok all
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::response_selects_offered]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::response_selects_offered]:
     Source: 'engines/http1/src/rules.rs' -/
 @[reducible]
 def rules.Http1.response_selects_offered
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (head : H) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (head : H) :
   Result Bool
   := do
   rules.Http1.response_selects_offered_loop coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self head
-    true 0#usize
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self head true
+    0#usize
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::server_upgrade]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::server_upgrade]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.server_upgrade
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (exchange : Info)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (exchange : Info)
   (facts : fields.Facts) (head : H)
   (version : fictionet_proto_http1.http1.start.Version)
   (reason : fictionet_codec.parse.Span) (room : B)
-  (kind : fictionet_proto_http1.http1.head.BodyKind) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (kind : fictionet_proto_http1.http1.head.BodyKind)
+  (context : ResponseContext) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let b ←
     match kind with
@@ -168,35 +184,39 @@ def rules.Http1.server_upgrade
   else
     let b1 ←
       rules.Http1.response_selects_offered coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        head
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
     if b1
     then
       let b2 ←
         rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       if (exchange.expects && (¬ exchange.sent100)) || (¬ b2)
       then ok (false, self)
       else
         let (o, self1) ←
           rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-            head version 101#u16 reason room exchange.asked kind false
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self head
+            version 101#u16 reason room kind false context
         match o with
         | none => ok (false, self1)
         | some bytes =>
           let self2 ←
             rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self1
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
           let self3 ←
             rules.Http1.send coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self2 (Wire.Octets bytes false)
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
+              (Wire.Octets bytes false)
           let self4 ←
             rules.Http1.hand_over coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self3 { number := self1.first, tunnel := false }
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
+              { number := self1.first, tunnel := false }
           ok (true, self4)
     else ok (false, self)
 

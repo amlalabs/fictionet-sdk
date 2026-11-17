@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.byte_stream_octets_Short
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,5 +32,20 @@ def piece.Piece.buffer
   Result B
   := do
   ok self.bytes
+
+/-- [fictionet_core::byte_stream::octets::{fictionet_core::byte_stream::octets::Octets<B>}::backing_len]:
+    Source: 'core/src/byte_stream/octets.rs'
+    Visibility: public -/
+def byte_stream.octets.Octets.backing_len
+  {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (self : byte_stream.octets.Octets B) :
+  Result Std.Usize
+  := do
+  match self with
+  | byte_stream.octets.Octets.Range whole =>
+    let t ← piece.Piece.buffer coreconvertAsRefBSliceU8Inst whole
+    let s ← coreconvertAsRefBSliceU8Inst.as_ref t
+    ok (Slice.len s)
+  | byte_stream.octets.Octets.Short _ => ok 0#usize
 
 end fictionet_core

@@ -2652,7 +2652,7 @@ A segment on a connection (`segment`) is accepted when its envelope is valid
 `receiveSegment` changes no field `SegmentAccepts` reads
 (`segmentAccepts_routed`). An event that brings in no segment is accepted for
 none. -/
-def TcpAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat) (e : TcpSpec.Event) : Prop :=
+def TcpAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : TcpSpec.Tick) (e : TcpSpec.Event) : Prop :=
   TcpSpec.quietBlocked (TcpSpec.advance t time) e = false ∧
   match e with
   | .request a _ => (TcpSpec.advance t time).state = .closed ∧ TcpSpec.validEnvelope a = true ∧
@@ -2664,7 +2664,7 @@ def TcpAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat) (e : TcpSpec.
 
 /-- The segment TCP event `e` brings in, when TCP accepts it (`TcpAccepts`).
 Only such a segment reaches the engine (RFC 8684 §3). -/
-noncomputable def acceptedArrival (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
+noncomputable def acceptedArrival (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : TcpSpec.Tick)
     (e : TcpSpec.Event) : Option TcpSpec.Segment :=
   open Classical in if TcpAccepts t c time e then arrivalOf e else none
 
@@ -2690,7 +2690,7 @@ def completeSignalingAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Seg
 /-- The signaling exception is applied only after TCP's complete validity
 checks and only to a duplicate ACK. New acknowledgments, data, SYNs, FINs
 and resets retain TCP's ordinary processing. -/
-noncomputable def signalingStep? (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
+noncomputable def signalingStep? (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : TcpSpec.Tick)
     (e : TcpSpec.Event) : Option (TcpSpec.Tcb × List TcpSpec.Effect) :=
   open Classical in
   match e with
@@ -2720,7 +2720,7 @@ noncomputable def signalingStep? (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : 
 /-- RFC 6824 section 3.1 and RFC 8684 sections 3 and 4: ignored segments
 have no effects; signaling duplicate ACKs bypass congestion-loss accounting
 before any fast recovery effects; all other events use TCP's step. -/
-noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : TcpSpec.Tick)
     (e : TcpSpec.Event) : TcpSpec.Tcb × List TcpSpec.Effect :=
   open Classical in if EventIgnored e then (t, []) else
     match signalingStep? t ch time e with
@@ -2728,7 +2728,7 @@ noncomputable def tcpStepWith (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Ra
     | none => TcpSpec.step t ch time e
 
 /-- The ordinary TCP transition is retained outside the two MPTCP exceptions. -/
-theorem tcpStepWith_ordinary (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : Rat)
+theorem tcpStepWith_ordinary (t : TcpSpec.Tcb) (ch : TcpSpec.Choice) (time : TcpSpec.Tick)
     (e : TcpSpec.Event) (ignored : ¬ EventIgnored e)
     (ordinary : signalingStep? t ch time e = none) :
     tcpStepWith t ch time e = TcpSpec.step t ch time e := by
@@ -3065,8 +3065,8 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
       refine ⟨u, hu, ?_⟩
       rw [hsync, he]
       refine receiveAccepted_reset t u c _ hu hst ?_
-      rw [trimSyn_ack, hst]
-      exact ha
+      rw [trimSyn_ack]
+      simpa only [hst] using ha
 
 /-- RFC 8684 §3.1 and RFC 9293 §3.10.7.3, §3.10.7.4: the acknowledged
 position, relative to ISS, of the segment TCP event `e` brings in at `time`,
@@ -3074,7 +3074,7 @@ on the state `t` the host keeps, when TCP takes the segment up (not in quiet
 time, with a valid envelope) and rejects its acknowledgment during the
 handshake (`HandshakeAckRejected`). TCP's step runs on `TcpSpec.advance t
 time`, as in `TcpAccepts`. -/
-noncomputable def handshakeAckOf (t : TcpSpec.Tcb) (time : Rat) (e : TcpSpec.Event) : Option Nat :=
+noncomputable def handshakeAckOf (t : TcpSpec.Tcb) (time : TcpSpec.Tick) (e : TcpSpec.Event) : Option Nat :=
   open Classical in
   match e with
   | .segment a _ =>
@@ -3087,7 +3087,7 @@ noncomputable def handshakeAckOf (t : TcpSpec.Tcb) (time : Rat) (e : TcpSpec.Eve
 
 /-- A segment whose handshake ACK TCP rejects is not an accepted arrival: it
 never reaches the engine as a `packet`. -/
-theorem acceptedArrival_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : Rat)
+theorem acceptedArrival_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (time : TcpSpec.Tick)
     (e : TcpSpec.Event) (h : handshakeAckOf t time e ≠ none) : acceptedArrival t c time e = none := by
   unfold handshakeAckOf at h
   unfold acceptedArrival
@@ -3290,8 +3290,8 @@ structure Host (σ τ Seed : Type) where
 configuration `config`, as `TcpSpec.Host.open` makes it: a listener in
 `LISTEN`, or a closed socket that an `activeOpen` event opens. -/
 def socketTcb (config : TcpSpec.Tcb) (passive : Bool) (time : Nat) : TcpSpec.Tcb :=
-  if passive then { TcpSpec.initial config with state := .listen, passive := true, now := (time : Rat) / 1000 }
-  else { TcpSpec.initial config with now := (time : Rat) / 1000 }
+  if passive then { TcpSpec.initial config with state := .listen, passive := true, now := time }
+  else { TcpSpec.initial config with now := time }
 
 /-- What the host is given. -/
 inductive HostInput (Seed : Type) where
@@ -3357,7 +3357,7 @@ structure Parts (σ τ ε Seed : Type) where
   openSocket : TcpSpec.Tcb → Bool → Nat → τ
   /-- TCP's step on this host's MPTCP sockets (listeners and subflows), with
   the binding's check of each arriving segment before TCP processes it. -/
-  tcp : τ → TcpSpec.Choice → Rat → TcpSpec.Event → τ × List ε
+  tcp : τ → TcpSpec.Choice → TcpSpec.Tick → TcpSpec.Event → τ × List ε
   /-- TCP's state as the TCP spec's. -/
   tcpView : τ → TcpSpec.Tcb
   /-- TCP's effect as the TCP spec's. -/
@@ -3375,7 +3375,7 @@ structure Parts (σ τ ε Seed : Type) where
 /-- TCP's step `tcp` with its effects read as the TCP spec's: the new state,
 in the implementation's type, and the effects. -/
 def Parts.tcpResult {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (t : τ) (ch : TcpSpec.Choice)
-    (time : Rat) (e : TcpSpec.Event) : τ × List TcpSpec.Effect :=
+    (time : TcpSpec.Tick) (e : TcpSpec.Event) : τ × List TcpSpec.Effect :=
   let r := impl.tcp t ch time e
   (r.1, r.2.map impl.effectView)
 
@@ -3884,7 +3884,7 @@ def endInput (p : Path) : PathEnd → Input
 /-- RFC 6298 §2 and RFC 8684 §3: TCP's retransmission timeout in state `t`, in
 whole milliseconds, rounded up, so that the engine's timers derived from it
 (`Path.rto`) never run out before TCP's. -/
-def rtoMs (t : TcpSpec.Tcb) : Nat := (Rat.ceil (t.rtt.rto * 1000)).toNat
+def rtoMs (t : TcpSpec.Tcb) : Nat := t.rtt.rto
 
 /-- RFC 8684 §3: the `tcpRto` input for path `p` after TCP's step to state
 `after`, when TCP's timeout differs from the one the path holds. -/
@@ -3993,15 +3993,15 @@ noncomputable def Parts.tcpEvent {σ τ ε Seed : Type} (impl : Parts σ τ ε S
   | none => h
   | some sock =>
     let t := impl.tcpView sock.tcb
-    let arrival := acceptedArrival t ch ((time : Rat) / 1000) e
+    let arrival := acceptedArrival t ch time e
     let irs := irsAfter t sock.irs arrival
     match impl.joinRefused h (sock.subflow impl.tcpView irs) arrival with
     | some seg => impl.refuse h sock.tuple seg
     | none =>
-      let result := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      let result := impl.tcpResult sock.tcb ch time e
       let reopens := arrival.any (opensReceive t)
       let g := impl.beforeArrival h time k sock result irs reopens
-        (handshakeAckOf t ((time : Rat) / 1000) e)
+        (handshakeAckOf t time e)
       let g := match arrival with
         | none => g
         | some seg => impl.arrive g time (sock.subflow impl.tcpView irs) seg keep
@@ -4167,7 +4167,7 @@ structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl
 signaling duplicate-ACK exception, through the implementation's views. -/
 theorem Obligations.tcpResult_step {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
     {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {e : TcpSpec.Event}
-    (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
+    (t : τ) (ch : TcpSpec.Choice) (time : TcpSpec.Tick) :
     impl.tcpView (impl.tcpResult t ch time e).1 = (tcpStepWith (impl.tcpView t) ch time e).1 ∧
       (impl.tcpResult t ch time e).2 = (tcpStepWith (impl.tcpView t) ch time e).2 := by
   have := h.tcp t ch time e
@@ -4387,27 +4387,27 @@ theorem Obligations.host_tcp {σ τ ε η Seed : Type} {c : Config} {draws : Nat
     (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
     (hn : impl.joinRefused (impl.hostView hs)
       (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs
-        (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))
-      (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) = none) :
+        (acceptedArrival (impl.tcpView sock.tcb) ch time e)))
+      (acceptedArrival (impl.tcpView sock.tcb) ch time e) = none) :
     ∃ after, (impl.hostView (impl.host hs time (.tcp k ch e keep))).sockets[k]? =
         some ⟨sock.tuple, after, keptIrs (impl.tcpView after)
           (irsAfter (impl.tcpView sock.tcb) sock.irs
-            (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e))⟩ ∧
-      impl.tcpView after = (tcpStepWith (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e).1 := by
-  refine ⟨(impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1, ?_,
+            (acceptedArrival (impl.tcpView sock.tcb) ch time e))⟩ ∧
+      impl.tcpView after = (tcpStepWith (impl.tcpView sock.tcb) ch time e).1 := by
+  refine ⟨(impl.tcpResult sock.tcb ch time e).1, ?_,
     (h.tcpResult_step sock.tcb ch _).1⟩
   rw [h.host]
   have hlen : k < (impl.hostView hs).sockets.length := (List.getElem?_eq_some_iff.mp hk).1
   have hset : ∀ g : Host σ τ Seed, g.sockets = ((impl.hostView hs).afterTcp k sock
-      (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e)
-      (keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1)
+      (impl.tcpResult sock.tcb ch time e)
+      (keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch time e).1)
         (irsAfter (impl.tcpView sock.tcb) sock.irs
-          (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))).sockets →
+          (acceptedArrival (impl.tcpView sock.tcb) ch time e)))).sockets →
       g.sockets[k]? =
-        some ⟨sock.tuple, (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1,
-          keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e).1)
+        some ⟨sock.tuple, (impl.tcpResult sock.tcb ch time e).1,
+          keptIrs (impl.tcpView (impl.tcpResult sock.tcb ch time e).1)
             (irsAfter (impl.tcpView sock.tcb) sock.irs
-              (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e))⟩ := by
+              (acceptedArrival (impl.tcpView sock.tcb) ch time e))⟩ := by
     intro g hg
     rw [hg]
     simp [Host.afterTcp, hlen]
@@ -4648,7 +4648,7 @@ theorem start_step_of_spec {τ ε η Seed : Type} (impl : Impl State τ ε η Se
 state as it was, as read, and sends nothing. -/
 theorem Obligations.tcp_ignored {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
     {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) {e : TcpSpec.Event}
-    (he : EventIgnored e) (t : τ) (ch : TcpSpec.Choice) (time : Rat) :
+    (he : EventIgnored e) (t : τ) (ch : TcpSpec.Choice) (time : TcpSpec.Tick) :
     impl.tcpView (impl.tcp t ch time e).1 = impl.tcpView t ∧ (impl.tcp t ch time e).2 = [] := by
   have := h.tcp t ch time e
   unfold tcpStepWith at this
@@ -4675,13 +4675,13 @@ theorem Obligations.host_dropped {σ τ ε η Seed : Type} {c : Config} {draws :
     {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (hs : η) (time k : Nat)
     (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
     (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
-    (hd : ¬ TcpAccepts (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) :
+    (hd : ¬ TcpAccepts (impl.tcpView sock.tcb) ch time e) :
     impl.hostView (impl.host hs time (.tcp k ch e keep)) =
-      let step := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      let step := impl.tcpResult sock.tcb ch time e
       impl.afterArrival (impl.beforeArrival (impl.hostView hs) time k sock step sock.irs false
-          (handshakeAckOf (impl.tcpView sock.tcb) ((time : Rat) / 1000) e))
+          (handshakeAckOf (impl.tcpView sock.tcb) time e))
         time sock step sock.irs false := by
-  have ha : acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e = none := by
+  have ha : acceptedArrival (impl.tcpView sock.tcb) ch time e = none := by
     simp [acceptedArrival, hd]
   rw [h.host]
   simp only [Parts.hostOf, Parts.tcpEvent, he, ↓reduceIte, hk, ha, irsAfter,
@@ -4702,19 +4702,19 @@ theorem Obligations.host_accepted {σ τ ε η Seed : Type} {c : Config} {draws 
     (ch : TcpSpec.Choice) (e : TcpSpec.Event) (keep : Bool) (sock : Socket τ)
     (hk : (impl.hostView hs).sockets[k]? = some sock) (he : ¬ EventIgnored e)
     (seg : TcpSpec.Segment)
-    (ha : acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e = some seg)
+    (ha : acceptedArrival (impl.tcpView sock.tcb) ch time e = some seg)
     (hn : impl.unknownJoin (impl.hostView hs)
       (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs (some seg))) seg =
         false) :
     impl.hostView (impl.host hs time (.tcp k ch e keep)) =
-      let step := impl.tcpResult sock.tcb ch ((time : Rat) / 1000) e
+      let step := impl.tcpResult sock.tcb ch time e
       let irs := irsAfter (impl.tcpView sock.tcb) sock.irs (some seg)
       let reopens := opensReceive (impl.tcpView sock.tcb) seg
       impl.afterArrival
         (impl.arrive (impl.beforeArrival (impl.hostView hs) time k sock step irs reopens none)
           time (sock.subflow impl.tcpView irs) seg keep)
         time sock step irs reopens := by
-  have hh : handshakeAckOf (impl.tcpView sock.tcb) ((time : Rat) / 1000) e = none :=
+  have hh : handshakeAckOf (impl.tcpView sock.tcb) time e = none :=
     Classical.byContradiction fun hx => by
       rw [acceptedArrival_handshakeAck _ ch _ e hx] at ha
       cases ha
@@ -4857,8 +4857,8 @@ theorem Obligations.host_refuse {σ τ ε η Seed : Type} {c : Config} {draws : 
     (seg : TcpSpec.Segment)
     (hr : impl.joinRefused (impl.hostView hs)
       (sock.subflow impl.tcpView (irsAfter (impl.tcpView sock.tcb) sock.irs
-        (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e)))
-      (acceptedArrival (impl.tcpView sock.tcb) ch ((time : Rat) / 1000) e) = some seg) :
+        (acceptedArrival (impl.tcpView sock.tcb) ch time e)))
+      (acceptedArrival (impl.tcpView sock.tcb) ch time e) = some seg) :
     ∃ opts, SendWire (refusalSegment sock.tuple) opts ∧
       impl.hostView (impl.host hs time (.tcp k ch e keep)) =
         { impl.hostView hs with
@@ -5406,7 +5406,7 @@ private theorem refusal_result (st : State)
     cases he
   have he : ¬ EventIgnored (.segment { segment := joinRefusal } 0) := by
     simpa [EventIgnored, arrivalOf] using hi
-  have ha : acceptedArrival synSentTcb {} (((0 : Nat) : Rat) / 1000)
+  have ha : acceptedArrival synSentTcb {} (0 : TcpSpec.Tick)
       (.segment { segment := joinRefusal } 0) =
       some joinRefusal := by
     unfold acceptedArrival
@@ -5434,7 +5434,7 @@ private theorem refusal_result (st : State)
             refusalHost.conns[i]?).isNone) = true then some joinRefusal else none) = none
     rw [hr]
     rfl
-  let result := refusalParts.tcpResult synSentTcb {} (((0 : Nat) : Rat) / 1000)
+  let result := refusalParts.tcpResult synSentTcb {} (0 : TcpSpec.Tick)
     (.segment { segment := joinRefusal } 0)
   let g := refusalHost.afterTcp 0 ⟨tuple, synSentTcb, none⟩ result
     (keptIrs (refusalParts.tcpView result.1) none)
@@ -5449,7 +5449,7 @@ private theorem refusal_result (st : State)
     change some (0, Input.packet { refusalRead with path := pathFor st tuple } false) = _
     rw [hpath]
     rfl
-  have hh : handshakeAckOf synSentTcb (((0 : Nat) : Rat) / 1000)
+  have hh : handshakeAckOf synSentTcb (0 : TcpSpec.Tick)
       (.segment { segment := joinRefusal } 0) = none :=
     Classical.byContradiction fun hx => by
       rw [acceptedArrival_handshakeAck synSentTcb {} _ _ hx] at ha

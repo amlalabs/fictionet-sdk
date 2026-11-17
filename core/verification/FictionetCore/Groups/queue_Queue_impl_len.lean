@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.byte_stream_octets_Short
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +31,29 @@ def queue.Queue.impl.len
   Result Std.Usize
   := do
   ok self.len
+
+/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::room]:
+    Source: 'core/src/byte_stream/buffers.rs'
+    Visibility: public -/
+def byte_stream.buffers.Buffers.room
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8))
+  (self : byte_stream.buffers.Buffers B SLOTS) :
+  Result Bool
+  := do
+  let i ← queue.Queue.impl.len self.queue
+  let i1 ← self.capacity - self.segment
+  ok ((i < SLOTS) && (self.charged <= i1))
+
+/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::len]:
+    Source: 'core/src/byte_stream/buffers.rs'
+    Visibility: public -/
+def byte_stream.buffers.Buffers.len
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8))
+  (self : byte_stream.buffers.Buffers B SLOTS) :
+  Result Std.Usize
+  := do
+  queue.Queue.impl.len self.queue
 
 end fictionet_core
