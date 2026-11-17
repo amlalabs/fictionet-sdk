@@ -332,6 +332,32 @@ theorem next_spec (d : huffman.Decode) (hc : d.count.val ≤ 2) :
     rw [this]
     rcases (show d.count.val = 1 ∨ d.count.val = 2 by omega) with h | h <;> simp [h]
 
+/-- A drain either stops, reports EOS, or removes one pending symbol. This
+holds even for an arbitrary machine count, so a caller's drain-loop bound
+does not assume a successfully validated header or a ready decoder. -/
+theorem next_progress (d : huffman.Decode) :
+    ∃ output after, huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d = ok (output, after) ∧
+      ((output = some (.Ok d.first) ∧ after.count.val + 1 = d.count.val) ∨
+        (output = some (.Err .Code) ∧ d.count.val = 0) ∨
+        (output = none ∧ d.count.val = 0)) := by
+  unfold huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
+  by_cases zero : d.count.val = 0
+  · have guard : ¬ d.count != 0#u8 := by simp; scalar_tac
+    simp only [guard]
+    cases d.error
+    · exact ⟨_, _, rfl, .inr (.inr ⟨rfl, zero⟩)⟩
+    · exact ⟨_, _, rfl, .inr (.inl ⟨rfl, zero⟩)⟩
+  · have guard : d.count != 0#u8 := by simp; scalar_tac
+    simp only [guard, ↓reduceIte]
+    obtain ⟨count, executes, value⟩ := ok_of_spec
+      (U8.sub_spec (x := d.count) (y := 1#u8) (by simp; omega))
+    simp only [executes, bind_ok]
+    refine ⟨_, _, rfl, .inl ⟨rfl, ?_⟩⟩
+    simp only
+    rw [value.1]
+    simp
+    omega
+
 /-- `end` on a ready decoder accepts exactly in a padded state. -/
 theorem end_spec (data out : List UInt8) (d : huffman.Decode) (hd : Ready data out d) :
     ∃ d', huffman.Decode.end d =
