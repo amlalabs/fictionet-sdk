@@ -346,6 +346,8 @@ def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
 
 inductive Rejection where
   | invalidInput
+  /-- TCP already owns or is opening this local and remote socket pair. -/
+  | tupleInUse
   /-- A `transmit` whose options the codec cannot write: it was not sent. -/
   | unsendable
   /-- The requested subflow exceeds the configured capacity. Retry later. -/
@@ -384,6 +386,9 @@ structure State where
   original : Option Tuple := none
   initialPath : Option Nat := none
   localKey : UInt64 := 0
+  /-- Set only after a successful MP_CAPABLE key draw. A plain TCP
+  incarnation has no MPTCP token, even when it retains a previous key value. -/
+  keyReserved : Bool := false
   peerKey : UInt64 := 0
   keyDraw : Nat := 0
   nonceDraw : Nat := 0
@@ -520,7 +525,18 @@ def reset (s : State) (p : Path) (reason : TcpRstReason)
 
 /-- RFC 8684 section 3.1: fallback after corrupted or stripped negotiation is permanent. -/
 def plain (s : State) : State :=
-  { s with phase := .tcp, checksums := false, dssSeen := false, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
+  { s with
+    phase := .tcp
+    keyReserved := false
+    checksums := false
+    dssSeen := false
+    pendingSignals := []
+    addressPending := []
+    joinRequired := []
+    pendingLocalJoin := none
+    pendingJoin := none
+    pendingSyn := none
+    pendingOpen := none }
 
 /-- RFC 8684 sections 3.1 and 3.7: fallback preserves TCP establishment;
 the application is notified only when the TCP handshake has completed. -/
@@ -700,6 +716,15 @@ def receiveInfinite (s : State) (r : Segment) (m : Mapping) : State :=
     | some p => reset s p .mptcpSpecific
     | none => s
 
+/-- RFC 8684 section 3.3.1: retransmission can repeat a declaration.
+Keep one copy of that declaration while still processing newly arrived bytes. -/
+def recordMapping (s : State) (d : Declared) : State :=
+  if s.mappings.contains d then s else { s with mappings := s.mappings ++ [d] }
+
+theorem recordMapping_repeated (s : State) (d : Declared)
+    (present : d ∈ s.mappings) : recordMapping s d = s := by
+  simp [recordMapping, present]
+
 /-- RFC 8684 sections 3.3 and 3.8: invalid mapping is ignored; checksum
 presence disagreement resets the subflow. Out of window data earns no Data ACK. -/
 noncomputable def receiveMapping (s : State) (r : Segment) (m : Mapping) (fin : Bool) : State :=
@@ -710,7 +735,7 @@ noncomputable def receiveMapping (s : State) (r : Segment) (m : Mapping) (fin : 
   else
     let d := declaration s r m fin
     if mappingValid s r d then
-      commitMapping { s with mappings := s.mappings ++ [d] } d
+      commitMapping (recordMapping s d) d
     else s
 
 /-- RFC 8684 sections 3.3.2, 3.3.5 and 3.7: process a bounded cumulative
@@ -775,7 +800,7 @@ def receiveFastClose (s : State) (r : Segment) (key : UInt64) : State :=
   else
     let st := s.paths.foldl (fun (st : State) (p : Path) =>
       if p.phase == .closed then st else reset st p .unspecified) s
-    { st with phase := .closed, due := none, output := st.output ++ [.closed] }
+    { st with phase := .closed, keyReserved := false, due := none, output := st.output ++ [.closed] }
 
 /-- RFC 8684 section 3.4.1: advertisements are soft state, but every valid
 non-echo advertisement is echoed even when local policy does not retain it. -/
@@ -964,7 +989,7 @@ def receiveSyn (random : RandomSource) (s : State) (r : Segment) : State :=
     if s.liveKeys.contains key || s.liveTokens.contains (token key) then
       { s with keyDraw := s.keyDraw + 1, pendingSyn := some r }
     else
-      let s := { s with phase := .synReceived, pendingSyn := none, localKey := key, keyDraw := s.keyDraw + 1, checksums := (flags s).checksumRequired || f.checksumRequired, peerNoJoin := f.noNewSubflowsToSource }
+      let s := { s with phase := .synReceived, pendingSyn := none, localKey := key, keyReserved := true, keyDraw := s.keyDraw + 1, checksums := (flags s).checksumRequired || f.checksumRequired, peerNoJoin := f.noNewSubflowsToSource }
       emit s { path := r.path, tuple := r.tuple, syn := true, seq := 0, options := [.capable (.synAckV1 (flags s) key)] }
   | _ => emit (plain s) { path := r.path, tuple := r.tuple, syn := true, seq := 0 }
 
@@ -1051,7 +1076,7 @@ def receiveSingle (s : State) (p : Path) (r : Segment) : State :=
   let next := if fin == some next then next + 1 else next
   let s := { s with held := held, peerFin := fin, rcvNxt := next }
   if r.rst then
-    { s with phase := .closed, output := s.output ++ [.failed] }
+    { s with phase := .closed, keyReserved := false, output := s.output ++ [.failed] }
   else if !r.data.isEmpty || r.fin then acknowledge s ((getPath s p.id).getD p)
   else release s
 
@@ -1068,25 +1093,34 @@ def completeReceive (s : State) (p : Path) (r : Segment) (previousAck : Nat) : S
   let s := s.mappings.foldl commitMapping s
   let s := if congestionEligible r then
     { s with output := s.output ++ [.congestionAck r.path r.subAck] } else s
-  let s := if r.rst then
+  let s := resetPath s p r
+  let s := fallback s p r
+  let s := reportUrgent s r
+  let s := if s.finAcknowledged then closePaths s else s
+  respond s p r previousAck
+where
+ resetPath (s : State) (p : Path) (r : Segment) : State :=
+  if r.rst then
     if s.phase == .fastCloseWait && s.fastPath == some p.id then
-      { s with phase := .closed, due := none, output := s.output ++ [.closed] }
+      { s with phase := .closed, keyReserved := false, due := none, output := s.output ++ [.closed] }
     else putPath s { ((getPath s p.id).getD p) with
       phase := .failed, functioning := false, due := none }
-    else s
-  let s := if missingDataAck s p r && !r.rst then
+  else s
+ fallback (s : State) (p : Path) (r : Segment) : State :=
+  if missingDataAck s p r && !r.rst then
     if s.initialPath == some p.id && !s.everJoined then
       let m := fallbackMapping s p
       let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.dss { mapping := some m }] }
       { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
     else reset s p .middleboxInterference
-    else s
-  let s := match r.urgent with
+  else s
+ reportUrgent (s : State) (r : Segment) : State :=
+  match r.urgent with
     | none => s
     | some n => match s.mappings.find? (fun d => d.path == r.path && d.covers n) with
       | none => s
       | some d => { s with output := s.output ++ [.urgent (d.dsn + (n - d.ssn))] }
-  let s := if s.finAcknowledged then closePaths s else s
+ respond (s : State) (p : Path) (r : Segment) (previousAck : Nat) : State :=
   let finReceived := s.peerFin.isSome && r.options.any (fun o =>
     match o with | .dss d => d.dataFin | _ => false)
   let unmapped := s.subHeld.filter (fun o => o.path == p.id &&
@@ -1104,23 +1138,9 @@ def completeReceive (s : State) (p : Path) (r : Segment) (previousAck : Nat) : S
     emit (release s) { path := p.id, tuple := p.tuple, seq := p.sndNxt }
   else acknowledge (release s) ((getPath s p.id).getD p)
 
-/-- RFC 8684 sections 3 and 4: the complete fixed receive transition. -/
-noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
+/-- Receive a segment already demultiplexed to a known subflow. -/
+noncomputable def receivePath (s : State) (p : Path) (r : Segment)
     (retainAddress : Bool) : State :=
-  if s.phase == .closed then s
-  else if s.phase == .listen then
-    if r.syn && !r.ack then
-      match joinOption? r with
-      | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
-      | _ => receiveSyn random s r
-    else s
-  else match getPath s r.path with
-  | none =>
-    match joinOption? r with
-    | some (.joinSyn b id tok nonce) =>
-      if r.syn && !r.ack then receiveJoinSyn random s r b id tok nonce else s
-    | _ => s
-  | some p =>
     if !tcpAcceptable s p r then s
     else if s.phase == .timeWait then
       if r.fin || r.options.any (fun o => match o with | .dss d => d.dataFin | _ => false) then
@@ -1129,7 +1149,7 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
         (fastCloseKey? r) == some s.localKey then receiveFastClose s r s.localKey
     else if s.phase == .fastCloseWait then
       if r.rst && s.fastPath == some p.id then
-        { s with phase := .closed, due := none, output := s.output ++ [.closed] }
+        { s with phase := .closed, keyReserved := false, due := none, output := s.output ++ [.closed] }
       else s
     else if p.phase == .joinSent || p.phase == .joinReceived || p.phase == .preEstablished then
       if r.rst then
@@ -1161,6 +1181,24 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
         let s := receiveCapable s p r
         let s := r.options.foldl (receiveOption retainAddress r) s
         completeReceive s p r previousAck
+
+/-- RFC 8684 sections 3 and 4: the complete fixed receive transition. -/
+noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
+    (retainAddress : Bool) : State :=
+  if s.phase == .closed then s
+  else if s.phase == .listen then
+    if r.syn && !r.ack then
+      match joinOption? r with
+      | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
+      | _ => receiveSyn random s r
+    else s
+  else match getPath s r.path with
+  | none =>
+    match joinOption? r with
+    | some (.joinSyn b id tok nonce) =>
+      if r.syn && !r.ack then receiveJoinSyn random s r b id tok nonce else s
+    | _ => s
+  | some p => receivePath s p r retainAddress
 
 /-- RFC 8684 sections 3.3 and 3.3.8: dispatch choices are byte count, path,
 mapping extent, retransmission source and the optional ACK. Every choice is
@@ -1310,7 +1348,7 @@ def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
     { s with keyDraw := s.keyDraw + 1, pendingOpen := some tuple }
   else
     let p : Path := { id := 0, tuple := tuple, opened := true }
-    let s := observe (putPath { s with phase := .synSent, original := some tuple, initialPath := some p.id, localKey := key, keyDraw := s.keyDraw + 1, initiator := true, pendingOpen := none, checksums := (flags s).checksumRequired } p) p
+    let s := observe (putPath { s with phase := .synSent, original := some tuple, initialPath := some p.id, localKey := key, keyReserved := true, keyDraw := s.keyDraw + 1, initiator := true, pendingOpen := none, checksums := (flags s).checksumRequired } p) p
     emit s { path := 0, tuple := tuple, syn := true, ack := false, seq := 0, options := [.capable (.synV1 1 (flags s))] }
 
 /-- No emission consumes another key. -/
@@ -1392,7 +1430,7 @@ def fastClose (s : State) (mode : FastMode) : State :=
       else reset st p .unspecified
     | .rst => reset st p .unspecified [.fastClose s.peerKey]) s
   match mode with
-  | .rst => { s with phase := .closed, due := none, output := s.output ++ [.closed] }
+  | .rst => { s with phase := .closed, keyReserved := false, due := none, output := s.output ++ [.closed] }
   | .ack id =>
     { s with phase := .fastCloseWait, fastPath := some id, fastAttempts := 0, due := some (s.now + ((getPath s id).map (·.rto) |>.getD 1000)) }
 
@@ -1466,18 +1504,18 @@ where
     (a, if due ≤ s.now then s.now + s.config.addressRetryMs else due)) }
   if !expired s.now s.due then s
   else if s.phase == .timeWait then
-    if s.paths.all (·.ended) then { s with phase := .closed, due := none }
+    if s.paths.all (·.ended) then { s with phase := .closed, keyReserved := false, due := none }
     else { s with due := none }
   else if s.phase == .fastCloseWait then
     match s.fastPath.bind (getPath s) with
-    | none => { s with phase := .closed, due := none, output := s.output ++ [.closed] }
+    | none => { s with phase := .closed, keyReserved := false, due := none, output := s.output ++ [.closed] }
     | some p =>
       if s.config.fastCloseLimit ≤ s.fastAttempts then fastClose s .rst
       else
         let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, options := [.fastClose s.peerKey] }
         { s with fastAttempts := s.fastAttempts + 1, due := some (s.now + p.rto) }
   else
-    { s with phase := .closed, due := none, output := s.output ++ [.failed] }
+    { s with phase := .closed, keyReserved := false, due := none, output := s.output ++ [.failed] }
 
 /-- An expired connection cannot restart a deferred SYN or JOIN. Closing
 preserves the timer result and cancels work without consuming entropy. -/
@@ -1612,7 +1650,7 @@ def removeLocal (s : State) (id : Nat) (ids : List UInt8) : State :=
 /-- RFC 8684 section 3: every admitted input has one fixed result. -/
 noncomputable def act (random : RandomSource) (s : State) : Input → State
   | .liveKeys keys => { s with liveKeys := keys, liveTokens := keys.map token }
-  | .listen => { s with phase := .listen }
+  | .listen => { s with phase := .listen, keyReserved := false }
   | .open tuple =>
     startOpen random s tuple
   | .packet r keep => receive random s r keep
@@ -1681,11 +1719,11 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
       let s := putPath s { p with phase := .closed, functioning := false }
       if s.phase == .closed || s.phase == .listen then s
       else if s.phase == .tcp || s.receivedInfinite then
-        { s with phase := .closed, output := s.output ++ [.closed] }
+        { s with phase := .closed, keyReserved := false, output := s.output ++ [.closed] }
       else if s.finAcknowledged && s.peerFinAcknowledged &&
           s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
         if s.phase == .timeWait then
-          if s.due.isNone then { s with phase := .closed } else s
+          if s.due.isNone then { s with phase := .closed, keyReserved := false } else s
         else
           { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs) }
       else if s.paths.all (fun p => p.phase == .closed || p.phase == .failed) then
@@ -2194,7 +2232,7 @@ private def joinEstablished : State :=
     output := joinReceived.output ++ [.transmit { path := 1, tuple := ⟨b1, a2⟩ }] }
 
 example : receive addressRandom joinReceived incomingAck true = joinEstablished := by
-  simp [receive, tcpAcceptable, fastCloseKey?, receiveJoin, capable?, joinOption?,
+  simp [receive, receivePath, tcpAcceptable, fastCloseKey?, receiveJoin, capable?, joinOption?,
     incomingAck, incomingPath, joinReceived, joinEstablished, addressBefore,
     initialPath, putPath, emit, getPath]
 
@@ -3084,8 +3122,11 @@ def progressOf (sub : Subflow TcpSpec.Tcb) (after : TcpSpec.Tcb) : TcpProgress :
 
 /-! ### Around: the host -/
 
-/-- An incarnation that holds a key: past `listen` and not closed. -/
-def isKeyed (s : State) : Bool := s.phase != .closed && s.phase != .listen
+/-- An incarnation that holds a negotiated or in-progress MPTCP key. -/
+def isKeyed (s : State) : Bool := s.keyReserved
+
+/-- TCP tuple routing also covers connections that fell back to plain TCP. -/
+def isConnected (s : State) : Bool := s.phase != .closed && s.phase != .listen
 
 /-- The incarnations that hold a key. -/
 def keyed (conns : List State) : List State := conns.filter isKeyed
@@ -3109,7 +3150,7 @@ such a subflow and must reach its incarnation. `EstablishedDemultiplexed`
 describes `bindings` as the authenticated, live subflows; the unit report
 records this as a DISAGREEMENT. -/
 def bindingsOf (conns : List State) : List (SubflowTuple × UInt32) :=
-  (keyed conns).flatMap fun s =>
+  (conns.filter isConnected).flatMap fun s =>
     (s.paths.filter fun p => p.phase != .failed && p.phase != .closed).map
       fun p => (subflowTupleOf p.tuple, token s.localKey)
 
@@ -3599,8 +3640,7 @@ def drawsKey (s : State) : Input → Bool
   | _ => false
 
 def needsKeys (s : State) (time : Nat) (input : Input) : Bool :=
-  decide (s.now ≤ time) &&
-    (drawsKey s input || (decide (s.now < time) && drawsKey s .tick))
+  decide (s.now ≤ time) && drawsKey s input
 
 /-- RFC 8684 section 3.1: listeners created before other connections draw
 their keys, and deferred collisions, see the current host at each attempt.
@@ -3615,18 +3655,22 @@ noncomputable def Parts.refreshKeys {σ τ ε Seed : Type} (impl : Parts σ τ �
       impl.feed h s.now i (.liveKeys (impl.liveKeys ((h.conns.eraseIdx i).map (·.2))))
     else h
 
-/-- Give input `x` to incarnation `i` at `time`: refresh key context before
-any possible draw; an incarnation behind `time`
-is ticked to `time` first, so that it admits an input other than `tick`
-then. -/
+/-- Apply one input with the keys held by the other incarnations at its
+actual draw point. -/
+noncomputable def Parts.giveOne {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) : Host σ τ Seed :=
+  impl.feed (impl.refreshKeys h time i x) time i x
+
+/-- An automatic tick and the input that follows it each see the current
+host and the incarnation state at that step. -/
 noncomputable def Parts.give {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
     (i : Nat) (x : Input) : Host σ τ Seed :=
-  let h := impl.refreshKeys h time i x
   match h.conns[i]? with
   | none => h
   | some e =>
-    if (impl.view e.2).now < time ∧ x ≠ .tick then impl.feed (impl.feed h time i .tick) time i x
-    else impl.feed h time i x
+    if (impl.view e.2).now < time ∧ x ≠ .tick then
+      impl.giveOne (impl.giveOne h time i .tick) time i x
+    else impl.giveOne h time i x
 
 /-- The `packet` input for TCP segment `seg` on subflow `sub`, and the
 incarnation it goes to. The segment is received (`receive`, on path 0),
@@ -3648,6 +3692,24 @@ with tuple `t`: the incarnation `tcpProgress` for that subflow goes to. -/
 def ownerOf (states : List State) (t : Tuple) : Option (Nat × Nat) :=
   (firstIdx (fun s => s.paths.any (livePath t)) states).bind fun i =>
     states[i]?.bind fun s => (s.paths.find? (livePath t)).map fun p => (i, p.id)
+
+/-- TCP reserves a tuple before emitting its SYN. A collision retry keeps
+the reservation while its subflow is waiting for entropy. -/
+def claimsTuple (s : State) (t : Tuple) : Bool :=
+  s.paths.any (livePath t) || s.pendingOpen == some t ||
+    s.pendingLocalJoin.any (fun j => j.tuple == t) ||
+    s.pendingJoin.any (fun r => r.tuple == t)
+
+def openingTuple : Input → Option Tuple
+  | .open t => some t
+  | .join j => some j.tuple
+  | _ => none
+
+/-- RFC 9293 section 3.4 and RFC 8684 section 3.2: a host application
+command cannot use a socket pair already held by a live or pending subflow. -/
+def Parts.tupleInUse {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (x : Input) : Bool :=
+  (openingTuple x).any fun t => h.conns.any fun e => claimsTuple (impl.view e.2) t
 
 /-- RFC 9293 §3.10.7.2, §3.10.7.3, §3.10.7.4 and RFC 6191 §2: TCP in state
 `t` takes the accepted SYN `seg` as the start of a new receive sequence. It
@@ -3956,12 +4018,33 @@ noncomputable def Parts.hostOf {σ τ ε Seed : Type} (impl : Parts σ τ ε See
     if h.sockets.any (·.tuple == t) then h
     else { h with sockets := h.sockets ++ [{ tuple := t, tcb := impl.openSocket config passive time }] }
   | .tcp k ch e keep => impl.tcpEvent h time k ch e keep
-  | .input i x => if fromApplication x then impl.give h time i x else h
+  | .input i x =>
+    if fromApplication x then
+      if h.conns[i]?.isSome && impl.tupleInUse h x then
+        { h with toApp := h.toApp ++ [(i, .refused .tupleInUse)] }
+      else impl.give h time i x
+    else h
   | .drain =>
     { h with
       conns := h.conns.map (fun (seed, st) =>
         (seed, impl.step (impl.entropy seed) st (impl.view st).now .drain))
       toTcp := [], tcpEffects := [], toApp := [] }
+
+/-- RFC 9293 section 3.4: a conflicting active open or local JOIN returns
+the duplicate-connection refusal without allocating or queuing a SYN. -/
+theorem Parts.host_rejects_claimed_tuple {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) (t : Tuple)
+    (present : h.conns[i]?.isSome = true)
+    (request : openingTuple x = some t)
+    (claimed : ∃ e ∈ h.conns, claimsTuple (impl.view e.2) t = true) :
+    impl.hostOf h time (.input i x) =
+      { h with toApp := h.toApp ++ [(i, .refused .tupleInUse)] } := by
+  have app : fromApplication x = true := by
+    cases x <;> simp_all [openingTuple, fromApplication]
+  have inUse : impl.tupleInUse h x = true := by
+    simp only [Parts.tupleInUse, request, Option.any_some, List.any_eq_true]
+    exact claimed
+  simp only [Parts.hostOf, app, present, inUse, Bool.true_and, ↓reduceIte]
 
 /-- The hosts reached from the empty host by host inputs, every incarnation
 with configuration `c`. A seed comes from the entropy service (`seeds`). -/
@@ -4239,10 +4322,9 @@ theorem Impl.refreshKeys_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε
 theorem Impl.give_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.give h time i x).sockets = h.sockets := by
   unfold Parts.give
-  dsimp only
   split
-  · exact impl.refreshKeys_sockets ..
-  · split <;> simp only [Impl.feed_sockets, Impl.refreshKeys_sockets]
+  · rfl
+  · split <;> simp only [Parts.giveOne, Impl.feed_sockets, Impl.refreshKeys_sockets]
 
 theorem Impl.arrive_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
     (sub : Subflow τ) (seg : TcpSpec.Segment) (keep : Bool) :
@@ -4372,14 +4454,15 @@ theorem Impl.refreshKeys_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η 
 
 theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
-  have ready := impl.refreshKeys_inv hi time i x
+  have giveOne {g : Host σ τ Seed} (hg : impl.HostInv c g) (x : Input) :
+      impl.HostInv c (impl.giveOne g time i x) :=
+    impl.feed_inv (impl.refreshKeys_inv hg time i x) time i x
   unfold Parts.give
-  dsimp only
   split
-  · exact ready
+  · exact hi
   · split
-    · exact impl.feed_inv (impl.feed_inv ready _ _ _) _ _ _
-    · exact impl.feed_inv ready _ _ _
+    · exact giveOne (giveOne hi .tick) x
+    · exact giveOne hi x
 
 theorem Impl.tell_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time : Nat) (t : Tuple) (f : Path → Option Input) :
@@ -4469,7 +4552,9 @@ theorem Obligations.hostReachable {σ τ ε η Seed : Type} {c : Config} {draws 
     | input i y =>
       simp only [Parts.hostOf]
       split
-      · exact impl.give_inv ih _ _ _
+      · split
+        · exact ih
+        · exact impl.give_inv ih _ _ _
       · exact ih
     | drain =>
       intro e he
@@ -4789,7 +4874,7 @@ theorem Obligations.host_refuse {σ τ ε η Seed : Type} {c : Config} {draws : 
 
 /-- A live subflow of `s` with flow `f`. -/
 def bindsFlow (s : State) (f : SubflowTuple) : Bool :=
-  isKeyed s && s.paths.any fun p =>
+  isConnected s && s.paths.any fun p =>
     p.phase != .failed && p.phase != .closed && subflowTupleOf p.tuple == f
 
 theorem bindsFlow_bound {σ : Type} {view : σ → State} {conns : List σ} {st : σ}
@@ -4798,7 +4883,7 @@ theorem bindsFlow_bound {σ : Type} {view : σ → State} {conns : List σ} {st 
   simp only [bindsFlow, Bool.and_eq_true, List.any_eq_true] at hb
   obtain ⟨hkey, p, hpm, hlive⟩ := hb
   simp only [beq_iff_eq] at hlive
-  simp only [bindingsOf, keyed, List.mem_flatMap, List.mem_filter, List.mem_map,
+  simp only [bindingsOf, List.mem_flatMap, List.mem_filter, List.mem_map,
     Prod.mk.injEq]
   exact ⟨view st, ⟨⟨st, hst, rfl⟩, hkey⟩, p, ⟨hpm, by simp [hlive.1.1, hlive.1.2]⟩, hlive.2, rfl⟩
 
@@ -4806,7 +4891,7 @@ theorem not_bound_of_firstIdx {σ : Type} {view : σ → State} {conns : List σ
     {f : SubflowTuple} (hf : firstIdx (fun st => bindsFlow (view st) f) conns = none) :
     ¬ Bound (bindingsOf (conns.map view)) f := by
   rintro ⟨t, ht⟩
-  simp only [bindingsOf, keyed, List.mem_flatMap, List.mem_filter, List.mem_map,
+  simp only [bindingsOf, List.mem_flatMap, List.mem_filter, List.mem_map,
     Prod.mk.injEq] at ht
   obtain ⟨s, ⟨⟨st, hst, rfl⟩, hkey⟩, p, ⟨hp, hlive⟩, hflow, _⟩ := ht
   have := firstIdx_none hf st hst
@@ -5386,10 +5471,12 @@ private theorem refusal_result (st : State)
   have give : refusalParts.give g 0 0 (.packet refusalRead false) =
       refusalParts.feed g 0 0 (.packet refusalRead false) := by
     unfold Parts.give
-    dsimp only
-    rw [refresh]
     simp only [g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
     rw [ite_eq_right (by intro advance; have clock := hadm.1; omega)]
+    change refusalParts.feed (refusalParts.refreshKeys g 0 0 (.packet refusalRead false))
+      0 0 (.packet refusalRead false) = _
+    rw [refresh]
+    rfl
   rw [give]
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
     ⟨tuple, synSentTcb, none⟩ result none false).conns) = _

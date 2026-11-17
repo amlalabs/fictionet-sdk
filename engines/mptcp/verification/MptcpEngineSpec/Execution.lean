@@ -28,7 +28,9 @@ theorem complete_byte (s : State) (ready : ByteReady s) :
     finish (completeReceive mapped oldPath peerByte 1) =
       acknowledge { mapped with output := mapped.output ++ [.congestionAck 0 2] } receivePath := by
   rcases ready with ⟨hp, hb, hh, hf, hd, hr, he, hfa, hi, hq, hc⟩
-  simp [finish, closeConnection, retire, Path.ended, completeReceive, commitMapping, byteDeclaration, peerByte,
+  simp [finish, closeConnection, retire, Path.ended, completeReceive, completeReceive.resetPath,
+    completeReceive.fallback, completeReceive.reportUrgent, completeReceive.respond,
+    commitMapping, byteDeclaration, peerByte,
     oldPath, receivePath, getPath, mapBytes, Declared.covers, Declared.dataLength,
     retain, advance, congestionEligible, congestionOptionsEligible,
     missingDataAck, release, acknowledge, emit, hp, hb, hh, hf, hd, hr, he,
@@ -54,6 +56,8 @@ theorem byte_step : stateAfter 8 = afterByte := by
   rw [ite_eq_right (show ¬ (beforePeer.phase == .closed) = true from by decide +kernel)]
   rw [ite_eq_right (show ¬ (beforePeer.phase == .listen) = true from by decide +kernel)]
   rw [show peerByte.path = 0 from rfl, before_peer_path]
+  change finish (MptcpEngine.receivePath beforePeer oldPath peerByte true) = afterByte
+  unfold MptcpEngine.receivePath
   dsimp only
   rw [ite_eq_right (show ¬ (!tcpAcceptable beforePeer oldPath peerByte) = true from by decide +kernel)]
   rw [ite_eq_right (show ¬ (beforePeer.phase == .timeWait) = true from by decide +kernel)]
@@ -175,7 +179,8 @@ theorem complete_fin (s : State) (ready : FinReady s) :
       finish (acknowledge closing closingPath) := by
   rcases ready with ⟨hp, hh, hb, hf, hd, hr, he, hfa, hpa, hi, hsi, hphase, hq, hc⟩
   apply congrArg finish
-  simp [completeReceive, commitMapping, finDeclaration, byteDeclaration,
+  simp [completeReceive, completeReceive.resetPath, completeReceive.fallback,
+    completeReceive.reportUrgent, completeReceive.respond, commitMapping, finDeclaration, byteDeclaration,
     peerFin, finPath, receivePath, closingPath, getPath, mapBytes,
     Declared.covers, Declared.dataLength, retain, advance, congestionEligible,
     congestionOptionsEligible, missingDataAck, release, closePaths, putPath,
@@ -196,6 +201,8 @@ theorem fin_step : stateAfter 12 = afterFin := by
   rw [ite_eq_right (show ¬ (sentFinState.phase == .closed) = true from by decide +kernel)]
   rw [ite_eq_right (show ¬ (sentFinState.phase == .listen) = true from by decide +kernel)]
   rw [show peerFin.path = 0 from rfl, sent_fin_path]
+  change finish (MptcpEngine.receivePath sentFinState receivePath peerFin true) = afterFin
+  unfold MptcpEngine.receivePath
   dsimp only
   rw [ite_eq_right (show ¬ (!tcpAcceptable sentFinState receivePath peerFin) = true from by decide +kernel)]
   rw [ite_eq_right (show ¬ (sentFinState.phase == .timeWait) = true from by decide +kernel)]

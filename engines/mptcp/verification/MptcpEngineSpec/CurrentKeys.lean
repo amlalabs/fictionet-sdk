@@ -208,10 +208,10 @@ theorem retried_reached : (impl 2).HostReachable config retried :=
 theorem listeners_exact : listeners =
     { conns := [(seed, { Initial config [] with phase := .listen }),
      (seed, { Initial config [] with phase := .listen })] } := by
-  simp [listeners, started, impl, specImpl, specParts, Parts.hostOf, Parts.give,
+  simp [listeners, started, impl, specImpl, specParts, Parts.hostOf, Parts.give, Parts.giveOne,
     Parts.refreshKeys, needsKeys, drawsKey, Parts.feed, Admitted, Allowed, act, Initial,
     finish, closeConnection, retire, Parts.deliver, newOutputs,
-    fromApplication, liveKeysOf, keyed, isKeyed]
+    fromApplication, Parts.tupleInUse, openingTuple, liveKeysOf, keyed, isKeyed]
 
 theorem listeners_conns : listeners.conns =
     [(seed, { Initial config [] with phase := .listen }),
@@ -265,10 +265,9 @@ theorem first_give (h : Host State TcpSpec.Tcb (Seed 2))
     change (impl 2).feed h 0 0 (.liveKeys []) = h
     exact empty_context_feed h stored
   unfold Parts.give
-  dsimp only
-  rw [refreshed]
   simp only [stored, List.getElem?_cons_zero]
   rw [ite_eq_right (by intro later; have impossible : (0 : Nat) < 0 := later.1; omega)]
+  rw [Parts.giveOne, refreshed]
 
 theorem first_feed_conns (h : Host State TcpSpec.Tcb (Seed 2))
     (stored : h.conns = [(seed, listening), (seed, listening)]) :
@@ -340,7 +339,7 @@ theorem progress_not_admitted :
 theorem progress_ignored (h : Host State TcpSpec.Tcb (Seed 2))
     (stored : h.conns = [(seed, acceptedState), (seed, listening)]) :
     (impl 2).give h 0 0 (.tcpProgress 1 ⟨0, 1, 100⟩) = h := by
-  simp [Parts.give, Parts.refreshKeys, needsKeys, drawsKey, Parts.feed, stored,
+  simp [Parts.give, Parts.giveOne, Parts.refreshKeys, needsKeys, drawsKey, Parts.feed, stored,
     show (impl 2).view = id from rfl, show (impl 2).entropy = source 2 from rfl,
     accepted_now, progress_not_admitted, fromApplication]
 
@@ -457,10 +456,9 @@ theorem second_give (h : Host State TcpSpec.Tcb (Seed 2))
       (impl 2).feed { h with conns := [(seed, acceptedState), (seed, refreshedListener)] }
         0 1 (.packet (packet 8443) true) := by
   unfold Parts.give
-  dsimp only
-  rw [refresh_second h stored]
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero]
+  simp only [stored, List.getElem?_cons_succ, List.getElem?_cons_zero]
   rw [ite_eq_right (by intro later; have impossible : (0 : Nat) < 0 := later.1; omega)]
+  rw [Parts.giveOne, refresh_second h stored]
 
 theorem second_feed_conns (h : Host State TcpSpec.Tcb (Seed 2))
     (stored : h.conns = [(seed, acceptedState), (seed, refreshedListener)]) :
@@ -503,7 +501,7 @@ theorem second_progress_not_admitted :
 theorem second_progress_ignored (h : Host State TcpSpec.Tcb (Seed 2))
     (stored : h.conns = [(seed, acceptedState), (seed, collisionState)]) :
     (impl 2).give h 0 1 (.tcpProgress 1 ⟨0, 1, 100⟩) = h := by
-  simp [Parts.give, Parts.refreshKeys, needsKeys, drawsKey, Parts.feed, stored,
+  simp [Parts.give, Parts.giveOne, Parts.refreshKeys, needsKeys, drawsKey, Parts.feed, stored,
     show (impl 2).view = id from rfl, show (impl 2).entropy = source 2 from rfl,
     collision_now, second_progress_not_admitted, fromApplication]
 
@@ -577,12 +575,13 @@ theorem refresh_retry (h : Host State TcpSpec.Tcb (Seed 2))
 
 theorem retried_conns : retried.conns = [(seed, acceptedState), (seed, retryState)] := by
   unfold retried
-  change ((impl 2).give collided 0 1 .tick).conns = _
+  change ((impl 2).hostOf collided 0 (.input 1 .tick)).conns = _
+  simp only [Parts.hostOf, fromApplication, Parts.tupleInUse, openingTuple,
+    Option.any_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   unfold Parts.give
-  dsimp only
-  rw [refresh_retry collided collided_conns]
   simp only [collided_conns, List.getElem?_cons_succ, List.getElem?_cons_zero]
   rw [ite_eq_right (by rintro ⟨_, impossible⟩; exact impossible rfl)]
+  rw [Parts.giveOne, refresh_retry collided collided_conns]
   have admitted : Admitted (source 2 seed) collisionState 0 .tick :=
     ⟨Nat.le_refl 0, fun impossible => False.elim (impossible rfl), True.intro⟩
   simp only [Parts.feed, collided_conns, List.getElem?_cons_succ, List.getElem?_cons_zero,
