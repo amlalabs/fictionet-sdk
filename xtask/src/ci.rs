@@ -213,7 +213,24 @@ fn now() -> u128 {
         .as_millis()
 }
 
-fn lock(path: &Path, wait: bool) -> Result<File> {
+struct Lease(Option<File>);
+
+impl Lease {
+    // Backend leases deliberately survive a supervisor through child stdin.
+    fn inherit(mut self) -> File {
+        self.0.take().expect("lease file")
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
+fn lock(path: &Path, wait: bool) -> Result<Lease> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -228,7 +245,7 @@ fn lock(path: &Path, wait: bool) -> Result<File> {
             std::fs::TryLockError::Error(error) => error,
         })?;
     }
-    Ok(file)
+    Ok(Lease(Some(file)))
 }
 
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -288,7 +305,7 @@ impl Store {
         write_json(&self.directory.join("ci/state.json"), state)
     }
 
-    fn transaction(&self) -> Result<File> {
+    fn transaction(&self) -> Result<Lease> {
         lock(&self.directory.join("ci/state.lock"), true)
     }
 

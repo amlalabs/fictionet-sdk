@@ -219,7 +219,8 @@ fn perform(store: &Store, number: u64, backend: &mut impl Backend) -> Result<()>
             .directory
             .join(format!("ci/{}.lock", attempt.machine.name())),
         true,
-    )?;
+    )?
+    .inherit();
     backend.lease(_backend.try_clone()?);
     write_json(&store.attempt_path(number, "begun"), &now())?;
     store.log(format!(
@@ -521,7 +522,7 @@ fn disk(root: &Path) -> Result<bool> {
 pub(super) fn mac_verify() -> Result<u8> {
     let root = PathBuf::from(env::var_os("HOME").ok_or_else(|| Error::other("no HOME"))?)
         .join("fictionet-build");
-    let _lease = lock(&root.join("ci-mac.lock"), true)?;
+    let _lease = lock(&root.join("ci-mac.lock"), true)?.inherit();
     let sysroot = env::var_os("CHARON_MIRI_SYSROOTS")
         .ok_or_else(|| Error::other("Miri sysroot is unavailable"))?;
     if !Path::new(&sysroot)
