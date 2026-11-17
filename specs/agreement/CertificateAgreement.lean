@@ -94,6 +94,69 @@ theorem keys_length (n : Nat) :
   · have large : ¬ n ≤ 127 := by omega
     simp [small, large]
 
+theorem keys_length_output (n : Nat) (bytes : List UInt8) (emitted : Keys.derLength n = some bytes) :
+    bytes = Asn1Spec.lengthOctets n := by
+  have exactLength := keys_length n
+  rw [emitted] at exactLength
+  split at exactLength
+  · exact Option.some.inj exactLength
+  · cases exactLength
+
+mutual
+def keysNode : Keys.Tlv → Asn1Spec.Node
+  | .prim cls tag bytes => .prim ⟨keysClass cls, tag⟩ bytes
+  | .cons cls tag children => .cons ⟨keysClass cls, tag⟩ (keysNodes children)
+def keysNodes : List Keys.Tlv → List Asn1Spec.Node
+  | [] => []
+  | child :: children => keysNode child :: keysNodes children
+end
+
+mutual
+/-- Every complete private-key TLV encoding is the shared ASN.1 tree's
+encoding, with all constructed contents in their original order. -/
+theorem keys_encoding (node : Keys.Tlv) (bytes : List UInt8) (emitted : node.der = some bytes) :
+    (keysNode node).encode = bytes := by
+  cases node with
+  | prim cls tag contents =>
+      cases length : Keys.derLength contents.length with
+      | none => simp [Keys.Tlv.der, length] at emitted
+      | some header =>
+          have hdr := keys_length_output contents.length header length
+          simp only [Keys.Tlv.der, length, bind, Option.bind, pure, Option.some.injEq] at emitted
+          rw [← emitted, hdr, ← keys_identifier]
+          rfl
+  | cons cls tag children =>
+      cases body : Keys.Tlv.derList children with
+      | none => simp [Keys.Tlv.der, body] at emitted
+      | some contents =>
+          have childrenEq := keys_encodings children contents body
+          cases length : Keys.derLength contents.length with
+          | none => simp [Keys.Tlv.der, body, length] at emitted
+          | some header =>
+              have hdr := keys_length_output contents.length header length
+              simp only [Keys.Tlv.der, body, length, bind, Option.bind, pure, Option.some.injEq] at emitted
+              rw [← emitted, hdr, ← keys_identifier]
+              simp only [keysNode, Asn1Spec.Node.encode, childrenEq]
+theorem keys_encodings (nodes : List Keys.Tlv) (bytes : List UInt8)
+    (emitted : Keys.Tlv.derList nodes = some bytes) :
+    Asn1Spec.Node.encodeAll (keysNodes nodes) = bytes := by
+  cases nodes with
+  | nil =>
+      change [] = bytes
+      simpa only [Keys.Tlv.derList, Option.some.injEq] using emitted
+  | cons node nodes =>
+      cases head : node.der with
+      | none => simp [Keys.Tlv.derList, head] at emitted
+      | some first =>
+          cases tail : Keys.Tlv.derList nodes with
+          | none => simp [Keys.Tlv.derList, head, tail] at emitted
+          | some rest =>
+              simp only [Keys.Tlv.derList, head, tail, bind, Option.bind, pure, Option.some.injEq] at emitted
+              rw [← emitted]
+              simp only [keysNodes, Asn1Spec.Node.encodeAll,
+                keys_encoding node first head, keys_encodings nodes rest tail]
+end
+
 mutual
 def x509Node : X509Spec.Der → Asn1Spec.Node
   | .prim tag bytes => .prim (x509Tag tag) bytes
@@ -142,6 +205,7 @@ theorem tls_responder_name (name : X509Spec.DName) (valid : name.Syntax) (wf : n
 #print axioms x509_encoding
 #print axioms keys_identifier
 #print axioms keys_length
+#print axioms keys_encoding
 #print axioms x509_teletex
 #print axioms tls_responder_name
 
