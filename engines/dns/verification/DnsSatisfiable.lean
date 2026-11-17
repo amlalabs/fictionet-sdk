@@ -1849,7 +1849,7 @@ theorem tcRun (h : Obligations impl host) :
     ⟨(show Establishment modelConfig { afterOpen with output := [] } clientConn by
       rw [afterOpen_eq]
       exact ⟨fun _ hold => absurd hold (by simp), rfl, rfl,
-        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩), by decide⟩
+        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩, by decide, by decide⟩), by decide⟩
     (P := fun t => t = connectedState) (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := established_inv ht
       exact ⟨ho, by rw [afterOpen_eq]; decide⟩)
@@ -1954,7 +1954,7 @@ def closeInputs : List Input :=
 def idleInputs : List Input := [.established serverConn, .tick 5000, .drain]
 
 theorem serverConn_establishment : Establishment modelConfig {} serverConn := by
-  refine ⟨?_, rfl, rfl, Or.inr ⟨rfl, List.mem_singleton.mpr rfl⟩⟩
+  refine ⟨?_, rfl, rfl, Or.inr ⟨rfl, List.mem_singleton.mpr rfl⟩, by decide, by decide⟩
   intro old hold
   cases hold
 
