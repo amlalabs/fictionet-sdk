@@ -25,30 +25,30 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http2
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}]
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure#1}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
-def http2.Frame.emitter.closure_2 := Unit
+def http2.Frame.finish_emitter.closure_1 := Unit
 
-/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}}::call_once]:
+/-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure#1}}::call_once]:
     Source: 'protocols/http2/src/http2.rs' -/
 def
-  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : http2.Frame.emitter.closure_2)
+  http2.Frame.finish_emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+  (c : http2.Frame.finish_emitter.closure_1)
   (tupled_args : core.num.error.TryFromIntError) :
   Result http2.Error
   := do
   ok http2.Error.Length
 
-/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::emitter::{closure#2}}]
+/-- Trait implementation: [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::{fictionet_proto_http2::http2::Frame}::finish_emitter::{closure#1}}]
     Source: 'protocols/http2/src/http2.rs' -/
 @[reducible]
 def
-  http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce http2.Frame.emitter.closure_2
+  http2.Frame.finish_emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
+  : core.ops.function.FnOnce http2.Frame.finish_emitter.closure_1
   core.num.error.TryFromIntError http2.Error := {
   call_once :=
-    http2.Frame.emitter.closure_2.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+    http2.Frame.finish_emitter.closure_1.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
 
 end fictionet_proto_http2

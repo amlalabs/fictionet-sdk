@@ -37,18 +37,14 @@ def http2.show_bytes
   (base : Std.Usize) (view : V) :
   Result V
   := do
-  let i ← lift (core.num.Usize.saturating_add span.start base)
-  let i1 ← lift (core.num.Usize.saturating_add span.end base)
-  let o ← fictionet_codec.parse.Span.of span bytes
-  match o with
-  | none =>
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
-      «name») { start := i, «end» := i1 }
-      fictionet_codec.view.Value.Missing
-  | some b =>
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
-      «name») { start := i, «end» := i1 } (fictionet_codec.view.Value.Bytes
-      b)
+  let s ←
+    fictionet_codec.view.Place.span
+      { input := bytes, fed := base, «at» := span } span
+  let v ←
+    fictionet_codec.view.Place.bytes
+      { input := bytes, fed := base, «at» := span } span
+  fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
+    «name») s v
 
 /-- [fictionet_proto_http2::http2::{impl fictionet_codec::parse::Parse<fictionet_proto_http2::http2::Frame, fictionet_proto_http2::http2::Error> for fictionet_proto_http2::http2::FrameParser}::show]:
     Source: 'protocols/http2/src/http2.rs'
