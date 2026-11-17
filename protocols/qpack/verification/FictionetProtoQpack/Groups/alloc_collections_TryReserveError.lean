@@ -33,4 +33,24 @@ namespace fictionet_proto_qpack
 @[rust_type "alloc::collections::TryReserveError"]
 axiom alloc.collections.TryReserveError : Type
 
+/-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve]:
+    Source: '/rustc/library/alloc/src/vec/mod.rs'
+    Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::try_reserve]
+    Visibility: public -/
+@[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::try_reserve"]
+axiom alloc.vec.Vec.try_reserve
+  {T : Type _} (A : Type _) :
+  alloc.vec.Vec T → Std.Usize → Result ((core.result.Result Unit
+    alloc.collections.TryReserveError) × (alloc.vec.Vec T))
+
+/-- [alloc::vec::{alloc::vec::Vec<T>}::try_reserve_exact]:
+    Source: '/rustc/library/alloc/src/vec/mod.rs'
+    Name pattern: [alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact]
+    Visibility: public -/
+@[rust_fun "alloc::vec::{alloc::vec::Vec<@T>}::try_reserve_exact"]
+axiom alloc.vec.Vec.try_reserve_exact
+  {T : Type _} (A : Type _) :
+  alloc.vec.Vec T → Std.Usize → Result ((core.result.Result Unit
+    alloc.collections.TryReserveError) × (alloc.vec.Vec T))
+
 end fictionet_proto_qpack

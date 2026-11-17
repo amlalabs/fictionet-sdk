@@ -7,7 +7,7 @@ public import FictionetProtoHpack
 public import FictionetProtoHuffman
 public import FictionetProtoPrefixInt
 public import FictionetProtoQpack.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
-public import FictionetProtoQpack.Groups.alloc_vec_Vec_try_reserve_exact
+public import FictionetProtoQpack.Groups.alloc_collections_TryReserveError
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_copy_text_closure_1
 @[expose] public section
