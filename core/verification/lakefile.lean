@@ -24,6 +24,10 @@ package coreProofs where
 
 @[default_target] lean_lib DomainNameEncodingFacts
 
+@[default_target] lean_lib DomainNameSniFacts
+
+@[default_target] lean_lib DomainNameSni
+
 @[default_target] lean_lib Table
 
 @[default_target] lean_lib Queue
