@@ -21,18 +21,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_dhcp
 /-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Message> for fictionet_proto_dhcp::dhcp::Message}]
     Source: 'protocols/dhcp/src/dhcp.rs' -/
 @[reducible]
-impl_def dhcp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
+def dhcp.Message.Insts.CoreCmpPartialEqMessage : core.cmp.PartialEq
   dhcp.Message dhcp.Message := {
   eq := dhcp.Message.Insts.CoreCmpPartialEqMessage.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    dhcp.Message.Insts.CoreCmpPartialEqMessage
 }
 
 end fictionet_proto_dhcp
