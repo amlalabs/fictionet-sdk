@@ -13,4 +13,4 @@ package http2Spec where
 @[default_target] lean_lib Http2Reading where
   roots := #[`Http2EngineSpec.Reading]
 @[default_target] lean_lib Http2Satisfiable where
-  roots := #[`Http2EngineSpec.Satisfiable]
+  roots := #[`Http2EngineSpec.AllSatisfiable]
