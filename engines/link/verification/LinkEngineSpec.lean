@@ -32,6 +32,7 @@ from the hardware address.
 | RFC 4861 6.3.4 | Unspecified RA parameter values preserve current values rather than restoring defaults | `receiveRa` |
 | RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
 | RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
+| RFC 4861 5.3, 6.3.4 | RA creates a neighbor entry only for a source kept in the Default Router List, so advertisements cannot add entries for routers past the list's capacity | `receiveRa` |
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
 | RFC 4861 4.6.2 | L clear conveys no off-link conclusion and preserves prior on-link status | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 6.3.4 | L clear and omitted prefix options preserve prior on-link information | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
@@ -104,7 +105,9 @@ and discards invalid or tentative unicast destinations; for ND, `receiveNd`
 states that rule itself. Authentication is supplied by the authenticating
 protocol; it is used only by RFC 4862's authenticated lifetime exception.
 Choices are samples in explicitly bounded integer ranges, uniformly drawn by
-the environment where the RFC calls for randomness. All SHOULDs are required.
+the environment where the RFC calls for randomness. All SHOULDs are required,
+except that an RA creates the neighbor entry of RFC 4861 section 6.3.4 only
+for a router kept in the Default Router List (section 5.3).
 Appending a transmission to the output queue is the send event at State.now;
 the adapter drains in order and preserves these emission times. Expired local
 addresses are removed from pending packets before any later send event.
@@ -141,8 +144,8 @@ RFC 826's own statement of Packet Generation and Packet Reception over a
 translation table, for any hardware and protocol space. `receiveArp` below
 is this engine's Ethernet/IPv4 instance with RFC 1122 aging. With an IPv4
 address they keep the same entries and send the same reply. With none,
-`receive` discards every packet ("Do I speak the protocol in ar$pro?") but
-`receiveArp` still refreshes a known sender: a disagreement, kept. -/
+both discard every packet ("Do I speak the protocol in ar$pro?").
+`receiveArp_receive` below proves this for every state. -/
 
 namespace Arp
 
@@ -478,7 +481,10 @@ structure Neighbor where
   probes : Nat := 0
   source : Ip6
   queue : List Packet6 := []
-  lastUsed : Nat := 0
+  /-- When this host last sent a packet through the entry (RFC 4861
+  section 5.3). `none` is an entry its own traffic never used: one learned
+  from a received message only. -/
+  lastUsed : Option Nat := none
   confirmedAt : Nat := 0
   deriving DecidableEq, Repr
 
@@ -679,13 +685,20 @@ def failNeighbor (s : State) (a : Ip6) : State :=
   let waiting := (neighbor s a).map (·.queue) |>.getD []
   removeNeighbor (waiting.foldl (fun acc p => emit acc (.addressUnreachable p 3)) s) a
 
+/-- RFC 4861 section 5.3 an entry "not used in some time": never used by
+this host's traffic, or last used at least the retention time ago. -/
+def neighborIdle (s : State) (n : Neighbor) : Bool :=
+  match n.lastUsed with
+  | none => true
+  | some used => used + s.config.idleRetention ≤ s.now
+
 /-- RFC 4861 section 5.3 optional collection preserves active resolution,
 active probes, queued packets, and the independent solicitation cooldown. -/
 def collectNeighbor (s : State) (a : Ip6) : State :=
   match neighbor s a with
   | some n =>
     if n.queue.isEmpty && (n.nud == .stale || n.nud == .reachable) &&
-        n.lastUsed + s.config.idleRetention ≤ s.now then removeNeighbor s a else s
+        neighborIdle s n then removeNeighbor s a else s
   | none => s
 
 /-- RFC 4861 section 5.3 optional destination collection preserves entries
@@ -795,15 +808,15 @@ def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
     let isRouter := s.routers.any (fun r => r.address == hop) ||
       s.destinations.any (fun d => d.nextHop == hop && d.address != hop)
     let n : Neighbor := { address := hop, source := p.source, due := s.now,
-                          queue := [p], isRouter, lastUsed := s.now }
+                          queue := [p], isRouter, lastUsed := some s.now }
     serviceNeighbor (putNeighbor s n) hop
   | some n =>
     match n.mac with
-    | none => serviceNeighbor (putNeighbor s { n with queue := enqueue s.config.queueCapacity n.queue p, lastUsed := s.now }) hop
+    | none => serviceNeighbor (putNeighbor s { n with queue := enqueue s.config.queueCapacity n.queue p, lastUsed := some s.now }) hop
     | some m =>
       let n := if n.nud == .stale || (n.nud == .reachable && n.confirmedAt + s.reachableTime ≤ s.now)
-        then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := s.now }
-        else { n with lastUsed := s.now }
+        then { n with nud := .delay, due := s.now + 5000, probes := 0, lastUsed := some s.now }
+        else { n with lastUsed := some s.now }
       emit (putNeighbor s n) (.ipv6 m p)
 
 /-- RFC 4861 section 5.2 next-hop determination and cache insertion. -/
@@ -996,7 +1009,15 @@ def raOption (s : State) (o : NdOption) (authenticated multicastRa : Bool) (c : 
   | _ => s
 
 /-- RFC 4861 sections 6.3.4 and 6.3.7 RA union semantics, positive values
-authoritative, unspecified values preserved, and stop only after an RS was sent. -/
+authoritative, unspecified values preserved, and stop only after an RS was sent.
+Section 6.3.4 records the source link-layer address "in the Neighbor Cache
+entry for the router (creating an entry if necessary)" and sets IsRouter.
+An existing entry is always updated, new or changed addresses becoming STALE
+as in section 7.2.3. A new entry is created only for a source this host
+keeps in its Default Router List after this advertisement. A source it
+does not keep (Router Lifetime zero, or a full list under section 5.3) is
+not a router this host uses, so its advertisement creates no entry.
+`receiveRa_creates` in `Capacity` proves it. -/
 def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) : State :=
@@ -1032,7 +1053,9 @@ def receiveRa (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     sawRa := true,
     rsStopped := s.rsStopped || (s.rsSent > 0 && lifetime > 0) }
   let s := match sourceMac m c with
-    | some mac => learn s ip.src mac (some true)
+    | some mac =>
+      if (neighbor s ip.src).isSome || s.routers.any (fun r => r.address == ip.src)
+      then learn s ip.src mac (some true) else s
     | none => match neighbor s ip.src with
       | some n => putNeighbor s { n with isRouter := true }
       | none => s
@@ -1262,8 +1285,11 @@ def send4 (s : State) (p : Packet4) : State :=
 /-- RFC 826 Packet Reception: hardware and protocol checks, merge existing
 sender before testing target or opcode, add new sender only when target is
 local, then reply to REQUEST. Optional length checks are both enabled.
-RFC 1122 section 2.3.2.1 resets the sender's timeout on refresh. -/
+A station with no IPv4 address does not speak the protocol in ar$pro and
+discards the packet before the merge. RFC 1122 section 2.3.2.1 resets the
+sender's timeout on refresh. -/
 def receiveArp (s : State) (p : ArpPacket) : State :=
+  if s.config.ipv4.isEmpty then s else
   if p.hrd != 1 || p.pro != 0x0800 || p.sha.length != 6 || p.tha.length != 6 ||
       p.spa.length != 4 || p.tpa.length != 4 then s else
   let merge := s.arp.any fun e => e.spa == p.spa
@@ -1277,6 +1303,160 @@ def receiveArp (s : State) (p : ArpPacket) : State :=
   let s := waiting.foldl (fun acc q => emit acc (.ipv4 p.sha q)) s
   if !targeted || p.op != 1 then s else
   emit s (.arp p.sha { p with op := 2, sha := s.config.mac.toList, spa := p.tpa, tha := p.sha, tpa := p.spa })
+
+/-- The station RFC 826 reception sees: Ethernet hardware, this interface's
+address, and IPv4 with each configured address. -/
+def arpStation (s : State) : Arp.Station :=
+  { hrd := 1, hw := s.config.mac.toList, addrs := s.config.ipv4.map fun a => (0x0800, a) }
+
+/-- The engine's ARP cache as RFC 826's translation table. -/
+def arpTable (s : State) : Arp.Table := s.arp.map fun e => ⟨0x0800, e.spa, e.sha⟩
+
+/-- The output request for an RFC 826 reply. -/
+def arpReplyOutput : Option Arp.Reply → List Output
+  | none => []
+  | some reply => [.arp reply.toHw reply.packet]
+
+/-- Sending the packets that waited for one address only appends them. -/
+theorem fold_emit_ipv4 (sha : Bytes) (waiting : List Packet4) (s : State) :
+    waiting.foldl (fun acc q => emit acc (.ipv4 sha q)) s =
+      { s with out := s.out ++ waiting.map (Output.ipv4 sha) } := by
+  induction waiting generalizing s with
+  | nil => simp
+  | cons q rest ih =>
+    rw [List.foldl_cons, ih]
+    simp [emit]
+
+/-- `receiveArp` is RFC 826 Packet Reception. For every state and every
+well-formed packet, the cache afterwards holds the entries `Arp.receive`
+gives with both optional length checks on, and the only ARP output is its
+reply. The IPv4 packets that waited for the sender (RFC 1122 section
+2.3.2.2) go out before the reply. This covers the station with no IPv4
+address, where both discard the packet. RFC 826 keeps a merged entry in
+place and the engine moves it to the end, so the tables agree as sets. -/
+theorem receiveArp_receive (s : State) (p : ArpPacket) (valid : s.config.Valid)
+    (formed : Link.Arp.WellFormed p) :
+    (∀ e, e ∈ arpTable (receiveArp s p) ↔
+      e ∈ (Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p).1) ∧
+    ∃ waiting : List Packet4, (receiveArp s p).out =
+      s.out ++ waiting.map (Output.ipv4 p.sha) ++
+        arpReplyOutput (Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p).2 := by
+  obtain ⟨tha, tpa, -⟩ := formed
+  have lengths : s.config.ipv4.all (fun a => a.length == 4) = true := valid.2.2.2.2.2.1
+  cases addresses : s.config.ipv4 with
+  | nil =>
+    have same : receiveArp s p = s := by simp [receiveArp, addresses]
+    have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+      simp [Arp.receive, arpStation, addresses]
+    rw [same, none]
+    exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+  | cons mine rest =>
+    rw [addresses] at lengths
+    have mineLength : mine.length = 4 := by
+      simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq] at lengths
+      exact lengths.1
+    have hw : s.config.mac.toList.length = 6 := by simp
+    by_cases hrd : p.hrd = 1
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, hrd]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, hrd]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases sha : p.sha.length = 6
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, sha]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, hrd, sha]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases pro : p.pro = 0x0800
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, pro]
+      have silent : (List.map (fun a => (0x0800, a)) (mine :: rest)).find?
+          (fun x : Nat × Bytes => x.1 == p.pro) = none := by
+        rw [List.find?_eq_none]
+        intro x member
+        simp only [List.mem_map] at member
+        obtain ⟨a, _, rfl⟩ := member
+        simp only [beq_iff_eq]
+        exact fun h => pro h.symm
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp only [Arp.receive, arpStation, addresses, silent]
+        simp
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    by_cases spa : p.spa.length = 4
+    case neg =>
+      have same : receiveArp s p = s := by simp [receiveArp, spa]
+      have none : Arp.receive (arpStation s) ⟨true, true⟩ (arpTable s) p = (arpTable s, none) := by
+        simp [Arp.receive, arpStation, addresses, hrd, sha, pro, spa, mineLength]
+      rw [same, none]
+      exact ⟨fun _ => Iff.rfl, [], by simp [arpReplyOutput]⟩
+    rw [sha] at tha
+    rw [spa] at tpa
+    have targeted : (arpStation s).addrs.contains (p.pro, p.tpa) = s.config.ipv4.contains p.tpa := by
+      simp [arpStation, pro]
+    have merged : ((arpTable s).any fun e => e.pro == p.pro && e.spa == p.spa) =
+        s.arp.any fun e => e.spa == p.spa := by
+      simp [arpTable, pro, List.any_map, Function.comp_def]
+    have speaks : (arpStation s).addrs.find? (fun x : Nat × Bytes => x.1 == p.pro) =
+        some (0x0800, mine) := by
+      simp [arpStation, addresses, pro]
+    have unmerged : (s.arp.any fun e => e.spa == p.spa) = false → ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ↔
+          ∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e := by
+      intro absent e
+      simp only [List.any_eq_false, beq_iff_eq] at absent
+      constructor
+      · rintro ⟨a, member, rfl⟩
+        exact ⟨a, member, by simp [absent a member]⟩
+      · rintro ⟨a, member, rfl⟩
+        exact ⟨a, member, by simp [absent a member]⟩
+    have added : ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ¬a.spa = p.spa ∧ ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } ↔
+          (∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } := by
+      intro e
+      constructor
+      · rintro (⟨a, member, other, rfl⟩ | rfl)
+        · exact Or.inl ⟨a, member, by simp [other]⟩
+        · exact Or.inr rfl
+      · rintro (⟨a, member, rfl⟩ | rfl)
+        · by_cases same : a.spa = p.spa
+          · exact Or.inr (by simp [same])
+          · exact Or.inl ⟨a, member, same, by simp [same]⟩
+        · exact Or.inr rfl
+    have refreshed : (s.arp.any fun e => e.spa == p.spa) = true → ∀ e : Arp.Entry,
+        (∃ a ∈ s.arp, ¬a.spa = p.spa ∧ ({ pro := 2048, spa := a.spa, sha := a.sha } : Arp.Entry) = e) ∨
+            e = { pro := 2048, spa := p.spa, sha := p.sha } ↔
+          ∃ a ∈ s.arp, (if a.spa = p.spa then ({ pro := 2048, spa := a.spa, sha := p.sha } : Arp.Entry)
+            else { pro := 2048, spa := a.spa, sha := a.sha }) = e := by
+      intro present e
+      simp only [List.any_eq_true, beq_iff_eq] at present
+      obtain ⟨known, knownMember, knownSame⟩ := present
+      constructor
+      · rintro (⟨a, member, other, rfl⟩ | rfl)
+        · exact ⟨a, member, by simp [other]⟩
+        · exact ⟨known, knownMember, by simp [knownSame]⟩
+      · rintro ⟨a, member, rfl⟩
+        by_cases same : a.spa = p.spa
+        · exact Or.inr (by simp [same])
+        · exact Or.inl ⟨a, member, same, by simp [same]⟩
+    have speaking : s.config.ipv4.isEmpty = false := by simp [addresses]
+    have station : (arpStation s).hrd = 1 ∧ (arpStation s).hw = s.config.mac.toList := ⟨rfl, rfl⟩
+    cases hm : (s.arp.any fun e => e.spa == p.spa) <;>
+      cases ht : s.config.ipv4.contains p.tpa <;>
+      by_cases op : p.op = 1 <;>
+      simp only [receiveArp, Arp.receive, speaking, speaks, merged, targeted, hm, ht,
+        station, hrd, sha, spa, hw, mineLength, op, fold_emit_ipv4, Link.Arp.opRequest] <;>
+      simp [pro, tha, tpa, op, emit, arpTable, arpReplyOutput, Link.Arp.opReply] <;>
+      first | exact unmerged hm | exact added | exact refreshed hm
+
+#print axioms receiveArp_receive
 
 /-- RFC 4862 section 5.5.4 lifetime expiry operates during DAD too;
 preferred expiry deprecates assigned addresses but never assigns a tentative one. -/
@@ -1555,6 +1735,10 @@ example : serviceArp requested data4 = requested := by decide
 example : arpAllowed { requested with now := 999, arp := [] } Link.Examples.yIp = false ∧
     arpAllowed { requested with now := 1000, arp := [] } Link.Examples.yIp = true := by decide
 example : receiveArp requested { reply with hrd := 2 } = requested := by decide
+/-- RFC 826 Packet Reception: a station with no IPv4 address does not speak
+the protocol in ar$pro, so it discards a packet from a sender it knows. -/
+example : receiveArp { resolved with config := { resolved.config with ipv4 := [] } } reply =
+    { resolved with config := { resolved.config with ipv4 := [] } } := by decide
 
 /-! RFC 826's An Example on the station model (`Arp`): X resolves Y, Y
 learns X and replies, X learns Y. -/

@@ -57,7 +57,7 @@ pub(super) enum Fixed {
     Redirect(<Redirect as Layout<'static>>::Parser),
 }
 
-fn read<P: Parse<Error = Flaw> + Bytewise>(
+pub(super) fn read<P: Parse<Error = Flaw> + Bytewise>(
     parser: &mut P,
     byte: u8,
 ) -> Result<Option<P::Out>, Error> {
