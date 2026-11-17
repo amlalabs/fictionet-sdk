@@ -129,6 +129,18 @@ def http1.encoder.Encoder.response_ok
         | some found => http1.encoder.same_kind found kind
   else ok false
 
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::head_ok]:
+    Source: 'protocols/http1/src/http1/encoder.rs' -/
+def http1.encoder.Encoder.head_ok
+  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES)
+  (bytes : Slice Std.U8) («section» : http1.head.Section)
+  (asked : http1.head.Asked) (kind : http1.head.BodyKind) :
+  Result Bool
+  := do
+  if self.request
+  then http1.encoder.Encoder.request_ok self bytes «section» kind
+  else http1.encoder.Encoder.response_ok self bytes «section» asked kind
+
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::head]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
@@ -155,23 +167,11 @@ def http1.encoder.Encoder.head
     let bytes ← http1.class.part out 0#usize self.filled
     let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
     let («section», s2) ← http1.head.field_section bytes s1 self.count
-    let (a, ok1) ←
-      if self.request
-      then
-        do
-        let a1 := to_slice_mut_back s2
-        let ok2 ←
-          http1.encoder.Encoder.request_ok { self with state := s, rows := a1 }
-            bytes «section» kind
-        ok (a1, ok2)
-      else
-        do
-        let a1 := to_slice_mut_back s2
-        let ok2 ←
-          http1.encoder.Encoder.response_ok
-            { self with state := s, rows := a1 } bytes «section» asked kind
-        ok (a1, ok2)
-    if ok1
+    let a := to_slice_mut_back s2
+    let b1 ←
+      http1.encoder.Encoder.head_ok { self with state := s, rows := a } bytes
+        «section» asked kind
+    if b1
     then
       let s3 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
       let (o, out1) ← http1.encoder.write out self.filled s3

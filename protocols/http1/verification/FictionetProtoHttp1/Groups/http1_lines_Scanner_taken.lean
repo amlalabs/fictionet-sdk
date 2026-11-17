@@ -9,7 +9,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
 public import FictionetProtoHttp1.Groups.http1_lines_Found
-public import FictionetProtoHttp1.Groups.http1_lines_Scanner_window
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_may_end
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

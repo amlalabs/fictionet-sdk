@@ -303,6 +303,18 @@ impl Scanner {
         None
     }
 
+    /// Whether the CR just read can still end, with an LF, a start-line or
+    /// a trailer section within its limit.
+    fn may_end(&self, bounds: &Bounds) -> bool {
+        if !self.started {
+            return !self.bare;
+        }
+        if bounds.counts_end {
+            return false;
+        }
+        self.line.wrapping_add(1) == self.at
+    }
+
     /// The octets of `bytes` this scan may look at: no further than the
     /// first octet that puts the field section past its limit, or a
     /// request-line past the longest one its words allow. One octet more
@@ -319,16 +331,8 @@ impl Scanner {
                 .saturating_add(bounds.max_target)
                 .saturating_add(12)
         };
-        if let Phase::Cr = self.phase {
-            let lone = self.line.wrapping_add(1) == self.at;
-            let open = if self.started {
-                !bounds.counts_end & lone
-            } else {
-                !self.bare
-            };
-            if open & (end == self.at) {
-                end = end.saturating_add(1);
-            }
+        if matches!(self.phase, Phase::Cr) & (end == self.at) & self.may_end(bounds) {
+            end = end.saturating_add(1);
         }
         if end < bytes.len() {
             return end;
