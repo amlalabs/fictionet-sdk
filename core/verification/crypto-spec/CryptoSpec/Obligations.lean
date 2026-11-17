@@ -134,7 +134,7 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
   RFC 6655 3 and RFC 8439 2.8. -/
   aead_valid : ∀ alg, (c.aead alg).Valid
   aead_params : ∀ alg, (c.aead alg).HasParamsOf alg
-  /-- RFC 5116 4 lets an implementation accept less than P_MAX and A_MAX
+  /-- RFC 5116 2.1 lets an implementation accept less than P_MAX and A_MAX
   (`Aead.pLimit`, `Aead.aLimit`). These limits cover every TLS 1.3 record
   (RFC 8446 5.2: at most 2^14 + 256 octets) and every QUIC packet in a UDP
   datagram (at most 65527 octets), and meet RFC 5116 4's "SHOULD be at least
@@ -154,8 +154,11 @@ structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
     c.aes128.encryptBlock key block = CryptoSpec.aes128.encryptBlock key block
   aes256_eq : ∀ key block, key.length = 32 → block.length = 16 →
     c.aes256.encryptBlock key block = CryptoSpec.aes256.encryptBlock key block
-  /-- RFC 8439 2.4: the raw ChaCha20 function (RFC 9001 5.4.4). -/
-  chacha20_eq : ∀ key counter nonce p, key.length = 32 → counter < 2 ^ 32 → nonce.length = 12 →
+  /-- RFC 8439 2.3 and 2.4: the raw ChaCha20 function within the 32-bit
+  block counter domain. QUIC header protection uses only one block
+  (RFC 9001 5.4.4), so every 32-bit initial counter is admissible. -/
+  chacha20_eq : ∀ key counter nonce p, key.length = 32 →
+    ChaCha20.CounterOk counter p.length → nonce.length = 12 →
     c.chacha20.encrypt key counter nonce p = CryptoSpec.chacha20.encrypt key counter nonce p
   /-- RFC 7748 5: X25519 and X448 on every input of the right length. -/
   x25519_eq : ∀ k u, k.length = 32 → u.length = 32 → c.x25519 k u = CryptoSpec.x25519 k u
