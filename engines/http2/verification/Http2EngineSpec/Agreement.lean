@@ -420,4 +420,267 @@ theorem agrees_with_byte_stream {σ : Type} {e : Engine σ} (h : Obligations e) 
 
 #print axioms agrees_with_byte_stream
 
+/-! ## HTTP semantics above (RFC 9113 section 8, RFC 9110)
+
+`HttpSemantics` states the field and message rules HTTP/1, HTTP/2 and
+HTTP/3 share, over `Wire.Bytes`. The engine states its own copies over
+`UInt8` (`fieldValid`, `ordered`, `classify`). These are compared on the
+same octets. -/
+
+/-- An engine field as an `HttpSemantics` field: the same octets. -/
+def field (f : Field) : HttpSemantics.Field := ⟨semBytes f.name, semBytes f.value⟩
+
+/-- A decoded field section as `HttpSemantics` sees it. -/
+def fields (fs : List Field) : List HttpSemantics.Field := fs.map field
+
+/-- Every octet is the engine form of its number. -/
+theorem byte_cases (p : UInt8 → Prop) (all : ∀ n : Fin 256, p (UInt8.ofNat n.val)) (b : UInt8) :
+    p b := by
+  have := all ⟨b.toNat, b.toNat_lt⟩
+  simpa using this
+
+/-- RFC 9110 section 5.6.2: the engine's token octets are `tchar`. -/
+theorem tokenByte_eq_tchar (b : UInt8) : tokenByte b = HttpSemantics.tchar (sem b) :=
+  byte_cases (fun b => tokenByte b = HttpSemantics.tchar (sem b)) (by decide +kernel) b
+
+/-- RFC 9113 section 8.2.1: the engine's uppercase test is `upper`. -/
+theorem upper_eq (b : UInt8) :
+    (decide (65 ≤ b.toNat) && decide (b.toNat ≤ 90)) = HttpSemantics.upper (sem b) := rfl
+
+/-- RFC 9110 section 5.5: the engine's field-value octets are field-vchar,
+    obs-text, SP and HTAB. -/
+theorem valueByte_eq (b : UInt8) :
+    (b == 9 || decide (32 ≤ b.toNat) && b != 127) =
+      (HttpSemantics.fieldVchar (sem b) || HttpSemantics.wsp (sem b)) :=
+  byte_cases (fun b => (b == 9 || decide (32 ≤ b.toNat) && b != 127) =
+    (HttpSemantics.fieldVchar (sem b) || HttpSemantics.wsp (sem b))) (by decide +kernel) b
+
+/-- RFC 9110 section 5.6.3: the engine's whitespace test is `wsp`. -/
+theorem wsp_eq (b : UInt8) : (b == 32 || b == 9) = HttpSemantics.wsp (sem b) :=
+  byte_cases (fun b => (b == 32 || b == 9) = HttpSemantics.wsp (sem b)) (by decide +kernel) b
+
+/-- RFC 9113 section 8.3: the colon that starts a pseudo-header name. -/
+theorem pseudo_eq (f : Field) : pseudo f = HttpSemantics.pseudo (field f).name := by
+  unfold pseudo HttpSemantics.pseudo field semBytes
+  cases f.name with
+  | nil => rfl
+  | cons b rest =>
+    simp only [List.head?_cons, List.map_cons]
+    exact byte_cases (fun b => (some b == some (58 : UInt8)) =
+      (some (sem b) == some (Wire.byte 58))) (by decide +kernel) b
+
+/-- RFC 9113 sections 8.2 and 8.2.1, RFC 9110 sections 5.1 and 5.5: the
+    engine's field check is `HttpSemantics.sentField` for HTTP/2, the full
+    token and field-value grammar with lowercase names, on received fields
+    too. This is the validation section 8.2.1 recommends beyond its
+    mandatory minimum (`SectionChoices.fullH2Validation`). -/
+theorem fieldValid_eq_sentField (f : Field) :
+    fieldValid f = HttpSemantics.sentField .http2 (field f) := by
+  have colon : ∀ b : UInt8, HttpSemantics.pseudo [sem b] = true → HttpSemantics.upper (sem b) = false :=
+    fun b => byte_cases (fun b => HttpSemantics.pseudo [sem b] = true →
+      HttpSemantics.upper (sem b) = false) (by decide +kernel) b
+  have ps := pseudo_eq f
+  unfold fieldValid HttpSemantics.sentField HttpSemantics.multiplexName HttpSemantics.fieldName
+    HttpSemantics.fieldValue HttpSemantics.fieldChars
+  simp only [← ps]
+  have value : f.value.all (fun b => b == 9 || decide (32 ≤ b.toNat) && b != 127) =
+      (field f).value.all (fun b => HttpSemantics.fieldVchar b || HttpSemantics.wsp b) := by
+    simp [field, semBytes, List.all_map, Function.comp_def, valueByte_eq]
+  have first : (f.value.head?.any fun b => b == 32 || b == 9) =
+      (field f).value.head?.any HttpSemantics.wsp := by
+    simp [field, semBytes, List.head?_map, Option.any_map, wsp_eq]
+  have last : (f.value.getLast?.any fun b => b == 32 || b == 9) =
+      (field f).value.getLast?.any HttpSemantics.wsp := by
+    simp [field, semBytes, List.getLast?_map, Option.any_map, wsp_eq]
+  rw [value, first, last]
+  have nameRule : ∀ tail : Bytes,
+      (!tail.isEmpty && tail.all (fun b => tokenByte b && !(decide (65 ≤ b.toNat) && decide (b.toNat ≤ 90)))) =
+        ((!(semBytes tail).isEmpty && (semBytes tail).all HttpSemantics.tchar) &&
+          !(semBytes tail).any HttpSemantics.upper) := by
+    intro tail
+    induction tail with
+    | nil => rfl
+    | cons b rest ih =>
+      simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, List.all_cons, semBytes,
+        List.map_cons, List.any_cons, tokenByte_eq_tchar, upper_eq] at ih ⊢
+      cases rest with
+      | nil => simp
+      | cons c more =>
+        simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, List.map_cons] at ih
+        rw [ih]
+        cases HttpSemantics.tchar (sem b) <;> cases HttpSemantics.upper (sem b) <;> simp
+  cases isPseudo : pseudo f with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [nameRule f.name]
+    simp only [field, Bool.and_assoc]
+  | true =>
+    simp only [↓reduceIte]
+    rw [nameRule (f.name.drop 1)]
+    have head : (semBytes f.name).any HttpSemantics.upper =
+        (semBytes (f.name.drop 1)).any HttpSemantics.upper := by
+      unfold pseudo at isPseudo
+      cases names : f.name with
+      | nil => rfl
+      | cons b rest =>
+        rw [names] at isPseudo
+        have plain := colon b (by
+          simp only [List.head?_cons] at isPseudo
+          revert isPseudo
+          exact byte_cases (fun b => (some b == some (58 : UInt8)) = true →
+            HttpSemantics.pseudo [sem b] = true) (by decide +kernel) b)
+        simp [semBytes, plain]
+    simp only [field, semBytes, List.map_drop] at head ⊢
+    rw [head]
+    simp only [Bool.and_assoc]
+
+#print axioms fieldValid_eq_sentField
+
+/-! ### Request rules that differ
+
+`classify` restates the request rules of RFC 9113 sections 8.2.2 and 8.3.1
+instead of using `HttpSemantics.sectionValid`, and the two disagree on
+these sections. Each is a decoded request on a new stream of a server. -/
+
+/-- A field from two ASCII strings. -/
+def asciiField (fieldName value : String) : Field := ⟨ascii fieldName, ascii value⟩
+
+/-- RFC 9113 section 8.2.2 and RFC 9110 section 10.1.4: TE may be present
+    in a request with no value other than "trailers", and TE members are
+    case-insensitive. `HttpSemantics` accepts `te: Trailers`; the engine
+    compares the octets exactly and treats the request as malformed. -/
+theorem te_case_differs :
+    let fs := [asciiField ":method" "GET", asciiField ":scheme" "https", asciiField ":path" "/",
+      asciiField ":authority" "example.com", asciiField "te" "Trailers"]
+    classify { role := .server } false 1 false fs = .malformed ∧
+    HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = true := by
+  decide +kernel
+
+/-- RFC 9113 section 8.3.1: ":path" "MUST NOT be empty for "http" or
+    "https" URIs". For another scheme an empty path is allowed, and
+    `HttpSemantics` accepts it; the engine treats it as malformed. -/
+theorem empty_path_differs :
+    let fs := [asciiField ":method" "GET", asciiField ":scheme" "foo", asciiField ":path" "",
+      asciiField ":authority" "example.com"]
+    classify { role := .server } false 1 false fs = .malformed ∧
+    HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = true := by
+  decide +kernel
+
+/-- RFC 9113 sections 8.3 and 8.3.1: ":path" carries the path and query of
+    the target URI, and a request with an invalid pseudo-header field is
+    malformed. `HttpSemantics` rejects a path with a space; the engine only
+    checks its first octet and delivers the request. -/
+theorem path_octets_differ :
+    let fs := [asciiField ":method" "GET", asciiField ":scheme" "https", asciiField ":path" "/a b",
+      asciiField ":authority" "example.com"]
+    classify { role := .server } false 1 false fs = .request false false none ∧
+    HttpSemantics.sectionValid .http2 .request (fun _ => false) (fun _ => false) (fields fs) = false := by
+  decide +kernel
+
+/-! ### Notices are the HTTP layer's message alphabet -/
+
+/-- RFC 9113 section 8.1: the part of an HTTP message a notice carries, in
+    `HttpSemantics.MessagePart`: a decoded header section, DATA content
+    without padding, or the trailer section. -/
+def messagePart (n : Notice) : Option HttpSemantics.MessagePart :=
+  match n.event with
+  | .request _ | .response _ | .informational _ _ | .promised _ _ =>
+    some (.headers (fields (n.fields.getD [])))
+  | .data _ _ | .tunnelData _ _ => some (.data (semBytes n.content))
+  | .trailers _ => some (.trailers (fields (n.fields.getD [])))
+  | _ => none
+
+/-- RFC 9113 sections 5.4.3 and 8.1: the framing evidence a notice gives, in
+    `HttpSemantics.Completion`: END_STREAM completes the message, loss of
+    the transport is a transport error and never a clean end. -/
+def completion (n : Notice) : Option HttpSemantics.Completion :=
+  match n.event with
+  | .endStream _ | .tunnelFin _ => some ⟨0, false, true, false, false⟩
+  | .transportLost _ => some ⟨0, false, false, false, true⟩
+  | _ => none
+
+/-- RFC 9113 sections 5.4.1, 5.4.2 and 7: the error a notice reports, in
+    `HttpSemantics.MessageError`, with the wire error code. A connection
+    error closes the connection. -/
+def messageError (n : Notice) : Option HttpSemantics.MessageError :=
+  match n.event with
+  | .reset _ e => some ⟨.stream, e.toNat, false⟩
+  | .tunnelReset _ => some ⟨.stream, Http2.ErrorCode.toNat .connectError, false⟩
+  | .error e => some ⟨.connection, e.toNat, true⟩
+  | .goaway _ e => if e == .noError then none else some ⟨.connection, e.toNat, false⟩
+  | _ => none
+
+/-- Notices about the connection, not about a message: the HTTP layer's
+    connection manager takes them (RFC 9113 sections 5.1, 6.5, 6.7, 6.8). -/
+def connectionNotice (n : Notice) : Bool :=
+  match n.event with
+  | .opened _ | .closed _ | .goaway _ _ | .pingAck _ | .settings _ _
+  | .encoderSettings _ | .decoderSettings _ => true
+  | _ => false
+
+/-- Every notice the engine can queue has a place above: a message part, a
+    completion, an error, or the connection manager. No event is dropped. -/
+theorem notice_covered (n : Notice) :
+    (messagePart n).isSome = true ∨ (completion n).isSome = true ∨
+      (messageError n).isSome = true ∨ connectionNotice n = true := by
+  unfold messagePart completion messageError connectionNotice
+  cases n.event <;> simp
+
+/-- The octets of a message part are the notice's own: converting back gives
+    the content the engine queued, with no padding (RFC 9113 section 6.1). -/
+theorem data_part_content (n : Notice) (bs : Wire.Bytes)
+    (part : messagePart n = some (.data bs)) : engBytes bs = n.content := by
+  unfold messagePart at part
+  split at part <;>
+    first
+    | (simp only [Option.some.injEq, HttpSemantics.MessagePart.data.injEq] at part
+       subst part
+       simp)
+    | simp at part
+
+/-! ### What the HTTP layer sends -/
+
+/-- An `HttpSemantics` field as an engine field: the same octets. -/
+def unfield (f : HttpSemantics.Field) : Field := ⟨engBytes f.name, engBytes f.value⟩
+
+@[simp] theorem field_unfield (f : HttpSemantics.Field) : field (unfield f) = f := by
+  simp [field, unfield]
+
+/-- RFC 9113 section 8.1: the engine calls that send one message the HTTP
+    layer generated (`HttpSemantics.SentMessage`) on a stream: its header
+    section, its content, then its trailer section, END_STREAM on the last.
+    The driver splits content further to fit the flow-control windows. -/
+def sendInputs (stream : Nat) (m : HttpSemantics.SentMessage) : List Input :=
+  [.sendHeaders stream (m.content.isEmpty && m.trailers.isEmpty) (m.headers.map unfield)] ++
+  (if m.content.isEmpty then [] else
+    [.sendData stream m.trailers.isEmpty none (engBytes m.content)]) ++
+  (if m.trailers.isEmpty then [] else [.sendHeaders stream true (m.trailers.map unfield)])
+
+/-- Every field of a message `HttpSemantics` lets the HTTP layer send over
+    HTTP/2 passes the engine's field check, in headers and in trailers. -/
+theorem sent_fields_pass (ctx : HttpSemantics.SendContext) (kind : HttpSemantics.MessageKind)
+    (representation : Option Nat) (out : HttpSemantics.SentMessage)
+    (valid : HttpSemantics.SentMessageValid .http2 ctx kind representation out) :
+    ∀ f ∈ out.headers ++ out.trailers, fieldValid (unfield f) = true := by
+  intro f member
+  have sent := List.all_eq_true.mp valid.2.2.2.1 f member
+  rw [fieldValid_eq_sentField, field_unfield]
+  exact sent
+
+/-- The octets the HTTP layer hands down are the octets sent: the content
+    of the DATA call converts back to the message's content. -/
+theorem sent_content_kept (stream : Nat) (m : HttpSemantics.SentMessage) (last : Bool)
+    (padding : Option Bytes) (data : Bytes)
+    (call : Input.sendData stream last padding data ∈ sendInputs stream m) :
+    semBytes data = m.content ∧ padding = none := by
+  unfold sendInputs at call
+  simp only [List.mem_append, List.mem_singleton, reduceCtorEq, false_or] at call
+  rcases call with call | call
+  · split at call
+    · cases call
+    · simp only [List.mem_singleton, Input.sendData.injEq] at call
+      obtain ⟨_, _, rfl, rfl⟩ := call
+      simp
+  · split at call <;> simp at call
+
 end Http2Spec.Interface.Agreement
