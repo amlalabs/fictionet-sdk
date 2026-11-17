@@ -22,6 +22,7 @@ structure ReceivingCertificate (kind : Kind) (receiving : Message) (method : Opt
   tunnelKind : tunnel = true → kind = .request
   active : receivingOpen = true → receiving.status ≠ none →
     receiving.phase = .body ∨ receiving.phase = .trailers
+  fresh : receiving.phase = .initial → receiving = {}
 
 abbrev CheckedReceiving (row : Stream) : Prop :=
   ReceivingCertificate row.kind row.receiving (values row.requestFields ":method").head?
@@ -32,9 +33,10 @@ theorem empty_checked_receiving (row : Stream) (empty : row.receiving = {})
   constructor <;> first | exact tunnelKind | simp [empty]
 
 theorem CheckedReceiving.no_response (row : Stream) (absent : row.receiving.status = none)
-    (tunnelKind : row.tunnel = true → row.kind = .request := by simp) :
+    (tunnelKind : row.tunnel = true → row.kind = .request := by simp)
+    (fresh : row.receiving.phase = .initial → row.receiving = {} := by simp) :
     CheckedReceiving row := by
-  constructor <;> first | exact tunnelKind | simp [absent]
+  constructor <;> first | exact tunnelKind | exact fresh | simp [absent]
 
 theorem CheckedReceiving.keep {old : Stream} (valid : CheckedReceiving old) (next : Stream)
     (received : next.receiving = old.receiving) (kind : next.kind = old.kind)
@@ -55,6 +57,7 @@ theorem CheckedReceiving.keep {old : Stream} (valid : CheckedReceiving old) (nex
     simpa only [received] using checked previous
   · exact tunnelKind
   · simpa only [received] using fun live known => valid.active (openHalf live) known
+  · simpa only [received] using valid.fresh
 
 theorem CheckedReceiving.closed {old : Stream} (valid : CheckedReceiving old) (next : Stream)
     (fields : next.receiving.fields = old.receiving.fields)
@@ -62,7 +65,8 @@ theorem CheckedReceiving.closed {old : Stream} (valid : CheckedReceiving old) (n
     (method : (values next.requestFields ":method").head? = (values old.requestFields ":method").head?)
     (started : next.receiving.status ≠ none → next.receiving.phase ≠ .initial)
     (closed : next.receivingOpen = false)
-    (tunnelKind : next.tunnel = true → next.kind = .request) : CheckedReceiving next := by
+    (tunnelKind : next.tunnel = true → next.kind = .request)
+    (fresh : next.receiving.phase = .initial → next.receiving = {}) : CheckedReceiving next := by
   constructor
   · simpa only [fields, status, method] using valid.response
   · simpa only [status, kind] using valid.message
@@ -70,6 +74,7 @@ theorem CheckedReceiving.closed {old : Stream} (valid : CheckedReceiving old) (n
   · simp [closed]
   · exact tunnelKind
   · simp [closed]
+  · exact fresh
 
 /-- Learning an unknown request method cannot make a previously accepted
 response declaration malformed: with an unknown method the engine has
@@ -131,6 +136,7 @@ theorem CheckedReceiving.reveal {old : Stream} (valid : CheckedReceiving old) (n
     simpa only [received] using prior
   · simpa only [tunnel, kind] using valid.tunnelKind
   · simpa only [received, opened] using valid.active
+  · simpa only [received] using valid.fresh
 
 theorem CheckedReceiving.shut {row : Stream} (valid : CheckedReceiving row) :
     CheckedReceiving { row with receivingOpen := false } :=
@@ -146,6 +152,7 @@ theorem CheckedReceiving.data {row : Stream} (valid : CheckedReceiving row)
   · exact valid.started
   · simp [body]
   · exact valid.tunnelKind
+  · simp [body]
   · simp [body]
 
 theorem CheckedReceiving.headers (row : Stream) (fields : List FieldLine) (status : Nat) (tunnel : Bool)
@@ -164,6 +171,7 @@ theorem CheckedReceiving.headers (row : Stream) (fields : List FieldLine) (statu
   · simp
   · exact tunnelKind
   · simp
+  · simp
 
 theorem CheckedReceiving.trailers {row : Stream} (valid : CheckedReceiving row)
     (complete : LengthComplete row row.receiving) :
@@ -176,6 +184,7 @@ theorem CheckedReceiving.trailers {row : Stream} (valid : CheckedReceiving row)
     exact complete
   · exact valid.tunnelKind
   · simp
+  · simp
 
 theorem CheckedReceiving.finish {row : Stream} (valid : CheckedReceiving row) :
     CheckedReceiving { row with
@@ -187,6 +196,7 @@ theorem CheckedReceiving.finish {row : Stream} (valid : CheckedReceiving row) :
   · simp
   · simp
   · exact valid.tunnelKind
+  · simp
   · simp
 
 theorem CheckedReceiving.reset {row : Stream} (valid : CheckedReceiving row) :
@@ -202,6 +212,7 @@ theorem CheckedReceiving.reset {row : Stream} (valid : CheckedReceiving row) :
     · simp
     · simp
     · exact valid.tunnelKind
+    · simp
     · simp
 
 theorem values_of_same_pairs (old next : List FieldLine)
@@ -250,9 +261,26 @@ def ResponseState (state : Connection) : Prop :=
 theorem initial_response_state (c : Config) (n : Negotiated) : ResponseState (initial c n) := by
   simp [ResponseState, initial]
 
+theorem absent_content_rule (defined : Option Bool) :
+    (Http3Spec.contentLengthRule defined .absent).2 = (none, false) := by
+  cases defined with
+  | none => rfl
+  | some value => cases value <;> rfl
+
+/-- Before the final initial section, the actual receive cache is empty;
+the retained request method and rejected-request context still apply. -/
+theorem checked_initial_meaning {row : Stream} (checked : CheckedReceiving row)
+    (initial : row.receiving.phase = .initial) (notTunnel : row.tunnel = false) (interim : Bool) :
+    receivingMeaning row interim = initialMessageMeaning row interim := by
+  have emptyLength : Http3Spec.contentLengthOf (protocolFields []) = .absent := by decide +kernel
+  simp only [receivingMeaning, checked.fresh initial, emptyLength, absent_content_rule,
+    initialMessageMeaning, notTunnel]
+  rfl
+
 #print axioms received_length_reveal
 #print axioms length_applies_reveal
 #print axioms CheckedReceiving.reveal
 #print axioms PushContext.linked_method_reveal
+#print axioms checked_initial_meaning
 
 end Http3Engine.Refinement

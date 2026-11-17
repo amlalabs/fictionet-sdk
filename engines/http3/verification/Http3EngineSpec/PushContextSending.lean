@@ -9,16 +9,17 @@ theorem PushContext.serverStreams {c : Config} {state : Connection} (valid : Pus
   constructor
   · intro id row found
     have old := valid.row (same ▸ found)
-    refine ⟨old.1, ?_, ?_⟩
+    refine ⟨old.1, ?_, ?_, old.2.2.2⟩
     · intro client; simp [server] at client
     · intro client; simp [server] at client
   · intro client; simp [server] at client
 
 theorem PushContext.putServer {c : Config} {state : Connection} (valid : PushContext c state)
-    (server : c.role = .server) (id : Nat) (row : Stream) (closed : row.receivingOpen = false) :
+    (server : c.role = .server) (id : Nat) (row : Stream) (closed : row.receivingOpen = false)
+    (notPrefix : row.kind ≠ .pushPrefix := by simp) :
     PushContext c (Http3Engine.putStream state id row) := by
   apply valid.putStream id row
-  · refine ⟨?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, fun prefixKind => False.elim (notPrefix prefixKind)⟩
     · intro _ _ opened; simp [closed] at opened
     · intro client; simp [server] at client
     · intro client; simp [server] at client
@@ -30,11 +31,12 @@ theorem PushContext.sendRequest {c : Config} {state : Connection} (valid : PushC
   unfold Http3Engine.sendRequest
   apply PushContext.emit
   apply PushContext.afterSendSection
-  apply PushContext.putOther valid
+  refine PushContext.putOther valid id _ ?_ ?_ ?_ ?_
   · simp
   · simp
   · intro client
     exact valid.noAlias client (by omega)
+  · simp
 
 theorem PushContext.headersOutput {c : Config} {state : Connection} (valid : PushContext c state)
     {id : Nat} {old : Stream} (found : state.streams id = some old)
@@ -143,6 +145,7 @@ theorem PushContext.openPush {c : Config} {state : Connection} (valid : PushCont
   · exact valid.serverStreams server _ rfl
   · exact server
   · rfl
+  · simp
 
 theorem PushContext.sendPromise {c : Config} {state : Connection} (valid : PushContext c state)
     (parent push : Nat) (fields : List FieldLine) (sec : Section) (server : c.role = .server) :
@@ -211,13 +214,14 @@ theorem PushContext.openUnknown {c : Config} {state : Connection} (valid : PushC
     PushContext c (Http3Engine.openUnknown state id kind bytes error) := by
   unfold Http3Engine.openUnknown
   apply PushContext.emit
-  apply PushContext.putOther valid
+  refine PushContext.putOther valid id _ ?_ ?_ ?_ ?_
   · simp
   · simp
   · intro client
     apply valid.noAlias client
     simp only [client, ite_true] at localName
     omega
+  · simp
 
 #print axioms PushContext.sendRequest
 #print axioms PushContext.sendHeaders

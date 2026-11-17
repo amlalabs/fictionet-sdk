@@ -47,21 +47,21 @@ theorem ResponseState.peerPrefix {state : Connection} (valid : ResponseState sta
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
       · split
         · exact valid
         · apply valid.putStream
-          exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+          exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
       · apply valid.putStream
-        exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+        exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
 
 theorem ResponseState.peerPushId {state : Connection} (valid : ResponseState state)
     (c : Config) (id push : Nat) : ResponseState (Http3Engine.peerPushId c state id push) := by
@@ -96,7 +96,7 @@ theorem ResponseState.peerPushId {state : Connection} (valid : ResponseState sta
                 { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) }
                 with pushCount := state.pushCount + if previous.fields = none then 1 else 0 } := by
             apply valid.putStream
-            exact CheckedReceiving.no_response _ absent (by simp [noTunnel])
+            exact CheckedReceiving.no_response _ absent (by simp [noTunnel]) declaration.fresh
           split
           · exact counted.cancelStream c id .requestCancelled
           · exact counted
