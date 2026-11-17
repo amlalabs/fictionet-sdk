@@ -74,3 +74,7 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsPoolCoverage
 
 @[default_target] lean_lib DnsPendingNames
+
+@[default_target] lean_lib DnsResponseExists
+
+@[default_target] lean_lib DnsMalformedExists
