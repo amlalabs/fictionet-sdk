@@ -39,3 +39,4 @@ package protoModbus where
 
 @[default_target] lean_lib ModbusFifoRequest
 @[default_target] lean_lib ModbusMeiRequest
+@[default_target] lean_lib ModbusDiagnosticRequest

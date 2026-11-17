@@ -170,6 +170,44 @@ theorem decode_mei (data : Bytes) :
 
 #print axioms decode_mei
 
+def diagnosticFields (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  match data with
+  | s1 :: s0 :: rest =>
+      match Modbus.DiagSub.ofCode? (Modbus.be16 s1 s0) with
+      | none => .error .reservedSubfunction
+      | some sub =>
+          match Modbus.decodeDiagData sub rest with
+          | some request => .ok (.diagnostics request)
+          | none => .error (.illegalDiagnosticData sub)
+  | _ => .error .lengthMismatch
+
+def diagnostic (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
+  if 252 < data.length then .error .pduTooLong else diagnosticFields data
+
+theorem decode_diagnostic (data : Bytes) :
+    Modbus.decodeRequest (Wire.byte 8 :: data) = diagnostic data := by
+  have heq : Modbus.decodeRequest (Wire.byte 8 :: data) =
+      (match (if data.length + 1 > 253 then .error .pduTooLong
+        else diagnosticFields data : Except Modbus.RequestError Modbus.Request) with
+      | .error e => .error e
+      | .ok req => if req.staticAddressOk then .ok req else .error .addressOutOfRange) := by
+    rfl
+  rw [heq]
+  by_cases hl : 252 < data.length
+  · simp [diagnostic, hl, show 253 < data.length + 1 by omega]
+  · simp only [diagnostic, hl, show ¬253 < data.length + 1 by omega, ↓reduceIte]
+    match data with
+    | s1 :: s0 :: rest =>
+      simp only [diagnosticFields]
+      cases Modbus.DiagSub.ofCode? (Modbus.be16 s1 s0) with
+      | none => rfl
+      | some sub =>
+        cases hdata : Modbus.decodeDiagData sub rest <;>
+          simp [hdata, Modbus.Request.staticAddressOk]
+    | [] | [_] => rfl
+
+#print axioms decode_diagnostic
+
 def read (fc : Nat) (data : Bytes) : Except Modbus.RequestError Modbus.Request :=
   if data.length > 252 then .error .pduTooLong
   else match data with
