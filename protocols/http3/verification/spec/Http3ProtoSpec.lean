@@ -1388,9 +1388,12 @@ def Frame.dataLen : Frame → Nat
 
 /-! ## Interface: the codec as the engine uses it
 
-Below the codec are the octets of QUIC streams (RFC 9000 Section 2). Above
-it is the HTTP/3 engine (`Http3EngineSpec`), whose adapter calls the codec
-and the QPACK codec (`Qpack.Interface`). A codec is five calls (`Codec`).
+Below the codec are ordered stream octets. The network binding uses QUIC
+(RFC 9000 Section 2). Above it is the HTTP/3 engine (`Http3EngineSpec`).
+`Codec` gives five whole-input mathematical meanings. The runtime parser
+interface is `Streaming.VarintReader` and `Streaming.FrameReader` in the
+`Http3Streaming` module.
+It does not require retaining an entire frame or its accumulated DATA.
 
 * Receive. A peer's unidirectional stream starts with its type, and a push
   stream then has its push ID, each one variable-length integer
@@ -1404,12 +1407,14 @@ and the QPACK codec (`Qpack.Interface`). A codec is five calls (`Codec`).
   unidirectional stream this endpoint opens as `EncodesUniHeader` allows.
   Each write returns octets whenever some encoding exists.
 
-`CodecObligations`, at the end, is what a codec implementation proves. -/
+`CodecObligations` constrains the whole-input view. The incremental interfaces
+have concrete state, result transfer, source suffix, and chunking obligations.
+Their completed runs recover these same whole-input meanings. -/
 
 namespace Interface
 
-/-- A codec's calls. Rust: `ReadStreamHeader`, `ReadFrame` and the frame
-and stream header writers the engine's adapter calls. -/
+/-- Whole-input meanings. A streaming implementation uses a ghost completed
+trace to expose this view, not a runtime whole-frame buffer. -/
 structure Codec where
   /-- Read one variable-length integer: a stream type or a push ID. -/
   readVarint : Bytes → Option (Nat × Bytes)
@@ -1488,7 +1493,8 @@ example : (decodeVarint [0x01, 0x00]).bind (fun p => decodeVarint p.2) = some (0
 
 /-! ### Obligations -/
 
-/-- What a codec implementation proves. -/
+/-- What the whole-input codec view proves. Runtime streaming also discharges
+its concrete incremental obligations and completion bridges. -/
 structure CodecObligations (c : Codec) : Prop where
   /-- Variable-length integers are read as RFC 9000 Section 16 states. -/
   readVarint : ∀ b, c.readVarint b = decodeVarint b
@@ -1506,5 +1512,204 @@ structure CodecObligations (c : Codec) : Prop where
   writeUniHeaderComplete : ∀ h, (∃ b, EncodesUniHeader h b) → ∃ b, c.writeUniHeader h = some b
 
 end Interface
+
+/-! ## Incremental wire interface
+
+RFC 9114 sections 6.2 and 7.1 use QUIC variable integers at stream and frame
+boundaries. A partial integer needs at most seven retained octets. It is decoded
+once when complete. Payload streaming below does not buffer a complete frame.
+The existing whole-input functions remain the byte meanings.
+-/
+
+namespace Streaming
+
+inductive Varint where
+  | first
+  | tail (first : UInt8) (bytes : Bytes)
+  deriving DecidableEq, Repr
+
+def Varint.prefix : Varint → Bytes
+  | .first => []
+  | .tail byte bytes => byte :: bytes
+
+def Varint.Valid : Varint → Prop
+  | .first => True
+  | .tail byte bytes => bytes.length + 1 < varintLength byte
+
+instance (state : Varint) : Decidable state.Valid := by
+  cases state <;> unfold Varint.Valid <;> infer_instance
+
+inductive VarintResult where
+  | more (state : Varint)
+  | value (value : Nat) (rest : Bytes)
+  deriving DecidableEq, Repr
+
+/-- Copy at most the missing header bytes. A large source suffix stays with
+the caller. The completed header is decoded exactly once; an incomplete header
+is not passed repeatedly to `decodeVarint`. -/
+def varintTail (first : UInt8) (stored input : Bytes) : VarintResult :=
+  let width := varintLength first
+  let needed := width - (stored.length + 1)
+  if input.length < needed then .more (.tail first (stored ++ input))
+  else
+    let header := first :: (stored ++ input.take needed)
+    .value (beValue header % 2 ^ (8 * width - 2)) (input.drop needed)
+
+def Varint.feed : Varint → Bytes → VarintResult
+  | .first, [] => .more .first
+  | .first, byte :: rest => varintTail byte [] rest
+  | .tail byte stored, input => varintTail byte stored input
+
+theorem varint_width (byte : UInt8) : 1 ≤ varintLength byte ∧ varintLength byte ≤ 8 := by
+  have bits := byte.toNat_lt
+  have high : byte.toNat / 64 ≤ 3 := by omega
+  exact ⟨Nat.one_le_two_pow, Nat.pow_le_pow_right (by decide) high⟩
+
+private theorem decode_with_prefix (first : UInt8) (stored input : Bytes)
+    (room : stored.length + 1 ≤ varintLength first) :
+    decodeVarint ((first :: stored) ++ input) =
+      if input.length < varintLength first - (stored.length + 1) then none
+      else some (beValue (first :: (stored ++ input.take (varintLength first - (stored.length + 1)))) %
+        2 ^ (8 * varintLength first - 2), input.drop (varintLength first - (stored.length + 1))) := by
+  have takeEq : ((first :: stored) ++ input).take (varintLength first) =
+      (first :: stored) ++ input.take (varintLength first - (stored.length + 1)) := by
+    rw [List.take_append, List.take_of_length_le (by simpa using room)]
+    rfl
+  have dropEq : ((first :: stored) ++ input).drop (varintLength first) =
+      input.drop (varintLength first - (stored.length + 1)) := by
+    rw [List.drop_append, List.drop_eq_nil_of_le (by simpa using room)]
+    rfl
+  change (if ((first :: stored) ++ input).length < varintLength first then none
+    else some (beValue (((first :: stored) ++ input).take (varintLength first)) %
+      2 ^ (8 * varintLength first - 2), ((first :: stored) ++ input).drop (varintLength first))) = _
+  rw [takeEq, dropEq]
+  have same : ((first :: stored) ++ input).length < varintLength first ↔
+      input.length < varintLength first - (stored.length + 1) := by
+    simp only [List.length_append, List.length_cons]
+    omega
+  by_cases short : input.length < varintLength first - (stored.length + 1)
+  · rw [ite_eq_left (same.mpr short), ite_eq_left short]
+  · rw [ite_eq_right (fun h => short (same.mp h)), ite_eq_right short]
+    rfl
+
+theorem decodeVarint_append {bytes rest : Bytes} {value : Nat}
+    (decoded : decodeVarint bytes = some (value, rest)) (future : Bytes) :
+    decodeVarint (bytes ++ future) = some (value, rest ++ future) := by
+  cases bytes with
+  | nil => cases decoded
+  | cons first stored =>
+      simp only [decodeVarint] at decoded
+      split at decoded
+      · cases decoded
+      · rename_i enough
+        have room : varintLength first ≤ (first :: stored).length := by omega
+        simp only [Option.some.injEq, Prod.mk.injEq] at decoded
+        rcases decoded with ⟨rfl, rfl⟩
+        have large : ¬ ((first :: stored) ++ future).length < varintLength first := by
+          simp only [List.length_append]
+          omega
+        change (if ((first :: stored) ++ future).length < varintLength first then none else _) = _
+        rw [ite_eq_right large, List.take_append_of_le_length room, List.drop_append_of_le_length room]
+
+/-- Exact whole-input meaning. On incomplete input, all accepted bytes are
+in the bounded header state. On completion, the source suffix is untouched. -/
+def VarintResult.Meaning (before : Varint) (input : Bytes) : VarintResult → Prop
+  | .more state => state.Valid ∧ state.prefix = before.prefix ++ input ∧
+      decodeVarint (before.prefix ++ input) = none
+  | .value number rest => decodeVarint (before.prefix ++ input) = some (number, rest)
+
+private theorem varintTail_meaning (first : UInt8) (stored input : Bytes)
+    (room : stored.length + 1 ≤ varintLength first) :
+    VarintResult.Meaning (.tail first stored) input (varintTail first stored input) := by
+  simp only [varintTail]
+  split
+  · rename_i short
+    refine ⟨?_, rfl, ?_⟩
+    · simp only [Varint.Valid, List.length_append]
+      omega
+    · exact (decode_with_prefix first stored input room).trans (ite_eq_left short)
+  · rename_i enough
+    exact (decode_with_prefix first stored input room).trans (ite_eq_right enough)
+
+theorem Varint.feed_meaning (state : Varint) (input : Bytes) (valid : state.Valid) :
+    VarintResult.Meaning state input (state.feed input) := by
+  cases state with
+  | first =>
+      cases input with
+      | nil => exact ⟨trivial, rfl, rfl⟩
+      | cons first rest =>
+          have meaning := varintTail_meaning first [] rest (varint_width first).1
+          cases h : varintTail first [] rest <;> simpa [Varint.feed, h, VarintResult.Meaning, Varint.prefix] using meaning
+  | tail first stored => exact varintTail_meaning _ _ _ (Nat.le_of_lt valid)
+
+theorem Varint.retained (state : Varint) (valid : state.Valid) : state.prefix.length ≤ 7 := by
+  cases state with
+  | first => simp [Varint.prefix]
+  | tail first stored =>
+      have width := (varint_width first).2
+      simp only [Varint.Valid] at valid
+      simp only [Varint.prefix, List.length_cons]
+      omega
+
+/-- The partial-header relation is a residual meaning for every future
+suffix. Completing an integer also preserves every following byte. -/
+theorem Varint.feed_future (state : Varint) (input future : Bytes) (valid : state.Valid) :
+    match state.feed input with
+    | .more next => decodeVarint (state.prefix ++ input ++ future) = decodeVarint (next.prefix ++ future)
+    | .value value rest => decodeVarint (state.prefix ++ input ++ future) = some (value, rest ++ future) := by
+  have meaning := state.feed_meaning input valid
+  cases fed : state.feed input with
+  | more next =>
+      simp only [fed, VarintResult.Meaning] at meaning ⊢
+      rw [meaning.2.1]
+  | value value rest =>
+      simp only [fed, VarintResult.Meaning] at meaning ⊢
+      exact decodeVarint_append meaning future
+
+inductive VarintRead (σ : Type) where
+  | more (state : σ)
+  | value (number : Nat) (rest : Bytes)
+
+def VarintRead.view {σ : Type} (view : σ → Varint) : VarintRead σ → VarintResult
+  | .more state => .more (view state)
+  | .value number rest => .value number rest
+
+structure VarintReader (σ : Type) where
+  start : σ
+  feed : σ → Bytes → VarintRead σ
+  view : σ → Varint
+
+/-- A concrete parser-state interface used by stream types, push IDs,
+SETTINGS fields and frame type/length headers. -/
+structure VarintObligations {σ : Type} (reader : VarintReader σ) : Prop where
+  start : reader.view reader.start = .first
+  feed : ∀ state input, (reader.feed state input).view reader.view = (reader.view state).feed input
+
+def varintReference : VarintReader Varint := ⟨.first, fun state input =>
+  match state.feed input with
+  | .more next => .more next
+  | .value number rest => .value number rest, id⟩
+theorem varintReference_meets : VarintObligations varintReference := by
+  refine ⟨rfl, ?_⟩
+  intro state input
+  change VarintRead.view id (match state.feed input with
+    | .more next => .more next
+    | .value number rest => .value number rest) = state.feed input
+  cases state.feed input <;> rfl
+
+example : Varint.first.feed [0x40] = .more (.tail 0x40 []) := by decide
+example : (Varint.tail 0x40 []).feed [0x25, 0xff] = .value 37 [0xff] := by decide
+example : Varint.first.feed [0xc2, 0x19, 0x7c, 0x5e] =
+    .more (.tail 0xc2 [0x19, 0x7c, 0x5e]) := by decide
+example : (Varint.tail 0xc2 [0x19, 0x7c, 0x5e]).feed [0xff, 0x14, 0xe8, 0x8c, 0] =
+    .value 151288809941952652 [0] := by decide
+example : ¬ (Varint.tail 0x40 [0x25]).Valid := by decide
+
+#print axioms Varint.feed_meaning
+#print axioms Varint.feed_future
+#print axioms Varint.retained
+#print axioms varintReference_meets
+
+end Streaming
 
 end Http3Spec
