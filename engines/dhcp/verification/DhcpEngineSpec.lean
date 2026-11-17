@@ -1,4 +1,7 @@
-import DhcpEngineSpec.Behavior
+module
+public import DhcpEngineSpec.Behavior
+import all Batteries.Data.Except
+@[expose] public section
 
 namespace DhcpEngineSpec
 
@@ -460,7 +463,11 @@ structure ClientState where
   every later message carries the configured request list unchanged. -/
   discoverSent : Bool := false
   previousAddress : Option IPv4 := none
-  forbiddenRemembered : List IPv4 := []
+  /-- RFC 2131 section 3.2: after a reboot NAK, use full discovery rather
+  than fall back to the rejected saved lease. A fresh checked lease ends
+  this restriction. The former address history incorrectly prohibited
+  reusing a later lease of the same address and retained past rejections. -/
+  rebootRejected : Bool := false
   outputs : List ClientOutput := []
   deriving DecidableEq, Repr
 
@@ -707,7 +714,7 @@ def giveUpClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientStat
   else match s.phase, s.remembered with
   | .rebooting, some l =>
       if c.rebootFallback && !(reached s.now l.expires) &&
-          !s.forbiddenRemembered.contains l.configuration.address then
+          !s.rebootRejected then
         { s with phase := .bound, lease := some l, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
       else restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
   | _, _ => restartClient r { s with outputs := s.outputs ++ [.notice .failedAndRestarting] }
@@ -794,13 +801,15 @@ collection window at the first offer. Arrival never postpones the window. -/
 def collectOffer (c : ClientConfig) (s : ClientState) (m : Message) : ClientState :=
   { s with offers := s.offers ++ [m], chooseAt := some (s.chooseAt.getD (s.now + c.collectMilliseconds)) }
 
-/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: NAK immediately withdraws use,
-and a reboot NAK permanently invalidates that remembered address. -/
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: NAK immediately withdraws use.
+A reboot NAK invalidates saved-lease fallback until a fresh lease is
+accepted through discovery. It does not permanently blacklist an address. -/
 def nakClient (r : Entropy) (s : ClientState) : ClientState :=
   let stopped := s.lease.toList.map (fun l => ClientOutput.notice (.stopAddress l.configuration.address))
-  let forbidden := if s.phase == .rebooting then
-      s.remembered.toList.map (·.configuration.address) else []
-  restartClient r { s with forbiddenRemembered := forbidden ++ s.forbiddenRemembered, previousAddress := s.lease.map (·.configuration.address), outputs := s.outputs ++ stopped }
+  restartClient r { s with
+    rebootRejected := s.rebootRejected || s.phase == .rebooting
+    previousAddress := s.lease.map (·.configuration.address)
+    outputs := s.outputs ++ stopped }
 
 /-- RFC 2131 section 4.4.5: fuzz missing default timer values using fresh
 entropy, with a radius bounded by the strict timer gaps. Explicit server
@@ -829,7 +838,9 @@ def acceptAck (c : ClientConfig) (r : Entropy) (s : ClientState) (m : Message) (
       outputs := s.outputs ++ vendorNotices c m }
     if s.phase == .requesting || s.phase == .rebooting then
       { s with candidate := some ⟨l⟩, nextAt := none, outputs := s.outputs ++ [.checkAddress l.configuration.address 0 c.hwAddr] }
-    else { s with phase := .bound, lease := some l, candidate := none, nextAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
+    else { s with
+      phase := .bound, lease := some l, candidate := none, nextAt := none
+      rebootRejected := false, outputs := s.outputs ++ [.notice (.initialized l.configuration)] }
 
 /-- RFC 2131 section 4.4.3: INFORM applies configuration to the existing
 external address and never manufactures a lease from the ACK. -/
@@ -849,7 +860,7 @@ def bindClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
     | some old => if old != l.configuration.address then
         [ClientOutput.notice (.addressChanged old l.configuration.address)] else []
     | none => []
-  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
+  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, rebootRejected := false, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
 
 /-- RFC 2131 sections 3.1 and 4.4.1: DECLINE is mandatory after conflict,
 then at least ten seconds plus startup jitter precede another DISCOVER. -/
@@ -870,7 +881,7 @@ saved lease, with the same client identity configured for the interface. -/
 def bootClient (r : Entropy) (s : ClientState) (saved : Option Lease) : ClientState :=
   let s := restartClient r { s with lastXid := none }
   match saved with
-  | some l => if s.forbiddenRemembered.contains l.configuration.address then s
+  | some l => if s.rebootRejected then s
       else { s with phase := .initReboot, remembered := some l, nextAt := some s.now }
   | none => s
 
