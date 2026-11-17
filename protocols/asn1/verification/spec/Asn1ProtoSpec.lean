@@ -446,9 +446,9 @@ def readLength : Bytes → Except Error (Nat × Bytes)
     else if b.toNat = 255 then .error .lengthReserved     -- 8.1.3.5 c)
     else
       let k := b.toNat - 128                              -- 8.1.3.5 b)
-      if rest.length < k then .error .truncated
+      let ds := rest.take k
+      if ds.length < k then .error .truncated
       else
-        let ds := rest.take k
         -- 10.1: fewest octets. The long form is needed only for lengths
         -- above 127, and the first subsequent octet must not be zero.
         if (ds.head?.map UInt8.toNat) = some 0 ∨ bigEndian ds < 128 then
@@ -470,8 +470,9 @@ def readTlv (b : Bytes) : Except Error (Header × Bytes × Bytes) :=
     match readLength r1 with
     | .error e => .error e
     | .ok (len, r2) =>
-      if r2.length < len then .error .truncated
-      else .ok (⟨t, cons, len⟩, r2.take len, r2.drop len)
+      let contents := r2.take len
+      if contents.length < len then .error .truncated
+      else .ok (⟨t, cons, len⟩, contents, r2.drop len)
 
 /-- The tag of the TLV at the start of `b`, when its header reads. -/
 def tlvTag? (b : Bytes) : Option Tag :=
@@ -505,7 +506,8 @@ no end-of-contents octets since the length is definite (8.1.1.2, 8.1.5). -/
 def Node.encode : Node → Bytes
   | .prim t c => identifierOctets t false ++ lengthOctets c.length ++ c
   | .cons t cs =>
-    identifierOctets t true ++ lengthOctets (Node.encodeAll cs).length ++ Node.encodeAll cs
+    let contents := Node.encodeAll cs
+    identifierOctets t true ++ lengthOctets contents.length ++ contents
 /-- The concatenated encodings of a list of nodes. -/
 def Node.encodeAll : List Node → Bytes
   | [] => []

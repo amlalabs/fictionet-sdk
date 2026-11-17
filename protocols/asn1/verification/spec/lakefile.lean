@@ -9,3 +9,4 @@ package asn1Spec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Asn1ProtoSpec
+@[default_target] lean_lib Asn1Work
