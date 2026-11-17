@@ -223,7 +223,7 @@ theorem timeout_resume (entropy : Entropy) :
   have receiveFirst : ServerTransition config entropy {} (.receive (packet 1)) .consumed first :=
     .receive (.discoverOffer _ _ 0 0xc000020a _ _ _ rfl rfl rfl rfl (by decide)
       (Or.inl (by decide)) (reply_allowed _ _ _ rfl)
-      (Or.inl ⟨rfl, by simp [packet]⟩)) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [packet]⟩) (Or.inr (by decide))) rfl (by decide)
   have drain : ServerTransition config entropy first .drain
       (.output (some (.send ⟨reply 1, destination 1⟩))) drained :=
     .drain _ _ [] rfl (by intro bs unavailable h; cases h)
@@ -234,7 +234,7 @@ theorem timeout_resume (entropy : Entropy) :
       (.receive (packet 2)) .consumed resumed :=
     .receive (.discoverOffer _ _ 0 0xc000020a _ _ _ rfl rfl rfl rfl (by decide)
       (Or.inl (by decide)) (reply_allowed _ _ _ rfl)
-      (Or.inl ⟨rfl, by simp [packet]⟩)) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [packet]⟩) (Or.inr (by decide))) rfl (by decide)
   exact ⟨.append (.append (.append (.append (.append initial receiveFirst) drain) blocked)
     tick) receiveSecond, by decide, rfl⟩
 
