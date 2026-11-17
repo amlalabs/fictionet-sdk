@@ -1,6 +1,9 @@
 import DnsSatisfiable
 import DnsSemantics
 import DnsState
+import DnsDelivery
+import DnsAuthority
+import DnsRetainedServers
 
 namespace DnsEngine.Satisfiable
 
@@ -18,6 +21,9 @@ def ZoneOperations (zs : List Zone) : Prop :=
   (∀ cfg q qn, q.question = [qn] →
     Dns.AaOnlyForServedZones (zs.map fun z => (Semantics.protocolZone z, z.rclass))
       (responseMessage cfg q (authorityPlan zs cfg.workLimit qn))) ∧
+  (∀ cfg q qn, q.question = [qn] → ∀ z, bestZone zs qn.qname z.rclass = some z →
+    Dns.ZoneAnswerComplete (Semantics.protocolZone z) z.rclass z.records q
+      (responseMessage cfg q (authorityPlan zs cfg.workLimit qn))) ∧
   (∀ cfg q p, Dns.RecursionResponseRules false false q (responseMessage cfg q p))
 
 theorem response_recursion (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
@@ -26,19 +32,33 @@ theorem response_recursion (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
 
 theorem zoneOperations_of_valid {zs : List Zone} (hz : ZonesValid zs) : ZoneOperations zs := by
   have h := Semantics.protocol_authority_operations hz
-  exact ⟨h.1, h.2.1, h.2.2, Semantics.response_authority_aa zs, response_recursion⟩
+  exact ⟨h.1, h.2.1, h.2.2, Semantics.response_authority_aa zs,
+    fun cfg q qn hq _ hb => Authority.response_complete_selected hz cfg q qn hq hb,
+    response_recursion⟩
 
 /-- All engine fields and concrete non-vacuity runs coexist with universal
 zone operation contracts on every reachable configuration and held query
 snapshot. Mandatory wire encoding existence is a separate unclosed duty. -/
 theorem model_joint_witness : ModelExample ∧
+    (modelEngine.run (modelEngine.start modelConfig)
+      [modelHost.deliver serverRoute unsupportedOversizedBytes, .drain]).1 =
+        [none, some unsupportedOut] ∧
+    (modelHost.write unsupportedOut).isSome ∧
     ∀ cfg, Admitted cfg → ∀ st, modelEngine.Reachable cfg st →
       ZoneOperations (modelEngine.view st).zones ∧
-      ∀ a ∈ (modelEngine.view st).asked, ZoneOperations a.zones := by
-  refine ⟨model_witness, ?_⟩
+      ∀ a ∈ (modelEngine.view st).asked, ZoneOperations a.zones ∧
+        ∃ qn, a.query.question = [qn] ∧
+          Dns.AaOnlyForServedZones (a.zones.map fun z => (Semantics.protocolZone z, z.rclass))
+            (responseMessage cfg a.query (authorityPlan a.zones cfg.workLimit qn)) := by
+  refine ⟨model_witness, (unsupported_oversized_run model_obligations).1,
+    (unsupported_oversized_run model_obligations).2, ?_⟩
   intro cfg hc st hr
   have hz := model_obligations.zoneSnapshotsValid hc hr
-  exact ⟨zoneOperations_of_valid hz.1, fun a ha => zoneOperations_of_valid (hz.2 a ha)⟩
+  refine ⟨zoneOperations_of_valid hz.1, ?_⟩
+  intro a ha
+  obtain ⟨qn, hqn⟩ := immediateError_none_singleton ((model_obligations.askedStandard hc hr a ha).2)
+  exact ⟨zoneOperations_of_valid (hz.2 a ha), qn, hqn,
+    Semantics.response_authority_aa a.zones cfg a.query qn hqn⟩
 
 #print axioms response_recursion
 #print axioms zoneOperations_of_valid
