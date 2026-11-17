@@ -1,5 +1,11 @@
-import WirePrelude
-import CryptoSpec.AeadValid
+module
+
+public import WirePrelude
+public meta import WirePrelude
+public import CryptoSpec.AeadValid
+public meta import CryptoSpec.ChaChaPoly
+
+@[expose] public section
 
 /-!
 # Per-connection randomness

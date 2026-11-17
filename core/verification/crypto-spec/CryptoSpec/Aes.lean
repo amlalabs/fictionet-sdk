@@ -1,4 +1,8 @@
-import CryptoSpec.Quic
+module
+
+public import CryptoSpec.Quic
+
+@[expose] public section
 
 /-! # AES (FIPS 197)
 

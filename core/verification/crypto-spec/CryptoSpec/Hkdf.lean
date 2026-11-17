@@ -1,4 +1,8 @@
-import CryptoSpec.Hmac
+module
+
+public import CryptoSpec.Hmac
+
+@[expose] public section
 
 /-! # HKDF (RFC 5869)
 

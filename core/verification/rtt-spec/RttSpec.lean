@@ -1,5 +1,9 @@
-import RttSpec.Reference
-import RttSpec.Precision
-import RttSpec.Finite
-import RttSpec.Contract
-import RttSpec.Satisfiable
+module
+
+public import RttSpec.Reference
+public import RttSpec.Precision
+public import RttSpec.Finite
+public import RttSpec.Contract
+public import RttSpec.Satisfiable
+
+@[expose] public section

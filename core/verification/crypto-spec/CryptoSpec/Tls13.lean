@@ -1,4 +1,8 @@
-import CryptoSpec.Hkdf
+module
+
+public import CryptoSpec.Hkdf
+
+@[expose] public section
 
 /-! # The TLS 1.3 key derivation (RFC 8446 section 7, 4.4.4)
 

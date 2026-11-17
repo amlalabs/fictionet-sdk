@@ -1,4 +1,13 @@
-import CryptoSpec.Ecdsa
+module
+
+public import CryptoSpec.Ecdsa
+public meta import CryptoSpec.Ecdsa
+public meta import CryptoSpec.Signature
+public meta import CryptoSpec.KeyAgreement
+public meta import CryptoSpec.Rsa
+public meta import CryptoSpec.Hash
+
+@[expose] public section
 
 /-! # Signature examples, evaluated
 

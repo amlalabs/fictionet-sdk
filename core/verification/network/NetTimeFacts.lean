@@ -1,5 +1,9 @@
-import NetworkSpec
-import NetRouteFacts
+module
+
+public import NetworkSpec
+public import NetRouteFacts
+
+@[expose] public section
 
 /-! # Facts about the spec's windows
 

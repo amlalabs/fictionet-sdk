@@ -1,4 +1,9 @@
-import AddressesRoutes
+module
+
+public import AddressesRoutes
+import all Batteries.Data.Except
+
+@[expose] public section
 
 /-!
 # A model that meets every implementation obligation

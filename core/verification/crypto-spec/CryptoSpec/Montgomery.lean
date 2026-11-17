@@ -1,4 +1,8 @@
-import CryptoSpec.Bytes
+module
+
+public import CryptoSpec.Bytes
+
+@[expose] public section
 
 /-! # X25519 and X448 (RFC 7748 sections 5 and 6)
 

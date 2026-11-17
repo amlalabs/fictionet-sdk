@@ -1,8 +1,12 @@
-import TimersSpec.Table
-import TimersSpec.Backoff
-import TimersSpec.Nd
-import TimersSpec.Dns
-import TimersSpec.Obligations
+module
+
+public import TimersSpec.Table
+public import TimersSpec.Backoff
+public import TimersSpec.Nd
+public import TimersSpec.Dns
+public import TimersSpec.Obligations
+
+@[expose] public section
 
 /-!
 # Examples and inputs the rules reject

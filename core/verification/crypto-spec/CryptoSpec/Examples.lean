@@ -1,9 +1,24 @@
-import CryptoSpec.Tls13
-import CryptoSpec.Quic
-import CryptoSpec.Ssh
-import CryptoSpec.KeyAgreement
-import CryptoSpec.Ed25519
-import CryptoSpec.ChaChaPoly
+module
+
+public import CryptoSpec.Tls13
+public import CryptoSpec.Quic
+public import CryptoSpec.Ssh
+public import CryptoSpec.KeyAgreement
+public import CryptoSpec.Ed25519
+public import CryptoSpec.ChaChaPoly
+public meta import CryptoSpec.Aead
+public meta import CryptoSpec.Bytes
+public meta import CryptoSpec.Hash
+public meta import CryptoSpec.Quic
+public meta import CryptoSpec.Tls13
+public meta import CryptoSpec.Aes
+public meta import CryptoSpec.AesModes
+public meta import CryptoSpec.ChaChaPoly
+public meta import CryptoSpec.Ed25519
+public meta import CryptoSpec.KeyAgreement
+public meta import CryptoSpec.Montgomery
+
+@[expose] public section
 
 /-! # The RFC examples, evaluated
 

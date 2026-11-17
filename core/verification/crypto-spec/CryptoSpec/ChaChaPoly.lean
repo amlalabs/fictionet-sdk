@@ -1,4 +1,8 @@
-import CryptoSpec.AesModes
+module
+
+public import CryptoSpec.AesModes
+
+@[expose] public section
 
 /-! # ChaCha20 and Poly1305 (RFC 8439)
 

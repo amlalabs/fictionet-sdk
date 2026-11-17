@@ -1,4 +1,8 @@
-import RttSpec.Contract
+module
+
+public import RttSpec.Contract
+
+@[expose] public section
 
 /-! A plain Lean engine that meets every field of `Conforms` at once.
 

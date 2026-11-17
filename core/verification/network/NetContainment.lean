@@ -1,4 +1,8 @@
-import NetworkSpec
+module
+
+public import NetworkSpec
+
+@[expose] public section
 
 /-! # Containment
 

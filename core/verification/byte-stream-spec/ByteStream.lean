@@ -1,6 +1,10 @@
-import ByteStream.ReceiveBuffer
-import ByteStream.Credit
-import ByteStream.Examples
+module
+
+public import ByteStream.ReceiveBuffer
+public import ByteStream.Credit
+public import ByteStream.Examples
+
+@[expose] public section
 
 /-!
 # Byte streams: reassembly and flow-control windows

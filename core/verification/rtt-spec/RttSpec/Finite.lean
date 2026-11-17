@@ -1,4 +1,8 @@
-import RttSpec.Precision
+module
+
+public import RttSpec.Precision
+
+@[expose] public section
 
 namespace RttSpec
 

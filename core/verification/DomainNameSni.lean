@@ -1,5 +1,9 @@
-import DomainNameSyntax
-import DomainNameSniFacts
+module
+
+public import DomainNameSyntax
+public import DomainNameSniFacts
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_core

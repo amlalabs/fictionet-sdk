@@ -1,4 +1,8 @@
-import RttSpec.Reference
+module
+
+public import RttSpec.Reference
+
+@[expose] public section
 
 /-!
 Finite TCP precision and connection lifetime.

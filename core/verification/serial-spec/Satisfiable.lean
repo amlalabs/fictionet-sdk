@@ -1,4 +1,8 @@
-import SerialArithmetic
+module
+
+public import SerialArithmetic
+
+@[expose] public section
 
 /-!
 # The serial arithmetic obligations can all hold at once

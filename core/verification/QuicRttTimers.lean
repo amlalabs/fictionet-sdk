@@ -1,4 +1,8 @@
-import QuicRttProofs
+module
+
+public import QuicRttProofs
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Result
 open fictionet_core QuicRttProofs
