@@ -413,9 +413,44 @@ theorem arrive_spec (s : State) (source : Port) (bytes : Bytes) :
     obtain ⟨hp, _, _, _, due⟩ := fate_keep hf
     exact ⟨rfl, rfl, rfl, rfl, .inr ⟨h, rfl, hp, due⟩⟩
 
+/-- Reversing accumulators preserves the original ordered batch transition.
+Only lists of at most one note are appended by the executable fold. -/
+theorem take_fold_reverse (source : Port) (packets : List Bytes)
+    (s : State) (drops : List DropNote) (refused : List Bytes) :
+    let result := packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
+      if acc.1.taken + 1 < Limit then
+        let taken := arrive acc.1 source bytes
+        (taken.1, taken.2.toList ++ acc.2.1, acc.2.2)
+      else (acc.1, acc.2.1, bytes :: acc.2.2)) (s, drops, refused)
+    (result.1, result.2.1.reverse, result.2.2.reverse) =
+      packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
+        if acc.1.taken + 1 < Limit then
+          let taken := arrive acc.1 source bytes
+          (taken.1, acc.2.1 ++ taken.2.toList, acc.2.2)
+        else (acc.1, acc.2.1, acc.2.2 ++ [bytes])) (s, drops.reverse, refused.reverse) := by
+  induction packets generalizing s drops refused with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [List.foldl_cons]
+    split
+    · rw [ih]
+      cases h : (arrive s source b).2 <;> simp
+    · rw [ih]
+      simp
+
+theorem take_eq_fold (s : State) (source : Port) (packets : List Bytes) (drops : List DropNote) :
+    take s source packets drops =
+      packets.foldl (fun (acc : State × List DropNote × List Bytes) bytes =>
+        if acc.1.taken + 1 < Limit then
+          let taken := arrive acc.1 source bytes
+          (taken.1, acc.2.1 ++ taken.2.toList, acc.2.2)
+        else (acc.1, acc.2.1, acc.2.2 ++ [bytes])) (s, drops, []) := by
+  simpa only [take, List.reverse_reverse, List.reverse_nil] using
+    take_fold_reverse source packets s drops.reverse []
+
 /-- `take` of no packets changes nothing. -/
 theorem take_nil (s : State) (source : Port) (drops : List DropNote) :
-    take s source [] drops = (s, drops, []) := rfl
+    take s source [] drops = (s, drops, []) := by simp [take]
 
 /-- While `taken` can count one more, `take` lets the first packet arrive and
 goes on with the rest, the packet's drop note (if any) after the earlier ones. -/
@@ -423,7 +458,7 @@ theorem take_cons {s : State} (source : Port) (bytes : Bytes) (rest : List Bytes
     (drops : List DropNote) (room : s.taken + 1 < Limit) :
     take s source (bytes :: rest) drops =
       take (arrive s source bytes).1 source rest (drops ++ (arrive s source bytes).2.toList) := by
-  unfold take
+  rw [take_eq_fold, take_eq_fold]
   rw [List.foldl_cons]
   simp only [room, ↓reduceIte]
 
@@ -449,7 +484,7 @@ theorem take_fold_full {s : State} (source : Port) (full : ¬ s.taken + 1 < Limi
 in order, and the state and the notes do not change. -/
 theorem take_full {s : State} (source : Port) (packets : List Bytes) (drops : List DropNote)
     (full : ¬ s.taken + 1 < Limit) : take s source packets drops = (s, drops, packets) := by
-  unfold take
+  rw [take_eq_fold]
   rw [take_fold_full source full]
   simp
 
@@ -1041,7 +1076,7 @@ theorem take_tally_other (p : Packet) (s : State) (source : Port) (packets : Lis
     tally p (take s source packets drops).1.held (take s source packets drops).2.1 =
       tally p s.held drops := by
   induction packets generalizing s drops with
-  | nil => rfl
+  | nil => simp only [take_nil]
   | cons b bs ih =>
     by_cases room : s.taken + 1 < Limit
     · rw [take_cons source b bs drops room] at other ⊢
