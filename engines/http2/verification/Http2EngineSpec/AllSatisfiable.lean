@@ -20,12 +20,8 @@ structure AllObligations : Prop where
   integers : ∀ valueBound octetBound,
     PrefixInt.Interface.Obligations PrefixInt.Interface.Satisfiable.reader
       PrefixInt.Interface.rfcWriter valueBound octetBound
-  retirement : ∀ cfg s id, model.Reachable cfg s → retirable s.view id = true →
-    (model.step s (.retire id)).1 = true ∧
-    (model.step s (.retire id)).2.view =
-      { s.view with
-        engine := Put s.view.engine id {}
-        content := fun other => if other = id then [] else s.view.content other }
+  retirement : ∀ cfg s input id, model.Reachable cfg s →
+    (model.step s input).1 = true → retirable (model.step s input).2.view id = false
   deliveryAndRetirement : Runs.RetirementRun
   terminalRetirement : Runs.TerminalRetirementRun
   bufferedDelivery : Runs.ClosedBodyRetirementRun
@@ -36,7 +32,8 @@ theorem all_obligations : AllObligations where
   representations := HpackWitness.codec_obligations
   huffman := Fictionet.Spec.Huffman.Satisfiable.codec_obligations
   integers := PrefixInt.Interface.Satisfiable.obligations
-  retirement := model_obligations.retire
+  retirement := fun cfg s input id reachable accepted =>
+    model_obligations.retires cfg s input reachable accepted id
   deliveryAndRetirement := Runs.retires_delivered_stream
   terminalRetirement := Runs.terminal_block_retires
   bufferedDelivery := Runs.completed_content_survives_close
