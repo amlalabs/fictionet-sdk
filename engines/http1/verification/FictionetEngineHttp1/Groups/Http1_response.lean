@@ -3,7 +3,9 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_response_head
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Http1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,16 +24,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::response]:
+/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::response]:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.response
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result fictionet_proto_http1.http1.head.ResponseHead
   := do
   fictionet_proto_http1.http1.decoder.Decoder.response_head self.decoder

@@ -6,8 +6,10 @@ public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_begin
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_content
 public import FictionetProtoHttp1.Groups.http1_head_After
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_tail
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
@@ -30,15 +32,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::releasable]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::releasable]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.releasable
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (whole : Bool) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (whole : Bool) :
   Result Bool
   := do
   match self.segment with
@@ -51,39 +55,45 @@ def rules.Http1.releasable
     then ok false
     else ok ((self.user_octets = 0#usize) && (self.parked = 0#usize))
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::release_segment]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::release_segment]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.release_segment
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (whole : Bool) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (whole : Bool) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let b ←
     rules.Http1.releasable coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self whole
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self whole
   if b
   then ok (true, { self with segment := none, carry := none, again := false })
   else ok (false, self)
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::read_message]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::read_message]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.read_message
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   match self.segment with
   | none =>
     rules.Http1.end_of_stream coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
   | some held =>
     let length ←
       fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
@@ -91,8 +101,8 @@ def rules.Http1.read_message
     if (held.at >= length) && (¬ self.again)
     then
       rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        false
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self false
     else
       if self.started
       then
@@ -158,7 +168,8 @@ def rules.Http1.read_message
               let self1 ←
                 rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst
                   {
                     self
                       with
@@ -172,6 +183,7 @@ def rules.Http1.read_message
           let self1 ←
             rules.Http1.decoded coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst
               {
                 self
                   with
@@ -249,7 +261,8 @@ def rules.Http1.read_message
                 let self1 ←
                   rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    fieldsHeadInst
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst
                     {
                       self
                         with
@@ -263,6 +276,7 @@ def rules.Http1.read_message
             let self1 ←
               rules.Http1.decoded coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 {
                   self
                     with
@@ -276,13 +290,13 @@ def rules.Http1.read_message
           let o ←
             rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
           match o with
           | none =>
             let self1 ←
               rules.Http1.extra coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                self
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
             ok (true, self1)
           | some exchange =>
             let d ←
@@ -351,6 +365,7 @@ def rules.Http1.read_message
                     rules.Http1.gave_up coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst corecloneCloneInst
                       fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
                       {
                         self
                           with
@@ -364,7 +379,8 @@ def rules.Http1.read_message
               let self1 ←
                 rules.Http1.decoded coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst
                   {
                     self
                       with

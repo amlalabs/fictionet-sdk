@@ -2,6 +2,7 @@
 //! server engine fed raw octets. The tests check what crosses, never the
 //! octets an encoder happens to choose.
 
+use crate::{NoClock, RequestContext, ResponseContext};
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -121,7 +122,38 @@ const PENDING: usize = 4;
 const USER: usize = 12;
 const WIRE: usize = 6;
 
-type Engine = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE>;
+struct AppKnowledge;
+impl proto::Knowledge for AppKnowledge {
+    fn list_based(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn connection_specific(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn end_to_end(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn trailer_allowed(&self, name: &[u8]) -> bool {
+        name.eq_ignore_ascii_case(b"X-Sum")
+    }
+    fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
+        None
+    }
+    fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn honors_request(&self, protocols: &[u8]) -> bool {
+        protocols.eq_ignore_ascii_case(b"websocket") || protocols.eq_ignore_ascii_case(b"irc/6.9")
+    }
+}
+
+type Engine = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
 type Cmd = Command<Buf, Parts>;
 
 fn config() -> Config {
@@ -149,7 +181,7 @@ fn config() -> Config {
 }
 
 fn engine(config: Config, server: bool) -> Box<Engine> {
-    Box::new(Engine::new(config, server).expect("the configuration fits"))
+    Box::new(Engine::new(config, server, AppKnowledge, NoClock).expect("the configuration fits"))
 }
 
 /// What an application saw, with every span resolved and adjacent content
@@ -383,12 +415,39 @@ impl Body {
 }
 
 fn request(method: &str, target: &str, fields: &Pairs, body: &Body, wait: bool) -> Cmd {
+    let authority = fields
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(b"host"))
+        .map(|(_, value)| value.as_slice())
+        .unwrap_or(b"");
+    let uri = if target.contains("://") {
+        target.as_bytes().to_vec()
+    } else if method == "CONNECT" {
+        [b"https://".as_slice(), target.as_bytes()].concat()
+    } else {
+        [
+            b"http://".as_slice(),
+            authority,
+            if target == "*" {
+                b"/"
+            } else {
+                target.as_bytes()
+            },
+        ]
+        .concat()
+    };
     let (head, spans) = Parts::new(
-        &[method.as_bytes(), target.as_bytes()],
+        &[method.as_bytes(), target.as_bytes(), &uri],
         &body.framed(fields),
     );
     Command::Request {
         head,
+        context: RequestContext {
+            target_uri: spans[2],
+            to_proxy: target.contains("://"),
+            server_wide: target == "*",
+            server_rejected_higher_version: false,
+        },
         method: spans[0],
         target: spans[1],
         version: Version::HTTP_11,
@@ -402,6 +461,14 @@ fn response(status: u16, fields: &Pairs, body: &Body, kind: BodyKind) -> Cmd {
     let (head, spans) = Parts::new(&[b"OK"], &body.framed(fields));
     Command::Response {
         head,
+        context: ResponseContext {
+            get_length: fields
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(b"content-length"))
+                .and_then(|(_, value)| core::str::from_utf8(value).ok()?.parse().ok()),
+            upgrade_acceptable: Span { start: 0, end: 0 },
+            client_needs_downgrade: false,
+        },
         version: Version::HTTP_11,
         status,
         reason: spans[0],
@@ -494,7 +561,11 @@ impl End {
         assert!(engine.pending <= PENDING);
         for row in 0..PENDING {
             if let Some(exchange) = engine.exchanges.get(row) {
-                assert!(exchange.offered.len() <= engine.config.decoder.limits.max_header);
+                let request = &exchange.request;
+                let kept = request.method.len()
+                    + request.te.as_ref().map_or(0, Vec::len)
+                    + request.upgrade.as_ref().map_or(0, Vec::len);
+                assert!(kept <= HEAD);
             }
         }
     }
@@ -1446,6 +1517,142 @@ fn a_response_to_head_has_no_content() {
     assert!(content_of(&pair.client.seen, 0).is_empty());
     assert_eq!(content_of(&pair.client.seen, 1), b"second");
     assert!(pair.client.engine.live());
+}
+
+#[test]
+fn target_context_must_agree_with_the_wire_target() {
+    let mut pair = Pair::new(3);
+    let host = pairs(&[("Host", "h")]);
+    let mut wrong = request("GET", "/", &host, &Body::None, false);
+    if let Command::Request {
+        context, method, ..
+    } = &mut wrong
+    {
+        context.target_uri = *method;
+    }
+    pair.client.commands.0.push_back(wrong);
+    pair.settle();
+    assert_eq!(pair.client.seen, [Seen::Refused("invalid")]);
+    assert!(pair.server.seen.is_empty());
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    assert!(
+        pair.server
+            .seen
+            .iter()
+            .any(|e| matches!(e, Seen::Request { number: 0, .. }))
+    );
+}
+
+#[test]
+fn utc_clock_controls_application_and_generated_response_dates() {
+    const DATE: [u8; 29] = *b"Mon, 27 Jul 2009 12:28:53 GMT";
+    struct Utc;
+    impl crate::Clock for Utc {
+        fn date(&self, now: Time) -> Option<[u8; 29]> {
+            assert_eq!(now.0, 7);
+            Some(DATE)
+        }
+    }
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Utc>;
+    for malformed in [false, true] {
+        let mut server = Server::new(config(), true, AppKnowledge, Utc).unwrap();
+        let request = if malformed {
+            b"GET / HTTP/1.1\r\n\r\n".as_slice()
+        } else {
+            b"GET / HTTP/1.1\r\nHost: h\r\n\r\n".as_slice()
+        };
+        let mut source = Events(VecDeque::from([Up(StreamEvent::Data {
+            span: Octets::new(Buf::of(request)),
+        })]));
+        for _ in 0..8 {
+            SM::<Up<StreamEvent<Buf>>>::step(&mut server, Time(7), &mut source);
+            while Source::<Up<Event<Buf>>>::next(&mut server).is_some() {}
+        }
+        if !malformed {
+            let body = Body::Fixed(Vec::new());
+            let mut commands = Commands(VecDeque::from([
+                response(
+                    200,
+                    &pairs(&[("Date", "Mon, 27 Jul 2009 12:28:52 GMT")]),
+                    &body,
+                    body.kind(),
+                ),
+                response(
+                    200,
+                    &pairs(&[("Date", core::str::from_utf8(&DATE).unwrap())]),
+                    &body,
+                    body.kind(),
+                ),
+            ]));
+            for _ in 0..8 {
+                SM::<Down<Cmd>>::step(&mut server, Time(7), &mut commands);
+                while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut server) {
+                    assert!(matches!(
+                        event,
+                        Event::Refused {
+                            reason: Refusal::Invalid
+                        }
+                    ));
+                }
+            }
+            assert!(commands.0.is_empty());
+        }
+        let mut wire = Vec::new();
+        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut server) {
+            if let StreamCommand::Write { span } = command {
+                wire.extend_from_slice(span.bytes());
+            }
+        }
+        assert!(!server.overrun());
+        assert!(wire.starts_with(if malformed {
+            b"HTTP/1.1 400"
+        } else {
+            b"HTTP/1.1 200"
+        }));
+        assert!(wire.windows(DATE.len()).any(|bytes| bytes == DATE));
+        assert!(
+            !wire
+                .windows(29)
+                .any(|bytes| bytes == b"Mon, 27 Jul 2009 12:28:52 GMT")
+        );
+    }
+}
+
+#[test]
+fn a_refused_head_response_keeps_the_original_request_context() {
+    let mut pair = Pair::new(3);
+    let host = pairs(&[("Host", "h")]);
+    pair.ask("HEAD", "/", &host, &Body::None);
+    pair.ask("GET", "/later", &host, &Body::None);
+    pair.settle();
+    let fields = pairs(&[("Content-Length", "500")]);
+    let mut wrong = response(200, &fields, &Body::None, BodyKind::None);
+    if let Command::Response { context, .. } = &mut wrong {
+        context.get_length = Some(499);
+    }
+    pair.server.commands.0.push_back(wrong);
+    pair.settle();
+    assert!(pair.server.seen.contains(&Seen::Refused("invalid")));
+    assert!(pair.client.seen.is_empty());
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &fields, &Body::None, BodyKind::None));
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|e| matches!(e, Seen::End { number: 0, .. }))
+    );
+    assert!(content_of(&pair.client.seen, 0).is_empty());
 }
 
 /// Commands no rule allows are refused with no effect: the next valid

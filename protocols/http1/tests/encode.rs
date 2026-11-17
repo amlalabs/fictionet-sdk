@@ -4,7 +4,53 @@
 mod drive;
 
 use drive::{Fields, Seen, same_at_every_cut};
-use fictionet_proto_http1::http1::{After, BodyKind, Encoder, Refused, Version, asked};
+use fictionet_proto_http1::http1::{
+    After, BodyKind, ClientSendCtx, Encoder, Knowledge, Refused, SendContext, ServerSendCtx,
+    Version, asked,
+};
+
+struct Application;
+impl Knowledge for Application {
+    fn list_based(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn connection_specific(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn end_to_end(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn trailer_allowed(&self, name: &[u8]) -> bool {
+        name.eq_ignore_ascii_case(b"Checksum") || name.eq_ignore_ascii_case(b"X-Empty")
+    }
+    fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
+        None
+    }
+    fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn honors_request(&self, protocols: &[u8]) -> bool {
+        protocols == b"websocket"
+    }
+}
+
+fn client_context(uri: &[u8]) -> SendContext<'_> {
+    SendContext::Request(ClientSendCtx {
+        target_uri: uri,
+        peer_is_11: true,
+        to_proxy: false,
+        server_wide: false,
+        persistent: true,
+        waits_for_100: false,
+        server_rejected_higher_version: true,
+    })
+}
 
 type Pairs<'a> = &'a [(&'a str, &'a str)];
 
@@ -40,7 +86,7 @@ const RESPONSE: Message<'static> = Message {
 
 /// The octets the encoder writes for `message`, or its refusal.
 fn encode(message: &Message<'_>) -> Result<Vec<u8>, Refused> {
-    let mut encoder = Encoder::<32>::new();
+    let mut encoder = Encoder::<_, 32>::new(Application);
     let mut room = [0u8; 1024];
     let mut wire = Vec::new();
     match message.request {
@@ -58,7 +104,45 @@ fn encode(message: &Message<'_>) -> Result<Vec<u8>, Refused> {
     for (name, value) in message.fields {
         encoder.field(&mut room, name.as_bytes(), value.as_bytes())?;
     }
-    let head = encoder.head(&mut room, asked(message.status.2.as_bytes()), message.kind)?;
+    let host = message
+        .fields
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("host"))
+        .map(|(_, v)| *v)
+        .unwrap_or("");
+    let target_uri = match message.request {
+        Some(("CONNECT", target)) => format!("https://{target}"),
+        Some((_, target)) if target.contains(':') => target.to_owned(),
+        Some((_, "*")) => format!("http://{host}"),
+        Some((_, target)) => format!("http://{host}{target}"),
+        None => String::new(),
+    };
+    let context = match message.request {
+        Some((_, target)) => SendContext::Request(ClientSendCtx {
+            target_uri: target_uri.as_bytes(),
+            peer_is_11: true,
+            to_proxy: target.contains(':') && message.request.unwrap().0 != "CONNECT",
+            server_wide: target == "*",
+            persistent: true,
+            waits_for_100: false,
+            server_rejected_higher_version: true,
+        }),
+        None => SendContext::Response(ServerSendCtx {
+            method: message.status.2.as_bytes(),
+            request_version: Version::HTTP_11,
+            request_te: None,
+            request_upgrade: Some(b"websocket"),
+            get_length: Some(1234),
+            upgrade_acceptable: b"websocket",
+            persistent: true,
+            has_clock: false,
+            clock_now: None,
+            before_content_read: false,
+            client_needs_downgrade: false,
+            closes: message.kind == BodyKind::UntilClose,
+        }),
+    };
+    let head = encoder.head(&mut room, context, message.kind)?;
     wire.extend_from_slice(&room[..head]);
     for piece in message.pieces {
         let before = encoder.content(piece.len(), &mut room)?;
@@ -183,11 +267,7 @@ fn the_decoder_reads_back_what_the_encoder_writes() {
         },
         Message {
             request: Some(("GET", "http://h.test/a%20b?q=1")),
-            fields: &[
-                ("Host", "h.test"),
-                ("Connection", "close, TE"),
-                ("Expect", "100-continue"),
-            ],
+            fields: &[("Host", "h.test"), ("Connection", "close, TE")],
             ..REQUEST
         },
         Message {
@@ -508,7 +588,7 @@ fn what_the_decoder_would_not_read_back_is_not_written() {
 
 #[test]
 fn a_refused_call_in_a_body_leaves_the_message_open() {
-    let mut encoder = Encoder::<8>::new();
+    let mut encoder = Encoder::<_, 8>::new(Application);
     let mut room = [0u8; 256];
     let mut wire = Vec::new();
     encoder
@@ -519,7 +599,7 @@ fn a_refused_call_in_a_body_leaves_the_message_open() {
         .field(&mut room, b"Transfer-Encoding", b"chunked")
         .expect("a field");
     let head = encoder
-        .head(&mut room, asked(b"POST"), BodyKind::Chunked)
+        .head(&mut room, client_context(b"http://h/"), BodyKind::Chunked)
         .expect("a head");
     wire.extend_from_slice(&room[..head]);
     // Refused calls: no content, a second head, a trailer field that is
@@ -545,4 +625,330 @@ fn a_refused_call_in_a_body_leaves_the_message_open() {
         Seen::End(pairs(&[("Checksum", "abc")])),
         "{seen:?}"
     );
+}
+
+fn request_head_allowed(
+    ctx: ClientSendCtx<'_>,
+    method: &[u8],
+    target: &[u8],
+    fields: Pairs<'_>,
+    kind: BodyKind,
+) -> bool {
+    let mut encoder = Encoder::<_, 32>::new(Application);
+    let mut room = [0u8; 2048];
+    if encoder
+        .request_line(&mut room, method, target, Version::HTTP_11)
+        .is_err()
+    {
+        return false;
+    }
+    for (name, value) in fields {
+        if encoder
+            .field(&mut room, name.as_bytes(), value.as_bytes())
+            .is_err()
+        {
+            return false;
+        }
+    }
+    encoder
+        .head(&mut room, SendContext::Request(ctx), kind)
+        .is_ok()
+}
+
+fn response_context() -> ServerSendCtx<'static> {
+    ServerSendCtx {
+        method: b"GET",
+        request_version: Version::HTTP_11,
+        request_te: None,
+        request_upgrade: None,
+        get_length: None,
+        upgrade_acceptable: b"",
+        persistent: true,
+        has_clock: false,
+        clock_now: None,
+        before_content_read: false,
+        client_needs_downgrade: false,
+        closes: false,
+    }
+}
+
+fn response_head_allowed(
+    ctx: ServerSendCtx<'_>,
+    status: u16,
+    fields: Pairs<'_>,
+    kind: BodyKind,
+) -> bool {
+    let mut encoder = Encoder::<_, 32>::new(Application);
+    let mut room = [0u8; 2048];
+    if encoder
+        .status_line(&mut room, Version::HTTP_11, status, b"")
+        .is_err()
+    {
+        return false;
+    }
+    for (name, value) in fields {
+        if encoder
+            .field(&mut room, name.as_bytes(), value.as_bytes())
+            .is_err()
+        {
+            return false;
+        }
+    }
+    encoder
+        .head(&mut room, SendContext::Response(ctx), kind)
+        .is_ok()
+}
+
+#[test]
+fn requests_use_the_target_uri_and_the_sender_facts() {
+    let ctx = ClientSendCtx {
+        target_uri: b"http://h/a?q",
+        peer_is_11: true,
+        to_proxy: false,
+        server_wide: false,
+        persistent: true,
+        waits_for_100: false,
+        server_rejected_higher_version: false,
+    };
+    assert!(request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "other")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("Expect", "100-continue")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"TRACE",
+        b"/a?q",
+        &[("Host", "h"), ("Cookie", "secret")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("X", "a"), ("x", "b")],
+        BodyKind::None
+    ));
+    assert!(request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("Set-Cookie", "a"), ("set-cookie", "b")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("Connection", "Content-Type")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("TE", "trailers")],
+        BodyKind::None
+    ));
+    assert!(request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("Connection", "TE"), ("TE", "trailers")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        ctx,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h"), ("Connection", "TE"), ("TE", "chunked")],
+        BodyKind::None
+    ));
+    let fields = &[("Host", "h"), ("Content-Length", "1")];
+    assert!(!request_head_allowed(
+        ctx,
+        b"OPTIONS",
+        b"/a?q",
+        fields,
+        BodyKind::Length(1)
+    ));
+    assert!(request_head_allowed(
+        ctx,
+        b"OPTIONS",
+        b"/a?q",
+        &[
+            ("Host", "h"),
+            ("Content-Length", "1"),
+            ("Content-Type", "text/plain")
+        ],
+        BodyKind::Length(1)
+    ));
+    let proxy = ClientSendCtx {
+        to_proxy: true,
+        ..ctx
+    };
+    assert!(request_head_allowed(
+        proxy,
+        b"GET",
+        b"http://h/a?q",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        proxy,
+        b"GET",
+        b"/a?q",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+    let connect = ClientSendCtx {
+        target_uri: b"https://h/",
+        ..ctx
+    };
+    assert!(request_head_allowed(
+        connect,
+        b"CONNECT",
+        b"h:443",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+    assert!(!request_head_allowed(
+        connect,
+        b"CONNECT",
+        b"h:80",
+        &[("Host", "h")],
+        BodyKind::None
+    ));
+}
+
+#[test]
+fn responses_use_request_codings_upgrade_and_clock_facts() {
+    let base = response_context();
+    let fields = &[("Transfer-Encoding", "gzip, chunked")];
+    assert!(!response_head_allowed(base, 200, fields, BodyKind::Chunked));
+    let accepts = ServerSendCtx {
+        request_te: Some(b"gzip;q=0.5"),
+        ..base
+    };
+    assert!(response_head_allowed(
+        accepts,
+        200,
+        fields,
+        BodyKind::Chunked
+    ));
+    let refuses = ServerSendCtx {
+        request_te: Some(b"gzip;q=0.5,gzip;q=0"),
+        ..base
+    };
+    assert!(!response_head_allowed(
+        refuses,
+        200,
+        fields,
+        BodyKind::Chunked
+    ));
+    let upgrade = &[("Connection", "Upgrade"), ("Upgrade", "websocket")];
+    assert!(!response_head_allowed(
+        base,
+        101,
+        upgrade,
+        BodyKind::Switched
+    ));
+    let offered = ServerSendCtx {
+        request_upgrade: Some(b"WebSocket"),
+        ..base
+    };
+    assert!(response_head_allowed(
+        offered,
+        101,
+        upgrade,
+        BodyKind::Switched
+    ));
+    let head = ServerSendCtx {
+        method: b"HEAD",
+        get_length: Some(42),
+        ..base
+    };
+    assert!(response_head_allowed(
+        head,
+        200,
+        &[("Content-Length", "42")],
+        BodyKind::None
+    ));
+    assert!(!response_head_allowed(
+        head,
+        200,
+        &[("Content-Length", "41")],
+        BodyKind::None
+    ));
+    let now = b"Sun, 06 Nov 1994 08:49:37 GMT";
+    let clock = ServerSendCtx {
+        has_clock: true,
+        clock_now: Some(now),
+        ..base
+    };
+    assert!(!response_head_allowed(clock, 204, &[], BodyKind::None));
+    assert!(response_head_allowed(
+        clock,
+        204,
+        &[("Date", "Sun, 06 Nov 1994 08:49:37 GMT")],
+        BodyKind::None
+    ));
+    assert!(!response_head_allowed(
+        clock,
+        204,
+        &[("Date", "Sun, 06 Nov 1994 08:49:38 GMT")],
+        BodyKind::None
+    ));
+    assert!(!response_head_allowed(
+        base,
+        204,
+        &[("Date", "Sun, 06 Nov 1994 08:49:37 GMT")],
+        BodyKind::None
+    ));
+    assert!(!response_head_allowed(
+        base,
+        205,
+        &[("Content-Length", "1")],
+        BodyKind::Length(1)
+    ));
+    let early = ServerSendCtx {
+        before_content_read: true,
+        closes: true,
+        ..base
+    };
+    assert!(!response_head_allowed(
+        early,
+        400,
+        &[],
+        BodyKind::UntilClose
+    ));
+    assert!(response_head_allowed(
+        early,
+        400,
+        &[("Connection", "close")],
+        BodyKind::UntilClose
+    ));
 }

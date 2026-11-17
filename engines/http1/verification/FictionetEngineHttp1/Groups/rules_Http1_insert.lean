@@ -2,8 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table_insert
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Http1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,22 +26,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::insert]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::insert]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.insert
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (info : Info)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (info : Info)
   (head : Option H) :
-  Result ((Option Std.Usize) × (Http1 B H HEAD LINES PENDING USER WIRE))
+  Result ((Option Std.Usize) × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let failed := core.option.Option.is_some info.error
   let (r, t) ←
     fictionet_core.table.Table.insert self.exchanges self.next_number
-      ({ info, head, offered := (alloc.vec.Vec.new Std.U8) } : Exchange H)
+      ({
+         info,
+         head,
+         request :=
+           {
+             method := (alloc.vec.Vec.new Std.U8),
+             version := fictionet_proto_http1.http1.start.Version.HTTP_11,
+             te := none,
+             upgrade := none
+           }
+       } : Exchange H)
   match r with
   | core.result.Result.Ok row =>
     let (i, i1) ←

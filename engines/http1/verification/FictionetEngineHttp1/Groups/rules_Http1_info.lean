@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table_get
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Work
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Sending
@@ -12,8 +14,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
 public import FictionetEngineHttp1.Groups.rules_Own
 public import FictionetEngineHttp1.Groups.rules_Http1_half_close
-public import FictionetEngineHttp1.Groups.rules_Http1_remove_oldest
-public import FictionetEngineHttp1.Groups.rules_Http1_continue_now
+public import FictionetEngineHttp1.Groups.rules_value_bytes
 public import FictionetEngineHttp1.Groups.rules_Http1_tick
 public import FictionetEngineHttp1.Groups.rules_later
 @[expose] public section
@@ -33,15 +34,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::info]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::info]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.info
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (row : Std.Usize) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (row : Std.Usize) :
   Result (Option Info)
   := do
   let o ← fictionet_core.table.Table.get self.exchanges row
@@ -49,38 +52,44 @@ def rules.Http1.info
   | none => ok none
   | some exchange => ok (some exchange.info)
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::oldest_info]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::oldest_info]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.oldest_info
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Option Info)
   := do
   if self.pending = 0#usize
   then ok none
   else
     rules.Http1.info coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self self.oldest
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self self.oldest
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::own_work]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::own_work]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.own_work
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result (Option rules.Own)
   := do
   let b ←
     rules.Http1.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self rules.RULE_EVENTS
-      rules.RULE_WRITES
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+      rules.RULE_EVENTS rules.RULE_WRITES
   if b
   then
     match self.write with
@@ -89,7 +98,8 @@ def rules.Http1.own_work
       then
         let o ←
           rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
         match o with
         | none =>
           let (r, b1) ←
@@ -105,6 +115,7 @@ def rules.Http1.own_work
             let b2 ←
               rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 { self with read := r }
             if b2
             then ok (some rules.Own.Timeout)
@@ -120,14 +131,16 @@ def rules.Http1.own_work
               let b2 ←
                 rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst self
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst self
               if b2
               then ok (some rules.Own.Timeout)
               else ok none
       else
         let b1 ←
           rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
         if b1
         then ok (some rules.Own.Timeout)
         else ok none
@@ -139,7 +152,7 @@ def rules.Http1.own_work
           let o ←
             rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
           match o with
           | none =>
             let (r, b1) ←
@@ -155,7 +168,8 @@ def rules.Http1.own_work
               let b2 ←
                 rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst { self with read := r }
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst { self with read := r }
               if b2
               then ok (some rules.Own.Timeout)
               else ok none
@@ -170,7 +184,8 @@ def rules.Http1.own_work
                 let b2 ←
                   rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    fieldsHeadInst self
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst self
                 if b2
                 then ok (some rules.Own.Timeout)
                 else ok none
@@ -178,7 +193,7 @@ def rules.Http1.own_work
           let b1 ←
             rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self
           if b1
           then ok (some rules.Own.Timeout)
           else ok none
@@ -191,7 +206,7 @@ def rules.Http1.own_work
             let o ←
               rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                self
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
             match o with
             | none =>
               let (r, b1) ←
@@ -207,7 +222,8 @@ def rules.Http1.own_work
                 let b2 ←
                   rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                     coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    fieldsHeadInst { self with read := r }
+                    fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                    ClockInst { self with read := r }
                 if b2
                 then ok (some rules.Own.Timeout)
                 else ok none
@@ -222,7 +238,9 @@ def rules.Http1.own_work
                   let b2 ←
                     rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                       coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      fieldsHeadInst self
+                      fieldsHeadInst
+                      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                      self
                   if b2
                   then ok (some rules.Own.Timeout)
                   else ok none
@@ -230,7 +248,7 @@ def rules.Http1.own_work
             let b1 ←
               rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                self
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst self
             if b1
             then ok (some rules.Own.Timeout)
             else ok none
@@ -239,7 +257,8 @@ def rules.Http1.own_work
       then
         let o ←
           rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
         match o with
         | none =>
           let (r, b1) ←
@@ -255,6 +274,7 @@ def rules.Http1.own_work
             let b2 ←
               rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
                 { self with read := r }
             if b2
             then ok (some rules.Own.Timeout)
@@ -270,33 +290,38 @@ def rules.Http1.own_work
               let b2 ←
                 rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst self
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst self
               if b2
               then ok (some rules.Own.Timeout)
               else ok none
       else
         let b1 ←
           rules.Http1.timed_out coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self
         if b1
         then ok (some rules.Own.Timeout)
         else ok none
   else ok none
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::drive]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::drive]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.drive
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   let o ←
     rules.Http1.own_work coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
   match o with
   | none => ok (false, self)
   | some work =>
@@ -304,41 +329,46 @@ def rules.Http1.drive
     | rules.Own.Tick =>
       let self1 ←
         rules.Http1.tick coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       ok (true, self1)
     | rules.Own.SendError =>
       let o1 ←
         rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       match o1 with
       | none => ok (true, self)
       | some exchange =>
         let self1 ←
           rules.Http1.send_error coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-            exchange
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
         ok (true, self1)
     | rules.Own.ContinueNow =>
       let o1 ←
         rules.Http1.oldest_info coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       match o1 with
       | none => ok (true, self)
       | some exchange =>
         let self1 ←
           rules.Http1.continue_now coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-            exchange
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
         ok (true, self1)
     | rules.Own.FinishServer =>
       let self1 ←
         rules.Http1.finish_server coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       ok (true, self1)
     | rules.Own.Timeout =>
       let self1 ←
         rules.Http1.timeout coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self
       ok (true, self1)
 
 end fictionet_engine_http1

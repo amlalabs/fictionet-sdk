@@ -8,11 +8,14 @@ public import FictionetCore.Groups.table_Table_find_loop_body
 public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetCore.Groups.table_Table_key
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
 public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Handoff
@@ -39,15 +42,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::blocks]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::blocks]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.blocks
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) («at» : Std.Usize)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) («at» : Std.Usize)
   (number : Std.U64) (safe : Bool) :
   Result Bool
   := do
@@ -57,8 +62,8 @@ def rules.Http1.blocks
   | some key =>
     let o1 ←
       rules.Http1.info coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        «at»
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self «at»
     match o1 with
     | none => ok false
     | some info =>
@@ -77,19 +82,21 @@ def rules.Http1.blocks
           | Work.Finished => ok false
         ok (((key < number) && (¬ b)) || b1)
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::process]: loop 0:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::process]: loop 0:
     Source: 'engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.process_loop0
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (c : Config) (b : Bool)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (c : Config) (t : C) (b : Bool)
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
-  (e : fictionet_proto_http1.http1.encoder.Encoder LINES) (r : Read)
-  (w : Write) (t : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
+  (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
+  (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
   (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (b3 : Bool) (b4 : Bool)
   (b5 : Bool) (b6 : Bool) (b7 : Bool) (o : Option Handoff) (i6 : Std.U64)
@@ -108,14 +115,16 @@ def rules.Http1.process_loop0
     let b16 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
         {
           config := c,
+          clock := t,
           server := b,
           decoder := d,
           encoder := e,
           read := r,
           write := w,
-          exchanges := t,
+          exchanges := t1,
           pending := i,
           oldest := i1,
           first := i2,
@@ -155,26 +164,28 @@ def rules.Http1.process_loop0
         } «at» number b15
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop0 coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
-      w t i i1 i2 b1 i3 i4 i5 b2 b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8
-      b9 o3 o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬ b16))
-      at1
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
+      i1 i2 b1 i3 i4 i5 b2 b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8 b9 o3
+      o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬ b16)) at1
   else ok allowed
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::process]: loop 1:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::process]: loop 1:
     Source: 'engines/http1/src/rules.rs' -/
 @[rust_loop]
 def rules.Http1.process_loop1
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (c : Config) (b : Bool)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (c : Config) (t : C) (b : Bool)
   (d : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES)
-  (e : fictionet_proto_http1.http1.encoder.Encoder LINES) (r : Read)
-  (w : Write) (t : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
+  (e : fictionet_proto_http1.http1.encoder.Encoder K LINES) (r : Read)
+  (w : Write) (t1 : fictionet_core.table.Table Std.U64 (Exchange H) PENDING)
   (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.U64) (b1 : Bool) (i3 : Std.U64)
   (i4 : Std.Usize) (i5 : Std.Usize) (b2 : Bool) (limit : Std.U64) (b3 : Bool)
   (b4 : Bool) (b5 : Bool) (b6 : Bool) (b7 : Bool) (o : Option Handoff)
@@ -193,14 +204,16 @@ def rules.Http1.process_loop1
     let b16 ←
       rules.Http1.blocks coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
         {
           config := c,
+          clock := t,
           server := b,
           decoder := d,
           encoder := e,
           read := r,
           write := w,
-          exchanges := t,
+          exchanges := t1,
           pending := i,
           oldest := i1,
           first := i2,
@@ -240,23 +253,26 @@ def rules.Http1.process_loop1
         } «at» number b15
     let at1 ← «at» + 1#usize
     rules.Http1.process_loop1 coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
-      w t i i1 i2 b1 i3 i4 i5 b2 limit b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10
-      o2 b8 b9 o3 o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬
-      b16)) at1
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst c t b d e r w t1 i
+      i1 i2 b1 i3 i4 i5 b2 limit b3 b4 b5 b6 b7 o i6 i7 q o1 i8 q1 i9 i10 o2 b8
+      b9 o3 o4 b10 b11 i11 a o5 b12 b13 b14 number b15 (allowed && (¬ b16))
+      at1
   else ok allowed
 partial_fixpoint
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::process]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::process]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.process
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (number : Std.U64) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (number : Std.U64) :
+  Result (Bool × (Http1 B H K C HEAD LINES PENDING USER WIRE))
   := do
   if (¬ self.server) || self.stop_processing
   then ok (false, self)
@@ -271,8 +287,8 @@ def rules.Http1.process
       | some row =>
         let o1 ←
           rules.Http1.info coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-            row
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+            fictionet_proto_http1http1sendKnowledgeInst ClockInst self row
         match o1 with
         | none => ok (false, self)
         | some info =>
@@ -288,9 +304,10 @@ def rules.Http1.process
             let allowed ←
               rules.Http1.process_loop0 coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-                self.config self.server self.decoder self.encoder self.read
-                self.write self.exchanges self.pending self.oldest self.first
-                self.recovery_gate self.next_number self.errors
+                fictionet_proto_http1http1sendKnowledgeInst ClockInst
+                self.config self.clock self.server self.decoder self.encoder
+                self.read self.write self.exchanges self.pending self.oldest
+                self.first self.recovery_gate self.next_number self.errors
                 self.unrepeatable self.stop_requests self.stop_processing
                 self.peer11 self.peer_ended self.live self.handed
                 self.pending_handoff self.now self.last_activity self.wire
@@ -330,7 +347,7 @@ def rules.Http1.process
           let o1 ←
             rules.Http1.info coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self row
+              fictionet_proto_http1http1sendKnowledgeInst ClockInst self row
           match o1 with
           | none => ok (false, self)
           | some info =>
@@ -346,7 +363,8 @@ def rules.Http1.process
               let allowed ←
                 rules.Http1.process_loop1 coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  fieldsHeadInst self.config self.server self.decoder
+                  fieldsHeadInst fictionet_proto_http1http1sendKnowledgeInst
+                  ClockInst self.config self.clock self.server self.decoder
                   self.encoder self.read self.write self.exchanges self.pending
                   self.oldest self.first self.recovery_gate self.next_number
                   self.errors self.unrepeatable self.stop_requests limit
