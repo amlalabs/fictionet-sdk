@@ -21,6 +21,7 @@ public import SpecFacts
 public import Refines.Octets
 public import Refines.PrefixSize
 public import Refines.Mask
+public import Refines.IntegerState
 
 @[expose] public section
 
@@ -176,7 +177,7 @@ theorem first_step (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (s : prefix
   have hmx : m.val = N.maxPrefix := by rw [hmval, hqq, hp]; rfl
   have hi := from_val (b &&& m)
   unfold prefix_int.Integer.first
-  simp only [hpre, hm, lift, bind_ok, prefix_int.Integer.fail, prefix_int.Integer.give]
+  simp only [hpre, hm, lift, bind_ok, fail_spec, give_spec]
   split
   · rename_i h1
     refine ⟨_, rfl, by simp, by simp [hmv], by simp [hmo], ?_⟩
@@ -252,7 +253,7 @@ theorem group_step (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (s : prefix
   have hdone : b0 :: cs ++ [oct b] = b0 :: (cs ++ [oct b]) := rfl
   rw [hdone]
   unfold prefix_int.Integer.group
-  simp only [lift, bind_ok, ho, prefix_int.Integer.fail, prefix_int.Integer.give]
+  simp only [lift, bind_ok, ho, fail_spec, give_spec]
   cases o with
   | none =>
     refine ⟨_, rfl, hpre, hmv, hmo, ?_⟩
@@ -354,7 +355,7 @@ theorem first_total (s : prefix_int.Integer) (b : U8) :
     ∃ t, prefix_int.Integer.first s b = ok t := by
   obtain ⟨m, q, hm, _, _⟩ := mask_spec s.prefix
   unfold prefix_int.Integer.first
-  simp only [hm, lift, bind_ok, prefix_int.Integer.fail, prefix_int.Integer.give]
+  simp only [hm, lift, bind_ok, fail_spec, give_spec]
   split
   · exact ⟨_, rfl⟩
   · split
@@ -385,7 +386,7 @@ theorem group_total (s : prefix_int.Integer) (b : U8) :
     { s with octets := core.num.Usize.saturating_add s.octets 1#usize }
     (core.convert.num.FromU64U8.from (b &&& 127#u8))
   unfold prefix_int.Integer.group
-  simp only [lift, bind_ok, ho, prefix_int.Integer.fail, prefix_int.Integer.give]
+  simp only [lift, bind_ok, ho, fail_spec, give_spec]
   cases o with
   | none => exact ⟨_, rfl⟩
   | some w =>
