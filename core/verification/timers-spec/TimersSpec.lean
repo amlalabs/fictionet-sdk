@@ -9,6 +9,7 @@ public import TimersSpec.Examples
 public import TimersSpec.Obligations
 public import TimersSpec.Satisfiable
 public import TimersSpec.Runs
+public import TimersSpec.Work
 
 @[expose] public section
 
@@ -114,8 +115,10 @@ Invalid cancel leaves the state unchanged and invalid deadline returns none,
 as follows from the view's row bound. A core row table may supply the row
 numbers; cancellation before row reuse is the caller's duty. The contract
 does not claim that a row allocation proof has already been supplied.
-Reading the earliest deadline is meant to be
-cheap, but cost is measured, not proved.
+Reading the earliest deadline inspects only the head. `Work.every_schedule`
+bounds the table evaluator's list visits and comparisons by configured
+capacity times the number of calls; key comparison is a scalar operation
+in this model. It does not claim a translated Rust instruction bound.
 
 **Schedules.** Durations are ticks; a `TickRate` turns RFC milliseconds and
 seconds into ticks. Choices the RFCs leave open are parameters: the draws of
