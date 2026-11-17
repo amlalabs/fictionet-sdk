@@ -97,7 +97,7 @@ assumed, not proved.
 | 9001 6.4 | Packet numbers increase with same or newer keys; old keys on higher numbers close with KEY_UPDATE_ERROR | `recordSend`, `OldKeysAfterNew`, `PacketError.oldKeys` |
 | 9001 5.3, 6.6 | Only cipher suites with header protection (never TLS_AES_128_CCM_8_SHA256); count sends per key; update before confidentiality exhaustion; stop if update impossible | `Aead`, `recordSend`, `KeysSpent`, `Unusable`, `Step.keysExhausted` |
 | 9001 6.6 | Count authentication failures over connection; close immediately on integrity excess | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit` |
-| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
+| 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `OlderTls`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
 | 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.serverAuthenticated` (validation: engine tls `certificateChecks`, `cvChecks`), `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values as PROTOCOL_VIOLATION | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 8.1 | Negotiate compatible ALPN or close with no_application_protocol at either role | `Step.noProtocol`, `Step.completeClient`, `Step.completeServer`, `LocalValid` |
@@ -3719,13 +3719,22 @@ def TlsDelivered (run : Run) (space : Space) (n k : Nat) (m : Tls.Handshake) : P
   TlsMessageAt (TlsReceived run space (n + 1)) k m ∧
     ∀ m', ¬ TlsMessageAt (TlsReceived run space n) k m'
 
+/-- RFC 9001 section 4.2: the versions older than TLS 1.3, which a client
+must not offer. They are TLS 1.0 (0x0301) to TLS 1.2 (0x0303), RFC 8446
+Appendix D, and SSL 3.0 (0x0300), which RFC 7568 section 3 forbids offering:
+"SSLv3 MUST NOT be used". -/
+def OlderTls (v : UInt16) : Prop := Tls.Version.ssl30 ≤ v ∧ v < Tls.Version.tls13
+
 /-- What TLS may send over QUIC at encryption level `space`. Handshake
 messages after the handshake travel at the 1-RTT level (RFC 9001 sections
 4.1.3 and 4.1.4), so a CertificateRequest there is a post-handshake one.
 RFC 9001 4.2: "Clients MUST NOT offer TLS versions older than 1.3". A
 ClientHello offers TLS 1.3 or later only through supported_versions (RFC 8446
 section 4.2.1); without that extension it offers its legacy_version, TLS 1.2
-or older.
+or older. Within supported_versions, only the older versions are forbidden
+(`OlderTls`). Values that name no TLS version, such as the RFC 8701 GREASE
+value 0x0a0a, stay allowed, since RFC 8446 section 4.2.1 has servers ignore
+unknown versions.
 4.4: "servers MUST NOT send post-handshake TLS CertificateRequest messages".
 4.6.1: "Servers MUST NOT send the early_data extension with a
 max_early_data_size field set to any value other than 0xffffffff".
@@ -3738,7 +3747,7 @@ def TlsSendOk (role : Role) (space : Space) (m : Tls.Handshake) : Prop :=
   (role = .client → m.msgType = Tls.HsType.clientHello →
     ∀ ch, Tls.clientHelloG.Parses m.body ch →
       (∃ versions, Tls.ExtIs ch.exts Tls.ExtType.supportedVersions Tls.supportedVersionsCH versions ∧
-        ∀ v ∈ versions, Tls.Version.tls13 ≤ v) ∧
+        ∀ v ∈ versions, ¬ OlderTls v) ∧
       ch.legacySessionId = []) ∧
   (role = .server → space = .application → m.msgType ≠ Tls.HsType.certificateRequest) ∧
   (role = .server → m.msgType = Tls.HsType.newSessionTicket →
@@ -5060,6 +5069,14 @@ example : ¬ TlsSendOk .client .initial (helloMessage (helloWith [] [])) := by
   intro ok
   obtain ⟨⟨_, found, _⟩, _⟩ := ok.1 rfl rfl _ ⟨by simp only [Tls.clientHelloG, Tls.extsG, Tls.listVec, Tls.extensionG, Tls.Bound.Holds, helloWith]; decide, rfl⟩
   simp [helloWith, Tls.ClientHello.exts, Tls.ExtIs, Tls.findExt] at found
+
+/-- RFC 9001 section 4.2 with RFC 8701 section 2: a supported_versions list
+of GREASE 0x0a0a and TLS 1.3 offers no older version, while TLS 1.0 to 1.2
+and SSL 3.0 are older ones. -/
+example : (∀ v ∈ [(0x0a0a : UInt16), Tls.Version.tls13], ¬ OlderTls v) ∧
+    OlderTls Tls.Version.ssl30 ∧ OlderTls Tls.Version.tls10 ∧
+    OlderTls Tls.Version.tls12 := by
+  simp [OlderTls, Tls.Version.ssl30, Tls.Version.tls10, Tls.Version.tls12, Tls.Version.tls13]
 
 /-- RFC 8446 sections 4.1.3 and 4.2.1: a ServerHello without
 supported_versions negotiates its legacy_version, here TLS 1.2, which RFC 9001
