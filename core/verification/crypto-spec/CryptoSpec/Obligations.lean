@@ -22,6 +22,19 @@ namespace CryptoSpec
 
 open Wire
 
+/-- The longest octet string an INTERFACE function takes or fills. The Rust
+functions take octet strings as slices, and a slice holds at most
+`usize::MAX` octets, which is at least 2^32 - 1 on every platform Rust and
+Aeneas support. The obligations quantify over every input that fits. -/
+def sliceMax : Nat := 2 ^ 32 - 1
+
+/-- The largest hash block (B, RFC 2104 section 2) the generic constructions
+take. The Rust constructions hold K0 in a buffer of this many octets
+(`MAX_BLOCK`). Every hash the protocols use for HMAC, HKDF or key derivation
+fits: SHA-1 and SHA-256 have 64-octet blocks, SHA-384 and SHA-512 have
+128-octet blocks (RFC 6234 1). -/
+def blockMax : Nat := 128
+
 /-- The incremental form of a hash: a state, `update` to absorb octets, and
 `finish`. This is the shape of the Rust `IncrementalHash` trait. -/
 structure IncrementalHash (σ : Type) where
@@ -33,10 +46,13 @@ structure IncrementalHash (σ : Type) where
 
 /-- `I` computes `H`: absorbing any sequence of parts and finishing gives the
 hash of their concatenation, so the result does not depend on how the input
-is split; the lengths are `H`'s. -/
+is split; the lengths are `H`'s. Each part is what one Rust `update` call
+takes, a slice, so it has at most `sliceMax` octets; the whole message has
+any length. -/
 def IncrementalHash.Computes {σ : Type} (I : IncrementalHash σ) (H : HashFn) : Prop :=
   I.outLen = H.outLen ∧ I.blockLen = H.blockLen ∧
-    ∀ parts : List Bytes, I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
+    ∀ parts : List Bytes, (∀ part ∈ parts, part.length ≤ sliceMax) →
+      I.finish (parts.foldl I.update I.init) = H.digest parts.flatten
 
 /-- RFC 5116 5.1 to 5.3, RFC 6655 3, RFC 8439 2.8: the reference of each
 AEAD algorithm. -/
@@ -60,16 +76,11 @@ theorem AeadAlg.reference_meets (alg : AeadAlg) :
   · exact ⟨aes128CcmRef_valid, rfl, by decide, by decide⟩
   · exact ⟨aes128Ccm8Ref_valid, rfl, by decide, by decide⟩
 
-/-- The functions an implementation provides. -/
-structure CryptoImpl where
-  Sha1State : Type
-  Sha256State : Type
-  Sha384State : Type
-  Sha512State : Type
-  sha1 : IncrementalHash Sha1State
-  sha256 : IncrementalHash Sha256State
-  sha384 : IncrementalHash Sha384State
-  sha512 : IncrementalHash Sha512State
+/-- The generic constructions an implementation provides, over any hash
+state. They use no primitive but the hash they are given, so their
+obligations (`Constructions.Obligations`) are met, and proved, apart from the
+primitives'. -/
+structure Constructions where
   /-- HMAC over any hash state; every key and text is accepted. -/
   hmac : {σ : Type} → IncrementalHash σ → (key text : Bytes) → Bytes
   hkdfExtract : {σ : Type} → IncrementalHash σ → (salt : Option Bytes) → (ikm : Bytes) → Bytes
@@ -81,6 +92,56 @@ structure CryptoImpl where
   xorNonce : (iv : Bytes) → (n : Nat) → Bytes
   sshKey : {σ : Type} → IncrementalHash σ → (k h : Bytes) → SshKeyUse → (sessionId : Bytes) →
     (need : Nat) → Bytes
+
+/-- The obligations of the constructions: each equals its RFC definition for
+every hash state that computes a valid hash with a block of at most
+`blockMax` octets, on every input that fits in a slice (`sliceMax`). -/
+structure Constructions.Obligations (c : Constructions) : Prop where
+  /-- RFC 2104 2: HMAC. -/
+  hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → H.blockLen ≤ blockMax →
+    I.Computes H → ∀ key text, key.length ≤ sliceMax → text.length ≤ sliceMax →
+      c.hmac I key text = CryptoSpec.hmac H key text
+  /-- RFC 5869 2.2. -/
+  hkdfExtract_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+    H.blockLen ≤ blockMax → I.Computes H → ∀ salt ikm, (∀ s ∈ salt, s.length ≤ sliceMax) →
+      ikm.length ≤ sliceMax → c.hkdfExtract I salt ikm = CryptoSpec.hkdfExtract H salt ikm
+  /-- RFC 5869 2.3: for a PRK of at least HashLen octets, the output for
+  L ≤ 255 * HashLen and refusal for a longer L. -/
+  hkdfExpand_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+    H.blockLen ≤ blockMax → I.Computes H → ∀ prk info l, prk.length ≤ sliceMax →
+      info.length ≤ sliceMax → l ≤ sliceMax → HkdfPrkOk H prk → c.hkdfExpand I prk info l =
+        if HkdfExpandOk H l then some (CryptoSpec.hkdfExpand H prk info l) else none
+  /-- RFC 8446 7.1: HKDF-Expand-Label inside its bounds, refusal outside, for a
+  secret of at least Hash.length octets (every secret of RFC 8446 7.1 and
+  RFC 9001 5 is one). -/
+  expandLabel_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+    H.blockLen ≤ blockMax → I.Computes H → ∀ secret label context l,
+      secret.length ≤ sliceMax → label.length ≤ sliceMax → context.length ≤ sliceMax →
+      l ≤ sliceMax → HkdfPrkOk H secret → c.expandLabel I secret label context l =
+        if ExpandLabelOk H label context l then
+          some (CryptoSpec.expandLabel H secret label context l)
+        else none
+  /-- RFC 8446 5.3, RFC 9001 5.3: the nonce of a 64-bit number and an IV of at
+  least 8 octets. -/
+  xorNonce_eq : ∀ iv n, 8 ≤ iv.length → iv.length ≤ sliceMax → n < 2 ^ 64 →
+    c.xorNonce iv n = CryptoSpec.xorNonce iv n
+  /-- RFC 4253 7.2. -/
+  sshKey_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid →
+    H.blockLen ≤ blockMax → I.Computes H → ∀ k h use sessionId need, k.length ≤ sliceMax →
+      h.length ≤ sliceMax → sessionId.length ≤ sliceMax → need ≤ sliceMax →
+      c.sshKey I k h use sessionId need = CryptoSpec.sshKey H k h use sessionId need
+
+/-- The functions an implementation provides: the constructions and the
+primitives. -/
+structure CryptoImpl extends Constructions where
+  Sha1State : Type
+  Sha256State : Type
+  Sha384State : Type
+  Sha512State : Type
+  sha1 : IncrementalHash Sha1State
+  sha256 : IncrementalHash Sha256State
+  sha384 : IncrementalHash Sha384State
+  sha512 : IncrementalHash Sha512State
   aead : AeadAlg → Aead
   aes128 : BlockCipher
   aes256 : BlockCipher
@@ -99,37 +160,15 @@ structure CryptoImpl where
   (`true`: [8][S]B = [8]R + [8][k]A'; `false`: [S]B = R + [k]A'). -/
   ed25519Cofactored : Bool
 
-/-- The obligations. Each field cites the rule it discharges. -/
-structure CryptoImpl.Obligations (c : CryptoImpl) : Prop where
+/-- The obligations. Each field cites the rule it discharges; the
+constructions' are `Constructions.Obligations`. -/
+structure CryptoImpl.Obligations (c : CryptoImpl) : Prop
+    extends Constructions.Obligations c.toConstructions where
   /-- FIPS 180-4 (RFC 6234 6): the four hash states compute the four hashes. -/
   sha1_computes : c.sha1.Computes CryptoSpec.sha1
   sha256_computes : c.sha256.Computes CryptoSpec.sha256
   sha384_computes : c.sha384.Computes CryptoSpec.sha384
   sha512_computes : c.sha512.Computes CryptoSpec.sha512
-  /-- RFC 2104 2: HMAC, for every hash state that computes a valid hash. -/
-  hmac_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
-    ∀ key text, c.hmac I key text = CryptoSpec.hmac H key text
-  /-- RFC 5869 2.2. -/
-  hkdfExtract_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
-    ∀ salt ikm, c.hkdfExtract I salt ikm = CryptoSpec.hkdfExtract H salt ikm
-  /-- RFC 5869 2.3: for a PRK of at least HashLen octets, the output for
-  L ≤ 255 * HashLen and refusal for a longer L. -/
-  hkdfExpand_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
-    ∀ prk info l, HkdfPrkOk H prk → c.hkdfExpand I prk info l =
-      if HkdfExpandOk H l then some (CryptoSpec.hkdfExpand H prk info l) else none
-  /-- RFC 8446 7.1: HKDF-Expand-Label inside its bounds, refusal outside, for a
-  secret of at least Hash.length octets (every secret of RFC 8446 7.1 and
-  RFC 9001 5 is one). -/
-  expandLabel_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
-    ∀ secret label context l, HkdfPrkOk H secret → c.expandLabel I secret label context l =
-      if ExpandLabelOk H label context l then some (CryptoSpec.expandLabel H secret label context l)
-      else none
-  /-- RFC 8446 5.3, RFC 9001 5.3: the nonce of a 64-bit number and an IV of at
-  least 8 octets. -/
-  xorNonce_eq : ∀ iv n, 8 ≤ iv.length → n < 2 ^ 64 → c.xorNonce iv n = CryptoSpec.xorNonce iv n
-  /-- RFC 4253 7.2. -/
-  sshKey_eq : ∀ {σ : Type} (I : IncrementalHash σ) (H : HashFn), H.Valid → I.Computes H →
-    ∀ k h use sessionId need, c.sshKey I k h use sessionId need = CryptoSpec.sshKey H k h use sessionId need
   /-- RFC 5116 2 and 4 for each algorithm, with the parameters of RFC 5116 5,
   RFC 6655 3 and RFC 8439 2.8. -/
   aead_valid : ∀ alg, (c.aead alg).Valid
