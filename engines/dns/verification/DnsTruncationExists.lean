@@ -47,7 +47,8 @@ theorem minimalPacket_sender {full : Dns.Message} (h : Dns.SenderRules full) (tc
     rw [minimalPacket_opt]
     rfl
   refine ⟨hz, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hquestions⟩
-  · simpa only [hrcode, minimalPacket_opt] using hcode
+  · have hqr : (minimalPacket full tc).header.qr = full.header.qr := rfl
+    simpa only [hrcode, minimalPacket_opt, hqr] using hcode
   · simp only [minimalPacket_records, List.not_mem_nil, false_implies, implies_true]
   · simp only [minimalPacket_records, List.not_mem_nil, false_implies, implies_true]
   · simp only [minimalPacket_records, List.not_mem_nil, false_implies, implies_true]
@@ -167,7 +168,8 @@ theorem requiredPart_sender {q full : Dns.Message} {extras : List Dns.RR}
     rfl
   obtain ⟨hz,hcode,httl,hquery,hsrv,hclass,hnoclass,hopt,hmeta,hquestions⟩ := h
   refine ⟨hz, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hquestions⟩
-  · simpa only [hrcode,hopt'] using hcode
+  · have hqr : (Dns.RequiredPart q full).header.qr = full.header.qr := rfl
+    simpa only [hrcode, hopt', hqr] using hcode
   · exact fun r hr => httl r (hrecords hr)
   · exact fun r hr => hquery r (hrecords hr)
   · exact fun r hr => hsrv r (hrecords hr)

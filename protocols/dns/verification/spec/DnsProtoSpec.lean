@@ -324,6 +324,62 @@ def Name.canon (n : Name) : Name := n.map Label.canon
 /-- Name comparison is case-insensitive (RFC 1035 2.3.3, 3.1). -/
 def Name.Equiv (a b : Name) : Prop := Name.canon a = Name.canon b
 
+/-- RFC 6672 sections 2.2 and 2.3. The owner is a strict suffix of
+the query, compared without ASCII case. Preserve the spelling of the
+unmatched query labels and of the replacement target. -/
+def Name.dnameReplacement (query owner target : Name) : Option Name :=
+  let prefixLength := query.length - owner.length
+  if owner.length < query.length ∧ Name.canon (query.drop prefixLength) = owner.canon then
+    some (query.take prefixLength ++ target)
+  else
+    none
+
+/-- RFC 6672 sections 2.2 and 3.2. Exceeding the total wire length of a
+domain name after substitution produces YXDOMAIN (RCODE 6). -/
+inductive DnameResult where
+  | unmatched
+  | redirected (target : Name)
+  | yxdomain
+  deriving DecidableEq, Repr
+
+def Name.dnameSubstitute (query owner target : Name) : DnameResult :=
+  match query.dnameReplacement owner target with
+  | none => .unmatched
+  | some name => if name.wireLength ≤ 255 then .redirected name else .yxdomain
+
+theorem Name.dnameSubstitute_owner (owner target : Name) :
+    owner.dnameSubstitute owner target = .unmatched := by
+  simp [dnameSubstitute, dnameReplacement]
+
+theorem Name.dnameSubstitute_valid {query owner target name : Name}
+    (hq : query.Valid) (ht : target.Valid)
+    (hs : query.dnameSubstitute owner target = .redirected name) : name.Valid := by
+  cases hr : query.dnameReplacement owner target with
+  | none => simp [dnameSubstitute, hr] at hs
+  | some result =>
+    by_cases hlen : result.wireLength ≤ 255
+    · simp only [dnameSubstitute, hr, hlen, ↓reduceIte, DnameResult.redirected.injEq] at hs
+      subst name
+      unfold dnameReplacement at hr
+      dsimp only at hr
+      split at hr
+      · cases hr
+        refine ⟨?_, hlen⟩
+        intro label hl
+        rcases List.mem_append.mp hl with h | h
+        · exact hq.1 label (List.mem_of_mem_take h)
+        · exact ht.1 label h
+      · cases hr
+    · simp [dnameSubstitute, hr, hlen] at hs
+
+theorem Name.dnameSubstitute_overflow {query owner target : Name} :
+    query.dnameSubstitute owner target = .yxdomain ↔
+      ∃ name, query.dnameReplacement owner target = some name ∧ 255 < name.wireLength := by
+  unfold dnameSubstitute
+  cases h : query.dnameReplacement owner target with
+  | none => simp
+  | some name => by_cases hn : name.wireLength ≤ 255 <;> simp [hn] <;> omega
+
 /-! ## Header (RFC 1035 4.1.1) -/
 
 structure Header where
@@ -356,7 +412,11 @@ def servFail : Nat := 2
 def nxDomain : Nat := 3
 def notImp : Nat := 4
 def refused : Nat := 5
+/-- RFC 6672 sections 2.2 and 3.2: a DNAME substitution overflows. -/
+def yxDomain : Nat := 6
 def badVers : Nat := 16
+
+def baseLimit (response : Bool) : Nat := if response then yxDomain else refused
 end Rcode
 
 /-! ## TYPE, QTYPE, CLASS, QCLASS (RFC 1035 3.2.2-3.2.5, RFC 3596 2.1, RFC 6891 6.1.1) -/
@@ -1084,9 +1144,9 @@ satisfy. -/
 def SenderRules (m : Message) : Prop :=
   -- RFC 1035 4.1.1: Z must be zero in all queries and responses.
   m.header.z.val = 0 ∧
-  -- RFC 1035 4.1.1 (0-5, 6-15 reserved), RFC 6891 section 9 (BADVERS), which
-  -- needs an OPT record to carry it.
-  (m.rcode ≤ Rcode.refused ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
+  -- RFC 1035 section 4.1.1, RFC 6672 section 3.2 (YXDOMAIN on a response),
+  -- and RFC 6891 section 9 (BADVERS needs an OPT record).
+  (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
   -- RFC 2181 section 8: TTLs are sent in the low 31 bits, sign bit zero.
   (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
   -- RFC 1035 3.2.3: AXFR, MAILB, MAILA and `*` are QTYPEs, which "appear in

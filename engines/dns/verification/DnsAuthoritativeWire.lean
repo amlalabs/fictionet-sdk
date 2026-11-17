@@ -66,7 +66,8 @@ theorem authoritative_serverOutput_writes {zs : List Zone} (hz : ZonesValid zs)
     (cfg : Config) (route : Route) (q : Dns.Message) (qn : Dns.Question)
     (hq : q.question = [qn]) (hn : qn.qname.Valid) (he : immediateError q = none) :
     ∃bytes, Writes (serverOutput cfg route q (authorityPlan zs cfg.workLimit qn) zs) bytes := by
-  have hplan := authorityPlan_rcode_le zs cfg.workLimit qn
+  have hplan : (authorityPlan zs cfg.workLimit qn).rcode ≤ Dns.Rcode.yxDomain :=
+    Nat.le_trans (authorityPlan_rcode_le zs cfg.workLimit qn) (by decide)
   apply serverOutput_writes_of_wire
   apply response_wire_exists (normalResponseCode he hplan) (Or.inl hplan)
     ?_ (authorityPlan_answer_ready hz cfg.workLimit qn hn)
@@ -90,9 +91,10 @@ theorem error_serverOutput_writes {zs : List Zone} (hz : ZonesValid zs)
     (he : immediateError q = some code) :
     ∃bytes, Writes (serverOutput cfg route q ⟨false,code,[],[]⟩ zs) bytes := by
   apply serverOutput_writes_of_wire
-  apply response_wire_exists (errorResponseCode hc he) (immediateError_allowed he) hq
+  apply response_wire_exists (errorResponseCode hc he) ?_ hq
     (by simp) (by simp) (availableAddresses_ready hz) (availableAddresses_address_type zs)
     (by simp) (by simp) (by simp) (responseBudget_lower cfg route q)
+  exact (immediateError_allowed he).imp (fun h => Nat.le_trans h (by decide)) id
 
 theorem immediateError_none_singleton {q : Dns.Message} (he : immediateError q = none) :
     ∃qn, q.question = [qn] := by
@@ -124,7 +126,8 @@ theorem failure_serverOutput_writes {zs : List Zone} (hz : ZonesValid zs)
     (hq : ∀qn ∈ q.question, qn.qname.Valid) (he : immediateError q = none) :
     ∃bytes, Writes (serverOutput cfg route q ⟨false,code,[],[]⟩ zs) bytes := by
   apply serverOutput_writes_of_wire
-  apply response_wire_exists (normalResponseCode he hcode) (Or.inl hcode) hq
+  have hallowed : code ≤ Dns.Rcode.yxDomain := Nat.le_trans hcode (by decide)
+  apply response_wire_exists (normalResponseCode he hallowed) (Or.inl hallowed) hq
     (by simp) (by simp) (availableAddresses_ready hz) (availableAddresses_address_type zs)
     (by simp) (by simp) (by simp) (responseBudget_lower cfg route q)
 
