@@ -123,7 +123,7 @@ pub(super) fn field_line(section: &[u8], row: &mut Row) -> Shape {
 /// never cross a line (a comma is no tchar); quoted strings can.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Cursor {
-    at: usize,
+    pub(super) at: usize,
     end: usize,
     /// The row of the next line, plus one; zero when this is the last.
     next: usize,

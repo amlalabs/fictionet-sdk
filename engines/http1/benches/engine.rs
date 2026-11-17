@@ -15,8 +15,8 @@ use fictionet_codec::parse::Span;
 use fictionet_core::byte_stream::pipe::Pipe;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_http1::{
-    BodyKind, Command, Config, Event, Field, Head, Http1, Limits, Octets, StreamCommand,
-    StreamEvent, Version,
+    BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
+    ResponseContext, StreamCommand, StreamEvent, Version,
 };
 use fictionet_proto_http1::http1 as proto;
 
@@ -106,7 +106,7 @@ const HEAD: usize = 32768;
 const LINES: usize = 5500;
 const PIECE: usize = 16384;
 
-type Engine = Http1<Buf, Shared, HEAD, LINES, 16, 32, 16>;
+type Engine = Http1<Buf, Shared, HEAD, LINES, 16, 32, 16, proto::Known, NoClock>;
 type Cmd = Command<Buf, Shared>;
 
 fn config() -> Config {
@@ -127,6 +127,8 @@ fn config() -> Config {
         user_octets: 65536,
         transport_octets: 65536,
         piece: PIECE,
+        stream_segment: PIECE,
+        stream_backing: 65536,
         failed_pipeline: false,
     }
 }
@@ -164,10 +166,12 @@ struct World {
 
 impl World {
     fn new(limit: usize) -> Self {
+        let mut config = config();
+        config.stream_segment = limit.min(65536);
         World {
-            client: Box::new(Engine::new(config(), false).expect("a client")),
-            server: Box::new(Engine::new(config(), true).expect("a server")),
-            pipe: Pipe::new(1, 65536, limit).expect("a pipe"),
+            client: Box::new(Engine::new(config, false, proto::Known, NoClock).expect("a client")),
+            server: Box::new(Engine::new(config, true, proto::Known, NoClock).expect("a server")),
+            pipe: Pipe::new(65536, config.stream_segment, config.stream_backing).expect("a pipe"),
             to_client: Commands(VecDeque::new()),
             to_server: Commands(VecDeque::new()),
             answer: Shared::new(
@@ -183,9 +187,12 @@ impl World {
     fn round(&mut self) {
         let now = Time(0);
         let _ = SM::<Down<Cmd>>::step(&mut *self.client, now, &mut self.to_client);
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
-        {
-            self.pipe.take(false, command);
+        while self.pipe.command_room(false) {
+            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
+            else {
+                break;
+            };
+            assert!(self.pipe.take(false, command).is_ok());
         }
         let mut events = Gives(&mut self.pipe, false);
         let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.client, now, &mut events);
@@ -198,9 +205,12 @@ impl World {
             }
         }
         let _ = SM::<Down<Cmd>>::step(&mut *self.server, now, &mut self.to_server);
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
-        {
-            self.pipe.take(true, command);
+        while self.pipe.command_room(true) {
+            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
+            else {
+                break;
+            };
+            assert!(self.pipe.take(true, command).is_ok());
         }
         let mut events = Gives(&mut self.pipe, true);
         let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.server, now, &mut events);
@@ -211,6 +221,11 @@ impl World {
                     let room = room();
                     self.to_server.0.push_back(Command::Response {
                         head: self.answer.clone(),
+                        context: ResponseContext {
+                            get_length: None,
+                            upgrade_acceptable: Span { start: 0, end: 0 },
+                            client_needs_downgrade: false,
+                        },
                         version: Version::HTTP_11,
                         status: 200,
                         reason: self.answer.0.words[0],
@@ -232,6 +247,12 @@ impl World {
         let room = room();
         self.to_client.0.push_back(Command::Request {
             head: head.clone(),
+            context: RequestContext {
+                target_uri: head.0.words[2],
+                to_proxy: false,
+                server_wide: false,
+                server_rejected_higher_version: false,
+            },
             method: head.0.words[0],
             target: head.0.words[1],
             version: Version::HTTP_11,
@@ -253,7 +274,7 @@ fn main() {
     let workload = args.get(1).map(String::as_str).unwrap_or("get");
     let iterations: u64 = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(1000);
     let get = Shared::new(
-        &[b"GET", b"/index.html"],
+        &[b"GET", b"/index.html", b"http://example.test/index.html"],
         &[
             ("Host", "example.test"),
             ("User-Agent", "bench"),
@@ -298,7 +319,7 @@ fn main() {
             let length = pieces * PIECE as u64;
             let text = length.to_string();
             let put = Shared::new(
-                &[b"PUT", b"/upload"],
+                &[b"PUT", b"/upload", b"http://example.test/upload"],
                 &[("Host", "example.test"), ("Content-Length", &text)],
             );
             let piece = Buf(Rc::from(vec![b'x'; PIECE]));
@@ -319,7 +340,7 @@ fn main() {
     };
     let elapsed = start.elapsed();
     assert!(!world.client.overrun() & !world.server.overrun());
-    assert_eq!(world.pipe.refused(), 0);
+    assert!(!world.pipe.invalid_input());
     println!(
         "{workload}: {iterations} iterations, {} responses, {} content octets, {:?} wall, {:.0} ns per iteration",
         world.done,

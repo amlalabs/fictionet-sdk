@@ -4,28 +4,23 @@ public import Mathlib.Data.Set.Card
 @[expose] public section
 
 /-!
-# QUIC streams: memory bound (spec done check 1)
+# QUIC streams: logical offset and namespace bounds
 
-Every piece of `Machine` state that an untrusted peer can make grow stays
-under a limit this endpoint set, in every state reachable from `Initial` by
-`MachineStep`:
+These theorems bound the reference machine by the RFC offset and namespace
+limits. Its send history, receive function, and sent/acknowledged predicates
+are specification state. A live implementation needs fixed local buffer and
+stream-table capacities, retired-owner reclamation, and a refinement that
+keeps these histories out of retained storage. This file alone does not
+establish the whole-state memory check.
 
-* streams: a stream exists only below its type's cumulative count, and that
-  count never passes `nameLimit`, itself at most 2^60 (RFC 9000 sections 4.6
-  and 19.11);
-* receive buffers: a buffered byte lies below the stream's highest offset,
-  which never passes `receiveLimit` (4.1, 19.10), and the highest offsets of
-  all streams together never pass `receiveMaxData` (4.1, 19.9);
-* sender bookkeeping (sent, acknowledged and lost offsets) lies below
-  `emitted`, which never passes the bytes the application wrote, themselves
-  inside the peer's stream limit (4.1).
+Received offsets stay within advertised stream and connection credit. Sent
+offsets stay within peer credit. Queued application bytes may exceed peer
+credit, while their final offsets stay within the RFC varint domain. A
+write transfers an owned range without reserving any peer credit.
 
-`peer_step_limits` then shows the limits themselves are out of the peer's
-reach: a received frame, an acknowledgement, a loss report, a tick or a close
-changes neither `receiveMaxData`, nor the stream-count limit of a type the
-peer opens, nor the receive limit or written bytes of any stream. They move
-only when this endpoint advertises more (`MachineStep.maxData`, `.maxStreams`,
-`StreamStep.advertiseStreamData`) or its application writes.
+peer_step_limits shows which logical limits are controlled locally. The
+endpoint must raise receive limits as it frees storage, without waiting for
+a BLOCKED frame; a moving cumulative limit is not a fixed memory budget.
 -/
 
 namespace QuicStreamSpec
@@ -53,7 +48,7 @@ structure StreamBounded (s : Stream) : Prop where
   sentEmitted : ∀ i, s.sent i → i < s.emitted
   acknowledgedSent : ∀ i, s.acknowledged i → s.sent i
   lostSent : ∀ i, s.lostBytes i → s.sent i
-  reserved : s.sendBytes.length + s.writeCredit ≤ s.peerLimit
+  sendBound : s.emitted ≤ s.peerLimit ∧ s.sendBytes.length < bound
   peerLimitBound : s.peerLimit < bound
 
 /-- Storage facts of the whole machine. -/
@@ -104,6 +99,7 @@ theorem initial_bounded (m : Machine) (v : Valid m) (j : Nat) : StreamBounded (i
   have hb : 0 < bound := by unfold bound; positivity
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [initial] <;> try simp
+  all_goals try exact hb
   · unfold initialReceiveLimit
     split
     · split
@@ -130,21 +126,15 @@ theorem streamStep_bounded {s t : Stream} {a : Action} {e : List Effect}
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ := b
   cases h
   case deliveryMode => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
-  case requestWrite => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case priority => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
-  case grant live notFinished requested credit =>
-    exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, by simpa [Nat.add_assoc] using credit, b12⟩,
-      rfl, rfl⟩
   case write bytes live notFinished credit =>
     refine ⟨⟨b1, b2, b3, b4, b5, b6, ?_, b8, b9, b10, ?_, b12⟩, rfl, rfl⟩
     · simp only [List.length_append]; omega
     · simp only [List.length_append]; omega
-  case finish =>
-    refine ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, ?_, b12⟩, rfl, rfl⟩
-    simp only; omega
+  case finish => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case transmit offset bytes fin next content empty unacknowledged unacknowledgedFin permission
       credit final range finished resend phase =>
-    refine ⟨⟨b1, b2, b3, b4, b5, b6, ?_, ?_, ?_, ?_, b11, b12⟩, rfl, rfl⟩
+    refine ⟨⟨b1, b2, b3, b4, b5, b6, ?_, ?_, ?_, ?_, ?_, b12⟩, rfl, rfl⟩
     · have := content.1
       simp only; omega
     · intro i hi
@@ -156,10 +146,9 @@ theorem streamStep_bounded {s t : Stream} {a : Action} {e : List Effect}
       exact Or.inl (b9 i hi)
     · intro i hi
       exact Or.inl (b10 i hi.1)
+    · exact ⟨max_le b11.1 credit.1, b11.2⟩
   case blocked => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
-  case reset =>
-    refine ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, ?_, b12⟩, rfl, rfl⟩
-    simp only [resetSend]; omega
+  case reset => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case retransmitReset => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case read => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
   case notifyReadable => exact ⟨⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩, rfl, rfl⟩
@@ -793,15 +782,15 @@ theorem connection_buffer_bound {m : Machine} (r : Reachable m) :
     simp only [Option.map_some, Option.getD_some]
     exact buffered_le_high (b.streams i s member)
 
-/-- Sender bookkeeping stays below the bytes the application wrote, which stay
-inside the peer's stream limit, itself below 2^62 (RFC 9000 section 4.1). -/
+/-- Sender bookkeeping refers only to the logical written prefix. Emitted
+offsets respect peer credit; written offsets respect the varint domain. -/
 theorem send_state_bound {m : Machine} (r : Reachable m) {id : Nat} {s : Stream}
     (member : m.streams id = some s) :
     (∀ i, s.sent i ∨ s.acknowledged i ∨ s.lostBytes i → i < s.sendBytes.length) ∧
-      s.emitted ≤ s.sendBytes.length ∧ s.sendBytes.length + s.writeCredit ≤ s.peerLimit ∧
+      s.emitted ≤ s.sendBytes.length ∧ (s.emitted ≤ s.peerLimit ∧ s.sendBytes.length < bound) ∧
       s.peerLimit < bound := by
   have b := (reachable_bounded r).streams id s member
-  refine ⟨?_, b.emittedBelow, b.reserved, b.peerLimitBound⟩
+  refine ⟨?_, b.emittedBelow, b.sendBound, b.peerLimitBound⟩
   intro i hi
   have sent : s.sent i := by
     rcases hi with hi | hi | hi

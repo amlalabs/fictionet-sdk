@@ -3,12 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
+public import FictionetCore.Groups.piece_Piece_buffer
 public import FictionetCore.Groups.stack_Up
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_room_below
 public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 @[expose] public section
@@ -28,32 +33,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http1
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::take_below]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::take_below]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.take_below
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
   (event : fictionet_core.byte_stream.service.Event B) :
-  Result (Http1 B H HEAD LINES PENDING USER WIRE)
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   match event with
-  | fictionet_core.byte_stream.service.Event.Data span lease =>
+  | fictionet_core.byte_stream.service.Event.Data span =>
     let b := core.option.Option.is_some self.segment
-    if b
-    then ok { self with overrun := true }
+    let i ←
+      fictionet_core.byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst
+        span
+    let i1 ←
+      fictionet_core.byte_stream.octets.Octets.backing_len
+        coreconvertAsRefBSliceU8Inst span
+    if (b || (i > self.config.stream_segment)) || (i1 >
+      self.config.stream_backing)
+    then ok { self with below := Below.Failed, overrun := true }
     else
-      ok
-        {
-          self
-            with
-            segment := (some { lease, bytes := span, «at» := 0#usize })
-        }
-  | fictionet_core.byte_stream.service.Event.WriteGrant lease capacity =>
-    ok { self with grant := (some (lease, capacity)), demanded := false }
+      ok { self with segment := (some { bytes := span, «at» := 0#usize }) }
   | fictionet_core.byte_stream.service.Event.Ended ending =>
     let (b, b1) ←
       match self.below with
@@ -63,65 +70,90 @@ def rules.Http1.take_below
     if b1
     then ok { self with below := (Below.Ended ending) }
     else ok { self with below := b }
+  | fictionet_core.byte_stream.service.Event.ReadFailed _ =>
+    ok { self with below := Below.Failed }
+  | fictionet_core.byte_stream.service.Event.WriteFailed _ =>
+    ok { self with below := Below.Failed }
   | fictionet_core.byte_stream.service.Event.Failed _ =>
     ok { self with below := Below.Failed }
-  | fictionet_core.byte_stream.service.Event.WriteReleased _ => ok self
   | fictionet_core.byte_stream.service.Event.WriteFinished => ok self
   | fictionet_core.byte_stream.service.Event.Closed => ok self
 
-/-- [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::step]: loop 0:
+/-- [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::step]: loop 0:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Http1.Insts.Fictionet_coreSMUpEvent.step_loop
-  {B : Type _} {H : Type _} {I : Type _} {HEAD : Std.Usize} {LINES : Std.Usize}
-  {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {I : Type _} {HEAD :
+  Std.Usize} {LINES : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE
+  : Std.Usize} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
   (fictionet_coreSourceIUpEventInst : fictionet_core.Source I
   (fictionet_core.stack.Up (fictionet_core.byte_stream.service.Event B)))
-  (inputs : I) (self : Http1 B H HEAD LINES PENDING USER WIRE) (did : Bool) :
-  Result ((Http1 B H HEAD LINES PENDING USER WIRE) × I × Bool)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (inputs : I) (did : Bool)
+  :
+  Result ((Http1 B H K C HEAD LINES PENDING USER WIRE) × I × Bool)
   := do
-  let (o, inputs1) ← fictionet_coreSourceIUpEventInst.next inputs
-  match o with
-  | none => ok (self, inputs1, did)
-  | some u =>
-    let self1 ←
-      rules.Http1.take_below coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self u
-    Http1.Insts.Fictionet_coreSMUpEvent.step_loop coreconvertAsRefBSliceU8Inst
+  let b ←
+    rules.Http1.room_below coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_coreSourceIUpEventInst inputs1 self1 true
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self
+  if b
+  then
+    let (o, inputs1) ← fictionet_coreSourceIUpEventInst.next inputs
+    match o with
+    | none => ok (self, inputs1, did)
+    | some u =>
+      let self1 ←
+        rules.Http1.take_below coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self u
+      let (_, self2) ←
+        Http1.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst fieldsHeadInst
+          fictionet_proto_http1http1sendKnowledgeInst ClockInst self1
+      Http1.Insts.Fictionet_coreSMUpEvent.step_loop
+        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst
+        fictionet_coreSourceIUpEventInst self2 inputs1 true
+  else ok (self, inputs, did)
 partial_fixpoint
 
-/-- [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::step]:
+/-- [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::step]:
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
 def Http1.Insts.Fictionet_coreSMUpEvent.step
-  {B : Type _} {H : Type _} {I : Type _} {HEAD : Std.Usize} {LINES : Std.Usize}
-  {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {I : Type _} {HEAD :
+  Std.Usize} {LINES : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE
+  : Std.Usize} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
   (fictionet_coreSourceIUpEventInst : fictionet_core.Source I
   (fictionet_core.stack.Up (fictionet_core.byte_stream.service.Event B)))
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
-  (inputs : I) :
-  Result ((Option fictionet_core.Time) × (Http1 B H HEAD LINES PENDING USER
-    WIRE) × I)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE)
+  (now : fictionet_core.Time) (inputs : I) :
+  Result ((Option fictionet_core.Time) × (Http1 B H K C HEAD LINES PENDING
+    USER WIRE) × I)
   := do
   let self1 ←
     rules.Http1.time coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self now
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self now
   let (self2, inputs1, did) ←
     Http1.Insts.Fictionet_coreSMUpEvent.step_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-      fictionet_coreSourceIUpEventInst inputs self1 false
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst
+      fictionet_coreSourceIUpEventInst self1 inputs false
   let (b, self3) ←
     Http1.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self2
+      corecloneCloneInst fieldsHeadInst
+      fictionet_proto_http1http1sendKnowledgeInst ClockInst self2
   let did1 ← if b
                then ok true
                else ok did
@@ -130,24 +162,29 @@ def Http1.Insts.Fictionet_coreSMUpEvent.step
   else
     let o ←
       rules.Http1.wake coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self3
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+        fictionet_proto_http1http1sendKnowledgeInst ClockInst self3
     ok (o, self3, inputs1)
 
-/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}]
+/-- Trait implementation: [fictionet_engine_http1::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_core::byte_stream::service::Event<B>>> for fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}]
     Source: 'engines/http1/src/lib.rs' -/
 @[reducible]
-def Http1.Insts.Fictionet_coreSMUpEvent {B : Type _} {H : Type _} (HEAD :
-  Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE
-  : Std.Usize) (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H) :
-  fictionet_core.SM (Http1 B H HEAD LINES PENDING USER WIRE)
+def Http1.Insts.Fictionet_coreSMUpEvent {B : Type _} {H : Type _} {K : Type _}
+  {C : Type _} (HEAD : Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize)
+  (USER : Std.Usize) (WIRE : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (fieldsHeadInst : fields.Head H)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C) :
+  fictionet_core.SM (Http1 B H K C HEAD LINES PENDING USER WIRE)
   (fictionet_core.stack.Up (fictionet_core.byte_stream.service.Event B)) := {
   step := fun {I : Type} (fictionet_coreSourcePUpEventInst :
     fictionet_core.Source I (fictionet_core.stack.Up
     (fictionet_core.byte_stream.service.Event B))) =>
     Http1.Insts.Fictionet_coreSMUpEvent.step coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst
     fictionet_coreSourcePUpEventInst
 }
 

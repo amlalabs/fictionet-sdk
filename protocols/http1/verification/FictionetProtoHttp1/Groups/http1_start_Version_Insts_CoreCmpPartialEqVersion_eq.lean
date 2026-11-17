@@ -30,12 +30,4 @@ def http1.start.Version.Insts.CoreCmpPartialEqVersion.eq
   then ok (self.minor = other.minor)
   else ok false
 
-/-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::start::Version> for fictionet_proto_http1::http1::start::Version}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
-@[reducible]
-def http1.start.Version.Insts.CoreCmpPartialEqVersion : core.cmp.PartialEq
-  http1.start.Version http1.start.Version := {
-  eq := http1.start.Version.Insts.CoreCmpPartialEqVersion.eq
-}
-
 end fictionet_proto_http1

@@ -108,6 +108,19 @@ impl<B: AsRef<[u8]>> Octets<B> {
         self.len() == 0
     }
 
+    /// The bytes of backing storage this item keeps alive. A subrange
+    /// keeps its whole buffer alive. Inline octets need no backing storage;
+    /// their fixed array is part of the item itself.
+    ///
+    /// This measures the buffer exposed by `B`. The world's buffer contract
+    /// must also bound allocation overhead and any storage hidden by `B`.
+    pub fn backing_len(&self) -> usize {
+        match self {
+            Octets::Range(whole) => whole.buffer().as_ref().len(),
+            Octets::Short(_) => 0,
+        }
+    }
+
     /// The octets.
     pub fn bytes(&self) -> &[u8] {
         match self {
@@ -130,5 +143,35 @@ impl<B: AsRef<[u8]> + Clone> Octets<B> {
             }
             Octets::Short(short) => Octets::Short(short.part(start, end)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::rc::Rc;
+
+    #[test]
+    fn a_small_range_keeps_the_whole_backing_buffer() {
+        let buffer: Rc<[u8]> = Rc::from([7; 4096]);
+        let all = Octets::new(buffer.clone());
+        let one = all.part(2000, 2001);
+        drop(all);
+        assert_eq!(one.bytes(), &[7]);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one.backing_len(), 4096);
+        assert_eq!(Rc::strong_count(&buffer), 2);
+        drop(one);
+        assert_eq!(Rc::strong_count(&buffer), 1);
+    }
+
+    #[test]
+    fn inline_octets_need_only_the_items_fixed_storage() {
+        let mut bytes = Short::new();
+        bytes.room()[0] = 7;
+        bytes.keep(1);
+        let one: Octets<Rc<[u8]>> = Octets::Short(bytes);
+        assert_eq!(one.bytes(), &[7]);
+        assert_eq!(one.backing_len(), 0);
     }
 }

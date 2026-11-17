@@ -2,14 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_Lease
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_TrailerCheck
-public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetEngineHttp1.Groups.Config
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestFacts
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Handoff
@@ -36,12 +35,14 @@ namespace fictionet_engine_http1
 /-- [fictionet_engine_http1::Http1]
     Source: 'engines/http1/src/lib.rs'
     Visibility: public -/
-structure Http1 (B : Type _) (H : Type _) (HEAD : Std.Usize) (LINES :
-  Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE : Std.Usize) where
+structure Http1 (B : Type _) (H : Type _) (K : Type _) (C : Type _) (HEAD :
+  Std.Usize) (LINES : Std.Usize) (PENDING : Std.Usize) (USER : Std.Usize) (WIRE
+  : Std.Usize) where
   config : Config
+  clock : C
   server : Bool
   decoder : fictionet_proto_http1.http1.decoder.Decoder HEAD LINES
-  encoder : fictionet_proto_http1.http1.encoder.Encoder LINES
+  encoder : fictionet_proto_http1.http1.encoder.Encoder K LINES
   read : Read
   write : Write
   exchanges : fictionet_core.table.Table Std.U64 (Exchange H) PENDING
@@ -80,9 +81,6 @@ structure Http1 (B : Type _) (H : Type _) (HEAD : Std.Usize) (LINES :
   visible_fields : Option Std.Usize
   below : Below
   settled : Bool
-  release : Option fictionet_core.byte_stream.service.Lease
-  grant : Option (fictionet_core.byte_stream.service.Lease × Std.Usize)
-  demanded : Bool
   overrun : Bool
 
 end fictionet_engine_http1

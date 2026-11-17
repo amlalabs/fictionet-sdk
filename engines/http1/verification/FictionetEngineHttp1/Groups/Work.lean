@@ -84,11 +84,4 @@ def Info.Insts.CoreMarkerCopy : core.marker.Copy Info := {
   cloneInst := Info.Insts.CoreCloneClone
 }
 
-/-- [fictionet_engine_http1::Exchange]
-    Source: 'engines/http1/src/lib.rs' -/
-structure Exchange (H : Type _) where
-  info : Info
-  head : Option H
-  offered : alloc.vec.Vec Std.U8
-
 end fictionet_engine_http1

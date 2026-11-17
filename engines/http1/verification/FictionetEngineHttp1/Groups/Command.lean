@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_start_Version
+public import FictionetEngineHttp1.Groups.RequestContext
+public import FictionetEngineHttp1.Groups.ResponseContext
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,6 +31,7 @@ namespace fictionet_engine_http1
 inductive Command (B : Type _) (H : Type _) where
 | Request :
   H →
+  RequestContext →
   fictionet_codec.parse.Span →
   fictionet_codec.parse.Span →
   fictionet_proto_http1.http1.start.Version →
@@ -38,6 +41,7 @@ inductive Command (B : Type _) (H : Type _) where
   Command B H
 | Response :
   H →
+  ResponseContext →
   fictionet_proto_http1.http1.start.Version →
   Std.U16 →
   fictionet_codec.parse.Span →

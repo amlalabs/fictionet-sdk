@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.byte_stream_octets_Short
+public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,5 +46,23 @@ def queue.Queue.pop
       let i2 ← self.len - 1#usize
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
+
+/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::pop]:
+    Source: 'core/src/byte_stream/buffers.rs'
+    Visibility: public -/
+def byte_stream.buffers.Buffers.pop
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8))
+  (self : byte_stream.buffers.Buffers B SLOTS) :
+  Result ((Option (byte_stream.octets.Octets B)) ×
+    (byte_stream.buffers.Buffers B SLOTS))
+  := do
+  let (o, q) ← queue.Queue.pop self.queue
+  match o with
+  | none => ok (none, { self with queue := q })
+  | some span =>
+    let i ← byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst span
+    let i1 ← self.charged - i
+    ok (o, { self with queue := q, charged := i1 })
 
 end fictionet_core

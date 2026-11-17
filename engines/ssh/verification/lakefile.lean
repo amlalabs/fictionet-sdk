@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require protoSshSpec from "../../../protocols/ssh/verification/spec"
 
 package sshProofs where
@@ -17,3 +18,5 @@ package sshProofs where
 @[default_target] lean_lib SshMemory
 
 @[default_target] lean_lib SshProgress
+
+@[default_target] lean_lib SshByteStream

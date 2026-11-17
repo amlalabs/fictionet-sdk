@@ -81,11 +81,11 @@ theorem enqueue_lengths (before : Engine) (result : Tcb × List Effect) :
 /-! ## Memory: the output queues and the deferred segments -/
 
 /-- Advancing the clock moves no output. -/
-theorem advance_fits (s : Engine) (target : Rat) (fits : s.Fits) :
+theorem advance_fits (s : Engine) (target : Tick) (fits : s.Fits) :
     ({ s with tcb := advance s.tcb target } : Engine).Fits := fits
 
 /-- A tick leaves the engine within its capacities. -/
-theorem timerAdvance_fits {s last : Engine} {target : Rat} (timers : TimerAdvance s target last)
+theorem timerAdvance_fits {s last : Engine} {target : Tick} (timers : TimerAdvance s target last)
     (fits : s.Fits) : last.Fits := by
   induction timers with
   | done s target _ _ => exact advance_fits s target fits
@@ -93,7 +93,7 @@ theorem timerAdvance_fits {s last : Engine} {target : Rat} (timers : TimerAdvanc
   | blocked s target _ _ _ _ => exact advance_fits s target fits
 
 /-- A tick changes no capacity. -/
-theorem timerAdvance_capacity {s last : Engine} {target : Rat}
+theorem timerAdvance_capacity {s last : Engine} {target : Tick}
     (timers : TimerAdvance s target last) :
     last.ipCapacity = s.ipCapacity ∧ last.userCapacity = s.userCapacity ∧
       last.batchReserve = s.batchReserve := by
@@ -258,7 +258,7 @@ theorem drained_event_iff (src : IssSource) (s : Engine) (e : Event) (c : Choice
 
 /-! ## Progress: timers -/
 
-theorem nextDeadline_fold (ds : List Rat) (acc : Option Rat) :
+theorem nextDeadline_fold (ds : List Tick) (acc : Option Tick) :
     ∃ m, ds.foldl (fun acc d => some (min (acc.getD d) d)) acc = (if ds = [] then acc else some m) ∧
       (ds ≠ [] → (∀ d ∈ ds, m ≤ d) ∧ (∀ a, acc = some a → m ≤ a) ∧
         (m ∈ ds ∨ acc = some m)) := by
@@ -302,7 +302,7 @@ theorem nextDeadline_fold (ds : List Rat) (acc : Option Rat) :
             · left; simp [value, min_eq_right (le_of_not_ge order)]
 
 /-- The next deadline is the earliest one, when there is any. -/
-theorem nextDeadline_earliest (t : Tcb) (d : Rat) (member : d ∈ deadlines t) :
+theorem nextDeadline_earliest (t : Tcb) (d : Tick) (member : d ∈ deadlines t) :
     ∃ m, nextDeadline t = some m ∧ m ≤ d ∧ m ∈ deadlines t := by
   obtain ⟨m, eq, facts⟩ := nextDeadline_fold (deadlines t) none
   have nonempty : deadlines t ≠ [] := List.ne_nil_of_mem member
@@ -320,7 +320,7 @@ theorem nextDeadline_earliest (t : Tcb) (d : Rat) (member : d ∈ deadlines t) :
     the tick ends; or the earliest due deadline is serviced under an allowed
     choice whose result fits; or no allowed choice fits and the tick stops
     with that deadline still due. -/
-theorem timer_enabled (s : Engine) (target : Rat) (forward : s.tcb.now ≤ target) :
+theorem timer_enabled (s : Engine) (target : Tick) (forward : s.tcb.now ≤ target) :
     TimerAdvance s target { s with tcb := advance s.tcb target } ∨
       ∃ deadline c, nextDeadline s.tcb = some deadline ∧ max s.tcb.now deadline ≤ target ∧
         Allowed s.tcb c ∧ (enqueue s (step s.tcb c (max s.tcb.now deadline) .poll)).Fits := by
