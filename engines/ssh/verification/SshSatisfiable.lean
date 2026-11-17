@@ -2,12 +2,13 @@ import SshSatisfiable.Engine
 import SshSatisfiable.Conflict
 import SshSatisfiable.Runs
 import SshSatisfiable.Closing
+import SshSatisfiable.Schedule
 
-/-! # The SSH specs can all hold at once
+/-! # SSH interfaces, retained global capacity and executable sessions
 
 A plain Lean model, not the Rust: it imports no translation.
 `SshSpec.Satisfiable.satisfiable` (`Engine`) is one theorem with every
-obligation of both specs, under the same primitives `toyPrims` (`Prims`):
+field of the engine and codec interfaces, under the same primitives `toyPrims` (`Prims`):
 * `config_valid` (`Config`): the example configuration meets `Config.Valid`;
 * `obligations` (`Engine`): the example engine meets every field of
   `SshSpec.Interface.Obligations`: `start`, `step`, `accepts`, `services`
@@ -26,6 +27,15 @@ transition.
 `SshSpec.Satisfiable.satisfiable_with_closing` additionally conjoins capacity admission
 with an infinite fair closing schedule and proves that this same engine
 takes every step, delivering and removing the close notification.
+
+`Session` and `Schedule` extend the same engine through client NEWKEYS,
+authentication, global and channel replies, data delivery, EOF, program
+exit and retirement. `Session.session_contracts` combines the interfaces,
+the retained global bound, an infinite conforming schedule, every engine
+step of that schedule and actual execution of every mandatory work class.
+`Session.notices_delivered` observes data, EOF and retirement in order.
+The connection trace contracts `Ssh.ConnOk` and `Ssh.PartyLive` remain
+separate proof obligations; these interface theorems do not establish them.
 
 `Conflict` is the conflict the example found in the former
 `Interface.SentWire`, kept as `legacy_write_conflict`, and the theorems

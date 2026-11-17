@@ -1,7 +1,7 @@
 import SshSatisfiable.Write
 import SshSatisfiable.Config
 
-/-! The example engine, and the theorem that it meets every obligation.
+/-! The example engine and its interface obligation theorem.
 
 The engine's state is the configuration with the spec's `State`; its step
 takes, for each input, a transition of the spec's own `Transition`
@@ -101,7 +101,7 @@ theorem deliverOf_ok (s : State) (b : Bytes) : PayloadInput s b (deliverOf s b) 
   · simp only [ite_true]
     exact ⟨rfl, Or.inl hs⟩
 
-/-- Every obligation of the SSH engine spec, for the example configuration. -/
+/-- Every field of the engine interface obligations, for the example configuration. -/
 theorem obligations :
     Obligations toyPrims identMode ownLimits defaultPeerLimits config impl where
   start _ := rfl

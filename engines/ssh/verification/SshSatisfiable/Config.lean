@@ -120,7 +120,7 @@ noncomputable def codec : Codec where
   messageSendValid m := cdecide (MaySend .server m)
   encodedSize m := (encodeMsg m).length
   sendPayloadLimit _ := 32768
-  receiveDataLimit := 32768
+  receiveDataLimit := 32755
   boundPortData := encU32
   parseBoundPort := parseU32
   terminalModes b := match decodeModes b with
@@ -169,7 +169,7 @@ noncomputable def config : Config where
   listenerMatches _ _ := true
   portAvailable _ _ _ := true
   receiveWindow := 65536
-  receiveMaxPacket := 32768
+  receiveMaxPacket := 32755
 
 /-! ## Services -/
 
