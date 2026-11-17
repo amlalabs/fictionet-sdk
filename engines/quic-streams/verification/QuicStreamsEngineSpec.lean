@@ -1,5 +1,6 @@
 module
 public import Mathlib.Tactic
+public import ByteStream.Service
 public import QuicProtoSpec.Types
 @[expose] public section
 
@@ -50,7 +51,7 @@ through four; optional final-size reporting remains optional.
 
 One endpoint of one QUIC connection, between its application and its packet
 and recovery layers. Inputs are decoded stream and flow-control frames;
-application open, write demand, write, finish, reset, read, abort, priority,
+application open, owned write, finish, reset, read, abort, priority,
 delivery-mode and incoming-stream acceptance requests; acknowledgements and losses naming
 an earlier output batch; connection closure; and elapsed milliseconds with
 the recovery layer’s current number of ack-eliciting packets in flight.
@@ -79,8 +80,10 @@ count on ticks. `FeedbackSound` requires feedback to identify an output that
 really happened. Packetization, congestion control and packet retransmission
 timing are below this engine (RFC 9002). The connection layer owns idle and
 closing timers and reports closure here; it must continue ticking this engine
-while live. The application supplies data only against a reservation; a
-write-demand request first asks the engine to reserve credit. Invalid local
+while live. The application transfers owned ranges into bounded local storage. Peer
+credit is checked when transmitting STREAM frames, not when accepting a
+local write. This reference machine records logical byte histories; live
+storage and ownership require a separate implementation invariant. Invalid local
 operations have no protocol meaning and are outside this API’s preconditions.
 All application events in this model are subscribed to (section 2.4).
 Recovery may discard lost-packet records after an adequate reordering period
@@ -227,7 +230,6 @@ inductive Frame where
 /-- RFC 9000 section 2.4: the application observations provided by the engine. -/
 inductive Event where
   | opened (id : Nat) (isLocal : Bool)
-  | writable (id more : Nat)
   | readable (id : Nat)
   | writeBlocked (id : Nat)
   | data (id offset : Nat) (bytes : List UInt8)
@@ -278,7 +280,7 @@ structure Parameters.Valid (p : Parameters) : Prop where
 
 /-- RFC 9000 sections 2.2, 3, 4.5 and 13.3: offsets are absolute, byte
 histories persist, and sparse acknowledgement is distinct from the highest
-offset sent. Reservations and read credit describe the application interface
+offset sent. Owned writes and read credit describe the application interface
 of section 2.4. `limitKnown` is the largest MAX_STREAM_DATA (or initial limit)
 the peer has acknowledged; `stopAcknowledged` records that a STOP_SENDING
 reached the peer. `finSent` records that a STREAM frame with FIN was sent, so
@@ -300,7 +302,6 @@ structure Stream where
   finSent : Bool
   finAcknowledged : Bool
   resetRequested : Option Nat
-  writeCredit : Nat
   peerLimit : Nat
   receiveBytes : Nat → Option UInt8
   high : Nat
@@ -315,8 +316,6 @@ structure Stream where
   receiveError : Nat
   /-- RFC 9000 section 2.3: relative priority supplied by the application. -/
   priority : Nat := 0
-  /-- RFC 9000 sections 2.4 and 4.1: bytes waiting for a reservation. -/
-  writeDemand : Nat := 0
   /-- RFC 9000 section 2.4: edge notifications do not consume data or credit. -/
   readableNotified : Bool := false
   writeBlockedNotified : Bool := false
@@ -390,7 +389,7 @@ def initial (m : Machine) (id : Nat) : Stream :=
     sendBytes := [], emitted := 0, sent := fun _ => False,
     acknowledged := fun _ => False, sendFinal := none, finSent := false,
     finAcknowledged := false, resetRequested := none,
-    writeCredit := 0, peerLimit := initialSendLimit m id,
+    peerLimit := initialSendLimit m id,
     receiveBytes := fun _ => none, high := 0, finalSize := none,
     read := 0, readCredit := 0, receiveLimit := initialReceiveLimit m id,
     limitKnown := initialReceiveLimit m id, stopped := false,
@@ -478,13 +477,12 @@ noncomputable def received (m : Machine) : Nat := total m (·.high)
 noncomputable def emitted (m : Machine) : Nat := total m (·.emitted)
 
 /-- RFC 9000 sections 2.4, 4.1 and 4.5: connection credit a stream holds.
-Before a reset it is the written bytes plus the reservation; after
-RESET_STREAM it is the final size, the credit the stream consumed (4.5), so
-written but unsent bytes are released. -/
+Before a reset it is the highest emitted offset; after RESET_STREAM it is
+the immutable final size (4.5). Locally queued bytes consume no peer credit. -/
 def charge (s : Stream) : Nat :=
-  if SendReset s.send then s.sendFinal.getD s.emitted else s.sendBytes.length + s.writeCredit
+  if SendReset s.send then s.sendFinal.getD s.emitted else s.emitted
 
-/-- RFC 9000 sections 2.4 and 4.1: reservations share connection credit. -/
+/-- RFC 9000 sections 4.1 and 4.5: sent offsets and reset final sizes share connection credit. -/
 noncomputable def claimed (m : Machine) : Nat := total m charge
 
 /-- RFC 9000 sections 2.1 and 4.4: replacing one stream cannot retire another. -/
@@ -649,12 +647,12 @@ noncomputable def receiveReset (c : Choice) (s : Stream) (error size : Nat) :
 /-- RFC 9000 sections 3.1, 3.5 and 4.5: abandoning transmission. The final size
 is the bytes sent so far, or the FIN offset if FIN was sent, and does not
 change afterwards (13.3: "The content of a RESET_STREAM frame MUST NOT
-change"). The reservation is released; the receiving part is untouched (4.4). -/
+change"). Unsent bytes are abandoned; the receiving part is untouched (4.4). -/
 def resetSend (s : Stream) (error : Nat) : Stream :=
   { s with
     send := .resetSent,
     sendFinal := some (if s.send = .dataSent then s.sendFinal.getD s.emitted else s.emitted),
-    writeCredit := 0, writeDemand := 0, resetRequested := none, sendError := error }
+    resetRequested := none, sendError := error }
 
 /-- RFC 9000 sections 3.1, 13.3 and 19.4: RESET_STREAM is resent unchanged until ACK. -/
 def resetFrame (s : Stream) : Frame := .resetStream s.id s.sendError (s.sendFinal.getD s.emitted)
@@ -944,13 +942,11 @@ application writes. -/
 inductive Action where
   | receive (frame : Frame)
   | transmit (frame : Frame)
-  | grant (id more : Nat)
-  | requestWrite (id bytes : Nat)
   | priority (id value : Nat)
   | notifyReadable (id : Nat)
   | notifyWriteBlocked (id : Nat)
   | deliveryMode (id : Nat) (ordered : Bool)
-  | write (id : Nat) (bytes : List UInt8)
+  | write (id : Nat) (span : ByteStream.Service.Range)
   | finish (id : Nat)
   | reset (id error : Nat)
   | read (id more : Nat)
@@ -976,31 +972,20 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
   any bytes, while the ordered interface remains the default. -/
   | deliveryMode (unused : s.deliveredCount = 0) :
       StreamStep s (.deliveryMode s.id ordered) [] { s with ordered, readableNotified := false }
-  /-- 2.4: replace the amount of additional data the application wants to write.
-  This demand is not data and consumes no credit until a grant. -/
-  | requestWrite (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none) :
-      StreamStep s (.requestWrite s.id bytes) []
-        { s with writeDemand := bytes, writeBlockedNotified := false }
   /-- 2.3: the application supplies relative priorities. Allocation among
   enabled streams may use any algorithm informed by these values. -/
   | priority : StreamStep s (.priority s.id value) [] { s with priority := value }
-  /-- 2.4 and 4.1: the application may reserve stream credit up to the peer's limit. -/
-  | grant (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
-      (requested : 0 < more ∧ more ≤ s.writeDemand)
-      (credit : s.sendBytes.length + s.writeCredit + more ≤ s.peerLimit) :
-      StreamStep s (.grant s.id more) [.deliver (.writable s.id more)]
-        { s with
-          writeCredit := s.writeCredit + more, writeDemand := s.writeDemand - more,
-          writeBlockedNotified := false }
-  /-- 2.4: written data uses reserved credit and joins the immutable history. -/
+  /-- 2.4: an owned write joins the logical history. Admission reserves local
+  storage at the service boundary; peer credit constrains transmission.
+  The history is specification state, not a retained runtime byte buffer. -/
   | write (live : s.send = .ready ∨ s.send = .send) (notFinished : s.sendFinal = none)
-      (credit : bytes.length ≤ s.writeCredit) :
-      StreamStep s (.write s.id bytes) []
-        { s with sendBytes := s.sendBytes ++ bytes, writeCredit := s.writeCredit - bytes.length }
+      (range : s.sendBytes.length + span.bytes.length < bound) :
+      StreamStep s (.write s.id span) []
+        { s with sendBytes := s.sendBytes ++ span.bytes, writeBlockedNotified := false }
   /-- 2.4 and 3.1: the application ends the stream; the final size is fixed. -/
   | finish (live : s.send = .ready ∨ s.send = .send) (first : s.sendFinal = none) :
       StreamStep s (.finish s.id) []
-        { s with sendFinal := some s.sendBytes.length, writeCredit := 0, writeDemand := 0 }
+        { s with sendFinal := some s.sendBytes.length }
   /-- 2.2, 3.1, 3.3, 4.1 and 4.5 (RFC MUST): STREAM frames carry history bytes,
   only in Ready, Send or Data Sent, within the peer's stream limit, never at or
   beyond the final size, and FIN carries the final size. In Data Sent only
@@ -1034,7 +1019,7 @@ inductive StreamStep : Stream → Action → List Effect → Stream → Prop whe
           finSent := s.finSent || fin }
   /-- 3.1, 4.1 and 19.13: STREAM_DATA_BLOCKED only in Ready or Send, at the limit. -/
   | blocked (phase : SendStep s.send .blocked .send) (atLimit : s.emitted = s.peerLimit)
-      (waiting : 0 < s.writeDemand) :
+      (waiting : s.emitted < s.sendBytes.length) :
       StreamStep s (.transmit (.streamDataBlocked s.id s.peerLimit))
         [.wire (.streamDataBlocked s.id s.peerLimit)] { s with send := .send }
   /-- 2.4, 3.1, 3.5 and 19.4: the application resets from Ready, Send or Data
@@ -1197,11 +1182,10 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
   /-- 2.4 and 4.6: the application withdraws its outstanding open request. -/
   | cancelOpen : MachineStep m (.cancelOpen dir) []
       { m with openDemand := Function.update m.openDemand dir false }
-  /-- 2.4: notify that additional application writes cannot reserve credit.
-  This uses reserved credit; wire BLOCKED indications use emitted credit. -/
+  /-- 2.4: notify that queued data is waiting for peer flow-control credit. -/
   | notifyWriteBlocked (live : m.closed = false) (member : m.streams s.id = some s)
-      (waiting : (s.send = .ready ∨ s.send = .send) ∧ s.sendFinal = none ∧ 0 < s.writeDemand)
-      (blocked : s.peerLimit ≤ s.sendBytes.length + s.writeCredit ∨ m.peerMaxData ≤ claimed m)
+      (waiting : (s.send = .ready ∨ s.send = .send) ∧ s.emitted < s.sendBytes.length)
+      (blocked : s.peerLimit ≤ s.emitted ∨ m.peerMaxData ≤ claimed m)
       (first : s.writeBlockedNotified = false) :
       MachineStep m (.notifyWriteBlocked s.id) [.deliver (.writeBlocked s.id)]
         (replace m s.id { s with writeBlockedNotified := true })
@@ -1224,7 +1208,7 @@ inductive MachineStep : Machine → Action → List Effect → Machine → Prop 
   /-- 4.1 and 19.12: DATA_BLOCKED at the connection limit. -/
   | dataBlocked (live : m.closed = false) (atLimit : emitted m = m.peerMaxData)
       (waiting : ∃ id s, m.streams id = some s ∧
-        (s.send = .ready ∨ s.send = .send) ∧ s.sendFinal = none ∧ 0 < s.writeDemand) :
+        (s.send = .ready ∨ s.send = .send) ∧ s.emitted < s.sendBytes.length) :
       MachineStep m (.transmit (.dataBlocked m.peerMaxData)) [.wire (.dataBlocked m.peerMaxData)] m
   /-- 4.6 and 19.14: STREAMS_BLOCKED at the stream limit. -/
   | streamsBlocked (live : m.closed = false)
@@ -1265,7 +1249,7 @@ structure Names (m : Machine) : Prop where
 /-- RFC 9000 sections 2.2, 3.1, 3.2, 4.1 and 4.5: per-stream safety facts. -/
 structure StreamSafe (s : Stream) : Prop where
   emittedBelow : s.emitted ≤ s.sendBytes.length
-  reserved : s.sendBytes.length + s.writeCredit ≤ s.peerLimit
+  sendBound : s.emitted ≤ s.peerLimit ∧ s.sendBytes.length < bound
   peerLimitBound : s.peerLimit < bound
   readBelow : s.read ≤ s.high
   deliveredBelow : s.deliveredCount ≤ s.high
@@ -1337,13 +1321,12 @@ def blockScope : Frame → Option BlockScope
   | .streamsBlocked dir _ => some (.streams dir)
   | _ => none
 
-/-- RFC 9000 sections 2.4 and 4.1: data waiting beyond the reserved credit. -/
+/-- RFC 9000 sections 2.4 and 4.1: accepted bytes not yet emitted. -/
 def WriteWaiting (s : Stream) : Prop :=
-  (s.send = .ready ∨ s.send = .send) ∧ s.sendFinal = none ∧ 0 < s.writeDemand
+  (s.send = .ready ∨ s.send = .send) ∧ s.emitted < s.sendBytes.length
 
 /-- RFC 9000 sections 4.1 and 4.6: blocked means actual wire credit is
-exhausted with more data or an open request waiting, not merely held by
-application reservations. A larger limit can end blocking immediately. -/
+exhausted with queued data or an open request waiting. A larger limit can end blocking immediately. -/
 def Blocked (scope : BlockScope) (m : Machine) : Prop :=
   m.closed = false ∧ match scope with
   | .connection => emitted m = m.peerMaxData ∧
@@ -1504,16 +1487,19 @@ structure Retransmits (r : Run) : Prop where
       .wire (.maxStreams dir v') ∈ r.effects j)
 
 /-- RFC 9000 sections 2.4 and 3.1 ("In the Send state, an endpoint transmits
-... stream data"): a written byte is eventually sent, unless the stream is
-reset or the connection closes. -/
+... stream data"): a queued byte with sufficient stream and connection
+credit is eventually sent. Credit-starved data instead has the BLOCKED
+reporting obligation; accepting a local write cannot force peer credit. -/
 def WrittenNeeded (id i : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.send = .ready ∨ s.send = .send) ∧
-    i < s.sendBytes.length ∧ ¬ s.sent i
+    i < s.sendBytes.length ∧ ¬ s.sent i ∧ i < s.peerLimit ∧
+      emitted m + (i + 1 - s.emitted) ≤ m.peerMaxData
 
-/-- RFC 9000 sections 2.4 and 3.1: an ended stream eventually sends its FIN. -/
+/-- RFC 9000 sections 2.4 and 3.1: once all queued bytes have been sent,
+an ended stream sends its FIN. FIN itself consumes no extra flow credit. -/
 def EndNeeded (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ (s.send = .ready ∨ s.send = .send) ∧
-    s.sendFinal.isSome
+    s.sendFinal.isSome ∧ ∀ i, i < s.sendBytes.length → s.sent i
 
 /-- RFC 9000 section 3.2: only a contiguous available byte with application
 credit is currently deliverable. Aborted reading creates no delivery
@@ -1558,12 +1544,6 @@ def NamesStarved (k : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ k < 4 ∧ ((k % 2 == 1) == m.server) = false ∧
     m.nameLimit k < m.acceptLimit k ∧ m.nameLimit k < streamBound
 
-/-- RFC 9000 section 2.4: available credit must be reservable for a pending
-write; reservations already held by another stream cannot be reused. -/
-def Reservable (id : Nat) (m : Machine) : Prop :=
-  m.closed = false ∧ claimed m < m.peerMaxData ∧ ∃ s, m.streams id = some s ∧
-    WriteWaiting s ∧ s.sendBytes.length + s.writeCredit < s.peerLimit
-
 /-- RFC 9000 section 3.2: the application can observe both kinds of receive
 completion, including an empty stream and a reset without any data. -/
 def EndNotificationNeeded (id : Nat) (m : Machine) : Prop :=
@@ -1580,10 +1560,10 @@ def ReadableNotificationNeeded (id : Nat) (m : Machine) : Prop :=
     (s.receive = .receive ∨ s.receive = .sizeKnown ∨ s.receive = .dataReceived) ∧
     DeliveryAvailable s ∧ s.readableNotified = false
 
-/-- RFC 9000 section 2.4: report exhausted reservation credit by stream. -/
+/-- RFC 9000 section 2.4: report exhausted peer credit for queued bytes. -/
 def WriteBlockedNotificationNeeded (id : Nat) (m : Machine) : Prop :=
   m.closed = false ∧ ∃ s, m.streams id = some s ∧ WriteWaiting s ∧
-    (s.peerLimit ≤ s.sendBytes.length + s.writeCredit ∨ m.peerMaxData ≤ claimed m) ∧
+    (s.peerLimit ≤ s.emitted ∨ m.peerMaxData ≤ claimed m) ∧
     s.writeBlockedNotified = false
 
 /-- RFC 9000 sections 2.4 and 3.4: both halves terminal means closed. -/
@@ -1596,7 +1576,7 @@ and signals it delivers to the
 application. Every other action is an input from the peer, the lower layer
 or the application. -/
 def EngineAction : Action → Prop
-  | .transmit _ | .grant _ _ | .notifyReadable _ | .notifyWriteBlocked _ | .deliver _ _ | .deliverAt _ _ _ |
+  | .transmit _ | .notifyReadable _ | .notifyWriteBlocked _ | .deliver _ _ | .deliverAt _ _ _ |
     .endRead _ | .readReset _ | .retire _ => True
   | _ => False
 
@@ -1629,11 +1609,7 @@ structure EngineDuties (r : Run) : Prop where
       (Blocked .connection (r.state k) ∨ Blocked (.stream id) (r.state k)) ∧
       (r.state k).ackElicitingInFlight = 0 ∧ ¬ RecentDataBlock r k id) →
     ∃ k, n ≤ k ∧ DataBlockReport id (r.state k) (r.effects k)
-  /-- 2.4: successful reservation is an engine output, not an application
-  input that can be withheld to evade written-data progress. -/
-  reserveWrite : ∀ id, Answers r (Reservable id)
-    (fun k => ∃ more, 0 < more ∧ .deliver (.writable id more) ∈ r.effects k)
-  /-- 2.4: readiness and inability to reserve credit are state notifications. -/
+  /-- 2.4: report read readiness and peer flow-control blockage. -/
   notifyReadable : ∀ id, Answers r (ReadableNotificationNeeded id)
     (fun k => .deliver (.readable id) ∈ r.effects k)
   notifyWriteBlocked : ∀ id, Answers r (WriteBlockedNotificationNeeded id)
