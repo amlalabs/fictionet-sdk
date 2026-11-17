@@ -4,6 +4,8 @@ public import EntropySpec
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Executable rejection sampling within the existing keystream. The budget
 is precisely the number of complete words remaining, not a retry policy.
 The second result counts 64-bit draws, including rejected words. Generator

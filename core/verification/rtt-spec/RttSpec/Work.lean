@@ -4,6 +4,8 @@ public import RttSpec.Runs
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work counts scalar arithmetic/comparisons and list visits. The finite
 profiles bound their scalar representation separately; this is not a cost
 theorem for arbitrary-precision rational evaluation or translated Rust.

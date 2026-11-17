@@ -4,6 +4,8 @@ public import NetworkRuns
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! List-cell/scalar-operation work of the network evaluator. Packet bytes
 are shared, not copied when a state record changes. Destination inspection,
 route/link/window scans, occupancy and insertion scans are all charged.
