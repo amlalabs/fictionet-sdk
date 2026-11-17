@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
+require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 
 package httpThreeSpec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
