@@ -22,3 +22,11 @@ package protoHttp1 where
 @[default_target] lean_lib Http1ChunkLine
 
 @[default_target] lean_lib Http1BridgeClass
+
+@[default_target] lean_lib Http1BridgeUriFacts
+
+@[default_target] lean_lib Http1BridgeUri
+
+@[default_target] lean_lib Http1BridgeIpFacts
+
+@[default_target] lean_lib Http1BridgeIp
