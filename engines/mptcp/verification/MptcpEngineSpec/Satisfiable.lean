@@ -268,10 +268,68 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms MptcpSpec.removeAddr_encodes
 #print axioms Parts.remove_too_long
 #print axioms Parts.advertise_invalid_address
+#print axioms tcpStepWith_ordinary
 
 /-! ## Not vacuous -/
 
 namespace Examples
+
+private def duplicateState : TcpSpec.Tcb :=
+  { state := .established, sndUna := 100, sndNext := 101, sndWindow := 1000,
+    rcvNext := 1000, rcvWindow := 1000, maxRcvRight := 2000,
+    outstanding := [{ start := 100, data := [7] }], congestion := { duplicateAcks := 2 } }
+
+private def signalingAck : TcpSpec.Segment :=
+  { header := { seq := 1000, ack := 100, window := 1000, flags := { ack := true } },
+    options := [.unknown 30 [0x50]] }
+
+-- The ordinary TCP step demonstrates the former premature fast recovery.
+example : (TcpSpec.step duplicateState {} 0
+    (.segment { segment := signalingAck } 0)).1.congestion.fastRecovery = true := by
+  decide +kernel
+
+-- The MPTCP binding preserves the outstanding original transmission and
+-- emits only the ordinary path acknowledgment for the same accepted ACK.
+theorem signaling_ack_does_not_recover : (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).1.congestion.duplicateAcks = 2 ∧
+    (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).1.congestion.fastRecovery = false ∧
+    (tcpStepWith duplicateState {} 0 (.segment { segment := signalingAck } 0)).2 = [.pathAck 100] := by
+  have hi : ¬ EventIgnored (.segment { segment := signalingAck } 0) := by
+    simp [EventIgnored, arrivalOf, SegmentIgnored, rawOptions, optionBytes, signalingAck,
+      tcpFlags, mptcpKind, decode, stCapable, stJoin, stDss, stAddAddr, stRemoveAddr, stPrio]
+  have ha : TcpAccepts duplicateState {} 0 (.segment { segment := signalingAck } 0) := by
+    unfold TcpAccepts SegmentAccepts SynchronizedAccepts SynchronizedSeqAccepts
+    simp only [duplicateState, signalingAck, TcpSpec.advance,
+      Bool.false_eq_true, and_false, ↓reduceIte]
+    decide +kernel
+  simp only [tcpStepWith, ite_eq_right_of_eq_false _ _ (eq_false hi), signalingStep?, ha]
+  norm_num [duplicateState, signalingAck, optionsOf, congestionOptionsEligible,
+    tcpFlags, rawOptions, optionBytes, mptcpKind, decode, stCapable, stJoin,
+    stDss, stAddAddr, stRemoveAddr, stPrio, ofWire]
+  decide +kernel
+
+#print axioms signaling_ack_does_not_recover
+
+private def dssAck : TcpSpec.Segment :=
+  { signalingAck with options := [.unknown 30 [0x20, 1, 0, 0, 0, 0]] }
+
+-- RFC 8684 section 3.4.1: a DSS-only duplicate still participates in TCP
+-- loss recovery; the exception does not suppress every MPTCP ACK.
+example : (tcpStepWith duplicateState {} 0 (.segment { segment := dssAck } 0)).1.congestion.fastRecovery = true := by
+  have hc : congestionOptionsEligible (optionsOf (tcpFlags dssAck) (rawOptions dssAck)) = true := by
+    decide +kernel
+  have hs : signalingStep? duplicateState {} 0 (.segment { segment := dssAck } 0) = none := by
+    simp only [signalingStep?, hc, Bool.true_eq_false, and_false, ↓reduceIte]
+  have hi : ¬ EventIgnored (.segment { segment := dssAck } 0) := by
+    rintro ⟨p, hp, b, hb, err, hd, _⟩
+    simp only [arrivalOf, Option.some.injEq] at hp
+    subst p
+    have hb' : b = [30, 8, 0x20, 1, 0, 0, 0, 0] := by
+      simpa [rawOptions, optionBytes, dssAck, signalingAck, mptcpKind] using hb
+    subst b
+    change (Except.ok (.dss { dataAck := some (.short 0) }) : Except DecodeError MptcpSpec.MptcpOption) = .error err at hd
+    cases hd
+  rw [tcpStepWith_ordinary _ _ _ _ hi hs]
+  decide +kernel
 
 -- The former oversized command cannot be admitted at any state or time.
 example (random : RandomSource) (state : State) (path : Nat) :
