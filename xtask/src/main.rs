@@ -107,7 +107,7 @@ fn run() -> io::Result<()> {
                 if folders.is_empty() {
                     Ok(())
                 } else {
-                    verify(root, &target()?, force, &crates, &folders)
+                    verify(root, &target()?, force, since.as_deref(), &crates, &folders)
                 }
             }
         }
@@ -353,7 +353,15 @@ fn help() -> io::Result<()> {
         and those of every Lean package that requires one of those verification\n\
         folders, directly or through another package, as the lakefiles' require lines\n\
         say. A package passes only when its required packages pass too.\n\
-        Warnings fail a build, so a sorry does too. Each translation\n\
+        Warnings fail a build, so a sorry does too. A package also fails when a Lean\n\
+        file in it is neither built by a default lean_lib nor part of a lean_exe, or\n\
+        when a theorem of its hand-written modules rests on an axiom other than\n\
+        propext, Classical.choice, Quot.sound and the translation's axioms (the\n\
+        bodyless declarations Aeneas generates and the Aeneas library). Theorems\n\
+        that rest on translation axioms are counted on the package's line and\n\
+        listed in $CARGO_TARGET_DIR/lake-passed/<package>.axioms. Each run writes\n\
+        its commit, tool versions, Rust target and results to\n\
+        $CARGO_TARGET_DIR/verify-runs/. Each translation\n\
         and package prints one line; any failure makes the command exit nonzero.\n\
         Cache misses build together in one Lake job graph and one process.\n\
         XTASK_LAKE_JOBS caps Lake worker threads (and concurrent Lean builds).\n\
@@ -951,14 +959,9 @@ fn translate(
     result.and(cleanup)
 }
 
-fn translate_in(
-    root: &Path,
-    target: &Path,
-    temporary: &Path,
-    check: bool,
-    force: bool,
-    crates: &[Translation],
-) -> io::Result<()> {
+/// The Charon and Aeneas executables: `$CHARON` and `$AENEAS` (the
+/// executable or its installation folder), or the default installation.
+fn translators() -> (PathBuf, PathBuf) {
     let charon = env::var_os("CHARON").map_or_else(
         || PathBuf::from("/home/souvik/tools/aeneas-xcrate/bin/charon"),
         PathBuf::from,
@@ -972,6 +975,21 @@ fn translate_in(
     } else {
         aeneas
     };
+    (charon, aeneas)
+}
+
+/// The Rust target every crate is translated for, on every host.
+const RUST_TARGET: &str = "x86_64-unknown-linux-gnu";
+
+fn translate_in(
+    root: &Path,
+    target: &Path,
+    temporary: &Path,
+    check: bool,
+    force: bool,
+    crates: &[Translation],
+) -> io::Result<()> {
+    let (charon, aeneas) = translators();
     let run = Run {
         root,
         target,
@@ -1178,7 +1196,7 @@ fn translate_crate(
         }
     }
     // Translate the same Rust target on every host, including standard-library MIR.
-    extract.args(["--", "--lib", "--target", "x86_64-unknown-linux-gnu"]);
+    extract.args(["--", "--lib", "--target", RUST_TARGET]);
     let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;
     // `-no-source-lines`: doc comments name the Rust file but not the lines,
     // so a line added in Rust leaves the Lean of later functions unchanged
@@ -1650,6 +1668,13 @@ fn dependents<'a>(packages: &'a [Package], folders: &[PathBuf]) -> io::Result<Ve
     }
 }
 
+/// The Lake script that builds the requested packages in one workspace and
+/// checks what each build claims.
+const LAKE_DRIVER: &[u8] = include_bytes!("../Lake.lean");
+
+/// The axiom check the driver runs on each package that builds.
+const AXIOM_CHECK: &[u8] = include_bytes!("../Axioms.lean");
+
 /// The digests of what each package's `lake build` reads, computed once per
 /// package and per folder outside the workspace.
 struct LakeInputs<'a> {
@@ -1663,7 +1688,7 @@ struct LakeInputs<'a> {
 impl LakeInputs<'_> {
     /// A digest of everything that decides whether the package in `folder`
     /// builds:
-    /// - the Lake executable, build driver and the package's folder;
+    /// - the Lake executable, build driver, axiom check and the package's folder;
     /// - every file in the package's folder: its Lean files, the checked-in
     ///   translation, `lakefile.lean`, `lean-toolchain` (the toolchain, which
     ///   elan never changes once installed) and `lake-manifest.json`. Hidden
@@ -1697,7 +1722,8 @@ impl LakeInputs<'_> {
         let mut digest = Digest::new();
         digest.text(self.lake);
         digest.text(self.root.join(folder));
-        digest.bytes(include_bytes!("../Lake.lean"));
+        digest.bytes(LAKE_DRIVER);
+        digest.bytes(AXIOM_CHECK);
         digest.tree(&self.root.join(folder), &[])?;
         for outside in &package.outside {
             if !self.outside.contains_key(outside) {
@@ -1733,19 +1759,25 @@ fn lake() -> PathBuf {
 /// is not built again when every input its `LakeInputs::digest` covers is
 /// the same as on its last passing build; `force` builds every package and
 /// translates every crate.
+///
+/// Each run leaves a record in `$CARGO_TARGET_DIR/verify-runs/`: the
+/// commit, the tools and the target it verified with, and what passed
+/// (`VerifyRun`).
 fn verify(
     root: &Path,
     target: &Path,
     force: bool,
+    since: Option<&OsStr>,
     crates: &[Translation],
     folders: &[PathBuf],
 ) -> io::Result<()> {
     let packages = packages(root)?;
     let chosen = dependents(&packages, folders)?;
     check_lake_names(root, &packages, &chosen)?;
-    // The translations print their own lines.
-    let mut failed = translate(root, target, true, force, crates).is_err();
     let lake = lake();
+    let mut run = VerifyRun::start(root, since, &lake, crates, &chosen)?;
+    // The translations print their own lines.
+    let translated = translate(root, target, true, force, crates).is_ok();
     let mut inputs = LakeInputs {
         root,
         packages: &packages,
@@ -1753,12 +1785,208 @@ fn verify(
         found: HashMap::new(),
         outside: HashMap::new(),
     };
-    let result = verify_lake_packages(&mut inputs, target, force, &chosen);
-    failed |= result.is_err();
-    if failed {
-        Err(Error::other("verification failed"))
-    } else {
+    let built = verify_lake_packages(&mut inputs, target, force, &chosen).is_ok();
+    run.finish(&mut inputs, target, &chosen, translated)?;
+    let record = run.write(target)?;
+    let _ = writeln!(
+        io::stdout().lock(),
+        "verification record: {}",
+        record.display()
+    );
+    if translated && built {
         Ok(())
+    } else {
+        Err(Error::other("verification failed"))
+    }
+}
+
+/// A tool as one verify run used it.
+#[derive(serde::Serialize)]
+struct Tool {
+    path: PathBuf,
+    /// What the tool says its version is, or why it could not say.
+    version: String,
+    /// The executable's size and modification time, which the translation
+    /// caches compare.
+    size: Option<u64>,
+    modified_nanos: Option<u128>,
+}
+
+impl Tool {
+    fn new(path: &Path, version: &[&str], folder: &Path) -> Self {
+        let metadata = fs::metadata(path).ok();
+        Self {
+            path: path.to_owned(),
+            version: command_output(Command::new(path).args(version).current_dir(folder)),
+            size: metadata.as_ref().map(fs::Metadata::len),
+            modified_nanos: metadata
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map(|time| time.as_nanos()),
+        }
+    }
+}
+
+/// A Git checkout as one verify run used it.
+#[derive(serde::Serialize)]
+struct Checkout {
+    path: PathBuf,
+    /// `git rev-parse HEAD`, or why it could not be read.
+    commit: String,
+    /// `git status --porcelain`: the files that differ from the commit.
+    changes: Vec<String>,
+}
+
+impl Checkout {
+    fn new(path: &Path) -> Self {
+        let status = command_output(
+            Command::new("git")
+                .arg("-C")
+                .arg(path)
+                .args(["status", "--porcelain"]),
+        );
+        Self {
+            path: path.to_owned(),
+            commit: command_output(
+                Command::new("git")
+                    .arg("-C")
+                    .arg(path)
+                    .args(["rev-parse", "HEAD"]),
+            ),
+            changes: status.lines().map(str::to_owned).collect(),
+        }
+    }
+}
+
+/// A command's trimmed standard output, or why it failed.
+fn command_output(command: &mut Command) -> String {
+    match command.stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .trim_end()
+            .to_owned(),
+        Ok(output) => format!("unavailable: {}", output.status),
+        Err(error) => format!("unavailable: {error}"),
+    }
+}
+
+/// A package's result in one verify run.
+#[derive(serde::Serialize)]
+struct PackageResult {
+    folder: PathBuf,
+    passed: bool,
+    /// For a package that passed, the translation axioms its theorems rest on.
+    axioms: Option<AxiomReport>,
+}
+
+/// What one `cargo xtask verify` checked and with what, so that a claim about
+/// the Rust can be reproduced: the commit, Charon, Aeneas, the Aeneas Lean
+/// library, Lake and Lean, the Rust target and the Cargo environment, then
+/// the result of each translation and package.
+#[derive(serde::Serialize)]
+struct VerifyRun {
+    started_nanos: u128,
+    sdk: Checkout,
+    since: Option<String>,
+    rust_target: &'static str,
+    charon: Tool,
+    aeneas: Tool,
+    /// The Aeneas Lean library the lakefiles require (`$AENEAS_LEAN`).
+    aeneas_lean: Checkout,
+    lake: Tool,
+    lean_toolchain: String,
+    /// The variables in `CARGO_ENVIRONMENT`, through which Cargo and rustc
+    /// change what Charon compiles.
+    cargo_environment: Vec<(String, Option<String>)>,
+    crates: Vec<String>,
+    translations_passed: Option<bool>,
+    packages: Vec<PackageResult>,
+}
+
+impl VerifyRun {
+    fn start(
+        root: &Path,
+        since: Option<&OsStr>,
+        lake: &Path,
+        crates: &[Translation],
+        chosen: &[&Package],
+    ) -> io::Result<Self> {
+        let (charon, aeneas) = translators();
+        // elan picks Lake and Lean from the package's `lean-toolchain`.
+        let package = chosen
+            .first()
+            .map_or(root.to_owned(), |package| root.join(&package.folder));
+        let aeneas_lean = env::var_os("AENEAS_LEAN").map_or_else(
+            || PathBuf::from("/home/souvik/tools/aeneas-xcrate/backends/lean"),
+            PathBuf::from,
+        );
+        Ok(Self {
+            started_nanos: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(Error::other)?
+                .as_nanos(),
+            sdk: Checkout::new(root),
+            since: since.map(|base| base.to_string_lossy().into_owned()),
+            rust_target: RUST_TARGET,
+            charon: Tool::new(&charon, &["version"], root),
+            aeneas: Tool::new(&aeneas, &["-version"], root),
+            aeneas_lean: Checkout::new(&aeneas_lean),
+            lake: Tool::new(lake, &["--version"], &package),
+            lean_toolchain: fs::read_to_string(package.join("lean-toolchain")).map_or_else(
+                |error| format!("unavailable: {error}"),
+                |text| text.trim().to_owned(),
+            ),
+            cargo_environment: CARGO_ENVIRONMENT
+                .iter()
+                .map(|name| {
+                    let value = env::var_os(name).map(|value| value.to_string_lossy().into_owned());
+                    ((*name).to_owned(), value)
+                })
+                .collect(),
+            crates: crates.iter().map(|known| known.name.clone()).collect(),
+            translations_passed: None,
+            packages: Vec::new(),
+        })
+    }
+
+    /// Records the results: a package passed when its passing record holds
+    /// the digest of its current inputs.
+    fn finish(
+        &mut self,
+        inputs: &mut LakeInputs<'_>,
+        target: &Path,
+        chosen: &[&Package],
+        translated: bool,
+    ) -> io::Result<()> {
+        self.translations_passed = Some(translated);
+        let passed = target.join("lake-passed");
+        for package in chosen {
+            let name = package.folder.to_string_lossy().replace('/', "-");
+            let digest = inputs.digest(&package.folder)?;
+            let stored = optional(fs::read(passed.join(&name)))?;
+            let ok = stored.as_deref() == Some(digest.as_bytes());
+            self.packages.push(PackageResult {
+                folder: package.folder.clone(),
+                passed: ok,
+                axioms: if ok {
+                    Some(AxiomReport::read(&passed.join(name + ".axioms"))?)
+                } else {
+                    None
+                },
+            });
+        }
+        Ok(())
+    }
+
+    /// Writes the record to `verify-runs/<start>.json` and returns its path.
+    fn write(&self, target: &Path) -> io::Result<PathBuf> {
+        let folder = target.join("verify-runs");
+        fs::create_dir_all(&folder)?;
+        let path = folder.join(format!("{}.json", self.started_nanos));
+        fs::write(
+            &path,
+            serde_json::to_vec_pretty(self).map_err(Error::other)?,
+        )?;
+        Ok(path)
     }
 }
 
@@ -1844,10 +2072,11 @@ impl LakeSession {
         let dir = target.join("lake-workspaces").join(digest.finish());
         let aggregate = dir.join("aggregate");
         fs::create_dir_all(&aggregate)?;
-        let driver = dir.join("lakefile.lean");
-        let source = include_bytes!("../Lake.lean");
-        if optional(fs::read(&driver))?.as_deref() != Some(source) {
-            fs::write(&driver, source)?;
+        for (file, source) in [("lakefile.lean", LAKE_DRIVER), ("Axioms.lean", AXIOM_CHECK)] {
+            let file = dir.join(file);
+            if optional(fs::read(&file))?.as_deref() != Some(source) {
+                fs::write(&file, source)?;
+            }
         }
         let mut toolchain = None;
         for package in chosen {
@@ -2041,6 +2270,74 @@ impl Drop for LakeSession {
     }
 }
 
+/// A translation axiom: a declaration without a body in a module Aeneas
+/// generated or in the Aeneas library.
+#[derive(Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+struct Assumption {
+    axiom: String,
+    module: String,
+}
+
+/// A theorem of a hand-written module that rests on translation axioms.
+#[derive(Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+struct AssumingTheorem {
+    theorem: String,
+    axioms: Vec<Assumption>,
+}
+
+/// One line of the axiom check's report.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum ReportLine {
+    Theorem(AssumingTheorem),
+    Translation { translation: Assumption },
+}
+
+/// What the axiom check (`Axioms.lean`) reported for a package that builds.
+/// It fails the build on any other axiom, so a theorem missing here rests
+/// only on `propext`, `Classical.choice` and `Quot.sound`.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+struct AxiomReport {
+    /// The theorems that rest on translation axioms.
+    theorems: Vec<AssumingTheorem>,
+    /// The translation axioms the package's generated modules declare.
+    translation: Vec<Assumption>,
+}
+
+impl AxiomReport {
+    /// The report at `path`; empty if there is none, as for a package that
+    /// passed before the check existed.
+    fn read(path: &Path) -> io::Result<Self> {
+        let mut report = Self::default();
+        let Some(contents) = optional(fs::read(path))? else {
+            return Ok(report);
+        };
+        for line in contents.split(|byte| *byte == b'\n') {
+            if line.is_empty() {
+                continue;
+            }
+            match serde_json::from_slice(line).map_err(Error::other)? {
+                ReportLine::Theorem(theorem) => report.theorems.push(theorem),
+                ReportLine::Translation { translation } => report.translation.push(translation),
+            }
+        }
+        Ok(report)
+    }
+
+    /// The counts for a package's result line, or nothing when both are zero.
+    fn summary(&self) -> String {
+        if self.theorems.is_empty() && self.translation.is_empty() {
+            return String::new();
+        }
+        format!(
+            "; {} theorems rest on translation axioms, and its translation assumes {} \
+             declarations without bodies",
+            self.theorems.len(),
+            self.translation.len()
+        )
+    }
+}
+
 fn verify_packages(
     inputs: &mut LakeInputs<'_>,
     target: &Path,
@@ -2091,20 +2388,42 @@ fn verify_packages(
                         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
                         _ => {}
                     }
-                    let built = build(folder, &logs.join(name + ".log"));
+                    let built = build(folder, &logs.join(name.clone() + ".log"));
+                    // The axiom report of the passing build stays with its record.
                     built
+                        .and_then(|()| {
+                            let report = passed.join(name.clone() + ".axioms");
+                            match fs::rename(logs.join(name + ".axioms"), &report) {
+                                Err(error) if error.kind() == ErrorKind::NotFound => {
+                                    match fs::remove_file(&report) {
+                                        Err(error) if error.kind() != ErrorKind::NotFound => {
+                                            Err(error)
+                                        }
+                                        _ => Ok(()),
+                                    }
+                                }
+                                other => other,
+                            }
+                        })
                         .and_then(|()| fs::write(&record, &digest))
                         .map(|()| false)
                 }
             }
         };
+        let assumed = match &result {
+            Ok(_) => {
+                let name = folder.to_string_lossy().replace('/', "-");
+                AxiomReport::read(&passed.join(name + ".axioms"))?.summary()
+            }
+            Err(_) => String::new(),
+        };
         let _ = match &result {
             Ok(true) => writeln!(
                 io::stdout().lock(),
-                "{}: builds, unchanged since it last built",
+                "{}: builds, unchanged since it last built{assumed}",
                 folder.display()
             ),
-            Ok(false) => writeln!(io::stdout().lock(), "{}: builds", folder.display()),
+            Ok(false) => writeln!(io::stdout().lock(), "{}: builds{assumed}", folder.display()),
             Err(error) => writeln!(io::stderr().lock(), "{}: {error}", folder.display()),
         };
         failed |= result.is_err();
@@ -3008,6 +3327,7 @@ mod tests {
             &root,
             &root.join("target"),
             false,
+            None,
             &[],
             &[PathBuf::from("combined")],
         )
@@ -3057,6 +3377,7 @@ mod tests {
             &root,
             &root.join("target"),
             false,
+            None,
             &[],
             &[PathBuf::from("combined")],
         )
@@ -3414,6 +3735,157 @@ mod tests {
         let (result, calls) = run(true, Some(Path::new("a")));
         assert!(result.is_err());
         assert_eq!(calls, [PathBuf::from("a"), PathBuf::from("c")]);
+        fs::remove_dir_all(root)
+    }
+
+    /// One package `proofs` in a fresh scratch folder, with its lakefile body
+    /// and modules, and a Lake session over it.
+    fn one_package(test: &str, config: &str, modules: &[(&str, &str)]) -> io::Result<PathBuf> {
+        let root = scratch(test)?;
+        let toolchain = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
+        )?;
+        write(
+            &root.join("proofs/lakefile.lean"),
+            &format!("import Lake\nopen Lake DSL\npackage proofs\n{config}"),
+        )?;
+        fs::write(root.join("proofs/lean-toolchain"), &toolchain)?;
+        for (module, source) in modules {
+            write(&root.join("proofs").join(format!("{module}.lean")), source)?;
+        }
+        Ok(root)
+    }
+
+    #[test]
+    fn every_module_of_a_package_is_built_by_a_default_target() -> io::Result<()> {
+        let root = one_package(
+            "default-roots",
+            "@[default_target] lean_lib Claims\nlean_exe generate where\n  root := `Generate\n",
+            &[
+                ("Claims", "import Claims.Imported\n"),
+                ("Claims/Imported", "theorem imported : True := True.intro\n"),
+                ("Forgotten", "theorem forgotten : True := True.intro\n"),
+                ("Nested/Forgotten", "theorem nested : True := True.intro\n"),
+                (
+                    "Generate",
+                    "import Generate.Tables\ndef main : IO Unit := pure ()\n",
+                ),
+                ("Generate/Tables", "def rows : Nat := 0\n"),
+            ],
+        )?;
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        let output = root.join("target");
+        let log = output.join("proofs.log");
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        let error = session
+            .build(&root.join("proofs"), &log)
+            .expect_err("a module no default target builds must fail the package");
+        let logged = fs::read_to_string(&log)?;
+        for file in ["Forgotten.lean", "Nested/Forgotten.lean"] {
+            assert!(
+                logged.contains(&format!("{file}: no default target of its package builds")),
+                "{logged}"
+            );
+        }
+        // Imported modules count, and so do a `lean_exe` generator's modules.
+        for file in ["Imported.lean", "Generate.lean", "Tables.lean"] {
+            assert!(
+                !logged.contains(&format!("{file}: no default target")),
+                "{logged}"
+            );
+        }
+        assert!(error.to_string().contains("no default target"), "{error}");
+        drop(session);
+        // A glob root covers the nested module; a named root covers the other.
+        write(
+            &root.join("proofs/lakefile.lean"),
+            "import Lake\nopen Lake DSL\npackage proofs\n\
+             @[default_target] lean_lib Claims\n\
+             @[default_target] lean_lib Forgotten\n\
+             @[default_target] lean_lib Nested where\n  globs := #[.submodules `Nested]\n\
+             lean_exe generate where\n  root := `Generate\n",
+        )?;
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        session.build(&root.join("proofs"), &log)?;
+        drop(session);
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn theorems_rest_only_on_foundations_or_reported_translation_axioms() -> io::Result<()> {
+        let generated = "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\n\
+                         axiom from_utf8 : Nat → Nat\n\
+                         axiom unused_external : Nat\n\
+                         noncomputable def emit (n : Nat) : Nat := from_utf8 n\n";
+        let root = one_package(
+            "axiom-check",
+            "@[default_target] lean_lib Translation\n@[default_target] lean_lib Proof\n",
+            &[
+                ("Translation", generated),
+                (
+                    "Proof",
+                    "import Translation\n\
+                     theorem assumed : emit 0 = from_utf8 0 := rfl\n\
+                     theorem proved (p q : Prop) (h : p ∧ q) : q ∧ p := ⟨h.2, h.1⟩\n\
+                     theorem classical (p : Prop) : p ∨ ¬p := Classical.em p\n",
+                ),
+            ],
+        )?;
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        let output = root.join("target");
+        let log = output.join("proofs.log");
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        session.build(&root.join("proofs"), &log)?;
+        let mut report = AxiomReport::read(&log.with_extension("axioms"))?;
+        report
+            .translation
+            .sort_by(|one, other| one.axiom.cmp(&other.axiom));
+        let assumption = |axiom: &str| Assumption {
+            axiom: axiom.to_owned(),
+            module: "Translation".to_owned(),
+        };
+        // Only the theorem about the assumed function is reported; the
+        // translation's own report lists both of its axioms.
+        assert_eq!(
+            report,
+            AxiomReport {
+                theorems: vec![AssumingTheorem {
+                    theorem: "assumed".to_owned(),
+                    axioms: vec![assumption("from_utf8")],
+                }],
+                translation: vec![assumption("from_utf8"), assumption("unused_external")],
+            }
+        );
+        // Anything else fails the package: an axiom of a hand-written module
+        // and `native_decide`.
+        for (proof, expected) in [
+            (
+                "axiom invented : False\ntheorem claimed : 1 = 2 := invented.elim\n",
+                "theorem claimed depends on invented",
+            ),
+            (
+                "axiom invented : False\n",
+                "invented is an axiom declared by the hand-written module Proof",
+            ),
+            (
+                "theorem computed : 2 + 2 = 4 := by native_decide\n",
+                "theorem computed depends on computed._native",
+            ),
+        ] {
+            write(
+                &root.join("proofs/Proof.lean"),
+                &format!("import Translation\n{proof}"),
+            )?;
+            assert!(
+                session.build(&root.join("proofs"), &log).is_err(),
+                "{proof}"
+            );
+            let logged = fs::read_to_string(&log)?;
+            assert!(logged.contains(expected), "{logged}");
+        }
+        drop(session);
         fs::remove_dir_all(root)
     }
 
