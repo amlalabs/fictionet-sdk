@@ -15,10 +15,12 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.SemanticSatisfiable]
 
 @[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
-  roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
+  roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics,
+    `DhcpEngineSpec.ServerRefinement]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
-  roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
+  roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle,
+    `DhcpEngineSpec.ClientUniversal]
 
 @[default_target] lean_lib DhcpEngineSpec where
   roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,

@@ -28,26 +28,26 @@ def renewalSend : Send := {
     maximumSize := some 576 }
   dest := { srcIp := some 0xc000020a, dstIp := 0xc0000201, dstPort := 67 } }
 
-def leaseSeconds (l : Lease) : Dhcp.Lease := {
+def protocolLease (l : Lease) : Dhcp.Lease := {
   addr := l.configuration.address
   server := l.server
-  t1 := l.t1.map (· / 1000)
-  t2 := l.t2.map (· / 1000)
-  expiry := l.expires.map (· / 1000) }
+  t1 := l.t1
+  t2 := l.t2
+  expiry := l.expires }
 
 /-- The protocol state at the concrete witness's BOUND observation.
-The acquisition and renewal clocks are expressed in seconds. -/
+The acquisition and renewal clocks are expressed in milliseconds. -/
 def bound : Dhcp.ClientState := {
   phase := .bound
   xid := cBound.xid
-  sentAt := cBound.requestAt / 1000
-  processStartedAt := cBound.startedAt / 1000
+  sentAt := cBound.requestAt
+  processStartedAt := cBound.startedAt
   discoverSecs := cBound.discoverSecs
   discoverDst := cBound.discoverDestination
   offers := []
   chosen := none
-  lease := cBound.lease.map leaseSeconds
-  remembered := cBound.remembered.map leaseSeconds
+  lease := cBound.lease.map protocolLease
+  remembered := cBound.remembered.map protocolLease
   informAddr := cBound.informAddress
   unicastLeft := 0
   lastDst := 0xffffffff
@@ -60,8 +60,8 @@ def renewing : Dhcp.ClientState :=
   { bound with
     phase := .renewing
     xid := renewalMessage.xid
-    sentAt := 1800
-    processStartedAt := 1800 }
+    sentAt := 1800000
+    processStartedAt := 1800000 }
 
 private theorem renewal_conforms : Dhcp.Conforms renewalPayload renewalMessage := by
   refine ⟨renewalReading, ?_, rfl, ?_⟩
@@ -95,21 +95,21 @@ theorem renewal_engine_send :
 renewal. This is the full protocol step contract, including elapsed
 seconds, encoding, destination, expiry and timer requirements. -/
 theorem renewal_protocol_step :
-    Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none bound (.timeT1 1800) renewing
+    Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none bound (.timeT1 1800000) renewing
       [(.requestRenewing 0xc000020a 0xc0000201, renewalMessage,
         renewalPayload, renewalSend.dest.toWire)] := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact Dhcp.ClientStep.renew bound (leaseSeconds candidateLease) 1800 renewalMessage
+  · exact Dhcp.ClientStep.renew bound (protocolLease candidateLease) 1800000 renewalMessage
       rfl rfl
   · unfold Dhcp.ClientExpiryMust
     intro l x _ hl hx late
-    have lease : bound.lease = some (leaseSeconds candidateLease) := rfl
+    have lease : bound.lease = some (protocolLease candidateLease) := rfl
     rw [lease] at hl
     cases hl
-    have expiry : (leaseSeconds candidateLease).expiry = some 3600 := rfl
+    have expiry : (protocolLease candidateLease).expiry = some 3600000 := rfl
     rw [expiry] at hx
     cases hx
-    change 3600 ≤ 1800 at late
+    change 3600000 ≤ 1800000 at late
     omega
   · constructor
     · intro l t _ _ _ _ _
@@ -131,9 +131,9 @@ theorem renewal_protocol_step :
 actually present in the resulting engine state. -/
 theorem renewal_snapshot :
     renewing.xid = cRenewing.xid ∧
-    renewing.sentAt = cRenewing.requestAt / 1000 ∧
-    renewing.processStartedAt = cRenewing.startedAt / 1000 ∧
-    renewing.lease = cRenewing.lease.map leaseSeconds := by
+    renewing.sentAt = cRenewing.requestAt ∧
+    renewing.processStartedAt = cRenewing.startedAt ∧
+    renewing.lease = cRenewing.lease.map protocolLease := by
   exact ⟨by decide +kernel, by decide +kernel, by decide +kernel, rfl⟩
 
 #print axioms renewal_engine_send
