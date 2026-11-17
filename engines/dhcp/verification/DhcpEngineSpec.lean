@@ -58,7 +58,7 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 Table 5 | DECLINE and RELEASE exclude lease time, vendor class, request list, maximum size, site-specific and other parameters | `clientMessage` |
 | 2131 §4.4.3 | INFORM targets server UDP port | `clientDestination` |
 | 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `Dhcp.ltT`, `leaseFrom`, `serverTimers` |
-| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient`, `ClientState.addresses`, `addressChanges` |
+| 2131 §4.4.5 | Expiry immediately stops address use; replacement cannot retain old address | `timerKind`, `ClientTimer.expire`, `expireClient`, `bindClient`, `ClientState.addresses` |
 | 2131 §4.4.6 | RELEASE is sent for the released address | `releaseClient`, `ClientState.releasing`, `ClientState.addresses` |
 | 2132 §3.3 | Subnet mask precedes router | `optionOrder` in `Packed`; byte obligation is `Dhcp.ServerBytesMust` |
 | 2132 §8.4, §9.13 | Ignore unrecognized vendor data and class information | `selectParameters`, `configured`, `vendorNotices` |
@@ -119,12 +119,11 @@ BOOTP extension file, ignoring an extensions-path option inside that file
 Configuration removal stops all use of the removed address immediately;
 an expired lease cannot remain in use while an output waits to be drained.
 The address the host may use is `ClientState.addresses`, a projection of
-the state, not an entry in the output queue. Each call reports
-`addressChanges` (the shared `AddressesRoutes.AddressChange.diff` of the
-view before and after), and the IP and transport consumers apply it as
-`AddressView` says: before any later send, queued sends included, and for
-a drain after the drained output reaches the transmission boundary. The
-`stopAddress` notice is a report for local users only. Expiry, NAK and a
+the state, not an entry in the output queue. After each call the IP and
+transport consumers take that view as `AddressView` says: before any later
+send, queued sends included, and for a drain after the drained output
+reaches the transmission boundary. The `stopAddress` notice is a report
+for local users only. Expiry, NAK and a
 network change withdraw the address in their own call. Release keeps the
 address while its DHCPRELEASE waits in the queue, so the RELEASE leaves
 from it (2131 4.4.6), and never past the lease's expiry.
@@ -983,10 +982,6 @@ def ClientState.addresses (s : ClientState) : List IPv4 :=
   (s.lease.toList ++ (s.releasing.filter fun l =>
       releaseQueued s l.configuration.address && !reached s.now l.expires).toList).map
     (·.configuration.address)
-
-/-- The changes a call reports to the address consumers (`AddressView`). -/
-def addressChanges (s t : ClientState) : List (AddressesRoutes.AddressChange IPv4) :=
-  AddressesRoutes.AddressChange.diff s.addresses t.addresses
 
 /-- RFC 2131 sections 4.1 and 4.4: accepted inputs after due timers run.
 Every output in these transitions is constructed by the preceding functions. -/
