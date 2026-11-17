@@ -32,4 +32,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
     `DhcpEngineSpec.DeclineFrame, `DhcpEngineSpec.ClientSession,
-    `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress]
+    `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
+    `DhcpEngineSpec.ClientInvalidAck]
