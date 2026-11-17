@@ -118,16 +118,25 @@ theorem pair_parts_reset {A B O E : Type} (pa : parse.Parse A O E)
   change (do let x ← pa.reset a; let y ← pb.reset b; ok (x, y)) = _
   simp [ha, hb]
 
-/-- A record begins with its fields' parts and empty accumulated state. -/
+/-- A record settles its fields' parts from empty accumulated state. -/
 theorem record_new {F E S PT : Type} (fields : layout.Fields F E S PT)
     (parts : PT) (seen : S) (hp : fields.parts = ok parts)
     (hs : fields.NOTHING = ok seen) :
-    layout.Record.new fields =
-      ok (⟨0#usize, 0#usize, 0#usize, 0#usize, seen, parts, none⟩ :
+    layout.Record.new fields = layout.Record.settle_pending fields
+      (⟨0#usize, 0#usize, 0#usize, 0#usize, seen, parts, none⟩ :
         layout.Record F E S PT) := by
   unfold layout.Record.new
   rw [hp, hs]
   simp only [bind_ok]
+
+/-- Resetting parts to their constructors gives the same settled record as construction. -/
+theorem record_reset {F Wi E S PT V : Type} (W : layout.Writes F Wi E S PT V)
+    (R : layout.Record F E S PT) (parts : PT) (seen : S)
+    (hr : W.FieldsInst.PartsInst.reset R.parts = ok parts)
+    (hp : W.FieldsInst.parts = ok parts) (hs : W.FieldsInst.NOTHING = ok seen) :
+    layout.Record.Insts.Fictionet_codecParseParse.reset W R = layout.Record.new W.FieldsInst := by
+  rw [record_new W.FieldsInst parts seen hp hs]
+  simp only [layout.Record.Insts.Fictionet_codecParseParse.reset, hr, hs, bind_ok]
 
 /-- Ending the input on a full state the parser reaches from `s` is fine
 and changes nothing: what the state holds is still to give. A covered
@@ -217,14 +226,15 @@ variable (f : Field E S PT)
 abbrev parser : Parser f.P f.α f.LE := layoutParser f.L
 
 /-- What a field needs for the record theorem: its part's theorem, a part
-that gives one value and wants at least one byte, how its value's spans
+that gives one value and either waits for bytes or already holds an empty value, how its value's spans
 move with where the field starts, the conversions it is read through, and
 its place among the parts. A covered field's part is ended when its bytes
 run out: ending it on a full state keeps what it holds. -/
 structure Laws (r : Refusals E) : Prop where
   reads : f.parser.ReadsFrom f.start f.reads
   single : ∀ l v n rest, f.reads l ≠ .more v n rest
-  opens : ∃ e, f.reads [] = .short e
+  opens : (∃ e, f.reads [] = .short e) ∨
+    ∃ v, (∀ l, f.reads l = .last v 0) ∧ f.parser.Ends f.start (.value v)
   shifted : ∀ v (b : Usize), f.L.shifted v b =
     ok (match f.shift v b.val with | some w => .Ok w | none => .Err .Long)
   into : ∀ e, Std.bind (f.L.coreconvertIntoInst.into e) f.fromPart.from = ok (f.into e)
@@ -290,7 +300,10 @@ def endRest (value : S → F) (r : Refusals E) : List (Field E S PT) → S → N
   | f :: fs, seen, left, pos => match f.reads [] with
     | .short e => endWith f r (fun s k => endRest value r fs s k pos) seen left pos false
         (f.role.covered && decide (left = 0)) e
-    | _ => .refuse r.cut
+    | .last v _ => endWith f r (fun s k => endRest value r fs s k pos) seen left pos false
+        (f.role.covered && decide (left = 0)) (.value v)
+    | .refuse e _ => .refuse (f.into e)
+    | .more _ _ _ => .refuse r.cut
 
 /-- Field `f`'s value `v`, the field starting `pos` bytes into the message
 and its part taking `n` bytes, `left` bytes left of a length: placed and
@@ -789,10 +802,10 @@ theorem settleAt_waits (hb : f.role.boundary R.left = false)
 omit R in
 /-- A field's part at its start waits for a byte, and its ending there is
 what it reads from no bytes. -/
-theorem Field.Laws.at_start :
+theorem Field.Laws.at_start (hshort : ∃ e, f.reads [] = .short e) :
     f.parser.full f.start = false ∧ f.parser.next f.start = ok (none, f.start) ∧
       ∃ e, f.reads [] = .short e ∧ f.parser.Ends f.start e := by
-  obtain ⟨e, he⟩ := hf.opens
+  obtain ⟨e, he⟩ := hshort
   have hm := hf.reads.meets []
   rw [he] at hm
   obtain ⟨s1, hfeed, hfull, hnext, hends⟩ := hm
@@ -801,6 +814,18 @@ theorem Field.Laws.at_start :
     exact hfeed.symm
   subst hs
   exact ⟨hfull, hnext, e, he, hends⟩
+
+/-- A field may already hold an empty value before any byte arrives. -/
+theorem Field.Laws.start_ending :
+    ∃ e, f.parser.Ends f.start e ∧
+      ∀ (value : S → F) (fs : List (Field E S PT)) (seen : S) (left pos : Nat),
+        endRest value r (f :: fs) seen left pos =
+          endWith f r (fun s k => endRest value r fs s k pos) seen left pos false
+            (f.role.covered && decide (left = 0)) e := by
+  rcases hf.opens with hshort | ⟨v, hv, he⟩
+  · obtain ⟨_, _, e, hread, he⟩ := Field.Laws.at_start f hf hshort
+    exact ⟨e, he, fun _ _ _ _ _ => by simp only [endRest, hread]⟩
+  · exact ⟨.value v, he, fun _ _ _ _ _ => by simp only [endRest, hv]⟩
 
 end SettleAt
 
@@ -869,6 +894,13 @@ def Settles (FI : layout.Fields F E S PT) (d : Usize) (R0 R' : layout.Record F E
   layout.Record.settle FI R0 false = ok (.Ok (), R') ∨
     ∃ e R1, layout.Record.settle FI R0 false = ok (.Err e, R1) ∧
       R' = { R1 with «at» := d, out := some (.Err e) }
+
+/-- Settling pending fields stores a refusal in the record for its source. -/
+theorem settle_pending_of (FI : layout.Fields F E S PT) (d : Usize)
+    (R R' : layout.Record F E S PT) (hd : FI.DONE = ok d) (hs : Settles FI d R R') :
+    layout.Record.settle_pending FI R = ok R' := by
+  unfold layout.Record.settle_pending
+  rcases hs with hs | ⟨e, R1, hs, rfl⟩ <;> simp [hs, hd]
 
 theorem settles_ok (FI : layout.Fields F E S PT) (d : Usize) (R0 R1 R' : layout.Record F E S PT)
     (hs : layout.Record.settle FI R0 false = ok (.Ok (), R1)) (h : Settles FI d R0 R') : R' = R1 := by
@@ -1488,8 +1520,10 @@ theorem Shape.next_open (R : layout.Record F E S PT) (i : Nat) (f : Field E S PT
     (recordParser W).next R = ok (none, R) := by
   have hs := h.settle_waits R i f pre ho hb (h.waits_next R i f pre ho hw)
   have hout := ho.out
+  obtain ⟨d, hd, _⟩ := h.done
+  have hp := settle_pending_of W.FieldsInst d R R hd (Or.inl hs)
   simp [recordParser, layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next, ho.out,
-    hs, core.option.Option.take]
+    hp, core.option.Option.take]
   cases R; simp_all
 
 omit h in
@@ -1505,8 +1539,9 @@ theorem Shape.next_closed (R : layout.Record F E S PT) (hR : R.at.val = fs.lengt
     (recordParser W).next R = ok (none, R) := by
   obtain ⟨d, hd, hdv⟩ := h.done
   have hs := settle_done W.FieldsInst R false d hd (by omega)
+  have hp := settle_pending_of W.FieldsInst d R R hd (Or.inl hs)
   simp [recordParser, layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next, ho,
-    hs, core.option.Option.take]
+    hp, core.option.Option.take]
   cases R; simp_all
 
 omit h in
@@ -1536,34 +1571,39 @@ theorem run_part_piece {P : Type} (BI : parse.Bytewise P) (p : P) (bytes : Slice
   refine ⟨available.val, piece, hpv, by rw [hav]; omega, by rw [hav]; omega, ?_⟩
   simp [layout.run_part, lift, available, hget]
 
-/-- At its start, a record reads its first field, which waits for a byte:
-no length covers it. -/
-theorem Shape.start_open (R0 : layout.Record F E S PT)
-    (hR0 : layout.Record.new W.FieldsInst = ok R0) :
-    ∃ f, Open fs R0 0 f [] ∧ f.parser.full (f.get R0.parts) = false ∧
-      f.role.boundary R0.left = false ∧ R0.used.val = 0 ∧ R0.left.val = 0 ∧ R0.seen = seen0 := by
+/-- Construction starts settlement at the first field with no bytes read. -/
+theorem Shape.start_open :
+    ∃ R f, Open fs R 0 f [] ∧ R.used.val = 0 ∧ R.left.val = 0 ∧ R.seen = seen0 ∧
+      layout.Record.new W.FieldsInst = layout.Record.settle_pending W.FieldsInst R := by
   obtain ⟨pt, hpt, hstart⟩ := h.parts
-  have hR : R0 =
-      { «at» := 0#usize
-        used := 0#usize
-        base := 0#usize
-        left := 0#usize
-        seen := seen0
-        parts := pt
-        out := none } := by
-    simp [layout.Record.new, hpt, h.nothing] at hR0
-    exact hR0.symm
-  subst hR
+  let R : layout.Record F E S PT := ⟨0#usize, 0#usize, 0#usize, 0#usize, seen0, pt, none⟩
   obtain ⟨f, hf⟩ : ∃ f, fs[0]? = some f := by
     cases fs with
     | nil => exact absurd rfl h.nonempty
     | cons f _ => exact ⟨f, rfl⟩
-  refine ⟨f, ⟨hf, by simp, rfl, fun j g hg _ => hstart j g hg, ?_, by simp⟩, ?_,
-    Role.boundary_not_covered _ _ (h.first_plain f hf), by simp, by simp, rfl⟩
-  · rw [hstart 0 f hf]; simp [Parser.feed, CodecInputProofs.feed]
-  · simp only
-    rw [hstart 0 f hf]
-    exact (Field.Laws.at_start f (h.fields 0 f hf)).1
+  refine ⟨R, f, ⟨hf, by simp [R], rfl, fun j g hg _ => hstart j g hg, ?_, by simp [R]⟩,
+    by simp [R], by simp [R], rfl, record_new _ pt seen0 hpt h.nothing⟩
+  change f.parser.feed f.start [] = (f.get pt, [])
+  rw [hstart 0 f hf]
+  simp [Parser.feed, CodecInputProofs.feed]
+
+/-- Construction settles all initially complete fields and preserves the invariant. -/
+theorem Shape.start_settles (R0 : layout.Record F E S PT)
+    (hR0 : layout.Record.new W.FieldsInst = ok R0) (d : Usize) (hd : W.FieldsInst.DONE = ok d) :
+    ∃ R f, Open fs R 0 f [] ∧ R.used.val = 0 ∧ R.left.val = 0 ∧ R.seen = seen0 ∧
+      Settles W.FieldsInst d R R0 ∧ Inv fs R0 := by
+  obtain ⟨R, f, ho, hu, hl, hs, hn⟩ := h.start_open
+  obtain ⟨R', hset, hinv⟩ := h.settle_inv d hd 0 R f [] ho
+  rw [hn, settle_pending_of _ d R R' hd hset, Result.ok.injEq] at hR0
+  subst hR0
+  exact ⟨R, f, ho, hu, hl, hs, hset, hinv⟩
+
+/-- Every record shape constructs a settled parser normally. -/
+theorem Shape.new_total : ∃ R, layout.Record.new W.FieldsInst = ok R := by
+  obtain ⟨R, f, ho, _, _, _, hn⟩ := h.start_open
+  obtain ⟨d, hd, _⟩ := h.done
+  obtain ⟨R', hs, _⟩ := h.settle_inv d hd 0 R f [] ho
+  exact ⟨R', hn.trans (settle_pending_of _ d R R' hd hs)⟩
 
 /-- `run` on a record whose field waits: the part runs on the bytes it may
 take, no more than a covering length has left, and the record takes them. -/
@@ -1624,10 +1664,10 @@ theorem Shape.reach_inv (R0 : layout.Record F E S PT)
     (hR0 : layout.Record.new W.FieldsInst = ok R0) :
     ∀ t, (recordParser W).Reach R0 t → Inv fs t := by
   obtain ⟨d, hd, _⟩ := h.done
-  obtain ⟨f0, ho0, hw0, hb0, _⟩ := h.start_open R0 hR0
+  obtain ⟨_, _, _, _, _, _, _, hinv⟩ := h.start_settles R0 hR0 d hd
   intro t ht
   induction ht with
-  | start => exact Or.inl ⟨0, f0, [], ho0, hw0, hb0⟩
+  | start => exact hinv
   | byte b _ ih =>
     obtain ⟨R', hb, hinv⟩ := h.byte_inv d hd _ b ih
     change Inv fs (byteMeaning (recordParser W).bytes _ b)
@@ -1706,9 +1746,8 @@ theorem Shape.lawful (R0 : layout.Record F E S PT)
       have hsub := sat_sub_spend f R.left n
       rw [List.length_take, Nat.min_eq_left hlen] at hs
       simp only [hz, ↓reduceIte, layout.Record.ran, lift, hUv, hsub, bind_ok]
-      rcases hs with hs | ⟨e, R1, hs, rfl⟩
-      · simp [hs]
-      · simp [hs, hd]
+      rw [settle_pending_of _ d _ R' hd hs]
+      simp only [bind_ok]
 
 /-- The record, on every state it reaches, ends a full state keeping what
 it holds: a full record has given its value or its refusal. So a record
@@ -1826,8 +1865,9 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
             omega
         refine ⟨{ R1 with parts := f.put R1.parts p3 }, ?_⟩
         have hR1out : R1.out = none := hout
+        have hp := settle_pending_of W.FieldsInst d R1 _ hd (Or.inl hset2)
         simp [recordParser, layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next,
-          hR1out, hset2, core.option.Option.take]
+          hR1out, hp, core.option.Option.take]
     · by_cases hb : f.role.boundary R.left = true
       · have hx : layout.field f.L f.fromPart f.fromFlaw (f.get R.parts) true
             (f.role.boundary R.left) ((R.used = 0#usize) && (R.at = 0#usize)) R.base =
@@ -1885,7 +1925,7 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
           obtain ⟨_, hg1⟩ := hg1
           rw [hg1]
         have hglaws := h.fields (i + 1) g hg1
-        obtain ⟨_, _, e', he', hends⟩ := Field.Laws.at_start g hglaws
+        obtain ⟨e', hends, hend⟩ := Field.Laws.start_ending (F := F) g hglaws
         have hstart : g.get (moved f R p2 s k).parts = g.start :=
           (by rw [h.later i f (i + 1) g hg hg1 (by omega)]; exact hfresh (i + 1) g hg1 (by omega))
         have hrec := Shape.loop_end d hd (i + 1) (moved f R p2 s k) g e' hg1 hm hout
@@ -1908,7 +1948,7 @@ theorem Shape.loop_end (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
         have hmb : (moved f R p2 s k).base.val = R.used.val := rfl
         rw [hu, hbd, hkv, hmu, hmb, show i + 1 + 1 = i + 2 by omega] at hrec
         rw [hdrop]
-        simp only [endRest, he']
+        rw [hend]
         revert hrec
         cases endWith g r (fun s k => endRest value r (fs.drop (i + 2)) s k R.used.val) s k R.used.val false
             (g.role.covered && decide (k = 0)) e' with
@@ -2426,8 +2466,6 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     have := ho.part
     simp [Parser.feed, CodecInputProofs.feed] at this
     exact this.symm
-  have hw : f.parser.full (f.get R.parts) = false := by
-    rw [hstartR]; exact (Field.Laws.at_start f hlaws).1
   have hdrop : fs.drop i = f :: fs.drop (i + 1) := by
     rw [List.drop_eq_getElem_cons hi]
     obtain ⟨_, hf⟩ := List.getElem?_eq_some_iff.mp ho.get
@@ -2438,6 +2476,25 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     simpa using this
   have hnm := readFields_not_more value r (fs.drop (i + 1))
   rw [hdrop]
+  rcases hlaws.opens with hshort | ⟨v, hv, _⟩
+  swap
+  · have hm := hlaws.reads.meets []
+    rw [hv []] at hm
+    obtain ⟨_, p1, p2, hp, hfull, hn⟩ := hm
+    have hp1 : p1 = f.start := by
+      simpa [Parser.feed, CodecInputProofs.feed] using (congrArg Prod.fst hp).symm
+    subst hp1
+    rw [← hstartR] at hfull hn
+    have hfield := h.field_full_last R i f [] ho hfull p2 v hn
+    have hfeed : (recordParser W).feed R' (l.take 0) = (R', []) := by
+      simp [Parser.feed, CodecInputProofs.feed]
+    have hm := h.meets_then d hd i R f [] ho p2 v hfield IH R' R' hs l 0 R.used.val
+      (by omega) (by simp) hR0 hfeed
+    cases hc : f.role.covered <;>
+      simpa only [readFields, hc, hv, Bool.false_eq_true, ↓reduceIte,
+        Nat.sub_zero, Nat.add_zero] using hm
+  have hw : f.parser.full (f.get R.parts) = false := by
+    rw [hstartR]; exact (Field.Laws.at_start f hlaws hshort).1
   simp only [readFields]
   cases hcov : f.role.covered with
   | true =>
@@ -2452,7 +2509,7 @@ theorem Shape.meets (d : Usize) (hd : W.FieldsInst.DONE = ok d) (i : Nat)
     · -- No bytes left: the part is ended at once.
       have hb : f.role.boundary R.left = true := by
         rw [Role.boundary_covered _ _ hcov]; simp; scalar_tac
-      obtain ⟨_, _, e, he, hends⟩ := Field.Laws.at_start f hlaws
+      obtain ⟨_, _, e, he, hends⟩ := Field.Laws.at_start f hlaws hshort
       simp only [hl0, List.take_zero, he, Nat.zero_le, ↓reduceIte]
       have hb' := h.meets_bound d hd i R f [] ho hb e (by rw [hstartR]; exact hends) IH R' R' hs l 0
         R.used.val (by simp) (by simp) hR0 (by simp [Parser.feed, CodecInputProofs.feed])
@@ -2655,9 +2712,8 @@ theorem record_reads (W : layout.Writes F Wi E S PT V) (fs : List (Field E S PT)
     (recordParser W).ReadsFrom R0 (recordReads value r fs seen0) := by
   obtain ⟨d, hd, _⟩ := h.done
   refine ⟨h.lawful R0 hR0, fun l => ?_⟩
-  obtain ⟨f, ho, hw, hb, hu, hl, hs⟩ := h.start_open R0 hR0
-  have hset := h.settle_waits R0 0 f [] ho hb (h.waits_next R0 0 f [] ho hw)
-  have := h.meets d hd 0 R0 f ho (fun _ => hu) l R0 (Or.inl hset)
+  obtain ⟨R, f, ho, hu, hl, hs, hset, _⟩ := h.start_settles R0 hR0 d hd
+  have := h.meets d hd 0 R f ho (fun _ => hu) l R0 hset
   simpa [recordReads, hu, hl, hs] using this
 
 /-- `Record<F>` ends a full state it reaches keeping what it holds: a
