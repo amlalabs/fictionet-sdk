@@ -33,17 +33,14 @@ import IpErrorTrace6
    `Reassembly6.Kernel.Candidate.arrival_kernel` relates it to the actual
    arrival fold when the selected offset-zero metadata agrees. No arbitrary
    duplicate-set arrival-order equivalence is claimed.
-3. Interface agreement with the link below and the transports above is not
-   proved. The link, UDP and TCP engine specs each declare their own input
-   types (`Packet4`, `Packet6`, `Datagram`, `Arrival`), and an IP `Frame` or
-   `Delivery` becomes one of them only through that layer's decoder. The
-   check needs boundary types the layers share.
-4. No deadlock (`tick_admitted`, `arp_admitted`, `takeReceived_admitted`,
-   `takeTransmitted_admitted`, `Interface.Obligations.no_deadlock`): in every
-   state within the budget the clock can move to any later time, a queued
-   output can be handed over, and an ARP input is taken. For an
-   implementation this holds in every reachable state. Every IPv4, IPv6 and
-   ARP packet input has a result, including arbitrary malformed octets.
+3. Boundary records for frames, deliveries and failure reports come from
+   `StackBoundary`. Link and transport handoffs are proved in their
+   composition packages.
+4. No deadlock (`tick_admitted`, `takeReceived_admitted`,
+   `takeTransmitted_admitted`, `Interface.Obligations.no_deadlock`): the
+   clock can move to any later time and a queued output can be handed over.
+   Every IPv4, IPv6 and link failure input has a result in a reachable
+   implementation state.
 -/
 
 namespace IpSpec
@@ -205,15 +202,6 @@ theorem tick_admitted (cfg : Config) (s : Machine) (now : Nat) (later : s.now �
   · exact ⟨_, .accept (.tickFull s now later fits)
       (Nat.le_trans (expire_storage cfg s now) bounded)⟩
 
-/-- Every ARP input is taken, whatever it holds and however full the engine. -/
-theorem arp_admitted (cfg : Config) (s : Machine) (p : Arp) :
-    ∃ after, Admitted cfg s (.arp p) after := by
-  classical
-  apply admitted_lower (message := .arp p) trivial
-  by_cases valid : ValidArp p
-  · exact ⟨_, .arp s p valid⟩
-  · exact ⟨_, .arpBad s p valid⟩
-
 /-- A queued output can always be handed to the layer above. -/
 theorem takeReceived_admitted (cfg : Config) (s : Machine) (o : Output) (rest : List Output)
     (head : s.received = o :: rest) (bounded : s.storage ≤ cfg.stateBudget) :
@@ -234,7 +222,6 @@ namespace Interface
 * a tick to any later time succeeds, so held state always reaches its expiry;
 * a non-empty receive queue hands over its head;
 * a non-empty link queue hands over its head;
-* every ARP input is taken;
 * every link input is taken, by the ordinary rule or by the congestion drop.
   Packet totality follows from receive and ICMP service totality and the
   private-queue invariant proved over reachable states. -/
@@ -243,9 +230,8 @@ theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligatio
     (∀ now, (e.view s).now ≤ now → ∃ after, e.step s (.tick now) = some after) ∧
     ((e.view s).received ≠ [] → ∃ output after, e.receive s = some (output, after)) ∧
     ((e.view s).transmitted ≠ [] → ∃ frame after, e.transmit s = some (frame, after)) ∧
-    (∀ p, ∃ after, e.input s (.arp p) = some after) ∧
     (∀ input, ∃ after, e.input s input = some after) := by
-  refine ⟨fun now later => ?_, fun queued => ?_, fun queued => ?_, fun p => ?_,
+  refine ⟨fun now later => ?_, fun queued => ?_, fun queued => ?_,
     fun input => o.packet_input cfg r input⟩
   · exact o.step_progress cfg s (.tick now) r
       (tick_admitted cfg (e.view s) now later (o.capacity cfg s r))
@@ -263,7 +249,6 @@ theorem Obligations.no_deadlock {State : Type} {e : Engine State} (o : Obligatio
         simp only [queue] at handed
         obtain ⟨after, taken, _⟩ := handed
         exact ⟨frame, after, taken⟩
-  · exact (o.input cfg r (.arp p)).2 (arp_admitted cfg (e.view s) p)
 
 end Interface
 

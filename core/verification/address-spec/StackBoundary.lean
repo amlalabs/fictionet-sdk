@@ -16,16 +16,26 @@ inductive LinkCast where
   | broadcast
   deriving DecidableEq, Repr
 
-/-- A demultiplexed IP packet. The link metadata comes from the link header,
+/-- A transmission failed through this particular resolved hop. The route
+cache may have changed since the packet was queued. -/
+structure LinkFailure where
+  ipv6 : Bool
+  source : List UInt8
+  destination : List UInt8
+  tos : Nat
+  nextHop : List UInt8
+  deriving DecidableEq, Repr
+
+/-- A packet or failure handed up by the link. The link metadata comes from the link header,
 including for malformed IP bytes. IPv4 keeps the full classification, since
 a router must tell link multicast from link broadcast and unicast (RFC 1812
 section 4.3.2.7) and a host link broadcast from both (RFC 1122 sections
 3.2.2 and 3.3.6). IPv6 treats link multicast and link broadcast alike (RFC
 4443 section 2.4 (e.4) and (e.5)), so one group flag suffices. -/
-inductive IpInput (Bytes : Type) (Arp : Type) where
+inductive IpInput (Bytes : Type) where
   | ipv4 (bytes : Bytes) (link : LinkCast)
   | ipv6 (bytes : Bytes) (multicast : Bool)
-  | arp (packet : Arp)
+  | failure (report : LinkFailure)
 
 /-- A complete encoded IP datagram and the next hop selected by IP. -/
 structure Frame where
@@ -46,6 +56,8 @@ structure Packet6 (Address Content : Type) where
   source : Address
   destination : Address
   content : Content
+  /-- A hop selected by the upper layer; link-owned sends can select their own. -/
+  nextHop : Option Address := none
   deriving DecidableEq, Repr
 
 /-- IP's delivery, including the unchanged context for an error or release
@@ -104,10 +116,10 @@ structure IpSend where
   initializing : Bool := false
 
 /-- The datagram-facing IP metadata, independent of UDP validation. -/
-structure Datagram (Address Octet : Type) where
+structure Datagram (Address Octet : Type) (Specific : Type := Address) where
   source : Address
   destination : Address
-  specificDestination : Address
+  specificDestination : Specific
   bytes : List Octet
   options : List Octet
   tos : Octet
