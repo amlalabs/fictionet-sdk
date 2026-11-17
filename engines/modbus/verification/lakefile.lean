@@ -25,3 +25,5 @@ package modbusEngineSpec where
 @[default_target] lean_lib FreshTid
 
 @[default_target] lean_lib ModbusOpenCapacity
+
+@[default_target] lean_lib ModbusProgress
