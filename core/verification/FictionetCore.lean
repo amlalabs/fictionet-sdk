@@ -197,6 +197,7 @@ public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_re
 public import FictionetCore.Groups.stack_Stack_impl_lower
 public import FictionetCore.Groups.stack_Stack_impl_upper
 public import FictionetCore.Groups.table_Table_new_closure
+public import FictionetCore.Groups.table_Table_from_rows
 public import FictionetCore.Groups.table_Table_vacant_loop_body
 public import FictionetCore.Groups.table_Table_key
 public import FictionetCore.Groups.table_Table_get
