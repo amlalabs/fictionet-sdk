@@ -29,74 +29,48 @@ namespace fictionet_proto_huffman
     Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.build_huffman_loop0_loop0
-  (a : Array Std.U32 257#usize) (a1 : Array Std.U16 31#usize)
-  (a2 : Array Std.U16 257#usize) (code : Std.U32) (index : Std.Usize)
-  (len : Std.Usize) (symbol : Std.Usize) :
-  Result ((Array Std.U32 257#usize) × (Array Std.U16 31#usize) × (Array
-    Std.U16 257#usize) × Std.U32 × Std.Usize)
+  (a : Array Std.U32 257#usize) (code : Std.U32) (len : Std.Usize)
+  (symbol : Std.Usize) :
+  Result ((Array Std.U32 257#usize) × Std.U32)
   := do
   if symbol < 257#usize
   then
     let i ← Array.index_usize huffman.LENGTHS symbol
     let i1 ← lift (UScalar.cast .Usize i)
-    let (a3, a4, a5, code1, index1) ←
+    let (a1, code1) ←
       if i1 = len
       then
         do
-        let a6 ← Array.update a symbol code
-        let a7 ←
-          if index < 257#usize
-          then
-            do
-            let i2 ← lift (UScalar.cast .U16 symbol)
-            Array.update a2 index i2
-          else ok a2
-        let i2 ← Array.index_usize a1 len
-        let i3 ← lift (core.num.U16.saturating_add i2 1#u16)
-        let a8 ← Array.update a1 len i3
-        let index2 ← lift (core.num.Usize.saturating_add index 1#usize)
+        let a2 ← Array.update a symbol code
         let code2 ← lift (core.num.U32.saturating_add code 1#u32)
-        ok (a6, a8, a7, code2, index2)
-      else ok (a, a1, a2, code, index)
+        ok (a2, code2)
+      else ok (a, code)
     let symbol1 ← lift (core.num.Usize.saturating_add symbol 1#usize)
-    huffman.build_huffman_loop0_loop0 a3 a4 a5 code1 index1 len symbol1
-  else ok (a, a1, a2, code, index)
+    huffman.build_huffman_loop0_loop0 a1 code1 len symbol1
+  else ok (a, code)
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::build_huffman]: loop 0:
     Source: 'protocols/huffman/src/huffman.rs' -/
 @[rust_loop]
 def huffman.build_huffman_loop0
-  (a : Array Std.U32 257#usize) (a1 : Array Std.U32 31#usize)
-  (a2 : Array Std.U16 31#usize) (a3 : Array Std.U16 31#usize)
-  (a4 : Array Std.U16 257#usize) (code : Std.U32) (index : Std.Usize)
-  (len : Std.Usize) :
-  Result ((Array Std.U32 257#usize) × (Array Std.U32 31#usize) × (Array
-    Std.U16 31#usize) × (Array Std.U16 31#usize) × (Array Std.U16 257#usize))
+  (a : Array Std.U32 257#usize) (code : Std.U32) (len : Std.Usize) :
+  Result (Array Std.U32 257#usize)
   := do
   if len < 31#usize
   then
-    let a5 ← Array.update a1 len code
-    let i ← lift (UScalar.cast .U16 index)
-    let a6 ← Array.update a3 len i
-    let (a7, a8, a9, code1, index1) ←
-      huffman.build_huffman_loop0_loop0 a a2 a4 code index len 0#usize
+    let (a1, code1) ← huffman.build_huffman_loop0_loop0 a code len 0#usize
     let code2 ← code1 <<< 1#i32
     let len1 ← lift (core.num.Usize.saturating_add len 1#usize)
-    huffman.build_huffman_loop0 a7 a5 a8 a6 a9 code2 index1 len1
-  else ok (a, a1, a2, a3, a4)
+    huffman.build_huffman_loop0 a1 code2 len1
+  else ok a
 partial_fixpoint
 
 /-- [fictionet_proto_huffman::huffman::build_huffman]:
     Source: 'protocols/huffman/src/huffman.rs' -/
 def huffman.build_huffman : Result huffman.Huffman := do
   let a := Array.repeat 257#usize 0#u32
-  let a1 := Array.repeat 31#usize 0#u32
-  let a2 := Array.repeat 31#usize 0#u16
-  let a3 := Array.repeat 31#usize 0#u16
-  let a4 := Array.repeat 257#usize 0#u16
-  let (a5, a6, a7, a8, a9) ←
-    huffman.build_huffman_loop0 a a1 a2 a3 a4 0#u32 0#usize 1#usize
-  ok { codes := a5, first := a6, count := a7, start := a8, symbols := a9 }
+  let a1 ← huffman.build_huffman_loop0 a 0#u32 1#usize
+  ok { codes := a1 }
 
 end fictionet_proto_huffman

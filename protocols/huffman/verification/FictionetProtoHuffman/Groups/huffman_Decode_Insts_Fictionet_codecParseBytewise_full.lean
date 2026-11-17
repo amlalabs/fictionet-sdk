@@ -29,14 +29,10 @@ namespace fictionet_proto_huffman
     Visibility: public -/
 def huffman.Decode.Insts.Fictionet_codecParseBytewise.full
   (self : huffman.Decode) : Result Bool := do
-  let b := core.option.Option.is_some self.out
-  if b
+  if self.count != 0#u8
   then ok true
-  else
-    if self.bits != 0#u8
-    then ok true
-    else if self.failed
-         then ok true
-         else ok self.ended
+  else if self.error
+       then ok true
+       else ok (self.failed || self.ended)
 
 end fictionet_proto_huffman

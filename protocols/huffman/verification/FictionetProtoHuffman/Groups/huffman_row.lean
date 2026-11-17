@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHuffman.Groups.huffman_DECODE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,12 +24,18 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_huffman
-
-/-- [core::num::{u8}::checked_shr]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u8}::checked_shr]
-    Visibility: public -/
-@[rust_fun "core::num::{u8}::checked_shr"]
-axiom core.num.U8.checked_shr : Std.U8 → Std.U32 → Result (Option Std.U8)
+/-- [fictionet_proto_huffman::huffman::row]:
+    Source: 'protocols/huffman/src/huffman.rs' -/
+def huffman.row (state : Std.U8) (nibble : Std.U8) : Result Std.U16 := do
+  let i ← lift (UScalar.cast .Usize state)
+  let i1 ← i <<< 2#i32
+  let i2 ← nibble >>> 2#i32
+  let i3 ← lift (UScalar.cast .Usize i2)
+  let i4 ← lift (i1 ||| i3)
+  let word ← Array.index_usize huffman.DECODE i4
+  let i5 ← lift (nibble &&& 3#u8)
+  let i6 ← i5 <<< 4#i32
+  let i7 ← word >>> i6
+  ok (UScalar.cast .U16 i7)
 
 end fictionet_proto_huffman
