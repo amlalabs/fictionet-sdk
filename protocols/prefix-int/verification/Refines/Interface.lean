@@ -1,6 +1,10 @@
 module
 
-public import FictionetProtoPrefixInt
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
+public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_size_loop
 public import Library
 public import Driver
 public import PrefixIntProtoSpec

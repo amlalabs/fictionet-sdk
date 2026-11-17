@@ -33,6 +33,24 @@ abbrev Bytes := List UInt8
 def streamBound : Nat := 2 ^ 62
 def counterBound : Nat := 2 ^ 64
 
+/-- RFC 9000 sections 10 and 20; RFC 9114 section 5.4: application codes,
+transport codes, TLS alerts, and local causes are distinct domains. A transport
+code equal to an HTTP error number does not acquire that HTTP meaning. -/
+inductive CloseCause where
+  | application (code : Nat)
+  | transport (code : Nat)
+  | tls (alert : Nat)
+  | idleTimeout
+  | handshakeFailure
+  | localExhaustion
+  | providerClosed
+  deriving DecidableEq, Repr
+
+def CloseCause.Valid : CloseCause → Prop
+  | .application code | .transport code => code < streamBound
+  | .tls alert => alert < 256
+  | .idleTimeout | .handshakeFailure | .localExhaustion | .providerClosed => True
+
 structure Key where
   epoch : Nat
   stream : Nat
