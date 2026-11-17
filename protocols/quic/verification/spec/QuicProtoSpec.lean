@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-
 # QUIC wire format: a specification written from the RFCs
 
@@ -269,19 +271,16 @@ namespace QuicSpec
 
 abbrev Bytes := List UInt8
 
+/-- The same octets as the shared prelude's `Wire.Bytes`. -/
+def toWire (bs : Bytes) : Wire.Bytes := bs.map (fun b => ⟨b.toBitVec⟩)
+
 /-- Big-endian value of a byte string (RFC 9000 section 17: "All numeric
 values are encoded in network byte order"). -/
-def beNat (bs : Bytes) : Nat := bs.foldl (fun a b => a * 256 + b.toNat) 0
+def beNat (bs : Bytes) : Nat := Wire.beNat (toWire bs)
 
-/-- The `k`-byte big-endian encoding of `n` (the value must be below
-`256^k` for this to be exact; callers state that bound). -/
-def beBytes : Nat → Nat → Bytes
-  | 0, _ => []
-  | k + 1, n => beBytes k (n / 256) ++ [UInt8.ofNat (n % 256)]
-
-/-- Little-endian value (RFC 9001 5.4.4 reads the ChaCha20 counter as a
-little-endian value). -/
-def leNat (bs : Bytes) : Nat := bs.foldr (fun b a => a * 256 + b.toNat) 0
+/-- The `k`-byte big-endian encoding of `n` modulo `256^k` (exact when the
+value is below `256^k`; callers state that bound). -/
+def beBytes (k n : Nat) : Bytes := (Wire.beBytes k n).map (fun b => ⟨b.bv⟩)
 
 def hexDigit (c : Char) : Nat :=
   if '0' ≤ c ∧ c ≤ '9' then c.toNat - '0'.toNat
@@ -1853,7 +1852,7 @@ ChaCha20 applied to 5 zero bytes. Only the first 5 bytes are used (5.4.1). -/
 def hpMask (P : HpPrims) (c : HpCipher) (hpKey sample : Bytes) : Bytes :=
   match c with
   | .aes128 | .aes256 => (P.aesEcb hpKey sample).take 5
-  | .chacha20 => P.chacha20 hpKey (leNat (sample.take 4)) (sample.drop 4) [0, 0, 0, 0, 0]
+  | .chacha20 => P.chacha20 hpKey (Wire.leNat (toWire (sample.take 4))) (sample.drop 4) [0, 0, 0, 0, 0]
 
 /-- XOR `m` into `pkt` starting at `start`. -/
 def xorAt (pkt : Bytes) (start : Nat) (m : Bytes) : Bytes :=
@@ -3896,11 +3895,11 @@ a client may not omit its chosen version. Zero is never a usable version. -/
 
 example : VersionInformationParsed .client ⟨1, [1, 0x6b3343cf]⟩
     (ofHex "00000001000000016b3343cf") := by
-  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+  simp [VersionInformationParsed, VersionInformationEnc]; decide
 
 example : VersionInformationParsed .server ⟨0x6b3343cf, []⟩
     (ofHex "6b3343cf") := by
-  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+  simp [VersionInformationParsed, VersionInformationEnc]; decide
 
 example : ¬ VersionInformationParsed .client ⟨1, [0x6b3343cf]⟩
     (ofHex "000000016b3343cf") := by
@@ -3916,7 +3915,7 @@ example : ¬ VersionInformationParsed .server ⟨1, [0]⟩
 
 example : ¬ VersionInformationParsed .server ⟨1, []⟩
     (ofHex "0000000100") := by
-  simp [VersionInformationParsed, VersionInformationEnc] <;> decide
+  simp [VersionInformationParsed, VersionInformationEnc]; decide
 
 example : VnMustDiscard False .v1 (fun _ => True) [0]
     (.versionNegotiation 0 [] [1] [Version.v2.wire]) := by
