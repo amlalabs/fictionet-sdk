@@ -202,11 +202,27 @@ theorem tls_responder_name (name : X509Spec.DName) (valid : name.Syntax) (wf : n
   rw [x509_encoding]
   exact Or.inl ⟨name, valid, wf, rfl⟩
 
+/-- A syntactically valid v3 certificate encoded through the ASN.1 adapter
+meets TLS's actual certificate-format predicate. Path trust is separate. -/
+theorem tls_certificate (certificate : X509Spec.Certificate) (valid : certificate.Syntax)
+    (version : certificate.tbsCertificate.version = 2) :
+    Tls.DerX509v3 (Asn1Spec.Node.encode (x509Node certificate.der)) := by
+  rw [x509_encoding]
+  exact ⟨certificate, ⟨valid, rfl⟩, version⟩
+
+theorem tls_public_key (key : X509Spec.SubjectPublicKeyInfo)
+    (algorithm : X509Spec.OidValid key.algorithm.algorithm) (wf : key.der.WF) :
+    Tls.DerSubjectPublicKeyInfo (Asn1Spec.Node.encode (x509Node key.der)) := by
+  rw [x509_encoding]
+  exact ⟨key, algorithm, wf, rfl⟩
+
 #print axioms x509_encoding
 #print axioms keys_identifier
 #print axioms keys_length
 #print axioms keys_encoding
 #print axioms x509_teletex
 #print axioms tls_responder_name
+#print axioms tls_certificate
+#print axioms tls_public_key
 
 end CertificateAgreement
