@@ -14,6 +14,8 @@ public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_stop
@@ -180,30 +182,106 @@ def http1.lines.Scanner.close
             dirty := false,
             bare := false,
             empties := i2,
-            «section» := next
+            «section» := next,
+            words_at := next
         }, rows)
     else
-      ok (http1.lines.Found.More,
-        {
-          self
-            with
-            «at» := next,
-            line := next,
-            phase := http1.lines.Phase.Plain,
-            dirty := false,
-            bare := false,
-            started := true,
-            «section» := next,
-            start :=
+      if bounds.words
+      then
+        let self1 ←
+          http1.lines.Scanner.words
+            {
+              self
+                with
+                «at» := next,
+                line := next,
+                phase := http1.lines.Phase.Plain,
+                dirty := false,
+                bare := false
+            } bytes «end»
+        let o ← http1.lines.Scanner.start_flaw self1 bounds self.line «end»
+        match o with
+        | none =>
+          if bounds.whole
+          then
+            ok (http1.lines.Found.More,
               {
-                http1.lines.Row.EMPTY
+                self1
                   with
-                  start := i,
-                  «end» := i1,
-                  clean := ((¬ self.dirty) && (¬ self.bare)),
-                  bare_cr := self.bare
-              }
-        }, rows)
+                  started := true,
+                  start :=
+                    {
+                      http1.lines.Row.EMPTY
+                        with
+                        start := i,
+                        «end» := i1,
+                        clean := ((¬ self.dirty) && (¬ self.bare)),
+                        bare_cr := self.bare
+                    }
+              }, rows)
+          else
+            ok (http1.lines.Found.More,
+              {
+                self1
+                  with
+                  started := true,
+                  «section» := next,
+                  start :=
+                    {
+                      http1.lines.Row.EMPTY
+                        with
+                        start := i,
+                        «end» := i1,
+                        clean := ((¬ self.dirty) && (¬ self.bare)),
+                        bare_cr := self.bare
+                    }
+              }, rows)
+        | some flaw => ok (http1.lines.Found.Start flaw, self1, rows)
+      else
+        if bounds.whole
+        then
+          ok (http1.lines.Found.More,
+            {
+              self
+                with
+                «at» := next,
+                line := next,
+                phase := http1.lines.Phase.Plain,
+                dirty := false,
+                bare := false,
+                started := true,
+                start :=
+                  {
+                    http1.lines.Row.EMPTY
+                      with
+                      start := i,
+                      «end» := i1,
+                      clean := ((¬ self.dirty) && (¬ self.bare)),
+                      bare_cr := self.bare
+                  }
+            }, rows)
+        else
+          ok (http1.lines.Found.More,
+            {
+              self
+                with
+                «at» := next,
+                line := next,
+                phase := http1.lines.Phase.Plain,
+                dirty := false,
+                bare := false,
+                started := true,
+                «section» := next,
+                start :=
+                  {
+                    http1.lines.Row.EMPTY
+                      with
+                      start := i,
+                      «end» := i1,
+                      clean := ((¬ self.dirty) && (¬ self.bare)),
+                      bare_cr := self.bare
+                  }
+            }, rows)
 
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::advance]:
     Source: 'protocols/http1/src/http1/lines.rs' -/

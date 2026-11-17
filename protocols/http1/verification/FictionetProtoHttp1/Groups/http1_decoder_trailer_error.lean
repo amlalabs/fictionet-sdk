@@ -171,7 +171,7 @@ def http1.decoder.Decoder.trailers
           (http1.decoder.Event.BrokenBody http1.head.RequestError.BadChunked)
           http1.head.After.Close
       ok (false, self3, out1)
-    | http1.lines.Found.StartTooLong =>
+    | http1.lines.Found.Start _ =>
       let (self3, out1) ←
         http1.decoder.Decoder.stop self2 { out with consumed := i }
           (http1.decoder.Event.BrokenBody http1.head.RequestError.BadChunked)

@@ -25,7 +25,10 @@ namespace fictionet_proto_http1
     Source: 'protocols/http1/src/http1/lines.rs' -/
 structure http1.lines.Bounds where
   empties : Std.Usize
-  max_start : Std.Usize
+  words : Bool
+  max_method : Std.Usize
+  max_target : Std.Usize
+  whole : Bool
   max_section : Std.Usize
   counts_end : Bool
   max_line : Std.Usize
@@ -37,10 +40,6 @@ def http1.decoder.Decoder.bounds
   (self : http1.decoder.Decoder HEAD LINES) (head : Bool) :
   Result http1.lines.Bounds
   := do
-  let o ← http1.decoder.max_start self.config.limits
-  let start ← match o with
-                | none => ok 0#usize
-                | some start1 => ok start1
   if head
   then
     if self.server
@@ -48,7 +47,10 @@ def http1.decoder.Decoder.bounds
       ok
         {
           empties := 1#usize,
-          max_start := start,
+          words := true,
+          max_method := self.config.limits.max_method,
+          max_target := self.config.limits.max_target,
+          whole := false,
           max_section := self.config.limits.max_header,
           counts_end := true,
           max_line := self.config.limits.max_field_line
@@ -57,16 +59,22 @@ def http1.decoder.Decoder.bounds
       ok
         {
           empties := 0#usize,
-          max_start := start,
+          words := false,
+          max_method := 0#usize,
+          max_target := 0#usize,
+          whole := true,
           max_section := self.config.limits.max_header,
           counts_end := true,
-          max_line := self.config.limits.max_field_line
+          max_line := core.num.Usize.MAX
         }
   else
     ok
       {
         empties := 0#usize,
-        max_start := 0#usize,
+        words := false,
+        max_method := 0#usize,
+        max_target := 0#usize,
+        whole := false,
         max_section := self.config.limits.max_trailer,
         counts_end := false,
         max_line := self.config.limits.max_field_line

@@ -48,6 +48,10 @@ structure http1.lines.Scanner where
   started : Bool
   «section» : Std.Usize
   proper : Bool
+  words_at : Std.Usize
+  spaces : Std.Usize
+  first_sp : Std.Usize
+  second_sp : Std.Usize
   start : http1.lines.Row
   count : Std.Usize
 

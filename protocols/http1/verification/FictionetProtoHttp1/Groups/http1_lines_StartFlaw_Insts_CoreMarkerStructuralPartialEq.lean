@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_start_Overlong
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,11 +21,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- Trait implementation: [fictionet_proto_http1::http1::start::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::start::Overlong}]
-    Source: 'protocols/http1/src/http1/start.rs' -/
+/-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::marker::StructuralPartialEq for fictionet_proto_http1::http1::lines::StartFlaw}]
+    Source: 'protocols/http1/src/http1/lines.rs' -/
 @[reducible]
-def http1.start.Overlong.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq http1.start.Overlong := {
+def http1.lines.StartFlaw.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq http1.lines.StartFlaw := {
 }
 
 end fictionet_proto_http1

@@ -155,7 +155,7 @@ def http1.decoder.Decoder.response_done
   | http1.lines.Found.BareLf =>
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close
-  | http1.lines.Found.StartTooLong =>
+  | http1.lines.Found.Start _ =>
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close
   | http1.lines.Found.TooLarge =>

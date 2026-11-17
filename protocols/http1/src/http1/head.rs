@@ -431,16 +431,16 @@ fn host_field(rows: &[Row], first: usize) -> Option<Span> {
 
 /// The request-line, moved from positions in its line to positions in the
 /// head.
-fn request_words(head: &mut RequestHead, line: &RequestLine, base: usize) {
+fn request_words(read: &mut RequestHead, line: &RequestLine, base: usize) {
     if line.words {
-        head.method = span(base, base.wrapping_add(line.method_end));
-        head.target = span(
+        read.method = span(base, base.wrapping_add(line.method_end));
+        read.target = span(
             base.wrapping_add(line.target_start),
             base.wrapping_add(line.target_end),
         );
     }
-    head.form = line.target.form;
-    head.version = line.version;
+    read.form = line.target.form;
+    read.version = line.version;
 }
 
 /// The errors with an exactly required status (`ErrorExactStatus`) that the
@@ -487,7 +487,7 @@ fn exact_error(framed: &Framed, host: bool) -> Option<RequestError> {
 /// reader answers. An Expect member it does not know and a chunked body
 /// without Content-Length are not refused.
 fn other_error(
-    head: &RequestHead,
+    read: &RequestHead,
     line: &RequestLine,
     framed: &Framed,
     limits: &Limits,
@@ -503,7 +503,7 @@ fn other_error(
     if target.http & !named {
         return Some(RequestError::HttpEmptyHost);
     }
-    if head.version.major != 1 {
+    if read.version.major != 1 {
         return Some(RequestError::VersionNotSupported);
     }
     if line.method_end > limits.max_method {
@@ -536,17 +536,17 @@ fn request_facts(
     section: &Section,
     line: &RequestLine,
     base: usize,
-    head: &mut RequestHead,
+    read: &mut RequestHead,
 ) {
     let coded = lines_of(section, TRANSFER_ENCODING) != 0;
     let both = (lines_of(section, CONTENT_LENGTH) != 0) & coded;
     let old = line.version.is_10() & coded;
-    head.close = both | old | !persists(bytes, rows, section, line.version);
+    read.close = both | old | !persists(bytes, rows, section, line.version);
     let expected = expect(bytes, rows, first_of(section, EXPECT), false);
-    head.expect_continue = expected.continue_100;
-    head.expect_other = expected.other;
+    read.expect_continue = expected.continue_100;
+    read.expect_other = expected.other;
     let target = &line.target;
-    head.host_info = match target.form {
+    read.host_info = match target.form {
         Form::Absolute => Some(span(
             base.wrapping_add(target.host_start),
             base.wrapping_add(target.info_end),
@@ -557,7 +557,7 @@ fn request_facts(
 
 /// A request head: `bytes` holds it from its first octet, and `lines` and
 /// `rows` are what the scanner found in it: the start-line (if it was read
-/// to its end) and the field lines. Writes what it read to `head` and
+/// to its end) and the field lines. Writes what it read to `read` and
 /// gives the one outcome, the first that applies (`RequestErrorAt`, in an
 /// order that keeps the precedence of `ServerAllowedUnder`: an error with
 /// an exact status before one with a required status class, before another
@@ -578,9 +578,9 @@ pub(super) fn request_head(
     rows: &mut [Row],
     config: &Config,
     extent: Extent,
-    head: &mut RequestHead,
+    read: &mut RequestHead,
 ) -> Verdict {
-    *head = RequestHead::EMPTY;
+    *read = RequestHead::EMPTY;
     let start = &lines.start;
     let started = lines.started();
     let count = lines.count;
@@ -590,7 +590,7 @@ pub(super) fn request_head(
     let line = request_line(first, !start.bare_cr);
     let named = started & (start.end != start.start);
     if started {
-        request_words(head, &line, base);
+        request_words(read, &line, base);
     }
     if matches!(extent, Extent::Unsplittable) {
         return Verdict::Rejected(RequestError::Malformed);
@@ -620,17 +620,17 @@ pub(super) fn request_head(
     let framed = framing(bytes, rows, &section, true, false, config.max_content);
     let host = host_ok(bytes, rows, &section, line.version);
     if let Ok(kind) = framed.kind {
-        head.kind = kind;
+        read.kind = kind;
     }
-    head.codings = framed.codings;
-    request_facts(bytes, rows, &section, &line, base, head);
+    read.codings = framed.codings;
+    request_facts(bytes, rows, &section, &line, base, read);
     if let Some(error) = exact_error(&framed, host) {
         return Verdict::Rejected(error);
     }
     if over {
         return Verdict::Rejected(RequestError::HeaderTooLarge);
     }
-    match other_error(head, &line, &framed, limits) {
+    match other_error(read, &line, &framed, limits) {
         Some(error) => Verdict::Rejected(error),
         None => Verdict::Head,
     }
@@ -739,9 +739,9 @@ pub(super) fn response_head(
     rows: &mut [Row],
     count: usize,
     asked: Asked,
-    head: &mut ResponseHead,
+    read: &mut ResponseHead,
 ) -> Result<(), Option<FramingError>> {
-    *head = ResponseHead::EMPTY;
+    *read = ResponseHead::EMPTY;
     let start = &lines.start;
     let base = start.start as usize;
     let first = part(bytes, base, start.end as usize);
@@ -753,14 +753,14 @@ pub(super) fn response_head(
     if section.bad | section.ws_colon | section.continuation {
         return Err(None);
     }
-    head.version = line.version;
-    head.status = line.code;
-    head.reason = span(base.wrapping_add(line.reason), start.end as usize);
+    read.version = line.version;
+    read.status = line.code;
+    read.reason = span(base.wrapping_add(line.reason), start.end as usize);
     let faulty = line.version.is_10() & (lines_of(&section, TRANSFER_ENCODING) != 0);
     let keeps = persists(bytes, rows, &section, line.version);
     if let Some(kind) = bodiless(asked, line.code) {
-        head.kind = kind;
-        head.after = follows(kind, faulty, keeps);
+        read.kind = kind;
+        read.after = follows(kind, faulty, keeps);
         return Ok(());
     }
     let framed = framing(bytes, rows, &section, false, false, u64::MAX);
@@ -769,9 +769,9 @@ pub(super) fn response_head(
     }
     match framed.kind {
         Ok(kind) => {
-            head.kind = kind;
-            head.codings = framed.codings;
-            head.after = follows(kind, faulty, keeps);
+            read.kind = kind;
+            read.codings = framed.codings;
+            read.after = follows(kind, faulty, keeps);
             Ok(())
         }
         Err(error) => Err(Some(error)),
