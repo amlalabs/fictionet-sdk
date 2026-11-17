@@ -51,12 +51,13 @@ theorem attempted_within (options : Options) (s : State) (input : Input) (h : St
     let overloaded := overloadedFor s input
     let safeBatch : State :=
       if (paddingError || overloaded) && s.engine.failure.isNone && !s.engine.transportClosed then
-        { base with
+        { s with
           engine := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).2
           wire := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).1.wire.map
             (transmission input)
           events := (Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)).1.events.map
-            (fun event => Notice.mk event none []) }
+            (fun event => Notice.mk event none [])
+          processFields := [] }
       else base
     have hp : StateWithin safeBatch := by
       dsimp only [safeBatch]

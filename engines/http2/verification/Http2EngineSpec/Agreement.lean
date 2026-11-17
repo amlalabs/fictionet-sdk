@@ -196,7 +196,8 @@ theorem settingsWindow_iff_shift (c : Connection) (new : Nat) :
     split at shifted
     · cases shifted
     · cases shifted
-      simp [SettingsWindow, kept, Credit.available, window]
+      rw [settingsWindow_stream]
+      simp [kept, Credit.available, window]
 
 /-- RFC 9113 section 6.9.2: "A sender MUST track the negative flow-control
     window and MUST NOT send new flow-controlled frames until it receives
@@ -233,7 +234,7 @@ theorem settings_increase_keeps_gate :
     let c : Connection := {
       role := .client
       peerSettings := { initialWindowSize := 10 }
-      streams := fun _ => { state := .opened, sendWindow := -1, sendAwaitsPositive := true } }
+      streams := Records.arbitrary fun _ => { state := .opened, sendWindow := -1, sendAwaitsPositive := true } }
     let next := SettingsWindow c 20
     (next.streams 1).sendWindow = 9 ∧ (next.streams 1).sendAwaitsPositive = true ∧
       SendDataAllowed (next.streams 1) next.sendWindow 1 0 false = false := by
@@ -241,7 +242,7 @@ theorem settings_increase_keeps_gate :
 
 /-- An accepted WINDOW_UPDATE with a positive result releases that gate. -/
 theorem window_update_releases_gate :
-    let c : Connection := { role := .client, streams := fun _ =>
+    let c : Connection := { role := .client, streams := Records.arbitrary fun _ =>
       { state := .opened, sendWindow := -1, sendAwaitsPositive := true } }
     let next := (HandleFrame {} c .receive 1 (.windowUpdate 2)).2
     (next.streams 1).sendWindow = 1 ∧ (next.streams 1).sendAwaitsPositive = false ∧
@@ -354,12 +355,12 @@ theorem poll_octets_nonempty {σ : Type} {e : Engine σ} (h : Obligations e) (cf
     · exact octets
     · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
       simp only [BlockFrames] at frames
-      obtain ⟨_, _, _, _, _, _, _, rfl⟩ := frames
+      obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := frames
       simp only [List.flatMap_cons] at written
       exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
     · obtain ⟨_, _, fs, _, frames, _, written⟩ := octets
       simp only [BlockFrames] at frames
-      obtain ⟨_, _, _, _, _, rfl⟩ := frames
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := frames
       simp only [List.flatMap_cons] at written
       exact encode_ne_nil _ (List.append_eq_nil_iff.mp written.symm).1
 

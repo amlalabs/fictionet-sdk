@@ -222,7 +222,7 @@ def formerClosedReady (s : State) (id : Nat) : Bool :=
 noncomputable def formerClosedBodyState : State :=
   { closedBodyAwaiting.view with
     engine := Put closedBodyAwaiting.view.engine 1 {}
-    content := fun id => if id = 1 then [] else closedBodyAwaiting.view.content id }
+    content := closedBodyAwaiting.view.content.put 1 [] }
 
 theorem former_closed_body_drop :
     closedBodyAwaiting.view.engine.failure = none ∧

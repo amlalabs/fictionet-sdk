@@ -29,7 +29,7 @@ theorem unguarded_wire (n : Nat) : (unguarded n).wire.length = n + 1 := by
   | zero => rfl
   | succ n ih =>
     simp [unguarded, attempted, baseAdvance, localFrame, unguarded_engine, enqueue,
-      seed, Initial, Lookup, Local, ih]
+      seed, Initial, Lookup, Local, ih, Records.get]
 
 /-- Finite calls under the former transition, from a genuine initial state. -/
 inductive FormerSteps : State → Nat → State → Prop
