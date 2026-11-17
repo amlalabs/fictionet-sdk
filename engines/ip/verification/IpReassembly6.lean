@@ -693,6 +693,10 @@ theorem transition_tracked {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {
     intro e he
     simp only [Machine.tick, List.mem_filter] at he
     exact t e he.1
+  | tickFull =>
+    intro e he
+    simp only [Machine.expire, List.mem_filter] at he
+    exact t e he.1
   | portUnreachable4 =>
     rename_i handled
     exact tracked_of_slots (icmpDrain_slots handled)
