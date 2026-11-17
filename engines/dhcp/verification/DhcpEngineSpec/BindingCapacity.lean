@@ -163,9 +163,7 @@ theorem receive_inv {c : ServerConfig} {committed : List Binding} {entropy : Ent
 theorem probe_inv {c : ServerConfig} {committed : List Binding} {entropy : Entropy}
     {s t : ServerState} {a : Dhcp.IPv4} {result : ProbeResult}
     (step : ServerProbe c entropy s a result t) (h : Inv c committed s) : Inv c committed t := by
-  cases step <;> first
-    | exact h
-    | exact (quarantine_addresses _ _ _ _).trans h
+  cases step <;> exact h
 
 theorem transition_inv {c : ServerConfig} {committed : List Binding} {entropy : Entropy}
     {s t : ServerState} {a : ServerAction} {o : ServerObservation}
