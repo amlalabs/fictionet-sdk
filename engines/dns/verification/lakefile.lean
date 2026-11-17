@@ -83,6 +83,8 @@ package dnsEngineSpec where
 
 @[default_target] lean_lib DnsAuthoritativeWire
 
+@[default_target] lean_lib DnsDname
+
 @[default_target] lean_lib DnsQueryExists
 
 @[default_target] lean_lib DnsResponseQueue

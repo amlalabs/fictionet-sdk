@@ -2319,7 +2319,8 @@ else (RFC 1035 section 4.1.1). -/
 theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
     (hr : hd.rcode.val ≤ Dns.Rcode.refused) (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.SenderRules ⟨hd, qs, [], [], []⟩ := by
-  refine ⟨hz, Or.inl (by simpa [Dns.Message.rcode, Dns.Message.opt?] using hr), ?_, ?_, ?_, ?_, ?_,
+  have hlimit : Dns.Rcode.refused ≤ Dns.Rcode.baseLimit hd.qr := by cases hd.qr <;> decide
+  refine ⟨hz, Or.inl (by simpa [Dns.Message.rcode, Dns.Message.opt?] using Nat.le_trans hr hlimit), ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, hqs⟩ <;> simp [Dns.Message.records, Dns.Message.additionalRRs, Dns.Message.opt?]
 
 theorem bare_responseTo {q : Message} (hq : q.opt? = none) (hd : Header) (qs : List Question)
