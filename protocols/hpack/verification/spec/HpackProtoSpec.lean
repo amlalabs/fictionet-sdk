@@ -23,7 +23,7 @@ module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 | 7541 §5.1 | Reject integers beyond the encoded length limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
 | 7541 §5.2 | Reject Huffman padding longer than seven bits. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
 | 7541 §5.2 | Reject padding that is not an EOS prefix. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |
-| 7541 §5.2 | Reject EOS in string data. | `huffBits`, `HuffDecodes`, `DecoderAllowed` |
+| 7541 §5.2 | Reject EOS in string data. | `Fictionet.Spec.Huffman.huffBits`, `HuffDecodes`, `DecoderAllowed` |
 | 7541 §6.1 | Index zero is a decoding error. | `RepWire`, `lookup`, `step`, `DecoderAllowed` |
 | 7541 §6.2.3 | Preserve the never-indexed representation when forwarding. | `Decoded.neverIndexed`, `EncoderAllowed` |
 | 7541 §7.1.3 | A field received as never-indexed is always re-encoded as never-indexed; an intermediary never changes that representation. | `EncoderAllowed` |
@@ -55,9 +55,8 @@ allowed choices rather than one answer.
   §5.2 string literals, Huffman padding and EOS rules.
 * §6.1, §6.2.1, §6.2.2, §6.2.3, §6.3 every representation's bit layout.
 * §7.1.3 and §6.2.3 the never-indexed forwarding rule; §7.4 limits.
-* Appendix A, the static table (61 entries). Appendix B, the Huffman code
-  (257 symbols), copied from the RFC and checked against both its bit and its
-  hex columns.
+* Appendix A, the static table (61 entries). Appendix B, the Huffman code, is
+  imported from the Huffman spec (`Fictionet.Spec.Huffman.codeTable`).
 * RFC 9113 §4.3 and §4.3.1, the two HTTP/2 rules that complete §4.2 for the
   decoder: a decoding error is COMPRESSION_ERROR, and a field block after an
   acknowledged reduction of the maximum must start with a conformant size
@@ -263,51 +262,10 @@ def IntIn (P : IntPolicy) (u : IntUse) (n hi v : Nat) (bs : Bytes) : Prop :=
 
 /-! ## Appendix B: the Huffman code -/
 
-/-- Appendix B: the Huffman code. Entry `s` is `(code, len)` for symbol `s`,
-with `code` aligned to the least significant bit ("code as hex") and `len` the
-code length in bits. Symbols 0 to 255 are octets; symbol 256 is EOS. -/
-abbrev huffTable := Fictionet.Spec.Huffman.codeTable
-
-set_option maxRecDepth 10000 in
-theorem huffTable_length : huffTable.length = 257 := by decide
-
-/-- The `len` low bits of `code`, most significant first. -/
-def natBits : Nat → Nat → List Bool
-  | 0, _ => []
-  | k + 1, c => (c / 2 ^ k % 2 == 1) :: natBits k c
-
-/-- The bits of the code for symbol `s` (0..256), most significant first
-("code as bits aligned to MSB", Appendix B). -/
-def codeBits (s : Nat) : List Bool :=
-  match huffTable[s]? with
-  | some (code, len) => natBits len code
-  | none => []
-
-/-- The code for EOS, symbol 256 (Appendix B). -/
-def eosBits : List Bool := codeBits 256
-
-/-- The bits of an octet string, each octet most significant bit first. -/
-def bytesBits (bs : Bytes) : List Bool := bs.flatMap fun b => natBits 8 b.toNat
-
-/-- §5.2: the Huffman encoding of `s` is the bitwise concatenation of the codes
-of its octets. -/
-def huffBits (s : Bytes) : List Bool := s.flatMap fun b => codeBits b.toNat
-
-/-- §5.2: the Huffman-encoded data `data` decodes to the octets `s`.
-
-The bits of `data` are the codes of `s` followed by padding. The padding is at
-most 7 bits ("A padding strictly longer than 7 bits MUST be treated as a
-decoding error") and is a prefix of the EOS code ("A padding not
-corresponding to the most significant bits of the code for the EOS symbol
-MUST be treated as a decoding error"). Since `s` holds octets only, the EOS
-code can never occur as a symbol, so data containing EOS decodes to nothing
-("A Huffman-encoded string literal containing the EOS symbol MUST be treated
-as a decoding error"). The encoder rule is the same relation: the data is a
-whole number of octets, so the padding is exactly the bits up to the next
-octet boundary, as §5.2 requires. -/
-def HuffDecodes (data s : Bytes) : Prop :=
-  ∃ pad : List Bool, bytesBits data = huffBits s ++ pad ∧ pad.length ≤ 7 ∧
-    pad <+: eosBits
+/-- §5.2: the Huffman-encoded data `data` decodes to the octets `s`: the codes
+of `s` (Appendix B) followed by at most 7 bits of padding that are a prefix of
+the EOS code. The Huffman spec owns the code and this relation. -/
+abbrev HuffDecodes := Fictionet.Spec.Huffman.HuffmanDecodesTo
 
 /-! ## §5.2 String literals -/
 
