@@ -1496,6 +1496,39 @@ theorem decodeResult_reports (L : Limits) (c : Ctx) (s : State) (f : Frame) :
       rcases decodeBlock L c (Layers.blockBytes s f) with ⟨_ | fs, c'⟩ <;> exact id
     · simp [hb]
 
+/-- A decoding attempt either retains its old context or reaches a context
+    by processing the actual HPACK block. Invalid direct inputs cannot
+    introduce unrelated table allocations. -/
+theorem decodeBlock_context (L : Limits) (c : Ctx) (bs : Bytes) :
+    (decodeBlock L c bs).2 = c ∨
+      ∃ fields, Hpack.Decodes L false c bs fields (decodeBlock L c bs).2 := by
+  classical
+  unfold decodeBlock
+  split
+  · rename_i possible
+    have weaker : ∀ p : List Hpack.Decoded × Ctx, Hpack.Decodes L true c bs p.1 p.2 →
+        ∃ fields, Hpack.Decodes L false c bs fields p.2 := by
+      rintro p ⟨reps, wire, pending, _, ran⟩
+      exact ⟨p.1, reps, wire, pending, (by intro impossible; cases impossible), ran⟩
+    right
+    split
+    · split
+      · exact weaker _ ‹_›
+      · exact weaker _ (Classical.choose_spec possible)
+    · exact weaker _ (Classical.choose_spec possible)
+  · exact Or.inl rfl
+
+theorem decodeResult_context (L : Limits) (c : Ctx) (s : State) (f : Frame) :
+    (decodeResult L c s f).2 = c ∨
+      ∃ fields, Hpack.Decodes L false c (Layers.blockBytes s f) fields
+        (decodeResult L c s f).2 := by
+  unfold decodeResult
+  split
+  · exact Or.inl rfl
+  · split
+    · exact decodeBlock_context L c _
+    · exact Or.inl rfl
+
 /-! ## Reading a frame -/
 
 /-- §4.2, §5.4: the violation reported for a frame that cannot be decoded: a
@@ -1763,6 +1796,11 @@ theorem model_obligations : Obligations model where
           subst hin
           exact step_dec_other s _ (violationInput_not_receive h v)
   decoder _ s input _ hne := step_dec_other s input hne
+  decoderReceive cfg s f decoded reachable := by
+    have limits := (model_reachable cfg s reachable).1
+    refine ⟨(decodeResult s.limits s.dec s.view f).2, ?_, rfl⟩
+    rw [← limits]
+    exact decodeResult_context s.limits s.dec s.view f
   poll cfg s hr := by
     obtain ⟨-, hm, hw⟩ := model_reachable cfg s hr
     simp only [model, Model.step, ↓reduceIte]
