@@ -76,10 +76,10 @@ def proportionalJitter : RetransmissionStrategy (Fin 51)
   | w :: earlier => min (4000 * 2 ^ earlier.length) 64000 * (75 + w.val) / 100
 
 theorem proportionalJitter_randomized : RandomizedExponentialBackoff proportionalJitter := by
-  refine ⟨⟨3000, 2, 1, 48000, by decide, by decide, by decide, fun w => ?_, fun w earlier => ?_⟩,
+  refine ⟨⟨3000, 2, 1, 48000, fun w => ?_, fun w earlier => ?_⟩,
     [⟨0, by decide⟩], [⟨50, by decide⟩], rfl, by decide⟩
   · have := w.isLt
-    simp only [proportionalJitter, List.length_nil, Nat.pow_zero, Nat.mul_one,
+    simp only [GrowthProfileOk, proportionalJitter, List.length_nil, Nat.pow_zero, Nat.mul_one,
       Nat.min_eq_left (show 4000 ≤ 64000 by decide)]
     omega
   · have := w.isLt
@@ -111,6 +111,24 @@ theorem jitteredFixedDelay_rejected : ¬ RandomizedExponentialBackoff jitteredFi
   obtain ⟨K, hK⟩ := hs.outgrows_first
   have := hK ⟨0, by decide⟩ (List.replicate K ⟨0, by decide⟩) ⟨1, by decide⟩ (by simp)
   simp [jitteredFixedDelay] at this
+
+/-- A two-tick rise followed by a plateau is not exponential backoff. -/
+def tinyRise : RetransmissionStrategy (Fin 2)
+  | [] => 0
+  | [w] => 4000 + w.val
+  | _ :: _ :: _ => 4002
+
+theorem tinyRise_rejected : ¬ RandomizedExponentialBackoff tinyRise := by
+  intro h
+  obtain ⟨K, hK⟩ := h.eventually_double_first ⟨0, by decide⟩
+  have hx := hK ⟨0, by decide⟩ (List.replicate (K + 1) ⟨0, by decide⟩) (by simp)
+  simp [List.replicate_succ, tinyRise] at hx
+
+example : ¬ Dns.BackoffOk 4000 4002 (fun k => if k = 0 then 4000 else 4002) := by
+  intro h
+  obtain ⟨K, hK⟩ := h.eventually_double_first
+  have := hK (K + 1) (by omega)
+  simp at this
 
 /-- RFC 2131 section 4.4.5: half the time to T2, at least 60 s. -/
 example : Dhcp.renewWait .millisecond 0 1000000 = 500000 := by decide
@@ -165,7 +183,7 @@ example : ¬ Dns.UpperBoundOk .millisecond 0 240000 := by decide
 /-- RFC 1123 section 6.1.3.3 item 5: 2 s doubling to a 60 s cap is an
 exponential backoff. -/
 example : Dns.BackoffOk 2000 60000 (fun k => min (2000 * 2 ^ k) 60000) := by
-  refine ⟨by decide, fun k => ?_, 2000, 2, 1, 60000, by decide, by decide, by decide, by decide,
+  refine ⟨by decide, fun k => ?_, 2000, 2, 1, 60000, by decide,
     fun k => ?_⟩
   · have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
     dsimp only
@@ -180,7 +198,7 @@ example (j : Nat → Fin 11) :
       (fun k => min (2000 * 2 ^ k) 60000 - min (2000 * 2 ^ k) 60000 * (j k).val / 100) := by
   have cut : ∀ k, min (2000 * 2 ^ k) 60000 * (j k).val / 100 ≤ min (2000 * 2 ^ k) 60000 * 10 / 100 :=
     fun k => Nat.div_le_div_right (Nat.mul_le_mul_left _ (by have := (j k).isLt; omega))
-  refine ⟨by decide, fun k => ?_, 1800, 2, 1, 54000, by decide, by decide, by decide, ?_,
+  refine ⟨by decide, fun k => ?_, 1800, 2, 1, 54000, ?_,
     fun k => ?_⟩
   · have := cut k
     have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
@@ -188,7 +206,7 @@ example (j : Nat → Fin 11) :
     generalize min (2000 * 2 ^ k) 60000 * (j k).val / 100 = q at *
     omega
   · have := cut 0
-    dsimp only
+    dsimp only [GrowthProfileOk]
     simp only [Nat.pow_zero, Nat.mul_one] at *
     generalize min 2000 60000 * (j 0).val / 100 = q at *
     omega
@@ -262,6 +280,10 @@ example : Nd.rsContinues false false .defaultRoute = false := by decide
 example : ¬ Nd.RsContinuesOk false true .defaultRoute true := by decide
 example : ¬ Nd.RsContinuesOk false false .defaultRoute true := by decide
 
+/-- An RA received before the first RS does not trigger the desist MUST. -/
+example : Nd.rsMustDesist false .defaultRouteBeforeSolicit = false := by decide
+example : Nd.RsContinuesOk false true .defaultRouteBeforeSolicit true := by decide
+
 /-! ## RFC 4861 sections 7.2.2 and 7.3.3 -/
 
 /-- Address resolution retransmits about every RetransTimer: with 100 ms of
@@ -277,15 +299,52 @@ example : Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5000
   decide
 example : Nd.probeFailsAt (Nd.retransTimer .millisecond) 7000 = 8000 := by decide
 example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [1000] := by decide
+example : ¬ Nd.ProbeScheduleOk .millisecond 1000 0 [] := by decide
+example : ¬ Nd.ProbeScheduleOk .millisecond 1000 0 [5000] := by decide
+example : Nd.ProbeFailureOk .millisecond 1000 0 [5000, 6000, 7000] 8000 := by decide
+example : ¬ Nd.ProbeFailureOk .millisecond 1000 0 [5000, 6000, 7000] 7000 := by decide
+example : ¬ Nd.ProbeFailureOk .millisecond 1000 0 [5000] 6000 := by decide
 example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0
     [5000, 6000, 7000, 8000] := by decide
 example : ¬ Nd.ProbeScheduleOk .millisecond (Nd.retransTimer .millisecond) 0 [5000, 7000] := by
   decide
 
+/-- Section 7.2.6 literally uses seconds for the numeric RetransTimer
+variable; the 1000 default therefore gives a 1000000 ms NA separation. -/
+example : Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000000, 2000000] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 999999] := by decide
+example : ¬ Nd.UnsolicitedNaScheduleOk .millisecond 1000 [0, 1000000, 2000000, 3000000] := by decide
+example : Nd.RaResponseDelayOk .millisecond 500 := by decide
+example : ¬ Nd.RaResponseDelayOk .millisecond 501 := by decide
+example : Nd.RaMulticastScheduleOk .millisecond 10000 [0, 3000, 10000] [0, 10000] := by decide
+example : ¬ Nd.RaMulticastScheduleOk .millisecond 10000 [0, 2999, 10000] [0, 10000] := by decide
+example : Nd.raResponseAt .millisecond 10000 500 none (some 0) = 10000 := by decide
+example : Nd.DadJoinDelayOk .millisecond false true 0 1000 1000 := by decide
+example : ¬ Nd.DadJoinDelayOk .millisecond false true 0 1001 1001 := by decide
+example : Nd.DadCompletionOk 2 1000 0 [0, 1000] 2000 := by decide
+example : ¬ Nd.DadCompletionOk 2 1000 0 [0] 1000 := by decide
+example : ¬ Nd.DadCompletionOk 2 1000 0 [0, 1000] 1000 := by decide
+example : ¬ Nd.DadCompletionOk 2 1000 0 [0, 1000] 3000 := by decide
+
+/-- Two row names and one timer slot make full reachable for a valid row. -/
+example : rowArm 2 (rowArm 2 (empty 1) 0 10).1 1 20 =
+    ((rowArm 2 (empty 1) 0 10).1, .full 1) := by decide
+example : (rowArm 2 (empty 0) 2 10).2 = .outOfRange 2 := by decide
+example : (rowArm 2 (empty 0) 1 10).2 = .full 1 := by decide
+example : (rowArm 2 (rowArm 2 (empty 1) 0 10).1 0 20).2 = .armed := by decide
+example : rowArm 2 (rowArm 2 (empty 1) 0 10).1 2 20 =
+    ((rowArm 2 (empty 1) 0 10).1, .outOfRange 2) := by decide
+example : (rowArm 0 (empty 0) 0 10).2 = .outOfRange 0 := by decide
+
+example : Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false false true := by decide
+example : ¬ Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false true false := by decide
+example : ¬ Dns.RetryExhaustionOk ⟨128, 3, by decide, by decide⟩ 4 3 false false false := by decide
+
 /-! ## Implementations the obligations reject -/
 
 /-- A table that holds nothing: every arm reports `full`. -/
-def alwaysFull (N : Nat) : Implementation (Fin N) where
+def alwaysFull (_capacity : Nat) : Implementation Nat where
   State := Unit
   Time := Nat
   ticks := id
@@ -300,7 +359,7 @@ def alwaysFull (N : Nat) : Implementation (Fin N) where
   Inv := fun _ => True
 
 /-- It is not the table of any positive capacity the caller asks for. -/
-theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity alwaysFull := by
+theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity compare alwaysFull := by
   intro h
   have r : RequiredRefinement compare 1 (alwaysFull 1) := h 1 (by decide)
   obtain ⟨s, _, hinv, hview⟩ := r.new_refines
@@ -308,7 +367,7 @@ theorem alwaysFull_rejected : ¬ RequiredRefinementAtEveryCapacity alwaysFull :=
   obtain ⟨s', o, harm, _, heq⟩ := r.arm_refines s 0 t hinv
   have ho : o = .full := (congrArg Prod.snd (Option.some.inj harm)).symm
   rw [hview, ht, ho] at heq
-  have h2 : ArmOutcome.full = (arm compare (empty 1) (0 : Fin 1) 0).2 := congrArg Prod.snd heq
+  have h2 : ArmOutcome.full = (arm compare (empty 1) (0 : Nat) 0).2 := congrArg Prod.snd heq
   exact absurd h2 (by decide)
 
 /-- A table whose times cannot tell deadlines apart: every time is tick 0,
