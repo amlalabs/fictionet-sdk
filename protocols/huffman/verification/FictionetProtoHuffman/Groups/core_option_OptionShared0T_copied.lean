@@ -23,6 +23,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_huffman
+
 /-- [core::option::{core::option::Option<&'_0 T>}::copied]:
     Source: '/rustc/library/core/src/option.rs'
     Name pattern: [core::option::{core::option::Option<&'0 @T>}::copied]
