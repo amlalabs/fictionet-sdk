@@ -385,7 +385,9 @@ def Zone.Valid (z : Zone) : Prop :=
   (∀ r ∈ z.records, ∀ n, (r.rdata = .ptr n ∨ r.rdata = .ns n ∨
       (∃ p, r.rdata = .mx p n)) →
     cnameTarget (atName z.records n z.rclass) = none) ∧
-  Dns.ZoneNxtUnique z.records
+  Dns.ZoneNxtUnique z.records ∧
+  -- RFC 2181 section 7.3: the primary server's name is not the zone origin.
+  sameName z.primary z.origin = false
 
 /-- RFC 1034 section 4.1: the zone is available authoritatively on two
 distinct deployed servers. `available` is the deployment's actual service

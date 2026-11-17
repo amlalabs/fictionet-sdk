@@ -30,3 +30,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsClientCapacity
 
 @[default_target] lean_lib DnsDecodedNames
+
+@[default_target] lean_lib DnsProvisioning
