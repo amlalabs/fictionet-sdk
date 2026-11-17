@@ -839,6 +839,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-modbus"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-udp"
 version = "0.1.0"
 dependencies = [

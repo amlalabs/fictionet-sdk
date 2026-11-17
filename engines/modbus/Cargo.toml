@@ -1,0 +1,18 @@
+[package]
+name = "fictionet-engine-modbus"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Connection and transaction state for Modbus TCP."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+
+[[bench]]
+name = "state"
+harness = false

@@ -1,6 +1,8 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    ReadFunction, ReadRange, encode_adu, encode_exception, encode_read, frame, read_request,
+    EmptyRequest, ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception,
+    encode_read, frame, read_empty_request, read_fifo_request, read_mei_request, read_request,
+    read_response, read_single_write,
 };
 use std::hint::black_box;
 
@@ -84,7 +86,109 @@ fn read_emit_cost(name: &str, function: ReadFunction, range: ReadRange) {
     });
 }
 
+fn response_cost(name: &str, function: ReadFunction, range: ReadRange, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_response(black_box(function), black_box(range), black_box(bytes))
+    });
+}
+
+fn single_write_cost(name: &str, function: SingleWriteFunction, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_single_write(black_box(function), black_box(bytes))
+    });
+}
+
+fn empty_request_cost(name: &str, request: EmptyRequest, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_empty_request(black_box(request), black_box(bytes))
+    });
+}
+
+fn fifo_cost(name: &str, bytes: &[u8]) {
+    measure(name, bytes.len(), || read_fifo_request(black_box(bytes)));
+}
+
+fn mei_cost(name: &str, bytes: &[u8]) {
+    measure(name, bytes.len(), || read_mei_request(black_box(bytes)));
+}
+
 fn main() {
+    mei_cost("read CANopen MEI", &[0x0D, 0x12, 0x34]);
+    mei_cost("read device identification", &[0x0E, 0x01, 0x00]);
+    mei_cost("refuse device identification length", &[0x0E, 0x01]);
+    fifo_cost("read FIFO pointer", &[0x04, 0xDE]);
+    fifo_cost("refuse short FIFO pointer", &[0x04]);
+    empty_request_cost(
+        "read exception status request",
+        EmptyRequest::ReadExceptionStatus,
+        &[],
+    );
+    empty_request_cost(
+        "refuse nonempty request",
+        EmptyRequest::ReportServerId,
+        &[0],
+    );
+    single_write_cost(
+        "write coil on",
+        SingleWriteFunction::Coil,
+        &[0x12, 0x34, 0xFF, 0],
+    );
+    single_write_cost(
+        "refuse coil value",
+        SingleWriteFunction::Coil,
+        &[0x12, 0x34, 0, 1],
+    );
+    single_write_cost(
+        "write register",
+        SingleWriteFunction::Register,
+        &[0x12, 0x34, 0x56, 0x78],
+    );
+    let one = ReadRange {
+        start: 0,
+        quantity: 1,
+    };
+    response_cost(
+        "read normal register reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[3, 2, 18, 52],
+    );
+    response_cost(
+        "read normal coil reply",
+        ReadFunction::Coils,
+        one,
+        &[1, 1, 1],
+    );
+    response_cost(
+        "refuse coil reply padding",
+        ReadFunction::Coils,
+        one,
+        &[1, 1, 255],
+    );
+    response_cost(
+        "read busy exception reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[131, 6],
+    );
+    response_cost(
+        "refuse file-only exception reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[131, 8],
+    );
+    response_cost(
+        "refuse empty reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[],
+    );
+    response_cost(
+        "refuse oversized reply",
+        ReadFunction::HoldingRegisters,
+        one,
+        &[255; 65536],
+    );
     let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
     let mut maximum = [255; 260];
     maximum[..7].copy_from_slice(&[0x15, 1, 0, 0, 0, 254, 255]);
