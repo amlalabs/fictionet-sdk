@@ -1,4 +1,8 @@
-import NetSettle
+module
+
+public import NetSettle
+
+@[expose] public section
 
 /-! # Moving the clock
 

@@ -1,5 +1,10 @@
-import NetworkRuns
-import NetTimeFacts
+module
+
+public import NetworkRuns
+public import NetTimeFacts
+public import NetBasic
+
+@[expose] public section
 
 /-! # What every reachable model state keeps
 
@@ -359,3 +364,193 @@ theorem steady (ws : List Window) (t0 t : Nat) (le : t0 ≤ t)
 #print axioms steady
 
 end NetReach
+
+namespace NetModel
+
+/-- The model's rows for port `t` that have a due time. -/
+def dueOf (s : NetworkSpec.State) (t : Nat) : List NetworkSpec.Held :=
+  s.held.filter (fun h => h.target == t && h.due.isSome)
+
+/-- The model's rows a window holds from port `f` to port `t`, in order. -/
+def heldOf (s : NetworkSpec.State) (f t : Nat) : List NetworkSpec.Held :=
+  s.held.filter (fun h => h.due.isNone && h.packet.source == f && h.target == t)
+
+end NetModel
+
+namespace NetTake
+
+open NetworkSpec NetModel NetBasic
+
+theorem fate_malformed (s : State) (p : NetworkSpec.Packet) (hd : destination p.bytes = none) :
+    fate s p = .drop .malformed := by
+  simp [fate, hd]
+
+theorem fate_unrouted (s : State) (p : NetworkSpec.Packet) (a : Address)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = none) :
+    fate s p = .drop .unrouted := by
+  simp [fate, hd, hr]
+
+theorem fate_no_near (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hl : s.config.links[p.source]? = none) : fate s p = .drop .unrouted := by
+  simp [fate, hd, hr, hl]
+
+theorem fate_no_far (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hl : s.config.links[t]? = none) : fate s p = .drop .unrouted := by
+  unfold fate
+  simp only [hd, hr, hl]
+  cases s.config.links[p.source]? <;> rfl
+
+theorem fate_condition (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
+    (hc : condition s.config s.now p.source t = .drop) : fate s p = .drop .condition := by
+  simp [fate, hd, hr, hn, hf, hc]
+
+theorem fate_full (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
+    (hc : condition s.config s.now p.source t ≠ .drop) (hfull : far.holds ≤ occupancy s t) :
+    fate s p = .drop .full := by
+  unfold fate
+  simp only [hd, hr, hn, hf]
+  cases he : condition s.config s.now p.source t with
+  | drop => exact absurd he hc
+  | «open» e => simp [hfull]
+  | hold => simp [hfull]
+
+theorem fate_open (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
+    (e : Nat)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
+    (hc : condition s.config s.now p.source t = .open e) (hroom : occupancy s t < far.holds) :
+    fate s p = .keep ⟨p, t, p.accepted + near.delay + far.delay,
+      some (p.accepted + near.delay + far.delay + e)⟩ := by
+  have : ¬ far.holds ≤ occupancy s t := by omega
+  simp [fate, hd, hr, hn, hf, hc, this]
+
+theorem fate_hold (s : State) (p : NetworkSpec.Packet) (a : Address) (t : Port) (near far : Link)
+    (hd : destination p.bytes = some a) (hr : route s.config.routes a = some t)
+    (hn : s.config.links[p.source]? = some near) (hf : s.config.links[t]? = some far)
+    (hc : condition s.config s.now p.source t = .hold) (hroom : occupancy s t < far.holds) :
+    fate s p = .keep ⟨p, t, p.accepted + near.delay + far.delay, none⟩ := by
+  have : ¬ far.holds ≤ occupancy s t := by omega
+  simp [fate, hd, hr, hn, hf, hc, this]
+
+/-! ## Rows of the model, by port and by pair -/
+
+theorem occupancy_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (t : Nat) :
+    occupancy s' t = occupancy s t + if h.target = t then 1 else 0 := by
+  unfold occupancy
+  rw [hh, List.filter_append, List.length_append]
+  by_cases ht : h.target = t <;> simp [ht]
+
+theorem dueOf_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (t : Nat) :
+    dueOf s' t = dueOf s t ++ if h.target = t ∧ h.due.isSome then [h] else [] := by
+  unfold dueOf
+  rw [hh, List.filter_append]
+  by_cases ht : h.target = t <;> by_cases hd : h.due.isSome <;> simp [ht, hd]
+
+theorem heldOf_snoc {s s' : State} {h : Held} (hh : s'.held = s.held ++ [h]) (f t : Nat) :
+    heldOf s' f t = heldOf s f t ++
+      if h.due = none ∧ h.packet.source = f ∧ h.target = t then [h] else [] := by
+  unfold heldOf
+  rw [hh, List.filter_append]
+  by_cases hd : h.due = none <;> by_cases hf : h.packet.source = f <;>
+    by_cases ht : h.target = t <;> simp [hd, hf, ht]
+
+theorem filter_length_le {α : Type} (p q : α → Bool) (imp : ∀ a, p a = true → q a = true) :
+    ∀ l : List α, (l.filter p).length ≤ (l.filter q).length := by
+  intro l
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.filter_cons]
+    by_cases hp : p a = true
+    · rw [iteT hp, iteT (imp a hp)]
+      simp only [List.length_cons]
+      omega
+    · rw [iteF hp]
+      split
+      · simp only [List.length_cons]; omega
+      · exact ih
+
+/-- The rows with a due time at a port are among the rows the port holds. -/
+theorem dueOf_le (s : State) (t : Nat) : (dueOf s t).length ≤ occupancy s t := by
+  unfold dueOf occupancy
+  apply filter_length_le
+  intro a ha
+  simp only [Bool.and_eq_true] at ha
+  exact ha.1
+
+/-- The rows a window holds for a port are among the rows the port holds. -/
+theorem heldOf_le (s : State) (f t : Nat) : (heldOf s f t).length ≤ occupancy s t := by
+  unfold heldOf occupancy
+  apply filter_length_le
+  intro a ha
+  simp only [Bool.and_eq_true] at ha
+  exact ha.2
+
+/-! ## The spec's `arrive`, by fate -/
+
+/-- The packet the model takes next from `source`. -/
+def arriving (s : State) (source : Port) (bytes : Bytes) : NetworkSpec.Packet :=
+  ⟨s.taken, source, s.now, bytes⟩
+
+theorem arrive_drop (s : State) (source : Port) (bytes : Bytes) (reason : DropReason)
+    (h : fate s (arriving s source bytes) = .drop reason) :
+    arrive s source bytes =
+      ({ s with taken := s.taken + 1, drops := s.drops.add reason },
+        some ⟨arriving s source bytes, reason⟩) := by
+  have h' : fate s ⟨s.taken, source, s.now, bytes⟩ = .drop reason := h
+  simp only [arrive, h']
+  rfl
+
+theorem arrive_keep (s : State) (source : Port) (bytes : Bytes) (row : Held)
+    (h : fate s (arriving s source bytes) = .keep row) :
+    arrive s source bytes = ({ s with taken := s.taken + 1, held := s.held ++ [row] }, none) := by
+  have h' : fate s ⟨s.taken, source, s.now, bytes⟩ = .keep row := h
+  simp only [arrive, h']
+
+
+end NetTake
+
+namespace NetRefines
+
+open NetModel
+
+/-! ## The spec's step, by whether the port has a link -/
+
+/-- At a port with a link, a step moves the clock, then takes the batch. -/
+theorem step_attached (s : NetworkSpec.State) (now : Nat) (source : Nat)
+    (packets : List NetworkSpec.Bytes) (h : source < s.config.links.length) :
+    NetworkSpec.step s now source packets =
+      ((NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1,
+        ⟨true,
+          (NetworkSpec.advance s now).2 ++
+            (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.1,
+          (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).2.2,
+          NetworkSpec.wake (NetworkSpec.take (NetworkSpec.advance s now).1 source packets []).1⟩) := by
+  unfold NetworkSpec.step
+  simp only [h, ↓reduceIte]
+  rw [NetReach.take_drops]
+
+/-- At a port with no link, a step moves the clock and refuses every packet.
+The port does not appear in the result. -/
+theorem step_unattached (s : NetworkSpec.State) (now : Nat) (source : Nat)
+    (packets : List NetworkSpec.Bytes) (h : ¬ source < s.config.links.length) :
+    NetworkSpec.step s now source packets =
+      ((NetworkSpec.advance s now).1,
+        ⟨false, (NetworkSpec.advance s now).2, packets,
+          NetworkSpec.wake (NetworkSpec.advance s now).1⟩) := by
+  unfold NetworkSpec.step
+  simp only [h, ↓reduceIte]
+
+/-- At a port with no link, a pull gives nothing and changes nothing. -/
+theorem next_unattached (s : NetworkSpec.State) (port : Nat)
+    (h : ¬ port < s.config.links.length) : NetworkSpec.next s port = (s, none) := by
+  unfold NetworkSpec.next
+  simp only [h, ↓reduceIte]
+
+end NetRefines

@@ -1,4 +1,8 @@
-import NetBasics
+module
+
+public import NetBasics
+
+@[expose] public section
 
 /-! # Letting a pair's rows go
 

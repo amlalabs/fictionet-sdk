@@ -1,7 +1,11 @@
-import NetSetup
-import NetHeap
-import NetRankedOps
-import NetReach
+module
+
+public import NetSetup
+public import NetHeap
+public import NetRankedOps
+public import NetReach
+
+@[expose] public section
 
 /-! # The machine and the model
 
@@ -84,13 +88,6 @@ def dueRow (d : net.Due Packet) : Nat × NetworkSpec.Bytes × Nat :=
 def waitRow (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat :=
   (w.ordinal.val, bytesOf w.packet, w.base.val)
 
-/-- The model's rows for port `t` that have a due time. -/
-def dueOf (s : NetworkSpec.State) (t : Nat) : List NetworkSpec.Held :=
-  s.held.filter (fun h => h.target == t && h.due.isSome)
-
-/-- The model's rows a window holds from port `f` to port `t`, in order. -/
-def heldOf (s : NetworkSpec.State) (f t : Nat) : List NetworkSpec.Held :=
-  s.held.filter (fun h => h.due.isNone && h.packet.source == f && h.target == t)
 
 def dueModel (h : NetworkSpec.Held) : Nat × NetworkSpec.Bytes × Nat :=
   (h.packet.ordinal, h.packet.bytes, h.due.getD 0)

@@ -1,5 +1,9 @@
-import NetLookupBuild
-import NetTimelineBuild
+module
+
+public import NetLookupBuild
+public import NetTimelineBuild
+
+@[expose] public section
 
 /-! # The configuration
 

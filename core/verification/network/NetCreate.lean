@@ -1,4 +1,8 @@
-import NetModel
+module
+
+public import NetModel
+
+@[expose] public section
 
 /-! # Creating a machine
 
@@ -7,11 +11,15 @@ import NetModel
 translated `Network::new`. The adapter only converts: natural numbers to
 machine integers, the spec's records to the translation's.
 
-A configuration too large for the platform's `Vec`s (`Room`) is refused:
-Aeneas knows only `Usize.max ≥ U32.max`, and `Config.Valid` does not bound
-list lengths. Every valid configuration with room is created (`creates`),
-every configuration a 32-bit machine can index has room (`small_room`), and
-a created machine stands for the spec's initial state (`created`).
+The loader uses sufficient size bounds (`Room`) before building the
+configuration: Aeneas knows only `Usize.max ≥ U32.max`, and `Config.Valid`
+does not bound list lengths. These bounds are conservative; failing them
+does not imply that the configuration's actual trees or timelines would
+overflow. They are not limits in the Rust setup API or `Network::new`.
+Every valid configuration within the bounds is created (`creates`), the
+spec's portable floor satisfies them (`small_room`), and a created machine
+stands for the spec's initial state (`created`). `new_inv` needs no such
+bounds on a configuration already built by the setup calls.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
@@ -280,8 +288,8 @@ def build (c : NetworkSpec.Config) : Result net.setup.Config := do
   let cfg ← gatewayAll cfg c.gateways
   windowAll cfg c.windows
 
-/-- A configuration whose lists fit the `Vec`s that hold them, and whose
-links' room fits a machine word. -/
+/-- Sufficient bounds for loading configuration into machine words. Route
+and timeline storage estimates can exceed their actual sizes. -/
 def Room (c : NetworkSpec.Config) : Prop :=
   c.links.length ≤ Usize.max ∧ 1 + 128 * c.routes.length ≤ Usize.max ∧
     2 * c.windows.length + 1 < Usize.max ∧ ∀ l ∈ c.links, l.holds ≤ Usize.max

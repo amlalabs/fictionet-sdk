@@ -1,4 +1,8 @@
-import NetModel
+module
+
+public import NetModel
+
+@[expose] public section
 
 /-! # The network's small functions
 
