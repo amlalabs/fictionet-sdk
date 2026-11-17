@@ -57,80 +57,534 @@ def rules.Http1.server_final
   if b
   then ok (false, self)
   else
-    let b1 ←
+    if status = 205#u16
+    then
       match kind with
-      | fictionet_proto_http1.http1.head.BodyKind.None => ok false
-      | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok false
-      | fictionet_proto_http1.http1.head.BodyKind.Switched => ok false
-      | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
-      | fictionet_proto_http1.http1.head.BodyKind.UntilClose => ok true
-      | fictionet_proto_http1.http1.head.BodyKind.Length _ => ok false
-    let b2 ←
-      rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-    if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
-      facts.close) || b1) || (facts.coded && (version.minor = 0#u8))) && (¬
-      b2)
-    then ok (false, self)
+      | fictionet_proto_http1.http1.head.BodyKind.None =>
+        let b1 ←
+          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+          facts.close) || false) || (facts.coded && (version.minor = 0#u8))) &&
+          (¬ b1)
+        then ok (false, self)
+        else
+          let (o, self1) ←
+            rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self head version status reason room exchange.asked
+              fictionet_proto_http1.http1.head.BodyKind.None
+              (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+              facts.close) || false) || (facts.coded && (version.minor =
+              0#u8))) && (¬ facts.close))
+          match o with
+          | none => ok (false, self1)
+          | some bytes =>
+            match exchange.asked with
+            | fictionet_proto_http1.http1.head.Asked.Head =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.None (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Connect =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 true
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.None (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Other =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.None (status !=
+                  205#u16) bytes
+              ok (true, self4)
+      | fictionet_proto_http1.http1.head.BodyKind.Tunnel =>
+        let b1 ←
+          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+          facts.close) || false) || (facts.coded && (version.minor = 0#u8))) &&
+          (¬ b1)
+        then ok (false, self)
+        else
+          let (o, self1) ←
+            rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self head version status reason room exchange.asked
+              fictionet_proto_http1.http1.head.BodyKind.Tunnel
+              (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+              facts.close) || false) || (facts.coded && (version.minor =
+              0#u8))) && (¬ facts.close))
+          match o with
+          | none => ok (false, self1)
+          | some bytes =>
+            match exchange.asked with
+            | fictionet_proto_http1.http1.head.Asked.Head =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Tunnel (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Connect =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 true
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Tunnel (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Other =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Tunnel (status !=
+                  205#u16) bytes
+              ok (true, self4)
+      | fictionet_proto_http1.http1.head.BodyKind.Switched =>
+        let b1 ←
+          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+          facts.close) || false) || (facts.coded && (version.minor = 0#u8))) &&
+          (¬ b1)
+        then ok (false, self)
+        else
+          let (o, self1) ←
+            rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self head version status reason room exchange.asked
+              fictionet_proto_http1.http1.head.BodyKind.Switched
+              (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+              facts.close) || false) || (facts.coded && (version.minor =
+              0#u8))) && (¬ facts.close))
+          match o with
+          | none => ok (false, self1)
+          | some bytes =>
+            match exchange.asked with
+            | fictionet_proto_http1.http1.head.Asked.Head =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Switched (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Connect =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 true
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Switched (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Other =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Switched (status !=
+                  205#u16) bytes
+              ok (true, self4)
+      | fictionet_proto_http1.http1.head.BodyKind.Chunked =>
+        let b1 ←
+          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+          facts.close) || false) || (facts.coded && (version.minor = 0#u8))) &&
+          (¬ b1)
+        then ok (false, self)
+        else
+          let (o, self1) ←
+            rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self head version status reason room exchange.asked
+              fictionet_proto_http1.http1.head.BodyKind.Chunked
+              (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+              facts.close) || false) || (facts.coded && (version.minor =
+              0#u8))) && (¬ facts.close))
+          match o with
+          | none => ok (false, self1)
+          | some bytes =>
+            match exchange.asked with
+            | fictionet_proto_http1.http1.head.Asked.Head =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Chunked (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Connect =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 true
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Chunked (status !=
+                  205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Other =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || false)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.Chunked (status !=
+                  205#u16) bytes
+              ok (true, self4)
+      | fictionet_proto_http1.http1.head.BodyKind.UntilClose =>
+        let b1 ←
+          rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+        if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+          facts.close) || true) || (facts.coded && (version.minor = 0#u8))) &&
+          (¬ b1)
+        then ok (false, self)
+        else
+          let (o, self1) ←
+            rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self head version status reason room exchange.asked
+              fictionet_proto_http1.http1.head.BodyKind.UntilClose
+              (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+              facts.close) || true) || (facts.coded && (version.minor = 0#u8)))
+              && (¬ facts.close))
+          match o with
+          | none => ok (false, self1)
+          | some bytes =>
+            match exchange.asked with
+            | fictionet_proto_http1.http1.head.Asked.Head =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || true)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.UntilClose (status
+                  != 205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Connect =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 true
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || true)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.UntilClose (status
+                  != 205#u16) bytes
+              ok (true, self4)
+            | fictionet_proto_http1.http1.head.Asked.Other =>
+              let self2 ←
+                rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self1 false
+              let self3 ←
+                rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self2
+              let self4 ←
+                rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                  drain) && (¬ exchange.received))) || facts.close) || true)
+                  || (facts.coded && (version.minor = 0#u8)))
+                  fictionet_proto_http1.http1.head.BodyKind.UntilClose (status
+                  != 205#u16) bytes
+              ok (true, self4)
+      | fictionet_proto_http1.http1.head.BodyKind.Length length =>
+        if length != 0#u64
+        then ok (false, self)
+        else
+          let b1 ←
+            rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+              self
+          if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+            facts.close) || false) || (facts.coded && (version.minor = 0#u8)))
+            && (¬ b1)
+          then ok (false, self)
+          else
+            let (o, self1) ←
+              rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self head version status reason room exchange.asked kind
+                (((((exchange.close || ((¬ drain) && (¬ exchange.received)))
+                || facts.close) || false) || (facts.coded && (version.minor =
+                0#u8))) && (¬ facts.close))
+            match o with
+            | none => ok (false, self1)
+            | some bytes =>
+              match exchange.asked with
+              | fictionet_proto_http1.http1.head.Asked.Head =>
+                let self2 ←
+                  rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self1 false
+                let self3 ←
+                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self2
+                let self4 ←
+                  rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                    drain) && (¬ exchange.received))) || facts.close) ||
+                    false) || (facts.coded && (version.minor = 0#u8))) kind
+                    (status != 205#u16) bytes
+                ok (true, self4)
+              | fictionet_proto_http1.http1.head.Asked.Connect =>
+                let self2 ←
+                  rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self1 true
+                let self3 ←
+                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self2
+                let self4 ←
+                  rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                    drain) && (¬ exchange.received))) || facts.close) ||
+                    false) || (facts.coded && (version.minor = 0#u8))) kind
+                    (status != 205#u16) bytes
+                ok (true, self4)
+              | fictionet_proto_http1.http1.head.Asked.Other =>
+                let self2 ←
+                  rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self1 false
+                let self3 ←
+                  rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self2
+                let self4 ←
+                  rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                    fieldsHeadInst self3 self1.first ((((exchange.close || ((¬
+                    drain) && (¬ exchange.received))) || facts.close) ||
+                    false) || (facts.coded && (version.minor = 0#u8))) kind
+                    (status != 205#u16) bytes
+                ok (true, self4)
     else
-      let (o, self1) ←
-        rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+      let b1 ←
+        match kind with
+        | fictionet_proto_http1.http1.head.BodyKind.None => ok false
+        | fictionet_proto_http1.http1.head.BodyKind.Tunnel => ok false
+        | fictionet_proto_http1.http1.head.BodyKind.Switched => ok false
+        | fictionet_proto_http1.http1.head.BodyKind.Chunked => ok false
+        | fictionet_proto_http1.http1.head.BodyKind.UntilClose => ok true
+        | fictionet_proto_http1.http1.head.BodyKind.Length _ => ok false
+      let b2 ←
+        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-          head version status reason room exchange.asked kind
-          (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
-          facts.close) || b1) || (facts.coded && (version.minor = 0#u8))) &&
-          (¬ facts.close))
-      match o with
-      | none => ok (false, self1)
-      | some bytes =>
-        match exchange.asked with
-        | fictionet_proto_http1.http1.head.Asked.Head =>
-          let self2 ←
-            rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self1 false
-          let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self2
-          let self4 ←
-            rules.Http1.start_response coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self3 self1.first ((((exchange.close || ((¬ drain) && (¬
-              exchange.received))) || facts.close) || b1) || (facts.coded &&
-              (version.minor = 0#u8))) kind (status != 205#u16) bytes
-          ok (true, self4)
-        | fictionet_proto_http1.http1.head.Asked.Connect =>
-          let self2 ←
-            rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self1 true
-          let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self2
-          let self4 ←
-            rules.Http1.start_response coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self3 self1.first ((((exchange.close || ((¬ drain) && (¬
-              exchange.received))) || facts.close) || b1) || (facts.coded &&
-              (version.minor = 0#u8))) kind (status != 205#u16) bytes
-          ok (true, self4)
-        | fictionet_proto_http1.http1.head.Asked.Other =>
-          let self2 ←
-            rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self1 false
-          let self3 ←
-            rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self2
-          let self4 ←
-            rules.Http1.start_response coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              self3 self1.first ((((exchange.close || ((¬ drain) && (¬
-              exchange.received))) || facts.close) || b1) || (facts.coded &&
-              (version.minor = 0#u8))) kind (status != 205#u16) bytes
-          ok (true, self4)
+      if ((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+        facts.close) || b1) || (facts.coded && (version.minor = 0#u8))) && (¬
+        b2)
+      then ok (false, self)
+      else
+        let (o, self1) ←
+          rules.Http1.encode_response coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+            head version status reason room exchange.asked kind
+            (((((exchange.close || ((¬ drain) && (¬ exchange.received))) ||
+            facts.close) || b1) || (facts.coded && (version.minor = 0#u8))) &&
+            (¬ facts.close))
+        match o with
+        | none => ok (false, self1)
+        | some bytes =>
+          match exchange.asked with
+          | fictionet_proto_http1.http1.head.Asked.Head =>
+            let self2 ←
+              rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self1 false
+            let self3 ←
+              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self2
+            let self4 ←
+              rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self3 self1.first ((((exchange.close || ((¬ drain) && (¬
+                exchange.received))) || facts.close) || b1) || (facts.coded &&
+                (version.minor = 0#u8))) kind (status != 205#u16) bytes
+            ok (true, self4)
+          | fictionet_proto_http1.http1.head.Asked.Connect =>
+            let self2 ←
+              rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self1 true
+            let self3 ←
+              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self2
+            let self4 ←
+              rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self3 self1.first ((((exchange.close || ((¬ drain) && (¬
+                exchange.received))) || facts.close) || b1) || (facts.coded &&
+                (version.minor = 0#u8))) kind (status != 205#u16) bytes
+            ok (true, self4)
+          | fictionet_proto_http1.http1.head.Asked.Other =>
+            let self2 ←
+              rules.Http1.resume_after_connect coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self1 false
+            let self3 ←
+              rules.Http1.remove_oldest coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self2
+            let self4 ←
+              rules.Http1.start_response coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+                self3 self1.first ((((exchange.close || ((¬ drain) && (¬
+                exchange.received))) || facts.close) || b1) || (facts.coded &&
+                (version.minor = 0#u8))) kind (status != 205#u16) bytes
+            ok (true, self4)
 
 end fictionet_engine_http1

@@ -1816,6 +1816,15 @@ impl<
         if matches!(kind, BodyKind::Tunnel | BodyKind::Switched) {
             return false;
         }
+        // RFC 9110 15.3.6: a 205 cannot carry content. Starting a
+        // nonzero fixed-length body would leave no valid way to finish it.
+        if status == 205 {
+            if let BodyKind::Length(length) = kind {
+                if length != 0 {
+                    return false;
+                }
+            }
+        }
         let early = !drain & !exchange.received;
         // `closesResponse`, with RFC 9112 6.1 for an HTTP/1.0 response
         // that has Transfer-Encoding.
