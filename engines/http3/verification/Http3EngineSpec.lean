@@ -1741,18 +1741,29 @@ theorem receiveEncoder_preserves_abuse (c : Config) (s : Connection) (id : Nat) 
   rw [receiveEncoder_accepted c s id i next stream accepted]
   rfl
 
-/-- RFC 9204 sections 2.2.2 and 4.4: flush insert acknowledgements before
-section ACKs, so the tracked count includes exactly every acknowledged insert.
+/-- RFC 9204 sections 2.1.4, 2.2.2 and 4.4: owed section ACKs and
+cancellations transfer their existing storage to the outlet first. ACKs update
+the reported count; cancellation does not. Remaining insert credit is reported
+on a later service call. The old unconditional increment prefix could require
+an extra slot even when the pending feedback already filled its reservation,
+preventing that feedback from draining. Section 2.2.2.3 permits this coalescing.
 The lower layer sends whole instructions only when both connection and stream
 flow-control credit can carry the entire encoded instruction. -/
 def flushFeedback (s : Connection) : Connection :=
   match s.localDecoder with
   | none => s
   | some id =>
-    let increment := s.qpack.decoding.insertCount - s.qpack.reportedReceived
-    let feedback := (if increment = 0 then [] else [.insertCountIncrement increment]) ++ s.qpack.feedback.map Prod.fst
-    emit { s with qpack := { s.qpack with feedback := [], reportedReceived := s.qpack.decoding.insertCount } }
-      (feedback.map fun i => .decoder id i) []
+    if s.qpack.feedback.isEmpty then
+      let increment := s.qpack.decoding.insertCount - s.qpack.reportedReceived
+      if increment = 0 then s else
+        emit { s with qpack := { s.qpack with reportedReceived := s.qpack.decoding.insertCount } }
+          [.decoder id (.insertCountIncrement increment)] []
+    else
+      let reported := s.qpack.feedback.foldl (fun count item => match item.1 with
+        | .sectionAck _ => max count item.2
+        | _ => count) s.qpack.reportedReceived
+      emit { s with qpack := { s.qpack with feedback := [], reportedReceived := reported } }
+        (s.qpack.feedback.map fun item => .decoder id item.1) []
 
 /-- RFC 9204 sections 2.1.4, 2.2.2 and 4.4: an owed ACK or cancellation
 can be sent without first emitting an increment. The decoder may also send
@@ -3872,6 +3883,13 @@ def upper : Upper → Nat
   | .data _ bytes => 1 + bytes.length
   | _ => 1
 
+/-- Mandatory lower effects remain charged before a critical stream opens or
+while its writer is blocked. Moving them to the visible lower queue transfers
+ownership of the same reservation. Peer input waits when this budget is full;
+the provider retains its bytes and withholds receive credit. -/
+def deferred (state : Connection) : Nat :=
+  (state.deferredControl.map (fun value => 1 + frame value)).sum + state.qpack.feedback.length
+
 structure Capacity where
   lower : Nat
   upper : Nat
@@ -3881,7 +3899,7 @@ structure Capacity where
   deriving DecidableEq, Repr
 
 def Bounded (capacity : Capacity) (state : Connection) : Prop :=
-  (state.lower.map lower).sum ≤ capacity.lower ∧
+  (state.lower.map lower).sum + deferred state ≤ capacity.lower ∧
   (state.upper.map upper).sum ≤ capacity.upper ∧
   outstandingStorage state.qpack.outstanding ≤ capacity.outstanding
 
@@ -3899,6 +3917,8 @@ structure Plan where
   upperAdded : List Upper := []
   sectionsReleased : Nat := 0
   sectionsAdded : Nat := 0
+  deferredReleased : Nat := 0
+  deferredAdded : Nat := 0
   deriving DecidableEq, Repr
 
 def Plan.lowerQueue (plan : Plan) (state : Connection) : List Lower :=
@@ -3912,7 +3932,9 @@ def Plan.Realizes (plan : Plan) (before after : Connection) : Prop :=
   after.lower = plan.lowerQueue before ∧ after.upper = plan.upperQueue before ∧
   plan.sectionsReleased ≤ outstandingStorage before.qpack.outstanding ∧
   outstandingStorage after.qpack.outstanding =
-    outstandingStorage before.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded
+    outstandingStorage before.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ∧
+  plan.deferredReleased ≤ deferred before ∧
+  deferred after = deferred before - plan.deferredReleased + plan.deferredAdded
 
 /-- Reserve the retained queue plus the new descriptors and byte spans before
 committing. A failed reservation has no state or source effect. In particular,
@@ -3922,7 +3944,8 @@ The previous unconditional step completeness obligation was unsatisfiable for
 a finite output queue when its consumer did not poll. -/
 def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
   decide ((state.lower.drop plan.lowerTaken |>.map lower).sum +
-      (plan.lowerAdded.map lower).sum ≤ capacity.lower ∧
+      (plan.lowerAdded.map lower).sum +
+      (deferred state - plan.deferredReleased + plan.deferredAdded) ≤ capacity.lower ∧
     (state.upper.drop plan.upperTaken |>.map upper).sum +
       (plan.upperAdded.map upper).sum ≤ capacity.upper ∧
     outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding)
@@ -3931,9 +3954,42 @@ theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan 
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
     Bounded capacity after := by
   simp only [reserve, decide_eq_true_eq] at reserved
-  rcases realizes with ⟨_, _, lo, up, _, sections⟩
-  simpa [Bounded, lo, up, sections, Plan.lowerQueue, Plan.upperQueue,
+  rcases realizes with ⟨_, _, lo, up, _, sections, _, pending⟩
+  simpa [Bounded, lo, up, sections, pending, Plan.lowerQueue, Plan.upperQueue,
     List.map_append, List.sum_append] using reserved
+
+def feedbackTransfer (state : Connection) (id : Nat) : Plan :=
+  { lowerAdded := state.qpack.feedback.map fun item => .decoder id item.1,
+    deferredReleased := state.qpack.feedback.length }
+
+/-- The actual feedback flush transfers existing reservations. Even a full
+lower budget can service its owed ACKs and cancellations without allocating
+an extra Insert Count Increment descriptor. -/
+theorem feedbackTransfer_realizes (state : Connection) (id : Nat)
+    (decoder : state.localDecoder = some id) (owed : state.qpack.feedback ≠ []) :
+    (feedbackTransfer state id).Realizes state (flushFeedback state) := by
+  have nonempty : state.qpack.feedback.isEmpty = false := by
+    cases found : state.qpack.feedback <;> simp_all
+  simp [feedbackTransfer, Plan.Realizes, Plan.lowerQueue, Plan.upperQueue,
+    flushFeedback, decoder, nonempty, emit, deferred]
+
+theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : Nat)
+    (bounded : Bounded capacity state) :
+    reserve capacity state (feedbackTransfer state id) = true := by
+  have count (items : List (DecoderInstr × Nat)) :
+      ((items.map fun item => Lower.decoder id item.1).map lower).sum = items.length := by
+    induction items with
+    | nil => rfl
+    | cons item rest ih =>
+      simp only [List.map_cons, List.sum_cons, List.length_cons, lower]
+      rw [ih]
+      omega
+  rcases bounded with ⟨lo, up, sections⟩
+  simp only [reserve, feedbackTransfer, List.drop_zero, List.map_nil, List.sum_nil,
+    Nat.add_zero, Nat.sub_zero, decide_eq_true_eq]
+  rw [count]
+  unfold deferred at *
+  exact ⟨by omega, up, sections⟩
 
 /-- Only trusted-world submissions receive busy. Peer and provider events
 remain pending, with identical input ownership, until the reservation succeeds.
@@ -3986,6 +4042,23 @@ example : ((applyDecoder awaitingAck.qpack (.streamCancel 4)).bind
 example : ((applyDecoder awaitingAck.qpack (.streamCancel 4)).bind
     (fun state => applyDecoder state (.sectionAck 4))).bind
     (fun state => applyDecoder state (.sectionAck 4)) = none := by decide
+
+def feedbackFull : Connection := { Examples.fresh with
+  localDecoder := some 10
+  qpack := { decoding := Examples.dynamicTable, feedback := [(.sectionAck 4, 2)] } }
+
+example : (flushFeedback feedbackFull).lower = [.decoder 10 (.sectionAck 4)] ∧
+    (flushFeedback feedbackFull).qpack.feedback = [] ∧
+    (flushFeedback feedbackFull).qpack.reportedReceived = 2 := by decide
+
+example : reserve ⟨1, 0, 0⟩ feedbackFull (feedbackTransfer feedbackFull 10) = true := by decide
+example : reserve ⟨1, 0, 0⟩ feedbackFull { deferredAdded := 1 } = false := by decide
+example : refusal (.frame 0 (.headers unread) false false false) (some {}) = .pending := rfl
+
+example : reserve ⟨1, 0, 0⟩
+    { Examples.fresh with deferredControl := [.goaway 0] } {} = false := by decide
+example : reserve ⟨2, 0, 0⟩
+    { Examples.fresh with deferredControl := [.goaway 0] } {} = true := by decide
 
 end Output
 
@@ -4139,13 +4212,14 @@ example : ((admissionExample ⟨3, 0, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
-    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame, outstandingStorage]
+    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
+    Output.deferred, outstandingStorage]
 
 example : (admissionExample ⟨2, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
   unfold Engine.step Engine.submit admissionExample
   simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
     SendingResponse, Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve,
-    Output.lower, Output.frame]
+    Output.lower, Output.frame, Output.deferred, outstandingStorage]
 
 example : ((admissionExample ⟨0, 0, 0⟩).run Examples.tableSized
     [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
