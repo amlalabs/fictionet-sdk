@@ -237,4 +237,50 @@ theorem pending_encoder_bounded {limit : Nat} {ctx next : Hpack.Ctx} {state : St
 
 #print axioms pending_encoder_bounded
 
+/-- The operational codec obligations preserve HPACK allocation through one
+    step once the SETTINGS instructions emitted by that step fit their wire
+    words. The caller supplies instruction validity, not a context bound. -/
+theorem step_contexts_bounded {σ : Type} (engine : Engine σ) (obligations : Obligations engine)
+    (cfg : Config) (state : σ) (input : Input) (limit : Nat)
+    (reachable : engine.Reachable cfg state)
+    (decoder : Hpack.Memory.Bounded limit (engine.decoder state))
+    (encoder : Hpack.Memory.Bounded limit (engine.encoder state))
+    (within : ∀ note ∈ newNotices (engine.view state)
+      (engine.view (engine.step state input).2) input, NoticeWithin limit note) :
+    Hpack.Memory.Bounded limit (engine.decoder (engine.step state input).2) ∧
+      Hpack.Memory.Bounded limit (engine.encoder (engine.step state input).2) := by
+  constructor
+  · cases input with
+    | receive frame decoded =>
+      obtain ⟨ctx, effect, result⟩ := obligations.decoderReceive cfg state frame decoded reachable
+      rw [result]
+      apply decoderNotices_bounded _ _ within
+      rcases effect with rfl | ⟨fields, decoded⟩
+      · exact decoder
+      · exact Hpack.Memory.decodes_bounded decoder decoded
+    | _ =>
+      rw [obligations.decoder cfg state _ reachable (by intro f d impossible; cases impossible)]
+      exact decoderNotices_bounded _ decoder within
+  · by_cases draining : input = .drainWire
+    · subst input
+      exact pending_encoder_bounded encoder (obligations.poll cfg state reachable)
+    · rw [obligations.encoder cfg state input reachable draining]
+      exact encoderNotices_bounded _ encoder within
+
+/-- The largest value of a SETTINGS word, not a new implementation cap
+    (RFC 9113 sections 6.5.1 and 6.5.2). -/
+def tableLimit : Nat := 2^32 - 1
+
+theorem start_contexts_bounded {σ : Type} (engine : Engine σ) (obligations : Obligations engine)
+    (cfg : Config) (state : σ) (started : engine.start cfg = some state) :
+    Hpack.Memory.Bounded tableLimit (engine.decoder state) ∧
+      Hpack.Memory.Bounded tableLimit (engine.encoder state) := by
+  obtain ⟨decoder, encoder⟩ := obligations.contexts cfg state started
+  rw [decoder, encoder]
+  constructor <;> norm_num [Hpack.Memory.Bounded, Hpack.Ctx.initial,
+    Hpack.tableSize, tableLimit, Http2.defaultHeaderTableSize]
+
+#print axioms step_contexts_bounded
+#print axioms start_contexts_bounded
+
 end Http2Spec.Interface.HpackMemory
