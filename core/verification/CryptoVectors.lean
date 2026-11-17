@@ -1,4 +1,7 @@
 import CryptoObligations
+import CryptoSpec.Examples
+
+set_option autoImplicit false
 
 /-! # The RFC examples, through the translation
 
