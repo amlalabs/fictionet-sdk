@@ -19,37 +19,91 @@ Upgrade-Insecure-Requests: 1\r\n\
 Cache-Control: max-age=0\r\n\
 \r\n";
 
-#[inline(never)]
-fn reader(bytes: &[u8]) -> usize {
+/// Reads one request from `input`; gives a count of what it saw and whether
+/// the message ended.
+fn one_request<I: Source<u8>>(input: &mut I) -> (usize, bool) {
     let mut parser = http1::Message::<8192>::request();
-    let mut input = Piece::new(bytes);
     let mut seen = 0usize;
     loop {
-        let progress = parser.step(Time(0), &mut input).is_some();
+        let progress = parser.step(Time(0), input).is_some();
         let mut output = false;
         while let Some(found) = parser.next() {
             output = true;
             match found {
                 Ok(Fed::More(http1::Event::Field { .. })) => seen = seen.wrapping_add(1),
                 Ok(Fed::More(http1::Event::Body(span))) => seen = seen.wrapping_add(span.len()),
-                Ok(Fed::Last(_)) | Err(_) => return seen,
+                Ok(Fed::Last(_)) => return (seen, true),
+                Err(_) => return (seen, false),
                 Ok(_) => {}
             }
         }
         if !progress && !output {
-            return seen;
+            return (seen, false);
         }
+    }
+}
+
+/// One request from an input that shows its runs.
+#[inline(never)]
+fn reader(bytes: &[u8]) -> usize {
+    one_request(&mut Piece::new(bytes)).0
+}
+
+/// One request from an input that shows no run: one byte at a time.
+#[inline(never)]
+fn reader_bytewise(bytes: &[u8]) -> usize {
+    one_request(&mut fictionet_core::FromIter(bytes.iter().copied())).0
+}
+
+/// Requests back to back on one input, until one does not end.
+#[inline(never)]
+fn reader_pipelined(bytes: &[u8]) -> usize {
+    let mut input = Piece::new(bytes);
+    let mut total = 0usize;
+    loop {
+        let (seen, ended) = one_request(&mut input);
+        total = total.wrapping_add(seen);
+        if !ended || input.ready().is_empty() {
+            return total;
+        }
+    }
+}
+
+/// httparse on one head, with room for `N` fields.
+fn httparse_fields<const N: usize>(bytes: &[u8]) -> (usize, usize) {
+    let mut headers = [httparse::EMPTY_HEADER; N];
+    let mut request = httparse::Request::new(&mut headers);
+    match request.parse(bytes) {
+        Ok(httparse::Status::Complete(n)) => (request.headers.len(), n),
+        _ => (0, 0),
     }
 }
 
 #[inline(never)]
 fn httparse_head(bytes: &[u8]) -> usize {
-    let mut headers = [httparse::EMPTY_HEADER; 32];
-    let mut request = httparse::Request::new(&mut headers);
-    match request.parse(bytes) {
-        Ok(httparse::Status::Complete(_)) => request.headers.len(),
-        _ => 0,
+    httparse_fields::<32>(bytes).0
+}
+
+/// httparse with room for the many-fields head.
+#[inline(never)]
+fn httparse_many(bytes: &[u8]) -> usize {
+    httparse_fields::<1100>(bytes).0
+}
+
+/// httparse on heads back to back (they have no bodies).
+#[inline(never)]
+fn httparse_pipelined(bytes: &[u8]) -> usize {
+    let mut at = 0usize;
+    let mut total = 0usize;
+    while at < bytes.len() {
+        let (fields, n) = httparse_fields::<32>(&bytes[at..]);
+        if n == 0 {
+            return total;
+        }
+        total = total.wrapping_add(fields);
+        at += n;
     }
+    total
 }
 
 fn measure<W: Write>(
@@ -140,7 +194,40 @@ fn main() -> io::Result<()> {
         zeros.extend(std::iter::repeat_n(b'0', 4096));
         zeros.extend_from_slice(b"1\r\n");
     }
-    let message: &[(&str, Reader)] = &[("SM reader", reader), ("httparse", httparse_head)];
+    // Hostile inputs: a head of a thousand fields, a body of 4096 one-byte
+    // chunks, a hundred small requests back to back.
+    let mut many = b"GET /many HTTP/1.1\r\nHost: www.example.com\r\n".to_vec();
+    for i in 0..1000 {
+        many.extend_from_slice(
+            format!("X-Field-{i:04}: value of a moderate length\r\n").as_bytes(),
+        );
+    }
+    many.extend_from_slice(b"\r\n");
+    let mut tiny =
+        b"POST /tiny HTTP/1.1\r\nHost: www.example.com\r\nTransfer-Encoding: chunked\r\n\r\n"
+            .to_vec();
+    for _ in 0..4096 {
+        tiny.extend_from_slice(b"1\r\nx\r\n");
+    }
+    tiny.extend_from_slice(b"0\r\n\r\n");
+    let pipelined: Vec<u8> = std::iter::repeat_n(
+        b"GET /item/42 HTTP/1.1\r\nHost: www.example.com\r\nAccept: */*\r\n\r\n"
+            .iter()
+            .copied(),
+        100,
+    )
+    .flatten()
+    .collect();
+    let message: &[(&str, Reader)] = &[
+        ("SM reader", reader),
+        ("SM bytewise", reader_bytewise),
+        ("httparse", httparse_head),
+    ];
+    let fields: &[(&str, Reader)] = &[("SM reader", reader), ("httparse", httparse_many)];
+    let back_to_back: &[(&str, Reader)] = &[
+        ("SM reader", reader_pipelined),
+        ("httparse", httparse_pipelined),
+    ];
     let body: &[(&str, Reader)] = &[("SM reader", reader)];
     let chunk: &[(&str, Reader)] = &[("runs", chunk_lines), ("bytewise", chunk_lines_bytewise)];
     let workloads = [
@@ -179,6 +266,24 @@ fn main() -> io::Result<()> {
             bytes: &zeros,
             rounds: 2_000,
             readers: chunk,
+        },
+        Workload {
+            name: "many fields",
+            bytes: &many,
+            rounds: 5_000,
+            readers: fields,
+        },
+        Workload {
+            name: "tiny chunks",
+            bytes: &tiny,
+            rounds: 5_000,
+            readers: body,
+        },
+        Workload {
+            name: "pipelined",
+            bytes: &pipelined,
+            rounds: 20_000,
+            readers: back_to_back,
         },
     ];
     // `input <workload> [<reader>]` runs only the named ones, for counting
