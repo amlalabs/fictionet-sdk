@@ -5,6 +5,7 @@ import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
 import Http3EngineSpec.QpackState
 import Http3EngineSpec.StreamService
+import Http3EngineSpec.Opening
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
@@ -818,8 +819,24 @@ def ConfigValid (c : Config) : Prop :=
   0 < c.pushWaitMilliseconds ∧ 0 < c.idleTimeoutMilliseconds ∧
   0 < c.maximumRememberedPushes ∧ 0 < c.maximumUnknownBytes ∧ 0 < c.maximumInstructions
 
+inductive Critical where
+  | control | encoder | decoder
+  deriving DecidableEq, Repr
+
+def Critical.ticket : Critical → Nat
+  | .control => 0
+  | .encoder => 1
+  | .decoder => 2
+
+def Critical.type : Critical → Nat
+  | .control => 0
+  | .encoder => 2
+  | .decoder => 3
+
 /-- RFC 9114 sections 6 and 8: lower-layer command queue. -/
 inductive Lower where
+  | requestOpen (request : Http3Stream.OpenRequest)
+  | prefix (stream type : Nat)
   | open (stream : Nat) (type : Option Nat)
   | pushHeader (stream push : Nat)
   | frame (stream : Nat) (value : Frame)
@@ -883,6 +900,8 @@ def NegotiatedValid (c : Config) (n : Negotiated) : Prop :=
 /-- RFC 9114 sections 4 through 7 and RFC 9204 section 2: connection state. -/
 structure Connection where
   negotiated : Negotiated
+  epoch : Nat := 0
+  opening : Option Http3Stream.OpenRequest := none
   streamIds : List Nat := []
   pushIds : List Nat := []
   streams : Nat → Option Stream := fun _ => none
@@ -1555,20 +1574,63 @@ def feedbackOne (s : Connection) (instruction : DecoderInstr) : Option Connectio
       | _ => s.qpack.reportedReceived
     some (emit { s with qpack := { s.qpack with feedback := s.qpack.feedback.erase (owed, required), reportedReceived := reported } } [.decoder id instruction] [])
 
-/-- RFC 9114 sections 6.2 and 7.2.4.2 and RFC 9204 section 4.2: startup
-does not depend on peer data. All critical streams are created at the first
-send opportunity, and SETTINGS is immediately the first control frame. -/
-def startup (c : Config) (s : Connection) (control encoder decoder : Nat) : Connection :=
-  let s' := { s with localControl := some control, localEncoder := some encoder, localDecoder := some decoder, used := fun id => id = control || id = encoder || id = decoder || s.used id }
-  let s' := putStream s' control { kind := .control, isLocal := true, receivingOpen := false, settingsSeen := true }
-  let s' := putStream s' encoder { kind := .encoder, isLocal := true, receivingOpen := false }
-  let s' := putStream s' decoder { kind := .decoder, isLocal := true, receivingOpen := false }
-  emit { s' with deferredControl := [], lower := [] }
-    ((s.lower.filter (fun out => out == .discardEarly)) ++
-      [.open control (some 0), .frame control (.settings c.localSettings),
-      .open encoder (some 2), .open decoder (some 3)] ++
-      s.lower.filter (fun out => out != .discardEarly) ++
-      s.deferredControl.map (fun f => .frame control f)) []
+/-- Control admission precedes optional QPACK admission and application
+opening. It is never contingent on all three streams opening together. -/
+def nextCritical (s : Connection) : Option Critical :=
+  if s.localControl = none then some .control
+  else if s.localEncoder = none then some .encoder
+  else if s.localDecoder = none then some .decoder
+  else none
+
+def criticalRequest (s : Connection) (kind : Critical) : Http3Stream.OpenRequest :=
+  ⟨s.epoch, kind.ticket, .uni⟩
+
+/-- RFC 9114 section 7.2.4.2: ask for a control stream without waiting for
+peer data. Requests carry bounded correlation tags, not chosen stream IDs. -/
+def requestStartup (s : Connection) : Connection :=
+  if s.opening.isSome then s else
+  match nextCritical s with
+  | none => s
+  | some kind =>
+    let request := criticalRequest s kind
+    { s with
+      opening := some request
+      lower := s.lower.filter (fun out => out == .discardEarly) ++
+        [.requestOpen request] ++ s.lower.filter (fun out => out != .discardEarly) }
+
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2: a real control-open completion
+immediately queues its prefix and SETTINGS. QPACK completion only writes its
+own prefix. No transport allocation is hidden inside a prefix write. -/
+def startup (c : Config) (s : Connection) (kind : Critical) (id : Nat) : Connection :=
+  let s' := { s with opening := none, used := fun n => n = id || s.used n }
+  match kind with
+  | .control =>
+    let s' := putStream { s' with localControl := some id } id
+      { kind := .control, isLocal := true, receivingOpen := false, settingsSeen := true }
+    { s' with
+      deferredControl := []
+      lower := s.lower.filter (fun out => out == .discardEarly) ++
+        [.prefix id 0, .frame id (.settings c.localSettings)] ++
+        s.lower.filter (fun out => out != .discardEarly) ++
+        s.deferredControl.map (fun f => .frame id f) }
+  | .encoder =>
+    emit (putStream { s' with localEncoder := some id } id
+      { kind := .encoder, isLocal := true, receivingOpen := false }) [.prefix id 2] []
+  | .decoder =>
+    emit (putStream { s' with localDecoder := some id } id
+      { kind := .decoder, isLocal := true, receivingOpen := false }) [.prefix id 3] []
+
+/-- RFC 9114 sections 5.3 and 5.4: local name exhaustion ends this connection
+without blaming the peer. A closed provider needs only upper notification. -/
+def startupFailed (s : Connection) : Http3Stream.OpenFailure → Connection
+  | .exhausted => connectionError { s with opening := none } .noError
+  | .closed => emit { s with opening := none, closed := true } [] [.closed .noError]
+
+/-- Before the control stream opens, only allocation and epoch barriers may
+cross the lower boundary. Application bytes remain queued. -/
+def StartupOutput : Lower → Prop
+  | .requestOpen _ | .discardEarly => True
+  | _ => False
 
 /-- RFC 9114 section 6.2: local unidirectional identities are fresh and
 initiated by the correct endpoint, including each of the three startup streams. -/
@@ -1883,13 +1945,15 @@ def earlyOutcome (c : Config) (s : Connection) (accepted : Bool) : Connection :=
       match s.streams id with
       | some r => if r.kind = .request then some (.cancelled id .requestRejected true) else none
       | none => none
-    { fresh with now := s.now, lastActivity := s.lastActivity, originUsable := s.originUsable, lower := [.discardEarly], upper := s.upper ++ notifications }
+    { fresh with epoch := s.epoch + 1, now := s.now, lastActivity := s.lastActivity, originUsable := s.originUsable, lower := [.discardEarly], upper := s.upper ++ notifications }
 
 /-- RFC 9114 sections 3 through 8: external and application events. The receiver
 booleans select duplicate-SETTINGS rejection, excess-RIC rejection and permitted
 field repair; neither changes wire validity or required error scope. -/
 inductive Event where
-  | sendOpportunity (control encoder decoder : Nat)
+  | sendOpportunity
+  | opened (request : Http3Stream.OpenRequest) (stream : Nat)
+  | openFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | peerOpen (stream : Nat)
   | prefix (stream type : Nat) (stopUnknown : Bool)
   | pushId (stream push : Nat)
@@ -1957,16 +2021,17 @@ def Drained (s : Connection) : Prop :=
 /-- RFC 9114 sections 4.1, 5.2 and 6: stateful transitions. Local commands
 have no transition when they would violate sender requirements. -/
 inductive CoreStep (c : Config) : Connection → Event → Connection → Prop where
-  | startup (s : Connection) (control encoder decoder : Nat)
-      (notStarted : s.localControl = none)
-      (controlFresh : FreshUni c s control) (encoderFresh : FreshUni c s encoder)
-      (decoderFresh : FreshUni c s decoder)
-      (distinct : [control, encoder, decoder].Nodup) :
-      CoreStep c s (.sendOpportunity control encoder decoder)
-        (flushFeedback (startup c s control encoder decoder))
-  | feedback (s : Connection) (control encoder decoder : Nat)
-      (started : s.localControl ≠ none) :
-      CoreStep c s (.sendOpportunity control encoder decoder) (flushFeedback s)
+  | startup (s : Connection) :
+      CoreStep c s .sendOpportunity (flushFeedback (requestStartup s))
+  | opened (s : Connection) (request : Http3Stream.OpenRequest) (kind : Critical) (id : Nat)
+      (pending : s.opening = some request) (correlated : request = criticalRequest s kind)
+      (dispatched : .requestOpen request ∉ s.lower)
+      (needed : nextCritical s = some kind) (fresh : FreshUni c s id) :
+      CoreStep c s (.opened request id) (flushFeedback (startup c s kind id))
+  | openFailed (s : Connection) (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
+      (pending : s.opening = some request) (current : request.epoch = s.epoch)
+      (dispatched : .requestOpen request ∉ s.lower) :
+      CoreStep c s (.openFailed request reason) (startupFailed s reason)
   | peerOpen (s : Connection) (id : Nat) :
       CoreStep c s (.peerOpen id) (peerOpen c s id)
   | prefix (s : Connection) (id kind : Nat) (stop : Bool) :
@@ -2084,7 +2149,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s .quicUnavailable (emit s [] [.fallback])
   | drain (s : Connection) (lowerCount upperCount : Nat)
       (lowerBound : lowerCount ≤ s.lower.length) (upperBound : upperCount ≤ s.upper.length)
-      (started : s.localControl = none → lowerCount = 0) :
+      (started : s.localControl = none → ∀ out ∈ s.lower.take lowerCount, StartupOutput out) :
       CoreStep c s (.drain lowerCount upperCount)
         { s with lower := s.lower.drop lowerCount, upper := s.upper.drop upperCount }
 
@@ -2217,7 +2282,8 @@ def Step (c : Config) (before : Connection) (event : Event) (after : Connection)
     after = closeNotifications c before chosen) ∨
   (∃ lowerCount upperCount, event = .drain lowerCount upperCount ∧
     lowerCount ≤ before.lower.length ∧ upperCount ≤ before.upper.length ∧
-    (before.closed = false → before.localControl = none → lowerCount = 0) ∧
+    (before.closed = false → before.localControl = none →
+      ∀ out ∈ before.lower.take lowerCount, StartupOutput out) ∧
     after = { before with lower := before.lower.drop lowerCount, upper := before.upper.drop upperCount })
 
 /-- RFC 9114 sections 3 and 7.2.4.2: a finite execution prefix; Conforms
@@ -2235,7 +2301,7 @@ Finite prefixes need not have drained every queue at their last event. -/
 def Progress (_c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
   (∀ n, (states n).closed = false →
     ∃ m, n ≤ m ∧ ((states m).closed = true ∨
-      ∃ control encoder decoder, events m = .sendOpportunity control encoder decoder)) ∧
+      events m = .sendOpportunity)) ∧
   (∀ n id r, (states n).streams id = some r → r.pending ≠ [] →
     DependenciesPresent (states n) r → PushReady (states n) r →
     ∃ m, n ≤ m ∧ ((states m).closed = true ∨
@@ -2358,8 +2424,19 @@ def config : Config where
 
 def negotiated : Negotiated := ⟨true, true, true, false, true, false, false, none, false⟩
 def fresh : Connection := initial config negotiated
-def started : Connection := flushFeedback (startup config fresh 2 6 10)
-def startupRun : List Event := [.sendOpportunity 2 6 10]
+def controlWaiting : Connection := flushFeedback (requestStartup fresh)
+def controlReady : Connection := { controlWaiting with lower := [] }
+def controlStarted : Connection := flushFeedback (startup config controlReady .control 2)
+def encoderWaiting : Connection := flushFeedback (requestStartup controlStarted)
+def encoderReady : Connection := { encoderWaiting with lower := controlStarted.lower }
+def encoderStarted : Connection := flushFeedback (startup config encoderReady .encoder 6)
+def decoderWaiting : Connection := flushFeedback (requestStartup encoderStarted)
+def decoderReady : Connection := { decoderWaiting with lower := encoderStarted.lower }
+def started : Connection := flushFeedback (startup config decoderReady .decoder 10)
+def startupRun : List Event :=
+  [.sendOpportunity, .drain 1 0, .opened ⟨0, 0, .uni⟩ 2,
+    .sendOpportunity, .drain 1 0, .opened ⟨0, 1, .uni⟩ 6,
+    .sendOpportunity, .drain 1 0, .opened ⟨0, 2, .uni⟩ 10]
 
 example : ConfigValid config ∧ NegotiatedValid config negotiated := by
   constructor
@@ -2377,43 +2454,101 @@ example : ConfigValid config ∧ NegotiatedValid config negotiated := by
       exact h
   · simp [NegotiatedValid, config, negotiated]
 
-/-- RFC 9114 Sections 6.2.1 and 7.2.4.2: an actual startup run sends
-SETTINGS first with no peer input. -/
+private theorem startup_edge {before after : Connection} {event : Event}
+    (live : before.closed = false) (stays : after.closed = false)
+    (ready : InputReady config before event) (core : CoreStep config before event after) :
+    Step config before event after := by
+  refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
+  simp [closeNotifications, stays]
+
+/-- RFC 9114 sections 6.2.1 and 7.2.4.2: actual open completions drive
+startup. SETTINGS is ready before either QPACK stream has opened. -/
 example : Run config fresh startupRun started := by
+  apply Run.cons (next := controlWaiting)
+  · exact startup_edge rfl rfl trivial (.startup fresh)
+  apply Run.cons (next := controlReady)
+  · apply Or.inr
+    refine ⟨1, 0, rfl, by decide, by decide, ?_, rfl⟩
+    intro _ _ out h
+    have : out = .requestOpen ⟨0, 0, .uni⟩ := by simpa [controlWaiting, requestStartup,
+      nextCritical, criticalRequest, Critical.ticket, fresh, initial, flushFeedback] using h
+    subst out
+    trivial
+  apply Run.cons (next := controlStarted)
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .control) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [controlReady, controlWaiting, requestStartup, nextCritical, criticalRequest,
+      fresh, initial, flushFeedback, config]
+    decide
+  apply Run.cons (next := encoderWaiting)
+  · exact startup_edge rfl rfl trivial (.startup controlStarted)
+  apply Run.cons (next := encoderReady)
+  · exact Or.inr ⟨1, 0, rfl, by decide, by decide, (by intro _ h; cases h), rfl⟩
+  apply Run.cons (next := encoderStarted)
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .encoder) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [encoderReady, encoderWaiting, controlStarted, controlReady, controlWaiting,
+      requestStartup, nextCritical, criticalRequest, fresh, initial, flushFeedback, startup,
+      putStream, emit, config]
+    decide
+  apply Run.cons (next := decoderWaiting)
+  · exact startup_edge rfl rfl trivial (.startup encoderStarted)
+  apply Run.cons (next := decoderReady)
+  · exact Or.inr ⟨1, 0, rfl, by decide, by decide, (by intro _ h; cases h), rfl⟩
   apply Run.cons (next := started)
-  · refine Or.inl ⟨rfl, trivial, started, started, ?_, Or.inl rfl, ?_⟩
-    · apply Result.core
-      apply CoreStep.startup
-      · rfl
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · unfold FreshUni VarInt
-        dsimp [config, fresh, initial]
-        decide
-      · decide
-    · simp [closeNotifications, fresh, initial, started, flushFeedback, startup, emit, putStream]
-  · exact Run.nil _
+  · refine startup_edge rfl rfl (by trivial) ?_
+    apply CoreStep.opened (kind := .decoder) <;> try rfl
+    · decide
+    unfold FreshUni VarInt
+    dsimp [decoderReady, decoderWaiting, encoderStarted, encoderReady, encoderWaiting,
+      controlStarted, controlReady, controlWaiting, requestStartup, nextCritical,
+      criticalRequest, fresh, initial, flushFeedback, startup, putStream, emit, config]
+    decide
+  exact Run.nil _
 
 /-- The startup output carries the control header and SETTINGS before the
 two QPACK streams, as required by RFC 9114 Section 6.2.1. -/
-example : started.lower = [.open 2 (some 0), .frame 2 (.settings [⟨0x21, 0⟩]),
-    .open 6 (some 2), .open 10 (some 3)] := by rfl
+example : started.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩]),
+    .prefix 6 2, .prefix 10 3] := by rfl
 
-def duplicateStreamRun : List Event := [.sendOpportunity 2 6 6]
+example : controlStarted.localEncoder = none ∧ controlStarted.localDecoder = none ∧
+    controlStarted.lower = [.prefix 2 0, .frame 2 (.settings [⟨0x21, 0⟩])] := by decide
+
+example : CoreStep config controlReady (.openFailed ⟨0, 0, .uni⟩ .exhausted)
+    (startupFailed controlReady .exhausted) := .openFailed _ _ _ rfl rfl (by decide)
+
+/-- A completion cannot manufacture an allocation before its command has
+crossed the provider boundary. -/
+example (after : Connection) :
+    ¬ CoreStep config controlWaiting (.opened ⟨0, 0, .uni⟩ 2) after := by
+  intro h
+  cases h with
+  | opened _ _ _ _ _ dispatched _ _ =>
+    exact dispatched (by decide)
+
+example (after : Connection) :
+    ¬ CoreStep config controlReady (.opened ⟨1, 0, .uni⟩ 2) after := by
+  intro h
+  cases h with
+  | opened _ _ _ pending _ _ _ _ => cases pending
+
+def duplicateStreamRun : List Event := [.opened ⟨0, 2, .uni⟩ 6]
 
 /-- RFC 9114 Section 6.2.1 and RFC 9204 Section 4.2: a bad startup history
 reuses one stream for both QPACK directions. No final state makes it a run. -/
-example (final : Connection) : ¬ Run config fresh duplicateStreamRun final := by
-  have impossible : ∀ next, ¬ CoreStep config fresh (.sendOpportunity 2 6 6) next := by
+example (final : Connection) : ¬ Run config decoderReady duplicateStreamRun final := by
+  have impossible : ∀ next, ¬ CoreStep config decoderReady (.opened ⟨0, 2, .uni⟩ 6) next := by
     intro next h
     cases h with
-    | startup _ _ _ _ _ _ _ distinct =>
-      exact (by decide : ¬ ([2, 6, 6] : List Nat).Nodup) distinct
-    | feedback _ _ _ alreadyStarted => exact alreadyStarted rfl
+    | opened _ _ _ _ _ _ _ fresh =>
+      have alreadyUsed : decoderReady.used 6 = true := rfl
+      unfold FreshUni at fresh
+      rw [alreadyUsed] at fresh
+      cases fresh.2.1
   intro history
   cases history with
   | cons _ _ _ _ _ hstep _ =>
@@ -2744,6 +2879,7 @@ connection operations). A stream header is its type, then for a push stream
 the push ID (`Http3Spec.EncodesUniHeader`), written by `open` and
 `pushHeader`. -/
 def StreamBytes (maximum : Nat) : Lower → Option (Nat × Bytes) → Prop
+  | .prefix id t, out => ∃ bytes, Http3Spec.VarintEncoding t bytes ∧ out = some (id, bytes)
   | .open id (some t), out => ∃ bytes, Http3Spec.VarintEncoding t bytes ∧ out = some (id, bytes)
   | .pushHeader id push, out =>
     ∃ bytes, Http3Spec.VarintEncoding push bytes ∧ out = some (id, bytes)
