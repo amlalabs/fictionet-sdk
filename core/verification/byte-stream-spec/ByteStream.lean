@@ -144,7 +144,7 @@ subflow checks and windows (RFC 8684 section 3.3.5); TLS record framing (RFC
 starts at (`ReceiveBuffer.empty`). Inputs: a segment with its absolute stream offset,
 at most `ReceiveBuffer.segmentMaximum` bytes long, and the receiver's
 `ReceiveBuffer.Choice` (`ReceiveBuffer.insert`), and a count of bytes the reader
-asks for (`ReceiveBuffer.take`). Outputs: the new buffer or a `ReceiveBuffer.Refusal` with the
+asks for, any number below 2^64 (`ReceiveBuffer.take`). Outputs: the new buffer or a `ReceiveBuffer.Refusal` with the
 buffer unchanged; the bytes taken, in order. Queries: `frontier`, `rightEdge`,
 `window`, `get`. The caller lifts sequence numbers to absolute offsets,
 removes SYN and FIN from the sequence space, checks credit, keeps a CRYPTO
@@ -175,11 +175,14 @@ namespace ByteStream
 /-! ## What an implementation must prove -/
 
 /-- The most bytes one segment carries into the buffer in one call: 2^32 - 1.
-Every segment of the protocols here is shorter: an IPv6 jumbogram carries at
-most 2^32 - 1 octets (RFC 2675 section 2), a UDP datagram, and so a QUIC frame,
-at most 2^16 (RFC 768), an HTTP/2 frame at most 2^24 - 1 (RFC 9113 section
-4.2), a TLS record at most 2^14 + 256 (RFC 8446 section 5.2). The code's index
-type holds this length on every platform. -/
+No protocol that uses the buffer delivers more at once. A TCP segment lies in
+an IP packet of at most 2^16 - 1 octets (RFC 791 section 3.1), or in an IPv6
+jumbogram of at most 2^32 - 1 octets, headers included (RFC 2675 section 2). An
+MPTCP mapping has a 16-bit data-level length (RFC 8684 section 3.3.1). A QUIC
+frame lies in a UDP payload of at most 65527 bytes (RFC 9000 section 18.2). A
+TLS handshake fragment is at most 2^14 bytes (RFC 8446 section 5.1). So the
+limit leaves out no segment a protocol can deliver, and an implementation
+whose lengths are 32-bit numbers can meet it. -/
 def ReceiveBuffer.segmentMaximum : Nat := 2 ^ 32 - 1
 
 /-- A buffer implementation as the translation shows it. Each operation
@@ -231,7 +234,8 @@ structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuf
   /-- Offsets up to 2^62 (QUIC's bound, RFC 9000 section 2.1) are representable. -/
   bound_large : 2 ^ 62 ≤ i.bound
   /-- Every segment within range can be passed in, up to `segmentMaximum`
-  bytes in one call. -/
+  bytes in one call. `insert` below has no such limit: it holds for every
+  segment the code can be given. -/
   segments_cover : ∀ s : OffsetData α, s.stop ≤ i.bound → s.data.length ≤ ReceiveBuffer.segmentMaximum →
     ∃ x, i.segment x = s
   /-- Every choice can be passed in. -/
@@ -246,7 +250,10 @@ structure ReceiveBuffer.Obligations {α : Type} [DecidableEq α] (i : ReceiveBuf
       match (i.view s).insert (i.choice c) (i.segment x) with
       | .ok b => r = none ∧ i.view s' = b
       | .error e => r.map i.refusal = some e ∧ i.view s' = i.view s
-  take : ∀ s n, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound → n < i.bound →
+  /-- The count is any number below 2^64. It is not an offset, so `bound` does
+  not limit it: a count past the readable bytes takes them all, and a reader
+  that wants everything passes the largest count, 2^64 - 1. -/
+  take : ∀ s n, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound → n < 2 ^ 64 →
     ∃ out s', i.take s n = some (out, s') ∧
       i.bytes out = ((i.view s).take n).1 ∧ i.view s' = ((i.view s).take n).2
   frontier : ∀ s, i.Reachable s → (i.view s).frontier + i.capacity ≤ i.bound →
