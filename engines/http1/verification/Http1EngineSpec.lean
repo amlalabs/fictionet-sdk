@@ -703,6 +703,16 @@ def acceptUpgrade (s : State) (h : Handoff) : State :=
   let s := { s with read := .paused, stopRequests := true, pendingHandoff := some h }
   if s.write == .ready then handOver s h else s
 
+/-- RFC 9110 9.3.6 and RFC 9112 9.3: a non-successful CONNECT response
+does not establish a tunnel. Once its request is drained, ordinary HTTP
+reading resumes unless closure was already announced. The old error path
+left a head-only rejected CONNECT paused forever, unlike serverFinal.
+An active body remains attached to its existing receive cursor. -/
+def resumeAfterConnect (s : State) (e : Exchange) : State :=
+  if s.read = .paused && e.request.method = bytes "CONNECT" then
+    { s with read := if s.stopRequests then .discard else .head }
+  else s
+
 /-- RFC 9112 9.6: close responses stop later processing as soon as their
 head is sent, not when their content eventually finishes. -/
 def startResponse (s : State) (e : Exchange) (rest : List Exchange)
@@ -1159,9 +1169,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
         MayCloseLocally s) →
       Move cfg facts s (.app (.response r kind drain))
         (let e := if !drain && !e.received then { e with mustClose := true } else e
-         let base := if s.read = .paused && e.request.method = bytes "CONNECT" then
-             { s with read := if s.stopRequests then .discard else .head } else s
-         startResponse base e rest r kind)
+         startResponse (resumeAfterConnect s e) e rest r kind)
 
   /- RFC 9110 7.8: 100 precedes 101 even if body receipt made the ordinary
      100 obligation optional. Server handoff retains any unread request body. -/
@@ -1229,7 +1237,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
            version := ⟨1, 1⟩, status, reason := []
            headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ cfg.dateFields s.now
            content := [], codings := some [], trailers := [] }
-         startResponse s e rest r
+         startResponse (resumeAfterConnect s e) e rest r
            (if e.request.method == bytes "HEAD" then .none else .length 0))
 
 /-- RFC 9112 9: outputs are FIFO queues and remain drainable after closure

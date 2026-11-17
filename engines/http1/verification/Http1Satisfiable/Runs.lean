@@ -178,9 +178,7 @@ theorem move_processed {cfg : Config} {facts : ApplicationFacts} {s t : State} {
 def finalState (s : State) (e : Exchange) (rest : List Exchange) (r : Response) (kind : BodyKind)
     (drain : Bool) : State :=
   let e := if !drain && !e.received then { e with mustClose := true } else e
-  let base := if s.read = .paused && e.request.method = bytes "CONNECT" then
-      { s with read := if s.stopRequests then .discard else .head } else s
-  startResponse base e rest r kind
+  startResponse (resumeAfterConnect s e) e rest r kind
 
 theorem move_response {cfg : Config} {facts : ApplicationFacts} {s t : State} {r : Response}
     {k : BodyKind} {d : Bool} (hm : Move cfg facts s (.app (.response r k d)) t)
@@ -209,7 +207,7 @@ def errorState (cfg : Config) (s : State) (e : Exchange) (rest : List Exchange) 
     version := ⟨1, 1⟩, status, reason := []
     headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
     content := [], codings := some [], trailers := [] }
-  startResponse s e rest r (if e.request.method == bytes "HEAD" then .none else .length 0)
+  startResponse (resumeAfterConnect s e) e rest r (if e.request.method == bytes "HEAD" then .none else .length 0)
 
 theorem move_drive {cfg : Config} {facts : ApplicationFacts} {s t : State}
     (hm : Move cfg facts s .drive t) :
