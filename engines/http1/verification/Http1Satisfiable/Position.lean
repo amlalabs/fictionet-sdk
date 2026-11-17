@@ -444,7 +444,7 @@ theorem next_client_start {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {en
       | succ k =>
         simp only [Blanks, List.replicate_succ, List.cons_append] at hp
         exact absurd (cons_prefix_cons'.mp hp).1.symm hxb
-    rcases hins with ⟨_, hx⟩ | ⟨_, _, i', hi', hx⟩
+    rcases hins with ⟨_, _, _, hx⟩ | ⟨_, _, i', hi', hx⟩
     · rw [hone _ hx (by simp)]; exact .extra _ hs hr hpend
     · obtain ⟨c, rfl⟩ := eofInput_eof hi'
       rw [hone _ hx (by simp)]; exact .eofHead _ _ hr

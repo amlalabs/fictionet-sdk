@@ -137,12 +137,13 @@ def CodecFeedsOld (dcfg : DecoderConfig) (dec : Decoder) (server : Bool) (side :
 response body with the stream open. -/
 theorem feeds_iff_old {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side : Option Side}
     {bytes : Bytes} {conn : Http1Spec.ConnEnd} {ins : List Input}
+    (hside : side ≠ none)
     (h : ∀ sd, side = some sd → conn = .open → ¬ ((dec.read dcfg sd bytes conn).stop = some .close ∧
       stoppedInBody sd (dec.read dcfg sd bytes conn).events = true)) :
     CodecFeeds dcfg dec server side bytes conn ins ↔
       CodecFeedsOld dcfg dec server side bytes conn ins := by
   cases side with
-  | none => exact Iff.rfl
+  | none => exact False.elim (hside rfl)
   | some sd =>
     unfold CodecFeeds CodecFeedsOld
     dsimp only
