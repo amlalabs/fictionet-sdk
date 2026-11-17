@@ -139,8 +139,8 @@ engine's scope. This table names specification rules, not implementation proofs.
 | RFC 9204 4.5.1.1 | An impossible encoded Required Insert Count requires connection QPACK_DECOMPRESSION_FAILED. | `reconstructRequired`, `PrefixValid`, `receiveFrame` |
 | RFC 9204 4.5.1.2 | Base is nonnegative; reject Sign one with Required Insert Count at most Delta Base. | `prefixBase`, `PrefixValid`, `receiveFrame` |
 | RFC 9204 4.5.4, 7.1.3 | Never-indexed occurrences remain literals with the N bit set and cannot authorize insertion. | `resolveLine`, `EncodesFields`, `CanEncodeInstruction` |
-| 7.1, 10.8 | Exact payload fields, redundant lengths and clean-end truncation require H3_FRAME_ERROR at the wire boundary. | `Http3Spec.splitFrame`, `Http3Spec.checkPayload`, `Http3Spec.streamStep`, `CodecFault`, `faultResult` |
-| RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `CodecFault`, `faultResult` |
+| 7.1, 10.8 | Exact payload fields, redundant lengths and clean-end truncation require H3_FRAME_ERROR at the wire boundary. | `Http3Spec.splitFrame`, `Http3Spec.checkPayload`, `Http3Spec.streamStep`, `ReceivingSource`, `CodecFault`, `faultResult` |
+| RFC 9204 4.1.1, 7.4 | Decode integers through 62 bits; route over-limit request values to stream QPACK_DECOMPRESSION_FAILED and instruction values to their connection errors. | `Qpack.Limits`, `Qpack.sectionFail`, `Qpack.processEncoderStream`, `Qpack.processDecoderStream`, `ReceivingSource`, `CodecFault`, `faultResult` |
 
 INTERFACE
 Inputs: evidenced network or simulation setup, ordered decoded stream events, QPACK
@@ -2911,6 +2911,13 @@ def CodecFault (s : Connection) (id : Nat) (fault : Fault) : Prop :=
      (fault.error = .decompression ∧
        (r.kind = .request ∨ ∃ p, r.kind = .push p)))
 
+/-- The byte driver reports codec input only for a receiving half it still
+reads. After cancellation it discards remaining octets rather than parsing
+another HTTP/QPACK error (RFC 9000 section 3.5; RFC 9114 section 4.1.1).
+This does not recheck placement of an already admitted partial field section. -/
+def ReceivingSource (s : Connection) (id : Nat) : Prop :=
+  ∃ row, s.streams id = some row ∧ row.receivingOpen = true
+
 /-- RFC 9114 sections 4.1 and 5.2: graceful closure waits until admitted
 exchanges are complete, cancelled, or excluded by GOAWAY. -/
 def Drained (s : Connection) : Prop :=
@@ -3090,7 +3097,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | decoder (s : Connection) (id : Nat) (i : DecoderInstr) (source : ParserSource s id .decoder) :
       CoreStep c s (.decoder id i) (receiveDecoder s id i)
   | malformed (s : Connection) (id : Nat) (fault : Fault)
-      (valid : CodecFault s id fault) (escalate : Bool) :
+      (valid : CodecFault s id fault) (escalate : Bool) (source : ReceivingSource s id) :
       CoreStep c s (.malformed id fault) (faultResult c s id fault escalate)
   | finish (s : Connection) (id : Nat) (provider : ProviderStreamId id)
       (direction : ProviderReceiveDirection c.role id) :
@@ -4380,7 +4387,9 @@ any of its octets.
 * Receive: `readNext` turns the front of one stream's buffered octets into
   the next `Event`, by the stream's kind in the engine state, and
   `finishInput` turns a clean end into one. Each fault it reports is one
-  the engine accepts (`readNext_codecFault`, `finishInput_codecFault`).
+  the engine accepts (`readNext_malformed_admitted` and
+  `finishInput_malformed_admitted` in `MalformedAdmission`, combining codec
+  classification and live-source provenance).
 * Send: `StreamBytes` gives the octets a drained `Lower` command writes on
   its stream. Field sections are written for the peer's maximum table
   capacity, which `EncodesFields` also uses.
@@ -4653,8 +4662,8 @@ private theorem fieldInput_fault {a : Adapter} {c : Config} {s : Connection} {id
     · cases h
   · cases h
 
-/-- Every fault the adapter reports for a frame is one the engine accepts
-(`CoreStep.malformed`). -/
+/-- Every frame-adapter fault has the engine's codec classification.
+Admission through `CoreStep.malformed` additionally requires a live receiving source. -/
 theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
     {r : Stream} {raw : Http3Spec.RawFrame} {fault : Fault}
     (hs : s.streams id = some r) (hk : r.kind.framed = true)
@@ -4670,8 +4679,8 @@ theorem frameInput_codecFault {a : Adapter} {c : Config} {s : Connection} {id id
       | cases h
       | exact fieldInput_fault hs h
 
-/-- Every fault `readNext` reports is one the engine accepts
-(`CoreStep.malformed`). -/
+/-- Codec classification of every `readNext` fault. The live-source proof
+and combined admission theorem are in `MalformedAdmission`. -/
 theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' : Nat}
     {bytes rest : Bytes} {fault : Fault}
     (h : readNext a c s id bytes = .input (.malformed id' fault) rest) :
@@ -4691,7 +4700,8 @@ theorem readNext_codecFault {a : Adapter} {c : Config} {s : Connection} {id id' 
           | exact ⟨rfl, ⟨r, hs, Or.inr (Or.inr (Or.inl ⟨rfl, rfl, by assumption⟩))⟩⟩
           | exact frameInput_codecFault hs (by simp_all [Kind.framed]) (Read.input.inj h).1
 
-/-- Every fault `finishInput` reports is one the engine accepts. -/
+/-- Codec classification of every `finishInput` fault; `MalformedAdmission`
+combines it with live-source provenance to prove core admission. -/
 theorem finishInput_codecFault {s : Connection} {id id' : Nat} {left : Bytes} {fault : Fault}
     (h : finishInput s id left = .malformed id' fault) : id' = id ∧ CodecFault s id fault := by
   unfold finishInput at h
