@@ -99,7 +99,7 @@ theorem PromiseContinuity.increasePush (state : Connection) (maximum : Nat)
     cases old : state.sentMaximumPush with
     | none => simp [grantedPushes, old]
     | some value => have := monotone value old; simp [grantedPushes, old]; omega
-  refine ⟨le_refl _, ?_, ?_⟩
+  refine ⟨le_refl _, ?_, ?_, fun valid => valid.increasePush maximum⟩
   · intro _ push discarded
     change push < maximum + 1 ∧ push ∉ state.pushPermissions ++
       List.range' (grantedPushes state) (maximum + 1 - grantedPushes state)

@@ -68,7 +68,7 @@ theorem ReceiveWindow.sendGoaway {c : Config} {state : Connection}
       exact Or.inr ((encoding.streamCatalog id).2 ⟨row, streams ▸ found⟩)
     have startProcessed : ProcessedWithin bound announced := by
       intro id row found _ kind processed
-      exact allowed.2.2.2.2 server id row (streams ▸ found) kind processed
+      exact allowed.2.2.2.2.1 server id row (streams ▸ found) kind processed
     have result := request_goaway_fold c bound state.streamIds startWithin startProcessed
     have finalBound : (state.streamIds.foldl step announced).sentGoaway = some bound := by
       rw [fold_sent_goaway step state.streamIds announced, goaway]
