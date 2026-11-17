@@ -437,14 +437,21 @@ theorem rejected_unfinished_ok {cfg : DecoderConfig} (hS : StrictServer cfg.choi
         exact reject_any cfg input conn .methodTooLong
           (fun hno => methodLongPartialB_ok _ _ hS _ input tail conn hsc hm hno) hnr hs hs
       | false =>
+        cases h2w : secondWordLongB cfg.limits.maxTarget tail with
+        | true =>
+          simp only [hm, h2w, Bool.false_eq_true, ↓reduceIte] at hr
+          cases rejected_inj hr
+          exact reject_plain cfg input conn .badRequestLine
+            (secondWordLongB_ok _ _ hS input tail hsc ht h2w) (Or.inl rfl) hnr hs
+        | false =>
         cases ho : startLineOverB tail with
         | true =>
-          simp only [hm, ho, Bool.false_eq_true, ↓reduceIte] at hr
+          simp only [hm, h2w, ho, Bool.false_eq_true, ↓reduceIte] at hr
           cases rejected_inj hr
           exact reject_plain cfg input conn .badRequestLine
             (startLineOverB_ok _ hS input tail hsc ho) (Or.inl rfl) hnr hs
         | false =>
-          simp only [hm, ho, Bool.false_eq_true, ↓reduceIte] at hr
+          simp only [hm, h2w, ho, Bool.false_eq_true, ↓reduceIte] at hr
           simp [rejected] at hr
     | complete a b c => exact absurd hsc (hu a b c)
     | inFields _ _ _ => rw [hsc] at hr; simp [rejected] at hr
