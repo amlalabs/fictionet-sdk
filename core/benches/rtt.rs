@@ -9,14 +9,15 @@ fn main() {
         quic_normal();
         return;
     }
-    if mode == "quic-hostile" {
-        quic_hostile();
+    if quic_hostile(&mode) {
         return;
     }
     let hostile = match mode.as_str() {
         "" | "--bench" | "tcp-normal" => false,
         "tcp-hostile" => true,
-        _ => panic!("choose tcp-normal, tcp-hostile, quic-normal or quic-hostile"),
+        _ => panic!(
+            "choose tcp-normal, tcp-hostile, quic-normal, quic-hostile, quic-hostile-256 or quic-hostile-1024"
+        ),
     };
     let cfg = TcpConfig::new(1, 1000, 1000, None).unwrap();
     let mut current = Tcp::new(&cfg);
@@ -47,32 +48,25 @@ fn quic_normal() {
     let mut state = Quic::new(&cfg);
     for number in 0..10_000_000u64 {
         let sent_at = number * 10000;
-        let mut numbers = Table::<u64, (), 1>::new();
-        assert!(numbers.insert(number, ()).is_ok());
-        let mut previous = Table::<u64, (), 1>::new();
-        if number > 0 {
-            assert!(previous.insert(number - 1, ()).is_ok());
-        }
-        let mut sent = Table::<u64, Packet, 1>::new();
+        let mut newly = Table::<u64, Packet, 1>::new();
         assert!(
-            sent.insert(
-                number,
-                Packet {
-                    path: 0,
-                    sent_at,
-                    eliciting: true
-                }
-            )
-            .is_ok()
+            newly
+                .insert(
+                    number,
+                    Packet {
+                        path: 0,
+                        sent_at,
+                        eliciting: true
+                    }
+                )
+                .is_ok()
         );
         let received_at = sent_at + 1000 + number % 21;
         let ack = Ack {
             space: Space::Application,
             path: 0,
             largest: number,
-            numbers: &numbers,
-            previous: &previous,
-            sent: &sent,
+            newly: &newly,
             received_at,
             processed_at: received_at,
             delayed_for_keys: false,
@@ -88,51 +82,42 @@ fn quic_normal() {
     println!("10000000 QUIC observations including single-row record setup");
 }
 
-fn quic_hostile() {
+/// Build every ACK's fixed records inside the timed loop. Every row is newly
+/// acknowledged and the largest comes last, exercising the full sample path.
+fn hostile<const N: usize>(rounds: u64) {
     let cfg = Config::new(u64::MAX, u64::MAX).unwrap();
     let policies = Choice {
         ignore_initial_delay: false,
         skip_undercut: true,
     };
     let mut state = Quic::new(&cfg);
-    for _ in 0..64 {
-        state = Quic::expire(state);
-    }
-    let mut numbers = Table::<u64, (), 64>::new();
-    let mut previous = Table::<u64, (), 64>::new();
-    let mut sent = Table::<u64, Packet, 64>::new();
-    for number in 0..64 {
-        assert!(numbers.insert(number, ()).is_ok());
-        assert!(previous.insert(number, ()).is_ok());
-        assert!(
-            sent.insert(
-                number,
+    for round in 0..rounds {
+        let first = round * N as u64;
+        let newly = Table::from_rows(std::array::from_fn::<_, N, _>(|at| {
+            Some((
+                first + at as u64,
                 Packet {
                     path: 0,
                     sent_at: 0,
-                    eliciting: true
-                }
-            )
-            .is_ok()
-        );
-    }
-    let ack = Ack {
-        space: Space::Application,
-        path: 0,
-        largest: 63,
-        numbers: &numbers,
-        previous: &previous,
-        sent: &sent,
-        received_at: u64::MAX,
-        processed_at: u64::MAX,
-        delayed_for_keys: false,
-        confirmed: true,
-        delay: u128::MAX,
-        max_ack_delay: u64::MAX,
-        client: false,
-        peer_validated: true,
-    };
-    for _ in 0..200_000 {
+                    eliciting: at == 0,
+                },
+            ))
+        }));
+        let ack = Ack {
+            space: Space::Application,
+            path: 0,
+            largest: first + N as u64 - 1,
+            newly: &newly,
+            received_at: u64::MAX,
+            processed_at: u64::MAX,
+            delayed_for_keys: false,
+            confirmed: true,
+            delay: u128::MAX,
+            max_ack_delay: u64::MAX,
+            client: false,
+            peer_validated: true,
+        };
+        state = Quic::expire(state);
         state = Quic::receive(black_box(state), black_box(&policies), black_box(&ack));
         black_box(state.pto(
             black_box(&cfg),
@@ -144,5 +129,19 @@ fn quic_hostile() {
         ));
     }
     black_box(state);
-    println!("200000 duplicate 64-row QUIC ACKs and saturated PTO queries");
+    println!(
+        "{rounds} {N}-row QUIC ACKs including fixed record construction, expiry and saturated PTO queries"
+    );
+}
+
+/// Each size visits the same 128 million rows in total, so linear cost shows
+/// as equal times across sizes.
+fn quic_hostile(mode: &str) -> bool {
+    match mode {
+        "quic-hostile" => hostile::<64>(2_000_000),
+        "quic-hostile-256" => hostile::<256>(500_000),
+        "quic-hostile-1024" => hostile::<1024>(125_000),
+        _ => return false,
+    }
+    true
 }
