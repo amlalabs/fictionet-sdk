@@ -1393,19 +1393,94 @@ def DecodeAllowed (m : Nat) (h : FrameHeader) (p : Bytes) : Except Violation Fra
       (v.scope ≠ .connection →
         ∀ w ∈ frameViolations m h p, w.mandatory = true → w.scope ≠ .connection)
 
+/-- §4.2, §6.1, §6.2, §6.6: the padding rules a header alone decides: PADDED
+set on an empty payload, or, without PADDED, a payload shorter than its fixed
+fields. -/
+def padHeaderViolations (t : FrameType) (s : Nat) (padded : Bool) (fixed l : Nat) :
+    List Violation :=
+  if padded then (if l == 0 then [sizeViolation .padLengthMissing t s] else [])
+  else if l < fixed then [sizeViolation .tooSmall t s]
+  else []
+
+/-- §4.2, §6: the violations the 9-octet header alone shows, whatever its
+payload: a length over the receiver's SETTINGS_MAX_FRAME_SIZE `m` (§4.2), a
+length other than the fixed one of PRIORITY (§6.3), RST_STREAM (§6.4), PING
+(§6.7) and WINDOW_UPDATE (§6.9), a SETTINGS ACK that is not empty or a SETTINGS
+length that is not a multiple of 6 (§6.5), a GOAWAY shorter than its fixed
+fields (§6.8), and the padding rules `padHeaderViolations` decides. Each is a
+violation of the whole frame (`headerViolations_sub`). -/
+def headerViolations (m : Nat) (h : FrameHeader) : List Violation :=
+  let t := FrameType.ofNat h.type
+  let s := h.streamId
+  let l := h.length
+  (if m < l then [sizeViolation .exceedsMaxFrameSize t s] else []) ++
+  match t with
+  | .data => padHeaderViolations t s h.padded 0 l
+  | .headers => padHeaderViolations t s h.padded (if h.priorityFlag then 5 else 0) l
+  | .priority => if l != 5 then [sizeViolation .priorityLength t s] else []
+  | .rstStream => if l != 4 then [conn .rstStreamLength .frameSizeError] else []
+  | .settings =>
+    (if h.ack && l != 0 then [conn .settingsAckLength .frameSizeError] else []) ++
+      (if l % 6 != 0 then [conn .settingsLength .frameSizeError] else [])
+  | .pushPromise => padHeaderViolations t s h.padded 4 l
+  | .ping => if l != 8 then [conn .pingLength .frameSizeError] else []
+  | .goaway => if l < 8 then [sizeViolation .tooSmall t s] else []
+  | .windowUpdate => if l != 4 then [conn .windowUpdateLength .frameSizeError] else []
+  | .continuation => []
+  | .unknown _ => []
+
+theorem padHeaderViolations_sub (t : FrameType) (s : Nat) (padded : Bool) (fixed : Nat)
+    (p : Bytes) (v : Violation) (hv : v ∈ padHeaderViolations t s padded fixed p.length) :
+    v ∈ padViolations t s padded fixed p := by
+  unfold padHeaderViolations at hv
+  unfold padViolations
+  cases padded <;> simp only [Bool.false_eq_true, ↓reduceIte] at hv ⊢
+  · split at hv
+    · simp only [*, ↓reduceIte]
+    · cases hv
+  · split at hv
+    · simp only [*, ↓reduceIte]
+    · cases hv
+
+/-- A violation the header shows is a violation of the frame, for every
+payload of the length the header declares. -/
+theorem headerViolations_sub (m : Nat) (h : FrameHeader) (p : Bytes) (v : Violation)
+    (hl : p.length = h.length) (hv : v ∈ headerViolations m h) :
+    v ∈ frameViolations m h p := by
+  unfold headerViolations at hv
+  unfold frameViolations structuralViolations
+  rw [← hl] at hv
+  simp only [List.mem_append] at hv ⊢
+  rcases hv with hv | hv
+  · exact Or.inl (by rw [← hl]; exact hv)
+  · refine Or.inr ?_
+    generalize FrameType.ofNat h.type = t at hv ⊢
+    cases t <;> first
+      | exact padHeaderViolations_sub _ _ _ _ _ _ hv
+      | exact hv
+
 /-- What the reader reports for the received octets: a need for more octets,
-or one complete frame (its header, payload and meaning or violation) and the
-octets after it. -/
+one complete frame (its header, payload and meaning or violation) and the
+octets after it, or a frame rejected from its header alone (its header and
+violation; its payload is the `h.length` octets after the 9-octet header,
+received or not). -/
 inductive ReadResult where
   | more
   | frame (h : FrameHeader) (p : Bytes) (decoded : Except Violation Frame) (rest : Bytes)
+  | early (h : FrameHeader) (v : Violation)
 
-/-- §4.1: the reader waits exactly while no complete frame starts the octets
-(`splitFrame`); a complete frame is split off and decoded as
-`DecodeAllowed` permits. -/
+/-- §4.1, §4.2: the reader may wait while no complete frame starts the octets
+(`splitFrame`), and must not once one does; a complete frame is split off and
+decoded as `DecodeAllowed` permits. Once the 9-octet header is read, a frame
+whose header alone shows a violation (`headerViolations`) may be rejected
+without reading its payload, with the same scope rule as `DecodeAllowed`
+(a stream error only when the header shows no required connection error). -/
 def ReadAllowed (m : Nat) (bs : Bytes) : ReadResult → Prop
   | .more => splitFrame bs = none
   | .frame h p d rest => splitFrame bs = some (h, p, rest) ∧ DecodeAllowed m h p d
+  | .early h v => (∃ rest, parseHeader bs = some (h, rest)) ∧ v ∈ headerViolations m h ∧
+      (v.scope ≠ .connection →
+        ∀ w ∈ headerViolations m h, w.mandatory = true → w.scope ≠ .connection)
 
 /-- The codec (Rust `http2`):
 * `read m bs`: a `FrameParser` for the receiver's SETTINGS_MAX_FRAME_SIZE `m`,
@@ -1460,6 +1535,31 @@ example (c : Codec) (h : Obligations c) :
       obtain ⟨hmem, -⟩ := hdec
       rw [hv] at hmem
       cases hmem
+  | early h' v =>
+    obtain ⟨⟨rest, hp⟩, hmem, -⟩ := hr
+    have hh : parseHeader (encode (.settings false [])) = some (⟨0, 4, 0, false, 0⟩, []) := by
+      decide +kernel
+    have he : headerViolations minMaxFrameSize ⟨0, 4, 0, false, 0⟩ = [] := by decide +kernel
+    rw [hh] at hp
+    simp only [Option.some.injEq, Prod.mk.injEq] at hp
+    obtain ⟨rfl, -⟩ := hp
+    rw [he] at hmem
+    cases hmem
+
+/-- §4.2, §6.3: the 9-octet header of a PRIORITY frame on stream 3 declaring
+four octets may be rejected with the stream FRAME_SIZE_ERROR before any of its
+payload arrives. -/
+example : ReadAllowed minMaxFrameSize (encodeHeader ⟨4, 2, 0, false, 3⟩)
+    (.early ⟨4, 2, 0, false, 3⟩ ⟨.priorityLength, .stream 3, .frameSizeError, true⟩) :=
+  ⟨⟨[], by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
+
+/-- §4.2: the header of a HEADERS frame on stream 1 declaring 2^14 + 1 octets,
+over the default SETTINGS_MAX_FRAME_SIZE, may be rejected with the connection
+FRAME_SIZE_ERROR before any of its payload arrives. -/
+example : ReadAllowed minMaxFrameSize (encodeHeader ⟨2 ^ 14 + 1, 1, 0, false, 1⟩)
+    (.early ⟨2 ^ 14 + 1, 1, 0, false, 1⟩
+      ⟨.exceedsMaxFrameSize, .connection, .frameSizeError, true⟩) :=
+  ⟨⟨[], by decide +kernel⟩, by decide +kernel, by decide +kernel⟩
 
 end Interface
 

@@ -4,8 +4,11 @@ open Lake DSL
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 require protoQpackSpec from "../../../qpack/verification/spec"
 require wirePrelude from "../../../../codec/verification/prelude"
+require httpSemanticsSpec from "../../../../specs/http-semantics"
 
 package protoHttp3Spec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
 @[default_target] lean_lib Http3ProtoSpec
+@[default_target] lean_lib Http3Streaming
+@[default_target] lean_lib Http3Payload

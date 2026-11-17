@@ -1537,6 +1537,7 @@ example :
     v.must = [.conn .idError, msgErr] ∧ ¬ Allowed v (.streamError .messageError) ∧
       Allowed v (.connError .idError) ∧ Allowed v (.connError .messageError) := by
   refine ⟨by decide +kernel, ?_, ?_, ?_⟩ <;> simp (config := { decide := true }) [Allowed]
+  exact Or.inr (Or.inl (Or.inl (by decide +kernel)))
 
 /-- SP and HTAB around a field value are not invalid characters (§10.3, RFC 9110 §5.5),
 and the evaluated value excludes them: " trailers " is TE "trailers". -/
