@@ -162,7 +162,8 @@ Both client and server roles, push, CONNECT, informational responses, trailers,
 dynamic QPACK and early data are included. SHOULD requirements are obligations
 of this specification. Explicit MAY choices are transition alternatives.
 Startup and decoder feedback are serviced at send opportunities, independently
-of receipt. Progress obligations below rule out a permanently undrained queue.
+of receipt. Progress is conditional on actual driver opportunities and outlet
+room. No engine can force the world or stream provider to poll an outlet.
 
 Lower.encoder and Lower.decoder transfer complete typed instructions to the
 QPACK codec. It selects bytes satisfying Qpack.EncoderInstrOctets or
@@ -2556,35 +2557,169 @@ inductive Run (c : Config) : Connection → List Event → Connection → Prop w
       (step : Step c s event next) (tail : Run c next rest final) :
       Run c s (event :: rest) final
 
-/-- RFC 9114 sections 4.1, 4.6, 5.1 and 6.2.1; RFC 9204 sections
-2.2.1 and 2.2.2: scheduling obligations. Every persistent enabled item is
-eventually serviced; blocked DATA remains within QUIC flow-control accounting.
-Finite prefixes need not have drained every queue at their last event. -/
-def Progress (_c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
-  (∀ n, (states n).closed = false →
-    (states n).opening = none → nextCritical (states n) ≠ none →
-    ∃ m, n ≤ m ∧ ((states m).closed = true ∨
-      events m = .sendOpportunity)) ∧
-  (∀ n id r, (states n).streams id = some r → r.pending ≠ [] →
-    DependenciesPresent (states n) r → PushReady (states n) r →
-    ∃ m, n ≤ m ∧ ((states m).closed = true ∨
-      (∃ a b repair, events m = .resume id a b repair) ∨
-      ∃ next, (states m).streams id = some next ∧ next.receivingOpen = false)) ∧
-  (∀ n push p, (states n).pushes push = some p → p.fields = none → p.stream ≠ none →
-    ∃ m, n ≤ m ∧ ((states m).closed = true ∨ events m = .expirePush push ∨
-      ∃ next, (states m).pushes push = some next ∧ next.fields ≠ none)) ∧
-  (∀ n, (states n).lower ≠ [] → ∃ m low up,
-    n ≤ m ∧ events m = .drain low up ∧ 0 < low) ∧
-  (∀ n, (states n).upper ≠ [] → ∃ m low up,
-    n ≤ m ∧ events m = .drain low up ∧ 0 < up)
+/-- A call opportunity supplied by the surrounding driver. Lower room is an
+actual provider acceptance opportunity; upper room is an actual world poll.
+Service opportunities reserve room for that call's mandatory effects before
+being offered. A blocked receive source stays with the provider, which owns
+flow-control credit. Selecting which ready stream to service is a scheduler
+duty, independent of network delivery, peer credit, and application polling. -/
+inductive Opportunity where
+  | lower (room : Nat)
+  | upper (room : Nat)
+  | service
+  | resume (stream : Nat) (duplicates excess repair : Bool)
+  | expire (push : Nat)
+
+/-- Only the permitted prefix is offered during startup. Testing the whole
+outlet would incorrectly hide an open request behind a later application write. -/
+noncomputable def startupPrefix : List Lower → Nat := by
+  classical
+  exact fun outputs => match outputs with
+  | [] => 0
+  | out :: rest => if StartupOutput out then 1 + startupPrefix rest else 0
+
+theorem startupPrefix_length (outputs : List Lower) : startupPrefix outputs ≤ outputs.length := by
+  induction outputs with
+  | nil => simp [startupPrefix]
+  | cons out rest ih =>
+    simp only [startupPrefix, List.length_cons]
+    split <;> omega
+
+theorem startupPrefix_permitted (outputs : List Lower) (count : Nat) (fits : count ≤ startupPrefix outputs) :
+    ∀ out ∈ outputs.take count, StartupOutput out := by
+  induction outputs generalizing count with
+  | nil => simp
+  | cons head rest ih =>
+    cases count with
+    | zero => simp
+    | succ count =>
+      simp only [startupPrefix] at fits
+      split at fits
+      next permitted =>
+        intro out member
+        simp only [List.take_succ_cons, List.mem_cons] at member
+        rcases member with rfl | member
+        · exact permitted
+        · exact ih count (by omega) out member
+      next => omega
+
+noncomputable def lowerAllowance (s : Connection) : Nat :=
+  if s.closed = false ∧ s.localControl = none then startupPrefix s.lower else s.lower.length
+
+theorem lowerAllowance_length (s : Connection) : lowerAllowance s ≤ s.lower.length := by
+  unfold lowerAllowance
+  split
+  · exact startupPrefix_length s.lower
+  · exact Nat.le_refl _
+
+/-- RFC 9114 sections 4.6, 6.2.1 and 7.2.4.2; RFC 9204 sections 2.2.1
+and 2.2.2. This is the reference decision for one offered service turn.
+It never waits for peer HTTP traffic before starting control or feedback.
+No opportunity means no scheduling promise, including after connection close.
+The old unconditional drain clauses were unsatisfiable when a consumer
+stopped polling; none of these RFC sections requires a consumer to poll. -/
+noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Option Event := by
+  classical
+  exact fun opportunity => match opportunity with
+  | .lower room =>
+    let count := min room (lowerAllowance s)
+    if 0 < count then some (.drain count 0) else none
+  | .upper room =>
+    let count := min room s.upper.length
+    if 0 < count then some (.drain 0 count) else none
+  | .service =>
+    if s.closed = false ∧ InputReady c s .sendOpportunity ∧
+      ((s.opening = none ∧ nextCritical s ≠ none) ∨
+        (s.localDecoder ≠ none ∧ (s.qpack.feedback ≠ [] ∨ s.qpack.reportedReceived < s.qpack.decoding.insertCount)))
+    then some .sendOpportunity else none
+  | .resume id duplicates excess repair =>
+    if s.closed = false ∧ InputReady c s (.resume id duplicates excess repair) ∧
+      ∃ r, s.streams id = some r ∧ r.receivingOpen = true ∧ r.pending ≠ [] ∧
+        DependenciesPresent s r ∧ PushReady s r
+    then some (.resume id duplicates excess repair) else none
+  | .expire push =>
+    if s.closed = false ∧ InputReady c s (.expirePush push) ∧
+      ∃ p, s.pushes push = some p ∧ p.fields = none ∧ p.stream ≠ none ∧
+        p.firstSeen + c.pushWaitMilliseconds ≤ s.now
+    then some (.expirePush push) else none
+
+/-- Progress constrains the driver at real opportunities. It does not assume
+future network progress or consumer room. Eventual service additionally needs
+a fair scheduler that offers persistent ready work. Safety of finite Runs is
+independent of that external fairness premise. -/
+def Progress (c : Config) (states : Nat → Connection) (events : Nat → Event)
+    (opportunities : Nat → Option Opportunity) : Prop :=
+  ∀ n opportunity event, opportunities n = some opportunity →
+    dispatch c (states n) opportunity = some event → events n = event
+
+/-- Every actual output poll chosen by dispatch is a legal drain even when
+the connection is closed or an early-data barrier is pending. -/
+theorem dispatch_lower_step (c : Config) (s : Connection) (room : Nat) (event : Event)
+    (chosen : dispatch c s (.lower room) = some event) :
+    ∃ after, Step c s event after := by
+  classical
+  simp only [dispatch] at chosen
+  split at chosen
+  next ready =>
+    cases chosen
+    refine ⟨_, Or.inr ⟨min room (lowerAllowance s), 0, rfl,
+      Nat.le_trans (Nat.min_le_right _ _) (lowerAllowance_length s), Nat.zero_le _, ?_, rfl⟩⟩
+    intro live starting
+    apply startupPrefix_permitted
+    simp [lowerAllowance, live, starting]
+  next => cases chosen
+
+theorem dispatch_upper_step (c : Config) (s : Connection) (room : Nat) (event : Event)
+    (chosen : dispatch c s (.upper room) = some event) :
+    ∃ after, Step c s event after := by
+  classical
+  simp only [dispatch] at chosen
+  split at chosen
+  · cases chosen
+    exact ⟨_, Or.inr ⟨0, min room s.upper.length, rfl, Nat.zero_le _,
+      Nat.min_le_right _ _, by simp, rfl⟩⟩
+  · cases chosen
+
+/-- The reference driver never proposes an impossible semantic step. Capacity
+and source ownership are supplied by the real opportunity at the engine join. -/
+theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) (event : Event)
+    (chosen : dispatch c s opportunity = some event) : ∃ after, Step c s event after := by
+  classical
+  cases opportunity with
+  | lower room => exact dispatch_lower_step c s room event chosen
+  | upper room => exact dispatch_upper_step c s room event chosen
+  | service =>
+    simp only [dispatch] at chosen
+    split at chosen
+    next ready =>
+      cases chosen
+      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _, .core _ (.startup s), .inl rfl, rfl⟩⟩
+    next => cases chosen
+  | resume id duplicates excess repair =>
+    simp only [dispatch] at chosen
+    split at chosen
+    next ready =>
+      cases chosen
+      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _, .core _ (.resume s id duplicates excess repair), .inl rfl, rfl⟩⟩
+    next => cases chosen
+  | expire push =>
+    simp only [dispatch] at chosen
+    split at chosen
+    next ready =>
+      cases chosen
+      obtain ⟨p, found, unknown, stream, due⟩ := ready.2.2
+      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
+        .core _ (.expirePush s push p found unknown stream due), .inl rfl, rfl⟩⟩
+    next => cases chosen
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
 its valid initial state, stateful transitions and scheduling obligations. -/
-def Conforms (trust : SetupTrust) (c : Config) (states : Nat → Connection) (events : Nat → Event) : Prop :=
+def Conforms (trust : SetupTrust) (c : Config) (states : Nat → Connection) (events : Nat → Event)
+    (opportunities : Nat → Option Opportunity) : Prop :=
   ConfigValid c ∧ NegotiatedValid c (states 0).negotiated ∧
   SetupEvidence trust c (states 0).negotiated ∧
   states 0 = initial c (states 0).negotiated ∧
-  (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events
+  (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events opportunities
 
 /-! RFC examples at the typed codec boundary. Byte-level versions of all five
 RFC 9204 Appendix B exchanges are checked in the imported QPACK specification.
@@ -2716,6 +2851,33 @@ example :
   simp [NegotiatedValid, config, negotiated, Http3Stream.counterBound, ascii]
   decide +kernel
 def fresh : Connection := initial config negotiated
+
+example : dispatch config fresh .service = some .sendOpportunity := by
+  simp [dispatch, fresh, initial, InputReady, nextCritical]
+
+example : dispatch config
+    { fresh with lower := [.requestOpen ⟨0, 0, .uni⟩, .raw 0 [1]] } (.lower 2) =
+    some (.drain 1 0) := by
+  simp [dispatch, lowerAllowance, fresh, initial, startupPrefix, StartupOutput]
+
+/-- Withheld consumer room permits an undrained terminal notification. -/
+example : dispatch config { fresh with closed := true, upper := [.closed .idleTimeout] } (.upper 0) = none := by
+  simp [dispatch]
+
+example : dispatch config { fresh with closed := true, upper := [.closed .idleTimeout] } (.upper 1) =
+    some (.drain 0 1) := by simp [dispatch]
+
+example : Progress config (fun _ => fresh) (fun _ => .tick 0) (fun _ => none) := by
+  intro _ _ _ impossible
+  cases impossible
+
+/-- Ignoring an offered poll with room is a driver violation. -/
+example : ¬ Progress config
+    (fun _ => { fresh with closed := true, upper := [.closed .idleTimeout] })
+    (fun _ => .tick 0) (fun _ => some (.upper 1)) := by
+  intro violated
+  have impossible := violated 0 (.upper 1) (.drain 0 1) rfl (by simp [dispatch])
+  cases impossible
 
 def tableConfig : Config := { config with localSettings := [⟨1, 34⟩] }
 def tableReady : Connection := { fresh with peerEncoder := some 3 }
@@ -3035,10 +3197,10 @@ any of its octets.
   its stream. Field sections are written for the peer's maximum table
   capacity, which `EncodesFields` also uses.
 
-`Progress` is a property of the driver that supplies send opportunities,
-resumes, expiries and drains, not of a step function, so it is not an
-obligation here. `Obligations`, at the end, is what an implementation
-proves. -/
+`Progress` is a property of the driver at supplied opportunities.
+`Obligations.drive` requires its actual decision to agree with `dispatch`.
+Fair offering of persistent ready work remains a separate scheduler premise.
+`Obligations`, at the end, is what an implementation proves. -/
 
 namespace Interface
 
@@ -3417,6 +3579,7 @@ structure Engine (σ : Type) where
   read : σ → Nat → Bytes → Read
   finish : σ → Nat → Bytes → Event
   write : σ → Lower → WriteResult
+  drive : Config → σ → Opportunity → Option Event
   view : σ → Connection
 
 /-- The states reached from a start with `config` and valid negotiated facts. -/
@@ -3507,6 +3670,10 @@ structure Obligations {σ : Type} (trust : SetupTrust) (a : Adapter) (impl : Eng
   that its pending commands have encodings and legal transport operands. -/
   write : ∀ config st out, ConfigValid config → impl.Reachable trust config st →
     WriteAllowed (impl.view st).peerSettings.table out (impl.write st out)
+  /-- Actual decisions discharge the offered service turn. This does not
+  authorize fabricating an opportunity or treating network silence as credit. -/
+  drive : ∀ config st opportunity, ConfigValid config → impl.Reachable trust config st →
+    impl.drive config st opportunity = dispatch config (impl.view st) opportunity
 
 /-- An implementation that meets `Obligations` starts in a valid initial
 state and runs as the spec's `Run` over every list of inputs it takes. -/
