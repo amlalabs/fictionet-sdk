@@ -164,6 +164,16 @@ impl Class for FieldByte {
     }
 }
 
+/// The octets of a line with no control character, but SP: those inside a
+/// word of a start-line.
+pub(super) struct WordByte;
+impl Class for WordByte {
+    #[inline]
+    fn has(byte: u8) -> bool {
+        is_field_byte(byte) & (byte != b' ')
+    }
+}
+
 /// Every octet but CR and LF.
 pub(super) struct NotCrLf;
 impl Class for NotCrLf {

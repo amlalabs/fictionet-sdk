@@ -330,11 +330,13 @@ pub(super) struct Connection {
     pub(super) valid: bool,
     pub(super) close: bool,
     pub(super) keep_alive: bool,
+    pub(super) upgrade: bool,
 }
 
 struct Options {
     close: bool,
     keep_alive: bool,
+    upgrade: bool,
 }
 
 impl Member for Options {
@@ -347,6 +349,9 @@ impl Member for Options {
         if same(option, b"keep-alive") {
             self.keep_alive = true;
         }
+        if same(option, b"upgrade") {
+            self.upgrade = true;
+        }
         end != start
     }
 }
@@ -357,12 +362,14 @@ pub(super) fn connection(section: &[u8], rows: &[Row], first: usize, sender: boo
     let mut options = Options {
         close: false,
         keep_alive: false,
+        upgrade: false,
     };
     if first == 0 {
         return Connection {
             valid: true,
             close: false,
             keep_alive: false,
+            upgrade: false,
         };
     }
     let valid = list(section, rows, first, &mut options, sender);
@@ -370,7 +377,42 @@ pub(super) fn connection(section: &[u8], rows: &[Row], first: usize, sender: boo
         valid,
         close: valid & options.close,
         keep_alive: valid & options.keep_alive,
+        upgrade: valid & options.upgrade,
     }
+}
+
+struct Protocols {
+    count: usize,
+}
+
+impl Member for Protocols {
+    /// `protocol = protocol-name [ "/" protocol-version ]`, both tokens
+    /// (RFC 9110 7.8; `protocol`).
+    fn member(&mut self, section: &[u8], rows: &[Row], cursor: &mut Cursor) -> bool {
+        let (start, end) = cursor.token(section);
+        if end == start {
+            return false;
+        }
+        self.count = self.count.wrapping_add(1);
+        if cursor.peek(section) != b'/' as u16 {
+            return true;
+        }
+        cursor.bump(rows);
+        let (version, version_end) = cursor.token(section);
+        version_end != version
+    }
+}
+
+/// Whether the Upgrade field whose first line is row `first` plus one
+/// names a protocol: `Upgrade = #protocol` with a member (RFC 9110 7.8;
+/// `UpgradeValue`, `upgradeList`). `first` is zero when the section has no
+/// Upgrade field.
+pub(super) fn upgrade(section: &[u8], rows: &[Row], first: usize) -> bool {
+    if first == 0 {
+        return false;
+    }
+    let mut protocols = Protocols { count: 0 };
+    list(section, rows, first, &mut protocols, false) & (protocols.count != 0)
 }
 
 /// `Transfer-Encoding = #transfer-coding` (RFC 9112 6.1;

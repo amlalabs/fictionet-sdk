@@ -90,6 +90,7 @@ def http1.decoder.Decoder.request_done
     | http1.lines.Found.BareLf => ok http1.head.Extent.Unsplittable
     | http1.lines.Found.Start _ => ok http1.head.Extent.Cut
     | http1.lines.Found.TooLarge => ok http1.head.Extent.Over
+    | http1.lines.Found.BareLfOver => ok http1.head.Extent.UnsplittableOver
   let (rh, a, verdict) ←
     match found with
     | http1.lines.Found.More =>
@@ -165,6 +166,21 @@ def http1.decoder.Decoder.request_done
       ok (http1.head.RequestHead.EMPTY, self.rows, http1.head.Verdict.Rejected
         re)
     | http1.lines.Found.TooLarge =>
+      do
+      let bytes ←
+        if self.buffered
+        then
+          do
+          let s ← lift (Array.to_slice self.buffer)
+          http1.class.part s 0#usize self.filled
+        else ok rest
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
+      let (verdict1, s1, rh1) ←
+        http1.head.request_head bytes self.scanner s self.config extent
+          self.request
+      let a1 := to_slice_mut_back s1
+      ok (rh1, a1, verdict1)
+    | http1.lines.Found.BareLfOver =>
       do
       let bytes ←
         if self.buffered

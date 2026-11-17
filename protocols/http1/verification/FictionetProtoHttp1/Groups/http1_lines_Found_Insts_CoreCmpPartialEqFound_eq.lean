@@ -42,6 +42,7 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
       | http1.lines.Found.BareLf => ok true
       | http1.lines.Found.Start _ => ok true
       | http1.lines.Found.TooLarge => ok true
+      | http1.lines.Found.BareLfOver => ok true
     | http1.lines.Found.EndOver __self_0 =>
       match other with
       | http1.lines.Found.More => ok true
@@ -51,6 +52,7 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
       | http1.lines.Found.BareLf => ok true
       | http1.lines.Found.Start _ => ok true
       | http1.lines.Found.TooLarge => ok true
+      | http1.lines.Found.BareLfOver => ok true
     | http1.lines.Found.BareLf => ok true
     | http1.lines.Found.Start __self_0 =>
       match other with
@@ -62,7 +64,9 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
         http1.lines.StartFlaw.Insts.CoreCmpPartialEqStartFlaw.eq __self_0
           __arg1_0
       | http1.lines.Found.TooLarge => ok true
+      | http1.lines.Found.BareLfOver => ok true
     | http1.lines.Found.TooLarge => ok true
+    | http1.lines.Found.BareLfOver => ok true
   else ok false
 
 /-- Trait implementation: [fictionet_proto_http1::http1::lines::{impl core::cmp::PartialEq<fictionet_proto_http1::http1::lines::Found> for fictionet_proto_http1::http1::lines::Found}]

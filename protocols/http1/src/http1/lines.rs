@@ -12,7 +12,7 @@
 //! first octet. When more octets arrive, the slice grows and the scan goes
 //! on from where it stopped; nothing is looked at twice.
 
-use super::class::{FieldByte, NotCrLf, NotLf, NotSp, at, part, scan, tail};
+use super::class::{FieldByte, NotCrLf, NotLf, NotSp, WordByte, at, part, scan, tail};
 use fictionet_codec::ascii::{Token, leading_short};
 
 /// One line of a section: where its octets are, and what the parser found
@@ -91,6 +91,9 @@ pub(super) struct Bounds {
     pub(super) counts_end: bool,
     /// The longest field line (`FieldLineTooLong`).
     pub(super) max_line: usize,
+    /// An LF with no CR before it is reported whatever limit it passes: a
+    /// client's order (the reference's `trailerRun` and `responseOpen`).
+    pub(super) lf_first: bool,
 }
 
 /// Where the scan stands inside the line it is in.
@@ -150,6 +153,9 @@ pub(super) enum Found {
     Start(StartFlaw),
     /// The field section or one of its lines is over its limit.
     TooLarge,
+    /// An LF with no CR before it, and with it the field section or the
+    /// line it is in is over its limit.
+    BareLfOver,
 }
 
 /// Finds the lines of one section.
@@ -227,6 +233,27 @@ impl Scanner {
             pending,
             flawed: self.dirty | self.bare,
         }
+    }
+
+    /// After a scan found a limit passed: how many octets of the section had
+    /// been read when it first was. The scan may have looked further, to
+    /// the end of the octets it was given or of the line.
+    pub(super) fn over_at(&self, bytes: &[u8], bounds: &Bounds) -> usize {
+        let mut first = usize::MAX;
+        let section = self
+            .section
+            .saturating_add(bounds.max_section)
+            .saturating_add(1);
+        if section <= self.at {
+            first = section;
+        }
+        if self.line_over(bounds, self.length(), at(bytes, self.line)) {
+            let line = self.line.saturating_add(bounds.max_line).saturating_add(1);
+            if line < first {
+                first = line;
+            }
+        }
+        first
     }
 
     /// Whether the start-line has been read to its end.
@@ -422,6 +449,11 @@ impl Scanner {
             end.wrapping_sub(self.line)
         };
         let first = at(bytes, self.line);
+        if self.started & !empty & self.line_over(bounds, length, first) {
+            // The line stays the unfinished one, so that `tail` and
+            // `over_at` still describe it.
+            return Found::TooLarge;
+        }
         let started = self.started;
         let line = self.line;
         self.line = next;
@@ -459,9 +491,6 @@ impl Scanner {
                 return Found::EndOver(next);
             }
             return Found::End(next);
-        }
-        if self.line_over(bounds, length, first) {
-            return Found::TooLarge;
         }
         if !found.bare_cr & (first != b' ' as u16) & (first != b'\t' as u16) {
             self.proper = true;
@@ -573,16 +602,19 @@ impl Scanner {
         if !bounds.words {
             return section;
         }
-        // A request-line of eight octets has no word over a limit of eight
-        // or more, and no ninth octet after a second SP.
-        let mut least = 8usize;
-        if bounds.max_method < least {
-            least = bounds.max_method;
+        // A request-line, as far as its SP were found (`words` has found
+        // every SP read: an SP ends the run this offset is for). Its word
+        // in progress passes no limit up to here (`start_flaw`).
+        if self.spaces == 0 {
+            return self.line.saturating_add(bounds.max_method);
         }
-        if bounds.max_target < least {
-            least = bounds.max_target;
+        if self.spaces == 1 {
+            return self
+                .first_sp
+                .saturating_add(bounds.max_target)
+                .saturating_add(1);
         }
-        self.line.saturating_add(least)
+        self.second_sp.saturating_add(9)
     }
 
     /// Whether the scan can move: octets are left in the window, or a line
@@ -620,7 +652,7 @@ impl Scanner {
     /// Reads on in `bytes`, which starts at the section's first octet and
     /// holds everything scanned before. Lines found go to `rows`. A result
     /// other than `More` is final.
-    #[inline]
+    #[inline(always)]
     pub(super) fn scan<const LINES: usize>(
         &mut self,
         bytes: &[u8],
@@ -630,8 +662,14 @@ impl Scanner {
         if matches!(self.phase, Phase::Plain) & (bytes.len() <= self.quiet(bounds)) {
             // Far from every limit: a run of plain octets needs no window
             // and no judging. This is the whole step when the octets end
-            // inside the run, as when they come one at a time.
-            self.at = self.at.wrapping_add(scan::<FieldByte>(bytes, self.at));
+            // inside the run, as when they come one at a time. In a
+            // request-line the run stops at an SP, which moves its limits.
+            let run = if self.started | !bounds.words {
+                scan::<FieldByte>(bytes, self.at)
+            } else {
+                scan::<WordByte>(bytes, self.at)
+            };
+            self.at = self.at.wrapping_add(run);
             if self.at >= bytes.len() {
                 return Found::More;
             }
@@ -639,7 +677,9 @@ impl Scanner {
         self.lines(bytes, rows, bounds)
     }
 
-    /// `scan`, from any place in a line and up to any limit.
+    /// `scan`, from any place in a line and up to any limit. Kept out of
+    /// line so that `scan` stays the few instructions of its fast path.
+    #[inline(never)]
     fn lines<const LINES: usize>(
         &mut self,
         bytes: &[u8],
@@ -671,12 +711,12 @@ impl Scanner {
                     return Found::Start(flaw);
                 }
             }
-            if self.started {
+            if self.started & !bounds.lf_first {
                 if self.section_over(bounds, end) {
-                    return Found::TooLarge;
+                    return Found::BareLfOver;
                 }
                 if self.line_over(bounds, self.length(), at(bytes, self.line)) {
-                    return Found::TooLarge;
+                    return Found::BareLfOver;
                 }
             }
         }

@@ -50,7 +50,8 @@ def http1.decoder.bounds
           whole := false,
           max_section := limits.max_header,
           counts_end := true,
-          max_line := limits.max_field_line
+          max_line := limits.max_field_line,
+          lf_first := false
         }
     else
       ok
@@ -62,7 +63,8 @@ def http1.decoder.bounds
           whole := true,
           max_section := limits.max_header,
           counts_end := true,
-          max_line := core.num.Usize.MAX
+          max_line := core.num.Usize.MAX,
+          lf_first := true
         }
   else
     ok
@@ -74,7 +76,8 @@ def http1.decoder.bounds
         whole := false,
         max_section := limits.max_trailer,
         counts_end := false,
-        max_line := limits.max_field_line
+        max_line := limits.max_field_line,
+        lf_first := (¬ server)
       }
 
 /-- [fictionet_proto_http1::http1::decoder::{fictionet_proto_http1::http1::decoder::Decoder<HEAD, LINES>}::new]:

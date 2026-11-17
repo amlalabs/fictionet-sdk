@@ -44,5 +44,9 @@ structure http1.head.ResponseHead where
   kind : http1.head.BodyKind
   codings : Std.Usize
   after : http1.head.After
+  connection_close : Bool
+  connection_upgrade : Bool
+  upgrade : Bool
+  transfer_encoding : Bool
 
 end fictionet_proto_http1

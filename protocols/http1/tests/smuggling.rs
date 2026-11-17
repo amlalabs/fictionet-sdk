@@ -339,6 +339,12 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
         refused(b"GET / HTTP/1.1xxxx\nHost: a\r\n\r\n"),
         (BadRequestLine, Vec::new())
     );
+    // An LF with no CR before it that passes the header limit: the limit,
+    // whatever the lines before it hold.
+    let filler = format!("Y: {}\r\n", long(100)).repeat(2);
+    let wire = format!("GET / HTTP/1.1\r\nHost : a\r\n{filler}X: {}\n", long(33));
+    assert_eq!(wire.len() - 16, LIMITS.max_header + 1);
+    assert_eq!(refused(wire.as_bytes()), (HeaderTooLarge, b"GET".to_vec()));
     // A head just within every limit is read.
     let value = long(LIMITS.max_field_line - 3);
     let within = format!(
@@ -404,6 +410,31 @@ fn a_trailer_section_is_refused_at_the_octet_that_rules_it_out() {
         let seen = same_at_every_cut(wire.as_bytes(), None, false);
         assert_eq!(seen.len(), 1, "{trailers:?}: {seen:?}");
     }
+    // An LF with no CR before it ends no line. For a server a limit passed
+    // with it comes first; a client reports the malformed body.
+    let over = format!("{head}A: {}\n", "b".repeat(LIMITS.max_trailer));
+    let seen = same_at_every_cut(over.as_bytes(), None, false);
+    assert_eq!(seen[1], Seen::Broken(TrailerTooLarge), "{seen:?}");
+    let short = format!("{head}A: b\n");
+    let seen = same_at_every_cut(short.as_bytes(), None, false);
+    assert_eq!(seen[1], Seen::Broken(BadChunked), "{seen:?}");
+    let response = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nA: b\n";
+    let seen = same_at_every_cut(response.as_bytes(), Some(&[Asked::Other]), false);
+    assert_eq!(seen[1], Seen::Broken(BadChunked), "{seen:?}");
+    // A line that passes its limit before it turns bad is too large, and
+    // one that turns bad first is malformed, however the stream is cut.
+    let long_then_bad = format!(
+        "{head}A: b\r\nC: {}\0\r\n\r\n",
+        "d".repeat(LIMITS.max_field_line)
+    );
+    let seen = same_at_every_cut(long_then_bad.as_bytes(), None, false);
+    assert_eq!(seen[1], Seen::Broken(TrailerTooLarge), "{seen:?}");
+    let bad_then_long = format!(
+        "{head}A: b\r\nC \0{}\r\n\r\n",
+        "d".repeat(LIMITS.max_field_line)
+    );
+    let seen = same_at_every_cut(bad_then_long.as_bytes(), None, false);
+    assert_eq!(seen[1], Seen::Broken(BadChunked), "{seen:?}");
     // RFC 9110 5.4: a server answers a trailer section over its limit.
     let wire = format!("{head}A: {}", "b".repeat(LIMITS.max_trailer));
     let seen = same_at_every_cut(wire.as_bytes(), None, false);
