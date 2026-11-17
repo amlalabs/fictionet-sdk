@@ -9,3 +9,9 @@ package networkProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
 
 @[default_target] lean_lib NetHeader
+
+@[default_target] lean_lib NetSorted
+
+@[default_target] lean_lib NetLookup
+
+@[default_target] lean_lib NetRouteFacts

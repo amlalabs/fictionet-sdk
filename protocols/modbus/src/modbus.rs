@@ -3,7 +3,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::{Borrowed, Seq, Span};
-use fictionet_codec::{Fed, Flaw, Layout, layout};
+use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
 /// The mandatory Modbus TCP service port.
@@ -125,10 +125,195 @@ pub fn encode_exception(function: u8, code: u8) -> Option<ExceptionEmitter> {
     }
 }
 
+/// The four functions whose request is a start address and a quantity.
+#[derive(Clone, Copy, Debug)]
+pub enum ReadFunction {
+    Coils,
+    DiscreteInputs,
+    HoldingRegisters,
+    InputRegisters,
+}
+
+layout! {
+    /// Data after the function byte in a primary-table read request.
+    pub struct ReadRange {
+        start: u16 be,
+        quantity: u16 be,
+    }
+}
+
+/// Device-independent rejection of a primary-table read request. The
+/// application still checks whether the addressed items exist.
+#[derive(Clone, Copy, Debug)]
+pub enum ReadError {
+    PduTooLong,
+    LengthMismatch,
+    QuantityOutOfRange,
+    AddressOutOfRange,
+}
+
+/// Decode data after a read function byte. Quantities are checked before
+/// addresses, as required by the function diagrams.
+pub fn read_request(function: ReadFunction, data: &[u8]) -> Result<ReadRange, ReadError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(ReadError::PduTooLong);
+    }
+    if data.len() != 4 {
+        return Err(ReadError::LengthMismatch);
+    }
+    let mut parser = ReadRange::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    match parser.next() {
+        Some(Ok(Fed::Last(range))) => validate_read(function, range),
+        _ => Err(ReadError::LengthMismatch),
+    }
+}
+
+fn read_limit(function: ReadFunction) -> u16 {
+    match function {
+        ReadFunction::Coils => 2000,
+        ReadFunction::DiscreteInputs => 2000,
+        ReadFunction::HoldingRegisters => 125,
+        ReadFunction::InputRegisters => 125,
+    }
+}
+
+fn validate_read(function: ReadFunction, range: ReadRange) -> Result<ReadRange, ReadError> {
+    let max = read_limit(function);
+    if range.quantity == 0 {
+        return Err(ReadError::QuantityOutOfRange);
+    }
+    if range.quantity > max {
+        return Err(ReadError::QuantityOutOfRange);
+    }
+    if range.start as u32 + range.quantity as u32 > 65536 {
+        return Err(ReadError::AddressOutOfRange);
+    }
+    Ok(range)
+}
+
+fn read_code(function: ReadFunction) -> u8 {
+    match function {
+        ReadFunction::Coils => 1,
+        ReadFunction::DiscreteInputs => 2,
+        ReadFunction::HoldingRegisters => 3,
+        ReadFunction::InputRegisters => 4,
+    }
+}
+
+/// A read function byte followed by its start address and quantity.
+pub type ReadEmitter =
+    Seq<<u8 as Layout<'static>>::Emitter, <ReadRange as Layout<'static>>::Emitter>;
+
+/// Emit a primary-table read PDU. Invalid quantities and address spans
+/// produce no bytes, using the same checks as the request decoder.
+pub fn encode_read(function: ReadFunction, range: ReadRange) -> Option<ReadEmitter> {
+    let range = match validate_read(function, range) {
+        Ok(range) => range,
+        Err(_) => return None,
+    };
+    let code = read_code(function);
+    let head = match u8::emitter(&code, &[]) {
+        Ok(head) => head,
+        Err(_) => return None,
+    };
+    let body = match ReadRange::emitter(&range, &[]) {
+        Ok(body) => body,
+        Err(_) => return None,
+    };
+    Some(Seq::new(head, body))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn read_emission_obeys_each_function_range_and_output_cut() {
+        for (function, code, max) in [
+            (ReadFunction::Coils, 1, 2000u16),
+            (ReadFunction::DiscreteInputs, 2, 2000),
+            (ReadFunction::HoldingRegisters, 3, 125),
+            (ReadFunction::InputRegisters, 4, 125),
+        ] {
+            for quantity in [1, max] {
+                for start in [0, (65536u32 - u32::from(quantity)) as u16] {
+                    let [a1, a0] = start.to_be_bytes();
+                    let [q1, q0] = quantity.to_be_bytes();
+                    for room in 1..=5 {
+                        let emitter = encode_read(function, ReadRange { start, quantity }).unwrap();
+                        assert_eq!(emit_in(emitter, room), [code, a1, a0, q1, q0]);
+                    }
+                }
+            }
+            for range in [
+                ReadRange {
+                    start: 0,
+                    quantity: 0,
+                },
+                ReadRange {
+                    start: 0,
+                    quantity: max + 1,
+                },
+                ReadRange {
+                    start: u16::MAX,
+                    quantity: 2,
+                },
+            ] {
+                assert!(encode_read(function, range).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn reads_check_lengths_quantities_and_the_last_address() {
+        for (function, max) in [
+            (ReadFunction::Coils, 2000u16),
+            (ReadFunction::DiscreteInputs, 2000),
+            (ReadFunction::HoldingRegisters, 125),
+            (ReadFunction::InputRegisters, 125),
+        ] {
+            for quantity in 0..=u16::MAX {
+                let [hi, lo] = quantity.to_be_bytes();
+                let result = read_request(function, &[0, 0, hi, lo]);
+                if quantity == 0 || quantity > max {
+                    assert!(matches!(result, Err(ReadError::QuantityOutOfRange)));
+                } else {
+                    let range = result.unwrap();
+                    assert_eq!(range.start, 0);
+                    assert_eq!(range.quantity, quantity);
+                    let start = (65536u32 - u32::from(quantity)) as u16;
+                    let [s1, s0] = start.to_be_bytes();
+                    assert!(read_request(function, &[s1, s0, hi, lo]).is_ok());
+                    if quantity > 1 {
+                        let [s1, s0] = (start + 1).to_be_bytes();
+                        assert!(matches!(
+                            read_request(function, &[s1, s0, hi, lo]),
+                            Err(ReadError::AddressOutOfRange)
+                        ));
+                    }
+                }
+            }
+            for length in [0, 1, 2, 3, 5, 252] {
+                assert!(matches!(
+                    read_request(function, &vec![255; length]),
+                    Err(ReadError::LengthMismatch)
+                ));
+            }
+            for length in [253, 65536] {
+                assert!(matches!(
+                    read_request(function, &vec![255; length]),
+                    Err(ReadError::PduTooLong)
+                ));
+            }
+            assert!(matches!(
+                read_request(function, &[255, 255, 0, 0]),
+                Err(ReadError::QuantityOutOfRange)
+            ));
+        }
+    }
 
     #[test]
     fn exceptions_preserve_every_response_byte_and_code() {
