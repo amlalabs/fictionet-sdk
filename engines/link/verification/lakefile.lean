@@ -4,7 +4,7 @@ open Lake DSL
 require linkSpec from "../../../protocols/link/verification/spec"
 
 package linkEngineSpec where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib LinkEngineSpec
 
@@ -20,6 +20,6 @@ package linkEngineSpec where
 
 @[default_target] lean_lib ReceiveCapacity
 
-@[default_target] lean_lib Satisfiable
-
 @[default_target] lean_lib HistoryCapacity
+
+@[default_target] lean_lib LinkSatisfiable
