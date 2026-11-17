@@ -3,6 +3,7 @@ import Http3ProtoSpec
 import Http3Writing
 import Http3Fields
 import Http3Message
+import Http3MessageStream
 import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
@@ -716,6 +717,9 @@ structure Stream where
   isLocal : Bool
   receiving : Message := {}
   sending : Message := {}
+  /-- RFC 9110 sections 6.4.1 and 8.6: the live sender retains fields,
+  cached decisions and a bounded count, never a body or frame history. -/
+  sender : Http3Spec.MessageStream.Sender := {}
   requestFields : List FieldLine := []
   /-- The actual URI-owner input for a locally generated request. It is not
   reconstructed from the fields later in a completion proof. -/
@@ -761,6 +765,12 @@ structure HttpServices where
   cacheableResponse : List FieldLine → List FieldLine → Prop
   /-- RFC 9114 section 4.3.1: scheme definitions decide mandatory authority. -/
   mandatoryAuthority : Bytes → Prop
+  /-- Shared sending policy supplied by the HTTP owner for the actual request.
+  The engine installs the actual target and HTTP/3 version context below. -/
+  sending : List FieldLine → HttpSemantics.SendContext
+  /-- RFC 9110 section 8.6: the hypothetical GET/200 representation length
+  for HEAD/304 is application knowledge, not the response's declared value. -/
+  representation : List FieldLine → List FieldLine → Option Nat
 
 /-- RFC 9114 sections 3.2, 6 and 10: integration configuration.
 The static dictionary is the exact RFC 9204 Appendix A dictionary supplied
@@ -778,6 +788,9 @@ structure Config where
   idleTimeoutMilliseconds : Nat
   maximumRememberedPushes : Nat
   maximumUnknownBytes : Nat
+  /-- Local API storage bounds trusted submissions. Incoming fields use the
+  advertised setting instead. The shared sender reports capacity refusal. -/
+  senderLimits : Http3Spec.MessageStream.Limits := ⟨Http3Spec.varintMax, Http3Spec.varintMax⟩
 
 /-- RFC 9114 sections 6.1, 6.2, 7.2.4.1 and 10.5: SHOULD-level transport
 and resource provisions are part of conformance.
@@ -2061,9 +2074,42 @@ example : ¬ TargetMatches (fun _ => False) (emptyPathTarget "GET") (targetField
   revert spelling
   decide +kernel
 
+/-- RFC 9110 sections 6 and 9: the HTTP owner supplies sending policy for
+this request. A local request installs its actual URI-owner target; HTTP/1.0
+peer framing is inapplicable to HTTP/3. -/
+def sendContext (c : Config) (request : List FieldLine) (target : Option Target) :
+    HttpSemantics.SendContext :=
+  let supplied := c.http.sending request
+  { supplied with target := target.getD supplied.target, peerHttp10 := false }
+
+def requestSender (c : Config) (target : Target) (fields : List FieldLine) :=
+  Http3Spec.MessageStream.send c.senderLimits (sendContext c fields (some target))
+    (.request target.method) none {} (.headers fields)
+
+def requestMethod (r : Stream) : HttpSemantics.Bytes :=
+  Http3Spec.semanticsBytes ((values r.requestFields ":method").headD [])
+
+def senderKind (c : Config) (r : Stream) : HttpSemantics.MessageKind :=
+  if c.role == .server then .response (requestMethod r) (r.sending.status.getD 0)
+  else .request (requestMethod r)
+
+def advanceSender (c : Config) (r : Stream) (input : Http3Spec.MessageStream.Input) :=
+  Http3Spec.MessageStream.send c.senderLimits (sendContext c r.requestFields r.requestTarget)
+    (senderKind c r) (c.http.representation r.requestFields r.sender.headers) r.sender input
+
+/-- RFC 9110 sections 6.4.1 and 8.6: complete output is checked against the
+shared HTTP predicate. The old frame-local checks missed method restrictions,
+trailer policy, and the representation length required for HEAD and 304. -/
+def SenderComplete (c : Config) (r : Stream) : Bool :=
+  Http3Spec.Message.sendCheck (sendContext c r.requestFields r.requestTarget)
+    (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+    (Http3Spec.Fields.projectFields r.sender.headers) r.sender.count
+    (Http3Spec.Fields.projectFields r.sender.trailers)
+
 /-- RFC 9114 sections 3.1, 3.3, 4.1, 5.2 and 10.9: clients open exactly
 one authenticated request per fresh stream, use known peer limits, and apply
-the replay gate to early requests. -/
+the replay gate to early requests. Shared sender admission checks the actual
+method and target before emitting the first HEADERS. -/
 def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
     (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
@@ -2071,16 +2117,17 @@ def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
   RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches c.http.mandatoryAuthority target fields ∧
   (target.authority = none → values fields "host" = []) ∧ c.http.authoritative fields ∧
   (s.earlyPending = true → c.http.replaySafe fields) ∧
-  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit
+  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  (requestSender c target fields).1 = .emitted (.headers fields)
 
 /-- RFC 9114 section 4.1: a local request starts the sending direction
 without waiting for any response bytes. -/
 def sendRequest (c : Config) (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
     (sec : Section) : Connection :=
-  let m : Message := { phase := .body, fields := fields, length := contentLength fields }
+  let m : Message := { phase := .body }
   let s' := { s with availableBidi := none }
   let s' := putStream s' id
-    { kind := .request, isLocal := true, sending := m,
+    { kind := .request, isLocal := true, sending := m, sender := (requestSender c target fields).2,
       requestFields := fields, requestTarget := some target }
   emit (afterSendSection c s' id sec) [.frame id (.headers sec)] []
 
@@ -2113,16 +2160,22 @@ def sendHeaders (c : Config) (s : Connection) (id : Nat) (fields : List FieldLin
         if ¬ ResponseSendFields r fields status then none else
         let final := 200 ≤ status
         let tunnel := decide (SuccessfulConnect r status)
+        let shared := Http3Spec.MessageStream.send c.senderLimits
+          (sendContext c r.requestFields r.requestTarget) (.response (requestMethod r) status)
+          (c.http.representation r.requestFields fields) {} (.headers fields)
+        if shared.1 ≠ .emitted (.headers fields) then none else
         let m := if final then
-          { r.sending with phase := .body, fields := fields, length := contentLength fields, status := some status }
+          { r.sending with phase := .body, status := some status }
           else r.sending
-        let next := putStream s id { r with sending := m, tunnel := r.tunnel || tunnel }
+        let next := putStream s id { r with sending := m, sender := if final then shared.2 else r.sender, tunnel := r.tunnel || tunnel }
         some (emit (afterSendSection c next id sec) [.frame id (.headers sec)]
           (if tunnel then [.tunnel id] else []))
       | .body =>
         if ¬ Fields fields (decide (SendingResponse c r)) true then none
         else
-          let next := putStream s id { r with sending := { r.sending with phase := .trailers } }
+          let shared := advanceSender c r (.headers fields)
+          if shared.1 ≠ .emitted (.headers fields) then none else
+          let next := putStream s id { r with sending := { r.sending with phase := .trailers }, sender := shared.2 }
           some (emit (afterSendSection c next id sec) [.frame id (.headers sec)] [])
       | _ => none
 
@@ -2138,17 +2191,21 @@ def MaySendContent (c : Config) (r : Stream) : Prop :=
 sent; declared lengths cannot be overrun. An individual DATA frame must have
 an encodable length. The old unchecked length admitted outputs which the
 writer could never encode. Local callers retain a refused input and can submit
-smaller chunks; this is not a new receive-side limit. -/
+smaller chunks; this is not a new receive-side limit. The cumulative content
+counter, including tunnel bytes, stays in the stream offset domain (RFC 9000
+sections 4.1 and 16); the former tunnel branch had an unbounded natural count. -/
 def sendData (c : Config) (s : Connection) (id : Nat) (bytes : Bytes) : Option Connection := by
   classical
   exact if ¬ VarInt bytes.length then none else do
     let r ← s.streams id
     if r.sendingOpen = false ∨ r.sending.phase ≠ .body ∨
-      (bytes ≠ [] ∧ ¬ MaySendContent c r) then none
+      (bytes ≠ [] ∧ ¬ MaySendContent c r) ∨
+      ¬ VarInt (r.sending.content + bytes.length) then none
     else
       let m := { r.sending with content := r.sending.content + bytes.length }
-      if LengthApplies r m ∧ ∃ n, m.length = some n ∧ n < m.content then none
-      else some (emit (putStream s id { r with sending := m }) [.frame id (.data bytes)] [])
+      let shared := advanceSender c r (.data bytes)
+      if r.tunnel = false ∧ shared.1 ≠ .emitted (.data bytes) then none else
+      some (emit (putStream s id { r with sending := m, sender := if r.tunnel then r.sender else shared.2 }) [.frame id (.data bytes)] [])
 
 theorem sendData_length {c : Config} {s next : Connection} {id : Nat} {bytes : Bytes}
     (accepted : sendData c s id bytes = some next) : VarInt bytes.length := by
@@ -2161,20 +2218,57 @@ theorem sendData_unencodable (c : Config) (s : Connection) (id : Nat) (bytes : B
 
 /-- RFC 9114 sections 4.1 and 4.4: sending FIN is independent of receipt.
 A CONNECT half-close is deferred while the upper layer still expects data. -/
-def finishSending (s : Connection) (id : Nat) (tunnelDataExpected : Bool) : Option Connection := by
+def finishSending (c : Config) (s : Connection) (id : Nat) (tunnelDataExpected : Bool) : Option Connection := by
   classical
   exact do
     let r ← s.streams id
     if r.sendingOpen = false ∨ r.sending.phase = .initial ∨
-      ¬ LengthComplete r r.sending ∨ (r.tunnel = true ∧ tunnelDataExpected = true) then none
+      (r.tunnel = true ∧ tunnelDataExpected = true) ∨
+      SenderComplete c r = false ∨
+      (advanceSender c r .finish).1 ≠ .emitted .finish then none
     else
-      let next := putStream s id { r with sendingOpen := false, sending := { r.sending with phase := .finished, complete := true } }
+      let next := putStream s id { r with sendingOpen := false, sender := (advanceSender c r .finish).2, sending := { r.sending with phase := .finished, complete := true } }
       let next := match r.kind with
         | .push push => match next.pushes push with
           | none => next
           | some p => putPush next push { p with delivered := true }
         | _ => next
       some (emit next [.finish id] [])
+
+/-- Every actual accepted FIN has passed the shared complete-message check.
+This conclusion uses the transition, not a premise asserting a good cache or
+an already valid message. The body's bytes are a ghost witness of its count. -/
+theorem finishSending_checked {c : Config} {s next : Connection} {id : Nat} {expected : Bool}
+    (accepted : finishSending c s id expected = some next) :
+    ∃ r, s.streams id = some r ∧ SenderComplete c r = true := by
+  classical
+  cases found : s.streams id with
+  | none => simp [finishSending, found] at accepted
+  | some r =>
+    refine ⟨r, rfl, ?_⟩
+    by_contra incomplete
+    have bad : SenderComplete c r = false := Bool.eq_false_iff.mpr incomplete
+    simp [finishSending, found, bad] at accepted
+
+theorem senderComplete_shared {c : Config} {r : Stream} (checked : SenderComplete c r = true)
+    (content : HttpSemantics.Bytes) (count : content.length = r.sender.count) :
+    HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+      (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+      ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+        Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  apply (Http3Spec.Message.sendCheck_meaning _ _ _ _ _ _).1
+  simpa only [count, SenderComplete] using checked
+
+theorem finishSending_shared {c : Config} {s next : Connection} {id : Nat} {expected : Bool}
+    (accepted : finishSending c s id expected = some next) :
+    ∃ r, s.streams id = some r ∧ ∀ content : HttpSemantics.Bytes,
+      content.length = r.sender.count →
+      HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+        (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+        ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+          Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  obtain ⟨r, found, checked⟩ := finishSending_checked accepted
+  exact ⟨r, found, fun content count => senderComplete_shared checked content count⟩
 
 /-- RFC 9114 sections 4.6 and 7.2.5: promises are server-only, bounded,
 identical on reuse, and cease entirely after peer GOAWAY. -/
@@ -2550,7 +2644,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : sendData c s id bytes = some next) :
       CoreStep c s (.data id bytes) next
   | finishSending (s next : Connection) (id : Nat) (expected : Bool)
-      (valid : finishSending s id expected = some next) :
+      (valid : finishSending c s id expected = some next) :
       CoreStep c s (.finishSending id expected) next
   | promise (s : Connection) (parent push : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : CanPromise c s parent push fields sec overrideLimit) :
@@ -2654,7 +2748,41 @@ def completeResponse (c : Config) (s : Connection) (id : Nat) (fields : List Fie
   let r ← headers.streams id
   if r.sending.phase ≠ .body then none else
   let sent ← if body.isEmpty then some headers else sendData c headers id body
-  finishSending sent id false
+  finishSending c sent id false
+
+theorem completeResponse_finish {c : Config} {s next : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} {body : Bytes}
+    (accepted : completeResponse c s id fields sec body = some next) :
+    ∃ before, finishSending c before id false = some next := by
+  unfold completeResponse at accepted
+  cases headers : sendHeaders c s id fields sec true with
+  | none => simp [headers] at accepted
+  | some h =>
+    simp only [headers, bind, Option.bind] at accepted
+    cases stream : h.streams id with
+    | none => simp [stream] at accepted
+    | some r =>
+      simp only [stream] at accepted
+      split at accepted
+      · cases accepted
+      · split at accepted
+        · exact ⟨h, accepted⟩
+        · cases data : sendData c h id body with
+          | none => simp [data] at accepted
+          | some sent => exact ⟨sent, by simpa only [data, Option.bind_some] using accepted⟩
+
+theorem completeResponse_shared {c : Config} {s next : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} {body : Bytes}
+    (accepted : completeResponse c s id fields sec body = some next) :
+    ∃ (before : Connection) (r : Stream), before.streams id = some r ∧ ∀ content : HttpSemantics.Bytes,
+      content.length = r.sender.count →
+      HttpSemantics.SentMessageValid .http3 (sendContext c r.requestFields r.requestTarget)
+        (senderKind c r) (c.http.representation r.requestFields r.sender.headers)
+        ⟨Http3Spec.Fields.projectFields r.sender.headers, content,
+          Http3Spec.Fields.projectFields r.sender.trailers⟩ := by
+  obtain ⟨before, finished⟩ := completeResponse_finish accepted
+  obtain ⟨r, found, valid⟩ := finishSending_shared finished
+  exact ⟨before, r, found, valid⟩
 
 /-- RFC 9114 sections 4.1.1, 4.1.2, 4.2.2 and 8; RFC 9110 section
 10.1.1: permitted alternatives preserve the detected cause and checked output.
@@ -3141,7 +3269,8 @@ def config : Config where
   localSettings := [⟨0x21, 0⟩, ⟨6, 16384⟩]
   staticTable := normativeStaticTable
   http := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
-    fun _ => False, fun _ _ => False, HttpScheme⟩
+    fun _ => False, fun _ _ => False, HttpScheme,
+    fun _ => Http3Spec.Message.Examples.context "GET", fun _ _ => none⟩
   maxBidirectional := 0
   bidirectionalCredit := 0
   maxUnidirectional := 3
@@ -4150,16 +4279,31 @@ example : ¬ SectionFits 0 (literalSection []) Http3Spec.varintMax := by
   unfold VarInt at bound
   simp at bound
 
-def dataExample : Connection := putStream Examples.fresh 0
-  { kind := .request, isLocal := true, sending := { phase := .body } }
+def dataStream : Stream :=
+  { kind := .request, isLocal := true, sending := { phase := .body },
+    requestFields := targetFields "GET" "/", requestTarget := some (emptyPathTarget "GET"),
+    sender := (requestSender Examples.config (emptyPathTarget "GET") (targetFields "GET" "/")).2 }
+
+def dataExample : Connection := putStream Examples.fresh 0 dataStream
+
+theorem dataExample_sender (bytes : Bytes) (fits : bytes.length ≤ Http3Spec.varintMax) :
+    (advanceSender Examples.config dataStream (.data bytes)).1 =
+      .emitted (.data bytes) := by
+  have cache : dataStream.sender.cache = ⟨true, true, .absent⟩ := by decide +kernel
+  have phase : dataStream.sender.phase = .content := by decide +kernel
+  have count : dataStream.sender.count = 0 := by decide +kernel
+  simp [advanceSender, Http3Spec.MessageStream.send, cache, phase, count,
+    Http3Spec.MessageStream.SendCache.permits, Http3Spec.MessageStream.Length.prefix, Nat.not_lt.mpr fits]
 
 example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next := by
+  have shared := dataExample_sender [1, 2] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   simp [sendData, dataExample, putStream, VarInt, Http3Spec.varintMax,
-    MaySendContent, SendingResponse, Examples.config]
+    MaySendContent, SendingResponse, Examples.config, dataStream, shared]
 
 example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
   refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
-  exact ⟨{ kind := .request, isLocal := true, sending := { phase := .body } },
+  exact ⟨dataStream,
     by simp [dataExample, putStream], rfl, Or.inl rfl⟩
 
 example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) = none := by
@@ -4765,16 +4909,20 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
 
 example : ((admissionExample ⟨3, 0, 0, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
+  have shared := dataExample_sender [1] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
-    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
+    Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame,
     Output.applicationCharge, Output.mandatoryCharge, Output.Mandatory,
     Output.deferred, outstandingStorage]
 
 example : (admissionExample ⟨2, 0, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
+  have shared := dataExample_sender [1] (by decide)
+  simp [dataStream, Examples.config, Http3Spec.varintMax] at shared
   unfold Engine.step Engine.submit admissionExample
   simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
-    SendingResponse, Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve,
+    SendingResponse, Examples.config, dataStream, shared, VarInt, Http3Spec.varintMax, emit, Output.reserve,
     Output.lower, Output.frame, Output.deferred, outstandingStorage, Output.applicationCharge,
     Output.mandatoryCharge, Output.Mandatory]
 
