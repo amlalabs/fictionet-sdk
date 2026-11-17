@@ -73,7 +73,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 5.2 | Sent GOAWAY identifiers never increase; increasing receipt requires connection H3_ID_ERROR. | `CanGoaway`, `controlFrame` |
 | 5.4 | Without GOAWAY, unfinished requests might have been processed. | `closeNotifications`, `RetrySafe` |
 | 6.1 | A server-initiated bidirectional stream requires connection H3_STREAM_CREATION_ERROR. | `peerOpen` |
-| RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing live row; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
+| RFC 9000 2.1; RFC 9204 4.4.1, 4.4.2 | Newly opened peer streams have 62-bit IDs, the peer initiator bit, and no existing row or retained push backlink; lifetime non-reuse remains a provider trace duty. Decoder feedback retains those IDs. | `ProviderStreamId`, `ProviderPeerStream`, `ProviderFreshStream`, `ProviderNoRetainedAlias`, `ProviderNames`, `CoreStep.peerOpen`, `LowerOperands`, `run_queue_encodable` |
 | 6.2, 6.2.2; RFC 9000 16 | Decoded stream types and push IDs are variable-length integers. | `CoreStep.prefix`, `CoreStep.pushId`, `Refinement.parsed_varint_admitted` |
 | 6.1, 6.2, 7.1; RFC 9204 4.2, 4.5 | Dispatch bytes by the live receiving stream's grammar; derive frame and section values from their actual protocol parse. | `ParserSource`, `FramedSource`, `decodePeerFrame`, `completedPeerSection`, `Refinement.readNext_frame_admitted` |
 | 6.2 | Permit at least three peer unidirectional streams. | `ConfigValid` |
@@ -2965,9 +2965,17 @@ server-initiated bidirectional streams still reach HTTP's rejection rule. -/
 def ProviderPeerStream (c : Config) (id : Nat) : Prop :=
   ProviderStreamId id ∧ id % 2 = (if c.role = .client then 1 else 0)
 
-/-- A newly opened stream has no existing live row. Lifetime non-reuse is
-the separate ProviderNames trace duty, so no unbounded ID bitmap is retained. -/
-def ProviderFreshStream (s : Connection) (id : Nat) : Prop := s.streams id = none
+/-- RFC 9000 section 2.1: an opened identity cannot reuse a stream still
+named by retained push state, even after its HTTP stream row was retired.
+This is a bounded consequence of the provider's lifetime non-reuse duty. -/
+def ProviderNoRetainedAlias (s : Connection) (id : Nat) : Prop :=
+  ∀ push previous, s.pushes push = some previous → previous.stream ≠ some id
+
+/-- A newly opened stream has no existing row or retained push backlink.
+Lifetime non-reuse remains the separate ProviderNames trace duty; HTTP does
+not keep an unbounded set of previously opened identities. -/
+def ProviderFreshStream (s : Connection) (id : Nat) : Prop :=
+  s.streams id = none ∧ ProviderNoRetainedAlias s id
 
 def FramedSource (row : Stream) : Prop :=
   row.receivingOpen = true ∧
