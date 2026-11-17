@@ -35,7 +35,7 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
-    `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.DeclineFrame,
+    `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.ClientOfferBytes, `DhcpEngineSpec.DeclineFrame,
     `DhcpEngineSpec.TranslatedCodec, `DhcpEngineSpec.ClientSession,
     `DhcpEngineSpec.Work, `DhcpEngineSpec.AdapterPreservation,
     `DhcpEngineSpec.WorkInputDomain,

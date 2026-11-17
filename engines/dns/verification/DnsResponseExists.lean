@@ -45,7 +45,7 @@ theorem responseMessage_ready {cfg : Config} {q : Dns.Message} {p : AnswerPlan}
 theorem normalizedResponse_sender_fields {cfg : Config} {q : Dns.Message} {p : AnswerPlan} {held : List Dns.RR}
     (hp : p.rcode < 4096) (hno : q.opt? = none → p.rcode < 16)
     (hquestions : q.header.opcode.val = 0 ∨ Dns.UnsupportedQuestionError q.header.opcode p.rcode)
-    (hallowed : p.rcode ≤ 5 ∨ p.rcode = 16)
+    (hallowed : p.rcode ≤ Dns.Rcode.yxDomain ∨ p.rcode = 16)
     (ha : ∀r ∈ p.answer, Ready r) (hn : ∀r ∈ p.authority, Ready r)
     (hh : ∀r ∈ held, Ready r) (haddr : ∀r ∈ held, r.type.val = 1 ∨ r.type.val = 28) :
     Dns.SenderRules (normalizedPacket held (responseMessage cfg q p)) := by
@@ -93,7 +93,7 @@ theorem normalizedResponse_sender_fields {cfg : Config} {q : Dns.Message} {p : A
     exact responseMessage_questions_bound cfg q p hquestions
 
 theorem normalizedResponse_sender {cfg : Config} {q : Dns.Message} {p : AnswerPlan} {held : List Dns.RR}
-    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ 5 ∨ p.rcode = 16)
+    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ Dns.Rcode.yxDomain ∨ p.rcode = 16)
     (ha : ∀r ∈ p.answer, Ready r) (hn : ∀r ∈ p.authority, Ready r)
     (hh : ∀r ∈ held, Ready r) (haddr : ∀r ∈ held, r.type.val = 1 ∨ r.type.val = 28) :
     Dns.SenderRules (normalizedPacket held (responseMessage cfg q p)) :=
@@ -141,7 +141,7 @@ theorem normalizedResponse_options {cfg : Config} {q : Dns.Message} {p : AnswerP
     rfl
 
 theorem normalizedResponse_to {cfg : Config} {q : Dns.Message} {p : AnswerPlan} {held : List Dns.RR}
-    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ 5 ∨ p.rcode = 16)
+    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ Dns.Rcode.yxDomain ∨ p.rcode = 16)
     (ha : ∀r ∈ p.answer, Ready r) (hn : ∀r ∈ p.authority, Ready r)
     (hh : ∀r ∈ held, Ready r) (haddr : ∀r ∈ held, r.type.val = 1 ∨ r.type.val = 28)
     (hauth : ∀r ∈ p.authority, r.type.val = 2 ∨ r.type.val = 6)
@@ -163,7 +163,7 @@ theorem normalizedResponse_pool {cfg : Config} {q : Dns.Message} {p : AnswerPlan
   exact ⟨y,hy,sameRR_trans hrep hsame⟩
 
 theorem response_wire_exists {cfg : Config} {q : Dns.Message} {p : AnswerPlan} {held : List Dns.RR} {budget : Nat}
-    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ 5 ∨ p.rcode = 16)
+    (hcode : ResponseCode q p.rcode) (hallowed : p.rcode ≤ Dns.Rcode.yxDomain ∨ p.rcode = 16)
     (hq : ∀qn ∈ q.question, qn.qname.Valid)
     (ha : ∀r ∈ p.answer, Ready r) (hn : ∀r ∈ p.authority, Ready r)
     (hh : ∀r ∈ held, Ready r) (haddr : ∀r ∈ held, r.type.val = 1 ∨ r.type.val = 28)

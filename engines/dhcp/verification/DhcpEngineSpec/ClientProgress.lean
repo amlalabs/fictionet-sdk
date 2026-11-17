@@ -12,47 +12,53 @@ set_option maxRecDepth 16384
 def OffersValid (s : ClientState) : Prop :=
   ∀ offer ∈ s.offers, offer.serverId.isSome = true
 
+private def ForOffers (p : Message → Prop) (s : ClientState) : Prop :=
+  ∀ m ∈ s.offers, p m
+
 private theorem timer_offers {c : ClientConfig} {r : Entropy} {s t : ClientState}
-    (step : ClientTimer c r s t) (valid : OffersValid s) : OffersValid t := by
+    {p : Message → Prop} (step : ClientTimer c r s t) (valid : ForOffers p s) :
+    ForOffers p t := by
   cases step
   all_goals
     simp only [chooseOffer, startClient, retryClient, giveUpClient, beginRenewal,
       expireClient, newTransaction, emitClient, restartClient, scheduleRetry, scheduleRenewal]
-    repeat' first | exact valid | split | (simp [OffersValid])
+    repeat' first | exact valid | split | (simp [ForOffers])
 
 private theorem pump_offers {c : ClientConfig} {r : Entropy} {s t : ClientState}
-    (step : ClientPump c r s t) : OffersValid s → OffersValid t := by
+    {p : Message → Prop} (step : ClientPump c r s t) : ForOffers p s → ForOffers p t := by
   induction step with
   | done => exact id
   | full => exact id
   | step timer _ ih => intro valid; exact ih (timer_offers timer valid)
 
 private theorem input_offers {c : ClientConfig} {r : Entropy} {s t : ClientState} {m : Message}
-    (step : ClientInputStep c r s m t) (valid : OffersValid s) : OffersValid t := by
+    {p : Message → Prop} (step : ClientInputStep c r s m t) (valid : ForOffers p s)
+    (received : s.phase = .selecting → actionable c s m = true → p m) : ForOffers p t := by
   cases step with
-  | offer actionable phase =>
-    have server : m.serverId.isSome = true := by
-      grind only [DhcpEngineSpec.actionable]
-    change ∀ offer ∈ s.offers ++ [m], offer.serverId.isSome = true
+  | offer enabled phase =>
+    change ∀ offer ∈ s.offers ++ [m], p offer
     intro offer member
     rcases List.mem_append.mp member with old | fresh
     · exact valid offer old
     · rw [List.mem_singleton] at fresh
       subst offer
-      exact server
+      exact received phase enabled
   | discard => exact valid
   | inform => exact valid
-  | nak => simp [OffersValid, nakClient, restartClient]
+  | nak => simp [ForOffers, nakClient, restartClient]
   | ack =>
     simp only [acceptAck, expireClient, restartClient]
-    repeat' first | exact valid | split | (simp [OffersValid])
+    repeat' first | exact valid | split | (simp [ForOffers])
 
 private theorem operation_offers {c : ClientConfig} {r : Entropy} {s t : ClientState}
-    {action : ClientAction} {observation : ClientObservation}
-    (step : ClientOperation c r s action observation t) (valid : OffersValid s) : OffersValid t := by
+    {action : ClientAction} {observation : ClientObservation} {p : Message → Prop}
+    (step : ClientOperation c r s action observation t) (valid : ForOffers p s)
+    (received : ∀ m u, action = .receive m → u.phase = .selecting →
+      actionable c u m = true → p m) :
+    ForOffers p t := by
   cases step with
   | tick advance => cases advance with | current pump => exact pump_offers pump valid
-  | receive pump _ input => exact input_offers input (pump_offers pump valid)
+  | receive pump _ input => exact input_offers input (pump_offers pump valid) (received _ _ rfl)
   | fullReceive pump _ | fullProbe pump _ _ _ | staleProbe pump _ | busy pump _ =>
     exact pump_offers pump valid
   | drainEmpty | drain => exact valid
@@ -60,13 +66,25 @@ private theorem operation_offers {c : ClientConfig} {r : Entropy} {s t : ClientS
     have middle := pump_offers pump valid
     simp only [bindClient, declineClient, bootClient, startInform, releaseClient,
       beginRenewal, newTransaction, scheduleRetry, scheduleRenewal, emitClient, restartClient]
-    repeat' first | exact middle | split | (simp [OffersValid])
+    repeat' first | exact middle | split | (simp [ForOffers])
+
+/-- A retained offer either survives a transition or comes from its
+actionable receive. The property is independent of client configuration. -/
+theorem transition_offer_property {c : ClientConfig} {r : Entropy} {s t : ClientState}
+    {action : ClientAction} {observation : ClientObservation} {p : Message → Prop}
+    (step : ClientTransition c r s action observation t) (valid : ∀ m ∈ s.offers, p m)
+    (received : ∀ m u, action = .receive m → u.phase = .selecting →
+      actionable c u m = true → p m) :
+    ∀ m ∈ t.offers, p m := by
+  cases step with
+  | step operation pump => exact pump_offers pump (operation_offers operation valid received)
 
 theorem transition_offers {c : ClientConfig} {r : Entropy} {s t : ClientState}
     {action : ClientAction} {observation : ClientObservation}
     (step : ClientTransition c r s action observation t) (valid : OffersValid s) : OffersValid t := by
-  cases step with
-  | step operation pump => exact pump_offers pump (operation_offers operation valid)
+  refine transition_offer_property step valid ?_
+  intro m u _ phase enabled
+  grind only [DhcpEngineSpec.actionable]
 
 theorem run_offers {c : ClientConfig} {r : Entropy} {actions observations s}
     (run : ClientRun c r actions observations s) : OffersValid s := by
