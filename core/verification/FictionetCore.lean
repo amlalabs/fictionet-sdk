@@ -177,4 +177,5 @@ public import FictionetCore.Groups.table_Table_get
 public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetCore.Groups.table_Table_insert
 public import FictionetCore.Groups.table_Table_remove
+public import FictionetCore.Groups.timers_TimerArmError
 public import FictionetCore.Groups.timers_TimerTable

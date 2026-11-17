@@ -96,11 +96,10 @@ and every Lean package that requires it.
   case-only registered-name comparison. `DomainNameUriFacts.lean` states the
   specification's scanner recurrence without importing translated code.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
-  and `timers_refines`: the translated `TimerTable` meets
-  `TimersSpec.RequiredRowKeysRefinementAtEveryCapacity` (the spec package in
-  `timers-spec`) at every capacity, keyed by the rows of a table that size.
-  This is the restricted in-range row contract; the complete public API
-  is specified separately by `TimersSpec.RequiredRowRefinement`.
+  and `timers_refines`: for every row count `N` and capacity `C` a `usize`
+  holds, the translated `TimerTable<N, C>` meets
+  `TimersSpec.RequiredRowRefinement N C` (the spec package in `timers-spec`)
+  over every `usize` row, rows past `N` included, and every `u64` time.
   `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
   `core/src/entropy.rs`. For the stream, every generator value whose
