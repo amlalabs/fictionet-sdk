@@ -38,18 +38,49 @@ theorem quic_send_width (acked : Option Nat) (pn width : Nat)
         SerialArithmetic.Quic.FieldLength, SerialArithmetic.Quic.window, valid, earlier,
         QuicSpec.PnLenOk]
 
-/-- The protocol's reconstruction relation and the checked Appendix decoder
-disagree at exhaustion. This is an explicit obstruction to receive agreement. -/
-theorem quic_exhaustion_disagreement :
-    QuicSpec.PnDecode (2 ^ 62) 1 1 (2 ^ 62 - 255) ∧
+/-- Receive agreement: on a valid history, field length and low-bit field, the
+checked decoder returns exactly the protocol's recovered packet number when it
+is in range (RFC 9000 section 12.3), and rejects otherwise. -/
+theorem quic_receive (largest : Option Nat) (octets truncated full : Nat)
+    (history : SerialArithmetic.Quic.LargestValid largest)
+    (fits : SerialArithmetic.Quic.FieldLength octets)
+    (low : truncated < SerialArithmetic.Quic.window octets) :
+    SerialArithmetic.Quic.decode largest octets truncated = some full ↔
+      QuicSpec.PnDecode (SerialArithmetic.Quic.expected largest) octets truncated full ∧
+        full < 2 ^ 62 := by
+  unfold SerialArithmetic.Quic.decode
+  simp only [history, fits, low, and_self, ite_true]
+  unfold QuicSpec.PnDecode
+  change (if SerialArithmetic.Quic.appendixCandidate _ octets truncated < 2 ^ 62 then
+      some (SerialArithmetic.Quic.appendixCandidate _ octets truncated) else none) = some full ↔
+    full = SerialArithmetic.Quic.appendixCandidate _ octets truncated ∧ full < 2 ^ 62
+  split_ifs with inRange
+  · constructor
+    · intro same
+      cases same
+      exact ⟨rfl, inRange⟩
+    · rintro ⟨rfl, -⟩
+      rfl
+  · constructor
+    · intro impossible
+      cases impossible
+    · rintro ⟨rfl, below⟩
+      exact absurd below inRange
+
+/-- At exhaustion both sides reject: the protocol's recovered number is out of
+range, and the checked decoder returns nothing. -/
+theorem quic_exhaustion_agreement :
+    QuicSpec.PnDecode (2 ^ 62) 1 1 (2 ^ 62 + 1) ∧
       SerialArithmetic.Quic.decode (some (2 ^ 62 - 1)) 1 1 = none := by
   constructor
-  · exact ⟨(2 ^ 62 + 1 : Int), by decide⟩
+  · unfold QuicSpec.PnDecode
+    decide
   · decide
 
 #print axioms dns_order
 #print axioms quic_truncate
 #print axioms quic_send_width
-#print axioms quic_exhaustion_disagreement
+#print axioms quic_receive
+#print axioms quic_exhaustion_agreement
 
 end SerialAgreement
