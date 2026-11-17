@@ -1,6 +1,10 @@
-import FictionetCore
-import NetworkSpec
-import WirePrelude
+module
+
+public import FictionetCore
+public import NetworkSpec
+public import WirePrelude
+
+@[expose] public section
 
 /-! # The destination of a packet
 
