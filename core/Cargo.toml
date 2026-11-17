@@ -25,5 +25,9 @@ name = "serial"
 harness = false
 
 [[bench]]
+name = "rtt"
+harness = false
+
+[[bench]]
 name = "byte_stream"
 harness = false
