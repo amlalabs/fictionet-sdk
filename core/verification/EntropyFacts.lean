@@ -29,16 +29,6 @@ theorem window_four (gen : Generator) (seed : Seed) (pos : Nat) :
   simp only [window_succ]
   simp [Generator.window, Nat.add_assoc]
 
-/-- The same lemma as `CryptoSpec.leNat_append`; `WirePrelude` has only the
-one-byte case. -/
-theorem leNat_append (a b : Wire.Bytes) : Wire.leNat (a ++ b) =
-    Wire.leNat a + 256 ^ a.length * Wire.leNat b := by
-  induction a with
-  | nil => simp [Wire.leNat]
-  | cons x a ih =>
-    simp only [List.cons_append, Wire.leNat, ih, List.length_cons, pow_succ]
-    ring
-
 theorem wordAt_skip (gen : Generator) (s : Stream) (j : Nat) :
     wordAt gen (s.skip 8) j = wordAt gen s (j + 1) := by
   simp only [wordAt, Stream.skip]
