@@ -83,4 +83,18 @@ def rtt.quic.Quic.update
           variation := i
       }
 
+/-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::sample_update]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.Quic.sample_update
+  (before : rtt.quic.Quic) (choice : rtt.quic.Choice) (space : rtt.quic.Space)
+  (confirmed : Bool) (sample : Option Std.U64) (delay : Std.U128)
+  (max_ack_delay : Std.U64) :
+  Result rtt.quic.Quic
+  := do
+  match sample with
+  | none => ok before
+  | some value =>
+    rtt.quic.Quic.update before choice space confirmed value delay
+      max_ack_delay
+
 end fictionet_core
