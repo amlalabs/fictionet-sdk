@@ -7,3 +7,4 @@ package serialArithmeticSpec where
 @[default_target] lean_lib SerialArithmetic
 
 @[default_target] lean_lib Satisfiable
+@[default_target] lean_lib SerialWork

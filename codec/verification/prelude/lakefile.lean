@@ -10,3 +10,4 @@ package wirePrelude where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib WirePrelude
+@[default_target] lean_lib WireWork
