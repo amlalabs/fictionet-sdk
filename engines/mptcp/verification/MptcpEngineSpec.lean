@@ -42,6 +42,11 @@ are outside this endpoint's scope.
 | 3.2 | Reset missing or incorrect final HMAC | `receiveJoin` |
 | 3.2 | Reset SYN/ACK missing MP_JOIN | `receiveJoin` |
 | 3.2 | Demultiplex SYNs by token | `receiveJoinSyn`, `Interface.Obligations.routeJoin` (host token lookup) |
+| 3.2, 3.9.2 | Refuse a JOIN beyond the subflow limit with RST and MP_TCPRST "MPTCP specific error" | `Config.maxSubflows`, `liveCount`, `receiveJoinSyn`, `receiveJoinSyn_liveCount` |
+| 3.2, 3.6, 5, RFC 9293 3.6 and 3.10.7 | A subflow's state, its nonce included, ends with its TCP connection; a refused JOIN keeps none | `retire`, `finish`, `Step.live`, `retire_reset_fresh`, `retire_noncesHeld` |
+| 3.4.1, 3.9.3 | Do not retry a failed JOIN to the same address and port without a refresh | `failEndpoint`, `reset`, `JoinAllowed`, `receiveAddress` |
+| 3.6 | Do not re-establish a subflow the peer reset with T = 0 | `retiredNoRetry`, `JoinAllowed` |
+| 3.4.2, Appendix A, RFC 9293 3.1, RFC 7323 3.2 | A REMOVE_ADDR fits the option area beside TCP timestamps | `Allowed`, `Interface.removeAddr_fits`, `Interface.Parts.remove_too_long` |
 | 3.3 | Reset when a mapping checksum is missing or unnegotiated | `receiveMapping` |
 | 3.3.1 | Never change a declared mapping | `Compatible`, `DispatchAllowed`, `mappingValid` |
 | 3.3.1 | Do not send Urgent Pointer over data outside one contiguous mapping | `DispatchAllowed`, `dispatch` |
@@ -70,7 +75,7 @@ are outside this endpoint's scope.
 | 3.7 | Reset a new subflow that cannot pass Data ACKs | `missingDataAck`, `receive` |
 | 3.7 | Drop out of MPTCP and fall back to regular TCP when data is ACKed without a DSS Data ACK on the first subflow before any additional subflow is added | `missingDataAck`, `receive` |
 | 3.7 | Discard data at and beyond MP_FAIL and never Data ACK it | `checksumFailure`, `receiveFail`, `commitMapping` |
-| 3.7 | Respond to MP_FAIL with MP_FAIL and revert to TCP | `receiveFail`, `dispatch` |
+| 3.7, Appendix A | Respond to MP_FAIL with MP_FAIL and revert to TCP, each option on a segment it fits | `receiveFail`, `dispatch` |
 | 3.7 | Noncontiguous failed data causes RST with MP_FAIL and discard | `checksumFailure`, `receiveFail` |
 | 3.7 | After infinite mapping use only subflow ACKs | `receiveSingle`, `canFree`, `dispatch` |
 | 3.7 | Never return to MPTCP after fallback | `receive`, `Allowed`, `dispatch` |
@@ -240,6 +245,9 @@ structure Path where
   removeDue : Option Nat := none
   functioning : Bool := true
   retryAllowed : Bool := true
+  /-- RFC 8684 sections 3.6 and 3.9.3: this host sent the subflow's SYN, so
+  it is the one that would establish it again. -/
+  opened : Bool := false
   deriving DecidableEq, Repr
 
 /-- RFC 8684 section 3.4: advertised and NAT observed addresses are distinct. -/
@@ -290,6 +298,9 @@ structure Config where
   administratorNoChecksum : Bool := false
   acceptsChecksums : Bool := true
   acceptJoins : Bool := true
+  /-- RFC 8684 sections 3.2 and 3.9.2: "a limit on the number of subflows it
+  will permit". A JOIN SYN that would add a subflow beyond it is refused. -/
+  maxSubflows : Nat := 8
   noJoin : Bool := false
   resetTransient : Bool := false
   resetQueuedAfterDataFin : Bool := false
@@ -389,9 +400,15 @@ structure State where
   pendingLocalJoin : Option Join := none
   everJoined : Bool := false
   paths : List Path := []
+  /-- Above every path id this incarnation has used: an id is never reused,
+  so what still names a retired path (`retire`) names no later one. -/
+  nextPath : Nat := 0
   localAddresses : List KnownAddress := []
   remoteAddresses : List KnownAddress := []
   failedEndpoints : List Endpoint := []
+  /-- RFC 8684 section 3.6: the paths this host opened that the peer reset
+  with T = 0. Kept after the path's own state is retired. -/
+  noRetry : List Tuple := []
   joinRequired : List (Endpoint × UInt8) := []
   addressPending : List (AddAddr × Nat) := []
   sendQueue : Bytes := []
@@ -448,7 +465,21 @@ def flags (s : State) : FlagsV1 :=
 def putPath (s : State) (p : Path) : State :=
   { s with paths := if s.paths.any (·.id == p.id)
       then s.paths.map (fun old => if old.id == p.id then p else old)
-      else s.paths ++ [p] }
+      else s.paths ++ [p], nextPath := max s.nextPath (p.id + 1) }
+
+/-- RFC 8684 sections 3.3.3 and 3.6, RFC 9293 section 3.6: a subflow whose
+TCP connection ended, by reset or after its FIN exchange. -/
+def Path.ended (p : Path) : Bool := p.phase == .failed || p.phase == .closed
+
+/-- RFC 8684 section 3.2: the subflows a connection holds: every path that
+has not ended, including a JOIN in progress. -/
+def liveCount (s : State) : Nat := s.paths.countP (fun p => !p.ended)
+
+/-- RFC 8684 sections 3.4.1 and 3.9.3: remember, once, an endpoint this host
+failed to join. -/
+def failEndpoint (s : State) (endpoint : Endpoint) : State :=
+  if s.failedEndpoints.contains endpoint then s
+  else { s with failedEndpoints := s.failedEndpoints ++ [endpoint] }
 
 /-- RFC 8684 section 3.2: local handle for an already demultiplexed subflow. -/
 def getPath (s : State) (id : Nat) : Option Path := s.paths.find? (·.id == id)
@@ -471,11 +502,14 @@ def emit (s : State) (p : Segment) : State :=
       if !p.data.isEmpty || p.syn || p.fin || p.rst || !same then 0 else count
     { s with output := s.output ++ [.transmit p], signalCounts := s.signalCounts.filter (·.1 != p.path) ++ [(p.path, p.subAck, count)] }
 
-/-- RFC 8684 sections 3.2, 3.6 and 3.8: reset affects only this path. -/
+/-- RFC 8684 sections 3.2, 3.6 and 3.8: reset affects only this path. A JOIN
+this host sent and that failed is remembered by its endpoint (sections 3.4.1
+and 3.9.3: "if an MP_JOIN fails, it SHOULD NOT attempt to connect to the same
+IP address and port"); a JOIN the peer sent leaves nothing behind. -/
 def reset (s : State) (p : Path) (reason : TcpRstReason)
     (extra : List MptcpOption := []) : State :=
-  let s := if p.phase == .joinSent || p.phase == .joinReceived || p.phase == .preEstablished then
-    { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd], joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) } else s
+  let s := if p.phase == .joinSent || p.phase == .preEstablished then
+    { failEndpoint s p.tuple.remoteEnd with joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) } else s
   let s := putPath s { p with phase := .failed, functioning := false, due := none }
   emit s { path := p.id, tuple := p.tuple, rst := true, ack := false, seq := p.sndNxt, options := if s.phase == .tcp || s.sentInfinite || s.receivedInfinite then [] else .tcpRst s.config.resetTransient reason :: extra }
 
@@ -529,13 +563,15 @@ def acknowledge (s : State) (p : Path) : State :=
       else [.dss { dataAck := some (ackValue s) }] }
 
 /-- RFC 8684 sections 3.3.2 and 3.3.6: both ACK levels release data; an
-infinite sender uses TCP ACKs alone. A failed path has no surviving obligation. -/
+infinite sender uses TCP ACKs alone. A failed path has no surviving obligation,
+and neither has one whose state was retired (`retire`): path ids are never
+reused, so a transmission whose path is absent was sent on an ended path. -/
 def canFree (s : State) (offset : Nat) : Bool :=
   (s.sentInfinite || s.phase == .tcp || offset < s.sndUna) &&
     s.sent.all (fun t =>
       if t.dsn ≤ offset && offset < t.dsn + t.data.length then
         match getPath s t.path with
-        | none => false
+        | none => true
         | some p => p.phase == .failed || p.phase == .closed ||
             t.ssn + (offset - t.dsn) < p.sndUna
       else true)
@@ -696,7 +732,11 @@ def closePaths (s : State) : State :=
       emit st { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, fin := true, window := s.receiveEdge - s.rcvNxt }) s
 
 /-- RFC 8684 section 3.7: failure names our outgoing data. Retain it for
-retransmission; the reverse MP_FAIL names the peer's incoming data space. -/
+retransmission; the reverse MP_FAIL names the peer's incoming data space.
+The reverse MP_FAIL (12 octets) and the infinite mapping (a DSS of 20 octets
+with a checksum) go on separate segments: together they need 32 octets, and
+TCP's timestamps option leaves 30 of the 40 (RFC 9293 section 3.1, RFC 8684
+Appendix A). -/
 def receiveFail (s : State) (r : Segment) (raw : UInt64) : State :=
   let cut := resolve s.localKey s.sndUna (.long raw)
   if cut < s.sndUna || s.sndNxt < cut then s
@@ -707,9 +747,9 @@ def receiveFail (s : State) (r : Segment) (raw : UInt64) : State :=
       if onePath s p.id && contiguous s p.id then
         if s.sentInfinite then s else
         let m := fallbackMapping s p
-        let options := (if s.failSent then [] else [.fail (wire s.peerKey s.rcvNxt)]) ++
-          [.dss { mapping := some m }]
-        let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := options }
+        let s := if s.failSent then s else
+          emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.fail (wire s.peerKey s.rcvNxt)] }
+        let s := emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt, subAck := p.rcvNxt, options := [.dss { mapping := some m }] }
         { s with phase := .infinite, infinitePath := some p.id, sentInfinite := true, outInfiniteDsn := resolve s.localKey s.sndUna m.dsn, outInfiniteSsn := promote p.sndUna m.ssn.toNat 32, failSent := true, pendingSignals := [], addressPending := [], joinRequired := [], pendingLocalJoin := none, pendingJoin := none }
       else
         let s := if onePath s p.id then { s with recoverFrom := some cut } else s
@@ -813,19 +853,24 @@ def localAddressId (s : State) (endpoint : Endpoint) : Option UInt8 :=
 def observe (s : State) (p : Path) : State :=
   let old := s.remoteAddresses.find? (·.id == p.remoteId)
   let a : KnownAddress := match old with
-    | some a => { a with observed := a.observed ++ [p.tuple.remoteEnd] }
+    | some a => if a.observed.contains p.tuple.remoteEnd then a
+        else { a with observed := a.observed ++ [p.tuple.remoteEnd] }
     | none => { id := p.remoteId, address := p.tuple.remoteEnd.address, port := p.tuple.remoteEnd.port, observed := [p.tuple.remoteEnd] }
   { s with remoteAddresses := s.remoteAddresses.filter (·.id != p.remoteId) ++ [a], localAddresses := if s.localAddresses.any (·.id == p.localId) then s.localAddresses
       else s.localAddresses ++ [{ id := p.localId, address := p.tuple.localEnd.address, port := p.tuple.localEnd.port }] }
 
 /-- RFC 8684 section 3.2: MP_JOIN SYNs are demultiplexed by token, not port.
-The nonce draw is consumed once; retransmission reuses the stored nonce. -/
+The nonce draw is consumed once; retransmission reuses the stored nonce.
+A JOIN SYN beyond the subflow limit is refused with a RST whose MP_TCPRST has
+the "MPTCP specific error" reason code, as section 3.2 says; a refused JOIN
+keeps no state past the step (`retire`). -/
 def receiveJoinSyn (random : RandomSource) (s : State) (r : Segment)
     (backup : Bool) (id : UInt8) (receiverToken nonce : UInt32) : State :=
   let ownId := localAddressId s r.tuple.localEnd
   let p : Path := { id := r.path, tuple := r.tuple, remoteId := id, localId := ownId.getD 0, phase := .joinReceived, peerNonce := nonce, nonce := random.nonces s.nonceDraw, backup := backup, window := r.window, due := some (s.now + 1000) }
   if receiverToken != token s.localKey || !s.config.acceptJoins || !s.dssSeen ||
       !(s.phase == .established || s.phase == .closing) then reset s p .adminProhibited
+  else if s.config.maxSubflows ≤ liveCount s then reset s p .mptcpSpecific
   else if ownId.isNone then reset s p .lackOfResources
   else if s.usedNonces.contains p.nonce then
     { s with nonceDraw := s.nonceDraw + 1, pendingJoin := some r }
@@ -1027,7 +1072,8 @@ noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
           | _ => none
         let p := { p with retryAllowed := transient.getD p.retryAllowed }
         let s := putPath s { p with phase := .failed, functioning := false, due := none }
-        { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd], joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) }
+        if p.phase == .joinReceived then s
+        else { failEndpoint s p.tuple.remoteEnd with joinRequired := s.joinRequired.filter (·.1 != p.tuple.remoteEnd) }
       else receiveJoin s p r
     else if r.rst && p.phase == .initial then resetOpening s
     else
@@ -1177,13 +1223,15 @@ def dispatch (s : State) (d : Dispatch) : State :=
     let s := putPath s p
     emit { s with sndNxt := max s.sndNxt (d.dsn + d.count + if d.dataFin then 1 else 0), sentMappings := if d.includeMapping then s.sentMappings ++ [m] else s.sentMappings, sent := s.sent ++ [{ path := d.path, ssn := d.ssn, dsn := d.dsn, data := packet.data, fin := d.dataFin, sentAt := s.now }], due := some (s.now + s.config.connectionTimeoutMs), dataFinDue := if d.dataFin then some (s.now + p.rto) else s.dataFinDue, dataFinPath := if d.dataFin then some p.id else s.dataFinPath } packet
 
-/-- RFC 8684 sections 3.1, 3.2, 3.4 and 5: fresh nonce, confirmed DSS path,
-permission and no failed address retry without refresh; no application accept. -/
+/-- RFC 8684 sections 3.1, 3.2, 3.4, 3.6 and 5: fresh nonce, confirmed DSS
+path, a path id never used before, permission, no failed address retry
+without refresh and no retry of a path the peer reset with T = 0; no
+application accept. -/
 def JoinAllowed (_random : RandomSource) (s : State) (j : Join) : Prop :=
   (s.phase = .established ∨ s.phase = .closing) ∧ s.dssSeen = true ∧
-  getPath s j.path = none ∧ s.pendingLocalJoin = none ∧
+  getPath s j.path = none ∧ s.nextPath ≤ j.path ∧ s.pendingLocalJoin = none ∧
   j.tuple.remoteEnd ∉ s.failedEndpoints ∧
-  (∀ old ∈ s.paths, old.tuple = j.tuple → old.phase = .failed → old.retryAllowed = true) ∧
+  j.tuple ∉ s.noRetry ∧
   (s.peerNoJoin = true → ∀ t, s.original = some t → j.tuple.remoteEnd ≠ t.remoteEnd) ∧
   (∀ a ∈ s.remoteAddresses, a.id = j.remoteId → a.permitted = true) ∧
   (∀ a ∈ s.localAddresses, a.id = j.localId → a.address = j.tuple.localEnd.address)
@@ -1194,7 +1242,7 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
   if s.usedNonces.contains nonce then
     { s with nonceDraw := s.nonceDraw + 1, pendingLocalJoin := some j }
   else
-  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000) }
+  let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
   emit s { path := j.path, tuple := j.tuple, syn := true, ack := false, seq := 0, options := [.joinSyn j.backup j.localId (token s.peerKey) nonce] }
 
@@ -1207,7 +1255,7 @@ def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
   if s.liveKeys.contains key || s.liveTokens.contains (token key) then
     { s with keyDraw := s.keyDraw + 1, pendingOpen := some tuple }
   else
-    let p : Path := { id := 0, tuple := tuple }
+    let p : Path := { id := 0, tuple := tuple, opened := true }
     let s := observe (putPath { s with phase := .synSent, original := some tuple, initialPath := some p.id, localKey := key, keyDraw := s.keyDraw + 1, initiator := true, pendingOpen := none, checksums := (flags s).checksumRequired } p) p
     emit s { path := 0, tuple := tuple, syn := true, ack := false, seq := 0, options := [.capable (.synV1 1 (flags s))] }
 
@@ -1420,7 +1468,13 @@ inductive Input where
   | drain
   deriving DecidableEq, Repr
 
-/-- RFC 8684 sections 3.1 and 3.4.1: local key and advertisement uniqueness. -/
+/-- RFC 8684 sections 3.1 and 3.4.1: local key and advertisement uniqueness.
+RFC 9293 section 3.1, RFC 7323 section 3.2 and RFC 8684 Appendix A: a
+REMOVE_ADDR shares the 40 option octets with TCP's own options. TCP sends its
+timestamps option (10 octets) on every segment once negotiated, which
+"leaves 30 bytes": the three-octet REMOVE_ADDR header and at most 27 Address
+IDs (`Interface.removeAddr_fits`). A longer list is refused; the application
+sends it as several commands. -/
 def Allowed (random : RandomSource) (s : State) : Input → Prop
   | .listen => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
   | .open _ => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
@@ -1441,7 +1495,7 @@ def Allowed (random : RandomSource) (s : State) : Input → Prop
       a.echo = false ∧ a.truncHmac = some (addressMac s.localKey s.peerKey a) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       (∀ old ∈ s.localAddresses, old.id = a.addrId → old.address = a.addr)
-  | .remove path ids => ids ≠ [] ∧ ids.length ≤ 37 ∧
+  | .remove path ids => ids ≠ [] ∧ ids.length ≤ 27 ∧
       (s.phase = .established ∨ s.phase = .closing) ∧
       (∃ p, getPath s path = some p ∧ p.phase = .established) ∧
       ((∀ p ∈ s.paths, p.functioning = true → p.phase = .established → ids.contains p.localId = true) →
@@ -1543,7 +1597,7 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
       if p.phase == .initial then resetOpening s
       else
         let s := reset s p .unacceptablePerformance
-        { s with failedEndpoints := s.failedEndpoints ++ [p.tuple.remoteEnd] }
+        if p.opened then failEndpoint s p.tuple.remoteEnd else s
   | .pathClosed id =>
     match getPath s id with
     | none => s
@@ -1560,28 +1614,234 @@ noncomputable def act (random : RandomSource) (s : State) : Input → State
   | .tick => tick random s
   | .drain => { s with output := [] }
 
+/-- RFC 8684 section 3.6: the tuples `noRetry` holds after the ended paths
+`gone` are retired. A path this host opened and the peer reset with T = 0
+("the receiver of the RST segment SHOULD NOT try to re-establish a subflow
+for this connection over this path") is added once. -/
+def retiredNoRetry (noRetry : List Tuple) (gone : List Path) : List Tuple :=
+  gone.foldl (fun kept p =>
+    if p.opened && p.phase == .failed && !p.retryAllowed && !kept.contains p.tuple
+    then kept ++ [p.tuple] else kept) noRetry
+
+/-- RFC 8684 sections 3.2, 3.3.3, 3.4.1, 3.6 and 5, RFC 9293 sections 3.6 and
+3.10.7: a subflow is a TCP connection, and its state ends with it. Once a
+path has failed or closed (`Path.ended`), its record leaves the connection
+with everything held only for it: its nonce (section 5: "The nonces are valid
+for the lifetime of the TCP connection attempt"), the source endpoint observed
+for it, its unmapped octets, and its queued signals and signal counts. What
+the RFC keeps for the connection's lifetime stays: the endpoint of a failed
+JOIN this host sent (`failedEndpoints`, set when the path failed) and a path
+the peer reset with T = 0 (`noRetry`). Path ids are never reused
+(`State.nextPath`), so transmissions and mappings recorded for a retired path
+name no later one. -/
+def retire (s : State) : State :=
+  let gone := s.paths.filter (·.ended)
+  if gone.isEmpty then s else
+  let kept := s.paths.filter (fun p => !p.ended)
+  let left := fun (id : Nat) => gone.any (·.id == id)
+  { s with
+    paths := kept
+    noRetry := retiredNoRetry s.noRetry gone
+    usedNonces := s.usedNonces.filter (fun n => kept.any (·.nonce == n))
+    remoteAddresses := s.remoteAddresses.map (fun a =>
+      { a with observed := a.observed.filter (fun e =>
+          kept.any (fun p => p.remoteId == a.id && p.tuple.remoteEnd == e)) })
+    subHeld := s.subHeld.filter (fun o => !left o.path)
+    fallbackHeld := s.fallbackHeld.filter (fun o => !left o.path)
+    pendingSignals := s.pendingSignals.filter (fun r => !left r.path)
+    signalCounts := s.signalCounts.filter (fun c => !left c.1) }
+
+/-- The paths left after retirement are the ones that have not ended. -/
+theorem retire_paths (s : State) : (retire s).paths = s.paths.filter (fun p => !p.ended) := by
+  unfold retire
+  dsimp only
+  split
+  · next h =>
+    have h' : s.paths.filter (·.ended) = [] := by simpa using h
+    exact (List.filter_eq_self.mpr fun p hp => by
+      have := List.filter_eq_nil_iff.mp h' p hp
+      simpa using this).symm
+  · rfl
+
+/-- RFC 8684 section 3.2: no ended path survives retirement. -/
+theorem retire_live (s : State) : ∀ p ∈ (retire s).paths, p.ended = false := by
+  intro p hp
+  rw [retire_paths] at hp
+  simpa using (List.mem_filter.mp hp).2
+
+/-- A state with no ended path is unchanged. -/
+theorem retire_of_live {s : State} (h : ∀ p ∈ s.paths, p.ended = false) : retire s = s := by
+  have none : (s.paths.filter (·.ended)).isEmpty = true := by
+    simpa [List.filter_eq_nil_iff] using h
+  unfold retire
+  simp only [none, ↓reduceIte]
+
+theorem retire_idempotent (s : State) : retire (retire s) = retire s :=
+  retire_of_live (retire_live s)
+
+/-- RFC 8684 section 3.2: every nonce the connection remembers belongs to a
+path it still holds. -/
+def NoncesHeld (s : State) : Prop := ∀ n ∈ s.usedNonces, ∃ p ∈ s.paths, p.nonce = n
+
+/-- Retirement keeps `NoncesHeld`: a retired path's nonce goes with it. -/
+theorem retire_noncesHeld {s : State} (h : NoncesHeld s) : NoncesHeld (retire s) := by
+  unfold retire
+  dsimp only
+  split
+  · exact h
+  · intro n hn
+    obtain ⟨_, hk⟩ := List.mem_filter.mp hn
+    obtain ⟨p, hp, hpn⟩ := List.any_eq_true.mp hk
+    exact ⟨p, hp, by simpa using hpn⟩
+
 /-- RFC 8684 section 3.3.3: the DATA_FIN exchange ends the connection even
 when individual subflows are still completing their FIN exchanges. -/
-def finish (s : State) : State :=
+def closeConnection (s : State) : State :=
   if s.finAcknowledged && s.peerFinAcknowledged && s.phase != .timeWait && s.phase != .closed then
     { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs), output := s.output ++ [.closed] }
   else s
 
+theorem closeConnection_paths (s : State) : (closeConnection s).paths = s.paths := by
+  unfold closeConnection
+  split <;> rfl
+
+theorem closeConnection_idempotent (s : State) :
+    closeConnection (closeConnection s) = closeConnection s := by
+  unfold closeConnection
+  split_ifs <;> simp_all
+
+theorem closeConnection_clear_output (s : State) :
+    closeConnection { closeConnection s with output := [] } =
+      { closeConnection s with output := [] } := by
+  unfold closeConnection
+  dsimp only
+  split_ifs <;> simp_all
+
+/-- RFC 8684 sections 3.2, 3.3.3 and 3.6: what every step ends with. Ended
+paths are retired (`retire`), and the DATA_FIN exchange ends the connection
+(`closeConnection`). -/
+def finish (s : State) : State := closeConnection (retire s)
+
+/-- RFC 8684 section 3.2: after a step the connection holds no ended path. -/
+theorem finish_live (s : State) : ∀ p ∈ (finish s).paths, p.ended = false := by
+  unfold finish
+  rw [closeConnection_paths]
+  exact retire_live s
+
 theorem finish_idempotent (s : State) : finish (finish s) = finish s := by
   unfold finish
-  split_ifs <;> simp_all
+  rw [retire_of_live (s := closeConnection (retire s))
+    (by rw [closeConnection_paths]; exact retire_live s)]
+  exact closeConnection_idempotent _
 
 theorem finish_clear_output (s : State) :
     finish { finish s with output := [] } = { finish s with output := [] } := by
   unfold finish
-  dsimp only
-  split_ifs <;> simp_all
+  rw [retire_of_live (s := { closeConnection (retire s) with output := [] })
+    (by
+      change ∀ p ∈ (closeConnection (retire s)).paths, p.ended = false
+      rw [closeConnection_paths]; exact retire_live s)]
+  exact closeConnection_clear_output _
 
 /-- RFC 8684 sections 3.1 to 3.7: timed transition, outputs are queue suffix. -/
 def Step (random : RandomSource) (before : State) (time : Nat) (input : Input)
     (after : State) : Prop :=
   before.now ≤ time ∧ (input ≠ .tick → time = before.now) ∧ Allowed random before input ∧
   after = finish (act random { before with now := time } input)
+
+/-- RFC 8684 section 3.2: no step leaves an ended path in the connection. -/
+theorem Step.live {random : RandomSource} {before after : State} {time : Nat} {input : Input}
+    (h : Step random before time input after) : ∀ p ∈ after.paths, p.ended = false := by
+  rw [h.2.2.2]
+  exact finish_live _
+
+/-- No emission changes the paths. -/
+@[simp] theorem emit_paths (s : State) (r : Segment) : (emit s r).paths = s.paths := by
+  unfold emit
+  dsimp only
+  split_ifs <;> rfl
+
+@[simp] theorem emit_config (s : State) (r : Segment) : (emit s r).config = s.config := by
+  unfold emit
+  dsimp only
+  split_ifs <;> rfl
+
+@[simp] theorem failEndpoint_paths (s : State) (e : Endpoint) :
+    (failEndpoint s e).paths = s.paths := by
+  unfold failEndpoint
+  split <;> rfl
+
+/-- A reset changes the paths only by `putPath` of the failed path. -/
+theorem reset_paths (s : State) (p : Path) (reason : TcpRstReason) (extra : List MptcpOption) :
+    (reset s p reason extra).paths =
+      (putPath s { p with phase := .failed, functioning := false, due := none }).paths := by
+  unfold reset
+  simp only [emit_paths]
+  unfold putPath
+  split <;> simp
+
+/-- Replacing or adding a path that has ended adds no live subflow. -/
+theorem liveCount_putPath_ended (s : State) (p : Path) (h : p.ended = true) :
+    liveCount (putPath s p) ≤ liveCount s := by
+  unfold liveCount putPath
+  dsimp only
+  split
+  · generalize s.paths = l
+    induction l with
+    | nil => simp
+    | cons a l ih =>
+      simp only [List.map_cons, List.countP_cons]
+      split <;> simp_all
+      omega
+  · simp [List.countP_append, h]
+
+/-- RFC 8684 section 3.2: a reset adds no live subflow. -/
+theorem liveCount_reset (s : State) (p : Path) (reason : TcpRstReason)
+    (extra : List MptcpOption) : liveCount (reset s p reason extra) ≤ liveCount s := by
+  have h := liveCount_putPath_ended s
+    { p with phase := .failed, functioning := false, due := none } (by simp [Path.ended])
+  unfold liveCount at h ⊢
+  rw [reset_paths]
+  exact h
+
+/-- RFC 8684 section 3.2 ("a limit on the number of subflows it will
+permit"): a JOIN SYN on a new path never takes the connection's live subflows
+past the limit. It adds one only below the limit; a refusal adds none. -/
+theorem receiveJoinSyn_liveCount (random : RandomSource) (s : State) (r : Segment)
+    (backup : Bool) (id : UInt8) (receiverToken nonce : UInt32)
+    (fresh : getPath s r.path = none) :
+    liveCount (receiveJoinSyn random s r backup id receiverToken nonce) ≤
+      max (liveCount s) s.config.maxSubflows := by
+  unfold receiveJoinSyn
+  dsimp only
+  split
+  · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+  · split
+    · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+    · next hroom =>
+      split
+      · exact Nat.le_trans (liveCount_reset ..) (Nat.le_max_left ..)
+      · split
+        · exact Nat.le_max_left ..
+        · have habsent : s.paths.any (fun old => old.id == r.path) = false := by
+            unfold getPath at fresh
+            simpa using fresh
+          have hlt : liveCount s < s.config.maxSubflows := by omega
+          unfold liveCount at hlt ⊢
+          simp only [emit_paths, observe, putPath, habsent, Bool.false_eq_true, ↓reduceIte,
+            List.countP_append, List.countP_cons, List.countP_nil]
+          split <;> omega
+
+/-- RFC 8684 section 3.2: a refused JOIN on a new path keeps no path state
+past the step: retirement leaves exactly the paths it would have left. -/
+theorem retire_reset_fresh (s : State) (p : Path) (reason : TcpRstReason)
+    (extra : List MptcpOption) (fresh : getPath s p.id = none) :
+    (retire (reset s p reason extra)).paths = (retire s).paths := by
+  have habsent : s.paths.any (fun old => old.id == p.id) = false := by
+    unfold getPath at fresh
+    simpa using fresh
+  rw [retire_paths, retire_paths, reset_paths]
+  simp [putPath, habsent, List.filter_append, Path.ended]
 
 /-- RFC 8684 section 3: a finite state and input trace with exact transitions. -/
 structure Event where
@@ -1656,7 +1916,8 @@ def Progress (random : RandomSource) (events : Nat → Event) : Prop :=
       ((events j).state.phase = .closed ∨
        (∃ p, getPath (events j).state t.path = some p ∧
          (p.phase = .failed ∨ p.phase = .closed ∨ t.ssn + t.data.length ≤ p.sndUna)) ∨
-       (∃ sent ∈ (events j).state.sent, sent.path = t.path ∧ sent.ssn = t.ssn ∧ sent.data = t.data ∧ t.sentAt < sent.sentAt))) ∧
+       (∃ sent ∈ (events j).state.sent, sent.path = t.path ∧ sent.ssn = t.ssn ∧ sent.data = t.data ∧ t.sentAt < sent.sentAt) ∨
+       getPath (events j).state t.path = none)) ∧
   (∀ i, ((events i).state.pendingSyn.isSome = true ∨
       (events i).state.pendingOpen.isSome = true ∨
       (events i).state.pendingJoin.isSome = true ∨
@@ -1710,10 +1971,11 @@ private def badDataFinRun : List Event :=
   [⟨0, .close, { dataFinBefore with phase := .closing, fin := some 89 }⟩]
 
 example (random : RandomSource) : Run random dataFinBefore dataFinRun := by
-  simp [Run, Step, Allowed, act, finish, dataFinRun, dataFinBefore, dataFinAfter]
+  simp [Run, Step, Allowed, act, finish, closeConnection, retire, dataFinRun, dataFinBefore,
+    dataFinAfter]
 
 example (random : RandomSource) : ¬ Run random dataFinBefore badDataFinRun := by
-  simp [Run, Step, Allowed, act, finish, badDataFinRun, dataFinBefore]
+  simp [Run, Step, Allowed, act, finish, closeConnection, retire, badDataFinRun, dataFinBefore]
 
 example (random : RandomSource) : ¬ Allowed random dataFinAfter (.send [10]) := by
   simp [Allowed, dataFinAfter, dataFinBefore]
@@ -1774,7 +2036,7 @@ private def incomingPath : Path :=
     nonce := 4, peerNonce := 3, due := some 1000 }
 private def joinReceived : State :=
   { addressBefore with
-    paths := [initialPath, incomingPath],
+    paths := [initialPath, incomingPath], nextPath := 2,
     nonceDraw := 1, usedNonces := [4],
     remoteAddresses := addressBefore.remoteAddresses ++
       [{ id := 2, address := a2.address, port := a2.port, observed := [a2] }],
@@ -1786,7 +2048,7 @@ private def joinReceived : State :=
 example : receive addressRandom addressBefore incomingJoin true = joinReceived := by
   simp [receive, joinOption?, receiveJoinSyn, addressRandom, addressBefore, incomingJoin,
     localAddressId, observe, putPath, emit, getPath, joinReceived,
-    incomingPath, initialPath]
+    incomingPath, initialPath, liveCount, Path.ended]
 
 private def incomingAck : Segment :=
   { path := 1, tuple := ⟨b1, a2⟩,
@@ -1801,6 +2063,46 @@ example : receive addressRandom joinReceived incomingAck true = joinEstablished 
   simp [receive, tcpAcceptable, fastCloseKey?, receiveJoin, capable?, joinOption?,
     incomingAck, incomingPath, joinReceived, joinEstablished, addressBefore,
     initialPath, putPath, emit, getPath]
+
+-- RFC 8684 section 3.2: at the subflow limit the JOIN SYN is refused with a
+-- RST whose MP_TCPRST says "MPTCP specific error". After the step the
+-- connection holds what it held before: no path, nonce, address or failed
+-- endpoint was added for the refused subflow.
+private def fullBefore : State := { addressBefore with config := { maxSubflows := 1 } }
+
+private def fullRefused : State :=
+  { fullBefore with
+    paths := [initialPath,
+      { incomingPath with phase := .failed, functioning := false, due := none }],
+    nextPath := 2,
+    output := [.transmit {
+      path := 1, tuple := ⟨b1, a2⟩, rst := true, ack := false,
+      options := [.tcpRst false .mptcpSpecific] }],
+    signalCounts := [(1, 1, 0)] }
+
+example : receive addressRandom fullBefore incomingJoin true = fullRefused := by
+  simp [receive, joinOption?, receiveJoinSyn, addressRandom, fullBefore, addressBefore,
+    incomingJoin, localAddressId, reset, putPath, emit, getPath, fullRefused,
+    incomingPath, initialPath, liveCount, Path.ended]
+
+example : finish fullRefused =
+    { fullBefore with nextPath := 2, output := fullRefused.output } := by
+  simp [finish, closeConnection, retire, fullRefused, fullBefore, addressBefore,
+    incomingPath, initialPath, Path.ended, retiredNoRetry]
+
+-- A refused JOIN does not use up the limit: below it, the same SYN is taken.
+example : liveCount (finish joinReceived) = 2 := by rfl
+
+-- RFC 8684 sections 3.2 and 3.6: when the joined subflow ends, its state
+-- leaves the connection with its nonce and the endpoint observed for it. The
+-- peer opened this subflow, so its endpoint is not remembered as failed.
+example :
+    let after := finish (act addressRandom joinEstablished (.failed 1))
+    after.paths = [initialPath] ∧ after.usedNonces = [] ∧ after.failedEndpoints = [] ∧
+      after.noRetry = [] ∧ after.signalCounts = [] ∧
+      (after.remoteAddresses.find? (·.id == 2)).map (·.observed) = some [] ∧
+      after.nextPath = 2 := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def a2Advertisement : AddAddr :=
   { addrId := 2, addr := a2.address, port := some a2.port,
@@ -2711,11 +3013,12 @@ def BoundOnce (bindings : List (SubflowTuple × UInt32)) : Prop :=
 /-- RFC 8684 §3.2: the engine path of the subflow with tuple `t` in
 incarnation `s`. It is the path that has the tuple, or a new path id when the
 incarnation has none yet (the SYN that opens the connection, which `routeOpen`
-sends to a listening incarnation, or a JOIN SYN). -/
+sends to a listening incarnation, or a JOIN SYN). A new id is above every id
+the incarnation has used (`State.nextPath`), retired paths included. -/
 def pathFor (s : State) (t : Tuple) : Nat :=
   match s.paths.find? (fun p => decide (p.tuple = t)) with
   | some p => p.id
-  | none => (s.paths.map (·.id)).foldr max 0 + 1
+  | none => max s.nextPath ((s.paths.map (·.id)).foldr max 0 + 1)
 
 /-- The index of the first element that `p` accepts. -/
 def firstIdx {α : Type} (p : α → Bool) : List α → Option Nat
@@ -3097,12 +3400,31 @@ theorem Parts.denied_application_input {σ τ ε Seed : Type} (impl : Parts σ �
 command is refused before changing an incarnation or queuing a TCP request. -/
 theorem Parts.remove_too_long {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
     (h : Host σ τ Seed) (time i path : Nat) (ids : Bytes) (entry : Seed × σ)
-    (present : h.conns[i]? = some entry) (tooLong : 37 < ids.length) :
+    (present : h.conns[i]? = some entry) (tooLong : 27 < ids.length) :
     let after := impl.feed h time i (.remove path ids)
     after.conns = h.conns ∧ after.toTcp = h.toTcp ∧
       after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
   impl.denied_application_input h time i _ entry present rfl
     (fun admitted => Nat.not_le_of_lt tooLong admitted.2.1)
+
+/-- RFC 9293 section 3.1, RFC 7323 section 3.2 and RFC 8684 section 3.4.2 and
+Appendix A: every admitted REMOVE_ADDR fits the TCP option area beside TCP's
+timestamps option. `other` stands for the 10 timestamp octets and the padding
+that ends the options on a 32-bit boundary. -/
+theorem removeAddr_fits (ctx : SegFlags) (ids : Bytes) (nonempty : ids ≠ [])
+    (fits : ids.length ≤ 27) :
+    ∃ other : Bytes, 10 ≤ other.length ∧
+      EncodesOptions ctx [.removeAddr ids]
+        [[30, UInt8.ofNat (ids.length + 3), 0x40] ++ ids] other := by
+  refine ⟨List.replicate (10 + (4 - (ids.length + 13) % 4) % 4) 1, by simp, rfl, ?_, ?_, ?_⟩
+  · intro p hp
+    simp only [List.zip_cons_cons, List.zip_nil_right, List.mem_singleton] at hp
+    subst hp
+    exact removeAddr_encodes ctx ids nonempty (by omega)
+  · simp
+    omega
+  · simp
+    omega
 
 /-- RFC 8684 section 3.4.1: a malformed address has the same checked refusal. -/
 theorem Parts.advertise_invalid_address {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
@@ -4599,7 +4921,8 @@ private def synSentTcb : TcpSpec.Tcb :=
 private def joinRefusal : TcpSpec.Segment :=
   { header := { seq := 0, ack := 101, flags := { rst := true, ack := true } },
     options := [.unknown 30 [0x80, 1]] }
-private def joinSentPath : Path := { id := 0, tuple := tuple, phase := .joinSent }
+private def joinSentPath : Path :=
+  { id := 0, tuple := tuple, phase := .joinSent, opened := true }
 private def refusalRead : Segment :=
   segmentOf (Socket.subflow id ⟨tuple, synSentTcb, none⟩ none) joinRefusal
     (optionsOf (tcpFlags joinRefusal) (rawOptions joinRefusal))
@@ -4690,8 +5013,10 @@ private noncomputable def refusalParts : Parts State TcpSpec.Tcb TcpSpec.Effect 
 private def refusalHost : Host State TcpSpec.Tcb Unit :=
   { conns := [((), joinState)], sockets := [⟨tuple, synSentTcb, none⟩] }
 
--- RFC 8684 section 3.6: a permanent refusal prevents another JOIN to the
--- same endpoint even after address discovery refreshes failedEndpoints.
+-- RFC 8684 section 3.6: a permanent refusal prevents another JOIN on the
+-- same path even after address discovery refreshes failedEndpoints. The step
+-- retires the failed path and keeps its tuple in `noRetry` (the last example
+-- below).
 example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).paths.map
     (·.retryAllowed)) = [false] := rfl
 example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState
@@ -4819,8 +5144,8 @@ private theorem refusal_result (st : State)
 
 example : ((refusalParts.tcpEvent refusalHost 0 0 {}
     (.segment { segment := joinRefusal } 0) false).conns.map
-    (fun e => (e.2.failedEndpoints, e.2.paths.map (·.retryAllowed)))) =
-    [([tuple.remoteEnd], [false])] := by
+    (fun e => (e.2.failedEndpoints, e.2.noRetry, e.2.paths))) =
+    [([tuple.remoteEnd], [tuple], [])] := by
   change ((refusalParts.tcpEvent { refusalHost with conns := [((), joinState)] } 0 0 {}
     (.segment { segment := joinRefusal } 0) false).conns.map _) = _
   rw [refusal_result joinState (by decide) rfl
