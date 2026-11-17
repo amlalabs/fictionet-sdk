@@ -331,7 +331,7 @@ theorem server_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           BodyShape kind (dec.read dcfg .request input conn).stop bodyIns) ∨
        (∃ x m, evIns = [.rejectedHead x m] ∧
           (dec.read dcfg .request input conn).stop = some .close)) := by
-  have hrep := hco.request rfl input conn
+  obtain ⟨seen, conn', _, hrep⟩ := hco.request rfl input conn
   obtain ⟨b, evs, eofs, rfl, he2, heofs, hclose, hnb⟩ := feeds_split hf
   generalize dec.read dcfg .request input conn = rep at hrep he2 hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
