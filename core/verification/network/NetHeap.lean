@@ -533,7 +533,7 @@ theorem pop_loop_unfold (inst : heap.Before T) (rows : Slice (Option T)) (rest a
   rcases r with ⟨a, b⟩ | x <;> rfl
 
 theorem pop_loop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order lt) (hp : PureB inst lt)
-    (rest : Usize) (hroom : 2 * rest.val + 2 ≤ Usize.max) :
+    (rest : Usize) :
     ∀ (n : Nat) (rows : Slice (Option T)) (at' : Usize), rest.val - at'.val = n → at'.val ≤ rest.val →
       DownInv lt rows.val rest.val at'.val →
       heap.pop_loop inst rows rest at' ⦃ r => Heap lt r.val rest.val ∧
@@ -545,7 +545,6 @@ theorem pop_loop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order 
     have hla := inv.le
     rw [pop_loop_unfold]
     simp only [heap.pop_loop.body]
-    have hrest := rest.hBounds
     -- With no child in the heap, row `at'` is in place.
     have nochild : rest.val ≤ 2 * at'.val + 1 → Heap lt rows.val rest.val := by
       intro hge
@@ -553,10 +552,10 @@ theorem pop_loop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order 
       intro d hd hd0 hpd
       have := par_eq d at'.val hpd hd0
       omega
+    step as ⟨half, hhalf⟩
     by_cases hc : 2 * at'.val + 1 < rest.val
-    · step as ⟨i, hi⟩
-      step as ⟨i1, hi1⟩
-      rw [iteT (show i1 < rest by scalar_tac)]
+    · rw [iteT (show at' < half by scalar_tac)]
+      step as ⟨i, hi⟩
       step as ⟨i2, hi2⟩
       step with smaller_spec inst lt o hp rows rest i2 hla inv.full (by omega) as ⟨child, hch, hchl, hchg⟩
       have hpc : par child.val = at'.val := by
@@ -590,9 +589,7 @@ theorem pop_loop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order 
         rw [hy] at hv; cases hv
         have hdc := hchg d hd (by have := par_eq d at'.val hpd hd0; rw [hi2, hi]; omega) u x hu hx
         exact o.ntrans u x y hdc hge
-    · step as ⟨i, hi⟩
-      step as ⟨i1, hi1⟩
-      rw [iteF (show ¬ i1 < rest by scalar_tac)]
+    · rw [iteF (show ¬ at' < half by scalar_tac)]
       simp only [bind_ok, spec_ok]
       exact ⟨nochild (by omega), List.Perm.refl _, trivial⟩
 
@@ -632,8 +629,7 @@ theorem heap_root {lt : T → T → Bool} (o : Order lt) {rows : List (Option T)
 
 /-- `pop` takes out an item no item of the heap comes out before. -/
 theorem pop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order lt) (hp : PureB inst lt)
-    (rows : Slice (Option T)) (len : Usize) (h : Heap lt rows.val len.val)
-    (hroom : 2 * len.val + 2 ≤ Usize.max) :
+    (rows : Slice (Option T)) (len : Usize) (h : Heap lt rows.val len.val) :
     heap.pop inst rows len ⦃ r =>
       (len.val = 0 → r.1 = none ∧ r.2 = rows) ∧
       (0 < len.val → ∃ x, r.1 = some x ∧ Heap lt r.2.val (len.val - 1) ∧
@@ -687,7 +683,7 @@ theorem pop_spec (inst : heap.Before T) (lt : T → T → Bool) (o : Order lt) (
           iteF (by omega), iteF (by omega), iteF (by omega)]
         exact h.order i (by omega) hi0
       · intro h0; omega
-    apply WP.spec_bind (pop_loop_spec inst lt o hp last (by omega) _ (back none) 0#usize rfl (by simp) inv)
+    apply WP.spec_bind (pop_loop_spec inst lt o hp last _ (back none) 0#usize rfl (by simp) inv)
     intro r ⟨h1, h2, h3⟩
     rw [spec_ok]
     refine ⟨fun hz => absurd hz (by omega), fun _ => ⟨x, rfl, by rw [show len.val - 1 = last.val by omega]; exact h1, ?_, ?_, ?_⟩⟩
