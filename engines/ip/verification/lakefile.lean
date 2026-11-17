@@ -80,3 +80,5 @@ package ipSpec where
 @[default_target] lean_lib IpProgress
 
 @[default_target] lean_lib IpSpecDone
+
+@[default_target] lean_lib IpAddressView
