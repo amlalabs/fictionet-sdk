@@ -1992,8 +1992,9 @@ def peerPrefix (c : Config) (s : Connection) (id kind : Nat) (stopUnknown : Bool
     | _ => emit (putStream s id { r with kind := .ignored })
         (if stopUnknown then [.stop id .streamCreation] else []) []
 
-/-- RFC 9114 section 6.2.2: every push stream has a unique permitted push ID,
-including when its promise has not yet arrived. -/
+/-- RFC 9114 sections 6.2.2 and 5.2: every push stream has a unique permitted
+push ID. Cancel arrivals at or above our GOAWAY bound promptly, including
+when their promises have not yet arrived. -/
 def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
   classical
   exact match s.streams id with
@@ -2011,7 +2012,8 @@ def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
         let request := if p.repaired then repairFields (normalize request) else normalize request
         let next := putStream next id { r with kind := .push push, requestFields := request }
         let next := { next with pushCount := s.pushCount + if p.fields = none then 1 else 0 }
-        if p.cancelled then cancelStream c next id .requestCancelled else next
+        if p.cancelled = true ∨ ∃ bound, s.sentGoaway = some bound ∧ bound ≤ push then
+          cancelStream c next id .requestCancelled else next
 
 /-- RFC 9204 sections 3.2.2 and 4.3: peer encoder instructions update the
 decoder's table and allow held sections to resume. -/

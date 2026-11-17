@@ -96,4 +96,9 @@ package httpThreeSpec where
     `Http3EngineSpec.PendingStateLifecycle, `Http3EngineSpec.PendingStateSending,
     `Http3EngineSpec.PendingFrames, `Http3EngineSpec.PendingSections,
     `Http3EngineSpec.PendingStateInput, `Http3EngineSpec.PendingStateRun,
-    `Http3EngineSpec.RetainedFrameRefinement, `Http3EngineSpec.ResumeRefinement]
+    `Http3EngineSpec.RetainedFrameRefinement, `Http3EngineSpec.ResumeRefinement,
+    `Http3EngineSpec.PushContext, `Http3EngineSpec.PushContextUpdates,
+    `Http3EngineSpec.PushContextFields, `Http3EngineSpec.PushContextControl,
+    `Http3EngineSpec.PushContextInput, `Http3EngineSpec.PushContextFinish,
+    `Http3EngineSpec.PushContextLifecycle, `Http3EngineSpec.PushContextPeers,
+    `Http3EngineSpec.PushContextSending, `Http3EngineSpec.PushContextRun]
