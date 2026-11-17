@@ -466,7 +466,7 @@ def Addressed4 (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Prop :=
   (linkBroadcast = true →
     (broadcastTo4 cfg (destination4 p) || multicast4 (destination4 p)) = true)
 
-/-- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
+/- RFC 791 3.1 (Options): an option is a single octet (End of Option List 0,
 No Operation 1) or a type, a length counting type and length octets, and data.
 End of Option List ends the list. The options with a pointer have a smallest
 legal pointer: Loose and Strict Source Route (131, 137) and Record Route (7)
@@ -476,36 +476,40 @@ fit or has an illegal pointer, if any. Timestamp areas with insufficient room
 for a complete entry, or a full area whose overflow count would overflow,
 are errors under RFC 791 section 3.1, Timestamp; the pointer identifies the
 pointer field or overflow field respectively. -/
-def minPointer (kind : Nat) : Nat :=
-  if kind = 7 ∨ kind = 131 ∨ kind = 137 then 4 else if kind = 68 then 5 else 0
-
-def optionFault : Nat → List UInt8 → Nat → Option Nat
-  | _, [], _ => none
-  | 0, _ :: _, position => some position
-  | fuel + 1, kind :: rest, position =>
-      if kind.toNat = 0 then none
-      else if kind.toNat = 1 then optionFault fuel rest (position + 1)
-      else match rest with
-        | [] => some position
-        | length :: data =>
-            if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length ∧
-                (0 < minPointer kind.toNat →
-                  minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ byteAt data 0) then
-              if kind.toNat = 68 ∧ ¬ (byteAt data 1 % 16 = 0 ∨
-                  byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) then
-                some (position + 3)
-              else if kind.toNat = 68 ∧ length.toNat < byteAt data 0 ∧ byteAt data 1 / 16 = 15 then
-                some (position + 3)
-              else if kind.toNat = 68 ∧ byteAt data 0 ≤ length.toNat ∧
-                  ((byteAt data 1 % 16 = 0 ∧ length.toNat < byteAt data 0 + 3) ∨
-                   ((byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) ∧
-                    length.toNat < byteAt data 0 + 7)) then
-                some (position + 2)
-              else optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
-            else some position
+/-- RFC 791 section 3.1: framing and interpretation use the protocol's
+validator, including incomplete route entries and misaligned pointers.
+The fuel argument is retained for callers of the earlier interface. -/
+def optionFault (_fuel : Nat) (area : List UInt8) (position : Nat) : Option Nat :=
+  let framed := FictionetSpec.Ip.frameIpv4Options position area
+  let error := match framed.error with
+    | some e => some e
+    | none => match FictionetSpec.Ip.interpretAll framed.items with
+      | .error e => some e
+      | .ok _ => none
+  error.map fun e => match e.report with
+    | .parameterProblem _ pointer => pointer
+    | _ => position
 
 def optionsFault4 (p : List UInt8) : Option Nat :=
   optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20
+
+/-- Passing the engine check is exactly successful shared framing and
+interpretation; the engine has no second route-entry or pointer policy. -/
+theorem optionFault_none_iff (fuel position : Nat) (area : List UInt8) :
+    optionFault fuel area position = none ↔
+      (FictionetSpec.Ip.frameIpv4Options position area).error = none ∧
+      ∃ opts, FictionetSpec.Ip.interpretAll
+        (FictionetSpec.Ip.frameIpv4Options position area).items = .ok opts := by
+  unfold optionFault
+  cases hf : (FictionetSpec.Ip.frameIpv4Options position area).error with
+  | some e => simp [hf]
+  | none =>
+    cases hi : FictionetSpec.Ip.interpretAll
+        (FictionetSpec.Ip.frameIpv4Options position area).items <;> simp [hf, hi]
+
+example : optionFault 40 [7, 4, 4, 0] 20 = some 21 ∧
+    optionFault 40 [7, 7, 5, 0, 0, 0, 0] 20 = some 22 ∧
+    optionFault 40 [7, 7, 4, 0, 0, 0, 0] 20 = none := by decide +kernel
 
 /-- The options of a list whose structure is sound, each as its octets (type,
 length, data). No Operation and End of Option List carry nothing. -/
@@ -4365,12 +4369,10 @@ def shortRecordRoute : List UInt8 :=
     192, 0, 2, 1, 192, 0, 2, 2, 7, 4, 4, 0] 10
 
 open FictionetSpec.Ip (Ipv4HasError Ipv4MustReject ipv4Meaning Ipv4OptionsError) in
-/-- DISAGREEMENT between the two specs on what a packet means. The engine's
-receive checks pass this datagram (`WellFormed4`, `Clean4`; the address checks
-do not read options), while the protocol says a receiver must reject it, and
-gives it no meaning. -/
-theorem shortRecordRoute_disagrees :
-    WellFormed4 shortRecordRoute ∧ Clean4 shortRecordRoute ∧
+/-- The formerly delivered incomplete route entry is now rejected by both
+specifications (RFC 791 section 3.1, Record Route). -/
+theorem shortRecordRoute_rejected :
+    WellFormed4 shortRecordRoute ∧ ¬ Clean4 shortRecordRoute ∧
       Ipv4MustReject shortRecordRoute ∧ ipv4Meaning shortRecordRoute = none := by
   refine ⟨by unfold WellFormed4 ChecksumVerifies; decide +kernel, by unfold Clean4; decide +kernel,
     ⟨.optionBadLength 21, ?_, rfl⟩, by decide +kernel⟩
@@ -4397,34 +4399,11 @@ def shortRecordRouteDelivered (s : Machine) : Machine :=
     (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
     (some [192, 0, 2, 2]))
 
-/-- The disagreement reaches the transport queue from a valid initial host;
-it is not merely a difference between two unused parsing helpers. -/
-theorem shortRecordRoute_received :
-    Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
-      (.packet4 shortRecordRoute false)
-      (shortRecordRouteDelivered (start shortRecordRouteConfig 0)) := by
-  apply Transition.packet4 _ _ _ shortRecordRoute false
-  · apply Receive4.whole _ (start shortRecordRouteConfig 0) _ shortRecordRoute false
-    · exact shortRecordRoute_disagrees.1
-    · unfold Addressed4
-      decide +kernel
-    · exact shortRecordRoute_disagrees.2.1
-    · decide +kernel
-    · exact Or.inl rfl
-    · apply Dispatch4.upper _ (some [192, 0, 2, 2])
-      · decide +kernel
-      · decide +kernel
-      · unfold SpecDest
-        change some [192, 0, 2, 2] = some (destination4 (header4 shortRecordRoute))
-        decide +kernel
-  · apply IcmpDrain.done <;> rfl
-
-/-- Every codec meeting the protocol obligations rejects the very octets
-the engine can deliver. No choice of conforming codec repairs this gap. -/
+/-- Every conforming codec rejects the incomplete route entry. -/
 theorem shortRecordRoute_codec_rejected (c : FictionetSpec.Ip.Interface.Codec)
     (o : FictionetSpec.Ip.Interface.Obligations c) :
     ∃ error, c.decode4 shortRecordRoute = .error error :=
-  o.receive4.rejects_when_required _ shortRecordRoute_disagrees.2.2.1
+  o.receive4.rejects_when_required _ shortRecordRoute_rejected.2.2.1
 
 /-- Draining already empty internal work queues cannot change the machine. -/
 theorem icmpDrain_empty {cfg : Config} {s after : Machine}
@@ -4432,33 +4411,33 @@ theorem icmpDrain_empty {cfg : Config} {s after : Machine}
     (drain : IcmpDrain cfg s after) : after = s := by
   cases drain <;> simp_all
 
-/-- Every allowed receive transition delivers the counterexample. Choosing
-a different permitted transition cannot reconcile the codec with the engine. -/
-theorem shortRecordRoute_forced {after : Machine}
+/-- Error origination cannot manufacture transport deliveries. -/
+theorem icmpDrain_errors_received {cfg : Config} {s after : Machine}
+    (controls : s.controls = []) (drain : IcmpDrain cfg s after) :
+    after.received = s.received := by
+  induction drain with
+  | done => rfl
+  | control s after c rest effect head action drain ih => simp_all
+  | error s after r rest effect head action drain ih =>
+    cases action <;> simpa [IcmpEffect.apply] using ih controls
+
+/-- The corrected receive transition cannot deliver the incomplete route
+entry, including while it originates the permitted Parameter Problem. -/
+theorem shortRecordRoute_not_delivered {after : Machine}
     (taken : Transition shortRecordRouteConfig (start shortRecordRouteConfig 0)
-      (.packet4 shortRecordRoute false) after) :
-    after = shortRecordRouteDelivered (start shortRecordRouteConfig 0) := by
-  have ok := shortRecordRoute_disagrees.1
-  have clean := shortRecordRoute_disagrees.2.1
+      (.packet4 shortRecordRoute false) after) : after.received = [] := by
+  have ok := shortRecordRoute_rejected.1
+  have dirty := shortRecordRoute_rejected.2.1
+  have fault : optionsFault4 shortRecordRoute = some 21 := by decide +kernel
   have addressed : Addressed4 shortRecordRouteConfig shortRecordRoute false := by
     unfold Addressed4
-    decide +kernel
-  have whole : v4MF shortRecordRoute = false ∧ v4FragmentOffset shortRecordRoute = 0 := by
     decide +kernel
   cases taken
   rename_i middle received drained
   cases received <;> try contradiction
-  rename_i s1 ok' clean' whole' flush addressed' dispatch
-  have flushed : s1 = start shortRecordRouteConfig 0 :=
-    flush.elim id (fun h => h.2.trans (by rfl))
-  subst s1
-  cases dispatch <;> try contradiction
-  rename_i spec protocol' known' specific
-  have same : spec = some [192, 0, 2, 2] := by
-    change spec = some [192, 0, 2, 2] at specific
-    exact specific
-  subst spec
-  exact icmpDrain_empty rfl rfl drained
+  have allowed : mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false = true := by
+    decide +kernel
+  simpa [Machine.report, Machine.drop, start, allowed] using icmpDrain_errors_received rfl drained
 
 /-- A necessary part of using the protocol codec as the receive boundary:
 every IPv4 datagram handed to the transport has a codec interpretation. -/
@@ -4472,46 +4451,9 @@ theorem initial_eq_start {cfg : Config} {s : Machine} (h : Initial cfg s) :
   cases s
   simp_all [Initial, start]
 
-/-- The current engine and codec obligations cannot be extended with even
-this necessary receive-agreement condition. Both soundness and progress are
-used, so an implementation cannot repair the discrepancy by refusing input. -/
-theorem no_codec_agreement4 {State : Type} (e : Engine State) :
-    ¬ (Obligations e ∧ CodecAgrees4 e) := by
-  rintro ⟨o, agrees⟩
-  obtain ⟨s, created⟩ := o.initializes shortRecordRouteConfig 0 shortRecordRouteConfig_valid
-  have initial := o.initial shortRecordRouteConfig 0 s shortRecordRouteConfig_valid created
-  have view : e.view s = start shortRecordRouteConfig 0 := by
-    rw [initial_eq_start initial.1, initial.2]
-  have reachable : e.Reachable shortRecordRouteConfig s :=
-    .initial 0 s shortRecordRouteConfig_valid created
-  have enabled : ∃ after,
-      Transition shortRecordRouteConfig (e.view s) (.packet4 shortRecordRoute false) after := by
-    rw [view]
-    exact ⟨_, shortRecordRoute_received⟩
-  obtain ⟨after, taken⟩ := o.step_progress _ s _ reachable enabled
-  have sound := o.step_sound _ s _ after reachable taken
-  rw [Guarantees, view] at sound
-  have output := shortRecordRoute_forced sound
-  let delivery := delivery4
-    (stampHeader4 0 (some [192, 0, 2, 2]) (header4 shortRecordRoute))
-    (payload4 shortRecordRoute) (datagram4 shortRecordRoute)
-    (mayReport4 shortRecordRouteConfig (datagram4 shortRecordRoute) false)
-    (some [192, 0, 2, 2])
-  have member : Output.deliver delivery ∈ (e.view after).received := by
-    rw [output]
-    simp [shortRecordRouteDelivered, start, Machine.deliver, delivery]
-  obtain ⟨packet, decoded⟩ := agrees _ after delivery (.step s after _ reachable taken) member rfl
-  change e.codec.decode4 (datagram4 shortRecordRoute) = .ok packet at decoded
-  have original : datagram4 shortRecordRoute = shortRecordRoute := by decide +kernel
-  rw [original] at decoded
-  obtain ⟨error, rejected⟩ := shortRecordRoute_codec_rejected e.codec o.codec
-  rw [rejected] at decoded
-  cases decoded
-
-#print axioms shortRecordRoute_received
+#print axioms shortRecordRoute_rejected
 #print axioms shortRecordRoute_codec_rejected
-#print axioms shortRecordRoute_forced
-#print axioms no_codec_agreement4
+#print axioms shortRecordRoute_not_delivered
 #print axioms Obligations.submit_sound
 #print axioms Obligations.submit_progress
 #print axioms Obligations.input
