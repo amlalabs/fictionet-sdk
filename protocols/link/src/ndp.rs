@@ -18,14 +18,16 @@ use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 
+mod fixed;
+
 /// The hop limit required by RFC 4861.
 pub const HOP_LIMIT: u8 = 255;
 /// All nodes on the link.
 pub const ALL_NODES: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 /// All routers on the link.
 pub const ALL_ROUTERS: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0002;
-/// The most a non-jumbo IPv6 payload can hold.
-pub const MAX_MESSAGE: usize = 65_535;
+/// The upper-layer length field in the ICMPv6 checksum pseudo-header.
+pub const MAX_MESSAGE: usize = u32::MAX as usize;
 
 /// ICMPv6 neighbor discovery types, from RFC 4861 section 4.
 pub mod kind {
@@ -153,7 +155,7 @@ fn checksum_value(
     if length > MAX_MESSAGE {
         return Err(Error::Length);
     }
-    let word = length as u16;
+    let word = length as u32;
     if length % 2 != 0 {
         sum.step(Time(0), &mut Piece::new([0]));
     }
@@ -211,8 +213,7 @@ pub struct Message {
     sum: fictionet_codec::checksum::Internet,
     total: usize,
     header: Header,
-    have: usize,
-    need: usize,
+    fixed: fixed::Fixed,
     header_done: bool,
     option: NdOption,
     option_have: usize,
@@ -224,27 +225,6 @@ pub struct Message {
     sending: bool,
 }
 
-impl Clone for Message {
-    fn clone(&self) -> Self {
-        Self {
-            envelope: self.envelope,
-            sum: self.sum,
-            total: self.total,
-            header: self.header,
-            have: self.have,
-            need: self.need,
-            header_done: self.header_done,
-            option: self.option,
-            option_have: self.option_have,
-            option_size: self.option_size,
-            option_start: self.option_start,
-            out: self.out,
-            done: self.done,
-            ended: self.ended,
-            sending: self.sending,
-        }
-    }
-}
 impl Message {
     pub fn new(envelope: Envelope) -> Result<Self, Error> {
         if envelope.hop_limit != HOP_LIMIT {
@@ -255,8 +235,7 @@ impl Message {
             sum: checksum(envelope),
             total: 0,
             header: Header::RouterSolicitation,
-            have: 0,
-            need: 1,
+            fixed: fixed::Fixed::Start,
             header_done: false,
             option: NdOption::Mtu(0),
             option_have: 0,
@@ -269,105 +248,11 @@ impl Message {
         })
     }
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.have == 0 {
-            self.header = match byte {
-                kind::ROUTER_SOLICITATION => {
-                    self.need = 8;
-                    Header::RouterSolicitation
-                }
-                kind::ROUTER_ADVERTISEMENT => {
-                    self.need = 16;
-                    Header::RouterAdvertisement {
-                        cur_hop_limit: 0,
-                        managed: false,
-                        other: false,
-                        router_lifetime: 0,
-                        reachable_time: 0,
-                        retrans_timer: 0,
-                    }
-                }
-                kind::NEIGHBOR_SOLICITATION => {
-                    self.need = 24;
-                    Header::NeighborSolicitation { target: 0 }
-                }
-                kind::NEIGHBOR_ADVERTISEMENT => {
-                    self.need = 24;
-                    Header::NeighborAdvertisement {
-                        router: false,
-                        solicited: false,
-                        overrides: false,
-                        target: 0,
-                    }
-                }
-                kind::REDIRECT => {
-                    self.need = 40;
-                    Header::Redirect {
-                        target: 0,
-                        destination: 0,
-                    }
-                }
-                _ => return Err(Error::Type),
-            };
-        } else if self.have == 1 {
-            if byte != 0 {
-                return Err(Error::Code);
-            }
-        } else {
-            match &mut self.header {
-                Header::RouterSolicitation => {}
-                Header::RouterAdvertisement {
-                    cur_hop_limit,
-                    managed,
-                    other,
-                    router_lifetime,
-                    reachable_time,
-                    retrans_timer,
-                } => match self.have {
-                    4 => *cur_hop_limit = byte,
-                    5 => {
-                        *managed = byte & 0x80 != 0;
-                        *other = byte & 0x40 != 0;
-                    }
-                    6..=7 => *router_lifetime = (*router_lifetime << 8) | u16::from(byte),
-                    8..=11 => *reachable_time = (*reachable_time << 8) | u32::from(byte),
-                    12..=15 => *retrans_timer = (*retrans_timer << 8) | u32::from(byte),
-                    _ => {}
-                },
-                Header::NeighborSolicitation { target } => {
-                    if self.have >= 8 {
-                        push_address(target, byte);
-                    }
-                }
-                Header::NeighborAdvertisement {
-                    router,
-                    solicited,
-                    overrides,
-                    target,
-                } => {
-                    if self.have == 4 {
-                        *router = byte & 0x80 != 0;
-                        *solicited = byte & 0x40 != 0;
-                        *overrides = byte & 0x20 != 0;
-                    }
-                    if self.have >= 8 {
-                        push_address(target, byte);
-                    }
-                }
-                Header::Redirect {
-                    target,
-                    destination,
-                } => match self.have {
-                    8..=23 => push_address(target, byte),
-                    24..=39 => push_address(destination, byte),
-                    _ => {}
-                },
-            }
-        }
-        self.have = self.have.checked_add(1).ok_or(Error::Length)?;
-        if self.have == self.need {
-            validate_header(self.header, self.envelope)?;
+        if let Some(header) = self.fixed.byte(byte)? {
+            validate_header(header, self.envelope)?;
+            self.header = header;
             self.header_done = true;
-            self.out = Some(Ok(Fed::More(Event::Header(self.header))));
+            self.out = Some(Ok(Fed::More(Event::Header(header))));
         }
         Ok(())
     }
@@ -562,8 +447,7 @@ impl Parse for Message {
         self.sum = checksum(self.envelope);
         self.total = 0;
         self.header = Header::RouterSolicitation;
-        self.have = 0;
-        self.need = 1;
+        self.fixed = fixed::Fixed::Start;
         self.header_done = false;
         self.option = NdOption::Mtu(0);
         self.option_have = 0;
@@ -754,8 +638,7 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
                 return Err(Error::Target);
             }
             if envelope.source == 0 {
-                let wanted = 0xff02_0000_0000_0000_0000_0001_ff00_0000 | (target & 0xff_ffff);
-                if envelope.destination != wanted {
+                if envelope.destination >> 24 != 0xff_0200_0000_0000_0000_0000_01ff {
                     return Err(Error::Destination);
                 }
             }
@@ -944,56 +827,19 @@ pub struct PutMessage<'a> {
 impl<'a> PutMessage<'a> {
     pub fn new(envelope: Envelope, header: Header, options: &'a [u8]) -> Result<Self, Error> {
         validate_header(header, envelope)?;
+        if envelope.source == 0 {
+            if let Header::NeighborSolicitation { target } = header {
+                let wanted = 0xff02_0000_0000_0000_0000_0001_ff00_0000 | (target & 0xff_ffff);
+                if envelope.destination != wanted {
+                    return Err(Error::Destination);
+                }
+            }
+        }
         let mut b = [0; 40];
-        let length: usize = match header {
-            Header::RouterSolicitation => {
-                b[0] = kind::ROUTER_SOLICITATION;
-                8
-            }
-            Header::RouterAdvertisement {
-                cur_hop_limit,
-                managed,
-                other,
-                router_lifetime,
-                reachable_time,
-                retrans_timer,
-            } => {
-                b[0] = kind::ROUTER_ADVERTISEMENT;
-                b[4] = cur_hop_limit;
-                b[5] = (u8::from(managed) << 7) | (u8::from(other) << 6);
-                b[6..8].copy_from_slice(&router_lifetime.to_be_bytes());
-                b[8..12].copy_from_slice(&reachable_time.to_be_bytes());
-                b[12..16].copy_from_slice(&retrans_timer.to_be_bytes());
-                16
-            }
-            Header::NeighborSolicitation { target } => {
-                b[0] = kind::NEIGHBOR_SOLICITATION;
-                b[8..24].copy_from_slice(&target.to_be_bytes());
-                24
-            }
-            Header::NeighborAdvertisement {
-                router,
-                solicited,
-                overrides,
-                target,
-            } => {
-                b[0] = kind::NEIGHBOR_ADVERTISEMENT;
-                b[4] = (u8::from(router) << 7)
-                    | (u8::from(solicited) << 6)
-                    | (u8::from(overrides) << 5);
-                b[8..24].copy_from_slice(&target.to_be_bytes());
-                24
-            }
-            Header::Redirect {
-                target,
-                destination,
-            } => {
-                b[0] = kind::REDIRECT;
-                b[8..24].copy_from_slice(&target.to_be_bytes());
-                b[24..40].copy_from_slice(&destination.to_be_bytes());
-                40
-            }
-        };
+        let (length, done) = fixed::emit(header, 0, &mut b)?;
+        if !done {
+            return Err(Error::Length);
+        }
         if options.len() > MAX_MESSAGE - length {
             return Err(Error::Length);
         }
@@ -1010,7 +856,8 @@ impl<'a> PutMessage<'a> {
         parser.sum = sum;
         parser.sending = true;
         fictionet_codec::view::read(&mut parser, options, 0, &mut Ignore)?;
-        b[2..4].copy_from_slice(&checksum_value(parser.sum, total)?.to_be_bytes());
+        let check = checksum_value(parser.sum, total)?;
+        fixed::emit(header, check, &mut b)?;
         Ok(Self {
             header: b,
             length,
@@ -1131,8 +978,10 @@ mod tests {
                     == bytes.len()
             );
             tree.closed();
-            let parser = Message::new(envelope())?;
-            let found = same_however_cut(|| parser.clone(), &bytes)?;
+            let found = same_however_cut(
+                || Message::new(envelope()).expect("valid hop limit"),
+                &bytes,
+            )?;
             assert!(
                 found
                     .iter()
@@ -1385,6 +1234,60 @@ mod tests {
         let slla = emit_in(PutOption::new(NdOption::SourceLinkLayer([0; 6]), &[])?, 1);
         assert!(PutMessage::new(env, Header::NeighborSolicitation { target }, &slla).is_err());
         assert!(PutMessage::new(env, Header::RouterSolicitation, &slla).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn unspecified_source_reception_checks_the_group_prefix() -> Result<(), Error> {
+        let env = Envelope {
+            source: 0,
+            destination: 0xff02_0000_0000_0000_0000_0001_ff00_0003,
+            hop_limit: HOP_LIMIT,
+        };
+        let header = Header::NeighborSolicitation {
+            target: envelope().destination,
+        };
+        assert!(matches!(
+            PutMessage::new(env, header, &[]),
+            Err(Error::Destination)
+        ));
+        let mut bytes = vec![0; 24];
+        assert_eq!(fixed::emit(header, 0, &mut bytes)?, (24, true));
+        let mut sum = checksum(env);
+        sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
+        let check = checksum_value(sum, bytes.len())?;
+        fixed::emit(header, check, &mut bytes)?;
+        let found = same_however_cut(|| Message::new(env).expect("valid hop limit"), &bytes)?;
+        assert_eq!(
+            found,
+            vec![Fed::More(Event::Header(header)), Fed::Last(Event::End)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn checksum_length_uses_all_four_pseudo_header_octets() -> Result<(), Error> {
+        let mut options = Vec::new();
+        for _ in 0..33 {
+            options.extend([255, 255]);
+            options.resize(options.len() + 2038, 0);
+        }
+        let bytes = emit_in(
+            PutMessage::new(envelope(), Header::RouterSolicitation, &options)?,
+            1024,
+        );
+        assert!(bytes.len() > 65535);
+        let packet = pnet_packet::icmpv6::Icmpv6Packet::new(&bytes).ok_or(Error::Length)?;
+        assert_eq!(
+            pnet_packet::icmpv6::checksum(
+                &packet,
+                &core::net::Ipv6Addr::from(envelope().source),
+                &core::net::Ipv6Addr::from(envelope().destination)
+            ),
+            packet.get_checksum()
+        );
+        let found = run(Message::new(envelope())?, &[&bytes])?;
+        assert!(matches!(found.last(), Some(Fed::Last(Event::End))));
         Ok(())
     }
 }
