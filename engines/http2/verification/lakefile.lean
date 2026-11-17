@@ -31,3 +31,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Refines]
 @[default_target] lean_lib Http2Resources where
   roots := #[`Http2EngineSpec.Resources]
+@[default_target] lean_lib Http2Backpressure where
+  roots := #[`Http2EngineSpec.Backpressure]
