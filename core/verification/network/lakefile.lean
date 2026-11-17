@@ -15,3 +15,5 @@ package networkProofs where
 @[default_target] lean_lib NetLookup
 
 @[default_target] lean_lib NetRouteFacts
+
+@[default_target] lean_lib NetLookupBuild
