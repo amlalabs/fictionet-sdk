@@ -1,8 +1,17 @@
-use dhcproto::{Decodable, Decoder, Encodable, Encoder};
-use fictionet_codec::{Layout, Parse, emit::Emit};
+//! Decoding DHCP messages and option areas: this crate, the crate as it was
+//! before the rewrite (`baseline/dhcp.rs`, unchanged), and dhcproto, on the
+//! same bytes. Thread CPU time; build with fat LTO and one codegen unit.
+
+use dhcproto::{Decodable, Decoder};
+use fictionet_codec::Layout;
+use fictionet_codec::parse::{Borrowed, Bytewise, pull};
 use fictionet_core::{Piece, SM, Source, Time};
-use fictionet_proto_dhcp::dhcp::{Message, OptionFragment};
+use fictionet_proto_dhcp::dhcp::{self, Area, Stop};
 use std::hint::black_box;
+
+#[allow(dead_code)]
+#[path = "baseline/dhcp.rs"]
+mod baseline;
 
 fn cpu_ns() -> u64 {
     std::fs::read_to_string("/proc/thread-self/schedstat")
@@ -14,27 +23,31 @@ fn cpu_ns() -> u64 {
         .expect("nanoseconds")
 }
 
-fn measure<T>(name: &str, bytes: usize, iterations: usize, mut call: impl FnMut() -> T) {
+fn measure<T>(name: &str, bytes: usize, iterations: usize, mut call: impl FnMut() -> T) -> f64 {
     for _ in 0..1000 {
         black_box(call());
     }
-    let start = cpu_ns();
-    for _ in 0..iterations {
-        black_box(call());
+    // The scheduler's account advances in ticks: measure at least 200 ms.
+    let mut iterations = iterations;
+    loop {
+        let start = cpu_ns();
+        for _ in 0..iterations {
+            black_box(call());
+        }
+        let elapsed = cpu_ns() - start;
+        if elapsed >= 200_000_000 {
+            let per_call = elapsed as f64 / iterations as f64;
+            println!("{name}: {bytes} bytes, {iterations} calls, {per_call:.3} CPU ns/call");
+            return per_call;
+        }
+        iterations *= 2;
     }
-    let elapsed = cpu_ns() - start;
-    println!(
-        "{name}: {bytes} bytes, {iterations} calls, {elapsed} CPU ns, {:.3} CPU ns/call",
-        elapsed as f64 / iterations as f64
-    );
 }
 
-fn read(bytes: &[u8], chunk: usize) -> Message {
-    let mut parser = Message::parser();
-    for part in bytes.chunks(chunk) {
-        parser.step(Time(0), &mut Piece::new(part));
-    }
-    parser.end().expect("complete message");
+fn baseline_read(bytes: &[u8]) -> baseline::Message {
+    let mut parser = baseline::Message::parser();
+    parser.step(Time(0), &mut Piece::new(bytes));
+    fictionet_codec::Parse::end(&mut parser).expect("complete message");
     parser
         .next()
         .expect("message")
@@ -54,127 +67,89 @@ fn fixture(options: &[u8], length: usize) -> Vec<u8> {
     bytes
 }
 
-fn message_cost(name: &str, bytes: &[u8]) {
-    let ours = read(bytes, bytes.len());
-    let theirs = dhcproto::v4::Message::decode(&mut Decoder::new(bytes)).expect("reference input");
-    assert_eq!(ours.xid, theirs.xid());
-    assert_eq!(ours.chaddr[..6], *theirs.chaddr());
-    let iterations = if bytes.len() > 4096 { 10_000 } else { 200_000 };
-    measure(
-        &format!("{name}/fictionet/decode"),
-        bytes.len(),
-        iterations,
-        || read(black_box(bytes), bytes.len()),
-    );
-    measure(
-        &format!("{name}/dhcproto/decode"),
-        bytes.len(),
-        iterations,
-        || dhcproto::v4::Message::decode(&mut Decoder::new(black_box(bytes))),
-    );
-    measure(
-        &format!("{name}/fictionet/byte-delivery"),
-        bytes.len(),
-        iterations / 10,
-        || read(black_box(bytes), 1),
-    );
-    let mut room = vec![0; bytes.len() + 1024];
-    let mut emitter = ours.emitter(bytes).expect("message emitter");
-    let (written, done) = emitter.emit(&mut room);
-    assert!(done);
-    assert_eq!(&room[..written], bytes);
-    measure(
-        &format!("{name}/fictionet/encode"),
-        written,
-        iterations,
-        || {
-            let mut emitter = black_box(&ours)
-                .emitter(black_box(bytes))
-                .expect("message emitter");
-            let result = emitter.emit(black_box(&mut room));
-            black_box(&room);
-            result
-        },
-    );
-    let mut output = Vec::with_capacity(room.len());
-    theirs
-        .encode(&mut Encoder::new(&mut output))
-        .expect("reference emitter");
-    let written = output.len();
-    measure(
-        &format!("{name}/dhcproto/encode"),
-        written,
-        iterations,
-        || {
-            output.clear();
-            let result = black_box(&theirs).encode(&mut Encoder::new(black_box(&mut output)));
-            black_box(&output);
-            result
-        },
+/// The three codecs on one input, interleaved over five rounds; the least
+/// time of each, since load on the machine only adds time.
+fn compare<A, B, C>(
+    name: &str,
+    bytes: usize,
+    iterations: usize,
+    mut new: impl FnMut() -> A,
+    mut before: impl FnMut() -> B,
+    mut reference: impl FnMut() -> C,
+) {
+    let mut best = [f64::MAX; 3];
+    for _ in 0..5 {
+        best[0] = best[0].min(measure(
+            &format!("{name}/fictionet"),
+            bytes,
+            iterations,
+            &mut new,
+        ));
+        best[1] = best[1].min(measure(
+            &format!("{name}/before"),
+            bytes,
+            iterations,
+            &mut before,
+        ));
+        best[2] = best[2].min(measure(
+            &format!("{name}/dhcproto"),
+            bytes,
+            iterations,
+            &mut reference,
+        ));
+    }
+    println!(
+        "| {name} | {bytes} | {:.1} | {:.1} | {:.1} |",
+        best[0], best[1], best[2]
     );
 }
 
+fn message_cost(name: &str, bytes: &[u8]) {
+    let ours = dhcp::decode(bytes).expect("valid input");
+    let old = baseline_read(bytes);
+    let theirs = dhcproto::v4::Message::decode(&mut Decoder::new(bytes)).expect("reference input");
+    assert_eq!(ours.header.xid, theirs.xid());
+    assert_eq!(old.xid, theirs.xid());
+    let iterations = if bytes.len() > 4096 { 10_000 } else { 200_000 };
+    compare(
+        name,
+        bytes.len(),
+        iterations,
+        || dhcp::decode(black_box(bytes)),
+        || baseline_read(black_box(bytes)),
+        || dhcproto::v4::Message::decode(&mut Decoder::new(black_box(bytes))),
+    );
+}
+
+fn scan(bytes: &[u8]) -> Area {
+    let mut area = Area::START;
+    let mut piece = Piece::new(Borrowed(bytes));
+    let _ = pull(&mut area, Time(0), &mut piece);
+    area
+}
+
+/// One option of `length` value octets: this crate scans it as an option
+/// area ending in 'end'; the old crate and dhcproto read the option alone.
 fn option_cost(length: u8) {
     let mut bytes = vec![224, length];
     bytes.extend((0..length).map(|n| n ^ 0x5a));
-    let mut parser = OptionFragment::parser();
-    parser.step(Time(0), &mut Piece::new(bytes.as_slice()));
-    let option = parser
-        .next()
-        .expect("fragment")
-        .expect("fragment value")
-        .found();
-    let reference =
-        dhcproto::v4::DhcpOption::decode(&mut Decoder::new(&bytes)).expect("reference option");
-    let name = format!("option-{length}");
-    measure(
-        &format!("{name}/fictionet/decode"),
+    bytes.push(255);
+    assert_eq!(scan(&bytes).stop(), Stop::Ended);
+    assert!(scan(&bytes).full());
+    compare(
+        &format!("option-{length}"),
         bytes.len(),
         1_000_000,
+        || scan(black_box(&bytes)),
         || {
-            let mut parser = OptionFragment::parser();
-            parser.step(Time(0), &mut Piece::new(black_box(bytes.as_slice())));
+            let mut parser = baseline::OptionFragment::parser();
+            parser.step(
+                Time(0),
+                &mut Piece::new(black_box(&bytes[..bytes.len() - 1])),
+            );
             parser.next()
         },
-    );
-    measure(
-        &format!("{name}/dhcproto/decode"),
-        bytes.len(),
-        1_000_000,
         || dhcproto::v4::DhcpOption::decode(&mut Decoder::new(black_box(&bytes))),
-    );
-    let mut room = [0; 257];
-    let mut emitter = OptionFragment::emitter(&option, &bytes).expect("option emitter");
-    let (written, done) = emitter.emit(&mut room);
-    assert!(done);
-    assert_eq!(&room[..written], bytes);
-    measure(
-        &format!("{name}/fictionet/encode"),
-        written,
-        1_000_000,
-        || {
-            let mut emitter = OptionFragment::emitter(black_box(&option), black_box(&bytes))
-                .expect("option emitter");
-            let result = emitter.emit(black_box(&mut room));
-            black_box(&room);
-            result
-        },
-    );
-    let mut output = Vec::with_capacity(257);
-    reference
-        .encode(&mut Encoder::new(&mut output))
-        .expect("reference option emitter");
-    let reference_written = output.len();
-    measure(
-        &format!("{name}/dhcproto/encode"),
-        reference_written,
-        1_000_000,
-        || {
-            output.clear();
-            let result = black_box(&reference).encode(&mut Encoder::new(black_box(&mut output)));
-            black_box(&output);
-            result
-        },
     );
 }
 
@@ -232,6 +207,10 @@ fn main() {
         "maximum-empty-fragments",
         &fixture(&empty_fragments, 65_507),
     );
+    let mut pads = vec![53, 1, 1];
+    pads.resize(65_266, 0);
+    pads.push(255);
+    message_cost("maximum-pads-before-end", &fixture(&pads, 65_507));
     for length in [0, 4, 64, 255] {
         option_cost(length);
     }
