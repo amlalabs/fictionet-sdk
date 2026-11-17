@@ -45,7 +45,11 @@ theorem model_joint_witness : ModelExample ∧
       [modelHost.deliver serverRoute unsupportedOversizedBytes, .drain]).1 =
         [none, some unsupportedOut] ∧
     (modelHost.write unsupportedOut).isSome ∧
+    (modelEngine.run (modelEngine.start creditConfig) creditInputs).1 =
+      [none, some apiBusy, none, none, some queryOut] ∧
     ∀ cfg, Admitted cfg → ∀ st, modelEngine.Reachable cfg st →
+      retainedCredits (modelEngine.view st) ≤ cfg.maxRetained ∧
+      HistoriesBounded (modelEngine.view st) ∧
       UniqueHandles (modelEngine.view st).lookups ∧
       TracesBounded cfg (modelEngine.view st) ∧
       RemovedBound (modelEngine.view st) ∧
@@ -55,10 +59,11 @@ theorem model_joint_witness : ModelExample ∧
           Dns.AaOnlyForServedZones (a.zones.map fun z => (Semantics.protocolZone z, z.rclass))
             (responseMessage cfg a.query (authorityPlan a.zones cfg.workLimit qn)) := by
   refine ⟨model_witness, (unsupported_oversized_run model_obligations).1,
-    (unsupported_oversized_run model_obligations).2, ?_⟩
+    (unsupported_oversized_run model_obligations).2, apiBusyRun model_obligations, ?_⟩
   intro cfg hc st hr
   have hz := model_obligations.zoneSnapshotsValid hc hr
-  refine ⟨model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
+  refine ⟨model_obligations.retained_bound hc hr, model_obligations.histories_bound hc hr,
+    model_obligations.uniqueHandles hc hr, model_obligations.traces_bound hc hr,
     model_obligations.removed_bound hc hr, zoneOperations_of_valid hz.1, ?_⟩
   intro a ha
   obtain ⟨qn, hqn⟩ := immediateError_none_singleton ((model_obligations.askedStandard hc hr a ha).2)

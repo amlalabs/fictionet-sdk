@@ -415,20 +415,31 @@ theorem replaceZones_inv {cfg : Config} {s : State} {zs : List Zone} (hz : Zones
     exact absurd hz hn
 
 theorem lookup_inv {cfg : Config} {s : State} {l : Lookup} (hv : l.Valid s)
-    (hd : s.now < l.deadline) {o : Option Output} {t : State}
+    (hd : s.now < l.deadline) (hr : LookupRoom cfg s) {o : Option Output} {t : State}
     (h : Transition cfg s (.lookup l) o t) : o = none ∧ t = beginLookup cfg s l := by
   cases h with
   | lookup => exact ⟨rfl, rfl⟩
-  | expiredLookup =>
-    rename_i hle
+  | expiredLookup _ _ hle _ =>
     exact absurd hd (Nat.not_lt.mpr hle)
-  | badLookup =>
-    rename_i hn _
+  | badLookup _ hn _ _ =>
     exact absurd hv hn
-  | duplicateHandle =>
-    rename_i hdup
+  | duplicateHandle _ hdup =>
     obtain ⟨p, hp, he⟩ := hdup
     exact absurd he (hv.2.2.2.2.2.2 p hp)
+  | busyLookup _ _ hfull =>
+    exact (hfull hr).elim
+
+theorem lookup_busy_inv {cfg : Config} {s : State} {l : Lookup}
+    (hfresh : ∀ p ∈ s.lookups, p.request.handle ≠ l.handle) (hr : ¬ LookupRoom cfg s)
+    {o : Option Output} {t : State} (h : Transition cfg s (.lookup l) o t) :
+    o = some (.result l.handle (.failed .busy)) ∧ t = s := by
+  cases h with
+  | lookup _ _ _ hroom | expiredLookup _ _ _ hroom | badLookup _ _ _ hroom =>
+    exact (hr hroom).elim
+  | duplicateHandle _ hd =>
+    obtain ⟨p, hp, hk⟩ := hd
+    exact (hfresh p hp hk).elim
+  | busyLookup => exact ⟨rfl, rfl⟩
 
 theorem entropy_inv {cfg : Config} {s : State} {id port : Fin (2^16)} {o : Option Output}
     {t : State} (h : Transition cfg s (.entropy id port) o t) :
@@ -1065,9 +1076,9 @@ theorem clientPrefix (h : Obligations impl host) :
   have hc := modelConfig_admitted
   have a0 := At.start h hc
   obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .lookup lookupReq) trivial
-    (fun _ _ ht => lookup_inv lookupReq_valid (by decide) ht)
+    (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
   subst hT1
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) trivial
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
     (fun _ _ ht => entropy_inv ht)
   have hT2' : T2 = afterEntropy := by rw [hT2]; decide
   subst hT2'
@@ -1091,6 +1102,59 @@ theorem clientPrefix (h : Obligations impl host) :
   simp only [clientPrefixInputs, run_cons_snd, run_nil_snd]
   exact a4
 
+/-- A small but usable runtime budget accepts one real lookup and its
+entropy slot. A second lookup is refused directly at the API; it cannot
+grow the queue or prevent the first lookup from transmitting. -/
+def creditConfig : Config :=
+  { modelConfig with maxRetained := 258, maxRetainedPositive := by decide }
+
+def extraLookup : Lookup := { lookupReq with handle := 8 }
+
+def apiBusy : Output := .result 8 (.failed .busy)
+
+def creditInputs : List Input :=
+  [.lookup lookupReq, .lookup extraLookup, .entropy drawId drawPort, .tick 0, .drain]
+
+theorem creditConfig_admitted : Admitted creditConfig := modelConfig_admitted
+
+theorem apiBusyRun (h : Obligations impl host) :
+    (impl.run (impl.start creditConfig) creditInputs).1 =
+      [none, some apiBusy, none, none, some queryOut] := by
+  have hc := creditConfig_admitted
+  obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .lookup lookupReq) trivial
+    (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
+  have heq : T1 = { lookups := [pending0] } := by rw [hT1]; decide
+  subst heq
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .lookup extraLookup) trivial
+    (fun _ _ ht => lookup_busy_inv
+      (by intro p hp; simp only [List.mem_singleton] at hp; subst hp; decide)
+      (by decide) ht)
+  subst hT2
+  obtain ⟨o3, T3, hT3, a3⟩ := a2.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
+    (fun _ _ ht => entropy_inv ht)
+  have heq : T3 = afterEntropy := by rw [hT3]; decide
+  subst heq
+  have hadv : advance creditConfig afterEntropy 0 = afterEntropy := by decide
+  have hsend : SendAllowed creditConfig afterEntropy pending0 upstream sentAttempt 7500 := sentAttempt_allowed
+  obtain ⟨o4, T4, ⟨d, hT4⟩, a4⟩ := a3.next h hc (i := .tick 0) trivial
+      (P := fun t => ∃ d, t = afterSend d) (by
+    intro o t ht
+    obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
+    rw [hadv] at hs
+    obtain ⟨e, a, d, hallowed, rfl⟩ := serviceOne_send_inv (List.mem_singleton.mpr rfl)
+      (by decide) rfl (by decide) ⟨_, _, _, hsend⟩ (service_one_inv hs)
+    have hallowed' : SendAllowed modelConfig afterEntropy pending0 e a d := hallowed
+    obtain ⟨rfl, rfl⟩ := sendAllowed_forced hallowed'
+    rw [answerAll_nil_inv (s := afterSend d) rfl ha]
+    exact ⟨ho, d, rfl⟩)
+  subst hT4
+  obtain ⟨o5, _, _, _⟩ := a4.next h hc (i := .drain) trivial
+    (fun _ _ ht => drain_inv (afterSend_output d) ht)
+  simp only [creditInputs, run_cons, run_nil, o1, o2, o3, o4, o5]
+  rfl
+
+#print axioms apiBusyRun
+
 /-- Every engine that meets the obligations, given the lookup and one
 entropy draw, sends the query on the next tick with the draw's ID and port
 and drains it; the server's reply then finishes the lookup with the
@@ -1103,7 +1167,8 @@ theorem clientRun (h : Obligations impl host) :
   have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
     ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
   obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute replyMsg replyBytes.length)
-      ⟨hbelow, by change 0 < 2; decide, ⟨replyBytes, rfl, by decide, replyBytes_decode⟩⟩
+      ⟨hbelow, by change 0 < 2 ∧ 255 < 65536; decide,
+        ⟨replyBytes, rfl, by decide, replyBytes_decode⟩⟩
       (P := fun t => t.output = [lookupResult]) (by
     intro o t ht
     have huniq : ∀ p', ReplyMatches (touch (afterDrain d) queryRoute) queryRoute replyMsg p'
@@ -1288,7 +1353,12 @@ theorem retryRun (h : Obligations impl host) :
       [none, none, none, some queryOut, none, none, some retryOut] := by
   have hc := modelConfig_admitted
   obtain ⟨hpre, d, hd, a4⟩ := clientPrefix h
-  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .entropy drawId2 drawPort2) trivial
+  obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .entropy drawId2 drawPort2)
+    (by
+      constructor
+      · rfl
+      · change 255 < 65536
+        decide)
     (fun _ _ ht => entropy_inv ht)
   rw [afterDrain_eq] at hT5
   change T5 = { lookups := [pendingSent d], draws := [(drawId2, drawPort2)] } at hT5
@@ -1360,10 +1430,10 @@ theorem exhaustRun (h : Obligations impl host) :
       [none, none, none, some queryOut, none, some exhaustedOut] := by
   have hc := tightConfig_admitted
   obtain ⟨o1, T1, hT1, a1⟩ := (At.start h hc).next h hc (i := .lookup lookupReq) trivial
-    (fun _ _ ht => lookup_inv lookupReq_valid (by decide) ht)
+    (fun _ _ ht => lookup_inv lookupReq_valid (by decide) (by decide) ht)
   have hT1' : T1 = { lookups := [pendingW 1] } := by rw [hT1]; decide
   subst hT1'
-  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) trivial
+  obtain ⟨o2, T2, hT2, a2⟩ := a1.next h hc (i := .entropy drawId drawPort) ⟨rfl, by decide⟩
     (fun _ _ ht => entropy_inv ht)
   have hT2' : T2 = afterEntropyW 1 := by rw [hT2]; decide
   subst hT2'
@@ -1696,7 +1766,7 @@ theorem tcRun (h : Obligations impl host) :
   have hbelow : UdpBelow modelConfig ⟨clientAddr, drawPort⟩ upstream :=
     ⟨by decide, by decide, Or.inr ⟨source, List.mem_singleton.mpr rfl, rfl⟩⟩
   obtain ⟨o5, T5, hT5, a5⟩ := a4.next h hc (i := .message queryRoute tcMsg 24)
-      ⟨hbelow, by change 0 < 2; decide,
+      ⟨hbelow, by change 0 < 2 ∧ 255 < 65536; decide,
         ⟨tcBytes, by decide, by decide, decodes_to (by decide +kernel)⟩⟩
       (P := fun t => t = afterTc) (by
     intro o t ht
@@ -1724,15 +1794,15 @@ theorem tcRun (h : Obligations impl host) :
     (fun _ _ ht => drain_inv (by rw [afterOpen_eq]) ht)
   subst hT7
   obtain ⟨o8, T8, hT8, a8⟩ := a7.next h hc (i := .established clientConn)
-    (show Establishment modelConfig { afterOpen with output := [] } clientConn by
+    ⟨(show Establishment modelConfig { afterOpen with output := [] } clientConn by
       rw [afterOpen_eq]
       exact ⟨fun _ hold => absurd hold (by simp), rfl, rfl,
-        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩)
+        Or.inl ⟨rfl, 10000, List.mem_singleton.mpr rfl⟩⟩), by decide⟩
     (P := fun t => t = connectedState) (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := established_inv ht
       exact ⟨ho, by rw [afterOpen_eq]; decide⟩)
   subst hT8
-  obtain ⟨o9, T9, hT9, a9⟩ := a8.next h hc (i := .entropy drawId3 drawPort3) trivial
+  obtain ⟨o9, T9, hT9, a9⟩ := a8.next h hc (i := .entropy drawId3 drawPort3) ⟨rfl, by decide⟩
     (P := fun t => t = withDraw3) (fun _ _ ht => by
       obtain ⟨ho, rfl⟩ := entropy_inv ht
       exact ⟨ho, rfl⟩)
@@ -1845,7 +1915,7 @@ theorem step_established (h : Obligations impl host) :
     At impl modelConfig (impl.step (impl.start modelConfig) (.established serverConn)).2 connOpen := by
   have hc := modelConfig_admitted
   obtain ⟨o, T, hT, a⟩ := (At.start h hc).next h hc (i := .established serverConn)
-    serverConn_establishment (fun _ _ ht => established_inv ht)
+    ⟨serverConn_establishment, by decide⟩ (fun _ _ ht => established_inv ht)
   have hT' : T = connOpen := by rw [hT]; decide
   subst hT'
   exact ⟨o, a⟩

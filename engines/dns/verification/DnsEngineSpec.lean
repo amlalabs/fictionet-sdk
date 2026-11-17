@@ -579,7 +579,7 @@ structure Lookup where
 are distinct. TC at maximum TCP capacity is a size failure (RFC 2181 9). -/
 inductive Failure where
   | badRequest | timeout | exhausted | noServers | aliasLoop | truncated
-  | ednsUnavailable | noData | nameError
+  | ednsUnavailable | noData | nameError | busy
   deriving DecidableEq, Repr
 
 /-- RFC 1034 section 5.2.1: name error and no data remain distinct for the
@@ -654,6 +654,10 @@ structure Config where
   section 6.2.1.1). UDP remains in the provider's receive buffer. -/
   maxQueued : Nat := 2048
   maxQueuedPositive : 0 < maxQueued := by decide
+  /-- Retained runtime work and reserved future outputs. Trusted zone and
+  server configuration is outside this allocation budget. -/
+  maxRetained : Nat := 65536
+  maxRetainedPositive : 0 < maxRetained := by decide
   serverIdle : Nat := 5000
   tcpWait : Nat := 10000
   tcpWaitPositive : 0 < tcpWait := by decide
@@ -771,6 +775,33 @@ structure State where
 /-- RFC 1035 section 4.2: queue a transport operation or caller result. -/
 def enqueue (s : State) (o : Output) : State := { s with output := s.output ++ [o] }
 
+/-- RFC 1035 section 7.1: one terminal result and at most two retained
+operations per remaining unit of resolver work. -/
+def pendingCredits (p : Pending) : Nat := 2 * p.remaining + 1
+
+def clientCredits (ps : List Pending) : Nat := (ps.map pendingCredits).sum
+
+/-- Retained queues and metadata plus future outputs reserved by live
+lookups. Trusted zone snapshots and configured server lists are shared
+configuration, not peer-grown runtime queues. -/
+def retainedCredits (s : State) : Nat :=
+  s.output.length + s.asked.length + s.connections.length + s.opening.length +
+    s.draws.length + s.rtts.length + clientCredits s.lookups
+
+def CreditRoom (cfg : Config) (s : State) : Prop := retainedCredits s < cfg.maxRetained
+
+instance (cfg : Config) (s : State) : Decidable (CreditRoom cfg s) :=
+  inferInstanceAs (Decidable (retainedCredits s < cfg.maxRetained))
+
+/-- The caller reserves all future client operations and one entropy slot
+up front. If these credits are unavailable, lookup returns API busy
+without retaining it. -/
+def LookupRoom (cfg : Config) (s : State) : Prop :=
+  retainedCredits s + (2 * cfg.workLimit + 1) + 1 ≤ cfg.maxRetained
+
+instance (cfg : Config) (s : State) : Decidable (LookupRoom cfg s) :=
+  inferInstanceAs (Decidable (retainedCredits s + (2 * cfg.workLimit + 1) + 1 ≤ cfg.maxRetained))
+
 /-- A response queued for the host consumes the same reservation as the
 question held before it. This count covers the server response workload. -/
 def Output.isResponse : Output → Bool
@@ -784,10 +815,11 @@ def serverRetained (s : State) : Nat :=
 
 /-- Reserve before polling the provider for another DNS message. This is
 provider flow control; no consumed TCP message is silently discarded. -/
-def ServerRoom (cfg : Config) (s : State) : Prop := serverRetained s < cfg.maxQueued
+def ServerRoom (cfg : Config) (s : State) : Prop :=
+  serverRetained s < cfg.maxQueued ∧ CreditRoom cfg s
 
 instance (cfg : Config) (s : State) : Decidable (ServerRoom cfg s) :=
-  inferInstanceAs (Decidable (serverRetained s < cfg.maxQueued))
+  inferInstanceAs (Decidable (serverRetained s < cfg.maxQueued ∧ CreditRoom cfg s))
 
 /-- RFC 7766 section 6.2.4: UDP is connectionless; TCP requires a live session. -/
 def connected (s : State) (r : Route) : Bool :=
@@ -950,7 +982,7 @@ def recordRtt (s : State) (p : Pending) (route : Route) : State :=
         if a.addr = l.addr ∧ b = r then some v else none
       let mean := match old with | none => sample | some value => (value + sample) / 2
       { s with rtts := (l, r, mean) ::
-          s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r) }
+          (s.rtts.filter (fun (a, b, _) => a.addr != l.addr || b != r)).take 1023 }
     | _ => s
 
 /-- RFC 1034 section 3.6.2: complete data, a continuation, loop or work limit. -/
@@ -1493,16 +1525,19 @@ def established (s : State) (c : Connection) : State :=
 RFC 7766 sections 5-8: the complete endpoint input/output transition relation.
 All time changes run expiry and mandatory scheduling before idle closing. -/
 inductive Transition (cfg : Config) : State → Input → Option Output → State → Prop
-  | lookup (s : State) (l : Lookup) : l.Valid s → s.now < l.deadline →
+  | lookup (s : State) (l : Lookup) : l.Valid s → s.now < l.deadline → LookupRoom cfg s →
       Transition cfg s (.lookup l) none (beginLookup cfg s l)
-  | expiredLookup (s : State) (l : Lookup) : l.Valid s → l.deadline ≤ s.now →
+  | expiredLookup (s : State) (l : Lookup) : l.Valid s → l.deadline ≤ s.now → LookupRoom cfg s →
       Transition cfg s (.lookup l) none (enqueue s (.result l.handle (.failed .timeout)))
   | badLookup (s : State) (l : Lookup) : (¬ l.Valid s) →
-      (∀ p ∈ s.lookups, p.request.handle ≠ l.handle) →
+      (∀ p ∈ s.lookups, p.request.handle ≠ l.handle) → LookupRoom cfg s →
       Transition cfg s (.lookup l) none (enqueue s (.result l.handle (.failed .badRequest)))
   | duplicateHandle (s : State) (l : Lookup) :
       (∃ p ∈ s.lookups, p.request.handle = l.handle) →
       Transition cfg s (.lookup l) none s
+  | busyLookup (s : State) (l : Lookup) :
+      (∀ p ∈ s.lookups, p.request.handle ≠ l.handle) → (¬ LookupRoom cfg s) →
+      Transition cfg s (.lookup l) (some (.result l.handle (.failed .busy))) s
   | receive (s final : State) (r : Route) (m : Message) (size : Nat) :
       connected s r = true → Receive cfg r m size (touch s r) final →
       Transition cfg s (.message r m size) none final
@@ -2256,7 +2291,8 @@ def InputBelow (cfg : Config) (s : State) : Input → Prop
   | .malformed (.udp l r) f => UdpBelow cfg l r ∧ ServerRoom cfg s ∧ MalformedBelow f
   | .message (.tcp _) m size => ServerRoom cfg s ∧ MessageBelow m size
   | .malformed (.tcp _) f => ServerRoom cfg s ∧ MalformedBelow f
-  | .established c => Establishment cfg s c
+  | .established c => Establishment cfg s c ∧ CreditRoom cfg s
+  | .entropy _ _ => s.draws = [] ∧ CreditRoom cfg s
   | .reduceUdp handle size => ReduceAllowed cfg s handle size
   | _ => True
 
@@ -3168,11 +3204,13 @@ theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : As
   | lookup l =>
     by_cases hd : ∃ p ∈ s.lookups, p.request.handle = l.handle
     · exact ⟨_, _, .duplicateHandle s l hd⟩
-    · by_cases hv : l.Valid s
-      · by_cases hdl : s.now < l.deadline
-        · exact ⟨_, _, .lookup s l hv hdl⟩
-        · exact ⟨_, _, .expiredLookup s l hv (Nat.le_of_not_lt hdl)⟩
-      · exact ⟨_, _, .badLookup s l hv (fun p hp he => hd ⟨p, hp, he⟩)⟩
+    · by_cases hroom : LookupRoom cfg s
+      · by_cases hv : l.Valid s
+        · by_cases hdl : s.now < l.deadline
+          · exact ⟨_, _, .lookup s l hv hdl hroom⟩
+          · exact ⟨_, _, .expiredLookup s l hv (Nat.le_of_not_lt hdl) hroom⟩
+        · exact ⟨_, _, .badLookup s l hv (fun p hp he => hd ⟨p, hp, he⟩) hroom⟩
+      · exact ⟨_, _, .busyLookup s l (fun p hp he => hd ⟨p, hp, he⟩) hroom⟩
   | message r m size =>
     cases hcon : connected s r
     · exact ⟨_, _, .staleMessage s r m size hcon⟩
@@ -3202,7 +3240,7 @@ theorem transition_total {cfg : Config} (hc : Admitted cfg) {s : State} (hs : As
       obtain ⟨reply, hreply⟩ := serverRoute_exists hc.2 hl
       exact ⟨_, _, .malformed s r reply f h hl hcn hh hqr hreply⟩
   | partialRead key => exact ⟨_, _, .partialRead s key⟩
-  | established c => exact ⟨_, _, .established s c hi⟩
+  | established c => exact ⟨_, _, .established s c hi.1⟩
   | closed key => exact ⟨_, _, .closed s key⟩
   | connectFailed l r => exact ⟨_, _, .connectFailed s l r⟩
   | abortConnection key => exact ⟨_, _, .abortConnection s key⟩

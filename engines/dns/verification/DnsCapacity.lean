@@ -184,7 +184,7 @@ theorem transition_serverRetained {cfg : Config} {s t : State} {i : Input}
       | tcp => exact hi.1
     have bound := serverRetained_receive hr
     rw [serverRetained_touch] at bound
-    unfold ServerRoom at room
+    have room := room.1
     omega
   | malformed r =>
     have room : ServerRoom cfg s := by
@@ -197,7 +197,7 @@ theorem transition_serverRetained {cfg : Config} {s t : State} {i : Input}
       List.length_cons, List.length_nil]
     change serverRetained (touch s r) + 1 ≤ _
     rw [serverRetained_touch]
-    exact Nat.succ_le_of_lt room
+    exact Nat.succ_le_of_lt room.1
   | closed key => exact Nat.le_trans (serverRetained_lose _ key) hs
   | abortConnection key =>
     split
@@ -240,7 +240,7 @@ theorem tcp_flood_rejected {cfg : Config} {s : State} (hs : cfg.maxQueued ≤ se
     (key : Nat) (m : Dns.Message) (size : Nat) :
     ¬ InputBelow cfg s (.message (.tcp key) m size) := by
   intro h
-  exact Nat.not_lt_of_ge hs h.1
+  exact Nat.not_lt_of_ge hs h.1.1
 
 /-- A malformed TCP message uses the same reserved response space; bad
 input cannot bypass the bound by selecting the error path. -/
@@ -248,7 +248,7 @@ theorem malformed_flood_rejected {cfg : Config} {s : State}
     (hs : cfg.maxQueued ≤ serverRetained s) (key : Nat) (f : DecodeFailure) :
     ¬ InputBelow cfg s (.malformed (.tcp key) f) := by
   intro h
-  exact Nat.not_lt_of_ge hs h.1
+  exact Nat.not_lt_of_ge hs h.1.1
 
 /-- A reserved poll cannot create an adapter queue of decoded pipelined
 messages. Every further frame stays in the exact provider-owned suffix. -/
