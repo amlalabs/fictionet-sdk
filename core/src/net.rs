@@ -471,7 +471,7 @@ impl<P> Network<P> {
 
     /// `fate`, unless the link to `target` holds all it can.
     fn room(&self, target: usize, far: Link, fate: Fate) -> Fate {
-        if far.holds <= self.lanes[target].held {
+        if far.holds as u64 <= self.lanes[target].held {
             return Fate::Drop(Reason::Full);
         }
         fate
