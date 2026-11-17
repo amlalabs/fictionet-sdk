@@ -12,10 +12,11 @@ octets, including options which later semantic processing ignores. -/
 theorem scanOptions_count (bytes : Bytes) :
     8 * (Link.Nd.scanOptions bytes).1.length ≤ bytes.length := by
   match bytes with
-  | [] => simp [Link.Nd.scanOptions]
-  | [_] => simp [Link.Nd.scanOptions]
+  | [] => simp [Link.Nd.scanOptions, Link.Nd.scanOptionsAux]
+  | [_] => simp [Link.Nd.scanOptions, Link.Nd.scanOptionsAux]
   | kind :: length :: rest =>
-    rw [Link.Nd.scanOptions]
+    rw [Link.Nd.scanOptions_eq]
+    dsimp only
     split
     · simp
     · rename_i positive

@@ -173,6 +173,7 @@ theorem ite_histories (b : Bool) (t e : State)
     histories (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c) = histories s := by
   unfold receiveRa
   dsimp only
+  rw [raOptions_eq_fold]
   simp only [emit_histories]
   rw [fold_histories _ (fun acc o => raOption_histories acc o authenticated (Link.Nd.isMulticast ip.dst) c)]
   split

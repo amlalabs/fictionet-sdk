@@ -399,6 +399,7 @@ theorem receiveRa_safe (s : State) (ip : IpFields) (m : NdMessage) (hop : Option
   let options := m.options.foldl (fun acc o => raOption acc o authenticated (Link.Nd.isMulticast ip.dst) c) learned
   have optionsSafe : Safe options learned := fold_safe _
     (fun acc o => raOption_safe acc o authenticated (Link.Nd.isMulticast ip.dst) c) learned m.options
+  simp only [receiveRa, raOptions_eq_fold]
   change Safe (emit (emit options (.configurationFlags managed other))
     (.parameters options.curHopLimit options.linkMtu options.reachableTime options.retransTimer)) s
   exact (emit_safe _ _).trans ((emit_safe _ _).trans
