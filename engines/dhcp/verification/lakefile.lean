@@ -15,12 +15,13 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.SemanticSatisfiable]
 
 @[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
-  roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics,
-    `DhcpEngineSpec.ServerRefinement, `DhcpEngineSpec.BindingPersistence]
+  roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
+
+@[default_target] lean_lib DhcpEngineSpecServerRefinement where
+  roots := #[`DhcpEngineSpec.ServerRefinement]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
-  roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle,
-    `DhcpEngineSpec.ClientUniversal]
+  roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
 
 @[default_target] lean_lib DhcpEngineSpec where
   roots := #[`DhcpEngineSpec, `DhcpEngineSpec.Capacity, `DhcpEngineSpec.Probes,
@@ -29,4 +30,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.RememberedLease, `DhcpEngineSpec.OfferCapacity,
     `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory,
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
-    `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History]
+    `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
+    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence]
