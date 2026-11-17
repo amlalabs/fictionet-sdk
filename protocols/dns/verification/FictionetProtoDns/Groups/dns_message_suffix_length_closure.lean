@@ -6,7 +6,7 @@ public import FictionetCore
 public import FictionetProtoDns.Groups.U8_Insts_CoreConvertTryFromU16TryFromIntError_try_from
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Name
-public import FictionetProtoDns.Groups.dns_message_NameScan
+public import FictionetProtoDns.Groups.dns_message_Labels
 public import FictionetProtoDns.Groups.dns_message_suffix_length_closure_1
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -213,56 +213,70 @@ def dns_message.suffix_length
   dns_message.suffix_length_loop bytes «at» limit «at» 0#u16 0#usize false
     true (core.result.Result.Err dns_message.Error.Pointer)
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::parser]: loop 0:
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::labels]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
-@[rust_loop]
-def dns_message.Name.parser_loop
-  («prefix» : Slice Std.U8) (lengths : Array Std.U8 16384#usize)
-  («at» : Std.Usize) :
-  Result (Array Std.U8 16384#usize)
+def dns_message.Name.labels
+  (self : dns_message.Name) (bytes : Slice Std.U8) :
+  Result (core.result.Result dns_message.Labels dns_message.Error)
   := do
-  let s ← lift (Array.to_slice lengths)
-  let i := Slice.len s
-  let i1 := Slice.len «prefix»
-  let i2 ← lift (core.cmp.impls.OrdUsize.min i i1)
-  if «at» < i2
-  then
-    let i3 := Slice.len «prefix»
-    let r ← dns_message.suffix_length «prefix» «at» i3
-    let lengths1 ←
-      match r with
-      | core.result.Result.Ok p =>
-        do
-        let (size, _) := p
-        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut lengths)
-        let (o, get_mut_back) ←
-          core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-            Std.U8) s1 «at»
-        match o with
-        | none => let s2 := get_mut_back none
-                  ok (to_slice_mut_back s2)
-        | some _ =>
-          let s2 := get_mut_back (some size)
-          ok (to_slice_mut_back s2)
-      | core.result.Result.Err _ => ok lengths
-    let at1 ← «at» + 1#usize
-    dns_message.Name.parser_loop «prefix» lengths1 at1
-  else ok lengths
-partial_fixpoint
+  let o ← fictionet_codec.parse.Span.of self.wire bytes
+  let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Span
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← dns_message.suffix_length bytes self.wire.start self.wire.end
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let (_, «end») := val
+      if «end» != self.wire.end
+      then
+        let e ←
+          core.convert.IntoFrom.into
+            dns_message.Error.Insts.CoreConvertFromFlaw
+            fictionet_codec.error.Flaw.Cut
+        ok (core.result.Result.Err e)
+      else
+        ok (core.result.Result.Ok
+          {
+            bytes,
+            «at» := self.wire.start,
+            limit := self.wire.end,
+            done := false
+          })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        dns_message.Labels (core.convert.FromSame dns_message.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      dns_message.Labels dns_message.Error.Insts.CoreConvertFromFlaw residual
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::parser]:
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Name}::emitter]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
-def dns_message.Name.parser
-  («prefix» : Slice Std.U8) : Result dns_message.ReadName := do
-  let lengths := Array.repeat 16384#usize 0#u8
-  let lengths1 ← dns_message.Name.parser_loop «prefix» lengths 12#usize
-  let i := Slice.len «prefix»
-  let ns ← dns_message.NameScan.new i
-  let i1 := Slice.len «prefix»
-  ok
-    { lengths := lengths1, scan := ns, offset := i1, done := false, out := none
-    }
+def dns_message.Name.emitter
+  (self : dns_message.Name) (bytes : Slice Std.U8) :
+  Result (core.result.Result fictionet_codec.emit.PutBytes dns_message.Error)
+  := do
+  let r ← dns_message.Name.labels self bytes
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let o ← fictionet_codec.parse.Span.of self.wire bytes
+    let r1 ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Span
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let pb ← fictionet_codec.emit.PutBytes.new val
+      ok (core.result.Result.Ok pb)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        fictionet_codec.emit.PutBytes
+        dns_message.Error.Insts.CoreConvertFromFlaw residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      fictionet_codec.emit.PutBytes (core.convert.FromSame dns_message.Error)
+      residual
 
 end fictionet_proto_dns
