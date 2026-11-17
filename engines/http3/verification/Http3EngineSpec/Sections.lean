@@ -762,25 +762,34 @@ theorem response_effects :
   have normal : normalize (statusFields 200) = statusFields 200 := by decide +kernel
   have status : (values (statusFields 200) ":status").head?.bind decimal = some 200 := by decide +kernel
   have regular : ¬ SuccessfulConnect row 200 := by
-    have method : values row.requestFields ":method" ≠ [ascii "CONNECT"] := by decide +kernel
-    exact fun accepted => method accepted.1
+    unfold SuccessfulConnect
+    decide +kernel
   unfold messageHeaders
   simp only [Bool.false_eq_true, ite_false, normal]
   rw [ite_eq_right size]
   simp only [show row.tunnel = false from rfl, Bool.false_eq_true, ite_false,
     show row.receiving.phase = .initial from rfl,
     show ReceivingResponse config row from Or.inl rfl, ite_true, status]
-  have normalized_valid : ResponseFields
+  have normalized_valid : ReceivingResponseFields (values row.requestFields ":method").head?
       (if false = true then repairFields (normalize (statusFields 200)) else normalize (statusFields 200)) 200 := by
     rw [ite_eq_right (show ¬ (false = true) by decide), normal]
-    exact response_valid
+    exact ⟨⟨response_valid.1.1, response_valid.1.2.1⟩, response_valid.2.1,
+      response_valid.2.2, by unfold ReceivedFieldLength; decide +kernel⟩
   rw [ite_eq_right (not_not_intro normalized_valid)]
   have application : applicationFields (statusFields 200) = statusFields 200 := by decide +kernel
   simp [regular, emit, putStream, prefixed, waiting, initial, show row.kind = .request from rfl, application]
 
 example : Step config prefixed (.sectionComplete 0 decodedSection false false false)
     (receiveSectionComplete config prefixed 0 decodedSection false false false) := by
-  refine Or.inl ⟨rfl, ?_, _, _, .core _ (.sectionComplete _ _ _ _ _ _ section_ready), .inl rfl, ?_⟩
+  have parsed : Qpack.Interface.readReps Qpack.floorLimits [0xd9] =
+      .ok [.indexed (.static 25)] := by decide +kernel
+  have same : completedPeerSection head Qpack.floorLimits [0xd9] = decodedSection := by
+    simp [completedPeerSection, parsed, Except.toOption, head, StartedSection.section, decodedSection]
+  have core := CoreStep.sectionComplete (c := config) prefixed 0 head Qpack.floorLimits [0xd9]
+    false false false (by unfold VarInt; decide)
+    (by simp [parsed, Except.toOption]) (by simpa only [same] using section_ready)
+  rw [same] at core
+  refine Or.inl ⟨rfl, ?_, _, _, .core _ core, .inl rfl, ?_⟩
   · change config.role = .server ∨ prefixed.earlyPending = false
     exact Or.inr rfl
   · simp [closeNotifications, response_effects.2]
