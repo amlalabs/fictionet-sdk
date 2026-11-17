@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoPrefixInt
+public import FictionetProtoPrefixInt.Groups.prefix_int_mask
 public import Library
 public import PrefixIntProtoSpec
 public import SpecFacts

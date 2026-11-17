@@ -42,21 +42,30 @@ and every Lean package that requires it.
   `NetRouteFacts.lean` (spec only): the spec's `route` picks the first
   longest covering route (`route_first_longest`). The
   spec is `network-spec/NetworkSpec.lean`.
-- `DomainNameProofs.lean`: the shared domain specification's label length,
-  octet folding and byte comparison obligations over `core/src/domain_names.rs`.
-  The remaining domain-name obligations are not implemented yet.
+- `DomainNameProofs.lean`: the shared domain specification's label and wire
+  lengths, label boundaries, octet folding and comparison obligations over
+  `core/src/domain_names.rs`.
+- `DomainNameSyntax.lean`: preferred labels and names, host labels and names,
+  optional root dots and SNI hostname syntax over the same translation.
+  `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
+  and label splitting facts from the spec without importing the translation.
+  SNI lists, certificate matching and HTTP host obligations remain
+  before the complete `DomainNames.Conforms` can be established.
+- `DomainNameEncoding.lean`: direct DNS encoding into a fixed buffer,
+  including the final root octet and the returned span's length bound.
+  `DomainNameEncodingFacts.lean` relates the spec's byte encoding and wire length.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
-  `timers-spec`) at every capacity, for any key type whose `Ord` is a total
-  order. `TimersFacts.lean`: facts about the spec's table that read no
-  translation.
+  `timers-spec`) at every capacity, keyed by the rows of a table that size.
+  `TimersFacts.lean`: facts about the spec's table that read no translation.
 - `Entropy.lean`: one theorem per translated function of
-  `core/src/entropy.rs` (`Stream`), for every generator: a generator
-  instance that computes the spec generator (`Computes`) is all the proofs
-  assume about it. `stream_obligations`: the translated stream meets every
+  `core/src/entropy.rs`. For the stream, every generator value whose
+  instance computes a spec generator (`Computes`) is all the proofs assume
+  about it, and `stream_obligations` says the translated stream meets every
   field of `EntropySpec.StreamObligations` (the spec package
-  `entropy-spec`). `EntropyFacts.lean` holds the spec-only lemmas it uses and
-  reads no translation.
-
-The ChaCha20 block function of `entropy.rs` has no proof yet.
+  `entropy-spec`). The ChaCha20 block function is proved equal to
+  `Generator.chacha20`, which the spec defines from `CryptoSpec.chachaBlock`
+  (`chacha20_block_spec`), so `chacha20_stream_obligations`, the theorem for
+  `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
+  lemmas it uses and reads no translation.

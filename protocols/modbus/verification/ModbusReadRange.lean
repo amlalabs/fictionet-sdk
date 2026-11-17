@@ -66,9 +66,9 @@ theorem range_covered : (RF).COVERED = ok 0#u64 := by
 
 theorem range_parts : (RF).parts = ok
     ((ModbusHeader.wordStart, (ModbusHeader.wordStart, ())) : Parts) := by
-  simp [modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser,
-    parse.Uint.new, ModbusHeader.wordStart]
+  simp only [modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    int16_be_parser, bind_ok]
+  rfl
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (pt : Parts) (a : Usize) (ha : a.val = i) :
@@ -152,7 +152,7 @@ theorem laws_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = s
     put_put := fun _ _ _ => rfl }
   all_goals dsimp only [address, quantity]
   all_goals first
-    | exact u16_be_reads ModbusHeader.wordStart rfl
+    | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
     | exact ⟨.nothing, by simp [uintReads]⟩
     | (intro e; cases e <;> simp [uintFlaw,
@@ -164,15 +164,7 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
     ∃ p4, f.parser.next p3 = ok (none, p4) := by
   simp [fields] at hf
   subst hf
-  simp [Field.parser, layoutParser, address,
-    ModbusHeader.wordStart, parse.Uint.Insts.Fictionet_codecParseParseTUintError.end] at hs
-  obtain ⟨_, hp⟩ := Prod.mk.inj hs
-  subst hp
-  simp [Field.parser, layoutParser, address,
-    parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next, core.option.Option.take] at hn ⊢
-  obtain ⟨_, hp⟩ := Prod.mk.inj hn
-  subst hp
-  simp
+  exact ⟨p3, uint_next_none_repeat 2#usize _ _ p2 p3 hn⟩
 
 theorem range_shape : Shape RW fields value Refusals.flaw nothing where
   fields := laws_eq
@@ -230,11 +222,7 @@ theorem range_reads (s : layout.Record modbus.ReadRange error.Flaw Seen Parts)
 theorem range_start : ∃ s, (RL).parser = ok s := by
   refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
     (ModbusHeader.wordStart, ModbusHeader.wordStart, ()), none⟩, ?_⟩
-  show layout.Record.new RF = _
-  unfold layout.Record.new
-  rw [range_parts, bind_ok]
-  erw [range_shape.nothing]
-  simp only [bind_ok]
+  exact record_new RF _ _ range_parts range_shape.nothing
 
 theorem range_emitter (v : modbus.ReadRange) (bytes : Slice U8) :
     EmitsAs (RL).emitEmitInst ((RL).emitter v bytes)
