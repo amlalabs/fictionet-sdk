@@ -288,7 +288,7 @@ theorem stepA6 : demo.take (a6, none) (inputsA 6) = some ((a7, encA7), .silent) 
     .inr (by intro x hx; rw [a6_pending] at hx; simp at hx; subst hx; rfl)
   have hmove : Move demoCfg demoFacts a6 (inputsA 6) a7 :=
     Move.serverFinal a6 e6 [] okClose (.length 2) true rfl rfl a6_pending rfl (by decide)
-      (by decide) (by decide) rfl (fun _ => hmay)
+      (by decide) (by decide) rfl (fun _ => hmay) (fun h => absurd h (by decide))
   refine engine_step (fun o' t' h => ?_) (.move _ _ _ rfl hmove) ?_
   · obtain ⟨ho, _, hm⟩ := transition_move h (by decide) (by decide)
     exact ⟨ho, hmv t' hm⟩

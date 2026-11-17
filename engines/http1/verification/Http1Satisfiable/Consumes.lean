@@ -260,7 +260,7 @@ theorem inv_other {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
       · exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
     | continueNow e rest hs _ _ _ _ =>
       exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
-    | serverFinal e rest r kind drain hs _ _ _ _ _ _ _ _ =>
+    | serverFinal e rest r kind drain hs =>
       dsimp only
       exact inv_serverFinal hinv hs
     | serverUpgrade e rest r drain hs _ _ _ _ _ =>

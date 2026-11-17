@@ -1,3 +1,5 @@
+import Http1SpecDone.Fixes
+
 /-!
 # HTTP/1 spec-done checks
 
