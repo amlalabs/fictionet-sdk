@@ -1066,12 +1066,18 @@ def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
-/-- RFC 4443 2.4(e): no error about an ICMPv6 error or a Redirect (e.1, e.2), a
-packet to a multicast address or sent as link-layer multicast or broadcast
-(e.3-e.5), except Parameter Problem code 2 for option action 10, or a packet whose
-source does not identify a single node (e.6). -/
+/-- With a zero base length and no Jumbo field, there is no declared payload
+bound. Preserve the received packet while diagnosing its Hop-by-Hop header
+(RFC 2675 section 3), including the offending option and any ICMP error that
+forbids a response (RFC 4443 sections 2.4(c), 2.4(e) and 3.4). -/
+def errorLimit6 (p : List UInt8) (limit : Nat) : Nat :=
+  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none then p.length else limit
+
+/-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
+destination or link-group packet except the specified exceptions, or a source
+that does not identify a single node. -/
 def mayReport6 (cfg : Config) (p : List UInt8) (limit : Nat) (linkMulticast exempt : Bool) : Bool :=
-  !icmpErrorPacket cfg p limit &&
+  !icmpErrorPacket cfg p (errorLimit6 p limit) &&
   (exempt || (!multicast6 (destination6 p) && !linkMulticast)) &&
   !unspecified6 (source6 p) && !multicast6 (source6 p) && !cfg.anycast6 (source6 p)
 
@@ -1090,7 +1096,8 @@ def routeFailed4 (d : List UInt8) : Report :=
   { ipv6 := false, kind := 3, code := 5, pointer := 0, invoking := d }
 
 def problem6 (p : List UInt8) (limit code pointer : Nat) : Report :=
-  { ipv6 := true, kind := 4, code := code, pointer := pointer, invoking := p.take limit }
+  { ipv6 := true, kind := 4, code := code, pointer := pointer,
+    invoking := p.take (errorLimit6 p limit) }
 
 /-- RFC 1122 3.3.2 (ICMP Time Exceeded) and RFC 8200 4.5 ("ICMP Time Exceeded --
 Fragment Reassembly Time Exceeded"): type 11 / type 3, code 1. -/
