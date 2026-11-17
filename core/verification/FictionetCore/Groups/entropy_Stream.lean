@@ -55,6 +55,18 @@ def entropy.StreamChaCha20.new
   entropy.Stream.with_generator
     entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () seed
 
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_block]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.next_block
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (entropy.Stream G)
+  := do
+  massert (self.counter < core.num.U64.MAX)
+  let i ← self.counter + 1#u64
+  let a ← GeneratorInst.block self.generator self.seed i
+  ok { self with counter := i, block := a, used := 0#usize }
+
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_byte]:
     Source: 'core/src/entropy.rs' -/
 def entropy.Stream.next_byte
@@ -62,18 +74,13 @@ def entropy.Stream.next_byte
   :
   Result (Std.U8 × (entropy.Stream G))
   := do
-  massert ((¬ (self.used >= 64#usize)) || (self.counter < core.num.U64.MAX))
-  let (i, a, i1) ←
+  let self1 ←
     if self.used >= 64#usize
-    then
-      do
-      let i2 ← self.counter + 1#u64
-      let a1 ← GeneratorInst.block self.generator self.seed i2
-      ok (i2, a1, 0#usize)
-    else ok (self.counter, self.block, self.used)
-  let byte ← Array.index_usize a i1
-  let i2 ← i1 + 1#usize
-  ok (byte, { self with counter := i, block := a, used := i2 })
+    then entropy.Stream.next_block GeneratorInst self
+    else ok self
+  let byte ← Array.index_usize self1.block self1.used
+  let i ← self1.used + 1#usize
+  ok (byte, { self1 with used := i })
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
     Source: 'core/src/entropy.rs'
@@ -81,17 +88,36 @@ def entropy.Stream.next_byte
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result (ControlFlow ((entropy.Stream G) × (Slice Std.U8) × Std.Usize)
     ((entropy.Stream G) × (Slice Std.U8)))
   := do
-  let i1 := Slice.len out
-  if i < i1
+  let i := Slice.len out
+  if done1 < i
   then
-    let (i2, self1) ← entropy.Stream.next_byte GeneratorInst self
-    let s ← Slice.update out i i2
-    let i3 ← i + 1#usize
-    ok (cont (self1, s, i3))
+    let self1 ←
+      if self.used >= 64#usize
+      then entropy.Stream.next_block GeneratorInst self
+      else ok self
+    let i1 := Slice.len out
+    let wanted ← i1 - done1
+    let left ← 64#usize - self1.used
+    let count ← if wanted < left
+                  then ok wanted
+                  else ok left
+    let i2 ← done1 + count
+    let (s, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := done1, «end» := i2 }
+    let i3 ← self1.used + count
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self1.block
+        { start := self1.used, «end» := i3 }
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    let out1 := index_mut_back s2
+    ok (cont ({ self1 with used := i3 }, out1, i2))
   else ok (done (self, out))
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
@@ -100,13 +126,13 @@ def entropy.Stream.fill_loop.body
 @[rust_loop]
 def entropy.Stream.fill_loop
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (out : Slice Std.U8) (i : Std.Usize) :
+  (out : Slice Std.U8) (done1 : Std.Usize) :
   Result ((entropy.Stream G) × (Slice Std.U8))
   := do
   loop
-    (fun (self1, out1, i1) => entropy.Stream.fill_loop.body GeneratorInst self1
-      out1 i1)
-    (self, out, i)
+    (fun (self1, out1, done2) => entropy.Stream.fill_loop.body GeneratorInst
+      self1 out1 done2)
+    (self, out, done1)
 
 /-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
     Source: 'core/src/entropy.rs'

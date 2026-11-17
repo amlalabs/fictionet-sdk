@@ -42,20 +42,20 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
     let i3 ← «at» + 1#usize
     let i4 ← Array.index_usize seed i3
     let i5 ← lift (UScalar.cast .U32 i4)
-    let i6 ← i5 <<< 8#i32
-    let i7 ← lift (i2 ||| i6)
+    let i6 ← i5 * 256#u32
+    let i7 ← i2 + i6
     let i8 ← «at» + 2#usize
     let i9 ← Array.index_usize seed i8
     let i10 ← lift (UScalar.cast .U32 i9)
-    let i11 ← i10 <<< 16#i32
-    let i12 ← lift (i7 ||| i11)
+    let i11 ← i10 * 65536#u32
+    let i12 ← i7 + i11
     let i13 ← «at» + 3#usize
     let i14 ← Array.index_usize seed i13
     let i15 ← lift (UScalar.cast .U32 i14)
-    let i16 ← i15 <<< 24#i32
-    let i17 ← 4#usize + i
-    let i18 ← lift (i12 ||| i16)
-    let a ← Array.update init i17 i18
+    let i16 ← i15 * 16777216#u32
+    let i17 ← i12 + i16
+    let i18 ← 4#usize + i
+    let a ← Array.update init i18 i17
     let i19 ← i + 1#usize
     ok (cont (a, i19))
   else ok (done init)
@@ -188,6 +188,7 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
   entropy.ChaCha20 := {
   coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy
+  corecmpEqInst := entropy.ChaCha20.Insts.CoreCmpEq
   block := entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
 }
 
