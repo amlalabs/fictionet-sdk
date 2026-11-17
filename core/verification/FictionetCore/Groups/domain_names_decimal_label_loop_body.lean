@@ -69,18 +69,39 @@ def domain_names.decimal_label (bytes : Slice Std.U8) : Result Bool := do
   then ok false
   else domain_names.decimal_label_loop bytes 0#u16 0#usize
 
-/-- [fictionet_core::domain_names::dotted_ipv4]: loop body 0:
+/-- [fictionet_core::domain_names::quad_part]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.quad_part
+  (bytes : Slice Std.U8) (uri : Bool) : Result Bool := do
+  if uri
+  then
+    let i := Slice.len bytes
+    if i > 3#usize
+    then ok false
+    else
+      let i1 := Slice.len bytes
+      if i1 > 1#usize
+      then
+        let i2 ← Slice.index_usize bytes 0#usize
+        if i2 = 48#u8
+        then ok false
+        else domain_names.decimal_label bytes
+      else domain_names.decimal_label bytes
+  else domain_names.decimal_label bytes
+
+/-- [fictionet_core::domain_names::dotted_quad]: loop body 0:
     Source: 'core/src/domain_names.rs' -/
 @[rust_loop_body]
-def domain_names.dotted_ipv4_loop.body
-  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+def domain_names.dotted_quad_loop.body
+  (bytes : Slice Std.U8) (uri : Bool) (start : Std.Usize) (groups : Std.Usize)
+  :
   Result (ControlFlow (Std.Usize × Std.Usize) Bool)
   := do
   let «end» ← domain_names.boundary bytes start 46#u8
   let s ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) bytes { start, «end» }
-  let b ← domain_names.decimal_label s
+  let b ← domain_names.quad_part s uri
   if b
   then
     let i := Slice.len bytes
@@ -95,23 +116,25 @@ def domain_names.dotted_ipv4_loop.body
         ok (cont (start1, groups1))
   else ok (done false)
 
-/-- [fictionet_core::domain_names::dotted_ipv4]: loop 0:
+/-- [fictionet_core::domain_names::dotted_quad]: loop 0:
     Source: 'core/src/domain_names.rs' -/
 @[rust_loop]
-def domain_names.dotted_ipv4_loop
-  (bytes : Slice Std.U8) (start : Std.Usize) (groups : Std.Usize) :
+def domain_names.dotted_quad_loop
+  (bytes : Slice Std.U8) (uri : Bool) (start : Std.Usize) (groups : Std.Usize)
+  :
   Result Bool
   := do
   loop
-    (fun (start1, groups1) => domain_names.dotted_ipv4_loop.body bytes start1
-      groups1)
+    (fun (start1, groups1) => domain_names.dotted_quad_loop.body bytes uri
+      start1 groups1)
     (start, groups)
 
-/-- [fictionet_core::domain_names::dotted_ipv4]:
+/-- [fictionet_core::domain_names::dotted_quad]:
     Source: 'core/src/domain_names.rs' -/
 @[reducible]
-def domain_names.dotted_ipv4 (bytes : Slice Std.U8) : Result Bool := do
-  domain_names.dotted_ipv4_loop bytes 0#usize 0#usize
+def domain_names.dotted_quad
+  (bytes : Slice Std.U8) (uri : Bool) : Result Bool := do
+  domain_names.dotted_quad_loop bytes uri 0#usize 0#usize
 
 /-- [fictionet_core::domain_names::sni_host_name]:
     Source: 'core/src/domain_names.rs'
@@ -119,7 +142,7 @@ def domain_names.dotted_ipv4 (bytes : Slice Std.U8) : Result Bool := do
 def domain_names.sni_host_name (bytes : Slice Std.U8) : Result Bool := do
   let b ← domain_names.host_name bytes
   if b
-  then let b1 ← domain_names.dotted_ipv4 bytes
+  then let b1 ← domain_names.dotted_quad bytes false
        ok (¬ b1)
   else ok false
 

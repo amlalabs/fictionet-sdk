@@ -138,8 +138,6 @@ and every Lean package that requires it.
   optional root dots and SNI hostname syntax over the same translation.
   `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
   and label splitting facts from the spec without importing the translation.
-  Certificate matching and HTTP host obligations remain
-  before the complete `DomainNames.Conforms` can be established.
 - `DomainNameEncoding.lean`: direct DNS encoding into a fixed buffer,
   including the final root octet and the returned span's length bound.
   `DomainNameEncodingFacts.lean` relates the spec's byte encoding and wire length.
@@ -153,6 +151,16 @@ and every Lean package that requires it.
   wildcard policy and Common Name fallback gated by identifier presence.
   `DomainNameMatchFacts.lean` proves the label-by-label matcher equals the
   spec's `dnsIdMatch` without importing translated code.
+- `DomainNameHost.lean`: URI hosts (registered names, bracketed IPv6 and
+  IPvFuture literals), HTTP Host field values with a decimal port, and http URI
+  hosts. `DomainNameHostFacts.lean` relates colon groups, the first double
+  colon and the Host value's end to the spec's list definitions.
+- `DomainNameConforms.lean`: certificate DNS name syntax and `conforms`, the
+  translated `core::domain_names` meeting every field of
+  `DomainNames.Conforms` on every input. The inputs are the translated slices,
+  viewed by projecting their octets; the choices are the whole-leftmost wildcard,
+  RFC 5280 preferred name syntax for certificate names, either Common Name
+  fallback setting and case-only reg-name comparison.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: for every row count `N` and capacity `C` a `usize`
   holds, the translated `TimerTable<N, C>` meets
