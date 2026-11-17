@@ -694,11 +694,37 @@ def applyDecoder (q : QpackState) : DecoderInstr → Option QpackState
     let first ← q.outstanding.find? fun o => o.stream == sid
     pure { q with knownReceived := max q.knownReceived first.required, outstanding := q.outstanding.erase first }
   | .streamCancel sid => some { q with
-      outstanding := q.outstanding.map fun o => if o.stream = sid then { o with cancelled := true } else o }
+      outstanding := q.outstanding.map fun o => if o.stream == sid then o.cancel else o }
   | .insertCountIncrement n =>
     if 0 < n ∧ q.knownReceived + n ≤ q.encoding.insertCount then
       some { q with knownReceived := q.knownReceived + n }
     else none
+
+/-- Peer feedback never allocates sender section metadata. In particular,
+cancellation releases references without pretending its late ACK already
+arrived. A local section quota therefore cannot refuse valid peer feedback. -/
+theorem applyDecoder_storage {before after : QpackState} {instruction : DecoderInstr}
+    (accepted : applyDecoder before instruction = some after) :
+    outstandingStorage after.outstanding ≤ outstandingStorage before.outstanding := by
+  cases instruction with
+  | sectionAck stream =>
+    simp only [applyDecoder] at accepted
+    cases found : before.outstanding.find? (fun o => o.stream == stream) with
+    | none => simp [found] at accepted
+    | some entry =>
+      simp [found] at accepted
+      subst after
+      exact erase_storage _ _
+  | streamCancel stream =>
+    simp only [applyDecoder, Option.some.injEq] at accepted
+    subst after
+    exact cancel_storage _ _
+  | insertCountIncrement increment =>
+    simp only [applyDecoder] at accepted
+    split at accepted
+    · cases accepted
+      exact Nat.le_refl _
+    · cases accepted
 
 /-- RFC 9114 section 7.2.4: decoded setting parameters, from the protocol specification. -/
 abbrev Setting := Http3Spec.Setting
@@ -2870,7 +2896,7 @@ example : applyEncoder normativeStaticTable 220 insertedTable (.duplicate 2) =
       some ([authority, ⟨ascii ":path", ascii "/", false⟩, custom], [3, 2]) ∧
     applyDecoder { encoding := duplicatedTable, knownReceived := 3, outstanding := [⟨8, 4, [3, 2], false⟩] }
       (.streamCancel 8) =
-      some { encoding := duplicatedTable, knownReceived := 3, outstanding := [⟨8, 4, [3, 2], true⟩] } := by
+      some { encoding := duplicatedTable, knownReceived := 3, outstanding := [⟨8, 4, [], true⟩] } := by
   decide +kernel
 
 /-- RFC 9204 Appendix B.5: dynamic name reference one resolves before FIFO
@@ -3849,11 +3875,15 @@ def upper : Upper → Nat
 structure Capacity where
   lower : Nat
   upper : Nat
+  /-- Local sender ownership, including pending ACK metadata after cancellation.
+  This never limits the peer's decoding table or insertion rate. -/
+  outstanding : Nat := 0
   deriving DecidableEq, Repr
 
 def Bounded (capacity : Capacity) (state : Connection) : Prop :=
   (state.lower.map lower).sum ≤ capacity.lower ∧
-  (state.upper.map upper).sum ≤ capacity.upper
+  (state.upper.map upper).sum ≤ capacity.upper ∧
+  outstandingStorage state.qpack.outstanding ≤ capacity.outstanding
 
 /-- The preview records queue transfers, including all closure notifications.
 It borrows input and existing state; it does not consume a provider lease or
@@ -3867,6 +3897,8 @@ structure Plan where
   upperTaken : Nat := 0
   lowerAdded : List Lower := []
   upperAdded : List Upper := []
+  sectionsReleased : Nat := 0
+  sectionsAdded : Nat := 0
   deriving DecidableEq, Repr
 
 def Plan.lowerQueue (plan : Plan) (state : Connection) : List Lower :=
@@ -3877,7 +3909,10 @@ def Plan.upperQueue (plan : Plan) (state : Connection) : List Upper :=
 
 def Plan.Realizes (plan : Plan) (before after : Connection) : Prop :=
   plan.lowerTaken ≤ before.lower.length ∧ plan.upperTaken ≤ before.upper.length ∧
-  after.lower = plan.lowerQueue before ∧ after.upper = plan.upperQueue before
+  after.lower = plan.lowerQueue before ∧ after.upper = plan.upperQueue before ∧
+  plan.sectionsReleased ≤ outstandingStorage before.qpack.outstanding ∧
+  outstandingStorage after.qpack.outstanding =
+    outstandingStorage before.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded
 
 /-- Reserve the retained queue plus the new descriptors and byte spans before
 committing. A failed reservation has no state or source effect. In particular,
@@ -3889,14 +3924,15 @@ def reserve (capacity : Capacity) (state : Connection) (plan : Plan) : Bool :=
   decide ((state.lower.drop plan.lowerTaken |>.map lower).sum +
       (plan.lowerAdded.map lower).sum ≤ capacity.lower ∧
     (state.upper.drop plan.upperTaken |>.map upper).sum +
-      (plan.upperAdded.map upper).sum ≤ capacity.upper)
+      (plan.upperAdded.map upper).sum ≤ capacity.upper ∧
+    outstandingStorage state.qpack.outstanding - plan.sectionsReleased + plan.sectionsAdded ≤ capacity.outstanding)
 
 theorem reserve_bounded {capacity : Capacity} {before after : Connection} {plan : Plan}
     (reserved : reserve capacity before plan = true) (realizes : plan.Realizes before after) :
     Bounded capacity after := by
   simp only [reserve, decide_eq_true_eq] at reserved
-  rcases realizes with ⟨_, _, lo, up⟩
-  simpa [Bounded, lo, up, Plan.lowerQueue, Plan.upperQueue,
+  rcases realizes with ⟨_, _, lo, up, _, sections⟩
+  simpa [Bounded, lo, up, sections, Plan.lowerQueue, Plan.upperQueue,
     List.map_append, List.sum_append] using reserved
 
 /-- Only trusted-world submissions receive busy. Peer and provider events
@@ -3918,16 +3954,38 @@ inductive Refusal where
 def refusal (event : Event) (plan : Option Plan) : Refusal :=
   if world event then if plan.isSome then .busy else .invalid else .pending
 
-example : reserve ⟨0, 0⟩ Examples.tableSized {} = true := by decide
-example : reserve ⟨0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
-example : reserve ⟨0, 2⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
+example : reserve ⟨0, 0, 0⟩ Examples.tableSized {} = true := by decide
+example : reserve ⟨0, 0, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = false := by decide
+example : reserve ⟨0, 2, 0⟩ Examples.fresh { upperAdded := [.data 0 [1]] } = true := by decide
 example : refusal (.encoder 3 (.insertLiteral [120] [121])) (some {}) = .pending := rfl
 example : refusal (.data 0 [1]) (some {}) = .busy := rfl
 example : refusal (.data 0 [1]) none = .invalid := rfl
-example : reserve ⟨0, 1⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0⟩ { Examples.fresh with upper := [.complete 0] }
     { upperTaken := 1, upperAdded := [.complete 4] } = true := by decide
-example : reserve ⟨0, 1⟩ { Examples.fresh with upper := [.complete 0] }
+example : reserve ⟨0, 1, 0⟩ { Examples.fresh with upper := [.complete 0] }
     { upperAdded := [.complete 4] } = false := by decide
+
+def awaitingAck : Connection := { Examples.fresh with
+  qpack := { encoding := Examples.dynamicTable, outstanding := [⟨4, 2, [0, 1], false⟩] } }
+
+example : reserve { lower := 0, upper := 0, outstanding := 3 } awaitingAck
+    { sectionsAdded := 1 } = false := by decide
+
+example : reserve { lower := 0, upper := 0, outstanding := 4 } awaitingAck
+    { sectionsAdded := 1 } = true := by decide
+
+example : (applyDecoder awaitingAck.qpack (.streamCancel 4)).map
+    (fun state => (outstandingStorage state.outstanding, state.knownReceived)) = some (1, 0) := by decide
+
+/-- Cancellation followed by an ACK remains valid, and the ACK removes the
+remaining live metadata and updates Known Received Count. A repeated ACK fails. -/
+example : ((applyDecoder awaitingAck.qpack (.streamCancel 4)).bind
+    (fun state => applyDecoder state (.sectionAck 4))).map
+    (fun state => (state.outstanding, state.knownReceived)) = some ([], 2) := by decide
+
+example : ((applyDecoder awaitingAck.qpack (.streamCancel 4)).bind
+    (fun state => applyDecoder state (.sectionAck 4))).bind
+    (fun state => applyDecoder state (.sectionAck 4)) = none := by decide
 
 end Output
 
@@ -4077,19 +4135,19 @@ noncomputable def admissionExample (capacity : Output.Capacity) : Engine Connect
   drive := fun _ _ _ => none
   view := id
 
-example : ((admissionExample ⟨3, 0⟩).step dataExample (.data 0 [1])).map
+example : ((admissionExample ⟨3, 0, 0⟩).step dataExample (.data 0 [1])).map
     (fun state => state.lower) = some [.frame 0 (.data [1])] := by
   simp [Engine.step, Engine.submit, admissionExample, dataExample, sendData,
     Examples.fresh, initial, putStream, MaySendContent, SendingResponse,
-    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame]
+    Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve, Output.lower, Output.frame, outstandingStorage]
 
-example : (admissionExample ⟨2, 0⟩).step dataExample (.data 0 [1]) = none := by
+example : (admissionExample ⟨2, 0, 0⟩).step dataExample (.data 0 [1]) = none := by
   unfold Engine.step Engine.submit admissionExample
   simp [dataExample, sendData, Examples.fresh, initial, putStream, MaySendContent,
     SendingResponse, Examples.config, VarInt, Http3Spec.varintMax, emit, Output.reserve,
     Output.lower, Output.frame]
 
-example : ((admissionExample ⟨0, 0⟩).run Examples.tableSized
+example : ((admissionExample ⟨0, 0, 0⟩).run Examples.tableSized
     [.encoder 3 (.insertLiteral [120] [121]), .encoder 3 (.insertLiteral [97] [98])]).map
     (fun state => (state.qpack.decoding.size, state.qpack.decoding.insertCount)) = some (34, 2) := by
   decide +kernel
