@@ -51,7 +51,7 @@ theorem enqueue_bytes (s : State) (i : Input) (c : Connection) (new : List Trans
 theorem sweep_content (s : State) : contentBytes (sweep s) ≤ contentBytes s := by
   apply contentBytes_le s (sweep s) rfl rfl
   intro id
-  simp only [sweep]
+  rw [Http2Spec.Interface.sweep_content]
   split <;> simp
 
 theorem sweep_receive (s : State) : receiveReservation (sweep s) ≤ receiveReservation s :=
@@ -110,7 +110,11 @@ theorem internal_content (o : Options) (s : State) (i : Input) (r : Output × Co
   all_goals
     simp only [attempted, Bool.and_false, Bool.false_or, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
-    exact ⟨rfl, rfl⟩
+    refine ⟨?_, rfl⟩
+    apply Records.get_change
+    intro _
+    change (if _ then ([] : Bytes) else []) = []
+    simp only [ite_self]
 
 theorem internal_receive_le (o : Options) (s : State) (i : Input) (r : Output × Connection)
     (h : kernel s.engine i = some r) :
@@ -128,10 +132,11 @@ theorem settled_receive_le (s : State) : receiveReservation (settled s) ≤ rece
   apply Nat.add_le_add_right
   apply contentBytes_le s (settled s) rfl rfl
   intro id
-  dsimp only [settled]
+  rw [Progress.settled_content]
   split <;> simp
 
-theorem overflowed_receive (s : State) : receiveReservation (overflowed s) = receiveReservation s :=
+theorem overflowed_receive (s : State) (rejected : Option (Nat × Nat) := none) :
+    receiveReservation (overflowed s rejected) = receiveReservation s :=
   rfl
 
 /-- Every transition preserves the receive reservation. Local grants wait
@@ -164,7 +169,7 @@ theorem step_receive_bound (o : Options) (s : State) (i : Input)
       exact resources.2
     · simp only [fit, Bool.not_false, ↓reduceIte]
       split
-      · rw [overflowed_receive]; exact b
+      · exact b
       · exact b
   cases i <;> simp only [Input.localSubmission, Input.peerDriven, not_true_eq_false,
     reduceCtorEq] at localCall peer
@@ -195,7 +200,9 @@ theorem start_receive_bound (cfg : Config) (s : State) (started : cfg.start = so
     injection started with hs
     subst hs
     refine ⟨?_, rfl⟩
-    simpa [receiveReservation, contentBytes, Initial] using valid.1.1.2
+    have empty : (∅ : Std.ExtTreeMap Nat Bytes).keys = [] :=
+      Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
+    simpa [receiveReservation, contentBytes, Initial, Records.keys, empty] using valid.1.1.2
   · cases started
 
 /-- From every configuration start and after arbitrary typed inputs, unread
@@ -302,16 +309,17 @@ theorem accepted_payload_bound (o : Options) (s : State) (i : Input)
 /-- Peer exhaustion replaces unsent output by the fixed eight-octet GOAWAY
     payload and transport close. Already committed field work and notices are
     retained; their payload is neither duplicated nor expanded. -/
-theorem overflowed_payload (s : State) : queuedBytes (overflowed s) ≤ queuedBytes s + 8 := by
+theorem overflowed_payload (s : State) (rejected : Option (Nat × Nat) := none) :
+    queuedBytes (overflowed s rejected) ≤ queuedBytes s + 8 := by
   have kept : ((if s.prefaceDrained then [] else s.wire.take 1).map transmissionBytes).sum ≤
       (s.wire.map transmissionBytes).sum := by
     split
     · simp
     · exact weight_take_le _ _ _
-  simp [overflowed, queuedBytes, Fail, noticeBytes, eventBytes, transmissionBytes,
-    Http2.Frame.payload, Http2.beBytes, List.map_append, List.sum_append,
-    List.map_map, Function.comp_def] at ⊢
-  omega
+  rcases rejected with _ | ⟨id, octets⟩ <;>
+    simp [overflowed, queuedBytes, Fail, noticeBytes, eventBytes, transmissionBytes,
+      Http2.Frame.payload, Http2.beBytes, List.map_append, List.sum_append,
+      List.map_map, Function.comp_def] <;> omega
 
 @[simp] theorem replaced_notice_bytes (selected : Option ErrorCode) (n : Notice) :
     noticeBytes (replaceNoticeError selected n) = noticeBytes n := by
@@ -332,7 +340,7 @@ theorem kernel_notice (c : Connection) (i : Input) (r : Output × Connection)
     rcases member with rfl | ⟨id, -, rfl⟩ <;> rfl
 
 theorem uncertain_le_stored (c : Connection) :
-    ((List.range (max c.localHigh c.remoteHigh + 1)).filter
+    ((c.streams.keys (max c.localHigh c.remoteHigh)).filter
       fun id => Active (Lookup c id).state && (Lookup c id).recvPhase != .ended).length ≤
       stored c := by
   unfold stored
@@ -463,17 +471,18 @@ theorem internal_payload (o : Options) (s : State) (i : Input) (r : Output × Co
     cases h
     simp only [attempted, baseAdvance, Bool.and_false, Bool.false_or, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, List.nil_append, List.append_nil, enqueue_empty,
-      List.map_nil]
-    apply queue_cost_bound s
+      List.map_nil, rejectedHead, headerRange, Option.bind_none, Option.toList_none]
+    apply queue_cost_bound s (notes := [])
     · rfl
-    · rfl
+    · simp
     · simp [noFields]
     · exact wires none false (fun _ => false)
     · exact notes s none
   all_goals
     simp only [attempted, baseAdvance, h, Bool.and_false, Bool.false_or, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, List.nil_append, List.append_nil, enqueue_empty,
-      List.map_nil, noFields]
+      List.map_nil, noFields, rejectedHead, headerRange, Option.bind_eq_bind,
+      Option.bind_none, Option.toList_none]
     apply queue_cost_bound s
     · rfl
     · rfl
@@ -509,14 +518,14 @@ theorem payload_of_fits (s t : State) (fit : fits s t = true)
 theorem payload_sweep (s : State) (bound : PayloadBounded s) : PayloadBounded (sweep s) := bound
 
 theorem payload_overflowed (s : State) (bound : PayloadBounded s)
-    (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false) :
-    PayloadBounded (overflowed s) := by
-  have queued := overflowed_payload s
+    (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false)
+    (rejected : Option (Nat × Nat) := none) : PayloadBounded (overflowed s rejected) := by
+  have queued := overflowed_payload s rejected
   have minimum : 8 ≤ MaxFrame := by decide
   unfold PayloadBounded at bound ⊢
   simp only [failureCredit, lossCredit, live, open_, Option.isSome_none,
     Bool.false_eq_true, ↓reduceIte] at bound
-  change queuedBytes (overflowed s) ≤ s.outputByteLimit + MaxFrame + 8 * s.streamLimit
+  change queuedBytes (overflowed s rejected) ≤ s.outputByteLimit + MaxFrame + 8 * s.streamLimit
   omega
 
 theorem payload_internal (o : Options) (s : State) (i : Input) (r : Output × Connection)
@@ -563,7 +572,7 @@ theorem step_payload_bound (o : Options) (s : State) (i : Input)
       split
       · rename_i live
         simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at live
-        exact payload_overflowed s bound live.1 live.2
+        exact payload_overflowed s bound live.1 live.2 _
       · exact bound
   cases i <;> simp only [Input.localSubmission, Input.peerDriven, not_true_eq_false,
     reduceCtorEq] at localCall peer
@@ -654,8 +663,8 @@ def reserved : State := {
     prefaceReceived := true
     recvWindow := 65534
     remoteHigh := 1
-    streams := fun id => if id = 1 then { state := .opened } else {} }
-  content := fun id => if id = 1 then [7] else []
+    streams := .arbitrary fun id => if id = 1 then { state := .opened } else {} }
+  content := .arbitrary fun id => if id = 1 then [7] else []
   receiveLimit := 65535 }
 
 theorem former_window_grant_overcommits :

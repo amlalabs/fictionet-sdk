@@ -1,161 +1,5 @@
 import Http2EngineSpec
-
-namespace Hpack.Memory
-
-/-- RFC 7541 sections 4.3 and 4.4: eviction reaches its target after at most
-    one removal per entry. This includes a table that starts over its limit. -/
-theorem evictLoop_bound (limit fuel : Nat) (table : List Field)
-    (enough : table.length ≤ fuel) : tableSize (evictLoop limit fuel table) ≤ limit := by
-  induction fuel generalizing table with
-  | zero =>
-    have empty : table = [] := by cases table <;> simp_all
-    simp [empty, evictLoop, tableSize]
-  | succ fuel ih =>
-    simp only [evictLoop]
-    split
-    · assumption
-    · apply ih
-      simp only [List.length_dropLast]
-      omega
-
-theorem evictTo_bound (limit : Nat) (table : List Field) :
-    tableSize (evictTo limit table) ≤ limit :=
-  evictLoop_bound limit table.length table (Nat.le_refl _)
-
-theorem insertEntry_bound (limit : Nat) (field : Field) (table : List Field) :
-    tableSize (insertEntry limit field table) ≤ limit := by
-  unfold insertEntry
-  split
-  · rename_i fits
-    have tail := evictTo_bound (limit - entrySize field) table
-    simp only [tableSize, List.map_cons, List.sum_cons]
-    change entrySize field + tableSize (evictTo (limit - entrySize field) table) ≤ limit
-    omega
-  · simp [tableSize]
-
-/-- The stored table is charged by HPACK's entry size, which includes names,
-    values, and 32 bytes per entry (RFC 7541 section 4.1). -/
-def Bounded (limit : Nat) (ctx : Ctx) : Prop :=
-  tableSize ctx.table ≤ ctx.maxSize ∧ ctx.maxSize ≤ limit ∧ ctx.limit ≤ limit ∧
-    ∀ size ∈ ctx.pendingMin, size ≤ limit
-
-theorem initial_bounded (limit : Nat) : Bounded limit (Ctx.initial limit) := by
-  simp [Bounded, Ctx.initial, tableSize]
-
-theorem setLimit_bounded {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx)
-    (newLimit : Nat) (fits : newLimit ≤ limit) : Bounded limit (ctx.setLimit newLimit) := by
-  refine ⟨bounded.1, bounded.2.1, fits, ?_⟩
-  intro size member
-  simp only [Ctx.setLimit] at member
-  split at member
-  · cases old : ctx.pendingMin <;> simp only [old, Option.mem_some_iff] at member
-    · subst size; exact fits
-    · subst size; omega
-  · exact bounded.2.2.2 size member
-
-theorem endBlock_bounded {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx) :
-    Bounded limit ctx.endBlock := by
-  exact ⟨bounded.1, bounded.2.1, bounded.2.2.1, by simp [Ctx.endBlock]⟩
-
-theorem step_bounded {limit : Nat} {ctx next : Ctx} {rep : Rep} {out : Option Decoded}
-    (bounded : Bounded limit ctx) (stepped : step ctx rep = some (out, next)) :
-    Bounded limit next := by
-  cases rep with
-  | indexed index =>
-    simp only [step] at stepped
-    cases found : lookup ctx.table index <;> simp only [found, Option.map_none,
-      Option.map_some, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at stepped
-    obtain ⟨-, rfl⟩ := stepped
-    exact bounded
-  | literal kind nameSrc value =>
-    simp only [step] at stepped
-    cases nameSrc with
-    | literal bytes =>
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at stepped
-      obtain ⟨-, rfl⟩ := stepped
-      split
-      · exact ⟨insertEntry_bound _ _ _, bounded.2⟩
-      · exact bounded
-    | index index =>
-      cases found : lookup ctx.table index <;> simp only [found, Option.map_none,
-        Option.map_some, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at stepped
-      obtain ⟨-, rfl⟩ := stepped
-      split
-      · exact ⟨insertEntry_bound _ _ _, bounded.2⟩
-      · exact bounded
-  | sizeUpdate size =>
-    simp only [step] at stepped
-    split at stepped
-    · rename_i fits
-      cases stepped
-      exact ⟨evictTo_bound _ _, by change size ≤ limit; have := bounded.2.2.1; omega,
-        bounded.2.2⟩
-    · cases stepped
-
-theorem run_bounded {limit : Nat} {ctx next : Ctx} {reps : List Rep}
-    {out : List Decoded} (bounded : Bounded limit ctx)
-    (ran : run ctx reps = some (out, next)) : Bounded limit next := by
-  induction reps generalizing ctx out with
-  | nil =>
-    simp only [run, Option.some.injEq, Prod.mk.injEq] at ran
-    obtain ⟨-, rfl⟩ := ran
-    exact bounded
-  | cons rep reps ih =>
-    simp only [run, Option.bind_eq_bind] at ran
-    cases stepped : step ctx rep with
-    | none => simp [stepped] at ran
-    | some result =>
-      obtain ⟨head, mid⟩ := result
-      simp only [stepped, Option.bind_some] at ran
-      cases rest : run mid reps with
-      | none => simp [rest] at ran
-      | some result =>
-        obtain ⟨tail, final⟩ := result
-        simp only [rest, Option.bind_some] at ran
-        injection ran with same
-        obtain ⟨_, same⟩ := Prod.mk.inj same
-        cases same
-        exact ih (step_bounded bounded stepped) rest
-
-theorem decodes_bounded {limit : Nat} {ctx next : Ctx} {limits : Limits}
-    {strict : Bool} {bytes : Bytes} {out : List Decoded}
-    (bounded : Bounded limit ctx) (decoded : Decodes limits strict ctx bytes out next) :
-    Bounded limit next := by
-  obtain ⟨reps, -, -, -, mid, ran, rfl⟩ := decoded
-  exact endBlock_bounded (run_bounded bounded ran)
-
-theorem encoder_bounded {limit : Nat} {ctx next : Ctx} {fields : List Input} {bytes : Bytes}
-    (bounded : Bounded limit ctx) (encoded : EncoderAllowed ctx fields bytes next) :
-    Bounded limit next := by
-  obtain ⟨reps, -, -, -, out, mid, ran, rfl, -⟩ := encoded
-  exact endBlock_bounded (run_bounded bounded ran)
-
-/-- HPACK's accounting also bounds the number of allocations and every octet
-    kept in names and values; it is not merely an entry-count bound. -/
-theorem table_allocations (table : List Field) :
-    32 * table.length + (table.map (fun field => field.name.length + field.value.length)).sum =
-      tableSize table := by
-  induction table with
-  | nil => rfl
-  | cons field rest ih =>
-    simp only [tableSize, List.map_cons, List.sum_cons, List.length_cons, entrySize] at ih ⊢
-    omega
-
-theorem allocation_bound {limit : Nat} {ctx : Ctx} (bounded : Bounded limit ctx) :
-    32 * ctx.table.length +
-      (ctx.table.map (fun field => field.name.length + field.value.length)).sum ≤ limit := by
-  rw [table_allocations]
-  have table := bounded.1
-  have size := bounded.2.1
-  omega
-
-#print axioms evictTo_bound
-#print axioms insertEntry_bound
-#print axioms decodes_bounded
-#print axioms encoder_bounded
-#print axioms allocation_bound
-
-end Hpack.Memory
+import Http2EngineSpec.HpackTableMemory
 
 namespace Http2Spec.Interface.HpackMemory
 
@@ -195,13 +39,20 @@ theorem decoderAfter_bounded {limit : Nat} {ctx : Hpack.Ctx} (notice : Notice)
     | exact bounded
     | exact applyTableSizes_bounded _ bounded (by simpa [NoticeWithin, event] using within)
 
-theorem encoderAfter_bounded {limit : Nat} {ctx : Hpack.Ctx} (notice : Notice)
-    (bounded : Hpack.Memory.Bounded limit ctx) (within : NoticeWithin limit notice) :
-    Hpack.Memory.Bounded limit (Layers.encoderAfter ctx notice) := by
+theorem encoderAfter_bounded {limit cap : Nat} {ctx : Hpack.Ctx} (notice : Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx) (within : cap ≤ limit) :
+    Hpack.Memory.Bounded limit (Layers.encoderAfter cap ctx notice) := by
   unfold Layers.encoderAfter
-  cases event : notice.event <;> first
-    | exact bounded
-    | exact applyTableSizes_bounded _ bounded (by simpa [NoticeWithin, event] using within)
+  cases notice.event <;> try exact bounded
+  rename_i entries
+  induction entries generalizing ctx with
+  | nil => exact bounded
+  | cons entry rest ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    cases entry <;> first
+      | exact bounded
+      | exact Hpack.Memory.setLimit_bounded bounded _ (Nat.le_trans (Nat.min_le_left _ _) within)
 
 theorem decoderNotices_bounded {limit : Nat} {ctx : Hpack.Ctx} (notices : List Notice)
     (bounded : Hpack.Memory.Bounded limit ctx)
@@ -213,15 +64,13 @@ theorem decoderNotices_bounded {limit : Nat} {ctx : Hpack.Ctx} (notices : List N
     exact ih (decoderAfter_bounded notice bounded (within notice (by simp)))
       (fun note member => within note (by simp [member]))
 
-theorem encoderNotices_bounded {limit : Nat} {ctx : Hpack.Ctx} (notices : List Notice)
-    (bounded : Hpack.Memory.Bounded limit ctx)
-    (within : ∀ notice ∈ notices, NoticeWithin limit notice) :
-    Hpack.Memory.Bounded limit (notices.foldl Layers.encoderAfter ctx) := by
+theorem encoderNotices_bounded {limit cap : Nat} {ctx : Hpack.Ctx} (notices : List Notice)
+    (bounded : Hpack.Memory.Bounded limit ctx) (within : cap ≤ limit) :
+    Hpack.Memory.Bounded limit (notices.foldl (Layers.encoderAfter cap) ctx) := by
   induction notices generalizing ctx with
   | nil => exact bounded
   | cons notice rest ih =>
-    exact ih (encoderAfter_bounded notice bounded (within notice (by simp)))
-      (fun note member => within note (by simp [member]))
+    exact ih (encoderAfter_bounded notice bounded within)
 
 /-- Polling and draining never invent encoder table state: ordinary frames
     preserve it and field sections perform the HPACK encoding relation. -/
@@ -243,7 +92,7 @@ theorem pending_encoder_bounded {limit : Nat} {ctx next : Hpack.Ctx} {state : St
       exact bounded
     all_goals
       obtain ⟨_, _, fields, _, _, encoded, _⟩ := pending
-      exact Hpack.Memory.encoder_bounded bounded encoded.2
+      exact Hpack.Memory.encoder_bounded bounded encoded.2.allowed
 
 #print axioms pending_encoder_bounded
 
@@ -254,11 +103,11 @@ theorem step_contexts_bounded {σ : Type} (engine : Engine σ) (obligations : Ob
     (cfg : Config) (state : σ) (input : Input) (limit : Nat)
     (reachable : engine.Reachable cfg state)
     (decoder : Hpack.Memory.Bounded limit (engine.decoder state))
-    (encoder : Hpack.Memory.Bounded limit (engine.encoder state))
+    (encoder : Hpack.Memory.Bounded cfg.encoderLimit (engine.encoder state))
     (within : ∀ note ∈ newNotices (engine.view state)
       (engine.view (engine.step state input).2) input, NoticeWithin limit note) :
     Hpack.Memory.Bounded limit (engine.decoder (engine.step state input).2) ∧
-      Hpack.Memory.Bounded limit (engine.encoder (engine.step state input).2) := by
+      Hpack.Memory.Bounded cfg.encoderLimit (engine.encoder (engine.step state input).2) := by
   constructor
   · cases input with
     | receive frame decoded =>
@@ -275,20 +124,42 @@ theorem step_contexts_bounded {σ : Type} (engine : Engine σ) (obligations : Ob
     · subst input
       exact pending_encoder_bounded encoder (obligations.poll cfg state reachable)
     · rw [obligations.encoder cfg state input reachable draining]
-      exact encoderNotices_bounded _ encoder within
+      exact encoderNotices_bounded _ encoder (Nat.le_refl _)
 
 /-- The largest value of a SETTINGS word, not a new implementation cap
     (RFC 9113 sections 6.5.1 and 6.5.2). -/
 def tableLimit : Nat := 2^32 - 1
 
+theorem encoderInitial_bounded (cap : Nat) : Hpack.Memory.Bounded cap (Layers.encoderInitial cap) := by
+  have fits := Nat.min_le_left cap Http2.defaultHeaderTableSize
+  simp only [Layers.encoderInitial, Hpack.Memory.Bounded, Hpack.Ctx.initial, Hpack.tableSize,
+    List.map_nil, List.sum_nil, Nat.zero_le, true_and]
+  refine ⟨fits, fits, ?_⟩
+  intro size member
+  split at member
+  · have same : min cap Http2.defaultHeaderTableSize = size := by simpa using member
+    exact same ▸ fits
+  · cases member
+
+/-- The live decoder's delivery is charged before its field list is passed
+    to the engine. Include per-field descriptors in the same block budget. -/
+theorem read_field_bytes_bounded {limits : Hpack.Limits} {ctx next : Hpack.Ctx}
+    {s : State} {h : Http2.FrameHeader} {frame : Frame} {fields : List Field}
+    (read : FrameInput limits ctx s h (.ok frame) (.receive frame (some fields)) next) :
+    fieldBytes fields ≤ s.blockLimit := by
+  rcases read with ⟨_, impossible, _⟩ | ⟨decoded, same, _, fits⟩
+  · cases impossible
+  · cases same
+    exact fits fields rfl
+
 theorem start_contexts_bounded {σ : Type} (engine : Engine σ) (obligations : Obligations engine)
     (cfg : Config) (state : σ) (started : engine.start cfg = some state) :
     Hpack.Memory.Bounded tableLimit (engine.decoder state) ∧
-      Hpack.Memory.Bounded tableLimit (engine.encoder state) := by
+      Hpack.Memory.Bounded cfg.encoderLimit (engine.encoder state) := by
   obtain ⟨decoder, encoder⟩ := obligations.contexts cfg state started
   rw [decoder, encoder]
-  constructor <;> norm_num [Hpack.Memory.Bounded, Hpack.Ctx.initial,
-    Hpack.tableSize, tableLimit, Http2.defaultHeaderTableSize]
+  exact ⟨by norm_num [Hpack.Memory.Bounded, Hpack.Ctx.initial, Hpack.tableSize,
+    tableLimit, Http2.defaultHeaderTableSize], encoderInitial_bounded _⟩
 
 #print axioms step_contexts_bounded
 #print axioms start_contexts_bounded

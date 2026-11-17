@@ -21,7 +21,13 @@ def settled (s : State) : State :=
   { s with
     fragments := if s.engine.block.isNone || s.engine.failure.isSome ||
       s.engine.transportClosed then [] else s.fragments
-    content := fun id => if (Lookup s.engine id).failed then [] else s.content id }
+    content := s.content.change (fun id bytes => if (Lookup s.engine id).failed then [] else bytes) }
+
+@[simp] theorem settled_content (s : State) (id : Nat) :
+    (settled s).content id = if (Lookup s.engine id).failed then [] else s.content id := by
+  apply Records.get_change
+  intro _
+  split <;> rfl
 
 theorem drainWire_step (o : Options) (s : State) :
     admitted o s .drainWire = true ∧
@@ -29,7 +35,7 @@ theorem drainWire_step (o : Options) (s : State) :
       sweep { settled s with wire := s.wire.drop 1, prefaceDrained := true } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
-    baseAdvance, enqueue, settled]
+    baseAdvance, contentAfter, enqueue, settled]
   have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
     rintro ⟨failed, unfailed⟩
     simp [unfailed] at failed
@@ -40,7 +46,7 @@ theorem drainEvent_step (o : Options) (s : State) :
     advance o s .drainEvent = sweep { settled s with events := s.events.drop 1 } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
-    baseAdvance, enqueue, settled]
+    baseAdvance, contentAfter, enqueue, settled]
   have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
     rintro ⟨failed, unfailed⟩
     simp [unfailed] at failed
@@ -53,7 +59,7 @@ theorem drainFields_step (o : Options) (s : State) :
       sweep { settled s with processFields := s.processFields.drop 1 } := by
   refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
-    baseAdvance, enqueue, settled]
+    baseAdvance, contentAfter, enqueue, settled]
   have live : ¬ (s.engine.failure.isSome = true ∧ s.engine.failure = none) := by
     rintro ⟨failed, unfailed⟩
     simp [unfailed] at failed
@@ -319,10 +325,10 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
         wire := [.frame (.ping false bytes)]
         fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
           false || false then [] else s.fragments
-        content := fun id =>
+        content := s.content.change (fun id data =>
           if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
-          then [] else s.content id } := by
-    simp [attempted, baseAdvance, eight, kernel, enqueue, empty.1, empty.2.1, empty.2.2,
+          then [] else data) } := by
+    simp [attempted, baseAdvance, contentAfter, eight, kernel, enqueue, empty.1, empty.2.1, empty.2.2,
       HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow, transmission, live, open_,
       emittedError, replaceError, CarriesFields]
   have fit : fits s (proposed o s (.ping bytes)) = true := by
@@ -351,12 +357,16 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
             wire := [.frame (.ping false bytes)]
             fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
               false || false then [] else s.fragments
-            content := fun id =>
+            content := s.content.change (fun id data =>
               if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
-              then [] else s.content id }
+              then [] else data) }
           (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
           (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
-          (by intro id; dsimp only; split <;> simp)
+          (by
+            intro id
+            dsimp only
+            rw [Records.get_change _ _ id (by intro _; split <;> rfl)]
+            split <;> simp)
         have sameWindow :
             (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.recvWindow =
               s.engine.recvWindow := by

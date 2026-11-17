@@ -23,7 +23,7 @@ def starved : State := {
     prefaceReceived := true
     remoteHigh := 1
     sendWindow := 0
-    streams := fun id => if id = 1 then {
+    streams := Records.arbitrary fun id => if id = 1 then {
       state := .opened
       sendPhase := .body
       recvPhase := .body
@@ -73,7 +73,7 @@ def credited : State := {
   starved with engine := {
     starved.engine with
     sendWindow := 1
-    streams := fun id => if id = 1 then {
+    streams := Records.arbitrary fun id => if id = 1 then {
       state := .opened
       sendPhase := .body
       recvPhase := .body

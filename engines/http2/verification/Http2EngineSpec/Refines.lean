@@ -297,7 +297,7 @@ theorem Inv.put {c : Connection} (hc : Inv c) (id : Nat) (s : Stream)
   refine ⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩
   intro j hj
   have : j ≠ id := by rcases hj with rfl | hj <;> omega
-  simp only [Put, this, ↓reduceIte]
+  simp only [Put, Records.get_put, this, ↓reduceIte]
   exact hc.ids j hj
 
 theorem Inv.establish {c : Connection} (hc : Inv c) (id : Nat) (s : Stream)
@@ -436,7 +436,7 @@ theorem good_receiveGoaway (c : Connection) (l : Nat) (e : ErrorCode) (hc : Inv 
   refine ⟨⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩, rfl,
     by simp [ReceiveGoaway]⟩
   intro id hid
-  simp only [ReceiveGoaway, not_unprocessed hc _ id hid, Bool.false_eq_true, ↓reduceIte]
+  simp only [receiveGoaway_stream, not_unprocessed hc _ id hid, Bool.false_eq_true, ↓reduceIte]
   exact hc.ids id hid
 
 theorem applySetting_inv (c c' : Connection) (x : Http2Spec.Setting) (hc : Inv c)
@@ -513,6 +513,7 @@ def Accepted (d : Direction) (id : Nat) (m : Message) (w : Wire) : Prop :=
 
 macro "good_split" : tactic => `(tactic| repeat' (apply good_ite <;> intro _))
 
+set_option maxHeartbeats 1000000 in
 theorem good_acceptFrame (c : Connection) (d : Direction) (id : Nat) (m : Message)
     (hc : Inv c) (hid : id ≤ MaxWindow)
     (hp : ∀ p, m = .pushPromise p → 0 < p ∧ p ≤ MaxWindow) :
@@ -1394,7 +1395,9 @@ theorem good_advance (ch : Choice) (c : Connection) (input : Http2Spec.Input) (h
   | shutdown last =>
     dsimp only
     apply good_ite <;> intro permitted
-    · exact (good_shutdown c last hc permitted.2.2.1).mono (reply_produced c _)
+    · simp only [Bool.and_eq_true] at permitted
+      have allowed := goawayAllowedCheck_true c last |>.mp permitted.2
+      exact (good_shutdown c last hc allowed.2.1).mono (reply_produced c _)
     · exact good_quiet _ hc rfl rfl
   | finish =>
     dsimp only
@@ -1590,7 +1593,7 @@ theorem good_receive (ch : Choice) (s : State) (f : Frame) (decoded : Option (Li
         rw [eq]
         exact bound
       exact (good_advance ch c action hc allowed).mono (fun _ h => produced_receiver input h)
-  let newReservations := (List.range (result.2.remoteHigh + 1)).filter
+  let newReservations := (result.2.streams.keys result.2.remoteHigh).filter
     (fun id => (result.2.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote)
   change Good (ReceivedReply f) c
     (if result.2.failure.isSome || reservedCount result.2 ≤ c.reservedLimit then result else
@@ -1758,7 +1761,7 @@ theorem baseAdvance_inv (ch : Choice) (s : State) (input : Input) (hc : Inv s.en
 theorem sweep_inv (s : State) (hc : Inv s.engine) : Inv (sweep s).engine := by
   refine ⟨hc.peerLow, hc.peerHigh, hc.localHigh, hc.remoteHigh, ?_, hc.waiting⟩
   intro id invalid
-  simp only [sweep]
+  simp only [sweep_stream]
   split
   · rfl
   · exact hc.ids id invalid
@@ -1783,9 +1786,10 @@ theorem attempted_inv (options : Options) (s : State) (input : Input) (hc : Inv 
   let base := if (paddingError || overloaded) && s.engine.failure.isNone &&
       !s.engine.transportClosed then
       let pair := Fail s.engine (if paddingError then .protocolError else .enhanceYourCalm)
-      { raw with engine := pair.2
-                 wire := pair.1.wire.map (transmission input)
-                 events := pair.1.events.map (fun e => Notice.mk e none []) }
+      { s with engine := pair.2,
+                 wire := pair.1.wire.map (transmission input),
+                 events := pair.1.events.map (fun e => Notice.mk e none []),
+                 processFields := [] }
     else raw
   have rawInv := baseAdvance_inv options.receiver
     { s with wire := [], events := [], processFields := [] } input hc
@@ -1818,7 +1822,8 @@ theorem proposed_inv (options : Options) (s : State) (input : Input) (hc : Inv s
   by_cases exceeds : (input.peerDriven && !fits s (attempted options s input)) = true
   · simp only [proposed, exceeds, ↓reduceIte]
     by_cases live : (s.engine.failure.isNone && !s.engine.transportClosed) = true
-    · simpa only [live, ↓reduceIte] using overflowed_inv s hc
+    · simp only [live, ↓reduceIte]
+      exact hc.same rfl rfl rfl rfl rfl
     · simpa only [live, Bool.false_eq_true, ↓reduceIte] using hc
   · simpa only [proposed, exceeds, Bool.false_eq_true, ↓reduceIte] using attempted_inv options s input hc
 

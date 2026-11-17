@@ -222,7 +222,7 @@ def formerClosedReady (s : State) (id : Nat) : Bool :=
 noncomputable def formerClosedBodyState : State :=
   { closedBodyAwaiting.view with
     engine := Put closedBodyAwaiting.view.engine 1 {}
-    content := fun id => if id = 1 then [] else closedBodyAwaiting.view.content id }
+    content := closedBodyAwaiting.view.content.put 1 [] }
 
 theorem former_closed_body_drop :
     closedBodyAwaiting.view.engine.failure = none ∧
@@ -433,7 +433,9 @@ theorem retired_stream_processes_fields :
   constructor
   · rw [read_frame bodyRetired _ ⟨1, 1, 4, false, 1⟩ [0x20] []
       (.headers 1 false true none none [0x20]) (by decide +kernel)
-      (by decide +kernel) (by decide +kernel), hdec, hres]
+      (by decide +kernel) (by decide +kernel)]
+    unfold Model.receiveInput
+    rw [hdec, hres]
     decide +kernel
   · simp only [model, Model.step, hdec, hres]
     decide +kernel

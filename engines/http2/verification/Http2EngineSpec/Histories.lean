@@ -3,7 +3,7 @@ import Http2EngineSpec.Resources
 namespace Http2Spec.Interface.Histories
 
 def ClosedSnapshot (c : Connection) : List Nat :=
-  (List.range (max c.localHigh c.remoteHigh + 1)).filter
+  (c.streams.keys (max c.localHigh c.remoteHigh)).filter
     fun id => (c.streams id).state != .idle && RfcState (c.streams id).state == .closed
 
 theorem closed_snapshot_bound (c : Connection) : (ClosedSnapshot c).length ≤ stored c := by

@@ -272,8 +272,7 @@ theorem good_protocolFault (ch : Choice) (c : Connection) (id : Nat) (last : Boo
       recvWindow := c.localSettings.initialWindowSize
       requested := true }
     have ho : Within opened := h.establish id _
-    have reset := good_reset opened id .protocolError true ho
-    exact good_mk _ _ reset.1 (by simp)
+    exact good_reset opened id .protocolError true ho
   · exact good_reset c id .protocolError true h
 
 theorem good_malformedHeaders (ch : Choice) (c : Connection) (id : Nat) (last : Bool)
@@ -620,7 +619,7 @@ theorem canonical_frame_within (f : Frame)
 theorem good_receive_post (before : Connection) {out : Output} {next : Connection}
     (good : Good (out, next)) :
     Good (if next.failure.isSome || reservedCount next ≤ before.reservedLimit then (out, next) else
-      match (List.range (next.remoteHigh + 1)).filter
+      match (next.streams.keys next.remoteHigh).filter
         (fun id => (next.streams id).state == .reservedRemote &&
           (before.streams id).state != .reservedRemote) with
       | [] => (out, next)
