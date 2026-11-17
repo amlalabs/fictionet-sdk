@@ -1697,6 +1697,11 @@ pub struct ReadPreferredAddress {
 }
 impl ReadPreferredAddress {
     fn advance_byte(&mut self, byte: u8) -> Result<Option<PreferredAddress>, Error> {
+        self.header_byte(byte)?;
+        self.finish_byte()
+    }
+
+    fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.have {
             0..=3 => {
                 let Some(slot) = self.value.ipv4.get_mut(self.have) else {
@@ -1736,6 +1741,10 @@ impl ReadPreferredAddress {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn finish_byte(&mut self) -> Result<Option<PreferredAddress>, Error> {
         self.have = self.have.checked_add(1).ok_or(Flaw::Long)?;
         Ok(
             if self.have == 41usize.checked_add(self.cid_len).ok_or(Flaw::Long)? {
