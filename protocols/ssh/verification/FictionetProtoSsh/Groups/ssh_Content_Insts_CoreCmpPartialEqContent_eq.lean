@@ -12,7 +12,7 @@ public import FictionetProtoSsh.Groups.ssh_ContentState_new
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_Insts_Fictionet_coreSourceResultFedSpanError_next
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoSsh.Groups.ssh_ContentState_finish
+public import FictionetProtoSsh.Groups.ssh_ReadOctets_advance_byte_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
