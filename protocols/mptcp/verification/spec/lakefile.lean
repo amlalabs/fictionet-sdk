@@ -8,4 +8,4 @@ package protoMptcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
 @[default_target] lean_lib MptcpProtoSpec where
-  roots := #[`MptcpProtoSpec, `MptcpProtoSpec.Encode]
+  roots := #[`MptcpProtoSpec, `MptcpProtoSpec.Encode, `MptcpProtoSpec.EngineWire]

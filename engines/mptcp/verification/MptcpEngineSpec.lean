@@ -2720,8 +2720,8 @@ theorem receiveAccepted_dropped (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : Tc
     rcases TcpSpec.ackAction_cases t.ackMitigation (t.state == .synReceived)
       (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a with ha | ha | ha
     · simp [hq, ha] at h
-    · exact .inr (.inl (by simp [hq, ha]))
-    · exact .inr (.inr (by simp [hq, ha]))
+    · exact .inr (.inl (by simp [ha]))
+    · exact .inr (.inr (by simp [ha]))
 
 /-- RFC 9293 §3.10.7.4 first to fourth steps: a segment without RST that
 passes the timestamp and sequence checks goes on to `receiveAccepted`, on
@@ -2921,7 +2921,7 @@ def HandshakeAckRejected (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
 ACK past the mitigation check and outside SND.UNA < SEG.ACK =< SND.NXT gets
 `<SEQ=SEG.ACK><CTL=RST>` and the segment is dropped. -/
 theorem receiveAccepted_reset (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : TcpSpec.Segment)
-    (hu : Refreshed u t) (hst : t.state = .synReceived)
+    (hu : Refreshed u t) (_hst : t.state = .synReceived)
     (h : q.ack.any (fun a => TcpProtoSpec.ackAction t.ackMitigation (t.state == .synReceived)
       (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a == .replyRst) = true) :
     TcpSpec.receiveAccepted u c q = (u, TcpSpec.resetReply q, false) := by
@@ -2931,7 +2931,7 @@ theorem receiveAccepted_reset (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : TcpS
   | none => simp [hq] at h
   | some a =>
     simp only [hq, Option.any_some, beq_iff_eq] at h
-    simp [hq, h]
+    simp [h]
 
 /-- RFC 9293 §3.10.7.3 and §3.10.7.4: a segment whose handshake ACK TCP
 rejects (`HandshakeAckRejected`) is not accepted (`SegmentAccepts` fails). TCP
@@ -2973,7 +2973,7 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
       | none => simp [hq] at ha
       | some a =>
         simp only [hq, Option.any_some, beq_iff_eq] at ha hk
-        rw [ha] at hk
+        rw [hst, ha] at hk
         cases hk
     · have hsync : TcpSpec.receiveSegment t c p iss ce = TcpSpec.receiveSynchronized t c p ce := by
         unfold TcpSpec.receiveSegment
@@ -2982,7 +2982,7 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
       refine ⟨u, hu, ?_⟩
       rw [hsync, he]
       refine receiveAccepted_reset t u c _ hu hst ?_
-      rw [trimSyn_ack]
+      rw [trimSyn_ack, hst]
       exact ha
 
 /-- RFC 8684 §3.1 and RFC 9293 §3.10.7.3, §3.10.7.4: the acknowledged
