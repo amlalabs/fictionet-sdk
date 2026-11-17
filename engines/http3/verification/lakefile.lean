@@ -91,4 +91,9 @@ package httpThreeSpec where
     `Http3EngineSpec.PushHeadersArrivalRefinement,
     `Http3EngineSpec.FramePayload, `Http3EngineSpec.PromisePlacementRefinement,
     `Http3EngineSpec.MessagePlacementRefinement, `Http3EngineSpec.RepresentationSource,
-    `Http3EngineSpec.PushBufferingRules]
+    `Http3EngineSpec.PushBufferingRules,
+    `Http3EngineSpec.PendingState, `Http3EngineSpec.PendingStateControl,
+    `Http3EngineSpec.PendingStateLifecycle, `Http3EngineSpec.PendingStateSending,
+    `Http3EngineSpec.PendingFrames, `Http3EngineSpec.PendingSections,
+    `Http3EngineSpec.PendingStateInput, `Http3EngineSpec.PendingStateRun,
+    `Http3EngineSpec.RetainedFrameRefinement, `Http3EngineSpec.ResumeRefinement]
