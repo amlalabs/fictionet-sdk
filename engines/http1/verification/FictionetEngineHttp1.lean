@@ -77,9 +77,12 @@ public import FictionetEngineHttp1.Groups.rules_Http1_receive_end
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
+public import FictionetEngineHttp1.Groups.rules_Http1_gave_up
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_Http1_end_ready
 public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 public import FictionetEngineHttp1.Groups.rules_Http1_take_below
 public import FictionetEngineHttp1.Groups.rules_Http1_application_close

@@ -9,7 +9,8 @@ public import FictionetEngineHttp1.Groups.Command
 public import FictionetEngineHttp1.Groups.Http1
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
-public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
+public import FictionetEngineHttp1.Groups.rules_Http1_unread
+public import FictionetEngineHttp1.Groups.rules_Http1_enabled
 public import FictionetEngineHttp1.Groups.rules_Http1_time
 public import FictionetEngineHttp1.Groups.rules_Http1_client_request
 @[expose] public section

@@ -6,19 +6,8 @@ public import FictionetCore
 public import FictionetProtoHttp1
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Http1
-public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
-public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
-public import FictionetEngineHttp1.Groups.rules_Http1_transport_failed_loop
-public import FictionetEngineHttp1.Groups.rules_Http1_may_close_locally
-public import FictionetEngineHttp1.Groups.rules_later
-public import FictionetEngineHttp1.Groups.rules_Http1_info
-public import FictionetEngineHttp1.Groups.rules_Http1_discard
-public import FictionetEngineHttp1.Groups.rules_Http1_holds
-public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_Http1_end_ready
 @[expose] public section
@@ -85,12 +74,12 @@ def rules.Http1.readable
       rules.Http1.message_ready coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
     | Read.Body rd =>
-      let b1 := core.option.Option.is_some self.carry
-      if b1
-      then ok (rd.discard || (self.user_octets < self.config.user_octets))
-      else
+      match self.carry with
+      | none =>
         rules.Http1.message_ready coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
+      | some _ =>
+        ok (rd.discard || (self.user_octets < self.config.user_octets))
     | Read.Paused =>
       rules.Http1.end_ready coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
@@ -103,266 +92,16 @@ def rules.Http1.readable
         let i ←
           fictionet_core.byte_stream.octets.Octets.len
             coreconvertAsRefBSliceU8Inst held.bytes
-        let b1 ←
+        if held.at < i
+        then ok true
+        else
           rules.Http1.releasable coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
             true
-        ok ((held.at < i) || b1)
     | Read.Ended =>
       rules.Http1.releasable coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
         true
   else ok false
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::receive]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.receive
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
-  := do
-  let b ←
-    rules.Http1.readable coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-  if b
-  then
-    match self.read with
-    | Read.Head =>
-      rules.Http1.read_message coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-    | Read.Body rd =>
-      let b1 := core.option.Option.is_some self.carry
-      if b1
-      then
-        rules.Http1.receive_data coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-          rd
-      else
-        rules.Http1.read_message coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-    | Read.Paused =>
-      rules.Http1.end_of_stream coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-    | Read.Discard =>
-      let (o, unread) ←
-        match self.segment with
-        | none => ok (none, none)
-        | some held =>
-          do
-          let i ←
-            fictionet_core.byte_stream.octets.Octets.len
-              coreconvertAsRefBSliceU8Inst held.bytes
-          ok (self.segment, some (held.at < i))
-      match unread with
-      | none =>
-        rules.Http1.end_of_stream coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with segment := o }
-      | some b1 =>
-        if b1
-        then
-          let self1 ←
-            rules.Http1.discard coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-              { self with segment := o }
-          ok (true, self1)
-        else
-          rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            { self with segment := o } true
-    | Read.Ended =>
-      rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        true
-  else ok (false, self)
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::advance]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.advance
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
-  := do
-  if self.live
-  then
-    let (b, b1) ←
-      match self.below with
-      | Below.Open => ok (Below.Open, false)
-      | Below.Ended _ => ok (self.below, false)
-      | Below.Failed => ok (Below.Failed, true)
-    if b1
-    then
-      let b2 ←
-        rules.Http1.room coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with below := b } rules.RULE_EVENTS 0#usize
-      if b2
-      then
-        let self1 ←
-          rules.Http1.transport_failed coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-            { self with below := b }
-        ok (true, self1)
-      else ok (false, { self with below := b })
-    else
-      let (b2, self1) ←
-        rules.Http1.drive coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with below := b }
-      if b2
-      then ok (true, self1)
-      else
-        rules.Http1.receive coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self1
-  else
-    if self.handed
-    then ok (false, self)
-    else
-      rules.Http1.release_segment coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        true
-
-/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::settle]: loop 0:
-    Source: 'engines/http1/src/lib.rs' -/
-@[rust_loop]
-def Http1.settle_loop
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (did : Bool) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
-  := do
-  let (b, self1) ←
-    rules.Http1.advance coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-  if b
-  then
-    Http1.settle_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst fieldsHeadInst self1 true
-  else ok (did, self1)
-partial_fixpoint
-
-/-- [fictionet_engine_http1::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::settle]:
-    Source: 'engines/http1/src/lib.rs' -/
-@[reducible]
-def Http1.settle
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Bool × (Http1 B H HEAD LINES PENDING USER WIRE))
-  := do
-  Http1.settle_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst fieldsHeadInst self false
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::enabled]:
-    Source: 'engines/http1/src/rules.rs' -/
-def rules.Http1.enabled
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result Bool
-  := do
-  if self.live
-  then
-    let (b, b1) ←
-      match self.below with
-      | Below.Open => ok (Below.Open, false)
-      | Below.Ended _ => ok (self.below, false)
-      | Below.Failed => ok (Below.Failed, true)
-    if b1
-    then
-      rules.Http1.room coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-        { self with below := b } rules.RULE_EVENTS 0#usize
-    else
-      let o ←
-        rules.Http1.own_work coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with below := b }
-      let b2 := core.option.Option.is_some o
-      let b3 ←
-        rules.Http1.readable coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with below := b }
-      ok (b2 || b3)
-  else
-    let b ←
-      rules.Http1.releasable coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        true
-    ok ((¬ self.handed) && b)
-
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::wake]:
-    Source: 'engines/http1/src/rules.rs'
-    Visibility: public -/
-def rules.Http1.wake
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) :
-  Result (Option fictionet_core.Time)
-  := do
-  let b ←
-    rules.Http1.enabled coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-  if b
-  then ok (some 0#u64)
-  else
-    let b1 ←
-      rules.Http1.room coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self
-        rules.RULE_EVENTS rules.RULE_WRITES
-    if (¬ self.live) || (¬ b1)
-    then ok none
-    else
-      let (w, waiting) ←
-        match self.write with
-        | Write.Ready => ok (Write.Ready, none)
-        | Write.Body w1 => ok (self.write, w1.waiting)
-        | Write.Ended => ok (Write.Ended, none)
-      let b2 ←
-        match w with
-        | Write.Ready => ok false
-        | Write.Body _ => ok false
-        | Write.Ended => ok true
-      let b3 ←
-        rules.Http1.may_close_locally coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
-          { self with write := w }
-      let idle ←
-        if b2 || (¬ b3)
-        then ok none
-        else
-          match self.config.idle_timeout with
-          | none => ok none
-          | some duration => rules.later self.last_activity duration
-      match waiting with
-      | none => match idle with
-                | none => ok none
-                | some b4 => ok (some b4)
-      | some a =>
-        match idle with
-        | none => ok (some a)
-        | some b4 => if a <= b4
-                     then ok (some a)
-                     else ok (some b4)
 
 end fictionet_engine_http1

@@ -1500,6 +1500,109 @@ fn a_417_asks_for_the_request_without_expect() {
     );
 }
 
+/// Feeds a client that has one GET outstanding these response octets, in
+/// segments of `size`, and gives what its application saw.
+fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    let mut client = End::new(config(), false);
+    let mut pipe: Pipe<Buf, 8> = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    client.commands.0.push_back(request(
+        "GET",
+        "/",
+        &pairs(&[("Host", "h")]),
+        &Body::None,
+        false,
+    ));
+    while client.round(&mut pipe, false, Time(0)) {}
+    let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
+    let mut id = 0;
+    let mut held = false;
+    for _ in 0..(4 * octets.len() + 20) {
+        let mut source = Events(VecDeque::new());
+        if !held {
+            if let Some(segment) = segments.pop_front() {
+                let lease = crate::Lease { incarnation: 9, id };
+                id += 1;
+                held = true;
+                source.0.push_back(Up(StreamEvent::Data {
+                    span: Octets::new(Buf::of(segment)),
+                    lease,
+                }));
+            }
+        }
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+            see(&client.engine, event, &mut client.seen);
+        }
+        while let Some(Down(command)) =
+            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
+        {
+            if let StreamCommand::ReleaseRx(_) = command {
+                held = false;
+            }
+        }
+        client.check();
+    }
+    client.seen
+}
+
+/// RFC 9112 9.5, RFC 9110 5.4: a response head larger than the client
+/// holds is not delivered; the client reports the error and closes, for
+/// every size of segment.
+#[test]
+fn a_response_head_over_the_limit_closes_the_connection() {
+    let mut octets = b"HTTP/1.1 200 OK\r\nX-Long: ".to_vec();
+    octets.extend(std::iter::repeat_n(b'a', 200));
+    for _ in 0..4 {
+        octets.extend_from_slice(b"\r\nX-More: ");
+        octets.extend(std::iter::repeat_n(b'b', 200));
+    }
+    octets.extend_from_slice(b"\r\nContent-Length: 0\r\n\r\n");
+    for size in [1, 7, 100, 4096] {
+        let seen = answer_raw(&octets, size);
+        assert!(
+            !seen
+                .iter()
+                .any(|seen| matches!(seen, Seen::Response { .. } | Seen::End { .. })),
+            "segments of {size}: {seen:?}"
+        );
+        assert!(
+            seen.iter()
+                .any(|seen| matches!(seen, Seen::Error { number: 0, .. }))
+        );
+        assert_eq!(seen.last(), Some(&Seen::Closed));
+    }
+}
+
+/// RFC 9112 8, 9.5: a trailer section larger than the client holds leaves
+/// the response incomplete, after the content that came before it.
+#[test]
+fn a_trailer_section_over_the_limit_leaves_the_response_incomplete() {
+    let mut octets =
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n".to_vec();
+    for _ in 0..3 {
+        octets.extend_from_slice(b"X-T: ");
+        octets.extend(std::iter::repeat_n(b't', 120));
+        octets.extend_from_slice(b"\r\n");
+    }
+    octets.extend_from_slice(b"\r\n");
+    for size in [1, 9, 4096] {
+        let seen = answer_raw(&octets, size);
+        assert_eq!(content_of(&seen, 0), b"hello");
+        assert!(seen.contains(&Seen::Error {
+            number: 0,
+            reason: "incomplete"
+        }));
+        assert!(!seen.iter().any(|seen| matches!(seen, Seen::End { .. })));
+        assert_eq!(seen.last(), Some(&Seen::Closed));
+    }
+}
+
 /// Items stay small enough to move cheaply.
 #[test]
 fn items_are_under_128_bytes() {
