@@ -33,6 +33,33 @@ open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
 
+/-- Resetting the empty tail of a field list keeps it empty. -/
+theorem tuple_parts_reset (u : Unit) :
+    Tuple.Insts.Fictionet_codecLayoutParts.reset u = ok () := by
+  unfold Tuple.Insts.Fictionet_codecLayoutParts.reset
+  rfl
+
+/-- Resetting a pair resets each part in order. -/
+theorem pair_parts_reset {A B O E : Type} (pa : parse.Parse A O E)
+    (ba : parse.Bytewise A) (pb : layout.Parts B) (a : A) (b : B)
+    (a' : A) (b' : B) (ha : pa.reset a = ok a') (hb : pb.reset b = ok b') :
+    Pair.Insts.Fictionet_codecLayoutParts.reset pa ba pb (a, b) =
+      ok (a', b') := by
+  unfold Pair.Insts.Fictionet_codecLayoutParts.reset
+  change (do let x ← pa.reset a; let y ← pb.reset b; ok (x, y)) = _
+  simp [ha, hb]
+
+/-- A record begins with its fields' parts and empty accumulated state. -/
+theorem record_new {F E S PT : Type} (fields : layout.Fields F E S PT)
+    (parts : PT) (seen : S) (hp : fields.parts = ok parts)
+    (hs : fields.NOTHING = ok seen) :
+    layout.Record.new fields =
+      ok (⟨0#usize, 0#usize, 0#usize, 0#usize, seen, parts, none⟩ :
+        layout.Record F E S PT) := by
+  unfold layout.Record.new
+  rw [hp, hs]
+  simp only [bind_ok]
+
 /-- Ending the input on a full state the parser reaches from `s` is fine
 and changes nothing: what the state holds is still to give. A covered
 field's part is ended when its bytes run out, which can be on the byte that
