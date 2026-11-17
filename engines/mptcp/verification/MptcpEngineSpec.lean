@@ -20,7 +20,7 @@ are outside this endpoint's scope.
 | 3, 3.4.1, 3.4.2 | Validate TCP sequence and ACK before processing signals | `receive`, `tcpAcceptable`, `TcpBinding`; at the host, `Interface.TcpAccepts` and `Interface.Parts.tcpEvent` |
 | 3.1 | Reply with a version at most the offered version | `receiveSyn` |
 | 3.1 | Keys are unique among live connections | `startOpen`, `receiveSyn`, `tick` |
-| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` draw keys only from `RandomSource.keys` |
+| 3.1 | Keys are hard to guess | `RandomSourceHardToGuess`; `startOpen`, `receiveSyn` check `RandomSource.keyAvailable` before every draw |
 | 3.1 | Send MP_CAPABLE on the first ACK even without data | `receiveCapable` |
 | 3.1 | Compromised negotiation stops MPTCP and future options | `receiveCapable`, `Allowed`, `act`, `plain` |
 | 3.1 | Do not establish new paths before DSS is received | `JoinAllowed`, `receiveJoinSyn` |
@@ -313,16 +313,24 @@ an implementation binds this source to its cryptographic entropy service. -/
 structure RandomSource where
   keys : Nat → UInt64
   nonces : Nat → UInt32
+  /-- The entropy provider can refuse a key draw. A refused index is never
+  consumed, installed or transmitted, including on collision retries. -/
+  keyAvailable : Nat → Bool := fun _ => true
 
 /-- RFC 8684 section 3.1: "The key MUST be hard to guess." The assumption on
 the entropy service behind `RandomSource`: it is a family of sources over
 equally likely seeds, and each of the first `draws` key draws is hard to
 guess from the keys drawn before it and from every nonce (`keysHardToGuess`).
-A run that ends in state `s` has used `s.keyDraw` key draws. An implementation
-binds `RandomSource` to an entropy service that meets it. -/
+A run that ends in state `s` has used `s.keyDraw` key draws. Availability
+implies an index within that protected range. Both key generators check it
+before every draw and retry; exhaustion fails the active open or refuses
+the passive SYN. An implementation binds `RandomSource` to this service. -/
 def RandomSourceHardToGuess {Seed : Type} (seeds : List Seed) (draws : Nat)
     (source : Seed → RandomSource) : Prop :=
-  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces)
+  keysHardToGuess seeds draws (fun x => (source x).keys) (fun x => (source x).nonces) ∧
+  (∀ seed ∈ seeds, ∀ n, (source seed).keyAvailable n = true → n < draws) ∧
+  ∀ seed ∈ seeds, ∀ other ∈ seeds, ∀ n,
+    (source seed).keyAvailable n = (source other).keyAvailable n
 
 /-- RFC 8684 section 3: observable TCP requests and application deliveries. -/
 inductive Output where
@@ -478,6 +486,18 @@ def plainEstablished (s : State) (p : Path) (r : Segment) : State :=
   let s := { s with output := s.output ++ [.opened p.tuple false] }
   if r.syn then emit s { path := p.id, tuple := p.tuple, seq := p.sndNxt }
   else s
+
+/-- RFC 9293 sections 3.10.7.3 and 3.10.7.4: a failed active handshake
+reports failure; a passive handshake returns to listening. Neither reports
+establishment. Consumed entropy remains consumed when the socket is reused. -/
+def resetOpening (s : State) : State :=
+  let fresh := { Initial s.config s.liveKeys with
+    now := s.now
+    keyDraw := s.keyDraw
+    nonceDraw := s.nonceDraw
+    output := s.output }
+  if s.initiator then { fresh with output := s.output ++ [.failed] }
+  else { fresh with phase := .listen }
 
 /-- RFC 8684 section 3.1: no extension, supported version and SHA256 proposal. -/
 def usable (s : State) (f : FlagsV1) : Bool :=
@@ -853,14 +873,23 @@ noncomputable def capableMapping (s : State) (r : Segment) (length : UInt16)
 /-- RFC 8684 section 3.1: a listener selects SHA256 and an available key;
 unsupported negotiation or stateless-key collision falls back to TCP. -/
 def receiveSyn (random : RandomSource) (s : State) (r : Segment) : State :=
+  let needsKey := (capable? r).any fun c => match c with
+    | .synV1 version f => 1 ≤ version && usable s f
+    | _ => false
+  if needsKey && !random.keyAvailable s.keyDraw then
+    emit (resetOpening s) {
+      path := r.path, tuple := r.tuple, rst := true,
+      seq := 0, subAck := r.seq + 1, options := [.tcpRst false .lackOfResources] }
+  else
   let p : Path := { id := r.path, tuple := r.tuple, phase := .initial, window := r.window }
   let s := observe (putPath { s with original := some r.tuple, initialPath := some r.path } p) p
   match capable? r with
   | some (.synV1 version f) =>
-    let key := random.keys s.keyDraw
     if version < 1 || !usable s f then
       emit (plain s) { path := r.path, tuple := r.tuple, syn := true, seq := 0 }
-    else if s.liveKeys.contains key || s.liveTokens.contains (token key) then
+    else
+    let key := random.keys s.keyDraw
+    if s.liveKeys.contains key || s.liveTokens.contains (token key) then
       { s with keyDraw := s.keyDraw + 1, pendingSyn := some r }
     else
       let s := { s with phase := .synReceived, pendingSyn := none, localKey := key, keyDraw := s.keyDraw + 1, checksums := (flags s).checksumRequired || f.checksumRequired, peerNoJoin := f.noNewSubflowsToSource }
@@ -958,18 +987,6 @@ def receiveSingle (s : State) (p : Path) (r : Segment) : State :=
 before accepting payload or processing any other MPTCP option. -/
 def fastCloseKey? (r : Segment) : Option UInt64 :=
   r.options.findSome? fun o => match o with | .fastClose k => some k | _ => none
-
-/-- RFC 9293 sections 3.10.7.3 and 3.10.7.4: a failed active handshake
-reports failure; a passive handshake returns to listening. Neither reports
-establishment. Consumed entropy remains consumed when the socket is reused. -/
-def resetOpening (s : State) : State :=
-  let fresh := { Initial s.config s.liveKeys with
-    now := s.now
-    keyDraw := s.keyDraw
-    nonceDraw := s.nonceDraw
-    output := s.output }
-  if s.initiator then { fresh with output := s.output ++ [.failed] }
-  else { fresh with phase := .listen }
 
 /-- RFC 8684 sections 3 and 4: the complete fixed receive transition. -/
 noncomputable def receive (random : RandomSource) (s : State) (r : Segment)
@@ -1177,6 +1194,8 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
 /-- RFC 8684 section 3.1: a colliding key or token is discarded and another
 draw is consumed before any key is exposed on the wire. -/
 def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
+  if !random.keyAvailable s.keyDraw then resetOpening { s with initiator := true }
+  else
   let key := random.keys s.keyDraw
   if s.liveKeys.contains key || s.liveTokens.contains (token key) then
     { s with keyDraw := s.keyDraw + 1, pendingOpen := some tuple }
@@ -1184,6 +1203,69 @@ def startOpen (random : RandomSource) (s : State) (tuple : Tuple) : State :=
     let p : Path := { id := 0, tuple := tuple }
     let s := observe (putPath { s with phase := .synSent, original := some tuple, initialPath := some p.id, localKey := key, keyDraw := s.keyDraw + 1, initiator := true, pendingOpen := none, checksums := (flags s).checksumRequired } p) p
     emit s { path := 0, tuple := tuple, syn := true, ack := false, seq := 0, options := [.capable (.synV1 1 (flags s))] }
+
+/-- No emission consumes another key. -/
+@[simp] theorem emit_keyDraw (s : State) (r : Segment) : (emit s r).keyDraw = s.keyDraw := by
+  unfold emit
+  dsimp only
+  split_ifs <;> rfl
+
+/-- Returning to a listener or reporting a failed open never refunds entropy. -/
+@[simp] theorem resetOpening_keyDraw (s : State) : (resetOpening s).keyDraw = s.keyDraw := by
+  unfold resetOpening
+  split <;> rfl
+
+/-- RFC 8684 section 3.1: an active draw, including a collision retry, is
+within the entropy provider's protected budget, or fails without a draw. -/
+theorem startOpen_draw_bound (random : RandomSource) (s : State) (tuple : Tuple) (draws : Nat)
+    (before : s.keyDraw ≤ draws)
+    (available : ∀ n, random.keyAvailable n = true → n < draws) :
+    (startOpen random s tuple).keyDraw ≤ draws := by
+  unfold startOpen
+  dsimp only
+  split
+  · simpa only [resetOpening_keyDraw] using before
+  · next h =>
+    have hn : s.keyDraw < draws := available _ (by simpa using h)
+    split
+    · exact Nat.succ_le_of_lt hn
+    · rw [emit_keyDraw]
+      change s.keyDraw + 1 ≤ draws
+      exact Nat.succ_le_of_lt hn
+
+/-- RFC 8684 section 3.1: passive handshakes and their collision retries
+also stop before drawing outside the protected budget. -/
+theorem receiveSyn_draw_bound (random : RandomSource) (s : State) (r : Segment) (draws : Nat)
+    (before : s.keyDraw ≤ draws)
+    (available : ∀ n, random.keyAvailable n = true → n < draws) :
+    (receiveSyn random s r).keyDraw ≤ draws := by
+  unfold receiveSyn
+  dsimp only
+  split
+  · simpa only [emit_keyDraw, resetOpening_keyDraw] using before
+  · next hex =>
+    split
+    · next version f hc =>
+      split
+      · rw [emit_keyDraw]
+        exact before
+      · next hu =>
+        change ¬ (version < 1 || !usable s f) = true at hu
+        have hv : 1 ≤ version := by
+          by_contra h
+          have : version < 1 := by omega
+          simp [this] at hu
+        have hf : usable s f = true := by
+          cases h : usable s f <;> simp_all
+        have hav : random.keyAvailable s.keyDraw = true := by
+          cases h : random.keyAvailable s.keyDraw <;> simp_all
+        have hn := Nat.succ_le_of_lt (available _ hav)
+        split
+        · exact hn
+        · rw [emit_keyDraw]
+          exact hn
+    · rw [emit_keyDraw]
+      exact before
 
 /-- RFC 8684 section 3.5: two allowed fast-close mechanisms. -/
 inductive FastMode where
@@ -1665,7 +1747,7 @@ private def addressBefore : State :=
     paths := [initialPath],
     localAddresses := [{ id := 0, address := b1.address, port := b1.port }],
     remoteAddresses := [{ id := 0, address := a1.address, port := a1.port, observed := [a1] }] }
-private def addressRandom : RandomSource := ⟨fun _ => 2, fun _ => 4⟩
+private def addressRandom : RandomSource := ⟨fun _ => 2, fun _ => 4, fun _ => true⟩
 private def incomingJoin : Segment :=
   { path := 1, tuple := ⟨b1, a2⟩, syn := true, ack := false, seq := 0,
     options := [.joinSyn false 2 (token 2) 3] }
@@ -4218,7 +4300,7 @@ example : isOpeningSyn openingSyn = true := by decide
 example : routeBy id [Initial {} [], listener] openingSyn = some 1 := by decide
 example : routeBy id [Initial {} []] openingSyn = none := by decide
 -- The listener then takes the SYN (`receiveSyn`): it leaves `listen`.
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ listener openingSyn false).phase = .synReceived := by
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ listener openingSyn false).phase = .synReceived := by
   decide
 
 -- RFC 6824 §3.1: a v0 SYN with B = 1 is ignored as a whole.
@@ -4296,14 +4378,14 @@ example : irsAfter { state := .listen } none (some (synAt 5000)) = some 5000 := 
 -- The listener of the earlier example took the opening SYN on path 0 and is
 -- in `synReceived`. TCP's return to LISTEN returns the engine to its listener.
 private noncomputable def openedListener : State :=
-  receive ⟨fun _ => 7, fun _ => 0⟩ listener openingSyn false
+  receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ listener openingSyn false
 
 example : ∃ p, getPath openedListener 0 = some p ∧
-    endInput p .failed = .failed 0 ∧ Allowed ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0) :=
+    endInput p .failed = .failed 0 ∧ Allowed ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0) :=
   ⟨_, rfl, rfl, _, rfl⟩
-example : (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).phase = .listen ∧
-    (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).paths = [] ∧
-    (act ⟨fun _ => 7, fun _ => 0⟩ openedListener (.failed 0)).output = openedListener.output := by
+example : (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).phase = .listen ∧
+    (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).paths = [] ∧
+    (act ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ openedListener (.failed 0)).output = openedListener.output := by
   exact ⟨rfl, rfl, rfl⟩
 
 -- A SYN before the window (at 1000, with one data octet at 1001 and an ACK
@@ -4436,21 +4518,21 @@ private def joinState : State :=
   { Initial {} [] with phase := .established, paths := [joinSentPath] }
 
 example : routeBy id [joinState] refusalRead = some 0 := by decide
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).failedEndpoints =
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).failedEndpoints =
     [tuple.remoteEnd] := by rfl
-example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).paths.map (·.phase)) =
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).paths.map (·.phase)) =
     [.failed] := by rfl
 
 private noncomputable def refusalParts : Parts State TcpSpec.Tcb TcpSpec.Effect Unit :=
-  specParts decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0⟩)
+  specParts decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0, fun _ => true⟩)
 private def refusalHost : Host State TcpSpec.Tcb Unit :=
   { conns := [((), joinState)], sockets := [⟨tuple, synSentTcb, none⟩] }
 
 -- RFC 8684 section 3.6: a permanent refusal prevents another JOIN to the
 -- same endpoint even after address discovery refreshes failedEndpoints.
-example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState refusalRead false).paths.map
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState refusalRead false).paths.map
     (·.retryAllowed)) = [false] := rfl
-example : ((receive ⟨fun _ => 7, fun _ => 0⟩ joinState
+example : ((receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ joinState
     { refusalRead with options := [.tcpRst true .mptcpSpecific] } false).paths.map
     (·.retryAllowed)) = [true] := rfl
 
@@ -4467,11 +4549,11 @@ private def openingHost (active : Bool) : Host State TcpSpec.Tcb Unit :=
     [if active then ⟨tuple, synSentTcb, none⟩ else ⟨tuple, passiveTcb, some 1000⟩] }
 
 -- A reset is handled before plain-TCP negotiation fallback.
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState true) refusalRead false).phase = .closed ∧
-    (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState true) refusalRead false).output = [.failed] :=
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState true) refusalRead false).phase = .closed ∧
+    (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState true) refusalRead false).output = [.failed] :=
   ⟨rfl, rfl⟩
-example : (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState false) refusalRead false).phase = .listen ∧
-    (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState false) refusalRead false).output = [] :=
+example : (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState false) refusalRead false).phase = .listen ∧
+    (receive ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ (openingState false) refusalRead false).output = [] :=
   ⟨rfl, rfl⟩
 
 -- Exercise the composition from a TCP event with no IRS all the way to
@@ -4479,12 +4561,12 @@ example : (receive ⟨fun _ => 7, fun _ => 0⟩ (openingState false) refusalRead
 private theorem refusal_result (st : State)
     (route : routeBy id [st] refusalRead = some 0)
     (hpath : pathFor st tuple = 0)
-    (hadm : Admitted ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))
-    (hno : ownerOf [refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0
+    (hadm : Admitted ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))
+    (hno : ownerOf [refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0
       (.packet refusalRead false)] tuple = none) :
     (refusalParts.tcpEvent { refusalHost with conns := [((), st)] } 0 0 {}
       (.segment { segment := joinRefusal } 0) false).conns =
-      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))] := by
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))] := by
   let refusalHost : Host State TcpSpec.Tcb Unit :=
     { conns := [((), st)], sockets := [⟨tuple, synSentTcb, none⟩] }
   change (refusalParts.tcpEvent refusalHost 0 0 {}
@@ -4561,10 +4643,10 @@ private theorem refusal_result (st : State)
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
     ⟨tuple, synSentTcb, none⟩ result none false).conns) = _
   have hX : (refusalParts.feed g 0 0 (.packet refusalRead false)).conns =
-      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0⟩ st 0 (.packet refusalRead false))] := by
+      [((), refusalParts.step ⟨fun _ => 7, fun _ => 0, fun _ => true⟩ st 0 (.packet refusalRead false))] := by
     simp only [Parts.feed, g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
     split
-    · exact (Impl.deliver_conns (specImpl decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0⟩)) 0 _ _).1
+    · exact (Impl.deliver_conns (specImpl decode (fun _ _ => none) [] (fun _ => ⟨fun _ => 7, fun _ => 0, fun _ => true⟩)) 0 _ _).1
     · next hn => exact False.elim (hn hadm)
   -- After the RST the JOIN path has failed, so the subflow has no live owner
   -- left: the reset that TCP reports (`pathEndOf`) and its timeout change
