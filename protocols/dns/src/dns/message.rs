@@ -1170,6 +1170,10 @@ impl NameScan {
                 _ => return Err(Error::Name),
             }
         };
+        self.finish_name(suffix, lengths)
+    }
+
+    fn finish_name(&self, suffix: u8, lengths: &mut [u8; 16384]) -> Result<bool, Error> {
         let total = self.literal.checked_add(suffix).ok_or(Error::Name)?;
         let mut valid = Ok(true);
         for &(at, before) in self.labels.get(..self.have).ok_or(Error::Length)? {
