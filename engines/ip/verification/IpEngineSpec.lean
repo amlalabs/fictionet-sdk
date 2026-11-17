@@ -123,8 +123,8 @@ configuration operations and the codec driver operations described below.
 For `packet6`, `linkMulticast` means the logical OR of link multicast and link
 broadcast, since RFC 4443 section 2.4(e.4-e.5) treats both identically.
 
-`Icmp4Message` and `Icmp6Message` match the constructors and field types of
-`FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
+`Icmp4Message` and `Icmp6Message` are `FictionetSpec.Ip.Icmp4Message` and
+`FictionetSpec.Ip.Icmp6Message` from
 `protocols/ip/verification/spec/IpProtoSpec.lean`. `IcmpOutgoing` supplies these
 messages and their IP metadata to those protocol encoders. `header4`,
 `payload4`, `control4` and `delivery4` project the protocol's `Ipv4Header` and
@@ -187,109 +187,53 @@ outside this role; receiving it and acting on it are included.
 
 namespace IpSpec
 
-/-! ## Octets and the Internet checksum -/
+/-! ## Octets, header fields and messages from the protocol spec
 
-def octet (bytes : List UInt8) (position : Nat) : Nat :=
-  match bytes[position]? with
-  | some byte => byte.toNat
-  | none => 0
-
-def field16 (bytes : List UInt8) (position : Nat) : Nat :=
-  octet bytes position * 256 + octet bytes (position + 1)
-
-def field32 (bytes : List UInt8) (position : Nat) : Nat :=
-  field16 bytes position * 65536 + field16 bytes (position + 2)
-
-def slice (bytes : List UInt8) (start finish : Nat) : List UInt8 :=
-  (bytes.drop start).take (finish - start)
-
-def words : List UInt8 → Nat
-  | [] => 0
-  | [high] => high.toNat * 256
-  | high :: low :: rest => high.toNat * 256 + low.toNat + words rest
-
--- RFC 791 3.1 (Header Checksum): the one's complement sum of all 16-bit words,
--- checksum included, is all ones. As a plain sum that is a nonzero multiple
--- of 65535.
-def Sums (bytes : List UInt8) : Prop :=
-  0 < words bytes ∧ words bytes % 65535 = 0
-
-def lengthOctets (n : Nat) : List UInt8 :=
-  [UInt8.ofNat (n / 16777216), UInt8.ofNat (n / 65536),
-   UInt8.ofNat (n / 256), UInt8.ofNat n]
-
-/-! ## Protocol message interface
-
-These constructors and their field types correspond exactly to
-`FictionetSpec.Ip.Icmp4Message` and `FictionetSpec.Ip.Icmp6Message` in
-`protocols/ip/verification/spec/IpProtoSpec.lean`. The protocol codec owns checksum
-generation and encoding; an outgoing message below is a semantic value, not
-another implementation of that codec. Received error quotations remain octets
-because every quoted octet must reach the originating transport.
+Octets, numbers, the Internet checksum, the IPv4 and IPv6 header fields and the
+ICMP and ICMPv6 messages are the protocol spec's definitions. The protocol codec
+owns checksum generation and encoding; an outgoing message below is a semantic
+value, not another implementation of that codec. Received error quotations
+remain octets because every quoted octet must reach the originating transport.
 -/
 
-inductive Icmp4Message where
-  | echoReply (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
-  | destinationUnreachable (code : BitVec 8) (nextHopMtu : Option (BitVec 16)) (original : List UInt8)
-  | sourceQuench (code : BitVec 8) (original : List UInt8)
-  | redirect (code : BitVec 8) (gateway : BitVec 32) (original : List UInt8)
-  | echo (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
-  | timeExceeded (code : BitVec 8) (original : List UInt8)
-  | parameterProblem (code : BitVec 8) (pointer : BitVec 8) (original : List UInt8)
-  | timestamp (code : BitVec 8) (identifier sequence : BitVec 16)
-      (originate receive transmit : BitVec 32)
-  | timestampReply (code : BitVec 8) (identifier sequence : BitVec 16)
-      (originate receive transmit : BitVec 32)
-  | informationRequest (code : BitVec 8) (identifier sequence : BitVec 16)
-  | informationReply (code : BitVec 8) (identifier sequence : BitVec 16)
-  | unknown (type code : BitVec 8) (body : List UInt8)
-  deriving DecidableEq
-
-inductive Icmp6Message where
-  | destinationUnreachable (code : BitVec 8) (invoking : List UInt8)
-  | packetTooBig (mtu : BitVec 32) (invoking : List UInt8)
-  | timeExceeded (code : BitVec 8) (invoking : List UInt8)
-  | parameterProblem (code : BitVec 8) (pointer : BitVec 32) (invoking : List UInt8)
-  | echoRequest (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
-  | echoReply (code : BitVec 8) (identifier sequence : BitVec 16) (data : List UInt8)
-  | otherError (type code : BitVec 8) (body : List UInt8)
-  | otherInformational (type code : BitVec 8) (body : List UInt8)
-  deriving DecidableEq
+open FictionetSpec.Ip (byteAt be16 be32 slice natBytes overwrite ChecksumVerifies
+  toWire v4Ihl v4TotalLength v4Identification v4DF v4MF v4FragmentOffset v4Ttl
+  v4Protocol v6PayloadLength Icmp4Message Icmp6Message)
 
 /-- The semantic result of the protocol decoder at the existing octet receive
 boundary. Validation remains `ValidIcmp`; this total interpretation cannot be
 configured to refuse all messages. Code and unused fields are carried or ignored
 as the protocol message types specify. -/
 def icmp4Message (b : List UInt8) : Icmp4Message :=
-  let c := BitVec.ofNat 8 (octet b 1)
-  let id := BitVec.ofNat 16 (field16 b 4)
-  let sq := BitVec.ofNat 16 (field16 b 6)
-  match octet b 0 with
+  let c := BitVec.ofNat 8 (byteAt b 1)
+  let id := BitVec.ofNat 16 (be16 b 4)
+  let sq := BitVec.ofNat 16 (be16 b 6)
+  match byteAt b 0 with
   | 0 => .echoReply c id sq (b.drop 8)
   | 3 => .destinationUnreachable c
-      (if octet b 1 = 4 then some (BitVec.ofNat 16 (field16 b 6)) else none) (b.drop 8)
+      (if byteAt b 1 = 4 then some (BitVec.ofNat 16 (be16 b 6)) else none) (b.drop 8)
   | 4 => .sourceQuench c (b.drop 8)
-  | 5 => .redirect c (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 5 => .redirect c (BitVec.ofNat 32 (be32 b 4)) (b.drop 8)
   | 8 => .echo c id sq (b.drop 8)
   | 11 => .timeExceeded c (b.drop 8)
-  | 12 => .parameterProblem c (BitVec.ofNat 8 (octet b 4)) (b.drop 8)
-  | 13 => .timestamp c id sq (BitVec.ofNat 32 (field32 b 8))
-      (BitVec.ofNat 32 (field32 b 12)) (BitVec.ofNat 32 (field32 b 16))
-  | 14 => .timestampReply c id sq (BitVec.ofNat 32 (field32 b 8))
-      (BitVec.ofNat 32 (field32 b 12)) (BitVec.ofNat 32 (field32 b 16))
+  | 12 => .parameterProblem c (BitVec.ofNat 8 (byteAt b 4)) (b.drop 8)
+  | 13 => .timestamp c id sq (BitVec.ofNat 32 (be32 b 8))
+      (BitVec.ofNat 32 (be32 b 12)) (BitVec.ofNat 32 (be32 b 16))
+  | 14 => .timestampReply c id sq (BitVec.ofNat 32 (be32 b 8))
+      (BitVec.ofNat 32 (be32 b 12)) (BitVec.ofNat 32 (be32 b 16))
   | 15 => .informationRequest c id sq
   | 16 => .informationReply c id sq
   | k => .unknown (BitVec.ofNat 8 k) c (b.drop 4)
 
 def icmp6Message (b : List UInt8) : Icmp6Message :=
-  let c := BitVec.ofNat 8 (octet b 1)
-  let id := BitVec.ofNat 16 (field16 b 4)
-  let sq := BitVec.ofNat 16 (field16 b 6)
-  match octet b 0 with
+  let c := BitVec.ofNat 8 (byteAt b 1)
+  let id := BitVec.ofNat 16 (be16 b 4)
+  let sq := BitVec.ofNat 16 (be16 b 6)
+  match byteAt b 0 with
   | 1 => .destinationUnreachable c (b.drop 8)
-  | 2 => .packetTooBig (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 2 => .packetTooBig (BitVec.ofNat 32 (be32 b 4)) (b.drop 8)
   | 3 => .timeExceeded c (b.drop 8)
-  | 4 => .parameterProblem c (BitVec.ofNat 32 (field32 b 4)) (b.drop 8)
+  | 4 => .parameterProblem c (BitVec.ofNat 32 (be32 b 4)) (b.drop 8)
   | 128 => .echoRequest c id sq (b.drop 8)
   | 129 => .echoReply c id sq (b.drop 8)
   | k => if k < 128 then .otherError (BitVec.ofNat 8 k) c (b.drop 4)
@@ -429,10 +373,10 @@ structure Config.Valid (cfg : Config) : Prop where
   usable unicast source whenever the interface can receive IPv6 (RFC 4291
   2.8; RFC 4443 2.2 and 4.2). Anycast cannot satisfy that source obligation. -/
   local4 : ∀ a, cfg.local4 a = true → a.length = 4 ∧
-    octet a 0 ≠ 0 ∧ octet a 0 ≠ 127 ∧ octet a 0 < 224 ∧ cfg.broadcast4 a = false
-  own6 : ∀ a, cfg.own6 a = true → a.length = 16 ∧ octet a 0 ≠ 255 ∧
+    byteAt a 0 ≠ 0 ∧ byteAt a 0 ≠ 127 ∧ byteAt a 0 < 224 ∧ cfg.broadcast4 a = false
+  own6 : ∀ a, cfg.own6 a = true → a.length = 16 ∧ byteAt a 0 ≠ 255 ∧
     a.all (· == 0) = false
-  source6 : ∃ a, a.length = 16 ∧ cfg.own6 a = true ∧ octet a 0 ≠ 255 ∧
+  source6 : ∃ a, a.length = 16 ∧ cfg.own6 a = true ∧ byteAt a 0 ≠ 255 ∧
       cfg.anycast6 a = false ∧ a.all (· == 0) = false ∧ a ≠ List.replicate 15 0 ++ [1]
   oldMtu : ∀ current total headerOctets, 68 ≤ current →
     68 ≤ cfg.oldMtu current total headerOctets ∧
@@ -447,9 +391,9 @@ structure Config.Valid (cfg : Config) : Prop where
 
 /-! ## IPv4 addresses (RFC 1122 3.2.1.3) -/
 
-def multicast4 (a : List UInt8) : Bool := octet a 0 / 16 == 14
-def classE4 (a : List UInt8) : Bool := octet a 0 / 16 == 15
-def loopback4 (a : List UInt8) : Bool := octet a 0 == 127
+def multicast4 (a : List UInt8) : Bool := byteAt a 0 / 16 == 14
+def classE4 (a : List UInt8) : Bool := byteAt a 0 / 16 == 15
+def loopback4 (a : List UInt8) : Bool := byteAt a 0 == 127
 def limited4 (a : List UInt8) : Bool := a == [255, 255, 255, 255]
 def zero4 (a : List UInt8) : Bool := a == [0, 0, 0, 0]
 
@@ -480,28 +424,21 @@ def validSource4 (cfg : Config) (a : List UInt8) : Bool :=
 /-- RFC 1122 3.2.2: a source that defines a single host (not zero, loopback,
 broadcast, multicast or Class E). -/
 def singleHost4 (cfg : Config) (a : List UInt8) : Bool :=
-  octet a 0 != 0 && !loopback4 a && !limited4 a && !cfg.broadcast4 a &&
+  byteAt a 0 != 0 && !loopback4 a && !limited4 a && !cfg.broadcast4 a &&
     !multicast4 a && !classE4 a
 
 /-! ## IPv4 header (RFC 791 3.1) -/
 
-def ihl (p : List UInt8) : Nat := octet p 0 % 16
-def totalLength (p : List UInt8) : Nat := field16 p 2
-def identification (p : List UInt8) : Nat := field16 p 4
-def dontFragment (p : List UInt8) : Bool := octet p 6 / 64 % 2 == 1
-def moreFragments (p : List UInt8) : Bool := octet p 6 / 32 % 2 == 1
-def fragmentOffset (p : List UInt8) : Nat := octet p 6 % 32 * 256 + octet p 7
-def ttl4 (p : List UInt8) : Nat := octet p 8
-def protocol4 (p : List UInt8) : Nat := octet p 9
-def source4 (p : List UInt8) : List UInt8 := slice p 12 16
-def destination4 (p : List UInt8) : List UInt8 := slice p 16 20
+def source4 (p : List UInt8) : List UInt8 := slice p 12 4
+def destination4 (p : List UInt8) : List UInt8 := slice p 16 4
 /-- The header with its options: IHL 32-bit words. -/
-def header4 (p : List UInt8) : List UInt8 := p.take (ihl p * 4)
+def header4 (p : List UInt8) : List UInt8 := p.take (v4Ihl p * 4)
 /-- The data: from the end of the header up to Total Length. Octets past Total
 Length are link padding and are not part of the datagram. -/
-def payload4 (p : List UInt8) : List UInt8 := slice p (ihl p * 4) (totalLength p)
+def payload4 (p : List UInt8) : List UInt8 :=
+  slice p (v4Ihl p * 4) (v4TotalLength p - v4Ihl p * 4)
 /-- The datagram as received, without link padding. -/
-def datagram4 (p : List UInt8) : List UInt8 := p.take (totalLength p)
+def datagram4 (p : List UInt8) : List UInt8 := p.take (v4TotalLength p)
 
 /-- The receive checks whose failure means "silently discard".
 * RFC 1122 3.2.1.1: "A datagram whose version number is not 4 MUST be silently
@@ -515,8 +452,8 @@ it was received with TTL less than 2" (RFC 1122 3.2.1.7). Nothing looks at the
 reserved flag ("must be zero" binds the sender, RFC 791 3.1) or at Don't
 Fragment, which only forbids fragmenting. -/
 def WellFormed4 (p : List UInt8) : Prop :=
-  20 ≤ p.length ∧ octet p 0 / 16 = 4 ∧ 5 ≤ ihl p ∧ ihl p * 4 ≤ totalLength p ∧
-  totalLength p ≤ p.length ∧ Sums (header4 p)
+  20 ≤ p.length ∧ byteAt p 0 / 16 = 4 ∧ 5 ≤ v4Ihl p ∧ v4Ihl p * 4 ≤ v4TotalLength p ∧
+  v4TotalLength p ≤ p.length ∧ ChecksumVerifies (header4 p)
 
 /-- RFC 1122 3.2.1.3: "A host MUST silently discard an incoming datagram that
 is not destined for the host" and one "containing an IP source address that is
@@ -553,22 +490,22 @@ def optionFault : Nat → List UInt8 → Nat → Option Nat
         | length :: data =>
             if 2 ≤ length.toNat ∧ length.toNat - 2 ≤ data.length ∧
                 (0 < minPointer kind.toNat →
-                  minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ octet data 0) then
-              if kind.toNat = 68 ∧ ¬ (octet data 1 % 16 = 0 ∨
-                  octet data 1 % 16 = 1 ∨ octet data 1 % 16 = 3) then
+                  minPointer kind.toNat - 1 ≤ length.toNat ∧ minPointer kind.toNat ≤ byteAt data 0) then
+              if kind.toNat = 68 ∧ ¬ (byteAt data 1 % 16 = 0 ∨
+                  byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) then
                 some (position + 3)
-              else if kind.toNat = 68 ∧ length.toNat < octet data 0 ∧ octet data 1 / 16 = 15 then
+              else if kind.toNat = 68 ∧ length.toNat < byteAt data 0 ∧ byteAt data 1 / 16 = 15 then
                 some (position + 3)
-              else if kind.toNat = 68 ∧ octet data 0 ≤ length.toNat ∧
-                  ((octet data 1 % 16 = 0 ∧ length.toNat < octet data 0 + 3) ∨
-                   ((octet data 1 % 16 = 1 ∨ octet data 1 % 16 = 3) ∧
-                    length.toNat < octet data 0 + 7)) then
+              else if kind.toNat = 68 ∧ byteAt data 0 ≤ length.toNat ∧
+                  ((byteAt data 1 % 16 = 0 ∧ length.toNat < byteAt data 0 + 3) ∨
+                   ((byteAt data 1 % 16 = 1 ∨ byteAt data 1 % 16 = 3) ∧
+                    length.toNat < byteAt data 0 + 7)) then
                 some (position + 2)
               else optionFault fuel (data.drop (length.toNat - 2)) (position + length.toNat)
             else some position
 
 def optionsFault4 (p : List UInt8) : Option Nat :=
-  optionFault (ihl p * 4) ((header4 p).drop 20) 20
+  optionFault (v4Ihl p * 4) ((header4 p).drop 20) 20
 
 /-- The options of a list whose structure is sound, each as its octets (type,
 length, data). No Operation and End of Option List carry nothing. -/
@@ -585,18 +522,18 @@ def optionList : Nat → List UInt8 → List (List UInt8)
               optionList fuel (data.drop (length.toNat - 2))
 
 def options4 (p : List UInt8) : List (List UInt8) :=
-  optionList (ihl p * 4) ((header4 p).drop 20)
+  optionList (v4Ihl p * 4) ((header4 p).drop 20)
 
 /-- RFC 791 3.1: Loose Source and Record Route (131) and Strict Source and
 Record Route (137). -/
-def sourceRoute (o : List UInt8) : Bool := octet o 0 == 131 || octet o 0 == 137
+def sourceRoute (o : List UInt8) : Bool := byteAt o 0 == 131 || byteAt o 0 == 137
 
 /-- RFC 791 3.1: "If the pointer is greater than the length, the source route
 is empty (and the recorded route full)". RFC 1122 3.2.1.8(c): only a
 "completed source route (i.e., the pointer points beyond the last field)" has
 reached its final destination. A pointer at or below the length leaves the
 route incomplete. -/
-def openRoute (o : List UInt8) : Bool := sourceRoute o && decide (octet o 2 ≤ octet o 1)
+def openRoute (o : List UInt8) : Bool := sourceRoute o && decide (byteAt o 2 ≤ byteAt o 1)
 
 /-- The datagram carries a source route that is not complete. -/
 def routeOpen4 (p : List UInt8) : Bool := (options4 p).any openRoute
@@ -608,29 +545,27 @@ def Clean4 (p : List UInt8) : Prop := optionsFault4 p = none ∧ routeOpen4 p = 
 
 /-! ## IPv6 header and addresses (RFC 8200 3) -/
 
-def basePayloadLength6 (p : List UInt8) : Nat := field16 p 4
-
 /-- The protocol's bounded Jumbo Payload lookup (RFC 2675 sections 2-3).
 The normal option walk still decides errors in their original order. -/
 def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
   | 0, _, _ => none
   | fuel + 1, position, finish =>
     if finish ≤ position then none
-    else if octet p position = 0 then jumboFieldFrom p fuel (position + 1) finish
-    else if position + 2 + octet p (position + 1) > finish then none
-    else if octet p position = 194 then some (field32 p (position + 2))
-    else jumboFieldFrom p fuel (position + 2 + octet p (position + 1)) finish
+    else if byteAt p position = 0 then jumboFieldFrom p fuel (position + 1) finish
+    else if position + 2 + byteAt p (position + 1) > finish then none
+    else if byteAt p position = 194 then some (be32 p (position + 2))
+    else jumboFieldFrom p fuel (position + 2 + byteAt p (position + 1)) finish
 
 def jumboField6 (p : List UInt8) : Option Nat :=
-  if octet p 6 = 0 ∧ 48 + 8 * octet p 41 ≤ p.length then
-    jumboFieldFrom p (6 + 8 * octet p 41) 42 (48 + 8 * octet p 41)
+  if byteAt p 6 = 0 ∧ 48 + 8 * byteAt p 41 ≤ p.length then
+    jumboFieldFrom p (6 + 8 * byteAt p 41) 42 (48 + 8 * byteAt p 41)
   else none
 
 def payloadLength6 (p : List UInt8) : Nat :=
-  if basePayloadLength6 p = 0 then (jumboField6 p).getD 0 else basePayloadLength6 p
-def source6 (p : List UInt8) : List UInt8 := slice p 8 24
-def destination6 (p : List UInt8) : List UInt8 := slice p 24 40
-def multicast6 (a : List UInt8) : Bool := octet a 0 == 255
+  if v6PayloadLength p = 0 then (jumboField6 p).getD 0 else v6PayloadLength p
+def source6 (p : List UInt8) : List UInt8 := slice p 8 16
+def destination6 (p : List UInt8) : List UInt8 := slice p 24 16
+def multicast6 (a : List UInt8) : Bool := byteAt a 0 == 255
 def unspecified6 (a : List UInt8) : Bool := a.all (· == 0)
 
 /-- RFC 8200 3: Version 6, and the Payload Length ("the rest of the packet
@@ -638,7 +573,7 @@ following this IPv6 header") fits in what arrived. Octets after it are not part
 of the packet. The Hop Limit is not checked: "A node that is the destination of
 a packet should not discard a packet with Hop Limit equal to zero". -/
 def WellFormed6 (p : List UInt8) : Prop :=
-  40 ≤ p.length ∧ octet p 0 / 16 = 6 ∧ 40 + payloadLength6 p ≤ p.length
+  40 ≤ p.length ∧ byteAt p 0 / 16 = 6 ∧ 40 + payloadLength6 p ≤ p.length
 
 /-- RFC 4291 2.5.3: the loopback address ::1. -/
 def loopback6 (a : List UInt8) : Bool := a == List.replicate 15 0 ++ [1]
@@ -678,20 +613,20 @@ def options (cfg : Config) (p : List UInt8) (multicastDestination hopByHop : Boo
   | 0, position, finish => if finish ≤ position then .ok else .discard
   | fuel + 1, position, finish =>
       if finish ≤ position then .ok
-      else if octet p position = 0 then options cfg p multicastDestination hopByHop fuel (position + 1) finish
-      else if finish < position + 2 + octet p (position + 1) then .discard
+      else if byteAt p position = 0 then options cfg p multicastDestination hopByHop fuel (position + 1) finish
+      else if finish < position + 2 + byteAt p (position + 1) then .discard
       else
-        let kind := octet p position
-        let next := position + 2 + octet p (position + 1)
+        let kind := byteAt p position
+        let next := position + 2 + byteAt p (position + 1)
         if kind = 5 ∧ hopByHop then
-          if octet p (position + 1) ≠ 2 then .malformed (position + 1)
+          if byteAt p (position + 1) ≠ 2 then .malformed (position + 1)
           else options cfg p multicastDestination hopByHop fuel next finish
         else if kind = 194 then
           if ¬ hopByHop then
             if multicastDestination then .discard else .problem position false
-          else if octet p (position + 1) ≠ 4 then .malformed (position + 1)
-          else if basePayloadLength6 p ≠ 0 then .malformed position
-          else if field32 p (position + 2) ≤ 65535 then .malformed (position + 2)
+          else if byteAt p (position + 1) ≠ 4 then .malformed (position + 1)
+          else if v6PayloadLength p ≠ 0 then .malformed position
+          else if be32 p (position + 2) ≤ 65535 then .malformed (position + 2)
           else options cfg p multicastDestination hopByHop fuel next finish
         else if kind = 1 ∨ cfg.knownOption6 kind = true then
           options cfg p multicastDestination hopByHop fuel next finish
@@ -746,18 +681,18 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
         if payloadLength6 p > 65535 then .problem 0 position false
         else if limit < position + 8 then .truncated else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
-        let length := 8 + 8 * octet p (position + 1)
-        let missingJumbo := first && nh == 0 && basePayloadLength6 p == 0 && (jumboField6 p).isNone
+        let length := 8 + 8 * byteAt p (position + 1)
+        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
         if (if missingJumbo then p.length else limit) < position + length then
           if missingJumbo then .problem 0 4 false else .truncated
         else if nh = 43 then
-          if octet p (position + 3) = 0 then
-            walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
+          if byteAt p (position + 3) = 0 then
+            walk cfg p limit multicastDestination fuel (byteAt p position) (position + length) position false
           else .problem 0 (position + 2) false
         else
           match options cfg p multicastDestination (nh == 0) (length - 2) (position + 2) (position + length) with
           | .ok => if missingJumbo then .problem 0 4 false else
-              walk cfg p limit multicastDestination fuel (octet p position) (position + length) position false
+              walk cfg p limit multicastDestination fuel (byteAt p position) (position + length) position false
           | .discard => .discard
           | .problem pointer exempt => .problem 2 pointer exempt
           | .malformed pointer => .problem 0 pointer false
@@ -772,10 +707,10 @@ def walkFrom (cfg : Config) (p : List UInt8) (limit nh position field : Nat) (fi
 
 -- Next Header, Reserved (ignored), Fragment Offset (13 bits, 8-octet units),
 -- Res (ignored), M, Identification.
-def fragNext (p : List UInt8) (position : Nat) : Nat := octet p position
-def fragOffset (p : List UInt8) (position : Nat) : Nat := field16 p (position + 2) / 8
-def fragMore (p : List UInt8) (position : Nat) : Bool := field16 p (position + 2) % 2 == 1
-def fragId (p : List UInt8) (position : Nat) : Nat := field32 p (position + 4)
+def fragNext (p : List UInt8) (position : Nat) : Nat := byteAt p position
+def fragOffset (p : List UInt8) (position : Nat) : Nat := be16 p (position + 2) / 8
+def fragMore (p : List UInt8) (position : Nat) : Bool := be16 p (position + 2) % 2 == 1
+def fragId (p : List UInt8) (position : Nat) : Nat := be32 p (position + 4)
 
 /-! ## Fragments and reassembly (RFC 791 3.2, RFC 815, RFC 1122 3.3.2, RFC 8200 4.5) -/
 
@@ -934,10 +869,10 @@ structure Control where
 -- RFC 4443 2.3: the ICMPv6 checksum covers the IPv6 pseudo header (RFC 8200 8.1).
 -- RFC 792: the ICMP checksum covers the message.
 def Control.checksumBytes (c : Control) : List UInt8 :=
-  if c.ipv6 then c.source ++ c.destination ++ lengthOctets c.bytes.length ++
+  if c.ipv6 then c.source ++ c.destination ++ natBytes 4 c.bytes.length ++
     [0, 0, 0, 58] ++ c.bytes else c.bytes
 
-def ValidChecksum (c : Control) : Prop := Sums c.checksumBytes
+def ValidChecksum (c : Control) : Prop := ChecksumVerifies c.checksumBytes
 
 /-- RFC 1122 3.2.2: the ICMP error messages. -/
 def icmpError4 (kind : Nat) : Bool :=
@@ -965,7 +900,7 @@ Listener Query 130, Report 131 and Done 132, RFC 2710 3; Version 2 Report 143,
 RFC 3810 4), and Neighbor Discovery goes through `ValidNeighbor`. -/
 def ValidIcmp (c : Control) : Prop :=
   ValidChecksum c ∧ 8 ≤ c.bytes.length ∧
-  let kind := octet c.bytes 0
+  let kind := byteAt c.bytes 0
   if c.ipv6 then
     kind < 128 ∨ kind = 128 ∨ kind = 129 ∨
     kind = 130 ∨ kind = 131 ∨ kind = 132 ∨ kind = 143
@@ -975,7 +910,7 @@ def ValidIcmp (c : Control) : Prop :=
     ((kind = 17 ∨ kind = 18) ∧ 12 ≤ c.bytes.length)
 
 def linkLocal (address : List UInt8) : Prop :=
-  address.length = 16 ∧ octet address 0 = 254 ∧ octet address 1 / 64 = 2
+  address.length = 16 ∧ byteAt address 0 = 254 ∧ byteAt address 1 / 64 = 2
 
 /-- RFC 4861 4.6: "Nodes MUST silently discard an ND packet that contains an
 option with length zero." Each option's Length is in 8-octet units. The source
@@ -1001,8 +936,8 @@ Fragment header MUST be silently ignored, even when offset and M are zero. -/
 def ValidNeighbor (c : Control) : Prop :=
   c.ipv6 = true ∧ c.source.length = 16 ∧ c.destination.length = 16 ∧
   c.hopLimit = 255 ∧ c.fragmentHeader = false ∧ ValidChecksum c ∧
-  octet c.bytes 1 = 0 ∧
-  let kind := octet c.bytes 0
+  byteAt c.bytes 1 = 0 ∧
+  let kind := byteAt c.bytes 0
   let target := (c.bytes.drop 8).take 16
   let destination := (c.bytes.drop 24).take 16
   let unspecified := c.source.all (· == 0)
@@ -1010,11 +945,11 @@ def ValidNeighbor (c : Control) : Prop :=
   134 ≤ kind ∧ kind ≤ 137 ∧ fixed ≤ c.bytes.length ∧
   ndOptions c.bytes.length (c.bytes.drop fixed) (!unspecified || kind != 135) ∧
   (kind = 134 → linkLocal c.source) ∧
-  (kind = 135 → octet target 0 ≠ 255 ∧
+  (kind = 135 → byteAt target 0 ≠ 255 ∧
     (unspecified = true → c.destination = [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ target.drop 13)) ∧
-  (kind = 136 → octet target 0 ≠ 255 ∧
-    (octet c.bytes 4 / 64 % 2 = 1 → octet c.destination 0 ≠ 255)) ∧
-  (kind = 137 → linkLocal c.source ∧ octet destination 0 ≠ 255 ∧
+  (kind = 136 → byteAt target 0 ≠ 255 ∧
+    (byteAt c.bytes 4 / 64 % 2 = 1 → byteAt c.destination 0 ≠ 255)) ∧
+  (kind = 137 → linkLocal c.source ∧ byteAt destination 0 ≠ 255 ∧
     (linkLocal target ∨ target = destination))
 
 /-! ## ICMP error reports -/
@@ -1032,13 +967,13 @@ receiving: an ICMP error message, or a datagram destined to an IP broadcast or I
 multicast address, or a datagram sent as a link-layer broadcast, or a non-initial
 fragment, or a datagram whose source address does not define a single host". -/
 def mayReport4 (cfg : Config) (d : List UInt8) (linkBroadcast : Bool) : Bool :=
-  !(protocol4 d == 1 && icmpError4 (octet d (ihl d * 4))) &&
+  !(v4Protocol d == 1 && icmpError4 (byteAt d (v4Ihl d * 4))) &&
   !broadcastTo4 cfg (destination4 d) &&
-  !multicast4 (destination4 d) && !linkBroadcast && fragmentOffset d == 0 &&
+  !multicast4 (destination4 d) && !linkBroadcast && v4FragmentOffset d == 0 &&
   singleHost4 cfg (source4 d)
 
 def icmpErrorAt (p : List UInt8) : Walk → Bool
-  | .upper protocol position => protocol == 58 && (octet p position < 128 || octet p position == 137)
+  | .upper protocol position => protocol == 58 && (byteAt p position < 128 || byteAt p position == 137)
   | _ => false
 
 /-- A structural header-chain walk. This deliberately does not apply option or
@@ -1051,14 +986,14 @@ def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
   | fuel + 1, p, nh, pos =>
       if nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51 then
         if pos + 2 ≤ p.length then
-          let n := if nh = 51 then 4 * (octet p (pos + 1) + 2)
-            else 8 * (octet p (pos + 1) + 1)
+          let n := if nh = 51 then 4 * (byteAt p (pos + 1) + 2)
+            else 8 * (byteAt p (pos + 1) + 1)
           if nh = 51 ∧ (n < 12 ∨ n % 8 ≠ 0) then none
-          else if pos + n ≤ p.length then quotedUpper fuel p (octet p pos) (pos + n) else none
+          else if pos + n ≤ p.length then quotedUpper fuel p (byteAt p pos) (pos + n) else none
         else none
       else if nh = 44 then
-        if pos + 8 ≤ p.length ∧ field16 p (pos + 2) / 8 = 0 then
-          quotedUpper fuel p (octet p pos) (pos + 8)
+        if pos + 8 ≤ p.length ∧ be16 p (pos + 2) / 8 = 0 then
+          quotedUpper fuel p (byteAt p pos) (pos + 8)
         else none
       else if nh = 50 ∨ nh = 59 then none
       else some (nh, pos)
@@ -1066,8 +1001,8 @@ def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
 /-- The packet is an ICMPv6 error or Redirect, seen through its extension
 headers and, for a first fragment, into the fragment. -/
 def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
-  match quotedUpper limit (p.take limit) (octet p 6) 40 with
-  | some (nh, pos) => nh == 58 && pos < limit && (octet p pos < 128 || octet p pos == 137)
+  match quotedUpper limit (p.take limit) (byteAt p 6) 40 with
+  | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
 /-- RFC 4443 2.4(e): no error about an ICMPv6 error or a Redirect (e.1, e.2), a
@@ -1362,32 +1297,29 @@ def SpecDest (cfg : Config) (ipv6 : Bool) (destination : List UInt8)
 
 /-! ## Receiving IPv4 -/
 
-def replace (b : List UInt8) (position : Nat) (data : List UInt8) : List UInt8 :=
-  b.take position ++ data ++ b.drop (position + data.length)
-
 /-- RFC 791 3.1: update one Record Route or Timestamp option at the host.
 The monotonic clock is not UTC, so the permitted nonstandard timestamp has
 its high bit set. Pre-specified timestamp addresses are updated only on a
 match; full timestamp areas increment the overflow field. -/
 def reflectOption4 (now : Nat) (source o : List UInt8) : List UInt8 :=
-  let ptr := octet o 2
-  let len := octet o 1
-  if octet o 0 = 7 then
+  let ptr := byteAt o 2
+  let len := byteAt o 1
+  if byteAt o 0 = 7 then
     if ptr + 3 ≤ len then
-      replace (replace o (ptr - 1) source) 2 [UInt8.ofNat (ptr + 4)]
+      overwrite (overwrite o (ptr - 1) source) 2 [UInt8.ofNat (ptr + 4)]
     else o
-  else if octet o 0 = 68 then
-    let flag := octet o 3 % 16
-    let overflow := octet o 3 / 16
-    let stamp := lengthOctets (2 ^ 31 + now % 2 ^ 31)
+  else if byteAt o 0 = 68 then
+    let flag := byteAt o 3 % 16
+    let overflow := byteAt o 3 / 16
+    let stamp := natBytes 4 (2 ^ 31 + now % 2 ^ 31)
     if len < ptr then
-      if overflow < 15 then replace o 3 [UInt8.ofNat ((overflow + 1) * 16 + flag)] else o
+      if overflow < 15 then overwrite o 3 [UInt8.ofNat ((overflow + 1) * 16 + flag)] else o
     else if flag = 0 ∧ ptr + 3 ≤ len then
-      replace (replace o (ptr - 1) stamp) 2 [UInt8.ofNat (ptr + 4)]
+      overwrite (overwrite o (ptr - 1) stamp) 2 [UInt8.ofNat (ptr + 4)]
     else if flag = 1 ∧ ptr + 7 ≤ len then
-      replace (replace o (ptr - 1) (source ++ stamp)) 2 [UInt8.ofNat (ptr + 8)]
-    else if flag = 3 ∧ ptr + 7 ≤ len ∧ slice o (ptr - 1) (ptr + 3) = source then
-      replace (replace o (ptr + 3) stamp) 2 [UInt8.ofNat (ptr + 8)]
+      overwrite (overwrite o (ptr - 1) (source ++ stamp)) 2 [UInt8.ofNat (ptr + 8)]
+    else if flag = 3 ∧ ptr + 7 ≤ len ∧ slice o (ptr - 1) (ptr + 3 - (ptr - 1)) = source then
+      overwrite (overwrite o (ptr + 3) stamp) 2 [UInt8.ofNat (ptr + 8)]
     else o
   else o
 
@@ -1408,8 +1340,8 @@ def stampArea (now : Nat) (me : Option (List UInt8)) (fresh : Bool) :
         | [] => [kind]
         | length :: data =>
             let o := kind :: length :: data.take (length.toNat - 2)
-            (if kind.toNat = 68 ∧ (me.isSome ∨ octet o 3 % 16 = 0) ∧
-                (fresh = false ∨ octet o 2 = 5) then
+            (if kind.toNat = 68 ∧ (me.isSome ∨ byteAt o 3 % 16 = 0) ∧
+                (fresh = false ∨ byteAt o 2 = 5) then
                reflectOption4 now (me.getD []) o
              else o) ++
               stampArea now me fresh fuel (data.drop (length.toNat - 2))
@@ -1428,13 +1360,13 @@ def stampHeader4 (now : Nat) (me : Option (List UInt8)) (h : List UInt8) : List 
 
 def control4 (h payload : List UInt8) (fragmented : Bool) (spec : Option (List UInt8)) :
     Control :=
-  { ipv6 := false, source := source4 h, destination := destination4 h, hopLimit := ttl4 h,
+  { ipv6 := false, source := source4 h, destination := destination4 h, hopLimit := v4Ttl h,
     fragmentHeader := fragmented, header := h, specDest := spec, bytes := payload }
 
 def delivery4 (h payload invoking : List UInt8) (reportable : Bool)
     (spec : Option (List UInt8)) : Delivery :=
   { ipv6 := false, source := source4 h, destination := destination4 h,
-    protocol := protocol4 h, header := h, specDest := spec, payload := payload,
+    protocol := v4Protocol h, header := h, specDest := spec, payload := payload,
     invoking := invoking, reportable := reportable }
 
 /-- A whole or reassembled IPv4 datagram goes to its protocol. `h` is the header
@@ -1443,42 +1375,42 @@ reaches IPsec, ICMP or the transport carries the header with its Timestamp
 options stamped (`stampHeader4`, RFC 1122 3.2.1.8(e)). -/
 inductive Dispatch4 (cfg : Config) (h payload : List UInt8) (fragmented reportable : Bool)
     (invoking : List UInt8) : Machine → Machine → Prop where
-  | ipsec (s spec) (security : protocol4 h = 50 ∨ protocol4 h = 51)
+  | ipsec (s spec) (security : v4Protocol h = 50 ∨ v4Protocol h = 51)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.emit (.ipsec (delivery4 (stampHeader4 s.now spec h) payload invoking reportable spec)))
-  | icmp (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
+  | icmp (s spec) (protocol : v4Protocol h = 1) (specific : SpecDest cfg false (destination4 h) spec)
       (valid : ValidIcmp (control4 (stampHeader4 s.now spec h) payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         { s with controls := s.controls ++
             [control4 (stampHeader4 s.now spec h) payload fragmented spec] }
   /-- RFC 1122 3.2.2.6: "An ICMP Echo Request destined to an IP broadcast or IP
   multicast address MAY be silently discarded." -/
-  | echoBroadcast (s) (protocol : protocol4 h = 1) (echo : octet payload 0 = 8)
+  | echoBroadcast (s) (protocol : v4Protocol h = 1) (echo : byteAt payload 0 = 8)
       (group : (broadcastTo4 cfg (destination4 h) || multicast4 (destination4 h)) = true) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.drop .broadcastEcho (h ++ payload))
-  | icmpBad (s spec) (protocol : protocol4 h = 1) (specific : SpecDest cfg false (destination4 h) spec)
+  | icmpBad (s spec) (protocol : v4Protocol h = 1) (specific : SpecDest cfg false (destination4 h) spec)
       (bad : ¬ ValidIcmp (control4 (stampHeader4 s.now spec h) payload fragmented spec)) :
       Dispatch4 cfg h payload fragmented reportable invoking s (s.drop .icmp (h ++ payload))
-  | upper (s spec) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
-      (known : cfg.upper4 (protocol4 h) = true)
+  | upper (s spec) (protocol : v4Protocol h ≠ 1 ∧ v4Protocol h ≠ 50 ∧ v4Protocol h ≠ 51)
+      (known : cfg.upper4 (v4Protocol h) = true)
       (specific : SpecDest cfg false (destination4 h) spec) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         (s.deliver (delivery4 (stampHeader4 s.now spec h) payload invoking reportable spec))
-  | unknown (s) (protocol : protocol4 h ≠ 1 ∧ protocol4 h ≠ 50 ∧ protocol4 h ≠ 51)
-      (unknown : cfg.upper4 (protocol4 h) = false) :
+  | unknown (s) (protocol : v4Protocol h ≠ 1 ∧ v4Protocol h ≠ 50 ∧ v4Protocol h ≠ 51)
+      (unknown : cfg.upper4 (v4Protocol h) = false) :
       Dispatch4 cfg h payload fragmented reportable invoking s
         ((s.report reportable (unreachable4 invoking)).drop .protocol (h ++ payload))
 
 def key4 (p : List UInt8) : Key :=
-  .v4 (source4 p) (destination4 p) (protocol4 p) (identification p)
+  .v4 (source4 p) (destination4 p) (v4Protocol p) (v4Identification p)
 
 def piece4 (p : List UInt8) : Fragment :=
-  { start := 8 * fragmentOffset p, bytes := payload4 p, more := moreFragments p }
+  { start := 8 * v4FragmentOffset p, bytes := payload4 p, more := v4MF p }
 
 def zero4of (cfg : Config) (p : List UInt8) (linkBroadcast : Bool) : Zero :=
-  { header := header4 p, nextHeaderField := 9, nextHeader := protocol4 p,
+  { header := header4 p, nextHeaderField := 9, nextHeader := v4Protocol p,
     invoking := datagram4 p, reportable := mayReport4 cfg (datagram4 p) linkBroadcast,
     linkGroup := linkBroadcast }
 
@@ -1496,7 +1428,7 @@ reassembled datagram (3.4.1), so it sees this length. -/
 def reassembled4 (h : List UInt8) (n : Nat) : List UInt8 :=
   let total := h.length + n
   (((h.set 2 (UInt8.ofNat (total / 256))).set 3 (UInt8.ofNat total)).set 6
-    (UInt8.ofNat (octet h 6 / 64 * 64))).set 7 0
+    (UInt8.ofNat (byteAt h 6 / 64 * 64))).set 7 0
 
 /-- Total Length is 16 bits (RFC 791 3.1), and EMTU_R bounds what is
 reassembled (RFC 1122 3.3.2). -/
@@ -1550,25 +1482,25 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
   datagram with the same identity arrives. RFC 6864 4.1 requires ignoring the
   ID of an atomic datagram, so it cannot clear another datagram's fragments. -/
   | whole (s s1 s' p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (unfragmented : moreFragments p = false ∧ fragmentOffset p = 0)
-      (flush : s1 = s ∨ (dontFragment p = false ∧ s1 = s.put (key4 p) none))
+      (unfragmented : v4MF p = false ∧ v4FragmentOffset p = 0)
+      (flush : s1 = s ∨ (v4DF p = false ∧ s1 = s.put (key4 p) none))
       (dispatch : Dispatch4 cfg (header4 p) (payload4 p) false
         (mayReport4 cfg (datagram4 p) b) (datagram4 p) s1 s') :
       Receive4 cfg s p b s'
   | full (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (absent : s.lookup (key4 p) = none) (occupied : cfg.slots ≤ s.slots.length) :
       Receive4 cfg s p b (s.drop .capacity p)
   | irregularDrop (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b (s.drop .fragment p)
   | irregularAbandon (s p b) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .fragment p)
   | keep (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
       (incomplete : ∀ n z, ¬ Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z) :
@@ -1577,7 +1509,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
   /-- The datagram is complete. RFC 791 3.2 step (15): "Submit datagram to next
   step"; step (16): free the reassembly resources. -/
   | finish (s s' p b g n z out) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
@@ -1588,7 +1520,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
       Receive4 cfg s p b s'
   /-- Complete, but the first fragment's header makes it too large. -/
   | finishOversize (s p b g n z) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
-      (fragmented : ¬ (moreFragments p = false ∧ fragmentOffset p = 0))
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
@@ -1599,15 +1531,15 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → Bool → Machine 
 
 def control6 (p : List UInt8) (limit position : Nat) (fragmented : Bool)
     (spec : Option (List UInt8)) : Control :=
-  { ipv6 := true, source := source6 p, destination := destination6 p, hopLimit := octet p 7,
+  { ipv6 := true, source := source6 p, destination := destination6 p, hopLimit := byteAt p 7,
     fragmentHeader := fragmented, header := p.take position, specDest := spec,
-    bytes := slice p position limit }
+    bytes := slice p position (limit - position) }
 
 def delivery6 (cfg : Config) (p : List UInt8) (limit protocol position : Nat)
     (linkGroup : Bool) (spec : Option (List UInt8)) :
     Delivery :=
   { ipv6 := true, source := source6 p, destination := destination6 p, protocol := protocol,
-    header := p.take position, specDest := spec, payload := slice p position limit,
+    header := p.take position, specDest := spec, payload := slice p position (limit - position),
     invoking := p.take limit, reportable := mayReport6 cfg p limit linkGroup false }
 
 /-- An upper-layer header reached by the walk. -/
@@ -1618,24 +1550,28 @@ inductive Dispatch6 (cfg : Config) (p : List UInt8) (limit protocol position : N
       Dispatch6 cfg p limit protocol position fragmented linkGroup s
         (s.emit (.ipsec (delivery6 cfg p limit protocol position linkGroup spec)))
   | neighbor (s spec) (icmp : protocol = 58)
-      (kind : 133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137)
+      (kind : 133 ≤ byteAt (slice p position (limit - position)) 0 ∧
+        byteAt (slice p position (limit - position)) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
       (valid : ValidNeighbor (control6 p limit position fragmented spec)) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s
         (s.emit (.neighbor (control6 p limit position fragmented spec)))
   | neighborBad (s spec) (icmp : protocol = 58)
-      (kind : 133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137)
+      (kind : 133 ≤ byteAt (slice p position (limit - position)) 0 ∧
+        byteAt (slice p position (limit - position)) 0 ≤ 137)
       (specific : SpecDest cfg true (destination6 p) spec)
       (bad : ¬ ValidNeighbor (control6 p limit position fragmented spec)) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .neighbor (p.take limit))
   | icmp (s spec) (icmp : protocol = 58)
-      (kind : ¬ (133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137))
+      (kind : ¬ (133 ≤ byteAt (slice p position (limit - position)) 0 ∧
+        byteAt (slice p position (limit - position)) 0 ≤ 137))
       (specific : SpecDest cfg true (destination6 p) spec)
       (valid : ValidIcmp (control6 p limit position fragmented spec)) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s
         { s with controls := s.controls ++ [control6 p limit position fragmented spec] }
   | icmpBad (s spec) (icmp : protocol = 58)
-      (kind : ¬ (133 ≤ octet (slice p position limit) 0 ∧ octet (slice p position limit) 0 ≤ 137))
+      (kind : ¬ (133 ≤ byteAt (slice p position (limit - position)) 0 ∧
+        byteAt (slice p position (limit - position)) 0 ≤ 137))
       (specific : SpecDest cfg true (destination6 p) spec)
       (bad : ¬ ValidIcmp (control6 p limit position fragmented spec)) :
       Dispatch6 cfg p limit protocol position fragmented linkGroup s (s.drop .icmp (p.take limit))
@@ -1652,7 +1588,7 @@ subtracting from the packet's Payload Length the length of the headers between
 the IPv6 header and fragment itself; its relative position in Fragmentable Part
 is computed from its Fragment Offset value." -/
 def piece6 (p : List UInt8) (limit position : Nat) : Fragment :=
-  { start := 8 * fragOffset p position, bytes := slice p (position + 8) limit,
+  { start := 8 * fragOffset p position, bytes := slice p (position + 8) (limit - (position + 8)),
     more := fragMore p position }
 
 /-- The structural first-fragment walk continues through plaintext AH, while
@@ -1666,19 +1602,19 @@ def firstHeaderEnd (cfg : Config) (p : List UInt8) (limit : Nat) : Nat → Nat �
     if position > limit then none
     else if nh = 59 then some position
     else if nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 44 ∨ nh = 51 then
-      let size := if nh = 44 then 8 else if nh = 51 then 4 * (octet p (position + 1) + 2)
-        else 8 * (octet p (position + 1) + 1)
+      let size := if nh = 44 then 8 else if nh = 51 then 4 * (byteAt p (position + 1) + 2)
+        else 8 * (byteAt p (position + 1) + 1)
       if position + 2 > limit ∨ position + size > limit then none
       else if nh = 51 ∧ (size < 12 ∨ size % 8 ≠ 0) then none
-      else firstHeaderEnd cfg p limit fuel (octet p position) (position + size)
+      else firstHeaderEnd cfg p limit fuel (byteAt p position) (position + size)
     else
-      let size := if nh = 6 then max 20 (4 * (octet p (position + 12) / 16))
+      let size := if nh = 6 then max 20 (4 * (byteAt p (position + 12) / 16))
         else if nh = 17 ∨ nh = 50 then 8
         else if nh = 58 then
-          if octet p position = 1 ∨ octet p position = 2 ∨ octet p position = 3 ∨
-              octet p position = 4 ∨ octet p position = 128 ∨ octet p position = 129 then 8
+          if byteAt p position = 1 ∨ byteAt p position = 2 ∨ byteAt p position = 3 ∨
+              byteAt p position = 4 ∨ byteAt p position = 128 ∨ byteAt p position = 129 then 8
           else max 4 (cfg.upperHeader 58)
-        else if nh = 4 then max 20 (4 * (octet p position % 16))
+        else if nh = 4 then max 20 (4 * (byteAt p position % 16))
         else if nh = 41 then 40
         else max 1 (cfg.upperHeader nh)
       if position + size ≤ limit then some (position + size) else none
@@ -1783,7 +1719,7 @@ inductive Receive6 (cfg : Config) :
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (whole : fragOffset p fp = 0 ∧ fragMore p fp = false)
       (rest : Receive6 cfg s
-        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) limit))
+        (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) (limit - (fp + 8))))
         (limit - 8) (fragNext p fp) fp f false lm true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
   /-- Larger than EMTU_R: drop the fragment, or give up the packet. -/
@@ -1938,13 +1874,13 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
 /-- RFC 1122 3.2.1.3 (a), (b): {0, 0} and {0, Host-number} "MUST NOT be sent,
 except as a source address as part of an initialization procedure by which the
 host learns its own IP address". -/
-def thisNetwork4 (a : List UInt8) : Bool := octet a 0 == 0
+def thisNetwork4 (a : List UInt8) : Bool := byteAt a 0 == 0
 
 /-- RFC 1122 3.3.1.1 (a), (b): the address mask of the host's address `a`
 selects "the network number and subnet number fields", and `b` is on that
 network when its bits under the mask match. -/
 def sameNet4 (cfg : Config) (a b : List UInt8) : Bool :=
-  Nat.land (field32 b 0) (cfg.mask4 a).toNat == Nat.land (field32 a 0) (cfg.mask4 a).toNat
+  Nat.land (be32 b 0) (cfg.mask4 a).toNat == Nat.land (be32 a 0) (cfg.mask4 a).toNat
 
 /-- RFC 1122 3.3.1.1 (b): "If the IP destination address bits extracted by the
 address mask match the IP source address bits extracted by the same mask, then
@@ -1961,8 +1897,8 @@ link-local unicast address ("the link-local prefix" is on-link, RFC 4861 5.2;
 fe80::/10, RFC 4291 2.4), or a multicast address of interface-local or
 link-local scope (RFC 4291 2.7: scope 1 and 2). -/
 def onLinkTo6 (cfg : Config) (a : List UInt8) : Bool :=
-  cfg.onLink6 a || (octet a 0 == 254 && octet a 1 / 64 == 2) ||
-    (multicast6 a && octet a 1 % 16 ≤ 2)
+  cfg.onLink6 a || (byteAt a 0 == 254 && byteAt a 1 / 64 == 2) ||
+    (multicast6 a && byteAt a 1 % 16 ≤ 2)
 
 /-- The TOS a route or path is kept under. IPv4 keeps it: RFC 1122 3.3.1.3,
 "Field (3), the TOS, SHOULD be included", and RFC 1191 6.2 names it in a path.
@@ -2212,14 +2148,14 @@ def Sendable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
   (cfg.local4 req.source || (req.initializing && thisNetwork4 req.source)) = true ∧
   validSource4 cfg req.source = true ∧
-  (req.protocol = 1 → icmpError4 (octet req.payload 0) = false) ∧
+  (req.protocol = 1 → icmpError4 (byteAt req.payload 0) = false) ∧
   thisNetwork4 req.destination = false ∧ loopback4 req.destination = false ∧
   (∀ v, req.hopLimit = some v → 0 < v ∧ v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options.length ≤ 40 ∧ optionFault 40 req.options 20 = none ∧
   ((optionList 40 req.options).filter sourceRoute).length ≤ 1 ∧
-  ((optionList 40 req.options).any (fun o => octet o 0 == 137) = true →
+  ((optionList 40 req.options).any (fun o => byteAt o 0 == 137) = true →
     connected4 cfg req.source req.destination = true) ∧
-  (optionList 40 req.options).all (fun o => octet o 0 != 136) = true ∧
+  (optionList 40 req.options).all (fun o => byteAt o 0 != 136) = true ∧
   20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤
     min (emtuS4 cfg s req.source req.destination req.tos) 65535 ∧
   (cfg.discover4 = true →
@@ -2240,14 +2176,14 @@ node" (RFC 4291 2.5.3), as source or destination. A next hop must exist
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
   (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
-    req.protocol == 58 && octet req.payload 0 == 135)) = true ∧ multicast6 req.source = false ∧
+    req.protocol == 58 && byteAt req.payload 0 == 135)) = true ∧ multicast6 req.source = false ∧
   loopback6 req.source = false ∧ loopback6 req.destination = false ∧
-  (req.protocol = 58 → 128 ≤ octet req.payload 0) ∧
+  (req.protocol = 58 → 128 ≤ byteAt req.payload 0) ∧
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options = [] ∧ sendPayloadLength6 req < 2^32 ∧
   (req.payload.length > 65535 ∧ req.protocol = 0 →
-    jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * octet req.payload 1) = some req.payload.length) ∧
+    jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) = some req.payload.length) ∧
   40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
   Routable cfg s true req.source req.destination req.tos
 
@@ -2273,14 +2209,14 @@ the header checksum is valid. The Identification is the IP layer's choice within
 def Emits4 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
   let words := (req.options.length + 3) / 4
   let length := 20 + 4 * words
-  bytes.length = length + req.payload.length ∧ octet bytes 0 = 64 + 5 + words ∧
-  octet bytes 1 = req.tos ∧ totalLength bytes = bytes.length ∧ octet bytes 6 / 128 = 0 ∧
-  dontFragment bytes = req.dontFragment ∧ moreFragments bytes = false ∧ fragmentOffset bytes = 0 ∧
-  ttl4 bytes = req.hopLimit.getD s.ttl ∧ protocol4 bytes = req.protocol ∧
+  bytes.length = length + req.payload.length ∧ byteAt bytes 0 = 64 + 5 + words ∧
+  byteAt bytes 1 = req.tos ∧ v4TotalLength bytes = bytes.length ∧ byteAt bytes 6 / 128 = 0 ∧
+  v4DF bytes = req.dontFragment ∧ v4MF bytes = false ∧ v4FragmentOffset bytes = 0 ∧
+  v4Ttl bytes = req.hopLimit.getD s.ttl ∧ v4Protocol bytes = req.protocol ∧
   source4 bytes = req.source ∧ destination4 bytes = req.destination ∧
-  slice bytes 20 length =
+  slice bytes 20 (length - 20) =
     originOptions4 s req ++ List.replicate (length - 20 - req.options.length) 0 ∧
-  Sums (bytes.take length) ∧ bytes.drop length = req.payload
+  ChecksumVerifies (bytes.take length) ∧ bytes.drop length = req.payload
 
 /-- Identification, as RFC 6864 (which updates RFC 791 3.2 and RFC 1122
 3.2.1.5) states it. Every datagram this host sends has More Fragments and
@@ -2293,14 +2229,14 @@ tuple" (4.3), and "The IPv4 ID of non-atomic datagrams MUST NOT be reused when
 sending a copy of an earlier non-atomic datagram" (4.2), which replaces RFC
 1122 3.2.1.5's "MAY optionally retain the same Identification field". -/
 def FreshId (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
-  dontFragment bytes = true ∨
-  ∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol (identification bytes) →
+  v4DF bytes = true ∨
+  ∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol (v4Identification bytes) →
     e.2 ≤ s.now
 
 /-- A non-atomic datagram's identity stays taken for one MDL. -/
 def remember (cfg : Config) (s : Machine) (req : Send) (bytes : List UInt8) : List (Key × Nat) :=
-  if dontFragment bytes then s.recent
-  else s.recent ++ [(Key.v4 req.source req.destination req.protocol (identification bytes),
+  if v4DF bytes then s.recent
+  else s.recent ++ [(Key.v4 req.source req.destination req.protocol (v4Identification bytes),
     s.now + cfg.mdl)]
 
 /-- The IPv6 packet on the wire (RFC 8200 3): Version 6, Traffic Class from the
@@ -2308,17 +2244,17 @@ request, any Flow Label, Payload Length, Next Header, Hop Limit (the request's,
 else the configured one), addresses, payload, and a Jumbo Hop-by-Hop header
 when necessary (RFC 2675 sections 2-3). -/
 def Emits6 (s : Machine) (req : Send) (bytes : List UInt8) : Prop :=
-  bytes.length = 40 + sendPayloadLength6 req ∧ octet bytes 0 / 16 = 6 ∧
-  octet bytes 0 % 16 * 16 + octet bytes 1 / 16 = req.tos ∧
+  bytes.length = 40 + sendPayloadLength6 req ∧ byteAt bytes 0 / 16 = 6 ∧
+  byteAt bytes 0 % 16 * 16 + byteAt bytes 1 / 16 = req.tos ∧
   payloadLength6 bytes = sendPayloadLength6 req ∧
-  basePayloadLength6 bytes = (if req.payload.length > 65535 then 0 else req.payload.length) ∧
-  octet bytes 7 = req.hopLimit.getD s.hopLimit ∧ source6 bytes = req.source ∧
+  v6PayloadLength bytes = (if req.payload.length > 65535 then 0 else req.payload.length) ∧
+  byteAt bytes 7 = req.hopLimit.getD s.hopLimit ∧ source6 bytes = req.source ∧
   destination6 bytes = req.destination ∧
   (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then
-    octet bytes 6 = 0 ∧ octet bytes 40 = req.protocol ∧ octet bytes 41 = 0 ∧
-    octet bytes 42 = 194 ∧ octet bytes 43 = 4 ∧ field32 bytes 44 = sendPayloadLength6 req ∧
+    byteAt bytes 6 = 0 ∧ byteAt bytes 40 = req.protocol ∧ byteAt bytes 41 = 0 ∧
+    byteAt bytes 42 = 194 ∧ byteAt bytes 43 = 4 ∧ be32 bytes 44 = sendPayloadLength6 req ∧
     bytes.drop 48 = req.payload
-   else octet bytes 6 = req.protocol ∧ bytes.drop 40 = req.payload)
+   else byteAt bytes 6 = req.protocol ∧ bytes.drop 40 = req.payload)
 
 /-! ## ICMP state transitions
 
@@ -2329,7 +2265,7 @@ way. Neither queue can be consumed through the public receive interface.
 -/
 
 def routeAddresses (o : List UInt8) : List (List UInt8) :=
-  (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) (7 + 4 * i))
+  (List.range ((o.length - 3) / 4)).map (fun i => slice o (3 + 4 * i) 4)
 
 /-- RFC 1122 3.2.1.8(c): remove a recorded initial source host before
 reversing. The first return gateway becomes the IP destination; the remaining
@@ -2341,10 +2277,10 @@ def returnRoute4 (c : Control) : List UInt8 × List (List UInt8) :=
       let recorded := routeAddresses o
       let gateways := if recorded.head? = some c.source then recorded.drop 1 else recorded
       match gateways.reverse with
-      | [] => (c.source, [[UInt8.ofNat (octet o 0), 3, 4]])
+      | [] => (c.source, [[UInt8.ofNat (byteAt o 0), 3, 4]])
       | first :: rest =>
           let data := (rest ++ [c.source]).flatten
-          (first, [[UInt8.ofNat (octet o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
+          (first, [[UInt8.ofNat (byteAt o 0), UInt8.ofNat (3 + data.length), 4] ++ data])
 
 /-- RFC 1122 3.2.2.6: reflected Record Route and Timestamp options retain
 their entire allocated area. No source route is copied without reversal.
@@ -2353,18 +2289,18 @@ holds this host's stamp, added when the request arrived (`stampHeader4` in
 `Dispatch4`, RFC 1122 3.2.1.8(e)), so it is reflected as it stands. -/
 def echoOptions4 (s : Machine) (c : Control) (source : List UInt8) : List UInt8 :=
   ((returnRoute4 c).2 ++
-    ((options4 c.header).filter (fun o => octet o 0 == 7 || octet o 0 == 68)).map
-      (fun o => if octet o 0 = 7 then reflectOption4 s.now source o else o)).flatten
+    ((options4 c.header).filter (fun o => byteAt o 0 == 7 || byteAt o 0 == 68)).map
+      (fun o => if byteAt o 0 = 7 then reflectOption4 s.now source o else o)).flatten
 
 def errorQuote (c : Control) : List UInt8 := c.bytes.drop 8
 
 def quotedProtocol4 (q : List UInt8) : Option (Nat × Nat) :=
-  if 20 ≤ q.length ∧ octet q 0 / 16 = 4 ∧ 5 ≤ ihl q ∧ ihl q * 4 ≤ q.length then
-    some (protocol4 q, ihl q * 4)
+  if 20 ≤ q.length ∧ byteAt q 0 / 16 = 4 ∧ 5 ≤ v4Ihl q ∧ v4Ihl q * 4 ≤ q.length then
+    some (v4Protocol q, v4Ihl q * 4)
   else none
 
 def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
-  if 40 ≤ q.length ∧ octet q 0 / 16 = 6 then quotedUpper q.length q (octet q 6) 40 else none
+  if 40 ≤ q.length ∧ byteAt q 0 / 16 = 6 then quotedUpper q.length q (byteAt q 6) 40 else none
 
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
 TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
@@ -2374,20 +2310,20 @@ def quoteMatches (ipv6 : Bool) (q : List UInt8) (sent : SentPacket) : Bool :=
   sent.ipv6 == ipv6 &&
   if ipv6 then
     40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
-      payloadLength6 q == payloadLength6 sent.bytes && octet q 6 == octet sent.bytes 6 &&
+      payloadLength6 q == payloadLength6 sent.bytes && byteAt q 6 == byteAt sent.bytes 6 &&
       (match quotedProtocol6 q, quotedProtocol6 sent.bytes with
        | some (p, pos), some (original, start) =>
            p == original && q.drop pos == (sent.bytes.drop start).take (q.length - pos)
        | _, _ => true)
   else
-    20 ≤ q.length && 5 ≤ ihl q && ihl q * 4 ≤ q.length &&
+    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length &&
       source4 q == source4 sent.bytes &&
       (destination4 q == destination4 sent.bytes ||
         ((options4 sent.bytes).filter sourceRoute).any (fun o =>
           (routeAddresses o).contains (destination4 q))) &&
-      protocol4 q == protocol4 sent.bytes &&
-      (dontFragment sent.bytes || identification q == identification sent.bytes) &&
-      q.drop (ihl q * 4) == (payload4 sent.bytes).take (q.length - ihl q * 4)
+      v4Protocol q == v4Protocol sent.bytes &&
+      (v4DF sent.bytes || v4Identification q == v4Identification sent.bytes) &&
+      q.drop (v4Ihl q * 4) == (payload4 sent.bytes).take (q.length - v4Ihl q * 4)
 
 def Machine.pathEntry (s : Machine) (ipv6 : Bool) (src dst : List UInt8) (tos initial : Nat) : PathMtu :=
   (s.pathMtu.find? (·.on ipv6 src dst tos)).getD
@@ -2404,19 +2340,19 @@ def receivedPmtu (cfg : Config) (s : Machine) (c : Control) : List PathMtu :=
   let q := errorQuote c
   let sent := s.sent.find? (quoteMatches c.ipv6 q)
   let active := if c.ipv6 then cfg.discover6 else cfg.discover4
-  let tooBig := if c.ipv6 then octet c.bytes 0 == 2
-    else octet c.bytes 0 == 3 && octet c.bytes 1 == 4
+  let tooBig := if c.ipv6 then byteAt c.bytes 0 == 2
+    else byteAt c.bytes 0 == 3 && byteAt c.bytes 1 == 4
   if active && tooBig && sent.isSome then
     let src := if c.ipv6 then source6 q else source4 q
     let dst := if c.ipv6 then destination6 q
       else (sent.map (fun p => destination4 p.bytes)).getD (destination4 q)
-    let tos := if c.ipv6 then 0 else (sent.map (fun p => octet p.bytes 1)).getD (octet q 1)
+    let tos := if c.ipv6 then 0 else (sent.map (fun p => byteAt p.bytes 1)).getD (byteAt q 1)
     let first := if c.ipv6 then cfg.mtu6 else cfg.mtu4
     let e := s.pathEntry c.ipv6 src dst tos first
-    let reported := if c.ipv6 then field32 c.bytes 4 else field16 c.bytes 6
+    let reported := if c.ipv6 then be32 c.bytes 4 else be16 c.bytes 6
     if c.ipv6 && reported < 1280 then s.pathMtu
     else
-      let reduced := if reported = 0 then cfg.oldMtu e.mtu (totalLength q) (ihl q * 4)
+      let reduced := if reported = 0 then cfg.oldMtu e.mtu (v4TotalLength q) (v4Ihl q * 4)
         else max (if c.ipv6 then 1280 else 68) (min e.mtu reported)
       s.putPath { e with mtu := reduced, lastError := some s.now, probeMtu := none }
   else s.pathMtu
@@ -2443,8 +2379,8 @@ def IcmpEffect.apply (e : IcmpEffect) (s : Machine) : Machine :=
 def reportReceived (cfg : Config) (s : Machine) (c : Control) : IcmpEffect :=
   let q := errorQuote c
   let parsed := if c.ipv6 then quotedProtocol6 q else quotedProtocol4 q
-  if c.ipv6 && cfg.discover6 && octet c.bytes 0 == 2 &&
-      (field32 c.bytes 4 < 1280 || !s.sent.any (quoteMatches true q)) then {}
+  if c.ipv6 && cfg.discover6 && byteAt c.bytes 0 == 2 &&
+      (be32 c.bytes 4 < 1280 || !s.sent.any (quoteMatches true q)) then {}
   else {
     paths := some (receivedPmtu cfg s c)
     output := ((receivedPmtu cfg s c).filter (fun e =>
@@ -2507,41 +2443,41 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
       (invalid : unspecified6 c.source = true ∨ loopback6 c.source = true) :
       IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
   | error4 (family : c.ipv6 = false)
-      (kind : octet c.bytes 0 = 3 ∨ octet c.bytes 0 = 11 ∨ octet c.bytes 0 = 12) :
+      (kind : byteAt c.bytes 0 = 3 ∨ byteAt c.bytes 0 = 11 ∨ byteAt c.bytes 0 = 12) :
       IcmpAction cfg s c (reportReceived cfg s c)
-  | error6 (family : c.ipv6 = true) (kind : octet c.bytes 0 < 128) :
+  | error6 (family : c.ipv6 = true) (kind : byteAt c.bytes 0 < 128) :
       IcmpAction cfg s c (reportReceived cfg s c)
   | redirect4 (code gateway q) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .redirect code gateway q)
       (known : code.toNat ≤ 3) (complete : quotedProtocol4 q ≠ none)
       (valid : RedirectValid cfg s false c.source (destination4 q)
-        (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)) :
+        (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)) :
       IcmpAction cfg s c
         { paths := some (s.redirect false c.source (destination4 q)
-            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).pathMtu
+            (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)).pathMtu
           output := (s.redirect false c.source (destination4 q)
-            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).received.drop
+            (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)).received.drop
               s.received.length
           routes := some (s.redirect false c.source (destination4 q)
-            (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)).routes
+            (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)).routes
           failed := some (s.failed.filter (· != (false, c.source))) }
   | redirect4Bad (code gateway q) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .redirect code gateway q)
       (bad : 3 < code.toNat ∨ quotedProtocol4 q = none ∨
         ¬ RedirectValid cfg s false c.source (destination4 q)
-          (if code.toNat ≥ 2 then some (octet q 1) else none) (lengthOctets gateway.toNat)) :
+          (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)) :
       IcmpAction cfg s c { discards := [⟨.redirect, c.header ++ c.bytes⟩] }
-  | user4 (family : c.ipv6 = false) (kind : octet c.bytes 0 = 0 ∨ octet c.bytes 0 = 14) :
+  | user4 (family : c.ipv6 = false) (kind : byteAt c.bytes 0 = 0 ∨ byteAt c.bytes 0 = 14) :
       IcmpAction cfg s c { output := [.icmpUser c (.v4 (icmp4Message c.bytes))] }
-  | user6 (family : c.ipv6 = true) (kind : octet c.bytes 0 = 129) :
+  | user6 (family : c.ipv6 = true) (kind : byteAt c.bytes 0 = 129) :
       IcmpAction cfg s c { output := [.icmpUser c (.v6 (icmp6Message c.bytes))] }
-  | service4 (family : c.ipv6 = false) (kind : octet c.bytes 0 = 17 ∨ octet c.bytes 0 = 18) :
+  | service4 (family : c.ipv6 = false) (kind : byteAt c.bytes 0 = 17 ∨ byteAt c.bytes 0 = 18) :
       IcmpAction cfg s c {}
   | service6 (family : c.ipv6 = true)
-      (kind : octet c.bytes 0 = 130 ∨ octet c.bytes 0 = 131 ∨
-        octet c.bytes 0 = 132 ∨ octet c.bytes 0 = 143) :
+      (kind : byteAt c.bytes 0 = 130 ∨ byteAt c.bytes 0 = 131 ∨
+        byteAt c.bytes 0 = 132 ∨ byteAt c.bytes 0 = 143) :
       IcmpAction cfg s c { output := [.icmp c] }
-  | timestampDisabled (family : c.ipv6 = false) (kind : octet c.bytes 0 = 13) :
+  | timestampDisabled (family : c.ipv6 = false) (kind : byteAt c.bytes 0 = 13) :
       IcmpAction cfg s c {}
 
 def ErrorSource (cfg : Config) (r : Report) (source : List UInt8) : Prop :=
@@ -2576,7 +2512,7 @@ inductive ErrorAction (cfg : Config) (s : Machine) (r : Report) : IcmpEffect →
       (enabled : r.ipv6 = true ∧ r.kind = 1 → cfg.unreachable6 = true)
       (credit : r.ipv6 = true → 1000 ≤ s.errorCredit)
       (quoted : if r.ipv6 then quote = r.invoking.take 1232 else
-        quote <+: r.invoking ∧ min r.invoking.length (ihl r.invoking * 4 + 8) ≤ quote.length)
+        quote <+: r.invoking ∧ min r.invoking.length (v4Ihl r.invoking * 4 + 8) ≤ quote.length)
       (bounded : if r.ipv6 then True else 20 + 8 + quote.length ≤ 65535) :
       ErrorAction cfg s r
         { outgoing := [⟨source, if r.ipv6 then source6 r.invoking else source4 r.invoking,
@@ -2626,7 +2562,7 @@ route. The recorded return route is subject to the same rule. -/
 def IcmpRoute (cfg : Config) (s : Machine) (o : IcmpOutgoing)
     (hop : List UInt8) (routes : List Route) : Prop :=
   NextHop cfg s o.ipv6 o.source o.destination o.tos hop routes ∧
-  (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => octet p 0 == 137) = true →
+  (o.ipv6 = false ∧ (optionList 40 o.options).any (fun p => byteAt p 0 == 137) = true →
     connected4 cfg o.source o.destination = true)
 
 def IcmpOutgoing.request (o : IcmpOutgoing) (payload : List UInt8) : Send :=
@@ -2641,17 +2577,16 @@ def IcmpEncoded (o : IcmpOutgoing) (payload : List UInt8) : Prop :=
    | .v4 message => icmp4Message payload = message
    | .v6 message => icmp6Message payload = message) ∧
   let c : Control := ⟨o.ipv6, o.source, o.destination, o.hopLimit, false, [], none, payload⟩
-  let zero : Control := { c with bytes := replace payload 2 [0, 0] }
-  let sum := words zero.checksumBytes
-  field16 payload 2 = 65535 - (if sum = 0 then 0 else (sum - 1) % 65535 + 1) ∧
+  let zero : Control := { c with bytes := overwrite payload 2 [0, 0] }
+  be16 payload 2 = Wire.internetChecksum (toWire zero.checksumBytes) ∧
   (if o.ipv6 then
-    (octet payload 0 = 2 → octet payload 1 = 0) ∧
-    (octet payload 0 = 1 ∨ octet payload 0 = 3 → field32 payload 4 = 0)
+    (byteAt payload 0 = 2 → byteAt payload 1 = 0) ∧
+    (byteAt payload 0 = 1 ∨ byteAt payload 0 = 3 → be32 payload 4 = 0)
    else
-    (octet payload 0 = 3 →
-      if octet payload 1 = 4 then field16 payload 4 = 0 else field32 payload 4 = 0) ∧
-    (octet payload 0 = 11 → field32 payload 4 = 0) ∧
-    (octet payload 0 = 12 → slice payload 5 8 = [0, 0, 0]))
+    (byteAt payload 0 = 3 →
+      if byteAt payload 1 = 4 then be16 payload 4 = 0 else be32 payload 4 = 0) ∧
+    (byteAt payload 0 = 11 → be32 payload 4 = 0) ∧
+    (byteAt payload 0 = 12 → slice payload 5 3 = [0, 0, 0]))
 
 /-- RFC 791 3.1 and 3.2 source fragmentation: one fresh Identification,
 Don't Fragment clear, eight-octet offsets, identical data, and only copied
@@ -2662,15 +2597,15 @@ def Fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
   id < 65536 ∧ packets ≠ [] ∧
   (∀ e ∈ s.recent, e.1 = Key.v4 req.source req.destination req.protocol id → e.2 ≤ s.now) ∧
   (∀ p ∈ packets,
-    WellFormed4 p ∧ p.length = totalLength p ∧
+    WellFormed4 p ∧ p.length = v4TotalLength p ∧
     p.length ≤ emtuS4 cfg s req.source req.destination req.tos ∧
     source4 p = req.source ∧ destination4 p = req.destination ∧
-    protocol4 p = req.protocol ∧ octet p 1 = req.tos ∧
-    ttl4 p = req.hopLimit.getD s.ttl ∧ identification p = id ∧
-    dontFragment p = false ∧ octet p 6 / 128 = 0 ∧
+    v4Protocol p = req.protocol ∧ byteAt p 1 = req.tos ∧
+    v4Ttl p = req.hopLimit.getD s.ttl ∧ v4Identification p = id ∧
+    v4DF p = false ∧ byteAt p 6 / 128 = 0 ∧
     (let original := optionList 40 (originOptions4 s req)
-     options4 p = if fragmentOffset p = 0 then original
-       else original.filter (fun o => octet o 0 / 128 == 1)) ∧
+     options4 p = if v4FragmentOffset p = 0 then original
+       else original.filter (fun o => byteAt o 0 / 128 == 1)) ∧
     let f := piece4 p
     f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
     (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length) ∧
@@ -2689,21 +2624,21 @@ def Fragments6 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
     (packets : List (List UInt8)) : Prop :=
   req.payload.length ≤ 65535 ∧
   (req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
-    (8 + 8 * octet req.payload 1) = none) ∧
+    (8 + 8 * byteAt req.payload 1) = none) ∧
   id < 2 ^ 32 ∧ packets ≠ [] ∧
   (∀ e ∈ s.recent, e.1 = Key.v6 req.source req.destination id → e.2 ≤ s.now) ∧
   (∀ p ∈ packets,
     48 ≤ p.length ∧ p.length ≤ emtuS6 cfg s req.source req.destination ∧
-    octet p 0 / 16 = 6 ∧ octet p 0 % 16 * 16 + octet p 1 / 16 = req.tos ∧
+    byteAt p 0 / 16 = 6 ∧ byteAt p 0 % 16 * 16 + byteAt p 1 / 16 = req.tos ∧
     source6 p = req.source ∧ destination6 p = req.destination ∧
-    octet p 6 = 44 ∧ octet p 7 = req.hopLimit.getD s.hopLimit ∧
+    byteAt p 6 = 44 ∧ byteAt p 7 = req.hopLimit.getD s.hopLimit ∧
     payloadLength6 p = p.length - 40 ∧ fragNext p 40 = req.protocol ∧
-    octet p 41 = 0 ∧ field16 p 42 % 8 / 2 = 0 ∧ fragId p 40 = id ∧
+    byteAt p 41 = 0 ∧ be16 p 42 % 8 / 2 = 0 ∧ fragId p 40 = id ∧
     let f := piece6 p p.length 40
     f.finish ≤ req.payload.length ∧ (f.more = true ↔ f.finish < req.payload.length) ∧
     (f.more = true → f.bytes.length % 8 = 0) ∧ 0 < f.bytes.length ∧
     (f.start = 0 →
-      (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (octet req.payload 12 / 16))
+      (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (byteAt req.payload 12 / 16))
        else cfg.upperHeader req.protocol) ≤ f.bytes.length)) ∧
   packets.Pairwise (fun a b =>
     (piece6 a a.length 40).finish ≤ (piece6 b b.length 40).start ∨
@@ -2802,7 +2737,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | misaddressed6 (s p lm) (ok : WellFormed6 p) (bad : ¬ Addressed6 cfg p) :
       Transition cfg s (.packet6 p lm) (s.drop .address p)
   | packet6 (s middle s' p lm) (ok : WellFormed6 p) (addressed : Addressed6 cfg p)
-      (receive : Receive6 cfg s p (40 + payloadLength6 p) (octet p 6) 40 6 true lm false middle)
+      (receive : Receive6 cfg s p (40 + payloadLength6 p) (byteAt p 6) 40 6 true lm false middle)
       (handled : IcmpDrain cfg middle s') :
       Transition cfg s (.packet6 p lm) s'
   | arp (s p) (valid : ValidArp p) :
@@ -2916,7 +2851,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           sent := s.sent ++ packets.map (fun p => ⟨false, p⟩) }
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
-      (nd : req.protocol = 58 → ¬ (133 ≤ octet req.payload 0 ∧ octet req.payload 0 ≤ 137))
+      (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
       (assured : 1500 < 40 + req.payload.length →
         40 + req.payload.length ≤ req.receiverLimit.getD 1500)
       (fragments : Fragments6 cfg s req id packets)
@@ -3037,7 +2972,7 @@ def IpsecSa.Initial (a : IpsecSa) : Prop :=
 
 def IpsecSa.matches (a : IpsecSa) (d : Delivery) : Prop :=
   a.inbound = true ∧ a.ipv6 = d.ipv6 ∧ a.protocol = d.protocol ∧
-  a.spi = field32 d.payload (if d.protocol = 51 then 4 else 0) ∧
+  a.spi = be32 d.payload (if d.protocol = 51 then 4 else 0) ∧
   (∀ s, a.source = some s → s = d.source) ∧
   (∀ t, a.destination = some t → t = d.destination)
 
@@ -3076,17 +3011,17 @@ def Delivery.ahZeroMutable (d : Delivery) : Delivery :=
 
 def IpsecSequenceFits (a : IpsecSa) (d : Delivery) (sequence : Nat) : Prop :=
   sequence < (if a.esn then 2^64 else 2^32) ∧
-  sequence % 2^32 = field32 d.payload (if d.protocol = 51 then 8 else 4) ∧
+  sequence % 2^32 = be32 d.payload (if d.protocol = 51 then 8 else 4) ∧
   (a.replay = true → 0 < sequence ∧ a.highest < sequence + a.window ∧ sequence ∉ a.seen)
 
 /-- Structural projection of the protocol's AH/ESP decoder. Received AH
 reserved bits are ignored here and still passed intact to the ICV provider. -/
 def IpsecStructure (d : Delivery) : Prop :=
   if d.protocol = 51 then
-    let size := (octet d.payload 1 + 2) * 4
+    let size := (byteAt d.payload 1 + 2) * 4
     12 ≤ size ∧ size ≤ d.payload.length ∧
-      (d.ipv6 = true → size % 8 = 0) ∧ field32 d.payload 4 ≠ 0
-  else d.protocol = 50 ∧ 8 ≤ d.payload.length ∧ field32 d.payload 0 ≠ 0
+      (d.ipv6 = true → size % 8 = 0) ∧ be32 d.payload 4 ≠ 0
+  else d.protocol = 50 ∧ 8 ≤ d.payload.length ∧ be32 d.payload 0 ≠ 0
 
 def IpsecSa.record (a : IpsecSa) (sequence : Nat) : IpsecSa :=
   if a.replay then
@@ -3112,15 +3047,15 @@ inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Deli
       (valid : a.Valid) (structureOk : IpsecStructure d)
       (sequenceOk : IpsecSequenceFits a d sequence)
       (verified : crypto.openPacket a.id sequence d = some (nh, payload))
-      (ahContents : d.protocol = 51 → nh = octet d.payload 0 ∧
-        payload = d.payload.drop ((octet d.payload 1 + 2) * 4)) :
+      (ahContents : d.protocol = 51 → nh = byteAt d.payload 0 ∧
+        payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4)) :
       IpsecReceive crypto sas d
         (sas.map (fun b => if b.id = a.id then a.record sequence else b))
         (IpsecOpenResult a nh payload)
   | discard (failed : ¬ ∃ a sequence nh payload, IpsecSelect sas d a ∧ a.Valid ∧ IpsecStructure d ∧
       IpsecSequenceFits a d sequence ∧ crypto.openPacket a.id sequence d = some (nh, payload) ∧
-      (d.protocol = 51 → nh = octet d.payload 0 ∧
-        payload = d.payload.drop ((octet d.payload 1 + 2) * 4))) :
+      (d.protocol = 51 → nh = byteAt d.payload 0 ∧
+        payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4))) :
       IpsecReceive crypto sas d sas .discard
 
 /-- The SA is replaced before the incremented sequence can be sent twice.
@@ -3132,8 +3067,8 @@ def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
   before.Valid ∧ before.inbound = false ∧
   (before.replay = true → before.sent + 1 < (if before.esn then 2^64 else 2^32)) ∧
   crypto.sealPacket before.id (before.sent + 1) nh header payload = some sealed ∧
-  field32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
-  field32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
+  be32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
+  be32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
   after = { before with sent := before.sent + 1 }
 
 /-- Required of the service consuming every `Output.ipsec`, alongside
@@ -3549,7 +3484,7 @@ example (a : IpsecSa) (payload : List UInt8) :
 
 /-- RFC 6633 sections 3 and 8: a received IPv4 Source Quench is never valid
 ICMP here, so `Dispatch4.icmpBad` discards it at the IP layer. -/
-example (c : Control) (v4 : c.ipv6 = false) (quench : octet c.bytes 0 = 4) :
+example (c : Control) (v4 : c.ipv6 = false) (quench : byteAt c.bytes 0 = 4) :
     ¬ ValidIcmp c := by
   simp [ValidIcmp, v4, quench, icmpError4]
 
@@ -3567,7 +3502,7 @@ example (crypto : IpsecTransforms) install receive send
     (valid : a.Valid) (outbound : a.inbound = false) (esp : a.protocol = 50)
     (room : a.replay = true → a.sent + 1 < (if a.esn then 2^64 else 2^32)) :
     ∃ header data sealed, crypto.sealPacket a.id (a.sent + 1) 59 header data = some sealed ∧
-      field32 sealed 4 = (a.sent + 1) % 2^32 := by
+      be32 sealed 4 = (a.sent + 1) % 2^32 := by
   obtain ⟨header, data, ⟨after, sealed⟩, sent⟩ := contract.sends_dummy a valid outbound esp room
   obtain ⟨-, -, -, sealedOk, -, sequenceOk, -⟩ :=
     contract.sends a 59 header data after sealed sent
@@ -3700,7 +3635,7 @@ to TCP. This is a complete named transition from a valid initial machine. -/
 theorem original_received : Transition config start (.packet4 original false) receivedOriginal := by
   apply Transition.packet4 start receivedOriginal receivedOriginal original false
   · apply Receive4.whole start start receivedOriginal original false
-    · unfold WellFormed4 Sums
+    · unfold WellFormed4 ChecksumVerifies
       decide +kernel
     · unfold Addressed4
       decide +kernel
@@ -3721,7 +3656,7 @@ example : receivedOriginal.received = [.deliver
       some [198, 51, 100, 2], List.replicate 452 42, datagram4 original, true⟩] := by
   change [Output.deliver (delivery4 (header4 original) (payload4 original) (datagram4 original)
     (mayReport4 config (datagram4 original) false) (some [198, 51, 100, 2]))] = _
-  congr 2 <;> decide +kernel
+  congr 2
 
 /-- A named bad run: setting TTL zero cannot succeed silently
 (RFC 1122 section 3.2.1.7). The legal refusal is also witnessed. -/
@@ -3729,7 +3664,8 @@ def zeroTtlRun : Machine := { start with ttl := 0 }
 
 example : ¬ Transition config start (.setTtl 0) zeroTtlRun := by
   intro h
-  cases h <;> simp_all
+  cases h
+  simp_all
 
 example : Transition config start (.setTtl 0) (start.emit (.refusedSetting 0)) := by
   exact Transition.setTtlRefused start 0 (by decide)
@@ -3784,13 +3720,13 @@ example : Transition config holding (.tick 60000) (holding.tick config 60000) :=
 sources, malformed ND options and fragmented Neighbor Discovery. -/
 example : ¬ WellFormed4 (FictionetSpec.Ip.overwrite minimal 0 [0x65]) ∧
     ¬ WellFormed4 (FictionetSpec.Ip.overwrite minimal 10 [0, 0]) := by
-  unfold WellFormed4 Sums
+  unfold WellFormed4 ChecksumVerifies
   decide +kernel
 
 example : validSource4 config [127, 0, 0, 1] = false ∧
     validSource4 config [224, 0, 0, 1] = false ∧
     ¬ ndOptions 8 [1, 0, 0, 0, 0, 0, 0, 0] true := by
-  simp [validSource4, loopback4, multicast4, limited4, classE4, octet, config, ndOptions]
+  simp [validSource4, loopback4, multicast4, limited4, classE4, byteAt, config, ndOptions]
 
 example (c : Control) : ¬ ValidNeighbor { c with fragmentHeader := true } := by
   simp [ValidNeighbor]

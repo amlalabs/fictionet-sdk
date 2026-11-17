@@ -55,9 +55,8 @@ allowed choices rather than one answer.
   §5.2 string literals, Huffman padding and EOS rules.
 * §6.1, §6.2.1, §6.2.2, §6.2.3, §6.3 every representation's bit layout.
 * §7.1.3 and §6.2.3 the never-indexed forwarding rule; §7.4 limits.
-* Appendix A, the static table (61 entries). Appendix B, the Huffman code
-  (257 symbols), copied from the RFC and checked against both its bit and its
-  hex columns.
+* Appendix A, the static table (61 entries). Appendix B, the Huffman code, is
+  imported from the Huffman spec (`Fictionet.Spec.Huffman.codeTable`).
 * RFC 9113 §4.3 and §4.3.1, the two HTTP/2 rules that complete §4.2 for the
   decoder: a decoding error is COMPRESSION_ERROR, and a field block after an
   acknowledged reduction of the maximum must start with a conformant size

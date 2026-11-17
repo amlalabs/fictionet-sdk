@@ -30,3 +30,7 @@ package linkProofs where
 @[default_target] lean_lib LinkEthEncode
 
 @[default_target] lean_lib LinkEthDerived
+
+@[default_target] lean_lib LinkNdFacts
+
+@[default_target] lean_lib LinkNdOptions
