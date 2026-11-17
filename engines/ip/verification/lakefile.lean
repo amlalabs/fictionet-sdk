@@ -22,4 +22,6 @@ package ipSpec where
 
 @[default_target] lean_lib IpIcmpResponder
 
+@[default_target] lean_lib IpProgress
+
 @[default_target] lean_lib IpSpecDone
