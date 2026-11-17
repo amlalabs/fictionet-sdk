@@ -10,8 +10,7 @@ public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_trai
 public import FictionetProtoKeys.Groups.keys_Error
 public import FictionetProtoKeys.Groups.keys_Kind
 public import FictionetProtoKeys.Groups.keys_Frame
-public import FictionetProtoKeys.Groups.keys_SMFrameTag_step_closure_closure
-public import FictionetProtoKeys.Groups.keys_SMFrameTag_step_closure
+public import FictionetProtoKeys.Groups.keys_Frame_finish_tag_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -97,3093 +96,430 @@ def keys.Kind.tag
     ok (some t)
   | keys.Kind.Raw => ok none
 
-/-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{impl core::ops::function::FnMut<(), core::result::Result<(fictionet_proto_keys::keys::Kind, usize), fictionet_proto_keys::keys::Error>> for fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step::{closure}<'_0, '_1, '_2, '_3, I>}::call_mut]:
+/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::finish_tag]:
     Source: 'protocols/keys/src/keys.rs' -/
-def
-  keys.SMFrameTag.step.closure.Insts.CoreOpsFunctionFnMutTupleResultPairKindUsizeError.call_mut
-  {I : Type _} (fictionet_coreSourceITagInst : fictionet_core.Source I
-  fictionet_proto_asn1.asn1.Tag) (c : keys.SMFrameTag.step.closure I)
-  (_ : Unit) :
+def keys.Frame.finish_tag
+  (self : keys.Frame) (tag : fictionet_proto_asn1.asn1.Tag) (kind : keys.Kind)
+  (slot : Std.Usize) :
   Result ((core.result.Result (keys.Kind × Std.Usize) keys.Error) ×
-    (keys.SMFrameTag.step.closure I) × (keys.SMFrameTag.step.closure I →
-    keys.SMFrameTag.step.closure I))
+    keys.Frame)
   := do
-  let (k, slot, i, t) := c
-  match slot.val with
+  let o ← keys.Kind.tag kind
+  let b ←
+    core.option.Option.is_some_and
+      keys.Frame.finish_tag.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool o
+      tag
+  if b
+  then ok (core.result.Result.Err keys.Error.Shape, self)
+  else
+    let o1 ← lift (Usize.checked_add slot 1#usize)
+    let r ← core.option.Option.ok_or o1 keys.Error.Length
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok (kind, slot), { self with next := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error) residual
+      ok (r1, self)
+
+/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Frame}::advance_tag]:
+    Source: 'protocols/keys/src/keys.rs' -/
+def keys.Frame.advance_tag
+  (self : keys.Frame) (tag : fictionet_proto_asn1.asn1.Tag) :
+  Result ((core.result.Result (keys.Kind × Std.Usize) keys.Error) ×
+    keys.Frame)
+  := do
+  match self.next.val with
   | 0 =>
-    match k with
+    match self.kind with
     | keys.Kind.PrivateKeyInfo =>
-      let o ← keys.Kind.tag keys.Kind.Version
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Version, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Version 0#usize
     | keys.Kind.EcPrivateKey =>
-      let o ← keys.Kind.tag keys.Kind.Version
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Version, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Version 0#usize
     | keys.Kind.RsaPrivateKey =>
-      let o ← keys.Kind.tag keys.Kind.Version
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Version, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Version 0#usize
     | keys.Kind.OtherPrimeInfo =>
-      if 0#usize <= slot
+      if 0#usize <= self.next
       then
-        if slot <= 2#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        else
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        if self.next <= 2#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
+        else ok (core.result.Result.Err keys.Error.Shape, self)
+      else ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Ed25519PrivateKey =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AlgorithmIdentifier =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
       | 1 =>
-        let kind ← if i = 1#u8
-                     then ok keys.Kind.Null
-                     else ok keys.Kind.Oid
-        let o ← keys.Kind.tag kind
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, 1#usize), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        let kind ←
+          if self.algorithm = 1#u8
+          then ok keys.Kind.Null
+          else ok keys.Kind.Oid
+        keys.Frame.finish_tag self tag kind 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Attributes =>
-      let o ← keys.Kind.tag keys.Kind.Attribute
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Attribute, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Attribute 0#usize
     | keys.Kind.Attribute =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.AttributeValues
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.AttributeValues, 1#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.AttributeValues 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AttributeValues =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
     | keys.Kind.OtherPrimeInfos =>
-      let o ← keys.Kind.tag keys.Kind.OtherPrimeInfo
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfo, 0#usize), (k,
-            val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfo 0#usize
     | keys.Kind.Parameters =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.PublicKey =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Bits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Bits, 0#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Version =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Integer =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Octets =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Oid =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Null =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Bits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Bits 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Version => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Integer => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Octets => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Oid => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Null => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Bits => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.ImplicitBits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Raw =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Raw => keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
   | 1 =>
-    match k with
+    match self.kind with
     | keys.Kind.PrivateKeyInfo =>
-      let o ← keys.Kind.tag keys.Kind.AlgorithmIdentifier
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.AlgorithmIdentifier, 1#usize),
-            (k, val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.AlgorithmIdentifier 1#usize
     | keys.Kind.EcPrivateKey =>
-      match slot.val with
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.Octets
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Octets, 1#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.Octets 1#usize
       | 2 =>
-        let t1 ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-        let t2 ← fictionet_proto_asn1.asn1.Tag.as_constructed t1
+        let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
+        let t1 ← fictionet_proto_asn1.asn1.Tag.as_constructed t
         let b ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq t t2
-        let (kind, slot1) ←
+          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
+        let (kind, slot) ←
           if b
           then ok (keys.Kind.Parameters, 2#usize)
           else ok (keys.Kind.PublicKey, 3#usize)
-        let o ← keys.Kind.tag kind
-        let b1 ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b1
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add slot1 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, slot1), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 3 =>
-        let o ← keys.Kind.tag keys.Kind.PublicKey
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 3#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.PublicKey, 3#usize), (k, val,
-              i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        keys.Frame.finish_tag self tag kind slot
+      | 3 => keys.Frame.finish_tag self tag keys.Kind.PublicKey 3#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.RsaPrivateKey =>
-      if 1#usize <= slot
+      if 1#usize <= self.next
       then
-        if slot <= 8#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
+        if self.next <= 8#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
         else
-          match slot.val with
+          match self.next.val with
           | 9 =>
-            let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-            let b ←
-              core.option.Option.is_some_and
-                (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-                fictionet_coreSourceITagInst) o t
-            if b
-            then
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Err keys.Error.Shape, c, back)
-            else
-              let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-              let r ← core.option.Option.ok_or o1 keys.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                  (k, val, i, t), back)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                    residual
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (r1, c, back)
-          | _ =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
+            keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+          | _ => ok (core.result.Result.Err keys.Error.Shape, self)
       else
-        match slot.val with
-        | 9 =>
-          let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                (k, val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | _ =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
+        match self.next.val with
+        | 9 => keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+        | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.OtherPrimeInfo =>
-      if 0#usize <= slot
+      if 0#usize <= self.next
       then
-        if slot <= 2#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        else
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        if self.next <= 2#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
+        else ok (core.result.Result.Err keys.Error.Shape, self)
+      else ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Ed25519PrivateKey =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AlgorithmIdentifier =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
       | 1 =>
-        let kind ← if i = 1#u8
-                     then ok keys.Kind.Null
-                     else ok keys.Kind.Oid
-        let o ← keys.Kind.tag kind
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, 1#usize), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        let kind ←
+          if self.algorithm = 1#u8
+          then ok keys.Kind.Null
+          else ok keys.Kind.Oid
+        keys.Frame.finish_tag self tag kind 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Attributes =>
-      let o ← keys.Kind.tag keys.Kind.Attribute
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Attribute, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Attribute 0#usize
     | keys.Kind.Attribute =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.AttributeValues
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.AttributeValues, 1#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.AttributeValues 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AttributeValues =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
     | keys.Kind.OtherPrimeInfos =>
-      let o ← keys.Kind.tag keys.Kind.OtherPrimeInfo
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfo, 0#usize), (k,
-            val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfo 0#usize
     | keys.Kind.Parameters =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.PublicKey =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Bits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Bits, 0#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Version =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Integer =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Octets =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Oid =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Null =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Bits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Bits 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Version => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Integer => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Octets => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Oid => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Null => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Bits => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.ImplicitBits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Raw =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Raw => keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
   | 2 =>
-    match k with
+    match self.kind with
     | keys.Kind.PrivateKeyInfo =>
-      let o ← keys.Kind.tag keys.Kind.Octets
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 2#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Octets, 2#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Octets 2#usize
     | keys.Kind.EcPrivateKey =>
-      match slot.val with
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.Octets
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Octets, 1#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.Octets 1#usize
       | 2 =>
-        let t1 ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-        let t2 ← fictionet_proto_asn1.asn1.Tag.as_constructed t1
+        let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
+        let t1 ← fictionet_proto_asn1.asn1.Tag.as_constructed t
         let b ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq t t2
-        let (kind, slot1) ←
+          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
+        let (kind, slot) ←
           if b
           then ok (keys.Kind.Parameters, 2#usize)
           else ok (keys.Kind.PublicKey, 3#usize)
-        let o ← keys.Kind.tag kind
-        let b1 ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b1
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add slot1 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, slot1), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 3 =>
-        let o ← keys.Kind.tag keys.Kind.PublicKey
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 3#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.PublicKey, 3#usize), (k, val,
-              i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        keys.Frame.finish_tag self tag kind slot
+      | 3 => keys.Frame.finish_tag self tag keys.Kind.PublicKey 3#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.RsaPrivateKey =>
-      if 1#usize <= slot
+      if 1#usize <= self.next
       then
-        if slot <= 8#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
+        if self.next <= 8#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
         else
-          match slot.val with
+          match self.next.val with
           | 9 =>
-            let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-            let b ←
-              core.option.Option.is_some_and
-                (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-                fictionet_coreSourceITagInst) o t
-            if b
-            then
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Err keys.Error.Shape, c, back)
-            else
-              let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-              let r ← core.option.Option.ok_or o1 keys.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                  (k, val, i, t), back)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                    residual
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (r1, c, back)
-          | _ =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
+            keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+          | _ => ok (core.result.Result.Err keys.Error.Shape, self)
       else
-        match slot.val with
-        | 9 =>
-          let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                (k, val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | _ =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
+        match self.next.val with
+        | 9 => keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+        | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.OtherPrimeInfo =>
-      if 0#usize <= slot
+      if 0#usize <= self.next
       then
-        if slot <= 2#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        else
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        if self.next <= 2#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
+        else ok (core.result.Result.Err keys.Error.Shape, self)
+      else ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Ed25519PrivateKey =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AlgorithmIdentifier =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
       | 1 =>
-        let kind ← if i = 1#u8
-                     then ok keys.Kind.Null
-                     else ok keys.Kind.Oid
-        let o ← keys.Kind.tag kind
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, 1#usize), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        let kind ←
+          if self.algorithm = 1#u8
+          then ok keys.Kind.Null
+          else ok keys.Kind.Oid
+        keys.Frame.finish_tag self tag kind 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Attributes =>
-      let o ← keys.Kind.tag keys.Kind.Attribute
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Attribute, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Attribute 0#usize
     | keys.Kind.Attribute =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.AttributeValues
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.AttributeValues, 1#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.AttributeValues 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AttributeValues =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
     | keys.Kind.OtherPrimeInfos =>
-      let o ← keys.Kind.tag keys.Kind.OtherPrimeInfo
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfo, 0#usize), (k,
-            val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfo 0#usize
     | keys.Kind.Parameters =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.PublicKey =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Bits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Bits, 0#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Version =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Integer =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Octets =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Oid =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Null =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Bits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Bits 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Version => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Integer => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Octets => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Oid => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Null => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Bits => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.ImplicitBits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Raw =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Raw => keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
   | 3 =>
-    match k with
+    match self.kind with
     | keys.Kind.PrivateKeyInfo =>
-      let t1 ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-      let t2 ← fictionet_proto_asn1.asn1.Tag.as_constructed t1
-      let b ← fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq t t2
+      let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
+      let t1 ← fictionet_proto_asn1.asn1.Tag.as_constructed t
+      let b ←
+        fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
       if b
-      then
-        let o ← keys.Kind.tag keys.Kind.Attributes
-        let b1 ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b1
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 3#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Attributes, 3#usize), (k, val,
-              i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      then keys.Frame.finish_tag self tag keys.Kind.Attributes 3#usize
       else
-        match slot.val with
-        | 3 =>
-          let o ← keys.Kind.tag keys.Kind.ImplicitBits
-          let b1 ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b1
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 4#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.ImplicitBits, 4#usize), (k,
-                val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | 4 =>
-          let o ← keys.Kind.tag keys.Kind.ImplicitBits
-          let b1 ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b1
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 4#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.ImplicitBits, 4#usize), (k,
-                val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | _ =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
+        match self.next.val with
+        | 3 => keys.Frame.finish_tag self tag keys.Kind.ImplicitBits 4#usize
+        | 4 => keys.Frame.finish_tag self tag keys.Kind.ImplicitBits 4#usize
+        | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.EcPrivateKey =>
-      match slot.val with
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.Octets
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Octets, 1#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.Octets 1#usize
       | 2 =>
-        let t1 ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-        let t2 ← fictionet_proto_asn1.asn1.Tag.as_constructed t1
+        let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
+        let t1 ← fictionet_proto_asn1.asn1.Tag.as_constructed t
         let b ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq t t2
-        let (kind, slot1) ←
+          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
+        let (kind, slot) ←
           if b
           then ok (keys.Kind.Parameters, 2#usize)
           else ok (keys.Kind.PublicKey, 3#usize)
-        let o ← keys.Kind.tag kind
-        let b1 ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b1
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add slot1 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, slot1), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 3 =>
-        let o ← keys.Kind.tag keys.Kind.PublicKey
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 3#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.PublicKey, 3#usize), (k, val,
-              i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        keys.Frame.finish_tag self tag kind slot
+      | 3 => keys.Frame.finish_tag self tag keys.Kind.PublicKey 3#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.RsaPrivateKey =>
-      if 1#usize <= slot
+      if 1#usize <= self.next
       then
-        if slot <= 8#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
+        if self.next <= 8#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
         else
-          match slot.val with
+          match self.next.val with
           | 9 =>
-            let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-            let b ←
-              core.option.Option.is_some_and
-                (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-                fictionet_coreSourceITagInst) o t
-            if b
-            then
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Err keys.Error.Shape, c, back)
-            else
-              let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-              let r ← core.option.Option.ok_or o1 keys.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                  (k, val, i, t), back)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                    residual
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (r1, c, back)
-          | _ =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
+            keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+          | _ => ok (core.result.Result.Err keys.Error.Shape, self)
       else
-        match slot.val with
-        | 9 =>
-          let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                (k, val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | _ =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
+        match self.next.val with
+        | 9 => keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+        | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.OtherPrimeInfo =>
-      if 0#usize <= slot
+      if 0#usize <= self.next
       then
-        if slot <= 2#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        else
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        if self.next <= 2#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
+        else ok (core.result.Result.Err keys.Error.Shape, self)
+      else ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Ed25519PrivateKey =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AlgorithmIdentifier =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
       | 1 =>
-        let kind ← if i = 1#u8
-                     then ok keys.Kind.Null
-                     else ok keys.Kind.Oid
-        let o ← keys.Kind.tag kind
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, 1#usize), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        let kind ←
+          if self.algorithm = 1#u8
+          then ok keys.Kind.Null
+          else ok keys.Kind.Oid
+        keys.Frame.finish_tag self tag kind 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Attributes =>
-      let o ← keys.Kind.tag keys.Kind.Attribute
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Attribute, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Attribute 0#usize
     | keys.Kind.Attribute =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.AttributeValues
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.AttributeValues, 1#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.AttributeValues 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AttributeValues =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
     | keys.Kind.OtherPrimeInfos =>
-      let o ← keys.Kind.tag keys.Kind.OtherPrimeInfo
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfo, 0#usize), (k,
-            val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfo 0#usize
     | keys.Kind.Parameters =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.PublicKey =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Bits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Bits, 0#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Version =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Integer =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Octets =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Oid =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Null =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Bits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Bits 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Version => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Integer => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Octets => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Oid => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Null => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Bits => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.ImplicitBits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Raw =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Raw => keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
   | _ =>
-    match k with
+    match self.kind with
     | keys.Kind.PrivateKeyInfo =>
-      match slot.val with
-      | 3 =>
-        let o ← keys.Kind.tag keys.Kind.ImplicitBits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 4#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.ImplicitBits, 4#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 4 =>
-        let o ← keys.Kind.tag keys.Kind.ImplicitBits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 4#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.ImplicitBits, 4#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 3 => keys.Frame.finish_tag self tag keys.Kind.ImplicitBits 4#usize
+      | 4 => keys.Frame.finish_tag self tag keys.Kind.ImplicitBits 4#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.EcPrivateKey =>
-      match slot.val with
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.Octets
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Octets, 1#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.Octets 1#usize
       | 2 =>
-        let t1 ← fictionet_proto_asn1.asn1.Tag.context 0#u32
-        let t2 ← fictionet_proto_asn1.asn1.Tag.as_constructed t1
+        let t ← fictionet_proto_asn1.asn1.Tag.context 0#u32
+        let t1 ← fictionet_proto_asn1.asn1.Tag.as_constructed t
         let b ←
-          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq t t2
-        let (kind, slot1) ←
+          fictionet_proto_asn1.asn1.Tag.Insts.CoreCmpPartialEqTag.eq tag t1
+        let (kind, slot) ←
           if b
           then ok (keys.Kind.Parameters, 2#usize)
           else ok (keys.Kind.PublicKey, 3#usize)
-        let o ← keys.Kind.tag kind
-        let b1 ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b1
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add slot1 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, slot1), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 3 =>
-        let o ← keys.Kind.tag keys.Kind.PublicKey
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 3#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.PublicKey, 3#usize), (k, val,
-              i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        keys.Frame.finish_tag self tag kind slot
+      | 3 => keys.Frame.finish_tag self tag keys.Kind.PublicKey 3#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.RsaPrivateKey =>
-      if 1#usize <= slot
+      if 1#usize <= self.next
       then
-        if slot <= 8#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
+        if self.next <= 8#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
         else
-          match slot.val with
+          match self.next.val with
           | 9 =>
-            let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-            let b ←
-              core.option.Option.is_some_and
-                (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-                fictionet_coreSourceITagInst) o t
-            if b
-            then
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Err keys.Error.Shape, c, back)
-            else
-              let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-              let r ← core.option.Option.ok_or o1 keys.Error.Length
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                  (k, val, i, t), back)
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                    residual
-                let back := fun c1 => let (_, i1, _, _) := c1
-                                      (k, i1, i, t)
-                ok (r1, c, back)
-          | _ =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
+            keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+          | _ => ok (core.result.Result.Err keys.Error.Shape, self)
       else
-        match slot.val with
-        | 9 =>
-          let o ← keys.Kind.tag keys.Kind.OtherPrimeInfos
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add 9#usize 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfos, 9#usize),
-                (k, val, i, t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        | _ =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
+        match self.next.val with
+        | 9 => keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfos 9#usize
+        | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.OtherPrimeInfo =>
-      if 0#usize <= slot
+      if 0#usize <= self.next
       then
-        if slot <= 2#usize
-        then
-          let o ← keys.Kind.tag keys.Kind.Integer
-          let b ←
-            core.option.Option.is_some_and
-              (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-              fictionet_coreSourceITagInst) o t
-          if b
-          then
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Err keys.Error.Shape, c, back)
-          else
-            let o1 ← lift (Usize.checked_add slot 1#usize)
-            let r ← core.option.Option.ok_or o1 keys.Error.Length
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (core.result.Result.Ok (keys.Kind.Integer, slot), (k, val, i,
-                t), back)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                  residual
-              let back := fun c1 => let (_, i1, _, _) := c1
-                                    (k, i1, i, t)
-              ok (r1, c, back)
-        else
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        if self.next <= 2#usize
+        then keys.Frame.finish_tag self tag keys.Kind.Integer self.next
+        else ok (core.result.Result.Err keys.Error.Shape, self)
+      else ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Ed25519PrivateKey =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AlgorithmIdentifier =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
       | 1 =>
-        let kind ← if i = 1#u8
-                     then ok keys.Kind.Null
-                     else ok keys.Kind.Oid
-        let o ← keys.Kind.tag kind
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (kind, 1#usize), (k, val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+        let kind ←
+          if self.algorithm = 1#u8
+          then ok keys.Kind.Null
+          else ok keys.Kind.Oid
+        keys.Frame.finish_tag self tag kind 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.Attributes =>
-      let o ← keys.Kind.tag keys.Kind.Attribute
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Attribute, 0#usize), (k, val, i,
-            t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Attribute 0#usize
     | keys.Kind.Attribute =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | 1 =>
-        let o ← keys.Kind.tag keys.Kind.AttributeValues
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 1#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.AttributeValues, 1#usize), (k,
-              val, i, t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | 1 => keys.Frame.finish_tag self tag keys.Kind.AttributeValues 1#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.AttributeValues =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
     | keys.Kind.OtherPrimeInfos =>
-      let o ← keys.Kind.tag keys.Kind.OtherPrimeInfo
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.OtherPrimeInfo, 0#usize), (k,
-            val, i, t), back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      keys.Frame.finish_tag self tag keys.Kind.OtherPrimeInfo 0#usize
     | keys.Kind.Parameters =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Oid
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Oid, 0#usize), (k, val, i, t),
-              back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Oid 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.PublicKey =>
-      match slot.val with
-      | 0 =>
-        let o ← keys.Kind.tag keys.Kind.Bits
-        let b ←
-          core.option.Option.is_some_and
-            (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-            fictionet_coreSourceITagInst) o t
-        if b
-        then
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Err keys.Error.Shape, c, back)
-        else
-          let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-          let r ← core.option.Option.ok_or o1 keys.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (core.result.Result.Ok (keys.Kind.Bits, 0#usize), (k, val, i,
-              t), back)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-                residual
-            let back := fun c1 => let (_, i1, _, _) := c1
-                                  (k, i1, i, t)
-            ok (r1, c, back)
-      | _ =>
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Version =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Integer =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Octets =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Oid =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Null =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Bits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
+      match self.next.val with
+      | 0 => keys.Frame.finish_tag self tag keys.Kind.Bits 0#usize
+      | _ => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Version => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Integer => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Octets => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Oid => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Null => ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Bits => ok (core.result.Result.Err keys.Error.Shape, self)
     | keys.Kind.ImplicitBits =>
-      let back := fun c1 => let (_, i1, _, _) := c1
-                            (k, i1, i, t)
-      ok (core.result.Result.Err keys.Error.Shape, c, back)
-    | keys.Kind.Raw =>
-      let o ← keys.Kind.tag keys.Kind.Raw
-      let b ←
-        core.option.Option.is_some_and
-          (keys.SMFrameTag.step.closure.closure.Insts.CoreOpsFunctionFnOnceTupleTagBool
-          fictionet_coreSourceITagInst) o t
-      if b
-      then
-        let back := fun c1 => let (_, i1, _, _) := c1
-                              (k, i1, i, t)
-        ok (core.result.Result.Err keys.Error.Shape, c, back)
-      else
-        let o1 ← lift (Usize.checked_add 0#usize 1#usize)
-        let r ← core.option.Option.ok_or o1 keys.Error.Length
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (core.result.Result.Ok (keys.Kind.Raw, 0#usize), (k, val, i, t),
-            back)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (keys.Kind × Std.Usize) (core.convert.FromSame keys.Error)
-              residual
-          let back := fun c1 => let (_, i1, _, _) := c1
-                                (k, i1, i, t)
-          ok (r1, c, back)
+      ok (core.result.Result.Err keys.Error.Shape, self)
+    | keys.Kind.Raw => keys.Frame.finish_tag self tag keys.Kind.Raw 0#usize
 
 /-- [fictionet_proto_keys::keys::{impl fictionet_core::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_keys::keys::Frame}::step]:
     Source: 'protocols/keys/src/keys.rs'
@@ -3202,12 +538,8 @@ def keys.Frame.Insts.Fictionet_coreSMTag.step
     let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let (r, c, call_mut_back) ←
-        keys.SMFrameTag.step.closure.Insts.CoreOpsFunctionFnMutTupleResultPairKindUsizeError.call_mut
-          fictionet_coreSourceITagInst (self.kind, self.next, self.algorithm,
-          val) ()
-      let (_, i, _, _) := call_mut_back c
-      ok (some now, { self with out := (some r), next := i }, inputs1)
+      let (r, self1) ← keys.Frame.advance_tag self val
+      ok (some now, { self1 with out := (some r) }, inputs1)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let o1 ←
         core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual

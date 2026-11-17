@@ -26,28 +26,29 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_keys
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}]
+/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close::{closure}]
     Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
-def keys.Get.close.closure := Unit
+def keys.Get.finish_close.closure := Unit
 
-/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}}::call_once]:
+/-- [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close::{closure}}::call_once]:
     Source: 'protocols/keys/src/keys.rs' -/
 def
-  keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
-  (c : keys.Get.close.closure) (tupled_args : Std.Usize) :
+  keys.Get.finish_close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
+  (c : keys.Get.finish_close.closure) (tupled_args : Std.Usize) :
   Result (Option Std.Usize)
   := do
   ok (Usize.checked_add tupled_args 2#usize)
 
-/-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::close::{closure}}]
+/-- Trait implementation: [fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close::{impl core::ops::function::FnOnce<(usize,), core::option::Option<usize>> for fictionet_proto_keys::keys::{fictionet_proto_keys::keys::Get}::finish_close::{closure}}]
     Source: 'protocols/keys/src/keys.rs' -/
 @[reducible]
-def keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize :
-  core.ops.function.FnOnce keys.Get.close.closure Std.Usize (Option Std.Usize)
-  := {
+def
+  keys.Get.finish_close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize
+  : core.ops.function.FnOnce keys.Get.finish_close.closure Std.Usize (Option
+  Std.Usize) := {
   call_once :=
-    keys.Get.close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
+    keys.Get.finish_close.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionUsize.call_once
 }
 
 end fictionet_proto_keys
