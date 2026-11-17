@@ -368,7 +368,7 @@ theorem server_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           BodyShape kind (dec.read dcfg .request input conn).stop bodyIns) ∨
        (∃ x m, evIns = [.rejectedHead x m] ∧
           (dec.read dcfg .request input conn).stop = some .close)) := by
-  have hrep := hco.request rfl input conn
+  obtain ⟨seen, conn', _, hrep⟩ := hco.request rfl input conn
   obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
   generalize dec.read dcfg .request input conn = rep at hrep hrc hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
@@ -543,10 +543,13 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
           rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete) ∨
         (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
           ResponseContentPrefix cfg m input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard)) :
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard) ∨
+        (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg m input kind c ∧
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort)) :
     EvShape kind rep.stop evs := by
   rcases h with ⟨content, trailers, a, hbe, hst, t, hok⟩ | ⟨c, hce, hpre, hst, _⟩ |
-      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩
+      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
+      ⟨c, hce, hpre, hst, _⟩
   · unfold BodyEvents at hbe
     split at hbe
     · rename_i hho
@@ -585,6 +588,8 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
     obtain ⟨pieces, hne, rfl, rfl⟩ := hce
     exact ⟨pieces, [.unsafeTrailers], rfl, hne, hb, fun ho => Bool.noConfusion (ho.symm.trans hho),
       .inr (.inr ⟨.inr rfl, hho⟩), (by rw [hst]; simp)⟩
+  · obtain ⟨hb, hh⟩ := responseContentPrefix_facts hpre
+    exact evShape_content hce hb hh (by rw [hst]; simp)
 
 /-- RFC 9112 4-9: the inputs a response report gives, for the response to a
 request with method `m` and fields `fs`. -/
@@ -601,7 +606,7 @@ theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
           r.trailers = [] ∧ (∀ e : Exchange, e.request.method = m → RespKind e r kind) ∧
           BodyShape kind (dec.read dcfg (.response m fs) input conn).stop bodyIns) ∨
        (∃ x, evIns = [.rejectedHead x m])) := by
-  have hrep := hco.response rfl m fs input conn
+  obtain ⟨seen, conn', _, hrep⟩ := hco.response rfl m fs input conn
   obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
   generalize dec.read dcfg (.response m fs) input conn = rep at hrep hrc hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩

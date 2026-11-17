@@ -250,7 +250,7 @@ theorem failed_response_rejects_fabricated_content :
     ¬ ResponseReportOk clientConfig (str "GET") [] responseWire .closedWithError
       ⟨[.responseHead responseValue (.untilClose []), .content (str "xyz")], some .close⟩ := by
   rintro ⟨_, _, _, h⟩
-  rcases h with h | h | h | h
+  rcases h with h | h | h | h | h
   · obtain ⟨_, _, _, _, _, _, hc⟩ := h
     exact response_cannot_complete hc
   · obtain ⟨_, _, _, hs, _⟩ := h
@@ -263,6 +263,9 @@ theorem failed_response_rejects_fabricated_content :
   · obtain ⟨_, _, _, _, _, hev, _⟩ := h
     have hlast := congrArg List.getLast? hev
     simp at hlast
+  · obtain ⟨c, he, hp, _⟩ := h
+    rw [content_events_singleton he] at hp
+    exact fabricated_response_prefix hp
 
 private def requestConfig : DecoderConfig :=
   { clientConfig with choices := strictChoices }
