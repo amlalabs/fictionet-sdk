@@ -18,7 +18,8 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
 
 @[default_target] lean_lib DhcpEngineSpecServerRefinement where
-  roots := #[`DhcpEngineSpec.ServerRefinement]
+  roots := #[`DhcpEngineSpec.ServerRefinement, `DhcpEngineSpec.ServerAdmission,
+    `DhcpEngineSpec.InformNetwork]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
   roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
@@ -29,4 +30,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.ClientOutputCapacity, `DhcpEngineSpec.ClientOutputBound,
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
-    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence]
+    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
+    `DhcpEngineSpec.DeclineFrame]
