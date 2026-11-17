@@ -127,6 +127,7 @@ theorem requestOpen_unfinished (cfg : DecoderConfig) (p : Bytes)
       else
         match headOf cfg.choices true p with
         | .inStart tail => startReport cfg p tail
+        | .bareLF => rejected cfg p .malformed
         | _ => ⟨[], none⟩ := by
   unfold requestOpen
   cases hs : headOf cfg.choices true p with
@@ -159,7 +160,7 @@ theorem requestOpen_unfinished_cases (cfg : DecoderConfig) (p : Bytes)
     exact Or.inl (by simp only [h4, h5, Bool.false_eq_true, ↓reduceIte])
   | complete _ _ _ => exact Or.inl rfl
   | inFields _ _ _ => exact Or.inl rfl
-  | bareLF => exact Or.inl rfl
+  | bareLF => exact Or.inr ⟨.malformed, rfl⟩
 
 /-- A waiting report on an unfinished head has no events. -/
 theorem requestOpen_unfinished_wait (cfg : DecoderConfig) (p : Bytes)
@@ -237,12 +238,12 @@ theorem requestOpen_next_append' (cfg : DecoderConfig) (p more rest : Bytes)
           · simp [hn] at h
       | chunked others =>
         simp only [requestBody] at h ⊢
-        cases hr : chunkedRun (some (bodyLimits cfg)) ah with
+        cases hr : chunkedRun true (bodyLimits cfg) ah with
         | done c ts r =>
           rw [hr] at h
           have hr2 : r = rest := by simpa using h
           subst hr2
-          rw [chunkedRun_done_append _ ah c r more ts hr]
+          rw [chunkedRun_done_append _ _ ah c r more ts hr]
         | more c => rw [hr] at h; simp at h
         | broken c e => rw [hr] at h; simp at h
       | none => simp only [requestBody] at h ⊢; cases h; rfl
@@ -303,13 +304,13 @@ theorem requestOpen_grows' (cfg : DecoderConfig) (p more : Bytes)
                 (.requestHead (deliverRequest rl fs (.length n)) (.length n)) ah more []
       | chunked others =>
         simp only [requestBody] at h ⊢
-        cases hr : chunkedRun (some (bodyLimits cfg)) ah with
+        cases hr : chunkedRun true (bodyLimits cfg) ah with
         | done c ts r => rw [hr] at h; simp at h
         | broken c e => rw [hr] at h; simp at h
         | more c =>
-          obtain ⟨b, hb⟩ := chunkedRun_more_append _ ah c more hr
+          obtain ⟨b, hb⟩ := chunkedRun_more_append _ _ ah c more hr
           simp only
-          cases hr' : chunkedRun (some (bodyLimits cfg)) (ah ++ more) with
+          cases hr' : chunkedRun true (bodyLimits cfg) (ah ++ more) with
           | done c' ts r =>
             rw [hr'] at hb; simp only [ChunkRun.content] at hb
             subst hb

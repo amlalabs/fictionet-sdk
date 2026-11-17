@@ -18,8 +18,8 @@ namespace Http1Spec.Ref
 
 set_option autoImplicit false
 
-/-- A server's limits on a request body (RFC 9110 5.4, 15.5.14). A client has
-none. -/
+/-- A recipient's limits on a chunked body (RFC 9110 5.4, 15.5.14; RFC 9110 8.6
+for a client, which gives up on a body it will not hold). -/
 structure BodyLimits where
   maxContent : Nat
   maxTrailer : Nat
@@ -109,41 +109,46 @@ def trailerPart (t : Bytes) : HeadScan → Bytes
   | _ => t
 
 /-- The trailer section, read from the octets after the last-chunk line. `c` is
-the content of the chunks before it. With limits (a server) an obs-fold is
-rejected and the section is bounded; without (a client) each obs-fold is
-replaced by one SP. -/
-def trailerRun (lim : Option BodyLimits) (c t : Bytes) : ChunkRun :=
+the content of the chunks before it. Both recipients bound the section. A server
+rejects an obs-fold, and reports a section over its limits before one that does
+not decode: an error with a required status comes first. A client replaces each
+obs-fold by one SP, and gives up on a section over its limits only when the
+section is not malformed: a malformed body is reported as such. -/
+def trailerRun (server : Bool) (b : BodyLimits) (c t : Bytes) : ChunkRun :=
   let sc := scanFieldLines [] (t.length + 1) [] t
   let part := trailerPart t sc
-  let tooLarge :=
-    match lim with
-    | some b => decide (part.length > b.maxTrailer) || fieldLineTooLongB b.maxFieldLine part
-    | none => false
+  let tooLarge := decide (part.length > b.maxTrailer) || fieldLineTooLongB b.maxFieldLine part
   match sc with
   | .complete _ lines rest =>
-    match lim with
-    | some _ =>
+    if server then
       if hasFoldB lines then .broken c .obsFold
       else if tooLarge then .broken c .trailerTooLarge
       else
         match parseFieldsStrict lines with
         | some ts => .done c ts rest
         | none => .broken c .badChunked
-    | none =>
+    else
       match parseFieldsFold lines with
-      | some ts => .done c ts rest
+      | some ts => if tooLarge then .broken c .trailerTooLarge else .done c ts rest
       | none => .broken c .badChunked
   | .inFields _ lines tail =>
-    if tooLarge then .broken c .trailerTooLarge
-    else if trailerLinesOk false lines && trailerTailOk (!lines.isEmpty) tail then .more c
-    else .broken c .badChunked
-  | _ => if tooLarge then .broken c .trailerTooLarge else .broken c .badChunked
+    let ok := trailerLinesOk false lines && trailerTailOk (!lines.isEmpty) tail
+    if server then
+      if tooLarge then .broken c .trailerTooLarge
+      else if ok then .more c
+      else .broken c .badChunked
+    else
+      if !ok then .broken c .badChunked
+      else if tooLarge then .broken c .trailerTooLarge
+      else .more c
+  | _ => if server && tooLarge then .broken c .trailerTooLarge else .broken c .badChunked
 
 /-! ## Chunks -/
 
 /-- Chunks from a chunk boundary. `c` is the content of the chunks before it.
-The fuel is one more than the octets left; each chunk consumes its CRLFs. -/
-def chunksGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → ChunkRun
+The fuel is one more than the octets left; each chunk consumes its CRLFs. Content
+over the limit is known at the chunk-size line, before the chunk's data. -/
+def chunksGo (server : Bool) (b : BodyLimits) : Nat → Bytes → Bytes → ChunkRun
   | 0, c, _ => .more c
   | fuel + 1, c, s =>
     match readSizeLine s with
@@ -155,21 +160,21 @@ def chunksGo (lim : Option BodyLimits) : Nat → Bytes → Bytes → ChunkRun
       match parseChunkLine l with
       | none => .broken c .badChunked
       | some (size, _) =>
-        if size == 0 then trailerRun lim c rest
-        else if (match lim with
-            | some b => decide (c.length + size > b.maxContent)
-            | none => false) then .broken c .contentTooLarge
+        if size == 0 then trailerRun server b c rest
+        else if decide (c.length + size > b.maxContent) then .broken c .contentTooLarge
         else
           let c' := c ++ rest.take size
           match rest.drop size with
           | [] => .more c'
           | [x] => if x == bCR then .more c' else .broken c' .badChunked
           | x :: y :: rest' =>
-            if x == bCR && y == bLF then chunksGo lim fuel c' rest' else .broken c' .badChunked
+            if x == bCR && y == bLF then chunksGo server b fuel c' rest'
+            else .broken c' .badChunked
 
-/-- The chunked body at the front of `s`. -/
-def chunkedRun (lim : Option BodyLimits) (s : Bytes) : ChunkRun :=
-  chunksGo lim (s.length + 1) [] s
+/-- The chunked body at the front of `s`, for a server (`server = true`) or a
+client, with the recipient's limits. -/
+def chunkedRun (server : Bool) (b : BodyLimits) (s : Bytes) : ChunkRun :=
+  chunksGo server b (s.length + 1) [] s
 
 /-! ## What each answer means in the spec's terms -/
 
