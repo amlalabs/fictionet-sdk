@@ -63,6 +63,26 @@ theorem fault_cases (cs : Checks) : Good cs ∨ ∃ a, fault cs = some a := by
   | none => exact Or.inl ((fault_eq_none cs).mp found)
   | some a => exact Or.inr ⟨a, rfl⟩
 
+theorem fault_append_good {first : Checks} (good : Good first) (rest : Checks) :
+    fault (first ++ rest) = fault rest := by
+  induction first with
+  | nil => rfl
+  | cons check tail ih =>
+    obtain ⟨p, alert⟩ := check
+    obtain ⟨valid, following⟩ := (good_cons p alert tail).mp good
+    simp [fault, valid, ih following]
+
+theorem fault_append_some {first : Checks} {alert : UInt8}
+    (failed : fault first = some alert) (rest : Checks) : fault (first ++ rest) = some alert := by
+  induction first with
+  | nil => simp [fault] at failed
+  | cons check tail ih =>
+    obtain ⟨p, code⟩ := check
+    by_cases valid : p
+    · simp only [fault, ite_eq_left valid] at failed
+      simpa only [List.cons_append, fault, ite_eq_left valid] using ih failed
+    · simpa only [List.cons_append, fault, ite_eq_right valid] using failed
+
 /-! ## Sending a record changes only the write counters -/
 
 theorem SendRecord.frame {w : Codec} {k : Crypto} {cfg : Config} {c d : State}

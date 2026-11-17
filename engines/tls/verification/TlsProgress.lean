@@ -253,7 +253,7 @@ theorem Consume.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : CodecF
           have accept := ReceiveHandshake.accept (w := w) (k := k) (cfg := cfg) c m rest phase
             order good aligned
           have shorter : rest.length ≤ n := by
-            have := framing.1 bytes m rest decoded
+            have := framing.progress decoded
             omega
           obtain ⟨e, tail, consumed⟩ := ih rest shorter (commitMessage w k cfg c cfg.side.peer m phase)
           exact ⟨e, _, Consume.message c _ e bytes rest m _ tail decoded accept consumed⟩

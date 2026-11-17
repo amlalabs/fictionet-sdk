@@ -168,13 +168,13 @@ pub fn next_traffic_secret<H: IncrementalHash>(
     expand_label::<H>(secret, &TRAFFIC_UPD, &[], out)
 }
 
-/// RFC 8446 7.3: [sender]_write_key = HKDF-Expand-Label(Secret, "key", "",
+/// RFC 8446 7.3: `[sender]_write_key` = HKDF-Expand-Label(Secret, "key", "",
 /// key_length), with key_length = `out.len()`.
 pub fn traffic_key<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     expand_label::<H>(secret, &KEY, &[], out)
 }
 
-/// RFC 8446 7.3: [sender]_write_iv = HKDF-Expand-Label(Secret, "iv", "",
+/// RFC 8446 7.3: `[sender]_write_iv` = HKDF-Expand-Label(Secret, "iv", "",
 /// iv_length), with iv_length = `out.len()`.
 pub fn traffic_iv<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     expand_label::<H>(secret, &IV, &[], out)

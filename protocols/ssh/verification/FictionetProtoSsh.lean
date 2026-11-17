@@ -51,6 +51,8 @@ public import FictionetProtoSsh.Groups.packet_PacketMac
 public import FictionetProtoSsh.Groups.packet_NoMac
 public import FictionetProtoSsh.Groups.packet_Framing
 public import FictionetProtoSsh.Groups.packet_round_up
+public import FictionetProtoSsh.Groups.packet_received_len
+public import FictionetProtoSsh.Groups.packet_seal
 public import FictionetProtoSsh.Groups.packet_open
 public import FictionetProtoSsh.Groups.ssh_authentication_Request
 public import FictionetProtoSsh.Groups.ssh_ServiceName

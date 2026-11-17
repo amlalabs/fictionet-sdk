@@ -104,40 +104,41 @@ def byte_stream.pipe.Pipe.give
         then let a := index_mut_back o2
              ok (none, { self with failures := a })
         else
-          let (w1, index_mut_back1) ← Array.index_mut_usize self.ways inn
-          let (o3, b3) ←
-            byte_stream.buffers.Buffers.pop coreconvertAsRefBSliceU8Inst
-              w1.writes
-          match o3 with
-          | none =>
-            if w1.sealed && (¬ w1.ended)
-            then
-              let a := index_mut_back1 { w1 with writes := b3, ended := true }
-              let a1 := index_mut_back o2
-              ok (some (byte_stream.service.Event.Ended
-                byte_stream.service.ReceiveEnd.Normal),
-                { self with ways := a, failures := a1 })
-            else
-              let a := index_mut_back1 { w1 with writes := b3 }
-              let (w2, index_mut_back2) ← Array.index_mut_usize a out
-              let b4 ←
-                byte_stream.buffers.Buffers.is_empty
-                  coreconvertAsRefBSliceU8Inst w2.writes
-              if (w2.sealed && (¬ w2.finished)) && b4
+          let (own, index_mut_back1) ← Array.index_mut_usize self.ways out
+          let b3 ←
+            byte_stream.buffers.Buffers.is_empty coreconvertAsRefBSliceU8Inst
+              own.writes
+          if (own.sealed && (¬ own.finished)) && b3
+          then
+            let a := index_mut_back1 { own with finished := true }
+            let a1 := index_mut_back o2
+            ok (some byte_stream.service.Event.WriteFinished,
+              { self with ways := a, failures := a1 })
+          else
+            let a := index_mut_back1 own
+            let (w1, index_mut_back2) ← Array.index_mut_usize a inn
+            let (o3, b4) ←
+              byte_stream.buffers.Buffers.pop coreconvertAsRefBSliceU8Inst
+                w1.writes
+            match o3 with
+            | none =>
+              if w1.sealed && (¬ w1.ended)
               then
-                let a1 := index_mut_back2 { w2 with finished := true }
+                let a1 :=
+                  index_mut_back2 { w1 with writes := b4, ended := true }
                 let a2 := index_mut_back o2
-                ok (some byte_stream.service.Event.WriteFinished,
+                ok (some (byte_stream.service.Event.Ended
+                  byte_stream.service.ReceiveEnd.Normal),
                   { self with ways := a1, failures := a2 })
               else
-                let a1 := index_mut_back2 w2
+                let a1 := index_mut_back2 { w1 with writes := b4 }
                 let a2 := index_mut_back o2
                 ok (none, { self with ways := a1, failures := a2 })
-          | some span =>
-            let a := index_mut_back1 { w1 with writes := b3 }
-            let a1 := index_mut_back o2
-            ok (some (byte_stream.service.Event.Data span),
-              { self with ways := a, failures := a1 })
+            | some span =>
+              let a1 := index_mut_back2 { w1 with writes := b4 }
+              let a2 := index_mut_back o2
+              ok (some (byte_stream.service.Event.Data span),
+                { self with ways := a1, failures := a2 })
     | some f =>
       let a := index_mut_back o2
       ok (some (byte_stream.service.Event.Failed f),

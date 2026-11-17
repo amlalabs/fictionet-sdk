@@ -92,6 +92,13 @@ theorem room_spec (inst : core.convert.AsRef B (Slice U8)) {view : B → Slice U
   rw [hnlt, hcle, hv, h.charged, hsv.1]
   omega
 
+theorem pop_empty (inst : core.convert.AsRef B (Slice U8)) {view : B → Slice U8}
+    {b : Buffers B N} (h : Represents view b []) :
+    Buffers.pop inst b = ok (none, b) := by
+  have length := h.queue.1
+  have zero : b.queue.len = 0#usize := by scalar_tac
+  simp [Buffers.pop, queue.Queue.pop, zero]
+
 theorem pop_spec (inst : core.convert.AsRef B (Slice U8)) {view : B → Slice U8}
     {b : Buffers B N} {xs : List (Octets B)} (h : Represents view b xs) :
     ∃ b', Buffers.pop inst b = ok (xs.head?, b') ∧
