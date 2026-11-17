@@ -14,38 +14,51 @@ theorem octet_roundtrip (b : UInt8) : UdpSpec.toU (octet b) = b := by
   cases b
   rfl
 
-/-- A SEND request carries the entire UDP datagram. Identification selection
-stays with IP; RFC 1122 section 3.4 makes the SEND Id parameter optional. -/
-def send (o : UdpSpec.Outgoing) : StackBoundary.IpSend where
-  ipv6 := !o.source.isV4
-  source := o.source.octets.map UdpSpec.toU
-  destination := o.destination.octets.map UdpSpec.toU
-  protocol := 17
-  tos := (o.tos.map Fin.val).getD 0
-  hopLimit := o.ttl.map Fin.val
-  dontFragment := o.dontFragment
-  options := o.options.map UdpSpec.toU
-  payload := o.bytes.map UdpSpec.toU
-
-/-- All SEND parameters have their IP meaning, including the optional TTL
-and the complete options and datagram. No length or validity filter is
-inserted between the two engine specifications. -/
-theorem send_parameters (o : UdpSpec.Outgoing) :
-    (send o).protocol = 17 ∧
-    (send o).source = o.source.octets.map UdpSpec.toU ∧
-    (send o).destination = o.destination.octets.map UdpSpec.toU ∧
-    (send o).tos = (o.tos.map Fin.val).getD 0 ∧
-    (send o).hopLimit = o.ttl.map Fin.val ∧
-    (send o).dontFragment = o.dontFragment ∧
-    (send o).options = o.options.map UdpSpec.toU ∧
-    (send o).payload = o.bytes.map UdpSpec.toU := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
 inductive HandoffError where
   | otherProtocol
   | addressWidth
   | noSpecificDestination
+  | identificationUnsupported
   deriving DecidableEq
+
+/-- IP has no SEND Id parameter, whereas UDP exposes one. Until that API is
+reconciled this diagnostic adapter fails explicitly for a requested Id; it
+does not add a refusal rule to either engine's transition relation. -/
+def send (o : UdpSpec.Outgoing) : Except HandoffError StackBoundary.IpSend :=
+  match o.id with
+  | some _ => .error .identificationUnsupported
+  | none => .ok {
+      ipv6 := !o.source.isV4
+      source := o.source.octets.map UdpSpec.toU
+      destination := o.destination.octets.map UdpSpec.toU
+      protocol := 17
+      tos := (o.tos.map Fin.val).getD 0
+      hopLimit := o.ttl.map Fin.val
+      dontFragment := o.dontFragment
+      options := o.options.map UdpSpec.toU
+      payload := o.bytes.map UdpSpec.toU }
+
+/-- A successful SEND conversion preserves its parameters and has no
+requested Identification to lose. This is not total SEND agreement. -/
+theorem send_parameters (o : UdpSpec.Outgoing) (request : StackBoundary.IpSend)
+    (converted : send o = .ok request) :
+    o.id = none ∧ request.ipv6 = !o.source.isV4 ∧ request.protocol = 17 ∧
+    request.source = o.source.octets.map UdpSpec.toU ∧
+    request.destination = o.destination.octets.map UdpSpec.toU ∧
+    request.tos = (o.tos.map Fin.val).getD 0 ∧
+    request.hopLimit = o.ttl.map Fin.val ∧
+    request.dontFragment = o.dontFragment ∧
+    request.options = o.options.map UdpSpec.toU ∧
+    request.payload = o.bytes.map UdpSpec.toU := by
+  unfold send at converted
+  cases h : o.id <;> rw [h] at converted
+  · cases converted
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · cases converted
+
+theorem requested_identification_unsupported (o : UdpSpec.Outgoing) (id : UdpSpec.Word)
+    (requested : o.id = some id) : send o = .error .identificationUnsupported := by
+  simp only [send, requested]
 
 /-- Width checking converts the representation, without padding, truncation
 or choosing a host address in place of IP's specific destination. -/
@@ -133,6 +146,7 @@ theorem missing_specific_destination (cfg : IpSpec.Config) (d : StackBoundary.Ip
 
 #print axioms octet_roundtrip
 #print axioms send_parameters
+#print axioms requested_identification_unsupported
 #print axioms receive_preserves
 #print axioms step_transition
 #print axioms missing_specific_destination
