@@ -2126,6 +2126,13 @@ stand in for the previously missing resource admission decision. -/
 def Admissible (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input) : Prop :=
   ∃ o t, Admitted cfg facts s i o t
 
+/-- Admission and encoding must describe the same permitted effect. RFC 9112
+9.5 does not require choosing an unencodable alternative merely because that
+alternative uses fewer descriptors. -/
+def WritableAdmission {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) : Prop :=
+  ∃ o t, Admitted cfg facts s i o t ∧ WritesPossible cfg facts sf enc writing s i t
+
 /-- RFC 9112 9.5: local submissions receive busy; lower input stays below.
 The old single refusal result obscured this ownership distinction. -/
 def applicationInput : Input → Bool
@@ -2141,9 +2148,13 @@ def RefusalOk {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : Sen
     Submission σ → Prop
   | .accepted _ _ => True
   | .busy => applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
-      ¬ Admissible cfg facts s i
+      (¬ Admissible cfg facts s i ∨
+        (Viable cfg facts sf enc writing s i ∧
+          ¬ WritableAdmission cfg facts sf enc writing s i))
   | .blocked => applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
-      ¬ Admissible cfg facts s i
+      (¬ Admissible cfg facts s i ∨
+        (Viable cfg facts sf enc writing s i ∧
+          ¬ WritableAdmission cfg facts sf enc writing s i))
   | .invalid => ¬ Viable cfg facts sf enc writing s i
   | .closed => s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
 
