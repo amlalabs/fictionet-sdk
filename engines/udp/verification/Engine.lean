@@ -706,7 +706,7 @@ theorem word_spec (hi lo : U8) :
     (y := core.convert.num.FromU16U8.from lo) (by rw [hmv, h2]; scalar_tac))
   refine ⟨w, by simp [lift, hm, hw], ?_⟩
   rw [hwv, hmv, h1, h2]
-  simp [UdpSpec.word, octet]
+  simp [UdpSpec.word_val, octet]
   ring
 
 theorem slice_index (sl : Slice U8) (i : Usize) (h : i.val < sl.val.length) :

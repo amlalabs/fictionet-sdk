@@ -19,3 +19,7 @@ fictionet-core = { path = "../../core" }
 etherparse = "0.21"
 octets = "0.3.7"
 pnet_packet = "0.35"
+
+[[bench]]
+name = "arp"
+harness = false
