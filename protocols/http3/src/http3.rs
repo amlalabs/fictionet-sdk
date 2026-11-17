@@ -399,6 +399,10 @@ impl ReadFrame {
             }),
             _ => Payload::Unknown(bytes),
         };
+        self.finish_frame(payload)
+    }
+
+    fn finish_frame(&mut self, payload: Payload) -> Result<Frame, Error> {
         if !payload.fits(self.header.kind.value) {
             return Err(Error::Id);
         }
@@ -441,6 +445,11 @@ impl ReadFrame {
             return Ok(None);
         }
         self.left = self.left.checked_sub(1).ok_or(Error::Length)?;
+        self.payload_byte(byte)?;
+        self.finish_byte()
+    }
+
+    fn payload_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             FrameAt::Id => {
                 if let Some(id) = {
@@ -482,6 +491,10 @@ impl ReadFrame {
             }
             _ => return Err(Error::Length),
         }
+        Ok(())
+    }
+
+    fn finish_byte(&mut self) -> Result<Option<Frame>, Error> {
         if self.left == 0 {
             match self.finish() {
                 Ok(value) => Ok(Some(value)),
@@ -689,14 +702,13 @@ impl Frame {
         let at = at.saturating_add(header_size);
         match value.payload {
             Payload::Data(s) | Payload::Headers(s) | Payload::Unknown(s) => {
-                view.field(
-                    Name::Is("payload"),
-                    span_at(at, s.len()),
-                    match s.of(bytes) {
-                        Some(bytes) => Value::Bytes(bytes),
-                        None => Value::Missing,
-                    },
-                );
+                let span = span_at(at, s.len());
+                let place = Place {
+                    input: bytes,
+                    fed: 0,
+                    at: span,
+                };
+                view.field(Name::Is("payload"), span, place.bytes(s));
                 view.close();
                 return;
             }

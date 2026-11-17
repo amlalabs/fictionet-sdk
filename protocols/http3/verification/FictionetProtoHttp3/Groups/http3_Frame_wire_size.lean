@@ -60,34 +60,24 @@ def http3.Frame.show_fields
   match value.payload with
   | http3.Payload.Data s1 =>
     let i ← fictionet_codec.parse.Span.len s1
-    let s2 ← fictionet_codec.layout.span_at at1 i
-    let o ← fictionet_codec.parse.Span.of s1 bytes
-    match o with
-    | none =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 fictionet_codec.view.Value.Missing
-      fictionet_codecviewViewInst.close view3
-    | some bytes1 =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 (fictionet_codec.view.Value.Bytes bytes1)
-      fictionet_codecviewViewInst.close view3
+    let span ← fictionet_codec.layout.span_at at1 i
+    let v ←
+      fictionet_codec.view.Place.bytes
+        { input := bytes, fed := 0#usize, «at» := span } s1
+    let view3 ←
+      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
+        (toStr "payload")) span v
+    fictionet_codecviewViewInst.close view3
   | http3.Payload.Headers s1 =>
     let i ← fictionet_codec.parse.Span.len s1
-    let s2 ← fictionet_codec.layout.span_at at1 i
-    let o ← fictionet_codec.parse.Span.of s1 bytes
-    match o with
-    | none =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 fictionet_codec.view.Value.Missing
-      fictionet_codecviewViewInst.close view3
-    | some bytes1 =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 (fictionet_codec.view.Value.Bytes bytes1)
-      fictionet_codecviewViewInst.close view3
+    let span ← fictionet_codec.layout.span_at at1 i
+    let v ←
+      fictionet_codec.view.Place.bytes
+        { input := bytes, fed := 0#usize, «at» := span } s1
+    let view3 ←
+      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
+        (toStr "payload")) span v
+    fictionet_codecviewViewInst.close view3
   | http3.Payload.CancelPush n =>
     let view3 ←
       fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.show
@@ -132,19 +122,14 @@ def http3.Frame.show_fields
     fictionet_codecviewViewInst.close view3
   | http3.Payload.Unknown s1 =>
     let i ← fictionet_codec.parse.Span.len s1
-    let s2 ← fictionet_codec.layout.span_at at1 i
-    let o ← fictionet_codec.parse.Span.of s1 bytes
-    match o with
-    | none =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 fictionet_codec.view.Value.Missing
-      fictionet_codecviewViewInst.close view3
-    | some bytes1 =>
-      let view3 ←
-        fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
-          (toStr "payload")) s2 (fictionet_codec.view.Value.Bytes bytes1)
-      fictionet_codecviewViewInst.close view3
+    let span ← fictionet_codec.layout.span_at at1 i
+    let v ←
+      fictionet_codec.view.Place.bytes
+        { input := bytes, fed := 0#usize, «at» := span } s1
+    let view3 ←
+      fictionet_codecviewViewInst.field view2 (fictionet_codec.view.Name.Is
+        (toStr "payload")) span v
+    fictionet_codecviewViewInst.close view3
 
 /-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}::show]:
     Source: 'protocols/http3/src/http3.rs'
