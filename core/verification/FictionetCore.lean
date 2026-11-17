@@ -5851,449 +5851,308 @@ def table.Table.remove
 /-- [fictionet_core::timers::TimerTable]
     Source: 'core/src/timers.rs'
     Visibility: public -/
-structure timers.TimerTable (K : Type _) (N : Std.Usize) where
-  slots : Array (Option (K × Time)) N
+structure timers.TimerTable (N : Std.Usize) where
+  heap : Array Std.Usize N
+  slot_of : Array Std.Usize N
+  deadlines : Array Time N
   len : Std.Usize
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerTable.new.closure (K : Type _) (N : Std.Usize) := Unit
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_mut]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
-  (tupled_args : Std.Usize) :
-  Result ((Option (K × Time)) × (timers.TimerTable.new.closure K N))
-  := do
-  ok (none, c)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_once]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
-  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
-  (i : Std.Usize) :
-  Result (Option (K × Time))
-  := do
-  let (o, _) ←
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-      c i
-  ok o
-
-/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
-  (K : Type _) (N : Std.Usize) : core.ops.function.FnOnce
-  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
-  call_once :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
-}
-
-/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
-  (K : Type _) (N : Std.Usize) : core.ops.function.FnMut
-  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
-  FnOnceInst :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
-    K N
-  call_mut :=
-    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
-}
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerTable.new
-  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
-  let a ←
-    core.array.from_fn N
-      (timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
-      K N) ()
-  ok { slots := a, len := 0#usize }
+def timers.TimerTable.new (N : Std.Usize) : Result (timers.TimerTable N) := do
+  let a := Array.repeat N 0#usize
+  let a1 := Array.repeat N N
+  let a2 := Array.repeat N 0#u64
+  ok { heap := a, slot_of := a1, deadlines := a2, len := 0#usize }
 
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}::default]:
+/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}::default]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.Insts.CoreDefaultDefault.default
-  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
-  timers.TimerTable.new K N
+  (N : Std.Usize) : Result (timers.TimerTable N) := do
+  timers.TimerTable.new N
 
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}]
+/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<N>}]
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerTable.Insts.CoreDefaultDefault (K : Type _) (N : Std.Usize) :
-  core.default.Default (timers.TimerTable K N) := {
-  default := timers.TimerTable.Insts.CoreDefaultDefault.default K N
+def timers.TimerTable.Insts.CoreDefaultDefault (N : Std.Usize) :
+  core.default.Default (timers.TimerTable N) := {
+  default := timers.TimerTable.Insts.CoreDefaultDefault.default N
 }
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::len]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::len]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.impl.len
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result Std.Usize
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result Std.Usize := do
   ok self.len
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::is_empty]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::is_empty]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.is_empty
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result Bool
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result Bool := do
   ok (self.len = 0#usize)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::next_deadline]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::next_deadline]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.next_deadline
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
-  Result (Option Time)
-  := do
+  {N : Std.Usize} (self : timers.TimerTable N) : Result (Option Time) := do
   if self.len = 0#usize
   then ok none
   else
-    let i ← self.len - 1#usize
-    let o ← Array.index_usize self.slots i
-    match o with
-    | none => ok none
-    | some p => let (_, deadline) := p
-                ok (some deadline)
+    let i ← Array.index_usize self.heap 0#usize
+    let t ← Array.index_usize self.deadlines i
+    ok (some t)
 
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::pop_due]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::holds]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.holds
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result Bool
+  := do
+  if row < N
+  then let i ← Array.index_usize self.slot_of row
+       ok (i < self.len)
+  else ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.deadline
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result (Option Time)
+  := do
+  let b ← timers.TimerTable.holds self row
+  if b
+  then let t ← Array.index_usize self.deadlines row
+       ok (some t)
+  else ok none
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::fires_before]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.fires_before
+  {N : Std.Usize} (self : timers.TimerTable N) (a : Std.Usize) (b : Std.Usize)
+  :
+  Result Bool
+  := do
+  let t ← Array.index_usize self.deadlines a
+  let t1 ← Array.index_usize self.deadlines b
+  if t != t1
+  then ok (t < t1)
+  else ok (a < b)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::swap]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.swap
+  {N : Std.Usize} (self : timers.TimerTable N) (i : Std.Usize) (j : Std.Usize)
+  :
+  Result (timers.TimerTable N)
+  := do
+  let a ← Array.index_usize self.heap i
+  let b ← Array.index_usize self.heap j
+  let a1 ← Array.update self.heap i b
+  let a2 ← Array.update a1 j a
+  let a3 ← Array.update self.slot_of b i
+  let a4 ← Array.update a3 a j
+  ok { self with heap := a2, slot_of := a4 }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.sift_down_loop.body
+  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) ((Array Std.Usize N)
+    × (Array Std.Usize N) × (Array Time N) × Std.Usize))
+  := do
+  let i ← self.len / 2#usize
+  if parent < i
+  then
+    let i1 ← 2#usize * parent
+    let left ← i1 + 1#usize
+    let right ← left + 1#usize
+    let child ←
+      if right < self.len
+      then
+        do
+        let i2 ← Array.index_usize self.heap right
+        let i3 ← Array.index_usize self.heap left
+        let b ← timers.TimerTable.fires_before self i2 i3
+        if b
+        then ok right
+        else ok left
+      else ok left
+    let i2 ← Array.index_usize self.heap child
+    let i3 ← Array.index_usize self.heap parent
+    let first ← timers.TimerTable.fires_before self i2 i3
+    if first
+    then
+      let self1 ← timers.TimerTable.swap self child parent
+      ok (cont (self1, child))
+    else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
+  else ok (done (self.heap, self.slot_of, self.deadlines, self.len))
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.sift_down_loop
+  {N : Std.Usize} (self : timers.TimerTable N) (parent : Std.Usize) :
+  Result ((Array Std.Usize N) × (Array Std.Usize N) × (Array Time N) ×
+    Std.Usize)
+  := do
+  loop
+    (fun (self1, parent1) => timers.TimerTable.sift_down_loop.body self1
+      parent1)
+    (self, parent)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_down]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.sift_down
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let (a, a1, a2, i) ← timers.TimerTable.sift_down_loop self «at»
+  ok { heap := a, slot_of := a1, deadlines := a2, len := i }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.sift_up_loop.body
+  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable N) × Std.Usize) (timers.TimerTable
+    N))
+  := do
+  if child > 0#usize
+  then
+    let i ← child - 1#usize
+    let parent ← i / 2#usize
+    let i1 ← Array.index_usize self.heap child
+    let i2 ← Array.index_usize self.heap parent
+    let first ← timers.TimerTable.fires_before self i1 i2
+    if first
+    then
+      let self1 ← timers.TimerTable.swap self child parent
+      ok (cont (self1, parent))
+    else ok (done self)
+  else ok (done self)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.sift_up_loop
+  {N : Std.Usize} (self : timers.TimerTable N) (child : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  loop
+    (fun (self1, child1) => timers.TimerTable.sift_up_loop.body self1 child1)
+    (self, child)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::sift_up]:
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.sift_up
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  timers.TimerTable.sift_up_loop self «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::arm]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.arm
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize)
+  (deadline : Time) :
+  Result ((core.result.Result Unit Std.Usize) × (timers.TimerTable N))
+  := do
+  if row >= N
+  then ok (core.result.Result.Err row, self)
+  else
+    let «at» ← Array.index_usize self.slot_of row
+    if «at» < self.len
+    then
+      let t ← Array.index_usize self.deadlines row
+      let (_, index_mut_back) ← Array.index_mut_usize self.deadlines row
+      if deadline < t
+      then
+        let a := index_mut_back deadline
+        let self1 ←
+          timers.TimerTable.sift_up { self with deadlines := a } «at»
+        ok (core.result.Result.Ok (), self1)
+      else
+        let a := index_mut_back deadline
+        let self1 ←
+          timers.TimerTable.sift_down { self with deadlines := a } «at»
+        ok (core.result.Result.Ok (), self1)
+    else
+      let a ← Array.update self.heap self.len row
+      let a1 ← Array.update self.slot_of row self.len
+      let a2 ← Array.update self.deadlines row deadline
+      let i ← self.len + 1#usize
+      let self1 ←
+        timers.TimerTable.sift_up
+          { heap := a, slot_of := a1, deadlines := a2, len := i } self.len
+      ok (core.result.Result.Ok (), self1)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::remove]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.remove
+  {N : Std.Usize} (self : timers.TimerTable N) («at» : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let row ← Array.index_usize self.heap «at»
+  let last ← self.len - 1#usize
+  let (_, index_mut_back) ← Array.index_mut_usize self.slot_of row
+  if «at» = last
+  then let a := index_mut_back N
+       ok { self with slot_of := a, len := last }
+  else
+    let moved ← Array.index_usize self.heap last
+    let a ← Array.update self.heap «at» moved
+    let a1 := index_mut_back N
+    let a2 ← Array.update a1 moved «at»
+    let b ←
+      timers.TimerTable.fires_before
+        { self with heap := a, slot_of := a2, len := last } moved row
+    if b
+    then
+      timers.TimerTable.sift_up
+        { self with heap := a, slot_of := a2, len := last } «at»
+    else
+      timers.TimerTable.sift_down
+        { self with heap := a, slot_of := a2, len := last } «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::cancel]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.cancel
+  {N : Std.Usize} (self : timers.TimerTable N) (row : Std.Usize) :
+  Result (timers.TimerTable N)
+  := do
+  let b ← timers.TimerTable.holds self row
+  if b
+  then
+    let «at» ← Array.index_usize self.slot_of row
+    timers.TimerTable.remove self «at»
+  else ok self
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<N>}::pop_due]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
 def timers.TimerTable.pop_due
-  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) (now : Time) :
-  Result ((Option (K × Time)) × (timers.TimerTable K N))
+  {N : Std.Usize} (self : timers.TimerTable N) (now : Time) :
+  Result ((Option (Std.Usize × Time)) × (timers.TimerTable N))
   := do
   if self.len = 0#usize
   then ok (none, self)
   else
-    let last ← self.len - 1#usize
-    let o ← Array.index_usize self.slots last
-    let due ←
-      match o with
-      | none => ok false
-      | some p => let (_, deadline) := p
-                  ok (deadline <= now)
-    if due
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots last
-      let (o2, o3) := core.option.Option.take o1
-      let a := index_mut_back o3
-      ok (o2, { slots := a, len := last })
-    else ok (none, self)
-
-/-- [fictionet_core::timers::fires_before]:
-    Source: 'core/src/timers.rs' -/
-def timers.fires_before
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (deadline : Time)
-  (other : K) (other_deadline : Time) :
-  Result Bool
-  := do
-  if deadline < other_deadline
-  then ok true
-  else
-    if deadline > other_deadline
-    then ok false
+    let row ← Array.index_usize self.heap 0#usize
+    let deadline ← Array.index_usize self.deadlines row
+    if deadline > now
+    then ok (none, self)
     else
-      let o ← corecmpOrdInst.cmp key other
-      match o with
-      | Ordering.lt => ok true
-      | Ordering.eq => ok false
-      | Ordering.gt => ok false
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.place_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
-  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize)
-    ((timers.TimerTable K N) × Std.Usize))
-  := do
-  if «at» > 0#usize
-  then
-    let previous ← «at» - 1#usize
-    let o ← Array.index_usize self.slots previous
-    let first ←
-      match o with
-      | none => ok false
-      | some p =>
-        let (other, other_deadline) := p
-        timers.fires_before corecmpOrdInst other other_deadline key deadline
-    if first
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots previous
-      let (moved, o2) := core.option.Option.take o1
-      massert («at» < N)
-      let a := index_mut_back o2
-      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
-      let a1 := index_mut_back1 o3
-      let a2 ← Array.update a1 «at» moved
-      ok (cont ({ self with slots := a2 }, previous))
-    else ok (done (self, «at»))
-  else ok (done (self, «at»))
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.place_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time)
-  («at» : Std.Usize) :
-  Result ((timers.TimerTable K N) × Std.Usize)
-  := do
-  loop
-    (fun (self1, at1) => timers.TimerTable.place_loop.body corecmpOrdInst key
-      deadline self1 at1)
-    (self, «at»)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.place
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
-  :
-  Result (timers.TimerTable K N)
-  := do
-  let (self1, «at») ←
-    timers.TimerTable.place_loop corecmpOrdInst self key deadline hole
-  massert («at» < N)
-  let (o, index_mut_back) ← Array.index_mut_usize self1.slots «at»
-  let a := index_mut_back o
-  let a1 ← Array.update a «at» (some (key, deadline))
-  ok { self1 with slots := a1 }
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.advance_hole_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
-  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize) ((Array (Option (K
-    × Time)) N) × Std.Usize × Std.Usize))
-  := do
-  let i ← «at» + 1#usize
-  if i < self.len
-  then
-    let o ← Array.index_usize self.slots i
-    let later ←
-      match o with
-      | none => ok false
-      | some p =>
-        let (other, other_deadline) := p
-        timers.fires_before corecmpOrdInst key deadline other other_deadline
-    if later
-    then
-      let (o1, index_mut_back) ← Array.index_mut_usize self.slots i
-      let (moved, o2) := core.option.Option.take o1
-      massert («at» < N)
-      let a := index_mut_back o2
-      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
-      let a1 := index_mut_back1 o3
-      let a2 ← Array.update a1 «at» moved
-      ok (cont ({ self with slots := a2 }, i))
-    else ok (done (self.slots, self.len, «at»))
-  else ok (done (self.slots, self.len, «at»))
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.advance_hole_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time)
-  («at» : Std.Usize) :
-  Result ((Array (Option (K × Time)) N) × Std.Usize × Std.Usize)
-  := do
-  loop
-    (fun (self1, at1) => timers.TimerTable.advance_hole_loop.body
-      corecmpOrdInst key deadline self1 at1)
-    (self, «at»)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.advance_hole
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
-  :
-  Result (Std.Usize × (timers.TimerTable K N))
-  := do
-  let (a, i, «at») ←
-    timers.TimerTable.advance_hole_loop corecmpOrdInst self key deadline hole
-  ok («at», { slots := a, len := i })
-
-/-- [fictionet_core::timers::same]:
-    Source: 'core/src/timers.rs' -/
-def timers.same
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (other : K) :
-  Result Bool
-  := do
-  let o ← corecmpOrdInst.cmp key other
-  match o with
-  | Ordering.lt => ok false
-  | Ordering.eq => ok true
-  | Ordering.gt => ok false
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.position_loop.body
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < self.len
-  then
-    let o ← Array.index_usize self.slots «at»
-    let found ←
-      match o with
-      | none => ok false
-      | some p => let (other, _) := p
-                  timers.same corecmpOrdInst key other
-    if found
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.position_loop
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => timers.TimerTable.position_loop.body corecmpOrdInst self key
-      at1)
-    «at»
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]:
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerTable.position
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (Option Std.Usize)
-  := do
-  timers.TimerTable.position_loop corecmpOrdInst self key 0#usize
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::arm]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.arm
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) (deadline : Time) :
-  Result ((core.result.Result Unit K) × (timers.TimerTable K N))
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none =>
-    if self.len >= N
-    then ok (core.result.Result.Err key, self)
-    else
-      let i ← self.len + 1#usize
-      let self1 ←
-        timers.TimerTable.place corecmpOrdInst { self with len := i } 
-          self.len key deadline
-      ok (core.result.Result.Ok (), self1)
-  | some «at» =>
-    let (hole, self1) ←
-      timers.TimerTable.advance_hole corecmpOrdInst self «at» key deadline
-    let self2 ←
-      timers.TimerTable.place corecmpOrdInst self1 hole key deadline
-    ok (core.result.Result.Ok (), self2)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerTable.remove_loop.body
-  {K : Type _} {N : Std.Usize} (last : Std.Usize)
-  (a : Array (Option (K × Time)) N) (hole : Std.Usize) :
-  Result (ControlFlow ((Array (Option (K × Time)) N) × Std.Usize) (Array
-    (Option (K × Time)) N))
-  := do
-  if hole < last
-  then
-    let next ← hole + 1#usize
-    let (o, index_mut_back) ← Array.index_mut_usize a next
-    let (moved, o1) := core.option.Option.take o
-    massert (hole < N)
-    let a1 := index_mut_back o1
-    let (o2, index_mut_back1) ← Array.index_mut_usize a1 hole
-    let a2 := index_mut_back1 o2
-    let a3 ← Array.update a2 hole moved
-    ok (cont (a3, next))
-  else ok (done a)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerTable.remove_loop
-  {K : Type _} {N : Std.Usize} (a : Array (Option (K × Time)) N)
-  (last : Std.Usize) (hole : Std.Usize) :
-  Result (Array (Option (K × Time)) N)
-  := do
-  loop
-    (fun (a1, hole1) => timers.TimerTable.remove_loop.body last a1 hole1)
-    (a, hole)
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerTable.remove
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) («at» : Std.Usize) :
-  Result (timers.TimerTable K N)
-  := do
-  let last ← self.len - 1#usize
-  let a ← timers.TimerTable.remove_loop self.slots last «at»
-  massert (last < N)
-  let (o, index_mut_back) ← Array.index_mut_usize a last
-  let a1 := index_mut_back o
-  let a2 ← Array.update a1 last none
-  ok { slots := a2, len := last }
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.cancel
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (timers.TimerTable K N)
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none => ok self
-  | some «at» => timers.TimerTable.remove corecmpOrdInst self «at»
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::deadline]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerTable.deadline
-  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
-  (self : timers.TimerTable K N) (key : K) :
-  Result (Option Time)
-  := do
-  let o ← timers.TimerTable.position corecmpOrdInst self key
-  match o with
-  | none => ok none
-  | some «at» =>
-    let o1 ← Array.index_usize self.slots «at»
-    match o1 with
-    | none => ok none
-    | some p => let (_, deadline) := p
-                ok (some deadline)
+      let self1 ← timers.TimerTable.remove self 0#usize
+      ok (some (row, deadline), self1)
 
 end fictionet_core
