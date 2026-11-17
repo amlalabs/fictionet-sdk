@@ -807,7 +807,7 @@ fn translate_in(
                     let result = translate_crate(&run, &temporary.join(name), translation);
                     run.finish(name, result.as_ref().ok().map(|(module, _)| module.clone()));
                     let result = result.and_then(|(module, reused)| {
-                        deliver(root, translation, module, check).map(|()| reused)
+                        deliver(&run, translation, module, check).map(|()| reused)
                     });
                     let _ = match result {
                         Ok(reused) => writeln!(
@@ -840,16 +840,47 @@ fn translate_in(
 /// The translation cache keeps raw output, so a cached run also gets the
 /// current grouping without rerunning Aeneas.
 fn deliver(
-    root: &Path,
+    run: &Run<'_>,
     translation: &Translation,
     generated: Vec<u8>,
     check: bool,
 ) -> io::Result<()> {
-    let folder = root.join(&translation.folder).join("verification");
+    let folder = run.root.join(&translation.folder).join("verification");
     let module = module(&translation.name);
     let module = module.trim_end_matches(".lean");
     let source = std::str::from_utf8(&generated).map_err(Error::other)?;
-    let files = split::split(source, module)?;
+    let mut imports = split::Imports::new();
+    for used in &translation.uses {
+        let used_module = crate::module(used);
+        let used_module = used_module.trim_end_matches(".lean");
+        let files = if run.crates.iter().any(|known| known.name == *used) {
+            let source = run
+                .used_module(used)?
+                .ok_or_else(|| Error::other(format!("fictionet-{used} translation failed")))?;
+            let source = std::str::from_utf8(&source).map_err(Error::other)?;
+            split::split(source, used_module, &split::Imports::new())?
+        } else {
+            let folder = run.root.join(&run.folders[used]).join("verification");
+            let mut files = std::collections::BTreeMap::new();
+            let groups = folder.join(used_module).join("Groups");
+            if groups.is_dir() {
+                for entry in fs::read_dir(groups)? {
+                    let path = entry?.path();
+                    let relative = path.strip_prefix(&folder).map_err(Error::other)?;
+                    files.insert(
+                        relative.to_string_lossy().into_owned(),
+                        fs::read_to_string(path)?,
+                    );
+                }
+            } else {
+                let path = format!("{used_module}.lean");
+                files.insert(path.clone(), fs::read_to_string(folder.join(path))?);
+            }
+            files
+        };
+        imports.insert(used_module.to_owned(), split::exports(&files)?);
+    }
+    let files = split::split(source, module, &imports)?;
     for (relative, contents) in &files {
         let path = folder.join(relative);
         let old = optional(fs::read(&path))?;
@@ -1840,32 +1871,99 @@ mod tests {
     #[test]
     fn translation_delivery_checks_groups_and_removes_stale_modules() -> io::Result<()> {
         let root = scratch("translation-groups")?;
+        let run = Run {
+            root: &root,
+            target: &root,
+            charon: PathBuf::new(),
+            aeneas: PathBuf::new(),
+            force: false,
+            crates: &[],
+            folders: HashMap::new(),
+            finished: Mutex::new(HashMap::new()),
+            changed: Condvar::new(),
+        };
         let translation = Translation {
             name: "proto-a".to_owned(),
             folder: PathBuf::from("protocols/a"),
             uses: Vec::new(),
         };
         let source = b"module\npublic import Aeneas\n@[expose] public section\nnamespace fictionet_proto_a\n/-- A function. -/\ndef f : Nat := 1\nend fictionet_proto_a\n".to_vec();
-        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, source.clone(), true).is_err());
         assert!(!root.join("protocols/a").exists());
-        deliver(&root, &translation, source.clone(), false)?;
-        deliver(&root, &translation, source.clone(), true)?;
+        deliver(&run, &translation, source.clone(), false)?;
+        deliver(&run, &translation, source.clone(), true)?;
         let folder = root.join("protocols/a/verification/FictionetProtoA/Groups");
         let group = folder.join("f.lean");
         let modified = fs::metadata(&group)?.modified()?;
-        deliver(&root, &translation, source.clone(), false)?;
+        deliver(&run, &translation, source.clone(), false)?;
         assert_eq!(modified, fs::metadata(&group)?.modified()?);
         fs::write(&group, "changed")?;
-        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, source.clone(), true).is_err());
         assert_eq!(fs::read_to_string(&group)?, "changed");
-        deliver(&root, &translation, source.clone(), false)?;
+        deliver(&run, &translation, source.clone(), false)?;
         let stale = folder.join("Removed.lean");
         fs::write(&stale, "module\n")?;
-        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, source.clone(), true).is_err());
         assert!(stale.exists());
-        deliver(&root, &translation, source.clone(), false)?;
+        deliver(&run, &translation, source.clone(), false)?;
         assert!(!stale.exists());
-        deliver(&root, &translation, source, true)?;
+        deliver(&run, &translation, source, true)?;
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn dependency_groups_come_from_current_sources_instead_of_stale_cache() -> io::Result<()> {
+        let root = scratch("dependency-groups")?;
+        let target = root.join("target");
+        let dependency = |first: &str| {
+            format!(
+                "module\nnamespace fictionet_core\nmutual\n  def {first} : Nat := 0\n  def value : Nat := 1\nend\nend fictionet_core\n"
+            )
+        };
+        write(
+            &target.join("aeneas-cache/core/FictionetCore.lean"),
+            &dependency("old"),
+        )?;
+        write(
+            &root.join("core/verification/FictionetCore/Groups/current.lean"),
+            &dependency("current"),
+        )?;
+        let translation = Translation {
+            name: "proto-a".to_owned(),
+            folder: PathBuf::from("protocols/a"),
+            uses: vec!["core".to_owned()],
+        };
+        let source = b"module\npublic import Aeneas\npublic import FictionetCore\n@[expose] public section\nnamespace fictionet_proto_a\ndef f : Nat := fictionet_core.value\nend fictionet_proto_a\n";
+        let mut run = Run {
+            root: &root,
+            target: &target,
+            charon: PathBuf::new(),
+            aeneas: PathBuf::new(),
+            force: false,
+            crates: &[],
+            folders: HashMap::from([("core".to_owned(), PathBuf::from("core"))]),
+            finished: Mutex::new(HashMap::new()),
+            changed: Condvar::new(),
+        };
+        let path = root.join("protocols/a/verification/FictionetProtoA/Groups/f.lean");
+        deliver(&run, &translation, source.to_vec(), false)?;
+        let generated = fs::read_to_string(&path)?;
+        assert!(generated.contains("public import FictionetCore.Groups.current\n"));
+        assert!(!generated.contains("public import FictionetCore.Groups.old\n"));
+        assert!(!generated.contains("public import FictionetCore\n"));
+
+        let core = [Translation {
+            name: "core".to_owned(),
+            folder: PathBuf::from("core"),
+            uses: Vec::new(),
+        }];
+        run.crates = &core;
+        run.finish("core", Some(dependency("latest").into_bytes()));
+        deliver(&run, &translation, source.to_vec(), false)?;
+        let generated = fs::read_to_string(path)?;
+        assert!(generated.contains("public import FictionetCore.Groups.latest\n"));
+        assert!(!generated.contains("public import FictionetCore.Groups.current\n"));
+        assert!(!generated.contains("public import FictionetCore.Groups.old\n"));
         fs::remove_dir_all(root)
     }
 
