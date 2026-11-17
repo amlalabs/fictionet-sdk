@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
@@ -60,30 +61,140 @@ fn run() -> io::Result<()> {
         Some(name @ "verify") => {
             let mut force = false;
             let mut remote = false;
-            let mut forwarded = vec![OsString::from(name)];
             let mut chosen = Vec::new();
-            for argument in arguments {
+            let mut since = None;
+            while let Some(argument) = arguments.next() {
                 match argument.to_str() {
                     Some("--remote") if !remote => remote = true,
                     Some("--force") if !force => force = true,
                     Some("--help" | "-h") => return help(),
+                    Some("--since") if since.is_none() => {
+                        let base = arguments
+                            .next()
+                            .ok_or_else(|| Error::other("--since needs a commit"))?;
+                        since = Some(base);
+                        continue;
+                    }
                     _ => chosen.push(argument.clone()),
                 }
-                if argument != "--remote" {
-                    forwarded.push(argument);
-                }
             }
-            let crates = chosen_translations(root, chosen)?;
+            let (crates, folders) = verification_targets(root, chosen, since.as_deref())?;
             if remote {
+                // Remote snapshots have no history; send the already resolved roots.
+                let mut forwarded = vec![OsString::from(name)];
+                if force {
+                    forwarded.push(OsString::from("--force"));
+                }
+                forwarded.extend(crates.iter().map(|known| OsString::from(&known.name)));
+                forwarded.extend(folders.iter().map(|folder| folder.as_os_str().to_owned()));
                 run_remotely(root, &target()?, &forwarded)
             } else {
-                verify(root, &target()?, force, &crates)
+                verify(root, &target()?, force, &crates, &folders)
             }
         }
         _ => Err(Error::other(
             "expected aeneas or verify; use --help for usage",
         )),
     }
+}
+
+/// Select checks from explicit targets and the complete candidate diff. Unmapped
+/// files require the full gate rather than trusting a request's target list.
+fn verification_targets(
+    root: &Path,
+    chosen: Vec<OsString>,
+    since: Option<&OsStr>,
+) -> io::Result<(Vec<Translation>, Vec<PathBuf>)> {
+    let crates = translations(root)?;
+    let packages = packages(root)?;
+    let mut names = Vec::new();
+    let mut folders = Vec::new();
+    let mut all = chosen.is_empty() && since.is_none();
+    for argument in chosen {
+        if let Some(known) = crates.iter().find(|known| argument == known.name.as_str()) {
+            names.push(known.name.clone());
+        } else if let Some(known) = packages
+            .iter()
+            .find(|known| Path::new(&argument) == known.folder)
+        {
+            folders.push(known.folder.clone());
+        } else {
+            return Err(Error::other(format!(
+                "unknown verification target: {}",
+                argument.to_string_lossy()
+            )));
+        }
+    }
+    if let Some(base) = since {
+        let output = Command::new("git")
+            .current_dir(root)
+            .args(["diff", "--name-only", "--no-renames", "-z"])
+            .arg(base)
+            .args(["HEAD", "--"])
+            .output()?;
+        if !output.status.success() {
+            return Err(Error::other("cannot read candidate diff"));
+        }
+        for file in output
+            .stdout
+            .split(|byte| *byte == 0)
+            .filter(|file| !file.is_empty())
+        {
+            let file = Path::new(OsStr::from_bytes(file));
+            for translation in &crates {
+                let generated = translation
+                    .folder
+                    .join("verification")
+                    .join(module(&translation.name));
+                if file == generated || file.starts_with(generated.with_extension("")) {
+                    names.push(translation.name.clone());
+                }
+            }
+            if let Some(package) = packages
+                .iter()
+                .filter(|package| file.starts_with(&package.folder))
+                .max_by_key(|package| package.folder.components().count())
+            {
+                folders.push(package.folder.clone());
+            } else if let Some(translation) =
+                crates.iter().find(|known| file.starts_with(&known.folder))
+            {
+                names.push(translation.name.clone());
+            } else {
+                all = true;
+            }
+        }
+    }
+    if all {
+        folders.extend(packages.iter().map(|package| package.folder.clone()));
+    }
+    let crates = affected_translations(crates, &names, all);
+    folders.extend(
+        crates
+            .iter()
+            .map(|translation| translation.folder.join("verification")),
+    );
+    folders.sort();
+    folders.dedup();
+    if folders.is_empty() {
+        return Err(Error::other("candidate selects no verification checks"));
+    }
+    Ok((crates, folders))
+}
+
+/// Rust dependencies include macro expansion, so consumers must be translated
+/// again even when their own source files did not change.
+fn affected_translations(
+    crates: Vec<Translation>,
+    names: &[String],
+    all: bool,
+) -> Vec<Translation> {
+    crates
+        .into_iter()
+        .filter(|known| {
+            all || names.contains(&known.name) || known.uses.iter().any(|used| names.contains(used))
+        })
+        .collect()
 }
 
 /// The crates named on the command line, or every crate if none is.
@@ -151,8 +262,14 @@ fn help() -> io::Result<()> {
         Set CARGO_TARGET_DIR to the build directory; scratch files and bounded log tails stay there.\n\
         Every translator runs detached in fictionet-build.slice under 8 GB.\n\
         \n\
-        cargo xtask verify [--force] [core] [codec] [proto-<name>]...\n\
-        The merge bar for the crates named, or for every crate. It checks each crate's\n\
+        cargo xtask verify [--force] [--since <commit>] [<crate-or-Lean-package-dir>]...\n\
+        The merge bar for the targets named, or for every crate and Lean package.\n\
+        --since includes every affected target from the candidate diff, regardless\n\
+        of explicitly named targets. Unmapped changes require the full gate.\n\
+        Rust reverse dependencies are included in translation checks, including\n\
+        consumers of exported macros. Lean package directories can be roots too,\n\
+        including spec-only packages and all their transitive consumers.\n\
+        It checks each affected crate's\n\
         translation as aeneas --check does, builds the crate's Lean default targets\n\
         and those of every Lean package that requires one of those verification\n\
         folders, directly or through another package, as the lakefiles' require lines\n\
@@ -1281,13 +1398,12 @@ fn packages(root: &Path) -> io::Result<Vec<Package>> {
 
 /// The crates' own packages, then every package that requires one of them,
 /// directly or through another package.
-fn dependents<'a>(packages: &'a [Package], crates: &[Translation]) -> io::Result<Vec<&'a Package>> {
+fn dependents<'a>(packages: &'a [Package], folders: &[PathBuf]) -> io::Result<Vec<&'a Package>> {
     let mut chosen = Vec::new();
-    for translation in crates {
-        let folder = translation.folder.join("verification");
+    for folder in folders {
         let package = packages
             .iter()
-            .find(|package| package.folder == folder)
+            .find(|package| package.folder == *folder)
             .ok_or_else(|| Error::other(format!("{} has no lakefile.lean", folder.display())))?;
         chosen.push(package);
     }
@@ -1393,11 +1509,17 @@ fn lake() -> PathBuf {
 /// is not built again when every input its `LakeInputs::digest` covers is
 /// the same as on its last passing build; `force` builds every package and
 /// translates every crate.
-fn verify(root: &Path, target: &Path, force: bool, crates: &[Translation]) -> io::Result<()> {
+fn verify(
+    root: &Path,
+    target: &Path,
+    force: bool,
+    crates: &[Translation],
+    folders: &[PathBuf],
+) -> io::Result<()> {
     // The translations print their own lines.
     let mut failed = translate(root, target, true, force, crates).is_err();
     let packages = packages(root)?;
-    let chosen = dependents(&packages, crates)?;
+    let chosen = dependents(&packages, folders)?;
     let lake = lake();
     let mut inputs = LakeInputs {
         root,
@@ -1829,12 +1951,7 @@ mod tests {
                 vec![PathBuf::from("/opt/aeneas/backends/lean")]
             )
         );
-        let codec = Translation {
-            name: "codec".to_owned(),
-            folder: PathBuf::from("codec"),
-            uses: vec!["core".to_owned()],
-        };
-        let mut found: Vec<&Path> = dependents(&packages, &[codec])
+        let mut found: Vec<&Path> = dependents(&packages, &[PathBuf::from("codec/verification")])
             .into_iter()
             .flatten()
             .map(|package| package.folder.as_path())
@@ -1848,6 +1965,203 @@ mod tests {
                 Path::new("protocols/b/verification")
             ]
         );
+    }
+
+    #[test]
+    fn spec_roots_include_their_consumers_without_translating_rust() -> io::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let (crates, folders) = verification_targets(
+            root,
+            vec![OsString::from("core/verification/byte-stream-spec")],
+            None,
+        )?;
+        assert!(crates.is_empty());
+        let packages = packages(root)?;
+        let found = dependents(&packages, &folders)?;
+        for folder in [
+            "core/verification/byte-stream-spec",
+            "core/verification",
+            "engines/http3/verification",
+        ] {
+            assert!(
+                found
+                    .iter()
+                    .any(|package| package.folder == Path::new(folder)),
+                "{folder} missing"
+            );
+        }
+        assert!(verification_targets(root, vec![OsString::from("missing/package")], None).is_err());
+        Ok(())
+    }
+
+    fn workspace_fixture(test: &str) -> io::Result<PathBuf> {
+        let root = scratch(test)?;
+        fs::create_dir_all(root.join("engines"))?;
+        write(
+            &root.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"core\", \"codec\", \"protocols/consumer\"]\nresolver = \"3\"\n",
+        )?;
+        write(
+            &root.join("rust-toolchain.toml"),
+            include_str!("../../rust-toolchain.toml"),
+        )?;
+        for (folder, name, dependencies, source) in [
+            ("core", "core", "", "pub fn zero() -> u8 { 0 }\n"),
+            (
+                "codec",
+                "codec",
+                "",
+                "#[macro_export]\nmacro_rules! answer { () => { 1u8 }; }\n",
+            ),
+            (
+                "protocols/consumer",
+                "proto-consumer",
+                "fictionet-codec = { path = \"../../codec\" }\n",
+                "pub fn answer() -> u8 { fictionet_codec::answer!() }\n",
+            ),
+        ] {
+            write(
+                &root.join(folder).join("Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"fictionet-{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n{dependencies}"
+                ),
+            )?;
+            write(&root.join(folder).join("src/lib.rs"), source)?;
+            write(
+                &root.join(folder).join("verification/lakefile.lean"),
+                "import Lake\nopen Lake DSL\npackage fixture\n",
+            )?;
+        }
+        Ok(root)
+    }
+
+    #[test]
+    fn candidate_diffs_cannot_be_hidden_by_incomplete_requests() -> io::Result<()> {
+        let root = workspace_fixture("candidate-diff")?;
+        let message = root.with_extension("message");
+        fs::write(&message, "Change fixture sources\n")?;
+        let git = |args: &[&OsStr]| -> io::Result<String> {
+            let output = Command::new("git")
+                .current_dir(&root)
+                .args([
+                    "-c",
+                    "user.name=Fictionet",
+                    "-c",
+                    "user.email=tests@example.invalid",
+                ])
+                .args(args)
+                .output()?;
+            if !output.status.success() {
+                return Err(Error::other(
+                    String::from_utf8_lossy(&output.stderr).into_owned(),
+                ));
+            }
+            Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        };
+        let commit = || -> io::Result<String> {
+            git(&[OsStr::new("add"), OsStr::new("--all")])?;
+            git(&[OsStr::new("commit"), OsStr::new("-F"), message.as_os_str()])?;
+            git(&[OsStr::new("rev-parse"), OsStr::new("HEAD")])
+        };
+        git(&[OsStr::new("init"), OsStr::new("-q")])?;
+        write(
+            &root.join("codec/verification/spec/lakefile.lean"),
+            "package fixture\n",
+        )?;
+        write(
+            &root.join("codec/verification/spec/Spec.lean"),
+            "def value := 1\n",
+        )?;
+        write(
+            &root.join("protocols/consumer/verification/lakefile.lean"),
+            "require spec from \"../../../codec/verification/spec\"\n",
+        )?;
+        let base = commit()?;
+        write(
+            &root.join("codec/verification/spec/Spec.lean"),
+            "def value := 2\n",
+        )?;
+        let spec_commit = commit()?;
+        let unrelated = vec![OsString::from("core/verification")];
+        let (crates, folders) =
+            verification_targets(&root, unrelated.clone(), Some(OsStr::new(&base)))?;
+        assert!(crates.is_empty());
+        let packages = packages(&root)?;
+        let chosen = dependents(&packages, &folders)?;
+        assert!(
+            chosen
+                .iter()
+                .any(|package| package.folder == Path::new("protocols/consumer/verification"))
+        );
+        assert!(verification_targets(&root, Vec::new(), Some(OsStr::new(&spec_commit))).is_err());
+        write(
+            &root.join("codec/src/lib.rs"),
+            "#[macro_export]\nmacro_rules! answer { () => { 2u8 }; }\n",
+        )?;
+        let rust_commit = commit()?;
+        let (crates, _) =
+            verification_targets(&root, unrelated.clone(), Some(OsStr::new(&spec_commit)))?;
+        assert_eq!(
+            crates
+                .iter()
+                .map(|known| known.name.as_str())
+                .collect::<Vec<_>>(),
+            ["codec", "proto-consumer"]
+        );
+        write(
+            &root.join("protocols/consumer/verification/FictionetProtoConsumer/Groups/answer.lean"),
+            "def answer := 2\n",
+        )?;
+        let generated_commit = commit()?;
+        let (crates, _) =
+            verification_targets(&root, unrelated.clone(), Some(OsStr::new(&rust_commit)))?;
+        assert_eq!(
+            crates
+                .iter()
+                .map(|known| known.name.as_str())
+                .collect::<Vec<_>>(),
+            ["proto-consumer"]
+        );
+        write(&root.join("xtask/source.rs"), "fn changed() {}\n")?;
+        commit()?;
+        let (crates, folders) =
+            verification_targets(&root, unrelated, Some(OsStr::new(&generated_commit)))?;
+        assert_eq!(crates.len(), 3);
+        assert_eq!(folders.len(), packages.len());
+        assert!(verification_targets(&root, Vec::new(), Some(OsStr::new("missing-ref"))).is_err());
+        fs::remove_file(message)?;
+        fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn an_exported_macro_change_rejects_a_stale_consumer_translation() -> io::Result<()> {
+        let root = workspace_fixture("macro-consumer")?;
+        let build = root.join("build");
+        fs::create_dir_all(&build)?;
+        let selected = || {
+            verification_targets(&root, vec![OsString::from("codec")], None)
+                .map(|(crates, _)| crates)
+        };
+        translate(&root, &build, false, false, &selected()?)?;
+        let consumer = root.join("protocols/consumer/verification/FictionetProtoConsumer.lean");
+        let before = fs::read(&consumer)?;
+        write(
+            &root.join("codec/src/lib.rs"),
+            "#[macro_export]\nmacro_rules! answer { () => { 2u8 }; }\n",
+        )?;
+        let crates = selected()?;
+        assert_eq!(
+            crates
+                .iter()
+                .map(|known| known.name.as_str())
+                .collect::<Vec<_>>(),
+            ["codec", "proto-consumer"]
+        );
+        assert!(translate(&root, &build, true, false, &crates).is_err());
+        assert_eq!(before, fs::read(&consumer)?);
+        translate(&root, &build, false, false, &crates)?;
+        translate(&root, &build, true, false, &crates)?;
+        fs::remove_dir_all(root)
     }
 
     /// A fresh, empty folder for one test under `$CARGO_TARGET_DIR`.
@@ -2145,6 +2459,39 @@ mod tests {
         assert_ne!(digest(Path::new("/other/lake"))?, last, "another lake");
         fs::remove_dir_all(root)?;
         fs::remove_dir_all(library)
+    }
+
+    #[test]
+    fn equally_named_packages_are_both_loaded_and_built() -> io::Result<()> {
+        let root = scratch("package-names")?;
+        let toolchain = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
+        )?;
+        for (folder, module) in [("first", "First"), ("second", "Second")] {
+            write(
+                &root.join(folder).join("lakefile.lean"),
+                &format!(
+                    "import Lake\nopen Lake DSL\npackage same\n@[default_target] lean_lib {module}\n"
+                ),
+            )?;
+            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            write(
+                &root.join(folder).join(format!("{module}.lean")),
+                "def value : Nat := 0\n",
+            )?;
+        }
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages.iter().collect();
+        let output = root.join("target");
+        let mut session = LakeSession::start(&root, &output, &lake(), &packages, &chosen)?;
+        for package in &chosen {
+            session.build(
+                &root.join(&package.folder),
+                &output.join(format!("{}.log", package.folder.display())),
+            )?;
+        }
+        drop(session);
+        fs::remove_dir_all(root)
     }
 
     #[test]
