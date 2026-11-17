@@ -2,8 +2,10 @@
 //! A message reader retains numbers and positions, including across inputs.
 
 mod emit;
+mod numeral;
 mod syntax;
 pub use emit::{HEAD_END, LAST_CHUNK, PutChunk, PutField, PutRequestLine, PutStatusLine};
+pub use numeral::{Amount, Numeral};
 
 use fictionet_codec::ascii::{hex_value, is_tchar, is_uri_reg_name_char};
 use fictionet_codec::parse::Span;
