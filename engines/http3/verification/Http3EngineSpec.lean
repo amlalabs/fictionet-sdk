@@ -2,6 +2,7 @@ import Std
 import Http3ProtoSpec
 import Http3Writing
 import Http3Fields
+import Http3Message
 import QpackProtoSpec
 import Http3EngineSpec.QpackStreams
 import Http3EngineSpec.ProtocolState
@@ -698,6 +699,9 @@ structure Stream where
   receiving : Message := {}
   sending : Message := {}
   requestFields : List FieldLine := []
+  /-- The actual URI-owner input for a locally generated request. It is not
+  reconstructed from the fields later in a completion proof. -/
+  requestTarget : Option HttpSemantics.TargetControl := none
   processed : Bool := false
   peerAskedRejected : Bool := false
   cancellationNotified : Bool := false
@@ -1885,20 +1889,55 @@ the explicit override is the permitted choice to exceed it. -/
 def WithinPeerFieldLimit (s : Connection) (fs : List FieldLine) (overrideLimit : Bool) : Prop :=
   overrideLimit = true ∨ ∀ n, s.peerSettings.fields = some n → fieldSize fs ≤ n
 
-/-- RFC 9114 section 4.3.1: exact request-target metadata is supplied by
-the HTTP application rather than inferred from a free authority-valid flag. -/
-structure Target where
-  scheme : Option Bytes
-  authority : Option Bytes
-  path : Option Bytes
-  deriving DecidableEq, Repr
+/-- RFC 9110 sections 6.2 and 7.1: source control data belongs to the URI
+owner. Use the shared representation, including method and the original
+path/query, rather than another tuple of already-spelled pseudo-headers. -/
+abbrev Target := HttpSemantics.TargetControl
 
-/-- RFC 9114 section 4.3.1: direct requests use :authority when present,
-and MUST omit it when the request target has no authority component. -/
-def TargetMatches (target : Target) (fields : List FieldLine) : Prop :=
-  values fields ":scheme" = target.scheme.toList ∧
-  values fields ":authority" = target.authority.toList ∧
-  values fields ":path" = target.path.toList
+/-- RFC 9114 section 4.3.1: direct request generation follows the shared
+target rule. The old equality to an optional path rejected the required slash
+or OPTIONS asterisk when the original URI path was empty. This endpoint keeps
+its normal choice to send :authority when the actual target supplies it. -/
+def TargetMatches (requiresAuthority : Bytes → Prop) (target : Target)
+    (fields : List FieldLine) : Prop := by
+  classical
+  exact target.source = .direct ∧
+    Http3Spec.Message.targetCheck
+      (fun scheme => decide (requiresAuthority (Http3Spec.protocolBytes scheme)))
+      target (Http3Spec.Fields.projectFields fields) = true ∧
+    HttpSemantics.evaluatedValues (Http3Spec.Fields.projectFields fields) (HttpSemantics.ascii ":authority") =
+      target.authority.toList
+
+theorem targetMatches_shared {requiresAuthority : Bytes → Prop} {target : Target}
+    {fields : List FieldLine} (accepted : TargetMatches requiresAuthority target fields) :
+    HttpSemantics.RequestControlSent .http3
+      (fun scheme => @decide (requiresAuthority (Http3Spec.protocolBytes scheme)) (Classical.propDecidable _))
+      target (Http3Spec.Fields.projectFields fields) :=
+  (Http3Spec.Message.targetCheck_meaning _ _ _).mp accepted.2.1
+
+def emptyPathTarget (method : String) : Target :=
+  ⟨HttpSemantics.ascii method, HttpSemantics.ascii "https", some (HttpSemantics.ascii "example.com"), [], .direct⟩
+
+def targetFields (method path : String) : List FieldLine :=
+  [⟨ascii ":method", ascii method, false⟩, ⟨ascii ":scheme", ascii "https", false⟩,
+    ⟨ascii ":authority", ascii "example.com", false⟩, ⟨ascii ":path", ascii path, false⟩]
+
+example : TargetMatches (fun _ => False) (emptyPathTarget "GET") (targetFields "GET" "/") := by
+  refine ⟨rfl, ?_, by decide +kernel⟩
+  simp only [decide_false]
+  decide +kernel
+
+example : TargetMatches (fun _ => False) (emptyPathTarget "OPTIONS") (targetFields "OPTIONS" "*") := by
+  refine ⟨rfl, ?_, by decide +kernel⟩
+  simp only [decide_false]
+  decide +kernel
+
+example : ¬ TargetMatches (fun _ => False) (emptyPathTarget "GET") (targetFields "GET" "") := by
+  intro accepted
+  have spelling := accepted.2.1
+  simp only [decide_false] at spelling
+  revert spelling
+  decide +kernel
 
 /-- RFC 9114 sections 3.1, 3.3, 4.1, 5.2 and 10.9: clients open exactly
 one authenticated request per fresh stream, use known peer limits, and apply
@@ -1907,18 +1946,20 @@ def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
     (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
   VarInt id ∧ id % 4 = 0 ∧ Allocated s .bidi id ∧
-  RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches target fields ∧
+  RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches c.http.mandatoryAuthority target fields ∧
   (target.authority = none → values fields "host" = []) ∧ c.http.authoritative fields ∧
   (s.earlyPending = true → c.http.replaySafe fields) ∧
   EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit
 
 /-- RFC 9114 section 4.1: a local request starts the sending direction
 without waiting for any response bytes. -/
-def sendRequest (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
+def sendRequest (c : Config) (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
     (sec : Section) : Connection :=
   let m : Message := { phase := .body, fields := fields, length := contentLength fields }
   let s' := { s with availableBidi := none }
-  let s' := putStream s' id { kind := .request, isLocal := true, sending := m, requestFields := fields }
+  let s' := putStream s' id
+    { kind := .request, isLocal := true, sending := m,
+      requestFields := fields, requestTarget := some target }
   emit (afterSendSection c s' id sec) [.frame id (.headers sec)] []
 
 /-- RFC 9114 sections 4.1 and 4.6: the sending direction is a response
@@ -2377,7 +2418,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | request (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
       (sec : Section) (overrideLimit : Bool)
       (valid : CanRequest c s id target fields sec overrideLimit) :
-      CoreStep c s (.request id target fields sec overrideLimit) (sendRequest c s id fields sec)
+      CoreStep c s (.request id target fields sec overrideLimit) (sendRequest c s id target fields sec)
   | headers (s next : Connection) (id : Nat) (fields : List FieldLine) (sec : Section)
       (overrideLimit : Bool) (valid : sendHeaders c s id fields sec overrideLimit = some next) :
       CoreStep c s (.headers id fields sec overrideLimit) next
