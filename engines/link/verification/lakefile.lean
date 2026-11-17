@@ -23,6 +23,8 @@ package linkEngineSpec where
 
 @[default_target] lean_lib LinkDerived
 
+@[default_target] lean_lib LinkNeighbor
+
 @[default_target] lean_lib TimerCapacity
 
 @[default_target] lean_lib WorkCapacity

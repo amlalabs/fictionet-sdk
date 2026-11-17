@@ -314,6 +314,43 @@ theorem move_to_back_loop_spec (inst : core.cmp.PartialEq T T) (target : T)
         · simpa [consume, hit] using chosen
       · omega
 
+/-- Move the first matching item after every nonmatching item. No new
+queue entry is allocated, including when the queue is full. -/
+theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
+    (p : T → Bool) (pure : ∀ item, inst.eq item target = ok (p item))
+    (q : queue.Queue T N) (xs : List T) (held : Holds q xs) :
+    ∃ next, queue.Queue.move_to_back inst q target = ok next ∧
+      Holds next (xs.filter (fun item => !p item) ++ (xs.find? p).toList) := by
+  obtain ⟨remaining, length_call, length_value⟩ := len_spec q xs held
+  obtain ⟨q1, selected, loop_call, loop_held, loop_selected⟩ :=
+    move_to_back_loop_spec inst target p pure xs [] none q remaining
+      (by simpa only [List.append_nil] using held) length_value
+  have semantics := consume_spec p xs [] none
+  have q1held : Holds q1 (xs.filter (fun item => !p item)) := by
+    simpa only [semantics.1, List.nil_append] using loop_held
+  have chosen : selected = xs.find? p := by simpa only [semantics.2, first] using loop_selected
+  unfold queue.Queue.move_to_back
+  rw [length_call, bind_ok, loop_call, bind_ok]
+  simp only [uncurry_apply_pair, chosen]
+  cases found : xs.find? p with
+  | none =>
+    exact ⟨q1, rfl, by simpa only [found, Option.toList_none, List.append_nil] using q1held⟩
+  | some item =>
+    have member : item ∈ xs := List.mem_of_find?_eq_some found
+    have hit : p item = true := List.find?_some found
+    have shorter : (xs.filter (fun value => !p value)).length < xs.length := by
+      apply List.length_filter_lt_length_iff_exists.mpr
+      exact ⟨item, member, by simp only [hit, Bool.not_true, Bool.false_eq_true, not_false_eq_true]⟩
+    have room : (xs.filter (fun value => !p value)).length < N.val :=
+      Nat.lt_of_lt_of_le shorter held.2.1
+    obtain ⟨result, next, push, outcome⟩ := push_spec q1 _ q1held item
+    rcases outcome with good | full
+    · obtain ⟨_, _, nextHeld⟩ := good
+      exact ⟨next, by simp only [push, bind_ok, uncurry_apply_pair],
+        by simpa only [found, Option.toList_some] using nextHeld⟩
+    · omega
+
+#print axioms move_to_back_spec
 #print axioms push_spec
 #print axioms pop_spec
 

@@ -39,4 +39,16 @@ theorem byte_array_eq {n : Usize} (a b : Array U8 n) :
 #print axioms span_eq
 #print axioms byte_array_eq
 
+theorem byte_array_eq_value {n : Usize} (a b : Array U8 n) :
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b = ok (a.val == b.val) := by
+  obtain ⟨same, call, meaning⟩ := byte_array_eq a b
+  have arrays : a.val = b.val ↔ a = b :=
+    ⟨fun h => Aeneas.Std.Array.ext a b h, fun h => congrArg Aeneas.Std.Array.val h⟩
+  have value : same = (a.val == b.val) := by
+    apply Bool.eq_iff_iff.mpr
+    simpa only [beq_iff_eq, arrays] using meaning
+  exact value ▸ call
+
+#print axioms byte_array_eq_value
+
 end CodecMeaning
