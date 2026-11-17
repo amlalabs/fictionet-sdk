@@ -246,7 +246,11 @@ def AckCommits (cfg : ServerConfig) (db db' : ServerDb) (now : Nat) (rxIface : I
     (req.ciaddr ≠ 0 → ¬ cfg.authority req.ciaddr →
       ∃ b, db.binding k = some b ∧ b.addr = req.ciaddr ∧ b.expiry = b'.expiry)) ∧
   db'.unavailable = db.unavailable ∧
-  (∀ k', k' ≠ k → db'.binding k' = db.binding k')
+  -- RFC 2131 section 4.3.4 recommends retaining initialization history;
+  -- it does not require keeping released or expired records forever.
+  -- Eviction may remove only a closed record, never another active lease.
+  (∀ k', k' ≠ k → db'.binding k' = db.binding k' ∨
+    (db.active now k' = none ∧ db'.binding k' = none))
 
 /-- One server step at time `now` on receiving `req` on the interface with
 address `rxIface` (RFC 2131 §3.1, §3.2, §3.4, §4.2, §4.3): the reply it
