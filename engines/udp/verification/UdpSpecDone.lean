@@ -1105,4 +1105,26 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
 
 #print axioms reachable_progress
 
+/-- Every execution of the three drains frees the command and report slots.
+The result applies to an implementation's execution, not just an available
+choice of spec transitions. -/
+theorem Run.drains_room {s t : State} {obs : List Observation}
+    (run : Run s [.drainAnswer, .drainIp, .drainIp] obs t) :
+    userRoom t = true ∧ t.report = none := by
+  cases run with
+  | cons first rest =>
+    cases first
+    cases rest with
+    | cons second rest =>
+      cases second
+      cases rest with
+      | cons third rest =>
+        cases third
+        cases rest
+        simp only [answerOutput]
+        rcases hp : s.pending with _ | x <;> rcases hr : s.report with _ | r <;>
+          cases ht : s.ipTurn <;> simp [ipOutput, userRoom]
+
+#print axioms Run.drains_room
+
 end UdpSpec
