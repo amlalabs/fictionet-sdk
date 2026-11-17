@@ -18,3 +18,5 @@ package http1Spec where
 @[default_target] lean_lib Http1Shared
 
 @[default_target] lean_lib Http1Reference
+
+@[default_target] lean_lib Http1ContentCuts
