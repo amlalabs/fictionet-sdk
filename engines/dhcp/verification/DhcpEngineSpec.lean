@@ -875,13 +875,19 @@ inductive ProbeResult where
   deriving DecidableEq, Repr
 
 /-- RFC 2131 sections 3.1, 3.2 and 4.4.1: a clear checked address becomes
-usable; announce it and report replacement of a previously expired address. -/
+usable; announce it and report replacement of a previously expired address.
+A new allocation supersedes an old reboot NAK for that address; other
+invalidated remembered addresses remain unavailable for reboot fallback. -/
 def bindClient (c : ClientConfig) (s : ClientState) (l : Lease) : ClientState :=
   let changed := match s.previousAddress with
     | some old => if old != l.configuration.address then
         [ClientOutput.notice (.addressChanged old l.configuration.address)] else []
     | none => []
-  { s with phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none, outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
+  { s with
+    phase := .bound, lease := some l, remembered := none, candidate := none, nextAt := none, chosen := none, offers := [], chooseAt := none,
+    forbiddenRemembered := if s.phase == .requesting then
+      s.forbiddenRemembered.filter (· != l.configuration.address) else s.forbiddenRemembered,
+    outputs := s.outputs ++ [.notice (.initialized l.configuration), .announceAddress l.configuration.address c.hwAddr] ++ changed }
 
 /-- RFC 2131 sections 3.1 and 4.4.1: DECLINE is mandatory after conflict,
 then at least ten seconds plus startup jitter precede another DISCOVER. -/
