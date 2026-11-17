@@ -14,7 +14,6 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoHpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_TextState
 public import FictionetProtoHpack.Groups.hpack_LiteralParser_Insts_Fictionet_codecParseParseLiteralError_reset
@@ -36,9 +35,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Kind]
@@ -499,10 +495,13 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
       if self.strings.coded
       then ok (0#usize, { self with state := s })
       else
-        let i ← lift (core.num.U64.saturating_sub self.strings.left 1#u64)
-        let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i
-        match r with
-        | core.result.Result.Ok left =>
+        let remaining ←
+          lift (core.num.U64.saturating_sub self.strings.left 1#u64)
+        let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+        if remaining > i
+        then ok (0#usize, { self with state := s })
+        else
+          let left ← lift (UScalar.cast .Usize remaining)
           let i1 := Slice.len bytes
           let i2 ← lift (core.cmp.impls.OrdUsize.min i1 left)
           let i3 ←
@@ -520,7 +519,6 @@ def hpack.Representations.Insts.Fictionet_codecParseBytewise.run
                 self.strings bytes1
             let i4 ← lift (core.num.Usize.saturating_add self.position count)
             ok (count, { self with strings := lp, state := s, position := i4 })
-        | core.result.Result.Err _ => ok (0#usize, { self with state := s })
     else ok (0#usize, { self with state := s })
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::Representations}]

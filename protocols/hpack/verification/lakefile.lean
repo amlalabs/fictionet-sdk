@@ -12,3 +12,4 @@ package protoHpack where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoHpack
+@[default_target] lean_lib HpackParserWork

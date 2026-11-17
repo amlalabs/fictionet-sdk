@@ -983,15 +983,20 @@ def ssCell (area : SsArea) (k : Kind) (b : Nat) : Option Nat :=
 /-- The code state while reading: the registrations designated as G0 to G3,
 as C0 and as C1, and the element invoked in GL. -/
 structure State where
-  g : Nat → Option Nat
+  graphics : List (Nat × Nat)
   c0 : Option Nat
   c1 : Option Nat
   gl : Nat
 
+/-- Current designations, one row per configured element. Replacing a row
+does not retain a chain of prior function updates. -/
+def State.g (st : State) (i : Nat) : Option Nat :=
+  (st.graphics.find? (fun row => row.1 == i)).map (·.2)
+
 /-- X.690 8.23.5.2, Table 3: the assumed G0, invoked in GL, and the assumed
 C0 and C1. -/
 def StringType.initial (T : StringType) : State :=
-  ⟨fun i => if i == 0 then some T.g0 else none, T.c0, T.c1, 0⟩
+  ⟨[(0, T.g0)], T.c0, T.c1, 0⟩
 
 /-- Entry `r` of kind `k` designated as element `i` (ECMA-35 14.2, 14.3: it
 supersedes the set that was there). -/
@@ -999,7 +1004,7 @@ def State.designate (st : State) (k : Kind) (i r : Nat) : State :=
   match k with
   | .c0 => { st with c0 := some r }
   | .c1 => { st with c1 := some r }
-  | _ => { st with g := fun j => if j == i then some r else st.g j }
+  | _ => { st with graphics := (i, r) :: st.graphics.filter (fun row => row.1 != i) }
 
 /-- The graphic set designated as element `i`: its registration and entry. -/
 def State.set? (reg : Register) (st : State) (i : Nat) : Option (Nat × Entry) :=
@@ -1735,7 +1740,7 @@ theorem read_derStep (h : reg.Sound) {st st' : State} {x : Elem} {out : List Nat
             obtain ⟨hst1, k, hk, hread⟩ := read_invoke (T := T) (area := area) hinv
             obtain ⟨hmem, hent, hdef'⟩ := Register.lowest?_spec hl
             have hgi : (st.designate d.kind d.element r).g d.element = some r := by
-              cases hd : d.kind <;> simp [hd, Kind.isGraphic] at hdk <;> simp [State.designate]
+              cases hd : d.kind <;> simp [hd, Kind.isGraphic] at hdk <;> simp [State.designate, State.g]
             obtain ⟨hlen, hcells⟩ :=
               read_cells (T := T) (area := area) (st := st1) h he hg ha (by rw [hst1]; exact hgi)
             dsimp only

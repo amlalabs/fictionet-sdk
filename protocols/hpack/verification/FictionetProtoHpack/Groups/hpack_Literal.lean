@@ -10,7 +10,6 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHuffman.Groups.huffman_Body
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger
 public import FictionetProtoPrefixInt.Groups.prefix_int_PutInteger_new
-public import FictionetProtoHpack.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoHpack.Groups.hpack_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,9 +26,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::Literal]
@@ -103,32 +99,6 @@ def hpack.Literal.Insts.CoreCmpEq : core.cmp.Eq hpack.Literal := {
   assert_fields_are_eq := hpack.Literal.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Literal.emitter.closure := Unit
-
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
-def
-  hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : hpack.Literal.emitter.closure)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result hpack.Error
-  := do
-  ok hpack.Error.TooLong
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter::{closure}}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def
-  hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce hpack.Literal.emitter.closure
-  core.num.error.TryFromIntError hpack.Error := {
-  call_once :=
-    hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-}
-
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Literal}::emitter]:
     Source: 'protocols/hpack/src/hpack.rs'
     Visibility: public -/
@@ -144,25 +114,24 @@ def hpack.Literal.emitter
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let i := Slice.len val
-    let r1 ← U64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i
-    let r2 ←
-      core.result.Result.map_err
-        hpack.Literal.emitter.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-        r1 ()
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let i1 ← if self.huffman
+    let i1 ← lift (UScalar.cast .U128 i)
+    let i2 ← lift (UScalar.cast .U128 core.num.U64.MAX)
+    if i1 > i2
+    then ok (core.result.Result.Err hpack.Error.TooLong)
+    else
+      let i3 := Slice.len val
+      let length ← lift (UScalar.cast .U64 i3)
+      let i4 ← if self.huffman
                  then ok 128#u8
                  else ok 0#u8
-      let r3 ←
-        fictionet_proto_prefix_int.prefix_int.PutInteger.new 7#u8 i1 val1
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
+      let r1 ←
+        fictionet_proto_prefix_int.prefix_int.PutInteger.new 7#u8 i4 length
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
         let pb ← fictionet_codec.emit.PutBytes.new val
         let s ←
-          fictionet_codec.parse.Seq.new val2
+          fictionet_codec.parse.Seq.new val1
             (fictionet_proto_huffman.huffman.Body.Plain pb)
         ok (core.result.Result.Ok s)
       | core.ops.control_flow.ControlFlow.Break residual =>
@@ -171,12 +140,6 @@ def hpack.Literal.emitter
           fictionet_proto_prefix_int.prefix_int.PutInteger
           fictionet_proto_huffman.huffman.Body)
           hpack.Error.Insts.CoreConvertFromError residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (fictionet_codec.parse.Seq
-        fictionet_proto_prefix_int.prefix_int.PutInteger
-        fictionet_proto_huffman.huffman.Body) (core.convert.FromSame
-        hpack.Error) residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       (fictionet_codec.parse.Seq

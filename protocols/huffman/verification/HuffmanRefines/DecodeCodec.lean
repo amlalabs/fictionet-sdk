@@ -55,11 +55,70 @@ noncomputable def feed : List UInt8 → huffman.Decode → List UInt8 → Except
       | .error e => .error e
     | _ => .ok (acc, d)
 
+/-- Accumulate decoded octets last first. A drain never traverses the
+output produced by previous input bytes. -/
+noncomputable def drainReversed : Nat → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+  | 0, d, acc => .ok (acc, d)
+  | k + 1, d, acc =>
+    match (huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next d).match with
+    | .ok (some (.Ok s), d') => drainReversed k d' (oct s :: acc)
+    | .ok (some (.Err e), _) => .error (errorOf e)
+    | .ok (none, d') => .ok (acc, d')
+    | _ => .ok (acc, d)
+
+noncomputable def feedReversed : List UInt8 → huffman.Decode → List UInt8 → Except Interface.Error (List UInt8 × huffman.Decode)
+  | [], d, acc => .ok (acc, d)
+  | b :: bs, d, acc =>
+    match (huffman.Decode.Insts.Fictionet_codecParseBytewise.byte d (nativeByte b)).match with
+    | .ok d' =>
+      match drainReversed 3 d' acc with
+      | .ok (acc', d'') => feedReversed bs d'' acc'
+      | .error e => .error e
+    | _ => .ok (acc, d)
+
+def orderedResult : Except Interface.Error (List UInt8 × huffman.Decode) →
+    Except Interface.Error (List UInt8 × huffman.Decode)
+  | .ok (out, d) => .ok (out.reverse, d)
+  | .error e => .error e
+
+theorem drainReversed_eq (fuel : Nat) (d : huffman.Decode) (acc : List UInt8) :
+    orderedResult (drainReversed fuel d acc) = drain fuel d acc.reverse := by
+  induction fuel generalizing d acc with
+  | zero => rfl
+  | succ fuel ih =>
+      simp only [drainReversed, drain]
+      split
+      · rename_i symbol next step
+        simpa only [List.reverse_cons] using ih next (oct symbol :: acc)
+      · rfl
+      · rfl
+      · rfl
+
+theorem feedReversed_eq (input : List UInt8) (d : huffman.Decode) (acc : List UInt8) :
+    orderedResult (feedReversed input d acc) = feed input d acc.reverse := by
+  induction input generalizing d acc with
+  | nil => rfl
+  | cons byte rest ih =>
+      simp only [feedReversed, feed]
+      split
+      · rename_i next byteStep
+        have drained := drainReversed_eq 3 next acc
+        cases result : drainReversed 3 next acc with
+        | error error =>
+            simp only [result, orderedResult] at drained
+            rw [← drained]
+            rfl
+        | ok pair =>
+            simp only [result, orderedResult] at drained
+            rw [← drained]
+            exact ih pair.2 pair.1
+      · rfl
+
 /-- `new`, `feed`, then `end`. -/
 noncomputable def decodeWith (data : List UInt8) : Except Interface.Error (List UInt8) :=
   match huffman.Decode.new.match with
   | .ok d0 =>
-    match feed data d0 [] with
+    match orderedResult (feedReversed data d0 []) with
     | .ok (out, d) =>
       match (huffman.Decode.end d).match with
       | .ok (.Ok (), _) => .ok out
@@ -128,10 +187,10 @@ theorem decodeWith_cases (data : List UInt8) :
   rcases feed_spec data [] [] d0 h0 with ⟨out, d, hf, hr⟩ | ⟨hf, rest⟩
   · obtain ⟨d', he⟩ := end_spec _ _ d hr
     refine Or.inl ⟨out, d.state.val, ?_, by simpa using hr.2.2.2.2⟩
-    simp only [decodeWith, hn, Result.match.ok, hf, he]
+    simp only [decodeWith, feedReversed_eq, List.reverse_nil, hn, Result.match.ok, hf, he]
     by_cases hp : Padded d.state.val <;> simp [hp, errorOf]
   · refine Or.inr ⟨?_, by simpa using rest⟩
-    simp only [decodeWith, hn, Result.match.ok, hf]
+    simp only [decodeWith, feedReversed_eq, List.reverse_nil, hn, Result.match.ok, hf]
 
 theorem decode_obligation (data s : List UInt8) :
     decodeWith data = .ok s ↔ HuffmanDecodesTo data s := by

@@ -4,6 +4,8 @@ public import EntropySpec
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Executable rejection sampling within the existing keystream. The budget
 is precisely the number of complete words remaining, not a retry policy.
 The second result counts 64-bit draws, including rejected words. Generator
@@ -68,6 +70,20 @@ theorem scan_first (G : Generator) (s : Stream) (bound index remaining first : N
         (fun k lo hi => reject k (by omega) hi)
 
 def remaining (s : Stream) : Nat := (keystreamLength - s.pos) / 8
+
+/-- Every attempted word fits the existing stream boundary. This is the
+bridge from the mathematical search index to the machine generator counter. -/
+theorem word_fits (s : Stream) (index : Nat) (within : s.pos ≤ keystreamLength)
+    (attempted : index < remaining s) : s.pos + 8 * (index + 1) ≤ keystreamLength := by
+  unfold remaining at attempted
+  omega
+
+theorem block_counter_fits (s : Stream) (index offset : Nat)
+    (within : s.pos ≤ keystreamLength) (attempted : index < remaining s) (byte : offset < 8) :
+    (s.pos + 8 * index + offset) / 64 < 2 ^ 64 := by
+  have fits := word_fits s index within attempted
+  unfold keystreamLength at fits
+  omega
 
 def draw (G : Generator) (s : Stream) (bound : Nat) : Option (Nat × Stream) × Nat :=
   if s.pos ≤ keystreamLength then

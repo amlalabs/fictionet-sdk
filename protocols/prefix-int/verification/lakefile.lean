@@ -13,3 +13,5 @@ package protoPrefixInt where
 @[default_target] lean_lib FictionetProtoPrefixInt
 @[default_target] lean_lib SpecFacts
 @[default_target] lean_lib Refines
+@[default_target] lean_lib PrefixIntWork where
+  roots := #[`Refines.Work]
