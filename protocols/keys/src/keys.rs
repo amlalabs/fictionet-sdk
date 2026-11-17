@@ -240,33 +240,35 @@ impl Kind {
     }
     fn field(self, slot: usize) -> &'static str {
         use Kind::*;
-        let names: &[&str] = match self {
-            PrivateKeyInfo => &[
-                "version",
-                "algorithm",
-                "private key",
-                "attributes",
-                "public key",
-            ],
-            EcPrivateKey => &["version", "private key", "parameters", "public key"],
-            RsaPrivateKey => &[
-                "version",
-                "modulus",
-                "public exponent",
-                "private exponent",
-                "prime one",
-                "prime two",
-                "exponent one",
-                "exponent two",
-                "coefficient",
-                "other prime infos",
-            ],
-            OtherPrimeInfo => &["prime", "exponent", "coefficient"],
-            AlgorithmIdentifier => &["algorithm", "parameters"],
-            Attribute => &["type", "values"],
-            _ => &[],
-        };
-        names.get(slot).copied().unwrap_or("value")
+        match (self, slot) {
+            (PrivateKeyInfo, 0) => "version",
+            (PrivateKeyInfo, 1) => "algorithm",
+            (PrivateKeyInfo, 2) => "private key",
+            (PrivateKeyInfo, 3) => "attributes",
+            (PrivateKeyInfo, 4) => "public key",
+            (EcPrivateKey, 0) => "version",
+            (EcPrivateKey, 1) => "private key",
+            (EcPrivateKey, 2) => "parameters",
+            (EcPrivateKey, 3) => "public key",
+            (RsaPrivateKey, 0) => "version",
+            (RsaPrivateKey, 1) => "modulus",
+            (RsaPrivateKey, 2) => "public exponent",
+            (RsaPrivateKey, 3) => "private exponent",
+            (RsaPrivateKey, 4) => "prime one",
+            (RsaPrivateKey, 5) => "prime two",
+            (RsaPrivateKey, 6) => "exponent one",
+            (RsaPrivateKey, 7) => "exponent two",
+            (RsaPrivateKey, 8) => "coefficient",
+            (RsaPrivateKey, 9) => "other prime infos",
+            (OtherPrimeInfo, 0) => "prime",
+            (OtherPrimeInfo, 1) => "exponent",
+            (OtherPrimeInfo, 2) => "coefficient",
+            (AlgorithmIdentifier, 0) => "algorithm",
+            (AlgorithmIdentifier, 1) => "parameters",
+            (Attribute, 0) => "type",
+            (Attribute, 1) => "values",
+            _ => "value",
+        }
     }
 }
 
