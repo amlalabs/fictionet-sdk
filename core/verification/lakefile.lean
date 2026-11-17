@@ -4,6 +4,7 @@ open Lake DSL
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 require domainNamesSpec from "../../specs/domain-names"
 require serialArithmeticSpec from "serial-spec"
+require sharedRttSpec from "rtt-spec"
 
 package coreProofs where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
@@ -27,3 +28,9 @@ package coreProofs where
 @[default_target] lean_lib Serial
 
 @[default_target] lean_lib SerialFacts
+
+@[default_target] lean_lib RttProofs
+
+@[default_target] lean_lib RttFacts
+
+@[default_target] lean_lib RttAdapter

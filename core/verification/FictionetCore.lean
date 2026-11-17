@@ -4814,6 +4814,481 @@ def queue.Queue.pop
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
+/-- [fictionet_core::rtt::SCALE]
+    Source: 'core/src/rtt.rs' -/
+@[global_simps, irreducible] def rtt.SCALE : Std.U128 := 65536#u128
+
+/-- [fictionet_core::rtt::HORIZON]
+    Source: 'core/src/rtt.rs' -/
+@[global_simps, irreducible]
+def rtt.HORIZON : Std.U128 := 18446744073709551616#u128
+
+/-- [fictionet_core::rtt::minimum]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.minimum (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
+  if a < b
+  then ok a
+  else ok b
+
+/-- [fictionet_core::rtt::maximum]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.maximum (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
+  if a < b
+  then ok b
+  else ok a
+
+/-- [fictionet_core::rtt::subtract]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.subtract (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
+  if a < b
+  then ok 0#u128
+  else a - b
+
+/-- [fictionet_core::rtt::Interval]
+    Source: 'core/src/rtt.rs' -/
+structure rtt.Interval where
+  lower : Std.U128
+  upper : Std.U128
+
+/-- [fictionet_core::rtt::Estimate]
+    Source: 'core/src/rtt.rs' -/
+structure rtt.Estimate where
+  smoothed : rtt.Interval
+  variation : rtt.Interval
+
+/-- [fictionet_core::rtt::first]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.first (sample : Std.U64) : Result rtt.Estimate := do
+  let i ← lift (UScalar.cast .U128 sample)
+  let value ← i * rtt.SCALE
+  let i1 ← value / 2#u128
+  ok
+    {
+      smoothed := { lower := value, upper := value },
+      variation := { lower := i1, upper := i1 }
+    }
+
+/-- [fictionet_core::rtt::next]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.next
+  (before : rtt.Estimate) (sample : Std.U64) : Result rtt.Estimate := do
+  let i ← lift (UScalar.cast .U128 sample)
+  let value ← i * rtt.SCALE
+  let i1 ← rtt.subtract before.smoothed.lower value
+  let i2 ← rtt.subtract value before.smoothed.upper
+  let lower ← rtt.maximum i1 i2
+  let i3 ← rtt.subtract before.smoothed.upper value
+  let i4 ← rtt.subtract value before.smoothed.lower
+  let upper ← rtt.maximum i3 i4
+  let i5 ← 7#u128 * before.smoothed.lower
+  let i6 ← i5 + value
+  let i7 ← i6 / 8#u128
+  let i8 ← 7#u128 * before.smoothed.upper
+  let i9 ← i8 + value
+  let i10 ← i9 + 7#u128
+  let i11 ← i10 / 8#u128
+  let i12 ← 3#u128 * before.variation.lower
+  let i13 ← i12 + lower
+  let i14 ← i13 / 4#u128
+  let i15 ← 3#u128 * before.variation.upper
+  let i16 ← i15 + upper
+  let i17 ← i16 + 3#u128
+  let i18 ← i17 / 4#u128
+  ok
+    {
+      smoothed := { lower := i7, upper := i11 },
+      variation := { lower := i14, upper := i18 }
+    }
+
+/-- [fictionet_core::rtt::TcpConfig]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+structure rtt.TcpConfig where
+  granularity : Std.U64
+  initial_rto : Std.U64
+  minimum : Std.U64
+  maximum : Option Std.U64
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::TcpConfig}::new]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.TcpConfig.new
+  (granularity : Std.U64) (initial_rto : Std.U64) (floor : Std.U64)
+  (ceiling : Option Std.U64) :
+  Result (Option rtt.TcpConfig)
+  := do
+  if granularity = 0#u64
+  then ok none
+  else
+    if floor < 1000#u64
+    then ok none
+    else
+      if initial_rto < floor
+      then ok none
+      else
+        match ceiling with
+        | none =>
+          ok (some
+            { granularity, initial_rto, minimum := floor, maximum := none })
+        | some cap =>
+          if cap < 60000#u64
+          then ok none
+          else
+            if initial_rto > cap
+            then ok none
+            else
+              ok (some
+                {
+                  granularity,
+                  initial_rto,
+                  minimum := floor,
+                  maximum := ceiling
+                })
+
+/-- [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}::default]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.TcpConfig.Insts.CoreDefaultDefault.default : Result rtt.TcpConfig := do
+  ok
+    {
+      granularity := 1#u64,
+      initial_rto := 1000#u64,
+      minimum := 1000#u64,
+      maximum := (some 60000#u64)
+    }
+
+/-- Trait implementation: [fictionet_core::rtt::{impl core::default::Default for fictionet_core::rtt::TcpConfig}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.TcpConfig.Insts.CoreDefaultDefault : core.default.Default rtt.TcpConfig
+  := {
+  default := rtt.TcpConfig.Insts.CoreDefaultDefault.default
+}
+
+/-- [fictionet_core::rtt::limit_duration]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.limit_duration
+  (cfg : rtt.TcpConfig) (duration : Std.U128) : Result Std.U128 := do
+  let i ← lift (UScalar.cast .U128 cfg.minimum)
+  let floor ← rtt.maximum i duration
+  let bounded ←
+    match cfg.maximum with
+    | none => ok floor
+    | some cap =>
+      do
+      let i1 ← lift (UScalar.cast .U128 cap)
+      rtt.minimum i1 floor
+  rtt.minimum rtt.HORIZON bounded
+
+/-- [fictionet_core::rtt::timeout]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.timeout
+  (cfg : rtt.TcpConfig) (estimate : rtt.Estimate) : Result Std.U128 := do
+  let i ← lift (UScalar.cast .U128 cfg.granularity)
+  let i1 ← i * rtt.SCALE
+  let i2 ← 4#u128 * estimate.variation.upper
+  let variation ← rtt.maximum i1 i2
+  let i3 ← estimate.smoothed.upper + variation
+  let i4 ← i3 + rtt.SCALE
+  let i5 ← i4 - 1#u128
+  let duration ← i5 / rtt.SCALE
+  rtt.limit_duration cfg duration
+
+/-- [fictionet_core::rtt::TcpSample]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+structure rtt.TcpSample where
+  sent_at : Std.U64
+  acknowledged_at : Std.U64
+  retransmitted : Bool
+  timestamp_disambiguated : Bool
+
+/-- [fictionet_core::rtt::eligible]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.eligible (observation : rtt.TcpSample) : Result Bool := do
+  if observation.acknowledged_at < observation.sent_at
+  then ok false
+  else
+    ok ((¬ observation.retransmitted) || observation.timestamp_disambiguated)
+
+/-- [fictionet_core::rtt::Eligible]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Eligible := Unit
+
+/-- Trait declaration: [fictionet_core::table::Matches]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Matches (Self : Type _) (K : Type _) where
+  «matches» : Self → K → Result Bool
+
+/-- [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}::matches]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
+  (self : rtt.Eligible) (observation : rtt.TcpSample) : Result Bool := do
+  rtt.eligible observation
+
+/-- Trait implementation: [fictionet_core::rtt::{impl fictionet_core::table::Matches<fictionet_core::rtt::TcpSample> for fictionet_core::rtt::Eligible}]
+    Source: 'core/src/rtt.rs' -/
+@[reducible]
+def rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample : table.Matches
+  rtt.Eligible rtt.TcpSample := {
+  «matches» := rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample.matches
+}
+
+/-- [fictionet_core::table::Table]
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
+  rows : Array (Option (K × V)) N
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def table.Table.find_loop.body
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  if «at» < N
+  then
+    let o ← Array.index_usize self.rows «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (key, _) := p
+                  MatchesInst.«matches» wanted key
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[rust_loop]
+def table.Table.find_loop
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
+    «at»
+
+/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
+    Source: 'core/src/table.rs'
+    Visibility: public -/
+@[reducible]
+def table.Table.find
+  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
+  table.Matches M K) (self : table.Table K V N) (wanted : M) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find_loop MatchesInst self wanted 0#usize
+
+/-- [fictionet_core::rtt::select_tcp]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.select_tcp
+  {N : Std.Usize} (available : table.Table rtt.TcpSample Unit N) :
+  Result (Option Std.Usize)
+  := do
+  table.Table.find rtt.Eligible.Insts.Fictionet_coreTableMatchesTcpSample
+    available ()
+
+/-- [fictionet_core::rtt::TimerOutcome]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive rtt.TimerOutcome where
+| Deadline : Std.U64 → rtt.TimerOutcome
+| Lifetime : Std.U64 → rtt.TimerOutcome
+
+/-- [fictionet_core::rtt::deadline]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.deadline
+  (time : Std.U128) (idle_deadline : Std.U64) : Result rtt.TimerOutcome := do
+  let i ← lift (UScalar.cast .U128 idle_deadline)
+  if time < i
+  then
+    let i1 ← lift (UScalar.cast .U64 time)
+    ok (rtt.TimerOutcome.Deadline i1)
+  else ok (rtt.TimerOutcome.Lifetime idle_deadline)
+
+/-- [fictionet_core::rtt::TcpTimerEvent]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive rtt.TcpTimerEvent where
+| DataSent : rtt.TcpTimerEvent
+| Acknowledgment : Bool → Bool → rtt.TcpTimerEvent
+| RestartedAfterExpiry : rtt.TcpTimerEvent
+
+/-- [fictionet_core::rtt::Tcp]
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+structure rtt.Tcp where
+  estimate : Option rtt.Estimate
+  rto : Std.U128
+  backoffs : Std.U8
+  short_syn_timeout : Bool
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::new]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.new (cfg : rtt.TcpConfig) : Result rtt.Tcp := do
+  let i ← lift (UScalar.cast .U128 cfg.initial_rto)
+  ok
+    { estimate := none, rto := i, backoffs := 0#u8, short_syn_timeout := false
+    }
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::measure]:
+    Source: 'core/src/rtt.rs' -/
+def rtt.Tcp.measure
+  (cfg : rtt.TcpConfig) (before : rtt.Tcp) (sample : Std.U64) :
+  Result rtt.Tcp
+  := do
+  let estimate ←
+    match before.estimate with
+    | none => rtt.first sample
+    | some old => rtt.next old sample
+  let i ← rtt.timeout cfg estimate
+  ok { before with estimate := (some estimate), rto := i, backoffs := 0#u8 }
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::observe]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.observe
+  (cfg : rtt.TcpConfig) (before : rtt.Tcp) (observation : rtt.TcpSample) :
+  Result rtt.Tcp
+  := do
+  let b ← rtt.eligible observation
+  if b
+  then
+    let i ← observation.acknowledged_at - observation.sent_at
+    rtt.Tcp.measure cfg before i
+  else ok before
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::expire]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.expire
+  (cfg : rtt.TcpConfig) (before : rtt.Tcp) (syn : Bool) : Result rtt.Tcp := do
+  let i ← 2#u128 * before.rto
+  let i1 ← rtt.limit_duration cfg i
+  let i2 ← if before.backoffs < 2#u8
+             then before.backoffs + 1#u8
+             else ok 2#u8
+  ok
+    {
+      before
+        with
+        rto := i1,
+        backoffs := i2,
+        short_syn_timeout := (before.short_syn_timeout || syn)
+    }
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::begin_data]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.begin_data (before : rtt.Tcp) : Result rtt.Tcp := do
+  if before.short_syn_timeout
+  then
+    let i ← rtt.maximum 3000#u128 before.rto
+    ok { before with rto := i, short_syn_timeout := false }
+  else ok before
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::clear]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.clear (before : rtt.Tcp) (forget : Bool) : Result rtt.Tcp := do
+  if forget
+  then
+    if before.backoffs < 2#u8
+    then ok before
+    else ok { before with estimate := none }
+  else ok before
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::rto]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.impl.rto (self : rtt.Tcp) : Result Std.U128 := do
+  ok self.rto
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::smoothed_rtt]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.smoothed_rtt (self : rtt.Tcp) : Result (Option Std.U64) := do
+  match self.estimate with
+  | none => ok none
+  | some estimate =>
+    let i ← estimate.smoothed.upper + rtt.SCALE
+    let i1 ← i - 1#u128
+    let i2 ← i1 / rtt.SCALE
+    let i3 ← lift (UScalar.cast .U64 i2)
+    ok (some i3)
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::may_retransmit]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.may_retransmit
+  (self : rtt.Tcp) (now : Std.U64) (last_transmission : Std.U64) :
+  Result Bool
+  := do
+  let i ← lift (UScalar.cast .U128 last_transmission)
+  let i1 ← i + self.rto
+  let i2 ← lift (UScalar.cast .U128 now)
+  ok (i1 <= i2)
+
+/-- [fictionet_core::rtt::{fictionet_core::rtt::Tcp}::timer]:
+    Source: 'core/src/rtt.rs'
+    Visibility: public -/
+def rtt.Tcp.timer
+  (self : rtt.Tcp) (running : Option Std.U64) (now : Std.U64)
+  (idle_deadline : Std.U64) (event : rtt.TcpTimerEvent) :
+  Result (Option rtt.TimerOutcome)
+  := do
+  match event with
+  | rtt.TcpTimerEvent.DataSent =>
+    match running with
+    | none =>
+      let i ← lift (UScalar.cast .U128 now)
+      let i1 ← i + self.rto
+      let «to» ← rtt.deadline i1 idle_deadline
+      ok (some «to»)
+    | some time =>
+      let i ← lift (UScalar.cast .U128 time)
+      let «to» ← rtt.deadline i idle_deadline
+      ok (some «to»)
+  | rtt.TcpTimerEvent.Acknowledgment new_data outstanding =>
+    if outstanding
+    then
+      if new_data
+      then
+        let i ← lift (UScalar.cast .U128 now)
+        let i1 ← i + self.rto
+        let «to» ← rtt.deadline i1 idle_deadline
+        ok (some «to»)
+      else
+        match running with
+        | none => ok none
+        | some time =>
+          let i ← lift (UScalar.cast .U128 time)
+          let «to» ← rtt.deadline i idle_deadline
+          ok (some «to»)
+    else ok none
+  | rtt.TcpTimerEvent.RestartedAfterExpiry =>
+    let i ← lift (UScalar.cast .U128 now)
+    let i1 ← i + self.rto
+    let «to» ← rtt.deadline i1 idle_deadline
+    ok (some «to»)
+
 /-- [fictionet_core::serial::Comparison]
     Source: 'core/src/serial.rs'
     Visibility: public -/
@@ -5898,23 +6373,11 @@ def stack.Stack.impl.upper
   := do
   ok self.upper.machine
 
-/-- Trait declaration: [fictionet_core::table::Matches]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Matches (Self : Type _) (K : Type _) where
-  «matches» : Self → K → Result Bool
-
 /-- Trait declaration: [fictionet_core::table::Fold]
     Source: 'core/src/table.rs' -/
 structure table.Fold (Self : Type _) (K : Type _) (V : Type _) (A : Type _)
   where
   row : Self → A → K → V → Result A
-
-/-- [fictionet_core::table::Table]
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-structure table.Table (K : Type _) (V : Type _) (N : Std.Usize) where
-  rows : Array (Option (K × V)) N
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::new::{closure}]
     Source: 'core/src/table.rs' -/
@@ -5992,55 +6455,6 @@ def table.Table.Insts.CoreDefaultDefault (K : Type _) (V : Type _) (N :
   Std.Usize) : core.default.Default (table.Table K V N) := {
   default := table.Table.Insts.CoreDefaultDefault.default K V N
 }
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop body 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def table.Table.find_loop.body
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (ControlFlow Std.Usize (Option Std.Usize))
-  := do
-  if «at» < N
-  then
-    let o ← Array.index_usize self.rows «at»
-    let found ←
-      match o with
-      | none => ok false
-      | some p => let (key, _) := p
-                  MatchesInst.«matches» wanted key
-    if found
-    then ok (done (some «at»))
-    else let at1 ← «at» + 1#usize
-         ok (cont at1)
-  else ok (done none)
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]: loop 0:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[rust_loop]
-def table.Table.find_loop
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M)
-  («at» : Std.Usize) :
-  Result (Option Std.Usize)
-  := do
-  loop
-    (fun at1 => table.Table.find_loop.body MatchesInst self wanted at1)
-    «at»
-
-/-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::find]:
-    Source: 'core/src/table.rs'
-    Visibility: public -/
-@[reducible]
-def table.Table.find
-  {K : Type _} {V : Type _} {M : Type _} {N : Std.Usize} (MatchesInst :
-  table.Matches M K) (self : table.Table K V N) (wanted : M) :
-  Result (Option Std.Usize)
-  := do
-  table.Table.find_loop MatchesInst self wanted 0#usize
 
 /-- [fictionet_core::table::{fictionet_core::table::Table<K, V, N>}::fold]: loop body 0:
     Source: 'core/src/table.rs' -/
