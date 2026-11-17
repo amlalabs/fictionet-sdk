@@ -6,8 +6,9 @@ Local stream opening at the HTTP stream boundary.
 RFC 9000 sections 2.1 and 4.6 assign monotonically increasing names separately
 to bidirectional and unidirectional streams, subject to the peer's count limit.
 Opening is distinct from writing a stream type or an HTTP frame. One retained
-request and one completion slot suffice; serialization of opening does not
-serialize reads or writes on streams that are already open.
+request and one completion slot per direction suffice. `OpeningPair` isolates
+the directions, so lack of uni credit cannot block a bidi allocation or reads
+and writes on streams that are already open.
 
 `request` does not allocate an externally selected name. `complete` chooses the
 next name from the actual peer credit. A blocked request stays pending without
@@ -265,6 +266,105 @@ theorem reference_meets : Obligations reference := ⟨fun _ => rfl, fun _ _ => �
 
 end Opening
 
+/-- The provider has two fixed slots. Routing is by the request's direction;
+an unused counter in the other slot cannot allocate a name in this direction. -/
+structure OpeningPair where
+  bidi : Opening
+  uni : Opening
+  deriving DecidableEq, Repr
+
+namespace OpeningPair
+
+def initial (server : Bool) : OpeningPair :=
+  ⟨Opening.initial server, Opening.initial server⟩
+
+def get (s : OpeningPair) : Direction → Opening
+  | .bidi => s.bidi
+  | .uni => s.uni
+
+def put (s : OpeningPair) (dir : Direction) (value : Opening) : OpeningPair :=
+  match dir with
+  | .bidi => { s with bidi := value }
+  | .uni => { s with uni := value }
+
+def Bounded (s : OpeningPair) : Prop := s.bidi.Bounded ∧ s.uni.Bounded
+
+inductive Action where
+  | request (value : OpenRequest)
+  | credit (direction : Direction) (maximum : Nat)
+  | complete (direction : Direction)
+  | take (direction : Direction)
+  | close
+  deriving DecidableEq, Repr
+
+def routed (s : OpeningPair) (dir : Direction) (a : Opening.Action) :
+    Opening.Observation × OpeningPair :=
+  let result := Opening.call (s.get dir) a
+  (result.1, s.put dir result.2)
+
+def call (s : OpeningPair) : Action → Opening.Observation × OpeningPair
+  | .request request => routed s request.direction (.request request)
+  | .credit dir maximum => routed s dir (.credit dir maximum)
+  | .complete dir => routed s dir .complete
+  | .take dir => routed s dir .take
+  | .close => (.step (if s.bidi.closed && s.uni.closed then .quiet else .changed),
+      ⟨s.bidi.close, s.uni.close⟩)
+
+theorem initial_bounded (server : Bool) : (initial server).Bounded :=
+  ⟨Opening.initial_bounded server, Opening.initial_bounded server⟩
+
+theorem routed_bounded {s : OpeningPair} (hs : s.Bounded) (dir : Direction)
+    (a : Opening.Action) : (routed s dir a).2.Bounded := by
+  cases dir with
+  | bidi => exact ⟨Opening.call_bounded hs.1 a, hs.2⟩
+  | uni => exact ⟨hs.1, Opening.call_bounded hs.2 a⟩
+
+theorem call_bounded {s : OpeningPair} (hs : s.Bounded) (a : Action) :
+    (call s a).2.Bounded := by
+  cases a with
+  | request r => exact routed_bounded hs _ _
+  | credit dir n => exact routed_bounded hs _ _
+  | complete dir => exact routed_bounded hs _ _
+  | take dir => exact routed_bounded hs _ _
+  | close => exact ⟨Opening.close_bounded hs.1, Opening.close_bounded hs.2⟩
+
+def run (s : OpeningPair) : List Action → OpeningPair
+  | [] => s
+  | a :: rest => run (call s a).2 rest
+
+theorem run_bounded {s : OpeningPair} (hs : s.Bounded) (actions : List Action) :
+    (run s actions).Bounded := by
+  induction actions generalizing s with
+  | nil => exact hs
+  | cons a rest ih => exact ih (call_bounded hs a)
+
+/-- Neither observation nor resulting bidi state depends on the uni slot. -/
+theorem bidi_independent (bidi first second : Opening) (a : Opening.Action) :
+    (routed ⟨bidi, first⟩ .bidi a).1 = (routed ⟨bidi, second⟩ .bidi a).1 ∧
+    (routed ⟨bidi, first⟩ .bidi a).2.bidi =
+      (routed ⟨bidi, second⟩ .bidi a).2.bidi := ⟨rfl, rfl⟩
+
+structure Implementation (σ : Type) where
+  start : Bool → σ
+  call : σ → Action → Opening.Observation × σ
+  view : σ → OpeningPair
+
+structure Obligations {σ : Type} (i : Implementation σ) : Prop where
+  start : ∀ server, i.view (i.start server) = initial server
+  call : ∀ state action,
+    let result := call (i.view state) action
+    let observed := i.call state action
+    observed.1 = result.1 ∧ i.view observed.2 = result.2
+
+def reference : Implementation OpeningPair where
+  start := initial
+  call := call
+  view := id
+
+theorem reference_meets : Obligations reference := ⟨fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+
+end OpeningPair
+
 namespace OpeningExamples
 
 def start : Opening := { server := false, epoch := 0, limitUni := 1 }
@@ -302,10 +402,35 @@ example : (Opening.run (Opening.initial false) schedule).nextUni = 2 ∧
 
 end OpeningExamples
 
+namespace OpeningPairExamples
+
+def waiting : OpeningPair :=
+  ⟨{ server := false, epoch := 0, limitBidi := 1 },
+    { server := false, epoch := 0, nextUni := 1, limitUni := 1,
+      pending := some ⟨0, 1, .uni⟩ }⟩
+
+def request : OpenRequest := ⟨0, 3, .bidi⟩
+def allocated := OpeningPair.run waiting [.request request, .complete .bidi]
+
+example : (OpeningPair.call waiting (.complete .uni)).1 = .step .quiet := by decide
+example : allocated.bidi.notice = some (.opened request ⟨0, 0⟩) ∧
+    allocated.uni = waiting.uni := by decide
+example : (OpeningPair.call allocated (.request ⟨0, 4, .bidi⟩)).1 =
+    .step .blocked := by decide
+example : (OpeningPair.run allocated [.close, .complete .uni]).uni.notice =
+    some (.failed ⟨0, 1, .uni⟩ .closed) := by decide
+example : (OpeningPair.call waiting (.request ⟨0, counterBound, .bidi⟩)).1 =
+    .step (.refused .invalid) := by decide
+
+end OpeningPairExamples
+
 #print axioms Opening.complete_bounded
 #print axioms Opening.name_valid
 #print axioms Opening.run_bounded
 #print axioms Opening.completed
 #print axioms Opening.reference_meets
+#print axioms OpeningPair.run_bounded
+#print axioms OpeningPair.bidi_independent
+#print axioms OpeningPair.reference_meets
 
 end Http3Stream
