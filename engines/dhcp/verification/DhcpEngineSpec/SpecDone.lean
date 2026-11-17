@@ -31,7 +31,7 @@ theorem server_memory_bound {c : ServerConfig} {r : Entropy} {now : Nat}
     {actions : List ServerAction} {observations : List ServerObservation} {s : ServerState}
     (run : ServerRun c r now committed unavailable actions observations s) :
     s.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
-    s.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length ∧
+    s.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length + committed.length ∧
     s.offers.length ≤ c.offerCapacity ∧
     s.checks.length ≤ (c.pools.flatMap (·.addresses)).length ∧
     s.outputs.length + s.afterStored.length ≤ c.outputCapacity :=

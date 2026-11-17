@@ -72,7 +72,7 @@ theorem former_overflow_rejected (htype : UInt8) (hw : Dhcp.Bytes)
 #print axioms former_overflow_seconds
 #print axioms former_overflow_rejected
 
-private theorem means_session_fields {w : Dhcp.Message} {m : Message}
+theorem means_session_fields {w : Dhcp.Message} {m : Message}
     (meaning : Interface.Means w m) :
     w.opts 61 = m.clientId ∧ w.opts 55 = m.prl ∧ w.msgType = some m.msgType := by
   rcases meaning with ⟨parameters, parsed, _⟩

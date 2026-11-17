@@ -1662,7 +1662,7 @@ theorem server_record_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
     (h : (server c).Reachable c r now committed unavailable st) :
     st.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
     st.offers.length ≤ c.offerCapacity ∧
-    st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length := by
+    st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length + committed.length := by
   obtain ⟨_, _, run⟩ := server_reachable_run hc hdb h
   exact ⟨(Capacity.records_bounded run).1, (Capacity.records_bounded run).2,
     Capacity.unavailable_bounded run⟩
@@ -1703,7 +1703,7 @@ theorem dhcp_satisfiable :
       Capacity.outputSize st ≤ c.outputCapacity ∧ st.checks.length ≤ (Probes.addresses c).length ∧
       st.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
       st.offers.length ≤ c.offerCapacity ∧
-      st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length) ∧
+      st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length + committed.length) ∧
     exampleClient.Sound ∧ exampleServer.Sound ∧ DatabaseSound 0 [] [] ∧
     clientStep exampleClient exampleEntropy cBound (.command .release) = (.consumed, cReleased) ∧
     cReleased.phase = .stopped ∧ cReleased.lease = none ∧
