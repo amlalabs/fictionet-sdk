@@ -7,7 +7,7 @@ public import FictionetProtoHttp1.Groups.http1_Error
 public import FictionetProtoHttp1.Groups.http1_Framing
 public import FictionetProtoHttp1.Groups.http1_State
 public import FictionetProtoHttp1.Groups.http1_Field
-public import FictionetProtoHttp1.Groups.http1_show_text
+public import FictionetProtoHttp1.Groups.http1_text_value
 public import FictionetProtoHttp1.Groups.http1_Message_Insts_Fictionet_codecParseParseEventError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

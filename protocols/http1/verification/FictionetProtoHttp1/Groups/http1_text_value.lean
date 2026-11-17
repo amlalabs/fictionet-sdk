@@ -26,6 +26,17 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http1
+/-- [fictionet_proto_http1::http1::text_value]:
+    Source: 'protocols/http1/src/http1.rs' -/
+def http1.text_value
+  (span : fictionet_codec.parse.Span) (input : Slice Std.U8) :
+  Result fictionet_codec.view.Value
+  := do
+  let o ← fictionet_codec.parse.Span.of span input
+  match o with
+  | none => ok fictionet_codec.view.Value.Missing
+  | some bytes => ok (fictionet_codec.view.Value.Text bytes)
+
 /-- [fictionet_proto_http1::http1::show_text]:
     Source: 'protocols/http1/src/http1.rs' -/
 def http1.show_text
@@ -35,14 +46,9 @@ def http1.show_text
   Result V
   := do
   let span1 ← fictionet_codec.view.Place.span place span
-  let o ← fictionet_codec.parse.Span.of span1 place.input
-  match o with
-  | none =>
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
-      «name») span1 fictionet_codec.view.Value.Missing
-  | some bytes =>
-    fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
-      «name») span1 (fictionet_codec.view.Value.Text bytes)
+  let value ← http1.text_value span1 place.input
+  fictionet_codecviewViewInst.field view (fictionet_codec.view.Name.Is
+    «name») span1 value
 
 /-- [fictionet_proto_http1::http1::{impl fictionet_codec::parse::Parse<fictionet_proto_http1::http1::Event, fictionet_proto_http1::http1::Error> for fictionet_proto_http1::http1::Message<CAP>}::show]:
     Source: 'protocols/http1/src/http1.rs'

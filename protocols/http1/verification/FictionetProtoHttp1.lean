@@ -88,6 +88,6 @@ public import FictionetProtoHttp1.Groups.http1_Side
 public import FictionetProtoHttp1.Groups.http1_State
 public import FictionetProtoHttp1.Groups.http1_Line
 public import FictionetProtoHttp1.Groups.http1_Field
-public import FictionetProtoHttp1.Groups.http1_show_text
+public import FictionetProtoHttp1.Groups.http1_text_value
 public import FictionetProtoHttp1.Groups.http1_Message_Insts_Fictionet_codecParseParseEventError_reset
 public import FictionetProtoHttp1.Groups.http1_Message_Insts_Fictionet_codecParseParseEventError_end
