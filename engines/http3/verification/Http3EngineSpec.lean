@@ -1914,11 +1914,22 @@ def abandonAllocation (s : Connection) (dir : Http3Stream.Direction) (id : Nat) 
     | .uni => { s with availableUni := none }
   emit next [.reset id .noError] []
 
+/-- RFC 9114 section 7.1 and RFC 9000 section 16: the Length of a HEADERS or
+PUSH_PROMISE frame is a variable-length integer. A section is admitted only if
+some encoding of it under the peer's table capacity, after `extra` leading
+payload octets (the Push ID of a PUSH_PROMISE), fits that integer. The old
+admission checked only DATA and unknown frames, so a field section with no
+frame encoding could be queued and the writer could never send it. A refused
+section is the world's to split or shorten; this is not a peer limit. -/
+def SectionFits (maximum : Nat) (sec : Section) (extra : Nat) : Prop :=
+  ∃ bytes, Qpack.Interface.SectionOctets maximum sec.required sec.base sec.lines bytes ∧
+    VarInt (extra + bytes.length)
+
 /-- RFC 9204 sections 2.1.2 and 4.5: field order and field occurrence
 protection derive from the actual representations; setting N voluntarily is allowed. -/
 def EncodesFields (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) : Prop :=
-  SendPrefixValid s.peerSettings.table sec ∧
+  SendPrefixValid s.peerSettings.table sec ∧ SectionFits s.peerSettings.table sec 0 ∧
   ∃ actual refs, decodeSection c.staticTable s.qpack.encoding sec = some (actual, refs) ∧
     (actual.map fun f => (f.«name», f.value)) = (fields.map fun f => (f.«name», f.value)) ∧
     actual.length = fields.length ∧
@@ -2120,6 +2131,7 @@ def CanPromise (c : Config) (s : Connection) (parent push : Nat)
   (∀ p, s.pushes push = some p → p.cancelled = false ∧ ∀ old, p.fields = some old →
     old.map (fun f => (f.«name», f.value)) = fields.map (fun f => (f.«name», f.value))) ∧
   EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  SectionFits s.peerSettings.table sec (Http3Spec.Writing.integer push).length ∧
   (s.pushes push = none → push = s.pushCount)
 
 /-- RFC 9114 sections 4.6 and 7.2.5: exact ordered promises are retained. -/
@@ -3912,6 +3924,67 @@ theorem admitted_unknown_encodable {s : Connection} {id kind : Nat} {bytes : Byt
   exact ⟨Http3Spec.Writing.integer kind, Http3Spec.Writing.integer bytes.length, bytes,
     Http3Spec.Writing.integer_encoding kind typeFits, ⟨undefined, unreserved, rfl⟩,
     Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
+
+/-- A fitting section has a HEADERS frame encoding. -/
+theorem fitting_headers_encodable {maximum id : Nat} {sec : Section}
+    (fits : SectionFits maximum sec 0) :
+    ∃ wire, StreamBytes maximum (.frame id (.headers sec)) (some (id, wire)) := by
+  obtain ⟨bytes, octets, bound⟩ := fits
+  have lengthFits : bytes.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at bound
+    omega
+  let wire := Http3Spec.Writing.integer 1 ++ Http3Spec.Writing.integer bytes.length ++ bytes
+  refine ⟨wire, .headers bytes, wire, ⟨bytes, octets, rfl⟩, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer 1, Http3Spec.Writing.integer bytes.length, bytes,
+    Http3Spec.Writing.integer_encoding 1 (by decide), rfl,
+    Http3Spec.Writing.integer_encoding bytes.length lengthFits, rfl⟩
+
+/-- Every HEADERS frame a local transition admits (`EncodesFields`, used by
+`CanRequest`, `sendHeaders` and the permitted error responses) has an
+encoding, so the writer cannot refuse it (RFC 9114 section 7.1). -/
+theorem admitted_headers_encodable {c : Config} {s : Connection} {id : Nat}
+    {fields : List FieldLine} {sec : Section} (accepted : EncodesFields c s id fields sec) :
+    ∃ wire, StreamBytes s.peerSettings.table (.frame id (.headers sec)) (some (id, wire)) :=
+  fitting_headers_encodable accepted.2.1
+
+/-- Every admitted PUSH_PROMISE has an encoding: its Push ID is a variable
+integer and the whole payload fits the frame length (RFC 9114 sections 7.1
+and 7.2.5). -/
+theorem admitted_promise_encodable {c : Config} {s : Connection} {parent push : Nat}
+    {fields : List FieldLine} {sec : Section} {overrideLimit : Bool}
+    (accepted : CanPromise c s parent push fields sec overrideLimit) :
+    ∃ wire, StreamBytes s.peerSettings.table (.frame parent (.pushPromise push sec))
+      (some (parent, wire)) := by
+  obtain ⟨_, _, _, _, _, pushBound, _, _, _, _, _, ⟨bytes, octets, bound⟩, _⟩ := accepted
+  have pushFits : push < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at pushBound
+    omega
+  let payload := Http3Spec.Writing.integer push ++ bytes
+  have payloadFits : payload.length < 2 ^ 62 := by
+    unfold VarInt Http3Spec.varintMax at bound
+    simp only [payload, List.length_append]
+    omega
+  let wire := Http3Spec.Writing.integer 5 ++ Http3Spec.Writing.integer payload.length ++ payload
+  refine ⟨wire, .pushPromise push bytes, wire, ⟨bytes, octets, rfl⟩, ?_, rfl⟩
+  exact ⟨Http3Spec.Writing.integer 5, Http3Spec.Writing.integer payload.length, payload,
+    Http3Spec.Writing.integer_encoding 5 (by decide),
+    ⟨Http3Spec.Writing.integer push, Http3Spec.Writing.integer_encoding push pushFits, rfl⟩,
+    Http3Spec.Writing.integer_encoding payload.length payloadFits, rfl⟩
+
+/-- An empty literal section fits: its two prefix octets are its encoding. -/
+example : SectionFits 0 (literalSection []) 0 := by
+  refine ⟨[0x00, 0x00], ⟨[0x00, 0x00], [], ⟨Qpack.floorLimits, 0x00, [0x00], 0, [0x00], 0x00, [], 0,
+    rfl, by decide, by decide, rfl, by decide, by decide⟩, Qpack.Interface.RepsOctets.nil, rfl⟩, ?_⟩
+  unfold VarInt Http3Spec.varintMax
+  decide
+
+/-- With no room left in the frame length, no section fits, not even the
+empty one: such a PUSH_PROMISE is refused instead of queued. -/
+example : ¬ SectionFits 0 (literalSection []) Http3Spec.varintMax := by
+  rintro ⟨bytes, ⟨_, _, ⟨_, _, _, _, _, _, _, _, prefixBytes, _⟩, _, rfl⟩, bound⟩
+  subst prefixBytes
+  unfold VarInt at bound
+  simp at bound
 
 def dataExample : Connection := putStream Examples.fresh 0
   { kind := .request, isLocal := true, sending := { phase := .body } }
