@@ -42,6 +42,7 @@ public import FictionetProtoLink.Groups.ndp_option_fixed_emitter
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_ALL_NODES
 public import FictionetProtoLink.Groups.ndp_ALL_ROUTERS
+public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION

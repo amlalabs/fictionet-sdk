@@ -1,5 +1,6 @@
 import Std
 import IpProtoSpec
+import StackBoundary
 
 /-!
 # Host IP, ICMP and path MTU discovery
@@ -911,24 +912,19 @@ def ValidArp (p : Arp) : Prop :=
   p.targetMac.length = 6 ∧ p.senderIp.length = 4 ∧ p.targetIp.length = 4
 
 /-- An ICMP or ICMPv6 message with the IP fields its checks need. -/
-structure Control where
-  ipv6 : Bool
-  source : List UInt8
-  destination : List UInt8
-  hopLimit : Nat
-  /-- The packet carried a Fragment header or was reassembled. -/
-  fragmentHeader : Bool
-  /-- The received IPv4 header with its options, or every IPv6 header before
-  the ICMPv6 message. RFC 1122 3.2.1.8: options "MUST be passed to the
-  transport layer (or to ICMP processing when the datagram is an ICMP
-  message)"; 3.2.2.6 needs them to reverse a source route and update Record
-  Route and Timestamp in an Echo Reply. -/
-  header : List UInt8
-  /-- The specific-destination address (`SpecDest`). RFC 1122 3.2.2.6 needs it:
-  the Echo Reply source "MUST be the same as the specific-destination
-  address". -/
-  specDest : Option (List UInt8)
-  bytes : List UInt8
+abbrev Control := StackBoundary.Control
+
+namespace Control
+export StackBoundary.Control (mk)
+abbrev ipv6 (c : Control) := StackBoundary.Control.ipv6 c
+abbrev source (c : Control) := StackBoundary.Control.source c
+abbrev destination (c : Control) := StackBoundary.Control.destination c
+abbrev hopLimit (c : Control) := StackBoundary.Control.hopLimit c
+abbrev fragmentHeader (c : Control) := StackBoundary.Control.fragmentHeader c
+abbrev header (c : Control) := StackBoundary.Control.header c
+abbrev specDest (c : Control) := StackBoundary.Control.specDest c
+abbrev bytes (c : Control) := StackBoundary.Control.bytes c
+end Control
 
 -- RFC 4443 2.3: the ICMPv6 checksum covers the IPv6 pseudo header (RFC 8200 8.1).
 -- RFC 792: the ICMP checksum covers the message.
@@ -1115,23 +1111,20 @@ def timeExceeded (k : Key) (z : Zero) : Report :=
 its options (RFC 1122 3.2.1.8: options "MUST be passed to the transport layer";
 3.2.1.6: received TOS SHOULD be passed up), or every IPv6 header before the
 upper-layer header. -/
-structure Delivery where
-  ipv6 : Bool
-  source : List UInt8
-  destination : List UInt8
-  protocol : Nat
-  header : List UInt8
-  /-- RFC 1122 3.4, RECV(... => result, src, dst, SpecDest, ...): "Since this
-  may be a broadcast or multicast address, the SpecDest parameter ... MUST be
-  passed" (`SpecDest`). -/
-  specDest : Option (List UInt8)
-  payload : List UInt8
-  /-- The actual invoking datagram and its fixed error-suppression verdict.
-  The transport returns this context unchanged for SEND_ICMP (RFC 1122 3.4),
-  or releases it when no error is needed. -/
-  invoking : List UInt8
-  reportable : Bool
-  deriving DecidableEq
+abbrev Delivery := StackBoundary.IpDelivery
+
+namespace Delivery
+export StackBoundary.IpDelivery (mk)
+abbrev ipv6 (d : Delivery) := StackBoundary.IpDelivery.ipv6 d
+abbrev source (d : Delivery) := StackBoundary.IpDelivery.source d
+abbrev destination (d : Delivery) := StackBoundary.IpDelivery.destination d
+abbrev protocol (d : Delivery) := StackBoundary.IpDelivery.protocol d
+abbrev header (d : Delivery) := StackBoundary.IpDelivery.header d
+abbrev specDest (d : Delivery) := StackBoundary.IpDelivery.specDest d
+abbrev payload (d : Delivery) := StackBoundary.IpDelivery.payload d
+abbrev invoking (d : Delivery) := StackBoundary.IpDelivery.invoking d
+abbrev reportable (d : Delivery) := StackBoundary.IpDelivery.reportable d
+end Delivery
 
 /-- A datagram to send. RFC 1122 3.4: SEND(src, dst, prot, TOS, TTL, BufPTR,
 len, Id, DF, opt), and the interface "MUST provide full access to all the
@@ -1142,25 +1135,22 @@ is DF; IPv6 has no such flag and ignores it. IPv4 permits source fragmentation
 when DF is clear; IPv6 source fragmentation is a separate permitted choice.
 The source is required: a transport without one asks
 GET_SRCADDR first (`Message.sourceFor`, RFC 1122 3.3.4.3). -/
-structure Send where
-  ipv6 : Bool
-  source : List UInt8
-  destination : List UInt8
-  protocol : Nat
-  tos : Nat
-  hopLimit : Option Nat
-  dontFragment : Bool
-  options : List UInt8
-  payload : List UInt8
-  /-- The upper layer supplies receiver assurance for a larger datagram
-  (RFC 1191 3.1; RFC 8200 5). `none` gives the mandatory conservative bound.
-  An application or transport cannot manufacture assurance: this is its
-  peer's negotiated receive limit, or its own fragmentation capability. -/
-  receiverLimit : Option Nat := none
-  /-- RFC 1122 3.2.1.3 permits a zero-network source only while learning an
-  address. RFC 4862 5.4 permits unspecified IPv6 source for DAD, whose
-  Neighbor Solicitation is checked by the Neighbor Discovery codec. -/
-  initializing : Bool := false
+abbrev Send := StackBoundary.IpSend
+
+namespace Send
+export StackBoundary.IpSend (mk)
+abbrev ipv6 (r : Send) := StackBoundary.IpSend.ipv6 r
+abbrev source (r : Send) := StackBoundary.IpSend.source r
+abbrev destination (r : Send) := StackBoundary.IpSend.destination r
+abbrev protocol (r : Send) := StackBoundary.IpSend.protocol r
+abbrev tos (r : Send) := StackBoundary.IpSend.tos r
+abbrev hopLimit (r : Send) := StackBoundary.IpSend.hopLimit r
+abbrev dontFragment (r : Send) := StackBoundary.IpSend.dontFragment r
+abbrev options (r : Send) := StackBoundary.IpSend.options r
+abbrev payload (r : Send) := StackBoundary.IpSend.payload r
+abbrev receiverLimit (r : Send) := StackBoundary.IpSend.receiverLimit r
+abbrev initializing (r : Send) := StackBoundary.IpSend.initializing r
+end Send
 
 inductive IcmpMessage where
   | v4 (message : Icmp4Message)
@@ -1186,12 +1176,16 @@ structure IcmpOutgoing where
 /-- The whole received error, including every quoted octet, for RECV_ICMP
 (RFC 1122 3.4; RFC 4443 2.4(d)). The protocol selects the receiving transport;
 the transport identifies its own connection or endpoint from the quotation. -/
-structure TransportError where
-  control : Control
-  protocol : Nat
-  originalHeader : List UInt8
-  quoted : List UInt8
-  message : IcmpMessage
+abbrev TransportError := StackBoundary.TransportError IcmpMessage
+
+namespace TransportError
+export StackBoundary.TransportError (mk)
+abbrev control (e : TransportError) := StackBoundary.TransportError.control e
+abbrev protocol (e : TransportError) := StackBoundary.TransportError.protocol e
+abbrev originalHeader (e : TransportError) := StackBoundary.TransportError.originalHeader e
+abbrev quoted (e : TransportError) := StackBoundary.TransportError.quoted e
+abbrev message (e : TransportError) := StackBoundary.TransportError.message e
+end TransportError
 
 /-- Why a received packet was silently discarded. RFC 1122 3.1: a host "SHOULD
 record the event in a statistics counter". -/
@@ -1273,9 +1267,13 @@ structure Route where
 for it. RFC 1122 3.3.1: "The IP layer chooses the correct next hop for each
 datagram it sends"; the link layer resolves `nextHop` with ARP or Neighbor
 Discovery. -/
-structure Frame where
-  nextHop : List UInt8
-  bytes : List UInt8
+abbrev Frame := StackBoundary.Frame
+
+namespace Frame
+export StackBoundary.Frame (mk)
+abbrev nextHop (f : Frame) := StackBoundary.Frame.nextHop f
+abbrev bytes (f : Frame) := StackBoundary.Frame.bytes f
+end Frame
 
 structure Machine where
   now : Nat
@@ -1356,7 +1354,7 @@ def Output.storage : Output → Nat
   | .icmpUser c m => c.storage + m.storage
   | .arp p => p.senderMac.length + p.senderIp.length + p.targetMac.length + p.targetIp.length
   | .error r => r.invoking.length
-  | .transportError e => e.control.storage + e.originalHeader.length + e.quoted.length + e.message.storage
+  | .transportError e => Control.storage e.control + e.originalHeader.length + e.quoted.length + e.message.storage
   | .pathMtuChanged _ src dst .. | .pathMtuProbeDue _ src dst .. => src.length + dst.length
   | .routeChanged _ dst _ gateway => dst.length + gateway.length
   | .refused r => r.storage
@@ -4363,10 +4361,16 @@ namespace Interface
 header. The group flag is the actual link broadcast/multicast indication, not
 an inference from the IP destination. IPv4 link padding may remain in `bytes`.
 ARP framing is supplied by the link codec; `ValidArp` still checks the value. -/
-inductive LinkInput where
-  | ipv4 (bytes : List UInt8) (broadcast : Bool)
-  | ipv6 (bytes : List UInt8) (multicast : Bool)
-  | arp (packet : Arp)
+abbrev LinkInput := StackBoundary.IpInput (List UInt8) Arp
+
+namespace LinkInput
+@[match_pattern] abbrev ipv4 (bytes : List UInt8) (broadcast : Bool) : LinkInput :=
+  StackBoundary.IpInput.ipv4 bytes broadcast
+@[match_pattern] abbrev ipv6 (bytes : List UInt8) (multicast : Bool) : LinkInput :=
+  StackBoundary.IpInput.ipv6 bytes multicast
+@[match_pattern] abbrev arp (packet : Arp) : LinkInput :=
+  StackBoundary.IpInput.arp packet
+end LinkInput
 
 def LinkInput.message : LinkInput → Message
   | .ipv4 bytes broadcast => .packet4 bytes broadcast
@@ -4750,7 +4754,7 @@ theorem icmpEncoded_of_icmp4 (o : IcmpOutgoing) (x : Icmp4Message) (b : List UIn
   · rw [msg]; exact icmp4Message_of_meaning meaning
   dsimp only
   refine ⟨?_, ?_⟩
-  · simp only [v4, Control.checksumBytes, Bool.false_eq_true, ite_false]
+  · simp only [v4, Control.checksumBytes, Control.ipv6, Control.bytes, Bool.false_eq_true, ite_false]
     have := congrArg (fun m => be16 m 2) sum
     rw [this, withChecksum_be16 b 2 (by omega)]
   · rw [v4]

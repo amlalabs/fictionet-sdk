@@ -7,6 +7,7 @@ require codecProofs from "../../../codec/verification"
 require codecMeaning from "../../../codec/verification/meaning"
 require protoLink from "../../../protocols/link/verification"
 require linkSpec from "../../../protocols/link/verification/spec"
+require addressesRoutesSpec from "../../../core/verification/address-spec"
 
 package linkEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"

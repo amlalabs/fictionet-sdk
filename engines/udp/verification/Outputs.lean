@@ -87,7 +87,7 @@ theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   cases hcfg : s.config.report_unreachable <;> cases hreply : p.reply_allowed <;>
     cases hgroup : UdpSpec.groupDestination (addr p.destination) <;>
     cases hdir : p.directed_broadcast <;> cases hreport : s.report <;>
-    simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true,
+    simp only [Bool.not_true, Bool.false_eq_true,
       Bool.true_and, Bool.false_and, Bool.true_or, Bool.false_or, ↓reduceIte,
       core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
       Option.isNone_none, Option.isNone_some]
