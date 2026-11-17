@@ -286,10 +286,38 @@ theorem abstract_satisfiable (c : Config) (d : Nat) : Obligations c d (abstractI
 #print axioms Parts.remove_too_long
 #print axioms Parts.advertise_invalid_address
 #print axioms tcpStepWith_ordinary
+#print axioms Obligations.drain_step
+#print axioms Obligations.host_drain
 
 /-! ## Not vacuous -/
 
 namespace Examples
+
+/-- An actual open produces a SYN request, whose copied output is consumed
+when the driver takes the host queues. The incarnation and path survive. -/
+theorem consumed_open_output (tuple : Tuple) :
+    let seed : Seed 1 := fun _ => (7, 0)
+    let opened := startOpen (source 1 seed) (Initial {} []) tuple
+    let produced := (impl 1).deliver { conns := [(seed, opened)] } 0 opened.output
+    let taken := (impl 1).host produced 0 .drain
+    opened.output.length = 1 ∧
+      taken.conns.map (fun e => (e.2.phase, e.2.keyDraw, e.2.paths.length, e.2.output)) =
+        [(.synSent, 1, 1, [])] ∧ taken.toTcp = [] ∧ taken.toApp = [] := by
+  let seed : Seed 1 := fun _ => (7, 0)
+  let opened := startOpen (source 1 seed) (Initial {} []) tuple
+  let produced := (impl 1).deliver { conns := [(seed, opened)] } 0 opened.output
+  have hc : produced.conns = [(seed, opened)] := (Impl.deliver_conns (impl 1) 0 _ _).1
+  change opened.output.length = 1 ∧
+    ((impl 1).hostOf produced 0 .drain).conns.map
+      (fun e => (e.2.phase, e.2.keyDraw, e.2.paths.length, e.2.output)) =
+        [(.synSent, 1, 1, [])] ∧
+    ((impl 1).hostOf produced 0 .drain).toTcp = [] ∧
+    ((impl 1).hostOf produced 0 .drain).toApp = []
+  dsimp only [Parts.hostOf]
+  rw [hc]
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+#print axioms consumed_open_output
 
 private def duplicateState : TcpSpec.Tcb :=
   { state := .established, sndUna := 100, sndNext := 101, sndWindow := 1000,

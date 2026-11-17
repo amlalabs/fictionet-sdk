@@ -1567,6 +1567,16 @@ def finish (s : State) : State :=
     { s with phase := .timeWait, due := some (s.now + 2 * s.config.mslMs), output := s.output ++ [.closed] }
   else s
 
+theorem finish_idempotent (s : State) : finish (finish s) = finish s := by
+  unfold finish
+  split_ifs <;> simp_all
+
+theorem finish_clear_output (s : State) :
+    finish { finish s with output := [] } = { finish s with output := [] } := by
+  unfold finish
+  dsimp only
+  split_ifs <;> simp_all
+
 /-- RFC 8684 sections 3.1 to 3.7: timed transition, outputs are queue suffix. -/
 def Step (random : RandomSource) (before : State) (time : Nat) (input : Input)
     (after : State) : Prop :=
@@ -2842,7 +2852,8 @@ inductive HostInput (Seed : Type) where
   `handshakeAckError`, `failed` and `pathClosed`, in `Parts.tcpEvent`);
   given here, they are ignored (`fromApplication`). -/
   | input (i : Nat) (input : Input)
-  /-- The driver takes the host's queues. -/
+  /-- The driver takes the host's queues and consumes the copies already
+  handed on from the incarnations. This does not advance their clocks. -/
   | drain
 
 /-- RFC 8684 §3, §3.1, §3.3.3 and §3.7: the inputs that come from the
@@ -3442,7 +3453,11 @@ noncomputable def Parts.hostOf {σ τ ε Seed : Type} (impl : Parts σ τ ε See
     else { h with sockets := h.sockets ++ [{ tuple := t, tcb := impl.openSocket config passive time }] }
   | .tcp k ch e keep => impl.tcpEvent h time k ch e keep
   | .input i x => if fromApplication x then impl.give h time i x else h
-  | .drain => { h with toTcp := [], tcpEffects := [], toApp := [] }
+  | .drain =>
+    { h with
+      conns := h.conns.map (fun (seed, st) =>
+        (seed, impl.step (impl.entropy seed) st (impl.view st).now .drain))
+      toTcp := [], tcpEffects := [], toApp := [] }
 
 /-- The hosts reached from the empty host by host inputs, every incarnation
 with configuration `c`. A seed comes from the entropy service (`seeds`). -/
@@ -3891,7 +3906,53 @@ theorem Obligations.hostReachable {σ τ ε η Seed : Type} {c : Config} {draws 
       split
       · exact impl.give_inv ih _ _ _
       · exact ih
-    | drain => exact ih
+    | drain =>
+      intro e he
+      simp only [Parts.hostOf] at he
+      obtain ⟨old, hold, rfl⟩ := List.mem_map.mp he
+      obtain ⟨hseed, keys, reached⟩ := ih old hold
+      exact ⟨hseed, keys, .step reached (Nat.le_refl _) (fun _ => rfl) True.intro⟩
+
+/-- Every admitted transition returns a state in which finalization has
+already run, so consuming its output cannot trigger a second close. -/
+theorem Obligations.reachable_finished {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {keys : List UInt64} {random : RandomSource} {st : σ}
+    (reached : impl.Reachable c keys random st) : finish (impl.view st) = impl.view st := by
+  cases reached with
+  | start => rw [h.start]; rfl
+  | step hr hle ht ha =>
+    rw [h.step valid _ _ _ _ _ hr hle ht ha]
+    exact finish_idempotent _
+
+/-- Consuming an incarnation's output preserves its complete protocol state. -/
+theorem Obligations.drain_step {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {keys : List UInt64} {random : RandomSource} {st : σ}
+    (reached : impl.Reachable c keys random st) :
+    impl.view (impl.step random st (impl.view st).now .drain) =
+      { impl.view st with output := [] } := by
+  rw [h.step valid keys random st (impl.view st).now .drain reached
+    (Nat.le_refl _) (fun _ => rfl) True.intro]
+  change finish { impl.view st with output := [] } = _
+  have normalized := h.reachable_finished valid reached
+  calc
+    _ = finish { finish (impl.view st) with output := [] } := by rw [normalized]
+    _ = { finish (impl.view st) with output := [] } := finish_clear_output _
+    _ = { impl.view st with output := [] } := by rw [normalized]
+
+/-- Host queue consumption also consumes every incarnation's handed-on
+outputs; the engine cannot retain an ever-growing copy of that history. -/
+theorem Obligations.host_drain {σ τ ε η Seed : Type} {c : Config} {draws : Nat}
+    {impl : Impl σ τ ε η Seed} (h : Obligations c draws impl) (valid : ValidConfig c)
+    {hs : η} (reached : impl.HostReachable c hs) (time : Nat) :
+    ∀ e ∈ (impl.hostView (impl.host hs time .drain)).conns, (impl.view e.2).output = [] := by
+  rw [h.host]
+  intro e he
+  simp only [Parts.hostOf] at he
+  obtain ⟨old, hold, rfl⟩ := List.mem_map.mp he
+  obtain ⟨_, keys, hr⟩ := h.hostReachable reached old hold
+  rw [h.drain_step valid hr]
 
 /-- An admitted input on a reachable state is a `Step`. -/
 theorem Obligations.step_Step {σ τ ε η Seed : Type} {c : Config} {draws : Nat} {impl : Impl σ τ ε η Seed}
