@@ -45,6 +45,7 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
 | TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
+| TCP 4.1, 4.3.2; APP 7 | Stop consuming TCP input when output is full; retain every required reply | `Config.tcpLimit`, `TcpRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.Engine.Driver` |
 | TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
@@ -82,8 +83,13 @@ message declarations, to be replaced by protocol-spec imports.
 
 The protocol layer owns bytes, MBAP length, stream buffering, PDU size, padding,
 function/MEI syntax, byte counts, ASCII encoding, and per-message validity. It
-delivers complete ADUs once, in stream order, including all ADUs already buffered
-without requiring another network read [TCP 3.1.2]. A `decoded` request has passed
+delivers admitted complete ADUs once, in stream order, including already buffered
+ADUs without requiring another network arrival [TCP 3.1.2]. When output is full,
+the driver stops reading and leaves the unconsumed suffix in TCP. It checks room
+again after each ADU, including coalesced input [TCP 4.1, 4.3.2]. Server slot
+exhaustion still requires exception 06 [APP 7; TCP 4.4.2.2]; TCP backpressure
+delays admission rather than discarding a request or replacing its reply.
+A `decoded` request has passed
 `decodeRequest`; `Request.Valid` records its semantic domain, not an alternative
 wire parser. Rejections retain the actual function and any complete address
 operands parsed from the rejected request. They are observations of the codec,
@@ -99,7 +105,9 @@ TCP management is a separate lower-layer component, as explicitly permitted by
 [TCP 4.2.1.1] explicit connection management. `TransportRequirements` states its
 binding obligations. It supplies fresh connection handles, the remote identity,
 ordered complete ADUs, send results, and close/error notifications. Handles are
-never reused within a run. Each TCP output contains exactly one ADU; management
+never reused within a run; management assigns monotonically increasing local
+handles so the engine retains only a high-water summary after closure
+[TCP 4.2.1.1-2]. Each TCP output contains exactly one ADU; management
 keeps separate client and server flows, sends on the named connection, and does
 not coalesce multiple ADUs into one TCP PDU [TCP 4.2.1.1 rules 4-6]. Receiving
 still handles splitting and coalescing by a peer. TCP retransmission, keepalive,
@@ -543,6 +551,10 @@ structure Config where
   clientLimit : Nat
   serverLimit : Nat
   limits : 1 ≤ clientLimit ∧ clientLimit ≤ 16 ∧ 1 ≤ serverLimit ∧ serverLimit ≤ 16
+  /-- Engine output capacity; TCP flow control stalls reads rather than
+  refusing an entitled reply [TCP 4.1, 4.3.2; APP 7]. -/
+  tcpLimit : Nat
+  tcpPositive : 0 < tcpLimit
   timeoutMs : Nat
   reasonableResponseMs : Nat
   timeoutPositive : 0 < timeoutMs
@@ -641,6 +653,9 @@ structure Invocation where
 structure State where
   now : Nat
   nextKey : Nat
+  /-- Fresh local handles use a high-water summary instead of closed records
+  [TCP 4.2.1.1-2]. Handles are assigned by TCP management, not the peer. -/
+  nextConnection : Nat
   connections : List Connection
   pending : List Pending
   streams : List StreamSession
@@ -653,7 +668,12 @@ structure State where
 
 /-- Fresh module state; connection establishment is an input [TCP 4.2.1]. -/
 def initial (data : DataModel) : State :=
-  ⟨0, 0, [], [], [], [], data, fun _ => false, [], [], []⟩
+  ⟨0, 0, 0, [], [], [], [], data, fun _ => false, [], [], []⟩
+
+/-- One mandatory ADU can be retained before consuming input. This is
+engine admission through TCP flow control [TCP 4.1, 4.3.2], not a Modbus
+exception or permission to drop an accepted request [APP 7; TCP 4.4.2.2]. -/
+def TcpRoom (c : Config) (s : State) : Prop := s.tcp.length < c.tcpLimit
 
 /-- Role and liveness of an actual registered connection [TCP 4.2.1.1]. -/
 def Open (s : State) (conn : Nat) (role : Role) : Prop :=
@@ -768,14 +788,14 @@ that can go backwards [TCP 4.4.1.4]. -/
 def tick (s : State) (delta : Nat) : State :=
   s.pending.foldl (expireOne (s.now + delta)) { s with now := s.now + delta }
 
-/-- Closure clears only the named connection's queues/contexts. Already
-committed device effects are retained [TCP 4.2.1.1, 4.4.1.1]. The connection
-record remains as a tombstone so delayed events cannot target a reused handle. -/
+/-- Closure clears only the named connection's queues/contexts, including
+its live record. Committed effects and the fresh-handle summary remain
+[TCP 4.2.1.1-2, 4.4.1.1]. -/
 def close (s : State) (conn : Nat) : State :=
   let active := s.pending.filter (fun p => p.connection == conn)
   let idleStreams := s.streams.filter (fun st => st.connection == conn && !st.pending)
   { s with
-    connections := s.connections.map (fun x => if x.id = conn then { x with isOpen := false } else x)
+    connections := s.connections.filter (fun x => x.id != conn)
     pending := s.pending.filter (fun x => x.connection != conn)
     streams := s.streams.filter (fun x => x.connection != conn)
     slots := s.slots.filter (fun x => x.connection != conn)
@@ -871,26 +891,32 @@ def retryPending (s : State) (p : Pending) (tid : Fin 65536) : State :=
     pending := s.pending.map (fun x => if x.key = p.key then p' else x)
     tcp := s.tcp ++ [requestOutput s p'] }
 
-/-- Complete transition rules. All unchanged fields are retained explicitly
+/-- Complete transition rules. Admission uses `TcpRoom` [TCP 4.1, 4.3.2]
+for every server input and every newly queued ADU. Trusted client demands
+receive the API refusal `noTransaction` when transactions or output are full
+[TCP 4.4.1.2]; accepted work waits for output room and keeps its required
+response [APP 7; TCP 4.4.2.5]. All unchanged fields are retained explicitly
 by record update; no transition can replace the rest of the state arbitrarily.
 [TCP 4.4.1 figures 11-13; 4.4.2 figures 15-17]. -/
 inductive Transition (c : Config) : State → Input → Observation → State → Prop where
   /-- TCP management establishes separate flows and assigns a fresh handle
   [TCP 4.2.1.1]. -/
-  | opened (s conn remote lp rp role) (fresh : ∀ x ∈ s.connections, x.id ≠ conn)
+  | opened (s conn remote lp rp role) (fresh : s.nextConnection ≤ conn)
       (ports : match role with
         | .client => 1024 < lp.val ∧ rp.val = c.transport.servicePort ∧
             ∀ x ∈ s.connections, x.role = .client → x.isOpen = true → x.localPort ≠ lp
         | .server => lp.val ∈ c.transport.listeningPorts) :
       Transition c s (.opened conn remote lp rp role) .none
-        { s with connections := s.connections ++ [⟨conn, remote, lp, rp, role, true⟩] }
+        { s with
+          nextConnection := conn + 1
+          connections := s.connections ++ [⟨conn, remote, lp, rp, role, true⟩] }
   /-- Local or peer closure, including TCP errors [TCP 4.2.1.1-2]. -/
   | close (s conn) : Transition c s (.close conn) .none (close s conn)
   /-- Ordinary requests, including individual identification [TCP 4.4.1.2]. -/
   | submit (s d conn tid unit target q) (live : Open s conn .client)
       (valid : q.Valid) (unitOk : UnitIdOk target unit) (ordinary : q.isStream = false)
       (tcp : q.functionCode ∉ [7, 8, 11, 12, 17])
-      (room : s.pending.length < c.clientLimit) (fresh : FreeTid s conn tid) :
+      (room : s.pending.length < c.clientLimit ∧ TcpRoom c s) (fresh : FreeTid s conn tid) :
       Transition c s (.submit d conn tid unit target q) .none
         (submit c s d conn tid unit target q none)
   /-- Reject unencodable application demands locally, and require the stream
@@ -903,7 +929,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   /-- No resource means a negative confirmation, not silent backpressure
   [TCP 4.4.1.2 figure 12]. -/
   | full (s d conn tid unit target q) (live : Open s conn .client)
-      (full : c.clientLimit ≤ s.pending.length) :
+      (full : c.clientLimit ≤ s.pending.length ∨ ¬TcpRoom c s) :
       Transition c s (.submit d conn tid unit target q) .none
         { s with confirmations := s.confirmations ++ [.negative d .noTransaction] }
   /-- A demand for a closed or absent client connection fails [TCP 4.4.1.1]. -/
@@ -913,12 +939,12 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   /-- First stream request must use object zero [APP 6.21]. -/
   | startStream (s d conn tid unit target code) (live : Open s conn .client)
       (stream : code ≠ .specific) (unitOk : UnitIdOk target unit)
-      (room : s.pending.length < c.clientLimit) (fresh : FreeTid s conn tid) :
+      (room : s.pending.length < c.clientLimit ∧ TcpRoom c s) (fresh : FreeTid s conn tid) :
       Transition c s (.startStream d conn tid unit target code) .none
         (submit c { s with streams := s.streams ++           [⟨s.nextKey, d, conn, unit, target, code, 0, [], true⟩] }
           d conn tid unit target (.readDeviceIdentification code 0) (some s.nextKey))
   | streamFull (s d conn tid unit target code) (live : Open s conn .client)
-      (full : c.clientLimit ≤ s.pending.length) :
+      (full : c.clientLimit ≤ s.pending.length ∨ ¬TcpRoom c s) :
       Transition c s (.startStream d conn tid unit target code) .none
         { s with confirmations := s.confirmations ++ [.negative d .noTransaction] }
   | streamClosed (s d conn tid unit target code) (closed : ¬Open s conn .client) :
@@ -931,7 +957,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   /-- Continuation uses exactly the previous response's Next Object Id,
   retaining the destination and access code [APP 6.21]. -/
   | continueStream (s st tid) (member : st ∈ s.streams) (idle : st.pending = false)
-      (live : Open s st.connection .client) (room : s.pending.length < c.clientLimit)
+      (live : Open s st.connection .client)
+      (room : s.pending.length < c.clientLimit ∧ TcpRoom c s)
       (fresh : FreeTid s st.connection tid) :
       Transition c s (.continueStream st.key tid) .none
         (submit c { s with streams := s.streams.map (fun x =>           if x.key = st.key then { x with pending := true } else x) }
@@ -940,7 +967,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   /-- Retry after timeout is an application-layer send, distinct from TCP
   retransmission. The identifier is an allowed choice [TCP 4.4.1.1-2]. -/
   | retry (s p tid) (member : p ∈ s.pending) (ready : p.phase = .retryReady)
-      (live : Open s p.connection .client) (free : FreeTid s p.connection tid (some p.key)) :
+      (live : Open s p.connection .client) (free : FreeTid s p.connection tid (some p.key))
+      (room : TcpRoom c s) :
       Transition c s (.retry p.key tid) .none
         (retryPending s p tid)
   /-- Response timer starts at Send OK, using the engine clock [TCP 4.4.1.1]. -/
@@ -958,48 +986,54 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   | tick (s delta) : Transition c s (.tick delta) .none (tick s delta)
   /-- Bad protocol indications are discarded before transaction allocation
   [TCP 4.4.2.2 figure 16]. -/
-  | wrongProtocol (s conn a) (live : Open s conn .server) (bad : a.protocolId ≠ 0) :
+  | wrongProtocol (s conn a) (live : Open s conn .server) (bad : a.protocolId ≠ 0)
+      (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn a) .none s
-  | closedIndication (s conn a) (closed : ¬Open s conn .server) :
+  | closedIndication (s conn a) (closed : ¬Open s conn .server) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn a) .none s
   /-- Unspecified undefined/framing cases may be discarded or closed;
   neither is a successful Modbus exchange [APP 4.1; TCP 3.1.2]. -/
-  | unusableDiscard (s conn tid unit) (live : Open s conn .server) :
+  | unusableDiscard (s conn tid unit) (live : Open s conn .server) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none s
-  | unusableClose (s conn tid unit) (live : Open s conn .server) :
+  | unusableClose (s conn tid unit) (live : Open s conn .server) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none (close s conn)
   /-- Full server resources always give 06 before PDU service checks,
-  on the original connection and with the original unit [TCP 4.4.2.2]. -/
+  on the original connection and with the original unit [APP 7;
+  TCP 4.4.2.2]. Until output has room, the ADU stays at TCP [TCP 4.3.2]. -/
   | busyDecoded (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
-      (full : c.serverLimit ≤ s.slots.length) :
+      (full : c.serverLimit ≤ s.slots.length) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
         { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (q.functionCode + 128) 6)] }
   | busyRejected (s conn tid unit fc reason probes) (live : Open s conn .server)
-      (full : c.serverLimit ≤ s.slots.length) :
+      (full : c.serverLimit ≤ s.slots.length) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
         { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc.val + 128) 6)] }
   | busySerial (s conn tid unit fc) (live : Open s conn .server)
-      (serial : fc ∈ [7, 8, 11, 12, 17]) (full : c.serverLimit ≤ s.slots.length) :
+      (serial : fc ∈ [7, 8, 11, 12, 17]) (full : c.serverLimit ≤ s.slots.length)
+      (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
         { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc + 128) 6)] }
   | serialOnly (s conn tid unit fc) (live : Open s conn .server)
-      (serial : fc ∈ [7, 8, 11, 12, 17]) (room : s.slots.length < c.serverLimit) :
+      (serial : fc ∈ [7, 8, 11, 12, 17]) (room : s.slots.length < c.serverLimit)
+      (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
         (refuse s conn tid unit fc 1)
   /-- Unsupported or currently inapplicable functions get 01, not a free
   backend refusal [APP 4.5, 7; TCP 4.4.2.2]. -/
   | unsupported (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
       (room : s.slots.length < c.serverLimit)
-      (bad : ¬Supported c.caps q ∨ s.wrongStateFor q.functionCode = true) :
+      (bad : ¬Supported c.caps q ∨ s.wrongStateFor q.functionCode = true)
+      (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
         (refuse s conn tid unit q.functionCode 1)
   | rejectedUnsupported (s conn tid unit fc reason probes) (live : Open s conn .server)
-      (room : s.slots.length < c.serverLimit) (bad : ¬FunctionAllowed c s fc.val reason) :
+      (room : s.slots.length < c.serverLimit) (bad : ¬FunctionAllowed c s fc.val reason)
+      (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
         (refuse s conn tid unit fc.val 1)
   | rejected (s conn tid unit fc reason probes code) (live : Open s conn .server)
       (room : s.slots.length < c.serverLimit) (allowed : FunctionAllowed c s fc.val reason)
-      (refusal : SyntaxRefusal s.data reason probes code) :
+      (refusal : SyntaxRefusal s.data reason probes code) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .rejected fc reason probes⟩) .none
         (refuse s conn tid unit fc.val code)
   /-- Every accepted indication creates its own local transaction. A unit of
@@ -1007,7 +1041,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   [TCP 4.4.1.2, 4.4.2.2]. -/
   | accept (s conn tid unit q) (live : Open s conn .server) (valid : q.Valid)
       (room : s.slots.length < c.serverLimit) (supported : Supported c.caps q)
-      (stateOk : s.wrongStateFor q.functionCode = false) :
+      (stateOk : s.wrongStateFor q.functionCode = false) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .decoded q⟩) .none
         { s with
           nextKey := s.nextKey + 1
@@ -1080,7 +1114,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   is imposed as response order [TCP 4.2.1.1 rule 4, 4.4.2.5]. -/
   | queueResponse (s slot r) (member : slot ∈ s.slots) (ready : slot.phase = .ready r)
       (live : Open s slot.connection .server)
-      (notQueued : ¬∃ conn a, TcpOutput.response (some slot.key) conn a ∈ s.tcp) :
+      (notQueued : ¬∃ conn a, TcpOutput.response (some slot.key) conn a ∈ s.tcp)
+      (room : TcpRoom c s) :
       Transition c s (.queueResponse slot.key) .none
         { s with tcp := s.tcp ++ [responseOutput (some slot.key) slot.connection slot.tid slot.unit r] }
   /-- Explicit device activity can change inputs, mappings and configuration;
@@ -1199,7 +1234,9 @@ private theorem exampleDataValid (identification : Bool) :
     omega
 
 private def exampleOpened : State :=
-  { initial exampleData with connections := [⟨1, 1, 1025, 502, .client, true⟩] }
+  { initial exampleData with
+    nextConnection := 2
+    connections := [⟨1, 1, 1025, 502, .client, true⟩] }
 
 private def exampleQueued (c : Config) : State :=
   submit c exampleOpened 7 1 0x1501 0xFF .direct (.readHoldingRegisters 4 1) none
@@ -1260,7 +1297,7 @@ example (c : Config) (port : c.transport.servicePort = 502) :
         (by simp [Open, exampleOpened, initial])
         (by unfold Request.Valid Request.FieldsValid Request.staticAddressOk; decide)
         (by left; rfl) rfl (by decide)
-        (by change 0 < c.clientLimit; have := c.limits.1; omega)
+        ⟨(by change 0 < c.clientLimit; have := c.limits.1; omega), c.tcpPositive⟩
         (by simp [FreeTid, exampleOpened, initial])
     | 2 =>
       dsimp only [exampleStates, exampleInputs, exampleObservations]
@@ -1333,7 +1370,7 @@ example (c : Config) :
   · simp
   · rfl
   · simp [Open, exampleOpened, initial]
-  · change 0 < c.clientLimit; have := c.limits.1; omega
+  · exact ⟨(by change 0 < c.clientLimit; have := c.limits.1; omega), c.tcpPositive⟩
   · simp [FreeTid, exampleOpened, initial]
 
 /-! ## INTERFACE in Lean
@@ -1698,7 +1735,8 @@ def Demand.input : Demand → Fin 65536 → Input
 def Enabled (c : Config) (s : State) (i : Input) : Prop := ∃ o t, Transition c s i o t
 
 /-- Every demand is answered, given a free identifier: it is sent, or it
-gets a negative confirmation (invalid, no transaction, closed). -/
+gets a negative confirmation (invalid, no transaction, closed). Output
+exhaustion also gives the API busy refusal [TCP 4.4.1.2, 4.3.2]. -/
 theorem Demand.enabled (c : Config) (s : State) (dm : Demand) (tid : Fin 65536)
     (fresh : FreeTid s dm.connection tid) : Enabled c s (dm.input tid) := by
   cases dm with
@@ -1707,20 +1745,26 @@ theorem Demand.enabled (c : Config) (s : State) (dm : Demand) (tid : Fin 65536)
     · by_cases bad : ¬q.Valid ∨ ¬UnitIdOk target unit ∨ q.isStream = true ∨
           q.functionCode ∈ [7, 8, 11, 12, 17]
       · exact ⟨_, _, .invalid s d conn tid unit target q live bad⟩
-      · by_cases room : s.pending.length < c.clientLimit
+      · by_cases room : s.pending.length < c.clientLimit ∧ TcpRoom c s
         · simp only [not_or, not_not, Bool.not_eq_true] at bad
           obtain ⟨hv, hu, hs, ht⟩ := bad
           exact ⟨_, _, .submit s d conn tid unit target q live hv hu hs ht room fresh⟩
-        · exact ⟨_, _, .full s d conn tid unit target q live (by omega)⟩
+        · exact ⟨_, _, .full s d conn tid unit target q live (by
+            by_cases h : s.pending.length < c.clientLimit
+            · exact Or.inr (fun ht => room ⟨h, ht⟩)
+            · exact Or.inl (by omega))⟩
     · exact ⟨_, _, .submitClosed s d conn tid unit target q live⟩
   | startStream d conn unit target code =>
     by_cases live : Open s conn .client
     · by_cases bad : code = .specific ∨ ¬UnitIdOk target unit
       · exact ⟨_, _, .streamInvalid s d conn tid unit target code live bad⟩
-      · by_cases room : s.pending.length < c.clientLimit
+      · by_cases room : s.pending.length < c.clientLimit ∧ TcpRoom c s
         · simp only [not_or, not_not] at bad
           exact ⟨_, _, .startStream s d conn tid unit target code live bad.1 bad.2 room fresh⟩
-        · exact ⟨_, _, .streamFull s d conn tid unit target code live (by omega)⟩
+        · exact ⟨_, _, .streamFull s d conn tid unit target code live (by
+            by_cases h : s.pending.length < c.clientLimit
+            · exact Or.inr (fun ht => room ⟨h, ht⟩)
+            · exact Or.inl (by omega))⟩
     · exact ⟨_, _, .streamClosed s d conn tid unit target code live⟩
 
 /-- A decoded indication is in the engine's domain, as
@@ -1731,10 +1775,11 @@ theorem IndicationOf.decoded_valid {pdu : Bytes} {q : Request}
   cases h with
   | decoded hd hq => exact Modbus.Interface.decodeRequest_valid hd hq
 
-/-- An indication is always taken, except a rejected request whose
+/-- With output room [TCP 4.3.2], an indication is taken, except a rejected request whose
 static address error carries no operand that fails on the device: the
 engine then has no exception to send ([APP] 4.5, 7, code 02). -/
 theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope Indication)
+    (outputRoom : TcpRoom c s)
     (hv : ∀ q, env.pdu = .decoded q → q.Valid)
     (hs : ∀ fc, env.pdu = .serialOnly fc → fc ∈ [7, 8, 11, 12, 17])
     (hp : ∀ fc probes, env.pdu = .rejected fc .addressOutOfRange probes →
@@ -1746,21 +1791,21 @@ theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope
     · subst hpid
       by_cases full : c.serverLimit ≤ s.slots.length
       · cases ind with
-        | decoded q => exact ⟨_, _, .busyDecoded s conn tid unit q live (hv q rfl) full⟩
+        | decoded q => exact ⟨_, _, .busyDecoded s conn tid unit q live (hv q rfl) full outputRoom⟩
         | rejected fc reason probes =>
-          exact ⟨_, _, .busyRejected s conn tid unit fc reason probes live full⟩
-        | serialOnly fc => exact ⟨_, _, .busySerial s conn tid unit fc live (hs fc rfl) full⟩
-        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live⟩
+          exact ⟨_, _, .busyRejected s conn tid unit fc reason probes live full outputRoom⟩
+        | serialOnly fc => exact ⟨_, _, .busySerial s conn tid unit fc live (hs fc rfl) full outputRoom⟩
+        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live outputRoom⟩
       · have room : s.slots.length < c.serverLimit := by omega
         cases ind with
         | decoded q =>
           by_cases ok : Supported c.caps q ∧ s.wrongStateFor q.functionCode = false
-          · exact ⟨_, _, .accept s conn tid unit q live (hv q rfl) room ok.1 ok.2⟩
+          · exact ⟨_, _, .accept s conn tid unit q live (hv q rfl) room ok.1 ok.2 outputRoom⟩
           · have bad : ¬Supported c.caps q ∨ s.wrongStateFor q.functionCode = true := by
               by_cases hsup : Supported c.caps q
               · exact Or.inr (by simpa [hsup] using ok)
               · exact Or.inl hsup
-            exact ⟨_, _, .unsupported s conn tid unit q live (hv q rfl) room bad⟩
+            exact ⟨_, _, .unsupported s conn tid unit q live (hv q rfl) room bad outputRoom⟩
         | rejected fc reason probes =>
           by_cases allowed : FunctionAllowed c s fc.val reason
           · have : ∃ code, SyntaxRefusal s.data reason probes code := by
@@ -1773,22 +1818,23 @@ theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope
               | unassignedFunctionCode => exact ⟨1, rfl⟩
               | _ => exact ⟨3, Or.inl rfl⟩
             obtain ⟨code, hcode⟩ := this
-            exact ⟨_, _, .rejected s conn tid unit fc reason probes code live room allowed hcode⟩
-          · exact ⟨_, _, .rejectedUnsupported s conn tid unit fc reason probes live room allowed⟩
-        | serialOnly fc => exact ⟨_, _, .serialOnly s conn tid unit fc live (hs fc rfl) room⟩
-        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live⟩
-    · exact ⟨_, _, .wrongProtocol s conn ⟨tid, pid, unit, ind⟩ live hpid⟩
-  · exact ⟨_, _, .closedIndication s conn ⟨tid, pid, unit, ind⟩ live⟩
+            exact ⟨_, _, .rejected s conn tid unit fc reason probes code live room allowed hcode outputRoom⟩
+          · exact ⟨_, _, .rejectedUnsupported s conn tid unit fc reason probes live room allowed outputRoom⟩
+        | serialOnly fc => exact ⟨_, _, .serialOnly s conn tid unit fc live (hs fc rfl) room outputRoom⟩
+        | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live outputRoom⟩
+    · exact ⟨_, _, .wrongProtocol s conn ⟨tid, pid, unit, ind⟩ live hpid outputRoom⟩
+  · exact ⟨_, _, .closedIndication s conn ⟨tid, pid, unit, ind⟩ live outputRoom⟩
 
-/-- An indication the codec allows is taken, with the one exception of
-`indication_enabled`. -/
+/-- With output room [TCP 4.3.2], an indication the codec allows is taken,
+with the static-address exception of `indication_enabled` [APP 4.5, 7]. -/
 theorem ServerInbound.enabled (c : Config) (s : State) (conn : Nat) {a : Modbus.Adu}
     {env : Envelope Indication} (h : ServerInbound a env)
+    (outputRoom : TcpRoom c s)
     (hp : ∀ fc probes, env.pdu = .rejected fc .addressOutOfRange probes →
       ∃ p ∈ probes, ¬ProbeOk s.data p) :
     Enabled c s (.indication conn env) := by
   obtain ⟨ind, hind, -, -, -, hpdu⟩ := h
-  refine indication_enabled c s conn env (fun q hq => ?_) (fun fc hf => ?_) hp
+  refine indication_enabled c s conn env outputRoom (fun q hq => ?_) (fun fc hf => ?_) hp
   · rw [hpdu] at hq; subst hq; exact hind.decoded_valid
   · rw [hpdu] at hf; subst hf; exact hind.serialOnly_listed
 
@@ -1868,9 +1914,10 @@ def Engine.InternalFair (e : Engine σ) (states : Nat → σ) (inputs : Nat → 
 
 /-! ### The layer below: a connection's received bytes
 
-The prose INTERFACE: the protocol layer "delivers complete ADUs once, in
-stream order, including all ADUs already buffered without requiring
-another network read [TCP 3.1.2]". `Engine.Read` is that assumption: what
+The protocol layer delivers admitted complete ADUs once, in stream order,
+without requiring another network arrival for buffered work [TCP 3.1.2].
+Full output stops consumption; unconsumed bytes stay in TCP, not in an
+unbounded engine buffer [TCP 4.1, 4.3.2]. `Engine.Read` states what
 the driver of one connection feeds the engine when bytes arrive. The
 bytes are framed by `Modbus.Interface.readStream`; each complete ADU
 becomes one input, in stream order (`Engine.feed`); the incomplete tail
@@ -1916,31 +1963,49 @@ def Engine.feed (e : Engine σ) (role : Role) (conn : Nat) : σ → List Modbus.
   | s, [] => s
   | s, a :: rest => e.feed role conn (e.step s (e.inbound role conn s a)).2 rest
 
+/-- Admission is checked again after each ADU, including coalesced ADUs.
+No batch can read past output capacity [TCP 3.1.2, 4.1, 4.3.2]. -/
+def Engine.FeedRoom (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
+    σ → List Modbus.Adu → Prop
+  | _, [] => True
+  | s, a :: rest => TcpRoom c (e.view s) ∧
+      e.FeedRoom c role conn (e.step s (e.inbound role conn s a)).2 rest
+
 /-- The engine after an optional last input. -/
 def Engine.stepOpt (e : Engine σ) (s : σ) : Option Input → σ
   | none => s
   | some i => (e.step s i).2
 
-/-- One read on connection `conn` with role `role`: the bytes `more`
-arrive. The driver frames the kept bytes and `more` with `readStream`,
-feeds every complete ADU in stream order, and keeps the incomplete tail.
-After a frame error it feeds what `FrameErrorInput` allows and stops.
-A stopped connection's bytes are not read ([TCP] 3.1.2). -/
-inductive Engine.Read (e : Engine σ) (role : Role) (conn : Nat) :
+/-- One admitted read: `more` contains only bytes actually consumed from
+TCP. Each ADU needs output room; an incomplete tail is retained. Blocked
+and stopped reads consume no bytes [TCP 3.1.2, 4.1, 4.3.2]. -/
+inductive Engine.Read (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
     σ → RecvBuffer → Bytes → σ → RecvBuffer → Prop where
-  | stopped (s : σ) (more : Bytes) : e.Read role conn s .stopped more s .stopped
+  | stopped (s : σ) : e.Read c role conn s .stopped [] s .stopped
+  | blocked (s : σ) (buf : RecvBuffer) (full : ¬TcpRoom c (e.view s)) :
+      e.Read c role conn s buf [] s buf
   | needMore (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (rest : Bytes)
+      (room : TcpRoom c (e.view s)) (admitted : e.FeedRoom c role conn s adus)
+      (tailRoom : rest = [] ∨ TcpRoom c (e.view (e.feed role conn s adus)))
       (h : readStream (buf ++ more) = (adus, .needMore rest)) :
-      e.Read role conn s (.bytes buf) more (e.feed role conn s adus) (.bytes rest)
+      e.Read c role conn s (.bytes buf) more (e.feed role conn s adus) (.bytes rest)
   | error (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (fe : Modbus.FrameError)
       (hd : Header) (i : Option Input)
+      (room : TcpRoom c (e.view s)) (admitted : e.FeedRoom c role conn s adus)
+      (errorRoom : TcpRoom c (e.view (e.feed role conn s adus)))
       (h : readStream (buf ++ more) = (adus, .error fe hd)) (hi : FrameErrorInput conn hd role i) :
-      e.Read role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
+      e.Read c role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
 
-/-- What a connection's driver proves: each read is an `Engine.Read`. -/
-def Engine.Driver (e : Engine σ) (role : Role) (conn : Nat)
-    (read : σ → RecvBuffer → Bytes → σ × RecvBuffer) : Prop :=
-  ∀ s buf more, e.Read role conn s buf more (read s buf more).1 (read s buf more).2
+/-- A driver consumes an admitted prefix and leaves the suffix in TCP,
+outside engine storage. It stops only at backpressure or a frame error,
+and resumes buffered work without another network arrival [TCP 3.1.2,
+4.1, 4.3.2]. The result is state, incomplete buffer, unconsumed bytes. -/
+def Engine.Driver (c : Config) (e : Engine σ) (role : Role) (conn : Nat)
+    (read : σ → RecvBuffer → Bytes → σ × RecvBuffer × Bytes) : Prop :=
+  ∀ s buf more, let result := read s buf more
+    ∃ taken, more = taken ++ result.2.2 ∧
+      e.Read c role conn s buf taken result.1 result.2.1 ∧
+      (result.2.2 = [] ∨ ¬TcpRoom c (e.view result.1) ∨ result.2.1 = .stopped)
 
 /-- What an engine implementation proves. The spec side owns this
 structure; provers never edit it. -/
@@ -2006,31 +2071,44 @@ theorem Engine.feed_append (e : Engine σ) (role : Role) (conn : Nat) (s : σ)
   | nil => rfl
   | cons a xs ih => exact ih _
 
+/-- Admission composes at exactly the state reached by the first prefix
+[TCP 3.1.2, 4.3.2]. -/
+theorem Engine.FeedRoom.append {c : Config} {e : Engine σ} {role : Role} {conn : Nat}
+    {s : σ} {xs ys : List Modbus.Adu} (hx : e.FeedRoom c role conn s xs)
+    (hy : e.FeedRoom c role conn (e.feed role conn s xs) ys) :
+    e.FeedRoom c role conn s (xs ++ ys) := by
+  induction xs generalizing s with
+  | nil => exact hy
+  | cons a xs ih => exact ⟨hx.1, ih hx.2 hy⟩
+
 /-- Two reads feed the same ADUs, in the same order, as one read of their
 bytes together: no ADU is fed twice, skipped or reordered, however the
 stream is split into reads ([TCP] 3.1.2). -/
-theorem Engine.Read.append {e : Engine σ} {role : Role} {conn : Nat} {s s1 s2 : σ}
+theorem Engine.Read.append {c : Config} {e : Engine σ} {role : Role} {conn : Nat} {s s1 s2 : σ}
     {b b1 b2 : RecvBuffer} {m1 m2 : Bytes}
-    (h1 : e.Read role conn s b m1 s1 b1) (h2 : e.Read role conn s1 b1 m2 s2 b2) :
-    e.Read role conn s b (m1 ++ m2) s2 b2 := by
+    (h1 : e.Read c role conn s b m1 s1 b1) (h2 : e.Read c role conn s1 b1 m2 s2 b2) :
+    e.Read c role conn s b (m1 ++ m2) s2 b2 := by
+  have original := h1
   cases h1 with
-  | stopped => cases h2 with
-    | stopped => exact .stopped _ _
-  | needMore buf _ adus rest h =>
+  | stopped => simpa using h2
+  | blocked => simpa using h2
+  | needMore buf _ adus rest room admitted tailRoom h =>
     cases h2 with
-    | needMore _ _ adus2 rest2 h' =>
+    | blocked _ full => simpa using original
+    | needMore _ _ adus2 rest2 _ admitted2 tailRoom2 h' =>
       rw [← Engine.feed_append]
-      exact .needMore _ _ _ _ _ (by
+      exact .needMore _ _ _ _ _ room (admitted.append admitted2)
+        (by simpa [Engine.feed_append] using tailRoom2) (by
         rw [← List.append_assoc, Modbus.Interface.readStream_append_needMore h, h'])
-    | error _ _ adus2 fe hd i h' hi =>
+    | error _ _ adus2 fe hd i _ admitted2 errorRoom h' hi =>
       rw [← Engine.feed_append]
-      exact .error _ _ _ _ fe hd i (by
+      exact .error _ _ _ _ fe hd i room (admitted.append admitted2)
+        (by simpa [Engine.feed_append] using errorRoom) (by
         rw [← List.append_assoc, Modbus.Interface.readStream_append_needMore h, h']) hi
-  | error buf _ adus fe hd i h hi =>
+  | error buf _ adus fe hd i room admitted errorRoom h hi =>
     cases h2 with
-    | stopped =>
-      exact .error _ _ _ _ fe hd i (by
-        rw [← List.append_assoc]; exact Modbus.Interface.readStream_append_error h _) hi
+    | stopped => simpa using original
+    | blocked => simpa using original
 
 /-- The fact `indication_enabled` needs, open in the report: a rejected
 static address error carries an operand that fails on every device
@@ -2039,38 +2117,40 @@ def AddressErrorsFail : Prop :=
   ∀ pdu fc probes, IndicationOf pdu (.rejected fc .addressOutOfRange probes) →
     ∃ p ∈ probes, ∀ m, ¬ProbeOk m p
 
-/-- What the driver feeds after a frame error is always taken. -/
+/-- With output room [TCP 4.3.2], the driver feeds the permitted frame-error
+input [TCP 3.1.2, 4.4.2.2]. -/
 theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Option Input}
-    (hi : FrameErrorInput conn hd role i) (c : Config) (s : State) :
+    (hi : FrameErrorInput conn hd role i) (c : Config) (s : State) (room : TcpRoom c s) :
     ∀ x, i = some x → Enabled c s x := by
   intro x hx
   cases hi with
   | serverUnusable =>
     cases hx
-    exact indication_enabled c s conn _ (by simp [unusableEnvelope])
+    exact indication_enabled c s conn _ room (by simp [unusableEnvelope])
       (by simp [unusableEnvelope]) (by simp [unusableEnvelope])
   | clientClose => cases hx; exact ⟨_, _, .close s conn⟩
   | clientDiscard => cases hx
 
-/-- Feeding well-formed ADUs keeps an engine that meets its obligations
+/-- Feeding admitted well-formed ADUs [TCP 3.1.2, 4.3.2] keeps an engine that meets its obligations
 in reachable states, so `EngineObligations.step` applies to every input
 fed. -/
 theorem Engine.feed_reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
     (hgap : AddressErrorsFail) (role : Role) (conn : Nat) :
     ∀ (adus : List Modbus.Adu) (s : σ), e.Reachable c s → (∀ a ∈ adus, a.WellFormed) →
+      e.FeedRoom c role conn s adus →
       e.Reachable c (e.feed role conn s adus) := by
   intro adus
   induction adus with
-  | nil => intro s hs _; exact hs
+  | nil => intro s hs _ _; exact hs
   | cons a rest ih =>
-    intro s hs hw
-    apply ih _ _ (fun x hx => hw x (List.mem_cons_of_mem _ hx))
+    intro s hs hw hr
+    apply ih _ _ (fun x hx => hw x (List.mem_cons_of_mem _ hx)) hr.2
     refine .step _ _ hs ?_
     have ha := hw a List.mem_cons_self
     cases role with
     | server =>
       have hin := h.indication a ha
-      refine ServerInbound.enabled c (e.view s) conn hin (fun fc probes hpdu => ?_)
+      refine ServerInbound.enabled c (e.view s) conn hin hr.1 (fun fc probes hpdu => ?_)
       obtain ⟨ind, hind, -, -, -, hpdu'⟩ := hin
       rw [hpdu'] at hpdu
       subst hpdu
@@ -2083,19 +2163,20 @@ obligations in reachable states: each input a read feeds is enabled, so
 it is one `Transition` ([TCP] 3.1.2, 4.4.1.3, 4.4.2.2). -/
 theorem Engine.Read.reachable {c : Config} {e : Engine σ} (h : EngineObligations c e)
     (hgap : AddressErrorsFail) {role : Role} {conn : Nat} {s s' : σ} {b b' : RecvBuffer}
-    {more : Bytes} (hs : e.Reachable c s) (hr : e.Read role conn s b more s' b') :
+    {more : Bytes} (hs : e.Reachable c s) (hr : e.Read c role conn s b more s' b') :
     e.Reachable c s' := by
   cases hr with
   | stopped => exact hs
-  | needMore _ _ adus rest hrd =>
+  | blocked => exact hs
+  | needMore _ _ adus rest _ admitted _ hrd =>
     exact Engine.feed_reachable h hgap role conn adus s hs
-      (Modbus.Interface.readStream_bytes hrd).1
-  | error _ _ adus fe hd i hrd hi =>
+      (Modbus.Interface.readStream_bytes hrd).1 admitted
+  | error _ _ adus fe hd i _ admitted errorRoom hrd hi =>
     have hf := Engine.feed_reachable h hgap role conn adus s hs (fun a ha =>
-      Modbus.Interface.readStream_wellFormed (by rw [hrd]; exact ha))
+      Modbus.Interface.readStream_wellFormed (by rw [hrd]; exact ha)) admitted
     cases i with
     | none => exact hf
-    | some x => exact .step _ _ hf (hi.enabled c _ x rfl)
+    | some x => exact .step _ _ hf (hi.enabled c _ errorRoom x rfl)
 
 /-! ### Checks on source PDUs -/
 

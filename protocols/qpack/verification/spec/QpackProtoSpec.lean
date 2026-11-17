@@ -886,16 +886,18 @@ Push ID (RFC 9114 Sections 7.2.2 and 7.2.5). Above it is the HTTP/3 engine
 (`Http3EngineSpec`), which holds both dynamic tables and every rule that
 spans more than one instruction or section.
 
-A codec is six calls (`Codec`). The reads are stateless: an instruction
+A codec has a whole-input mathematical view (`Codec`). Its reads are stateless: an instruction
 read returns one instruction and the octets after it, and a section read
 returns the raw prefix fields (`Prefix`) and the representations in order.
 Required Insert Count reconstruction and Base (Section 4.5.1) need the
 decoder's maximum capacity and insert count, so the engine does them. An
 instruction read that is `truncated` means the octets end inside the
-instruction and more must arrive; the engine's adapter waits
-(`Http3Engine.Interface.readNext`). The writes return octets the matching
-`Octets` relation allows. `CodecObligations`, at the end, is what a codec implementation
-proves. -/
+instruction and more must arrive. This does not require a runtime to retain
+and repeatedly parse that prefix. `Streaming.Reader` below has explicit
+resumable state and proves the same meanings. The writes return octets the
+matching `Octets` relation allows; `Streaming.Writer` exposes their successive
+pieces under output backpressure. `CodecObligations` specifies the whole-input
+view. The streaming obligations specify the incremental calls. -/
 
 namespace Interface
 
@@ -963,8 +965,8 @@ representations in order. -/
 def SectionOctets (maxTableCapacity ric base : Nat) (reps : List Rep) (bytes : Bytes) : Prop :=
   ∃ p rs, PrefixOctets maxTableCapacity ric base p ∧ RepsOctets reps rs ∧ bytes = p ++ rs
 
-/-- A codec's calls. Rust: the QPACK crate's instruction and field section
-readers and writers that the HTTP/3 engine's adapter calls. -/
+/-- A codec's whole-input mathematical view. Its list results are not a
+runtime requirement to materialize a complete field section. -/
 structure Codec where
   /-- Read one encoder instruction from the front of the octets. -/
   readEncoder : Limits → Bytes → Except Fail (EncoderInstr × Bytes)
@@ -1022,5 +1024,741 @@ structure CodecObligations (c : Codec) : Prop where
     SectionOctets maxTableCapacity ric base reps (c.writeSection maxTableCapacity ric base reps)
 
 end Interface
+
+/-! ## Resumable wire reading
+
+RFC 9204 sections 4.1–4.5 describe elements of ordered byte streams, not
+transport read boundaries. The whole-input functions above are mathematical
+meanings. Requiring a caller to reconstruct and reparse the whole prefix on
+every read would impose unnecessary retention and repeated work. This machine
+keeps an integer accumulator or the current string, and visits each input byte
+once. Huffman validation happens once, when that string is complete. Dynamic
+table lookup, blocked sections and stream cancellation remain engine duties.
+-/
+
+namespace Streaming
+
+inductive Mode where
+  | encoder | decoder | prefix | representation
+  deriving DecidableEq, Repr
+
+inductive Output where
+  | encoder (value : EncoderInstr)
+  | decoder (value : DecoderInstr)
+  | prefix (value : Interface.Prefix)
+  | representation (value : Rep)
+  deriving DecidableEq, Repr
+
+inductive Reference where
+  | static | relative | postBase
+  deriving DecidableEq, Repr
+
+def Reference.at : Reference → Nat → FieldRef
+  | .static, n => .static n
+  | .relative, n => .relative n
+  | .postBase, n => .postBase n
+
+inductive StringNext where
+  | encoderName
+  | encoderValue (name : Bytes)
+  | encoderReference (name : InsRef)
+  | representationName (never : Bool)
+  | representationValue (never : Bool) (name : Bytes)
+  | representationReference (never : Bool) (name : FieldRef)
+  deriving DecidableEq, Repr
+
+inductive NumberNext where
+  | capacity | duplicate | acknowledgement | cancellation | increment | required
+  | encoderReference (isStatic : Bool)
+  | delta (required : Nat) (sign : Bool)
+  | indexed (kind : Reference)
+  | literalReference (never : Bool) (kind : Reference)
+  | length (huffman : Bool) (next : StringNext)
+  deriving DecidableEq, Repr
+
+/-- Flat resumable state. `reversed` contains only the current string.
+The name retained by a value continuation is the other string of this element.
+There is no list of preceding instructions or representations. -/
+inductive State where
+  | head (mode : Mode)
+  | integer (use : IntUse) (value shift count : Nat) (next : NumberNext)
+  | stringHead (next : StringNext)
+  | stringData (huffman : Bool) (remainingAfterNext : Nat) (reversed : Bytes) (next : StringNext)
+  | deltaHead (required : Nat)
+  | done (value : Output)
+  | failed (error : Fail)
+  deriving DecidableEq, Repr
+
+def stringDone : StringNext → Bytes → State
+  | .encoderName, name => .stringHead (.encoderValue name)
+  | .encoderValue name, value => .done (.encoder (.insertLiteral name value))
+  | .encoderReference name, value => .done (.encoder (.insertNameRef name value))
+  | .representationName never, name => .stringHead (.representationValue never name)
+  | .representationValue never name, value => .done (.representation (.literal never name value))
+  | .representationReference never name, value =>
+      .done (.representation (.literalRef never name value))
+
+def payloadDone (huffman : Bool) (next : StringNext) (bytes : Bytes) : State :=
+  if huffman then
+    match huffmanDecode bytes with
+    | none => .failed .badHuffman
+    | some decoded => stringDone next decoded
+  else stringDone next bytes
+
+def numberDone (lim : Limits) : NumberNext → Nat → State
+  | .capacity, n => .done (.encoder (.setCapacity n))
+  | .duplicate, n => .done (.encoder (.duplicate n))
+  | .acknowledgement, n => .done (.decoder (.sectionAck n))
+  | .cancellation, n => .done (.decoder (.streamCancel n))
+  | .increment, n => .done (.decoder (.insertCountIncrement n))
+  | .required, n => .deltaHead n
+  | .encoderReference isStatic, n =>
+      .stringHead (.encoderReference (if isStatic then .static n else .dynamic n))
+  | .delta required sign, n => .done (.prefix ⟨required, sign, n⟩)
+  | .indexed kind, n => .done (.representation (.indexed (kind.at n)))
+  | .literalReference never kind, n => .stringHead (.representationReference never (kind.at n))
+  | .length huffman next, n =>
+      if n > lim.maxStringLength then .failed .overLimit
+      else if n = 0 then payloadDone huffman next []
+      else .stringData huffman (n - 1) [] next
+
+def numberStart (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
+    (byte : UInt8) : State :=
+  let value := byte.toNat % 2 ^ width
+  if value < 2 ^ width - 1 then numberDone lim next value
+  else .integer use (2 ^ width - 1) 0 0 next
+
+def stringStart (lim : Limits) (width : Nat) (next : StringNext) (byte : UInt8) : State :=
+  numberStart lim .stringLength (width - 1)
+    (.length ((byte.toNat / 2 ^ (width - 1)) % 2 == 1) next) byte
+
+/-- One byte is consumed only in a nonterminal state. The continuation
+count and value checks are exactly `readIntCont`, including permitted zero
+extension and the RFC's 62-bit minimum. A production accumulator uses checked
+arithmetic against the configured limit before addition or shifting. -/
+def stepByte (lim : Limits) (state : State) (byte : UInt8) : State :=
+  let x := byte.toNat
+  match state with
+  | .done _ | .failed _ => state
+  | .integer use value shift count next =>
+      let count := count + 1
+      let value := value + (x % 128) * 2 ^ shift
+      if count > lim.maxOctets use ∨ value > lim.maxValue use then .failed .overLimit
+      else if x ≥ 128 then .integer use value (shift + 7) count next
+      else numberDone lim next value
+  | .stringHead next => stringStart lim 8 next byte
+  | .stringData huffman remaining reversed next =>
+      if remaining = 0 then payloadDone huffman next (byte :: reversed).reverse
+      else .stringData huffman (remaining - 1) (byte :: reversed) next
+  | .deltaHead required => numberStart lim .deltaBase 7 (.delta required (x ≥ 128)) byte
+  | .head .prefix => numberStart lim .requiredInsertCount 8 .required byte
+  | .head .encoder =>
+      if x ≥ 0x80 then numberStart lim .nameIndex 6 (.encoderReference ((x / 0x40) % 2 == 1)) byte
+      else if x ≥ 0x40 then stringStart lim 6 .encoderName byte
+      else if x ≥ 0x20 then numberStart lim .capacity 5 .capacity byte
+      else numberStart lim .duplicateIndex 5 .duplicate byte
+  | .head .decoder =>
+      if x ≥ 0x80 then numberStart lim .streamId 7 .acknowledgement byte
+      else if x ≥ 0x40 then numberStart lim .streamId 6 .cancellation byte
+      else numberStart lim .increment 6 .increment byte
+  | .head .representation =>
+      if x ≥ 0x80 then
+        numberStart lim .fieldIndex 6 (.indexed (if (x / 0x40) % 2 == 1 then .static else .relative)) byte
+      else if x ≥ 0x40 then
+        numberStart lim .fieldIndex 4
+          (.literalReference ((x / 0x20) % 2 == 1) (if (x / 0x10) % 2 == 1 then .static else .relative)) byte
+      else if x ≥ 0x20 then stringStart lim 4 (.representationName ((x / 0x10) % 2 == 1)) byte
+      else if x ≥ 0x10 then numberStart lim .fieldIndex 4 (.indexed .postBase) byte
+      else numberStart lim .fieldIndex 3 (.literalReference ((x / 0x08) % 2 == 1) .postBase) byte
+
+def terminal : State → Bool
+  | .done _ | .failed _ => true
+  | _ => false
+
+/-- Consume only the prefix belonging to the current element. A completed
+element occupies the result slot until its caller takes it. The unconsumed
+suffix stays with the source. Empty input is not an end-of-section signal. -/
+def feed (lim : Limits) (state : State) : Bytes → State × Bytes
+  | [] => (state, [])
+  | byte :: rest =>
+      if terminal state then (state, byte :: rest)
+      else feed lim (stepByte lim state byte) rest
+
+def finish : State → Except Fail Output
+  | .done value => .ok value
+  | .failed error => .error error
+  | _ => .error .truncated
+
+def mapResult (make : α → Output) : Except Fail (α × Bytes) → Except Fail (Output × Bytes)
+  | .error error => .error error
+  | .ok (value, rest) => .ok (make value, rest)
+
+/-- The batch meaning of a completed string and its remaining continuation. -/
+def afterString (lim : Limits) (next : StringNext) (value rest : Bytes) : Except Fail (Output × Bytes) :=
+  match next with
+  | .encoderName => mapResult (fun v => .encoder (.insertLiteral value v)) (readStr8 lim rest)
+  | .encoderValue name => .ok (.encoder (.insertLiteral name value), rest)
+  | .encoderReference name => .ok (.encoder (.insertNameRef name value), rest)
+  | .representationName never =>
+      mapResult (fun v => .representation (.literal never value v)) (readStr8 lim rest)
+  | .representationValue never name => .ok (.representation (.literal never name value), rest)
+  | .representationReference never name => .ok (.representation (.literalRef never name value), rest)
+
+def afterPayload (lim : Limits) (huffman : Bool) (next : StringNext) (value rest : Bytes) :
+    Except Fail (Output × Bytes) :=
+  if huffman then
+    match huffmanDecode value with
+    | none => .error .badHuffman
+    | some decoded => afterString lim next decoded rest
+  else afterString lim next value rest
+
+def afterNumber (lim : Limits) (next : NumberNext) (n : Nat) (rest : Bytes) : Except Fail (Output × Bytes) :=
+  match next with
+  | .capacity => .ok (.encoder (.setCapacity n), rest)
+  | .duplicate => .ok (.encoder (.duplicate n), rest)
+  | .acknowledgement => .ok (.decoder (.sectionAck n), rest)
+  | .cancellation => .ok (.decoder (.streamCancel n), rest)
+  | .increment => .ok (.decoder (.insertCountIncrement n), rest)
+  | .required =>
+      match rest with
+      | [] => .error .truncated
+      | b :: bs => mapResult (fun delta => .prefix ⟨n, b.toNat ≥ 128, delta⟩) (readInt lim .deltaBase 7 b bs)
+  | .encoderReference isStatic =>
+      mapResult (fun value => .encoder (.insertNameRef (if isStatic then .static n else .dynamic n) value))
+        (readStr8 lim rest)
+  | .delta required sign => .ok (.prefix ⟨required, sign, n⟩, rest)
+  | .indexed kind => .ok (.representation (.indexed (kind.at n)), rest)
+  | .literalReference never kind =>
+      mapResult (fun value => .representation (.literalRef never (kind.at n) value)) (readStr8 lim rest)
+  | .length huffman next =>
+      if n > lim.maxStringLength then .error .overLimit
+      else if rest.length < n then .error .truncated
+      else afterPayload lim huffman next (rest.take n) (rest.drop n)
+
+def bindNumber (lim : Limits) (next : NumberNext) : Except Fail (Nat × Bytes) → Except Fail (Output × Bytes)
+  | .error error => .error error
+  | .ok (value, rest) => afterNumber lim next value rest
+
+def bindString (lim : Limits) (next : StringNext) : Except Fail (Bytes × Bytes) → Except Fail (Output × Bytes)
+  | .error error => .error error
+  | .ok (value, rest) => afterString lim next value rest
+
+/-- A residual has a batch meaning for every possible future suffix.
+The partial integer is summarized by three numbers. Only a current string's
+already accepted octets occur in this meaning; earlier elements are absent. -/
+def resume (lim : Limits) (state : State) (rest : Bytes) : Except Fail (Output × Bytes) :=
+  match state with
+  | .head .encoder => mapResult Output.encoder (parseEncoderInstr lim rest)
+  | .head .decoder => mapResult Output.decoder (parseDecoderInstr lim rest)
+  | .head .prefix => mapResult Output.prefix (Interface.readPrefix lim rest)
+  | .head .representation => mapResult Output.representation (parseRep lim rest)
+  | .integer use value shift count next => bindNumber lim next (readIntCont lim use value shift count rest)
+  | .stringHead next => bindString lim next (readStr8 lim rest)
+  | .stringData huffman remaining reversed next =>
+      if rest.length < remaining + 1 then .error .truncated
+      else afterPayload lim huffman next (reversed.reverse ++ rest.take (remaining + 1))
+        (rest.drop (remaining + 1))
+  | .deltaHead required => afterNumber lim .required required rest
+  | .done value => .ok (value, rest)
+  | .failed error => .error error
+
+theorem resume_stringDone (lim : Limits) (next : StringNext) (value rest : Bytes) :
+    resume lim (stringDone next value) rest = afterString lim next value rest := by
+  cases next <;> simp only [stringDone, resume, bindString, afterString]
+  all_goals cases readStr8 lim rest <;> rfl
+
+theorem resume_payloadDone (lim : Limits) (huffman : Bool) (next : StringNext) (value rest : Bytes) :
+    resume lim (payloadDone huffman next value) rest = afterPayload lim huffman next value rest := by
+  cases huffman <;> simp only [payloadDone, afterPayload, Bool.false_eq_true, ite_false, ite_true]
+  · exact resume_stringDone _ _ _ _
+  · cases huffmanDecode value with
+    | none => rfl
+    | some decoded => exact resume_stringDone _ _ _ _
+
+theorem resume_numberDone (lim : Limits) (next : NumberNext) (value : Nat) (rest : Bytes) :
+    resume lim (numberDone lim next value) rest = afterNumber lim next value rest := by
+  cases next <;> try rfl
+  case encoderReference isStatic =>
+    simp only [numberDone, resume, afterNumber, bindString]
+    cases readStr8 lim rest <;> rfl
+  case literalReference never kind =>
+    simp only [numberDone, resume, afterNumber, bindString]
+    cases readStr8 lim rest <;> rfl
+  case length huffman next =>
+    by_cases large : value > lim.maxStringLength
+    · simp only [numberDone, afterNumber, large, ite_true, resume]
+    · by_cases zero : value = 0
+      · subst value
+        simp only [numberDone, afterNumber, large, ite_false, ite_true,
+          resume_payloadDone, Nat.not_lt_zero, List.take_zero, List.drop_zero]
+      · have positive : value - 1 + 1 = value := by omega
+        simp only [numberDone, afterNumber, large, zero, ite_false,
+          resume, positive, List.reverse_nil, List.nil_append]
+
+theorem resume_numberStart (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext)
+    (byte : UInt8) (rest : Bytes) :
+    resume lim (numberStart lim use width next byte) rest =
+      bindNumber lim next (readInt lim use width byte rest) := by
+  simp only [numberStart, readInt]
+  split
+  · exact resume_numberDone _ _ _ _
+  · rfl
+
+theorem resume_stringStart (lim : Limits) (width : Nat) (next : StringNext)
+    (byte : UInt8) (rest : Bytes) :
+    resume lim (stringStart lim width next byte) rest = bindString lim next (readStr lim width byte rest) := by
+  simp only [stringStart, resume_numberStart]
+  unfold readStr
+  cases readInt lim IntUse.stringLength (width - 1) byte rest with
+  | error error => rfl
+  | ok pair =>
+    rcases pair with ⟨n, rest⟩
+    simp only [bindNumber, afterNumber]
+    split
+    · rfl
+    · split
+      · rfl
+      · unfold afterPayload
+        split
+        · cases huffmanDecode (List.take n rest) <;> rfl
+        · rfl
+
+/-- Advancing the resumable state preserves the exact batch meaning.
+This connects incremental parsing to the existing RFC definitions. -/
+theorem stepByte_meaning (lim : Limits) (state : State) (byte : UInt8) (rest : Bytes)
+    (active : terminal state = false) :
+    resume lim state (byte :: rest) = resume lim (stepByte lim state byte) rest := by
+  cases state with
+  | done value => cases active
+  | failed error => cases active
+  | integer use value shift count next =>
+      simp only [resume, readIntCont, stepByte]
+      split
+      · rfl
+      · split
+        · rfl
+        · exact (resume_numberDone _ _ _ _).symm
+  | stringHead next => exact (resume_stringStart _ _ _ _ _).symm
+  | deltaHead required =>
+      simp only [stepByte, resume_numberStart]
+      simp only [resume, afterNumber]
+      cases readInt lim IntUse.deltaBase 7 byte rest <;> rfl
+  | stringData huffman remaining reversed next =>
+      cases remaining with
+      | zero =>
+          simp only [stepByte, ite_true, resume_payloadDone]
+          simp [resume]
+      | succ n =>
+          simp only [resume, stepByte, Nat.succ_ne_zero,
+            ite_false, Nat.add_sub_cancel, List.length_cons, Nat.add_lt_add_iff_right,
+            List.take_succ_cons, List.drop_succ_cons, List.reverse_cons, List.append_assoc,
+            List.singleton_append]
+  | head mode =>
+      cases mode <;> simp only [stepByte]
+      all_goals repeat' first | rw [resume_numberStart] | rw [resume_stringStart] | split
+      all_goals simp only [resume, parseEncoderInstr, parseDecoderInstr, parseRep,
+        Interface.readPrefix]
+      all_goals try simp_all only [ite_true, ite_false]
+      all_goals repeat' first | rfl | split
+      all_goals simp_all [mapResult, bindNumber, bindString, afterNumber, afterString, Reference.at]
+
+/-- Chunking carries the exact unconsumed suffix into the next call. This
+holds for every byte string, including malformed and over-limit input. -/
+theorem feed_append (lim : Limits) (state : State) (first second : Bytes) :
+    feed lim state (first ++ second) =
+      let result := feed lim state first
+      feed lim result.1 (result.2 ++ second) := by
+  induction first generalizing state with
+  | nil => rfl
+  | cons byte rest ih =>
+      simp only [List.cons_append, feed]
+      split
+      · rename_i h
+        simp [feed, h]
+      · exact ih _
+
+/-- Every suffix has the same meaning after any accepted chunk. This is
+stronger than equality only when an element happens to finish at a cut. -/
+theorem feed_meaning (lim : Limits) (state : State) (chunk future : Bytes) :
+    resume lim state (chunk ++ future) =
+      let result := feed lim state chunk
+      resume lim result.1 (result.2 ++ future) := by
+  induction chunk generalizing state with
+  | nil => rfl
+  | cons byte rest ih =>
+      simp only [List.cons_append, feed]
+      split
+      · rfl
+      · rename_i active
+        rw [stepByte_meaning lim state byte (rest ++ future) (Bool.eq_false_iff.mpr active)]
+        exact ih _
+
+def observe (state : State) (rest : Bytes) : Except Fail (Output × Bytes) :=
+  match finish state with
+  | .ok value => .ok (value, rest)
+  | .error error => .error error
+
+theorem resume_empty (lim : Limits) (state : State) : resume lim state [] = observe state [] := by
+  cases state with
+  | head mode => cases mode <;> rfl
+  | integer use value shift count next => rfl
+  | stringHead next => rfl
+  | stringData huffman remaining reversed next => simp [resume, observe, finish]
+  | deltaHead required => rfl
+  | done value => rfl
+  | failed error => rfl
+
+theorem feed_observe (lim : Limits) (state : State) (bytes : Bytes) :
+    resume lim state bytes =
+      let result := feed lim state bytes
+      observe result.1 result.2 := by
+  induction bytes generalizing state with
+  | nil => exact resume_empty _ _
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · rename_i stopped
+        cases state <;> try cases stopped
+        all_goals rfl
+      · rename_i active
+        rw [stepByte_meaning lim state byte rest (Bool.eq_false_iff.mpr active)]
+        exact ih _
+
+/-- A batch call may be derived from the incremental reader. These equations
+retain all syntax, detection order, limits, and unconsumed suffix behavior of
+the original codecs. They are not assumptions on the implementation. -/
+def read (lim : Limits) (mode : Mode) (bytes : Bytes) : Except Fail (Output × Bytes) :=
+  let result := feed lim (.head mode) bytes
+  observe result.1 result.2
+
+theorem read_encoder (lim : Limits) (bytes : Bytes) :
+    read lim .encoder bytes = mapResult Output.encoder (parseEncoderInstr lim bytes) :=
+  (feed_observe lim (.head .encoder) bytes).symm
+
+theorem read_decoder (lim : Limits) (bytes : Bytes) :
+    read lim .decoder bytes = mapResult Output.decoder (parseDecoderInstr lim bytes) :=
+  (feed_observe lim (.head .decoder) bytes).symm
+
+theorem read_prefix (lim : Limits) (bytes : Bytes) :
+    read lim .prefix bytes = mapResult Output.prefix (Interface.readPrefix lim bytes) :=
+  (feed_observe lim (.head .prefix) bytes).symm
+
+theorem read_representation (lim : Limits) (bytes : Bytes) :
+    read lim .representation bytes = mapResult Output.representation (parseRep lim bytes) :=
+  (feed_observe lim (.head .representation) bytes).symm
+
+private theorem symbols_length (fuel : Nat) (bits : List Bool) :
+    (readSymbols fuel bits).length ≤ fuel := by
+  induction fuel generalizing bits with
+  | zero => simp [readSymbols]
+  | succ fuel ih =>
+      simp only [readSymbols]
+      split
+      · simp only [List.length_cons]
+        exact Nat.succ_le_succ (ih _)
+      · simp
+
+theorem huffman_length {encoded decoded : Bytes} (decodedAs : huffmanDecode encoded = some decoded) :
+    decoded.length ≤ 8 * encoded.length := by
+  unfold huffmanDecode at decodedAs
+  simp only at decodedAs
+  split at decodedAs
+  · cases decodedAs
+    have bound := symbols_length (bytesBits encoded).length (bytesBits encoded)
+    have length : (bytesBits encoded).length = 8 * encoded.length := by
+      simp [bytesBits, codeBits, List.map_const', List.sum_replicate_nat, Nat.mul_comm]
+    simpa [length] using bound
+  · cases decodedAs
+
+def StringNext.Safe (limit : Nat) : StringNext → Prop
+  | .encoderValue name | .representationValue _ name => name.length ≤ limit
+  | _ => True
+
+def NumberNext.Safe (limit : Nat) : NumberNext → Prop
+  | .length _ next => next.Safe limit
+  | _ => True
+
+def Output.Safe (limit : Nat) : Output → Prop
+  | .encoder (.insertLiteral name value) | .representation (.literal _ name value) =>
+      name.length ≤ limit ∧ value.length ≤ limit
+  | .encoder (.insertNameRef _ value) | .representation (.literalRef _ _ value) => value.length ≤ limit
+  | _ => True
+
+/-- All variable-sized retained fields are covered. The raw current string
+is charged together with its remaining declared bytes before they arrive.
+Decoded Huffman strings have a finite bound even though their wire length is
+smaller. Eight is a conservative bound, not an additional protocol refusal. -/
+def MemorySafe (lim : Limits) : State → Prop
+  | .integer _ _ _ _ next => next.Safe (8 * lim.maxStringLength)
+  | .stringHead next => next.Safe (8 * lim.maxStringLength)
+  | .stringData _ remaining reversed next =>
+      reversed.length + remaining + 1 ≤ lim.maxStringLength ∧ next.Safe (8 * lim.maxStringLength)
+  | .done out => out.Safe (8 * lim.maxStringLength)
+  | _ => True
+
+theorem stringDone_memory (lim : Limits) (next : StringNext) (value : Bytes)
+    (hn : next.Safe (8 * lim.maxStringLength)) (hv : value.length ≤ 8 * lim.maxStringLength) :
+    MemorySafe lim (stringDone next value) := by
+  cases next <;> simp_all [stringDone, MemorySafe, StringNext.Safe, Output.Safe]
+
+theorem payloadDone_memory (lim : Limits) (huffman : Bool) (next : StringNext) (value : Bytes)
+    (hn : next.Safe (8 * lim.maxStringLength)) (hv : value.length ≤ lim.maxStringLength) :
+    MemorySafe lim (payloadDone huffman next value) := by
+  unfold payloadDone
+  split
+  · split
+    · trivial
+    · rename_i decoded hd
+      apply stringDone_memory _ _ _ hn
+      have := huffman_length hd
+      omega
+  · apply stringDone_memory _ _ _ hn
+    omega
+
+theorem numberDone_memory (lim : Limits) (next : NumberNext) (value : Nat)
+    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (numberDone lim next value) := by
+  cases next <;> try trivial
+  case length huffman next =>
+    simp only [numberDone]
+    split
+    · trivial
+    · split
+      · exact payloadDone_memory _ _ _ _ hn (by simp)
+      · simp only [MemorySafe, List.length_nil]
+        exact ⟨by omega, hn⟩
+
+theorem numberStart_memory (lim : Limits) (use : IntUse) (width : Nat) (next : NumberNext) (byte : UInt8)
+    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (numberStart lim use width next byte) := by
+  simp only [numberStart]
+  split
+  · exact numberDone_memory _ _ _ hn
+  · exact hn
+
+theorem stringStart_memory (lim : Limits) (width : Nat) (next : StringNext) (byte : UInt8)
+    (hn : next.Safe (8 * lim.maxStringLength)) : MemorySafe lim (stringStart lim width next byte) :=
+  numberStart_memory _ _ _ _ _ hn
+
+theorem stepByte_memory (lim : Limits) (state : State) (byte : UInt8)
+    (safe : MemorySafe lim state) : MemorySafe lim (stepByte lim state byte) := by
+  cases state with
+  | done value => exact safe
+  | failed error => trivial
+  | integer use value shift count next =>
+      simp only [stepByte]
+      split
+      · trivial
+      · split
+        · exact safe
+        · exact numberDone_memory _ _ _ safe
+  | stringHead next => exact stringStart_memory _ _ _ _ safe
+  | deltaHead required => exact numberStart_memory _ _ _ _ _ trivial
+  | stringData huffman remaining reversed next =>
+      simp only [stepByte]
+      split
+      · apply payloadDone_memory _ _ _ _ safe.2
+        simp only [List.length_reverse, List.length_cons]
+        have := safe.1
+        omega
+      · simp only [MemorySafe, List.length_cons]
+        have := safe.1
+        exact ⟨by omega, safe.2⟩
+  | head mode =>
+      cases mode <;> simp only [stepByte]
+      all_goals repeat' first
+        | exact numberStart_memory _ _ _ _ _ trivial
+        | exact stringStart_memory _ _ _ _ trivial
+        | split
+
+theorem feed_memory (lim : Limits) (state : State) (bytes : Bytes)
+    (safe : MemorySafe lim state) : MemorySafe lim (feed lim state bytes).1 := by
+  induction bytes generalizing state with
+  | nil => exact safe
+  | cons byte rest ih =>
+      simp only [feed]
+      split
+      · exact safe
+      · exact ih _ (stepByte_memory _ _ _ safe)
+
+/-- The implementation keeps a parser state, not a growing transcript.
+Source ownership of the suffix is explicit. The HTTP driver only calls `feed`
+after reserving the result slot and the string storage described by its limits.
+It keeps those limits fixed for an element. Physical admission must also cover
+the Huffman decoder's bounded workspace; `MemorySafe` counts retained state. -/
+structure Reader (σ : Type) where
+  start : Mode → σ
+  feed : Limits → σ → Bytes → σ × Bytes
+  finish : σ → Except Fail Output
+  view : σ → State
+
+structure ReaderObligations {σ : Type} (reader : Reader σ) : Prop where
+  start : ∀ mode, reader.view (reader.start mode) = .head mode
+  feed : ∀ lim state input,
+    let actual := reader.feed lim state input
+    let expected := feed lim (reader.view state) input
+    reader.view actual.1 = expected.1 ∧ actual.2 = expected.2
+  finish : ∀ state, reader.finish state = finish (reader.view state)
+
+def referenceReader : Reader State where
+  start := .head
+  feed := feed
+  finish := finish
+  view := id
+
+theorem referenceReader_meets : ReaderObligations referenceReader :=
+  ⟨fun _ => rfl, fun _ _ _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+
+theorem reader_memory {σ : Type} {reader : Reader σ} (correct : ReaderObligations reader)
+    (lim : Limits) (state : σ) (input : Bytes) (safe : MemorySafe lim (reader.view state)) :
+    MemorySafe lim (reader.view (reader.feed lim state input).1) := by
+  rw [(correct.feed lim state input).1]
+  exact feed_memory _ _ _ safe
+
+theorem reader_meaning {σ : Type} {reader : Reader σ} (correct : ReaderObligations reader)
+    (lim : Limits) (state : σ) (input future : Bytes) :
+    resume lim (reader.view state) (input ++ future) =
+      resume lim (reader.view (reader.feed lim state input).1)
+        ((reader.feed lim state input).2 ++ future) := by
+  rw [(correct.feed lim state input).1, (correct.feed lim state input).2]
+  exact feed_meaning _ _ _ _
+
+/-! ### Emission under output backpressure
+
+The remaining bytes below are a mathematical cursor meaning. A Rust writer
+retains an immutable input span, encoding choices and offsets, not a duplicate
+of a materialized encoded section. Each positive-room call emits the available
+prefix. No eventual output is promised without calls and room. `Encoding`
+keeps the original codec meanings, including nonminimal integers and either
+Huffman choice. A field section is never required to fit in one output buffer.
+-/
+
+inductive WriteInput where
+  | encoder (value : EncoderInstr)
+  | decoder (value : DecoderInstr)
+  | section (maximum required base : Nat) (representations : List Rep)
+  deriving DecidableEq, Repr
+
+def Encoding : WriteInput → Bytes → Prop
+  | .encoder value, bytes => EncoderInstrOctets value bytes
+  | .decoder value, bytes => DecoderInstrOctets value bytes
+  | .section maximum required base values, bytes => Interface.SectionOctets maximum required base values bytes
+
+def emit (remaining : Bytes) (room : Nat) : Bytes × Bytes :=
+  (remaining.take room, remaining.drop room)
+
+theorem emit_conserves (remaining : Bytes) (room : Nat) :
+    (emit remaining room).1 ++ (emit remaining room).2 = remaining := List.take_append_drop _ _
+
+theorem emit_room (remaining : Bytes) (room : Nat) : (emit remaining room).1.length ≤ room := by
+  simp only [emit, List.length_take]
+  exact Nat.min_le_left _ _
+
+def emitSchedule (remaining : Bytes) : List Nat → Bytes × Bytes
+  | [] => ([], remaining)
+  | room :: rest =>
+      let part := emit remaining room
+      let later := emitSchedule part.2 rest
+      (part.1 ++ later.1, later.2)
+
+theorem emitSchedule_conserves (remaining : Bytes) (rooms : List Nat) :
+    (emitSchedule remaining rooms).1 ++ (emitSchedule remaining rooms).2 = remaining := by
+  induction rooms generalizing remaining with
+  | nil => rfl
+  | cons room rest ih =>
+      simp only [emitSchedule, List.append_assoc]
+      rw [ih]
+      exact emit_conserves _ _
+
+theorem emitSchedule_exact {input : WriteInput} {bytes : Bytes} (encoded : Encoding input bytes)
+    (rooms : List Nat) (drained : (emitSchedule bytes rooms).2 = []) :
+    Encoding input (emitSchedule bytes rooms).1 := by
+  have same := emitSchedule_conserves bytes rooms
+  rw [drained, List.append_nil] at same
+  rw [same]
+  exact encoded
+
+structure Writer (σ : Type) where
+  emit : σ → Nat → Bytes × σ
+  remaining : σ → Bytes
+
+/-- Start admission supplies `Encoding input (writer.remaining state)`.
+These are the obligations for every output call thereafter. This splits
+codec encoding choice from output scheduling without weakening either. -/
+structure WriterObligations {σ : Type} (writer : Writer σ) : Prop where
+  emit : ∀ state room,
+    let actual := writer.emit state room
+    actual.1 = (writer.remaining state).take room ∧
+      writer.remaining actual.2 = (writer.remaining state).drop room
+
+def referenceWriter : Writer Bytes where
+  emit := emit
+  remaining := id
+
+theorem referenceWriter_meets : WriterObligations referenceWriter :=
+  ⟨fun _ _ => ⟨rfl, rfl⟩⟩
+
+example : emitSchedule [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] = ([0x3f, 0xbd, 0x01], []) := by decide
+
+example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
+
+example : Encoding (.encoder (.setCapacity 220)) [0x3f, 0xbd, 0x01] :=
+  ⟨floorLimits, by decide⟩
+
+/-- Feed does not consume past a completed value or error. -/
+theorem terminal_retains (lim : Limits) (state : State) (bytes : Bytes)
+    (stopped : terminal state = true) : feed lim state bytes = (state, bytes) := by
+  cases bytes <;> simp [feed, stopped]
+
+private def smallStrings : Limits := { floorLimits with maxStringLength := 3 }
+
+/-- RFC 9204 Appendix B.2 starts with capacity 220, encoded as 3f bd 01.
+The second input contains the start of the next instruction, retained exactly. -/
+example : feed floorLimits (.head .encoder) [0x3f] =
+    (.integer .capacity 31 0 0 .capacity, []) := by decide
+
+example : feed floorLimits (.integer .capacity 31 0 0 .capacity) [0xbd, 0x01, 0xc0] =
+    (.done (.encoder (.setCapacity 220)), [0xc0]) := by decide
+
+example : feed floorLimits (.head .encoder) [0x41, 0x61, 0x01, 0x62, 0x20] =
+    (.done (.encoder (.insertLiteral [0x61] [0x62])), [0x20]) := by decide
+
+example : feed floorLimits (.head .decoder) [0xff, 0x01, 0x00] =
+    (.done (.decoder (.sectionAck 128)), [0x00]) := by decide
+
+example : feed floorLimits (.head .prefix) [0x00, 0x80, 0xc1] =
+    (.done (.prefix ⟨0, true, 0⟩), [0xc1]) := by decide
+
+example : feed floorLimits (.head .representation) [0x31, 0x61, 0x01, 0x62] =
+    (.done (.representation (.literal true [0x61] [0x62])), []) := by decide
+
+example : finish (feed floorLimits (.head .decoder) [0xff, 0x80]).1 = .error .truncated := by decide
+
+example : feed smallStrings (.head .encoder) [0x44, 0x61] =
+    (.failed .overLimit, [0x61]) := by decide
+
+/-- An EOS code is not a string character, RFC 7541 section 5.2.
+Ending a string is different from waiting for its remaining payload bytes. -/
+example : finish (feed floorLimits (.head .encoder) [0x64, 0xff, 0xff, 0xff]).1 =
+    .error .truncated := by decide
+
+example : finish (feed floorLimits (.head .encoder) [0x64, 0xff, 0xff, 0xff, 0xff]).1 =
+    .error .badHuffman := by decide +kernel
+
+example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ [0x00, 0x01]) =
+    (.failed .overLimit, [0x01]) := by decide
+
+#print axioms feed_append
+#print axioms terminal_retains
+#print axioms stepByte_meaning
+#print axioms feed_meaning
+#print axioms read_encoder
+#print axioms read_decoder
+#print axioms read_prefix
+#print axioms read_representation
+#print axioms feed_memory
+#print axioms referenceReader_meets
+#print axioms emitSchedule_exact
+#print axioms referenceWriter_meets
+
+end Streaming
 
 end Qpack
