@@ -69,6 +69,20 @@ theorem scan_first (G : Generator) (s : Stream) (bound index remaining first : N
 
 def remaining (s : Stream) : Nat := (keystreamLength - s.pos) / 8
 
+/-- Every attempted word fits the existing stream boundary. This is the
+bridge from the mathematical search index to the machine generator counter. -/
+theorem word_fits (s : Stream) (index : Nat) (within : s.pos ≤ keystreamLength)
+    (attempted : index < remaining s) : s.pos + 8 * (index + 1) ≤ keystreamLength := by
+  unfold remaining at attempted
+  omega
+
+theorem block_counter_fits (s : Stream) (index offset : Nat)
+    (within : s.pos ≤ keystreamLength) (attempted : index < remaining s) (byte : offset < 8) :
+    (s.pos + 8 * index + offset) / 64 < 2 ^ 64 := by
+  have fits := word_fits s index within attempted
+  unfold keystreamLength at fits
+  omega
+
 def draw (G : Generator) (s : Stream) (bound : Nat) : Option (Nat × Stream) × Nat :=
   if s.pos ≤ keystreamLength then
     if bound = 0 then (some (0, s), 0) else scan G s bound 0 (remaining s)
