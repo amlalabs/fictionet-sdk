@@ -1,6 +1,10 @@
-import CodecMeaning.Counted
-import CodecMeaning.Fields
-import Proofs
+module
+
+public import CodecMeaning.Counted
+public import CodecMeaning.Fields
+public import Proofs
+
+@[expose] public section
 
 /-! # `Record<F>`: one field after another
 

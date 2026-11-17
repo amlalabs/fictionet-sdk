@@ -1,5 +1,9 @@
-import CodecMeaning
-import Proofs
+module
+
+public import CodecMeaning
+public import Proofs
+
+@[expose] public section
 
 /-! # `Uint`: a fixed-width unsigned number
 

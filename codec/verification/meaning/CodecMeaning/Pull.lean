@@ -1,5 +1,10 @@
-import CodecMeaning
-import Library
+module
+
+import all Aeneas.Std.Scalar.SaturatingOps
+public import CodecMeaning
+public import Library
+
+@[expose] public section
 
 /-! # Driving a parser with `pull`
 
