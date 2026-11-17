@@ -1,5 +1,6 @@
 import QpackProtoSpec
 import WirePrelude
+import HttpSemantics
 
 /-!
 # HTTP/3: stream types, frames, settings and error codes (RFC 9114)
@@ -781,6 +782,23 @@ field section; a caller cannot substitute unrelated fields. QPACK conformance is
 the RFC 9204 boundary, not a second choice of HTTP/3 meaning. -/
 abbrev FieldList := List (Bytes × Bytes)
 
+/-- Byte-preserving projection into the shared HTTP meaning. QPACK metadata
+stays with its field line in the engine; HTTP grammar sees these octets. -/
+def semanticsByte (byte : UInt8) : Wire.Byte := ⟨byte.toBitVec⟩
+def protocolByte (byte : Wire.Byte) : UInt8 := UInt8.ofBitVec byte.bv
+def semanticsBytes (bytes : Bytes) : Wire.Bytes := bytes.map semanticsByte
+def protocolBytes (bytes : Wire.Bytes) : Bytes := bytes.map protocolByte
+def semanticsField (field : Bytes × Bytes) : HttpSemantics.Field :=
+  ⟨semanticsBytes field.1, semanticsBytes field.2⟩
+def semanticsFields (fields : FieldList) : List HttpSemantics.Field := fields.map semanticsField
+
+theorem protocol_semantics_byte (byte : UInt8) : protocolByte (semanticsByte byte) = byte := rfl
+theorem semantics_protocol_byte (byte : Wire.Byte) : semanticsByte (protocolByte byte) = byte := rfl
+theorem protocol_semantics_bytes (bytes : Bytes) : protocolBytes (semanticsBytes bytes) = bytes := by
+  simp [protocolBytes, semanticsBytes, List.map_map, Function.comp_def, protocol_semantics_byte]
+theorem semantics_protocol_bytes (bytes : Wire.Bytes) : semanticsBytes (protocolBytes bytes) = bytes := by
+  simp [protocolBytes, semanticsBytes, List.map_map, Function.comp_def, semantics_protocol_byte]
+
 /-- "The size of a field list is calculated based on the uncompressed size of fields,
 including the length of the name and value in bytes plus an overhead of 32 bytes
 for each field" (§4.2.2). A peer that received SETTINGS_MAX_FIELD_SECTION_SIZE
@@ -805,37 +823,37 @@ and the error is required; where the RFC leaves a choice the error is permitted.
 abbrev lit := Qpack.ascii
 
 /-- DIGIT (RFC 5234 Appendix B.1). -/
-def isDigit (b : UInt8) : Bool := 0x30 ≤ b && b ≤ 0x39
+def isDigit (b : UInt8) : Bool := HttpSemantics.digit (semanticsByte b)
 
 /-- ALPHA (RFC 5234 Appendix B.1). -/
-def isAlpha (b : UInt8) : Bool := (0x41 ≤ b && b ≤ 0x5a) || (0x61 ≤ b && b ≤ 0x7a)
+def isAlpha (b : UInt8) : Bool := HttpSemantics.alpha (semanticsByte b)
 
 /-- An uppercase ASCII letter (§4.2). -/
-def isUpper (b : UInt8) : Bool := 0x41 ≤ b && b ≤ 0x5a
+def isUpper (b : UInt8) : Bool := HttpSemantics.upper (semanticsByte b)
 
 /-- HEXDIG (RFC 5234 Appendix B.1; case-insensitive as RFC 3986 §2.1 says). -/
-def isHexDig (b : UInt8) : Bool := isDigit b || (0x41 ≤ b && b ≤ 0x46) || (0x61 ≤ b && b ≤ 0x66)
+def isHexDig (b : UInt8) : Bool := HttpSemantics.hexdig (semanticsByte b)
 
 /-- ASCII lowercase of one byte (§4.2; RFC 9110 §5.6.2). -/
-def toLowerAscii (b : UInt8) : UInt8 := if isUpper b then b + 0x20 else b
+def toLowerAscii (b : UInt8) : UInt8 := protocolByte (HttpSemantics.lowerByte (semanticsByte b))
 
 /-- ASCII lowercase of a byte string, for the case-insensitive comparisons of schemes
 (RFC 3986 §3.1) and of the TE value (RFC 9110 §10.1.4, §5.6.2: tokens compare
 case-insensitively here). -/
-def lower (bs : Bytes) : Bytes := bs.map toLowerAscii
+def lower (bs : Bytes) : Bytes := protocolBytes (HttpSemantics.lower (semanticsBytes bs))
 
 /-- The value of decimal digits in Content-Length or status (RFC 9110 §8.6, §15). -/
 def decimalValue (bs : Bytes) : Nat := bs.foldl (fun acc b => acc * 10 + (b.toNat - 0x30)) 0
 
 /-- tchar (RFC 9110 §5.6.2): "!" / "#" / "$" / "%" / "&" / "'" / "*" / "+" / "-" / "." /
 "^" / "_" / "`" / "|" / "~" / DIGIT / ALPHA. -/
-def isTchar (b : UInt8) : Bool := isDigit b || isAlpha b || (lit "!#$%&'*+-.^_`|~").contains b
+def isTchar (b : UInt8) : Bool := HttpSemantics.tchar (semanticsByte b)
 
 /-- token = 1*tchar (RFC 9110 §5.6.2). -/
-def isToken (bs : Bytes) : Bool := !bs.isEmpty && bs.all isTchar
+def isToken (bs : Bytes) : Bool := HttpSemantics.fieldName (semanticsBytes bs)
 
 /-- A pseudo-header field name begins with ":" (§4.3). -/
-def isPseudo («name» : Bytes) : Bool := «name».head? == some 0x3a
+def isPseudo («name» : Bytes) : Bool := HttpSemantics.pseudo (semanticsBytes «name»)
 
 /-- Valid characters in a field name: a field name is a token (RFC 9110 §5.1), and a
 pseudo-header field name is ":" followed by one (§4.3). Uppercase letters are tchars;
@@ -846,7 +864,7 @@ def validFieldName («name» : Bytes) : Bool :=
   | c :: rest => if c == 0x3a then isToken rest else isToken «name»
 
 /-- field-vchar = VCHAR / obs-text (RFC 9110 §5.5). -/
-def isFieldVchar (b : UInt8) : Bool := (0x21 ≤ b && b ≤ 0x7e) || 0x80 ≤ b
+def isFieldVchar (b : UInt8) : Bool := HttpSemantics.fieldVchar (semanticsByte b)
 
 /-- Valid characters in a field value: "Any request or response that contains a
 character not permitted in a field value MUST be treated as malformed. Valid characters
@@ -858,33 +876,28 @@ an invalid character, and RFC 9114 has no rule against it. RFC 9110 §5.5 says w
 receiver does with it instead: "When a specific version of HTTP allows such whitespace
 to appear in a message, a field parsing implementation MUST exclude such whitespace
 prior to evaluating the field value" (`fieldValue`). The empty value is valid. -/
-def validFieldValue (v : Bytes) : Bool :=
-  v.all (fun b => isFieldVchar b || b == 0x20 || b == 0x09)
+def validFieldValue (v : Bytes) : Bool := HttpSemantics.fieldChars (semanticsBytes v)
 
 /-- Optional whitespace, OWS = *( SP / HTAB ) (RFC 9110 §5.6.3), removed from both ends. -/
-def trimOws (bs : Bytes) : Bytes :=
-  let ws := fun b : UInt8 => b == 0x20 || b == 0x09
-  ((bs.dropWhile ws).reverse.dropWhile ws).reverse
+def trimOws (bs : Bytes) : Bytes := protocolBytes (HttpSemantics.trim (semanticsBytes bs))
 
 /-- The value a receiver evaluates for a field line (RFC 9110 §5.5): the transmitted
 value with leading and trailing SP and HTAB excluded. This applies to HTTP fields;
 pseudo-header fields "are not HTTP fields" (§4.3), so their values are evaluated as
 sent, and a value with surrounding whitespace is judged by the pseudo-header's own
 grammar. -/
-def fieldValue (f : Bytes × Bytes) : Bytes := if isPseudo f.1 then f.2 else trimOws f.2
+def fieldValue (f : Bytes × Bytes) : Bytes := protocolBytes (HttpSemantics.evaluated (semanticsField f))
 
 /-- A field line with invalid characters in its name or value, or an uppercase
 character in its name (§4.1.2, §4.2: "A request or response containing uppercase
 characters in field names MUST be treated as malformed"). -/
 def badFieldLines (fs : FieldList) : Bool :=
-  fs.any (fun f => !validFieldName f.1 || f.1.any isUpper || !validFieldValue f.2)
+  (semanticsFields fs).any (fun f => !HttpSemantics.receivedField .http3 f)
 
 /-- A pseudo-header field after a regular field: "Any request or response that contains
 a pseudo-header field that appears in a header section after a regular header field
 MUST be treated as malformed" (§4.3). -/
-def pseudoAfterRegular : FieldList → Bool
-  | [] => false
-  | f :: rest => if isPseudo f.1 then pseudoAfterRegular rest else rest.any (fun g => isPseudo g.1)
+def pseudoAfterRegular (fs : FieldList) : Bool := !HttpSemantics.pseudoOrder false (semanticsFields fs)
 
 /-- Connection-specific fields: Connection itself and the fields RFC 9110 §7.6.1 names
 as connection-specific (Proxy-Connection, Keep-Alive, Transfer-Encoding, Upgrade; TE
@@ -893,20 +906,23 @@ treated as malformed" (§4.2); "the Transfer-Encoding header field MUST NOT be u
 (§4.1); the Upgrade mechanism is not supported (§4.5). Names are compared in
 lowercase, the only form a well-formed message carries (§4.2). -/
 def isConnectionSpecific («name» : Bytes) : Bool :=
-  «name» == lit "connection" || «name» == lit "proxy-connection" || «name» == lit "keep-alive" ||
-  «name» == lit "transfer-encoding" || «name» == lit "upgrade"
+  HttpSemantics.connectionSpecific (semanticsBytes «name»)
 
 /-- TE: "The only exception to this is the TE header field, which MAY be present in an
 HTTP/3 request header; when it is, it MUST NOT contain any value other than
 'trailers'" (§4.2). `inRequestHeader` says whether the field line is in a request's
-header section; elsewhere TE is a connection-specific field. -/
+header section; elsewhere TE is a connection-specific field. RFC 9110 sections
+5.6.1 and 10.1.4 give its list grammar. Comparing the entire value to one token
+incorrectly rejected permitted repeated trailers tokens and receiver empty
+members. The shared grammar supplies that rule without weakening the prohibition
+on any other coding. Sender list generation has its own stricter rule. -/
 def teBad (inRequestHeader : Bool) (f : Bytes × Bytes) : Bool :=
-  f.1 == lit "te" && (!inRequestHeader || lower (fieldValue f) != lit "trailers")
+  !HttpSemantics.teValid (if inRequestHeader then .request else .response) [semanticsField f]
 
 /-- The evaluated values (`fieldValue`) of every field line with this (lowercase) name,
 in order (§4.2, §4.3; RFC 9110 §5.5). -/
 def valuesOf (fs : FieldList) («name» : String) : List Bytes :=
-  fs.filterMap (fun f => if f.1 == lit «name» then some (fieldValue f) else none)
+  (HttpSemantics.evaluatedValues (semanticsFields fs) (HttpSemantics.ascii «name»)).map protocolBytes
 
 /-! URI components (RFC 3986), for the values of :scheme, :authority and :path. -/
 
@@ -1230,23 +1246,26 @@ Content-Length = 1*DIGIT): absent; one value; the same value repeated (in severa
 field lines or a comma-separated list), which "a recipient MAY either reject ... or
 replace ... with a single valid Content-Length field"; or invalid (a non-number, or
 different values). -/
-inductive ContentLength where
-  | absent
-  | value (n : Nat)
-  | repeated (n : Nat)
-  | invalid
-  deriving DecidableEq, Repr
+abbrev ContentLength := HttpSemantics.ContentLength
 
 /-- Parse Content-Length as described by `ContentLength` (RFC 9110 §8.6). -/
 def contentLengthOf (fs : FieldList) : ContentLength :=
-  let elems := (valuesOf fs "content-length").flatMap (fun v => (splitOnByte 0x2c v).map trimOws)
-  match elems with
-  | [] => .absent
-  | e :: es =>
-    if elems.any (fun x => x.isEmpty || !x.all isDigit) then .invalid
-    else if es.all (fun x => decimalValue x == decimalValue e) then
-      (if es.isEmpty then .value (decimalValue e) else .repeated (decimalValue e))
-    else .invalid
+  HttpSemantics.contentLength .http3 (semanticsFields fs)
+
+/-- RFC 9114 section 4.2 and RFC 9110 sections 5.6.1 and 10.1.4:
+received TE uses the list grammar, and no coding other than trailers passes. -/
+example : teBad true (lit "te", lit "trailers, , TRAILERS") = false ∧
+    teBad true (lit "te", lit "trailers, gzip") = true ∧
+    teBad false (lit "te", lit "trailers") = true := by decide +kernel
+
+/-- RFC 9110 section 8.6: HTTP/3's repeated-decimal recovery does not permit
+empty members. No HTTP/1-specific recovery is imported into this version. -/
+example : contentLengthOf [(lit "content-length", lit "5, 5")] = .repeated 5 ∧
+    contentLengthOf [(lit "content-length", lit "5,,5")] = .invalid := by decide +kernel
+
+example : badFieldLines [(lit "X-Test", lit "value")] = true ∧
+    badFieldLines [(lit "x-test", [0x0d])] = true ∧
+    fieldValue (lit "x-test", lit "  value\t") = lit "value" := by decide +kernel
 
 /-- What a request or push stream carries (§4.1, §6.1, §6.2.2). -/
 inductive MsgKind where
