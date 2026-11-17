@@ -896,6 +896,9 @@ says those associations do not affect protocol operation; the old parents list
 duplicated application observations and grew with every referencing request. -/
 structure Push where
   fields : Option (List FieldLine) := none
+  /-- Preserve the accepted receiver choice without retaining a second field
+  list. Raw fields still support exact duplicate-promise comparison. -/
+  repaired : Bool := false
   stream : Option Nat := none
   cancelled : Bool := false
   usable : Bool := false
@@ -1511,7 +1514,7 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     let usable := decide (PushRequest c fs ∧
       (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
       ∀ bound, s.sentGoaway = some bound → push < bound)
-    let p := { previous with fields := some raw, usable := usable, cancelled := previous.cancelled || !usable }
+    let p := { previous with fields := some raw, repaired := repair, usable := usable, cancelled := previous.cancelled || !usable }
     let s' := putPush s push p
     let s' := { s' with pushCount := s.pushCount + if previous.fields = none ∧ previous.stream = none then 1 else 0 }
     let s' := match p.stream with
@@ -2005,7 +2008,8 @@ def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
       else
         let next := putPush s push { p with stream := some id }
         let request := (p.fields.getD []).map fun f => f
-        let next := putStream next id { r with kind := .push push, requestFields := normalize request }
+        let request := if p.repaired then repairFields (normalize request) else normalize request
+        let next := putStream next id { r with kind := .push push, requestFields := request }
         let next := { next with pushCount := s.pushCount + if p.fields = none then 1 else 0 }
         if p.cancelled then cancelStream c next id .requestCancelled else next
 

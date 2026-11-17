@@ -65,7 +65,7 @@ theorem PushBound.peerPushId {c : Config} {state : Connection} (valid : PushBoun
         · exact valid
         · have counted : PushBound c
               { Http3Engine.putStream (Http3Engine.putPush state push { previous with stream := some id }) id
-                { row with kind := .push push, requestFields := normalize ((previous.fields.getD []).map fun f => f) }
+                { row with kind := .push push, requestFields := if previous.repaired then repairFields (normalize ((previous.fields.getD []).map fun f => f)) else normalize ((previous.fields.getD []).map fun f => f) }
                 with pushCount := state.pushCount + if previous.fields = none then 1 else 0 } := by
             exact valid.putPush push { previous with stream := some id }
               (by intro _ _; exact within)

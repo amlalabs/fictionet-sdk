@@ -137,7 +137,7 @@ theorem CriticalRouting.promiseFields {state : Connection} (valid : CriticalRout
         · generalize decide (PushRequest c fields ∧
             (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
             ∀ bound, state.sentGoaway = some bound → push < bound) = usable
-          let row : Push := { previous with fields := some raw, usable := usable, cancelled := previous.cancelled || !usable }
+          let row : Push := { previous with fields := some raw, repaired := repair, usable := usable, cancelled := previous.cancelled || !usable }
           let counted := { Http3Engine.putPush state push row with
             pushCount := state.pushCount + if previous.fields = none ∧ previous.stream = none then 1 else 0 }
           have numbered : CriticalRouting counted := valid

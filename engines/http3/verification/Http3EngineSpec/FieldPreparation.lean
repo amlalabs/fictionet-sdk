@@ -12,6 +12,7 @@ theorem values_normalize_pseudo (fields : List FieldLine) (fieldName : String)
     · simp [normalize, Http3Spec.Fields.normalize, Http3Spec.Fields.normalizeOne,
         Http3Spec.Fields.project, HttpSemantics.evaluated, same, pseudo,
         Http3Spec.protocol_semantics_bytes, values] at ih ⊢
+      exact ih
     · simpa [normalize, Http3Spec.Fields.normalize, Http3Spec.Fields.normalizeOne,
         values, same] using ih
 
@@ -57,16 +58,15 @@ theorem values_repairLength_pseudo (fields : List FieldLine) (fieldName : String
 theorem method_preparation (fields : List FieldLine) (repair : Bool) :
     values (if repair then repairFields (normalize fields) else normalize fields) ":method" =
       values fields ":method" := by
-  have pseudo : HttpSemantics.pseudo (Http3Spec.semanticsBytes (ascii ":method")) = true := by decide
-  have notLength : ascii ":method" ≠ Qpack.ascii "content-length" := by decide
-  have notAuthority : ascii ":method" ≠ ascii ":authority" := by decide
+  have pseudo : HttpSemantics.pseudo (Http3Spec.semanticsBytes (ascii ":method")) = true := by decide +kernel
+  have notLength : ascii ":method" ≠ Qpack.ascii "content-length" := by decide +kernel
+  have notAuthority : ascii ":method" ≠ ascii ":authority" := by decide +kernel
   cases repair
   · exact values_normalize_pseudo fields ":method" pseudo
-  · simp only [Bool.true_eq, ite_true, repairFields]
+  · simp only [ite_true, repairFields]
     split
     · exact values_normalize_pseudo fields ":method" pseudo
-    · dsimp only
-      split
+    · split
       · rw [values_repairLength_pseudo _ _ pseudo notLength]
         exact values_normalize_pseudo fields ":method" pseudo
       · split

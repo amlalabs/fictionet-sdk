@@ -65,4 +65,6 @@ package httpThreeSpec where
     `Http3EngineSpec.PushBoundInput,
     `Http3EngineSpec.PushBoundPeers,
     `Http3EngineSpec.PushBoundSending,
-    `Http3EngineSpec.PushBoundRun]
+    `Http3EngineSpec.PushBoundRun,
+    `Http3EngineSpec.FieldPrefixRefinement, `Http3EngineSpec.FieldPreparation,
+    `Http3EngineSpec.PushHistory]
