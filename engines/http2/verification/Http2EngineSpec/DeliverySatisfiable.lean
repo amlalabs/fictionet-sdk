@@ -1,5 +1,6 @@
 import Http2EngineSpec.Satisfiable
 import Http2EngineSpec.Retirement
+import Http2EngineSpec.Progress
 
 namespace Http2Spec.Interface.Satisfiable.Runs
 
@@ -105,13 +106,19 @@ noncomputable def bodyQuiet : Model :=
 noncomputable def bodyBarrier : Model :=
   (model.step bodyQuiet (.settings [])).2
 
-noncomputable def bodyRetirable : Model :=
+noncomputable def bodyRetirementWaiting : Model :=
   model.run bodyBarrier [.drainWire,
     .receive (.settings true []) none, .receive (.settings true []) none,
-    .drainEvent, .drainEvent, .drainEvent, .drainEvent]
+    .drainEvent, .drainEvent, .drainEvent]
+
+/-- The final drain's candidate, before the engine's automatic sweep. This
+    state is deliberately not a completed model step. -/
+noncomputable def bodyRetirable : Model :=
+  { bodyRetirementWaiting with
+    view := proposed {} bodyRetirementWaiting.view .drainEvent }
 
 noncomputable def bodyRetired : Model :=
-  (model.step bodyRetirable (.retire 1)).2
+  (model.step bodyRetirementWaiting .drainEvent).2
 
 /-- The prior stopping point releases concurrency but retains the record.
     Reclamation waits for the peer to have observed the close. -/
@@ -133,7 +140,7 @@ def RetirementRun : Prop :=
     model.poll bodyBarrier = .octets (Http2.encode (.settings false [])) ∧
     bodyRetirable.view.engine.settingsAcked = 2 ∧
     retirable bodyRetirable.view 1 = true ∧
-    (model.step bodyRetirable (.retire 1)).1 = true ∧
+    (model.step bodyRetirementWaiting .drainEvent).1 = true ∧
     bodyRetired.view.engine.streams 1 = ({} : Stream) ∧
     bodyRetired.view.content 1 = [] ∧
     bodyRetired.view.engine.remoteHigh = 1 ∧
@@ -149,9 +156,16 @@ theorem retires_delivered_stream : RetirementRun := by
 
 /-- Keeping the record at the ready point is no longer an allowed step. -/
 theorem retirement_rejects_former_state :
+    (¬ Http2Spec.Interface.Step bodyRetirementWaiting.view .drainEvent bodyRetirable.view) ∧
     bodyRetirable.view.engine.streams 1 ≠ ({} : Stream) ∧
     bodyRetired.view.engine.streams 1 ≠ bodyRetirable.view.engine.streams 1 := by
-  decide +kernel
+  refine ⟨?_, by decide +kernel⟩
+  intro ⟨options, step⟩
+  have retired := advance_none_retirable options bodyRetirementWaiting.view .drainEvent rfl 1
+  rw [step] at retired
+  have ready : retirable bodyRetirable.view 1 = true := by decide +kernel
+  rw [ready] at retired
+  cases retired
 
 /-- A locally reset stream retains its racing-frame metadata until the peer
     sees the reset. The reset notice drains before reclamation; discarded
@@ -167,11 +181,11 @@ noncomputable def bodyResetRetirable : Model :=
 theorem reset_stream_retires_after_race :
     Racing bodyResetQuiet.view.engine 1 = true ∧
     retirable bodyResetQuiet.view 1 = false ∧
-    (model.step bodyResetQuiet (.retire 1)).2.view.engine.streams 1 =
+    (model.step bodyResetQuiet (.tick 0)).2.view.engine.streams 1 =
       bodyResetQuiet.view.engine.streams 1 ∧
-    retirable bodyResetRetirable.view 1 = true ∧
-    (model.step bodyResetRetirable (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
-    (model.step bodyResetRetirable (.retire 1)).2.view.engine.owed = 6 := by
+    retirable bodyResetRetirable.view 1 = false ∧
+    bodyResetRetirable.view.engine.streams 1 = ({} : Stream) ∧
+    bodyResetRetirable.view.engine.owed = 6 := by
   decide +kernel
 
 /-- A connection error terminates delivery. Once GOAWAY, transport close and
@@ -183,11 +197,10 @@ noncomputable def bodyFailedQuiet : Model :=
 
 theorem failed_transport_retires_content :
     bodyFailedQuiet.view.engine.transportClosed = true ∧
-    bodyFailedQuiet.view.content 1 = [1, 2, 3] ∧
-    retirable bodyFailedQuiet.view 1 = true ∧
-    (model.step bodyFailedQuiet (.retire 1)).1 = true ∧
-    (model.step bodyFailedQuiet (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
-    (model.step bodyFailedQuiet (.retire 1)).2.view.content 1 = [] := by
+    bodyBuffered.view.content 1 = [1, 2, 3] ∧
+    retirable bodyFailedQuiet.view 1 = false ∧
+    bodyFailedQuiet.view.engine.streams 1 = ({} : Stream) ∧
+    bodyFailedQuiet.view.content 1 = [] := by
   decide +kernel
 
 /-- Both wire directions finish before the application reads the buffered
@@ -222,13 +235,17 @@ theorem former_closed_body_drop :
 /-- Every permitted implementation must retain the content when retirement is
     premature; no receiver choice can silently turn it into an empty buffer. -/
 theorem fixed_retire_rejects_data_loss :
-    ¬ Http2Spec.Interface.Step closedBodyAwaiting.view (.retire 1) formerClosedBodyState := by
+    ¬ Http2Spec.Interface.Step closedBodyAwaiting.view .drainFields formerClosedBodyState := by
   intro ⟨options, step⟩
-  have kept := retirement_waits options closedBodyAwaiting.view 1 (by decide +kernel)
-  have same := congrArg (fun state => state.content 1) (step.symm.trans kept)
-  have received : closedBodyAwaiting.view.content 1 = [1, 2, 3] := by decide +kernel
+  rw [(Progress.drainFields_step options closedBodyAwaiting.view).2] at step
+  let candidate : State :=
+    { Progress.settled closedBodyAwaiting.view with
+      processFields := closedBodyAwaiting.view.processFields.drop 1 }
+  have kept := (sweep_waits candidate 1 (by decide +kernel)).2
+  have same := congrArg (fun state => state.content 1) step
+  have received : candidate.content 1 = [1, 2, 3] := by decide +kernel
   have dropped : formerClosedBodyState.content 1 = [] := by simp [formerClosedBodyState]
-  rw [dropped, received] at same
+  rw [kept, dropped, received] at same
   cases same
 
 noncomputable def closedBodyDelivered : Model :=
@@ -242,12 +259,11 @@ noncomputable def closedBodyNotified : Model :=
 def ClosedBodyRetirementRun : Prop :=
     closedBodyAwaiting.view.engine.transportClosed = true ∧
     retirable closedBodyAwaiting.view 1 = false ∧
-    (model.step closedBodyAwaiting (.retire 1)).2.view.content 1 = [1, 2, 3] ∧
+    (sweep closedBodyAwaiting.view).content 1 = [1, 2, 3] ∧
     model.event closedBodyDelivered = some ⟨.data 1 3, none, [1, 2, 3]⟩ ∧
-    retirable closedBodyNotified.view 1 = true ∧
-    (model.step closedBodyNotified (.retire 1)).1 = true ∧
-    (model.step closedBodyNotified (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
-    (model.step closedBodyNotified (.retire 1)).2.view.content 1 = []
+    retirable closedBodyNotified.view 1 = false ∧
+    closedBodyNotified.view.engine.streams 1 = ({} : Stream) ∧
+    closedBodyNotified.view.content 1 = []
 
 theorem completed_content_survives_close : ClosedBodyRetirementRun := by
   unfold ClosedBodyRetirementRun
@@ -311,10 +327,9 @@ def TerminalRetirementRun : Prop :=
     closedBlockQuiet.view.engine.transportClosed = true ∧
     closedBlockQuiet.view.engine.block = none ∧
     closedBlockQuiet.view.fragments = [] ∧
-    retirable closedBlockQuiet.view 1 = true ∧
-    (model.step closedBlockQuiet (.retire 1)).1 = true ∧
-    (model.step closedBlockQuiet (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
-    (model.step closedBlockQuiet (.retire 1)).2.view.content 1 = []
+    retirable closedBlockQuiet.view 1 = false ∧
+    closedBlockQuiet.view.engine.streams 1 = ({} : Stream) ∧
+    closedBlockQuiet.view.content 1 = []
 
 theorem terminal_block_retires : TerminalRetirementRun := by
   unfold TerminalRetirementRun
@@ -340,7 +355,7 @@ theorem retired_stream_handles_late_frames :
 noncomputable def pingRetired : Model :=
   model.run bodyQuiet [.ping [0, 0, 0, 0, 0, 0, 0, 7], .settings [], .drainWire, .drainWire,
     .receive (.settings true []) none, .receive (.settings true []) none,
-    .drainEvent, .drainEvent, .drainEvent, .drainEvent, .retire 1]
+    .drainEvent, .drainEvent, .drainEvent, .drainEvent]
 
 noncomputable def pingAnswered : Model :=
   (model.step pingRetired (.receive (.ping true [0, 0, 0, 0, 0, 0, 0, 7]) none)).2
@@ -376,7 +391,7 @@ theorem retired_decoder : bodyRetired.dec = Hpack.Ctx.initial 4096 := by
   have opened : bodyOpened.dec = Hpack.Ctx.initial 4096 := by
     simp only [bodyOpened, model, Model.step, requestResult]
     decide +kernel
-  unfold bodyRetired bodyRetirable bodyBarrier bodyQuiet bodyClosedNotified bodyResponseSent
+  unfold bodyRetired bodyRetirementWaiting bodyBarrier bodyQuiet bodyClosedNotified bodyResponseSent
     bodyEndDelivered bodyPeerEnded bodyCredited bodyConnectionCredited bodyDelivered bodyBuffered bodyReady
   simp only [Engine.run, model, Model.step, decodeResult, Layers.completesBlock,
     Bool.false_eq_true, ↓reduceIte, ite_self, opened]
