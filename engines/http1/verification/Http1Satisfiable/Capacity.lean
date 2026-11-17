@@ -160,7 +160,8 @@ theorem satEngine_pipeline_full {ε : Type} (cfg : Config) (facts : ApplicationF
     (sf : SendFacts) (enc : Http1Spec.Interface.Encoder ε) (w : Option ε) (n : Nat)
     (hn : cfg.queues.pending ≤ n) :
     (satEngine cfg facts sf enc).step (CapacityExamples.pipeline n, w)
-      (.requestHead Http1Spec.exRequest .none) = .blocked := by
+      (.requestHead Http1Spec.exRequest .none) =
+        .blocked (.requestHead Http1Spec.exRequest .none) := by
   classical
   have hfull := CapacityExamples.pipeline_full cfg facts n hn
   have hnstep : ¬ ∃ p : Observation × State × Option ε,

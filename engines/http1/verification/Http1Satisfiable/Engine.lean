@@ -116,8 +116,8 @@ noncomputable def satEngine (cfg : Config) (facts : ApplicationFacts) (sf : Send
         StepOk cfg facts sf enc st i p.1 p.2.1 p.2.2 ∧ QueueFits cfg p.2.1 then
       .accepted (h.choose.2.1, h.choose.2.2) h.choose.1
     else if Viable cfg facts sf enc st.2 st.1 i then
-      if applicationInput i then .busy else .blocked
-    else .invalid
+      if applicationInput i then .busy i else .blocked i
+    else .invalid i
   view := Prod.fst
   writing := Prod.snd
 
@@ -195,12 +195,12 @@ theorem satEngine_steps (cfg : Config) (facts : ApplicationFacts) (sf : SendFact
       obtain ⟨o, t, ht, he⟩ := hv
       by_cases ha : applicationInput i = true
       · rw [ite_eq_left ha]
-        exact ⟨ha, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
+        exact ⟨rfl, ha, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
       · rw [ite_eq_right ha]
         have hb : applicationInput i = false := Bool.eq_false_iff.mpr ha
-        exact ⟨hb, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
+        exact ⟨rfl, hb, ⟨o, t, ht⟩, .inr ⟨⟨o, t, ht, he⟩, hroom⟩⟩
     · rw [ite_eq_right hv]
-      exact hv
+      exact ⟨rfl, hv⟩
 
 theorem satEngine_writes (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
     {ε : Type} (enc : Http1Spec.Interface.Encoder ε) :
