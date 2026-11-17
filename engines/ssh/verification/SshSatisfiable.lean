@@ -43,6 +43,9 @@ derives the protocol events from the same implementation schedule;
 the reader and delivery adapter. `Responses` shows actual owed-and-met DH,
 NEWKEYS, service, authentication, global, open, channel request, close and
 exit-status responses. These facts concern the selected session.
+`Session.retained_requests` bounds undecided requests at every channel
+number in every reachable implementation state. The combined
+`session_contracts_with_connection` includes both retained decision bounds.
 `Ssh.PartyLive` and protocol safety over all accepted implementation traces
 remain open; the selected session does not establish those contracts.
 
