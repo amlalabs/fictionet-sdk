@@ -42,9 +42,15 @@ and every Lean package that requires it.
   `NetRouteFacts.lean` (spec only): the spec's `route` picks the first
   longest covering route (`route_first_longest`). The
   spec is `network-spec/NetworkSpec.lean`.
-- `DomainNameProofs.lean`: the shared domain specification's label length,
-  octet folding and byte comparison obligations over `core/src/domain_names.rs`.
-  The remaining domain-name obligations are not implemented yet.
+- `DomainNameProofs.lean`: the shared domain specification's label and wire
+  lengths, label boundaries, octet folding and comparison obligations over
+  `core/src/domain_names.rs`.
+- `DomainNameSyntax.lean`: preferred labels and names, host labels and names,
+  optional root dots and SNI hostname syntax over the same translation.
+  `DomainNameSyntaxFacts.lean` derives the text and wire length relationship
+  and label splitting facts from the spec without importing the translation.
+  Encoding, SNI lists, certificate matching and HTTP host obligations remain
+  before the complete `DomainNames.Conforms` can be established.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in

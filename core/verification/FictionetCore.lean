@@ -17,6 +17,11 @@ public import FictionetCore.Groups.domain_names_LabelBytes
 public import FictionetCore.Groups.domain_names_Label_Insts_Fictionet_coreDomain_namesLabelBytes_bytes
 public import FictionetCore.Groups.domain_names_name_valid_loop_body
 public import FictionetCore.Groups.domain_names_same_name_loop_body
+public import FictionetCore.Groups.domain_names_letter
+public import FictionetCore.Groups.domain_names_digit
+public import FictionetCore.Groups.domain_names_boundary_loop_body
+public import FictionetCore.Groups.domain_names_text_label
+public import FictionetCore.Groups.domain_names_decimal_label_loop_body
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_quarter_round
