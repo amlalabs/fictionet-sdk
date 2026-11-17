@@ -7,7 +7,7 @@ public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_coreSourceResultFedHeaderError_next
-public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_show
+public import FictionetProtoAsn1.Groups.asn1_length_value
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_Fictionet_codecParseParseHeaderError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
