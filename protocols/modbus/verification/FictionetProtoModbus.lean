@@ -2089,6 +2089,87 @@ def modbus.read_single_write
         | core.result.Result.Err _ =>
           ok (core.result.Result.Err modbus.SingleWriteError.LengthMismatch)
 
+/-- [fictionet_proto_modbus::modbus::EmptyRequest]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.EmptyRequest where
+| ReadExceptionStatus : modbus.EmptyRequest
+| GetCommEventCounter : modbus.EmptyRequest
+| GetCommEventLog : modbus.EmptyRequest
+| ReportServerId : modbus.EmptyRequest
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequest}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.EmptyRequest.Insts.CoreCloneClone.clone
+  (self : modbus.EmptyRequest) : Result modbus.EmptyRequest := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.EmptyRequest.Insts.CoreCloneClone : core.clone.Clone
+  modbus.EmptyRequest := {
+  clone := modbus.EmptyRequest.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::EmptyRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.EmptyRequest.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.EmptyRequest := {
+  cloneInst := modbus.EmptyRequest.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::EmptyRequestError]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.EmptyRequestError where
+| PduTooLong : modbus.EmptyRequestError
+| LengthMismatch : modbus.EmptyRequestError
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequestError}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.EmptyRequestError.Insts.CoreCloneClone.clone
+  (self : modbus.EmptyRequestError) : Result modbus.EmptyRequestError := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::EmptyRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.EmptyRequestError.Insts.CoreCloneClone : core.clone.Clone
+  modbus.EmptyRequestError := {
+  clone := modbus.EmptyRequestError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::EmptyRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.EmptyRequestError.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.EmptyRequestError := {
+  cloneInst := modbus.EmptyRequestError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::read_empty_request]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.read_empty_request
+  (request : modbus.EmptyRequest) (data : Slice Std.U8) :
+  Result (core.result.Result modbus.EmptyRequest modbus.EmptyRequestError)
+  := do
+  let i := Slice.len data
+  let i1 ← modbus.MAX_PDU - 1#usize
+  if i > i1
+  then ok (core.result.Result.Err modbus.EmptyRequestError.PduTooLong)
+  else
+    let i2 := Slice.len data
+    if i2 != 0#usize
+    then ok (core.result.Result.Err modbus.EmptyRequestError.LengthMismatch)
+    else ok (core.result.Result.Ok request)
+
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRange}::CODEC::At]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
