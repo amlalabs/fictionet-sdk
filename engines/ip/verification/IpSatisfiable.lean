@@ -828,6 +828,45 @@ theorem run_encode_minimal : ∃ b, codec.encode4 minimalDatagram = some b ∧
   exact ⟨b, sent, pick_sound sent⟩
 
 /-- An empty packet is truncated, a mandatory error: the receiver rejects it. -/
+theorem run_encode_echo4 : ∃ bytes,
+    IpSpec.Interface.encodeIcmp codec
+      ⟨[192, 0, 2, 1], [192, 0, 2, 2], 0, 64, [], .v4 (.echoReply 0 1 2 [42]), false⟩ =
+        some bytes ∧
+    IpSpec.IcmpEncoded
+      ⟨[192, 0, 2, 1], [192, 0, 2, 2], 0, 64, [], .v4 (.echoReply 0 1 2 [42]), false⟩ bytes :=
+  IpSpec.Interface.encodeIcmp_complete4 codec codec_obligations _ _ rfl
+    ⟨_, IpSpec.Interface.echoReplyBody_encodes⟩
+
+def echoSource6 : Bytes := [32, 1] ++ List.replicate 13 0 ++ [1]
+def echoDestination6 : Bytes := [32, 1] ++ List.replicate 13 0 ++ [2]
+
+def echoBody6 : Bytes :=
+  (withChecksum (pseudoHeader6 (IpSpec.Interface.addr6 echoSource6)
+    (IpSpec.Interface.addr6 echoDestination6) 9 nhIcmpv6 ++
+    [129, 0, 0, 0, 0, 1, 0, 2, 42]) 42).drop 40
+
+theorem echoBody6_encodes :
+    Icmp6Encodes (IpSpec.Interface.addr6 echoSource6)
+      (IpSpec.Interface.addr6 echoDestination6) (.echoReply 0 1 2 [42]) echoBody6 := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  intro error
+  cases error <;> unfold Icmp6HasError <;>
+    (try unfold Icmp6ChecksumVerifies ChecksumVerifies) <;> decide +kernel
+
+theorem run_encode_echo6 : ∃ bytes,
+    IpSpec.Interface.encodeIcmp codec
+      ⟨echoSource6, echoDestination6, 0, 64, [], .v6 (.echoReply 0 1 2 [42]), true⟩ =
+        some bytes ∧
+    IpSpec.IcmpEncoded
+      ⟨echoSource6, echoDestination6, 0, 64, [], .v6 (.echoReply 0 1 2 [42]), true⟩ bytes :=
+  IpSpec.Interface.encodeIcmp_complete6 codec codec_obligations _ _ trivial rfl
+    (by decide +kernel) (by decide +kernel) ⟨_, echoBody6_encodes⟩
+
+#print axioms run_encode_echo4
+#print axioms echoBody6_encodes
+#print axioms run_encode_echo6
+
 theorem run_reject_empty : ∃ e, codec.decode4 [] = .error e :=
   receive4.rejects_when_required [] ⟨.truncated, by unfold Ipv4HasError; decide, rfl⟩
 

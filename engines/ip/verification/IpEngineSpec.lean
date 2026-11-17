@@ -4163,13 +4163,15 @@ def echoReplyBody : List UInt8 := withChecksum [0, 0, 0, 0, 0, 1, 0, 2, 42] 2
 
 /-- The bridge is not vacuous: the codec may return this body for an Echo
 Reply, and the engine's check accepts it. -/
+theorem echoReplyBody_encodes : Icmp4Encodes (.echoReply 0 1 2 [42]) echoReplyBody := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, trivial, trivial⟩
+  intro e
+  cases e <;> unfold Icmp4HasError <;> (try unfold ChecksumVerifies) <;> decide +kernel
+
 example : Icmp4Encodes (.echoReply 0 1 2 [42]) echoReplyBody ∧
     IcmpEncoded ⟨[192, 0, 2, 1], [192, 0, 2, 2], 0, 64, [], .v4 (.echoReply 0 1 2 [42]), false⟩
       echoReplyBody := by
-  have enc : Icmp4Encodes (.echoReply 0 1 2 [42]) echoReplyBody := by
-    refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, trivial, trivial⟩
-    intro e
-    cases e <;> unfold Icmp4HasError <;> (try unfold ChecksumVerifies) <;> decide +kernel
+  have enc := echoReplyBody_encodes
   exact ⟨enc, icmpEncoded_of_icmp4 _ _ _ rfl enc⟩
 
 /-- The 128-bit value of a 16-octet IPv6 address, as the protocol codec takes it. -/
@@ -4226,6 +4228,114 @@ theorem icmpEncoded_of_icmp6 (o : IcmpOutgoing) (x : Icmp6Message) (b : List UIn
     rw [read, overwrite_length _ _ _ (by simp; omega)]
   · simp only [v6, ite_true]
     exact ⟨ptbCode, unused⟩
+
+/-- Encode the semantic body with the protocol codec. IPv6 addresses are
+checked before constructing its checksum pseudo-header. This operation does
+not remove the pending message or claim that its IP packets have been sent. -/
+def encodeIcmp (codec : FictionetSpec.Ip.Interface.Codec) (o : IcmpOutgoing) :
+    Option (List UInt8) :=
+  match o.message with
+  | .v4 message => codec.encodeIcmp4 message
+  | .v6 message =>
+    if o.source.length = 16 ∧ o.destination.length = 16 then
+      (codec.encodeIcmp6 (addr6 o.source) (addr6 o.destination) message).filter
+        (fun bytes => decide (8 ≤ bytes.length))
+    else none
+
+/-- A successful body encoding satisfies the engine's exact checksum,
+semantic-message and reserved-field checks. -/
+theorem encodeIcmp_sound (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (bytes : List UInt8) (encoded : encodeIcmp codec o = some bytes) :
+    IcmpEncoded o bytes := by
+  unfold encodeIcmp at encoded
+  split at encoded
+  · rename_i message meaning
+    exact icmpEncoded_of_icmp4 o message bytes meaning (contract.sendIcmp4.1 _ _ encoded)
+  · rename_i message meaning
+    split at encoded
+    · rename_i addresses
+      obtain ⟨encoded, long⟩ := Option.filter_eq_some_iff.mp encoded
+      exact icmpEncoded_of_icmp6 o message bytes meaning addresses.1 addresses.2
+        (of_decide_eq_true long) (contract.sendIcmp6.1 _ _ _ _ encoded)
+    · cases encoded
+
+/-- Every representable IPv4 body is available through the same operation
+that supplies the engine check, rather than through an unrelated codec call. -/
+theorem encodeIcmp_complete4 (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (message : Icmp4Message) (meaning : o.message = .v4 message)
+    (representable : ∃ bytes, Icmp4Encodes message bytes) :
+    ∃ bytes, encodeIcmp codec o = some bytes ∧ IcmpEncoded o bytes := by
+  obtain ⟨bytes, encoded⟩ := contract.sendIcmp4.2 message representable
+  have taken : encodeIcmp codec o = some bytes := by simp [encodeIcmp, meaning, encoded]
+  exact ⟨bytes, taken, encodeIcmp_sound codec contract o bytes taken⟩
+
+/-- The standard error and Echo bodies have the complete eight-octet ICMPv6
+header. This follows from their protocol meaning, including for empty data. -/
+theorem icmp6_standard_length (message : Icmp6Message) (bytes : List UInt8)
+    (standard : match message with
+      | .otherError .. | .otherInformational .. => False
+      | _ => True)
+    (meaning : icmp6Meaning bytes = some message) : 8 ≤ bytes.length := by
+  by_cases known : FictionetSpec.Ip.icmp6IsKnown (icmpType bytes) = true
+  · by_contra short
+    have length : bytes.length < 8 := by omega
+    simp [icmp6Meaning, known, length] at meaning
+  · have types : icmpType bytes ≠ 1 ∧ icmpType bytes ≠ 2 ∧
+        icmpType bytes ≠ 3 ∧ icmpType bytes ≠ 4 ∧
+        icmpType bytes ≠ 128 ∧ icmpType bytes ≠ 129 := by
+      simpa [FictionetSpec.Ip.icmp6IsKnown] using known
+    obtain ⟨t1, t2, t3, t4, t128, t129⟩ := types
+    by_cases short : bytes.length < 4
+    · simp [icmp6Meaning, known, short] at meaning
+    · simp [icmp6Meaning, known, short, t1, t2, t3, t4, t128, t129] at meaning
+      split at meaning <;> cases message <;> simp_all
+
+/-- The standard IPv6 error and Echo bodies are available through the same
+operation, using the actual source and destination in the pseudo-header. -/
+theorem encodeIcmp_complete6 (codec : FictionetSpec.Ip.Interface.Codec)
+    (contract : FictionetSpec.Ip.Interface.Obligations codec)
+    (o : IcmpOutgoing) (message : Icmp6Message)
+    (standard : match message with
+      | .otherError .. | .otherInformational .. => False
+      | _ => True)
+    (meaning : o.message = .v6 message)
+    (source : o.source.length = 16) (destination : o.destination.length = 16)
+    (representable : ∃ bytes, Icmp6Encodes (addr6 o.source) (addr6 o.destination) message bytes) :
+    ∃ bytes, encodeIcmp codec o = some bytes ∧ IcmpEncoded o bytes := by
+  obtain ⟨bytes, encoded⟩ := contract.sendIcmp6.2 _ _ message representable
+  have wire := contract.sendIcmp6.1 _ _ _ _ encoded
+  have long := icmp6_standard_length message bytes standard wire.2.1
+  have taken : encodeIcmp codec o = some bytes := by
+    simp [encodeIcmp, meaning, source, destination, encoded, long]
+  exact ⟨bytes, taken, encodeIcmp_sound codec contract o bytes taken⟩
+
+/-- Encode the head body without transferring ownership of the queued
+response. The engine still owns packet construction and link emission. -/
+def Engine.encodePendingIcmp {State : Type} (e : Engine State) (s : State) :
+    Option (List UInt8) :=
+  (e.pendingIcmp s).bind (encodeIcmp e.codec)
+
+/-- The body belongs to the actual queued message. Encoding observes the
+queue; only the later emission transition may remove its head. -/
+theorem Obligations.encodePendingIcmp {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) (s : State) (reachable : e.Reachable cfg s) (bytes : List UInt8)
+    (encoded : e.encodePendingIcmp s = some bytes) :
+    ∃ pending rest, (e.view s).icmpTransmitted = pending :: rest ∧ IcmpEncoded pending bytes := by
+  unfold Engine.encodePendingIcmp at encoded
+  rw [o.pendingIcmp cfg s reachable] at encoded
+  cases head : (e.view s).icmpTransmitted with
+  | nil => simp [head] at encoded
+  | cons pending rest =>
+    refine ⟨pending, rest, rfl, encodeIcmp_sound e.codec o.codec pending bytes ?_⟩
+    simpa [head] using encoded
+
+#print axioms Obligations.encodePendingIcmp
+#print axioms encodeIcmp_sound
+#print axioms encodeIcmp_complete4
+#print axioms icmp6_standard_length
+#print axioms encodeIcmp_complete6
 
 open FictionetSpec.Ip (Ipv4HasError Ipv4MustReject ipv4Meaning Ipv4Error v4HeaderLen) in
 /-- The engine's silent-discard check is exactly the protocol's five
