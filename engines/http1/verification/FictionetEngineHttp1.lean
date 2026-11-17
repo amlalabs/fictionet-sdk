@@ -77,6 +77,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_receive_end
 public import FictionetEngineHttp1.Groups.rules_Http1_insert
 public import FictionetEngineHttp1.Groups.rules_method_facts
 public import FictionetEngineHttp1.Groups.rules_append_offer_loop
+public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_extra
 public import FictionetEngineHttp1.Groups.rules_Http1_gave_up
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
