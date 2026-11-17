@@ -99,4 +99,41 @@ def decimalLabel (s : Bytes) : Bool :=
   !s.isEmpty && s.all digit &&
     decide (s.foldl (fun acc b => acc * 10 + (b.val - 48)) 0 ≤ 255)
 
+/-- One part of a dotted quad: a URI dec-octet, or the SNI exclusion's decimal label. -/
+def quadPart (uri : Bool) (s : Bytes) : Bool :=
+  if uri then decOctet s else decimalLabel s
+
+theorem decOctet_decimal (s : Bytes) :
+    decOctet s = (decide (s.length ≤ 3) &&
+      (decide (s.length ≤ 1) || s.head? != some (byte 48)) && decimalLabel s) := by
+  have hf : (fun n (b : Wire.Byte) => 10 * n + (b.val - 48)) =
+      (fun acc (b : Wire.Byte) => acc * 10 + (b.val - 48)) := by
+    funext n b
+    rw [Nat.mul_comm]
+  cases s with
+  | nil => simp [decOctet, decimalLabel]
+  | cons b t =>
+    unfold decOctet decimalLabel
+    rw [hf]
+    cases t with
+    | nil => simp
+    | cons c u =>
+      simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, List.length_cons,
+        List.head?_cons]
+      have h1 : (u.length + 1 + 1 == 1) = false := by simp
+      have h2 : decide (u.length + 1 + 1 ≤ 1) = false := by simp
+      rw [h1, h2]
+      cases (decide (u.length + 1 + 1 ≤ 3)) <;>
+        cases (List.all (b :: c :: u) digit) <;>
+        cases (some b != some (byte 48)) <;> simp
+
+/-- RFC 6066 section 3 and RFC 3986 section 3.2.2: both dotted forms share one scanner. -/
+theorem quad_dotted (s : Bytes) :
+    dottedIPv4 s = ((labels s).length == 4 && (labels s).all (quadPart false)) := by
+  rfl
+
+theorem quad_ipv4 (s : Bytes) :
+    ipv4 s = ((labels s).length == 4 && (labels s).all (quadPart true)) := by
+  rfl
+
 end DomainNameSyntaxFacts

@@ -1,12 +1,44 @@
 use fictionet_core::domain_names::{
     Label, PresentedIdentifiers, ServerName, absolute_host_name, case_equal, common_name_match,
-    dns_id_match, host_name, name_valid, preferred_name, reg_name, same_name, same_reg_name,
-    sni_host_name, sni_list_valid, uncompressed,
+    dns_id_match, host_name, http_host, http_uri_host, name_valid, preferred_name, reg_name,
+    same_name, same_reg_name, sni_host_name, sni_list_valid, uncompressed,
 };
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("host-") {
+        let mut groups = [b':'; 4096];
+        groups[0] = b'[';
+        for position in (1..4094).step_by(2) {
+            groups[position] = b'1';
+        }
+        groups[4095] = b']';
+        let mut future = [b'a'; 4096];
+        future[0] = b'[';
+        future[1] = b'v';
+        future[2] = b'1';
+        future[3] = b'.';
+        future[4095] = b']';
+        let name = [b'a'; 4096];
+        let bytes: &[u8] = match mode.as_str() {
+            "host-normal" => b"www.example.org:8080",
+            "host-literal" => b"[2001:db8::ffff:192.0.2.1]:443",
+            "host-groups" => &groups,
+            "host-future" => &future,
+            "host-name" => &name,
+            _ => panic!("choose host-normal, host-literal, host-groups, host-future or host-name"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(http_host(black_box(bytes)));
+            black_box(http_uri_host(black_box(bytes)));
+        }
+        println!(
+            "1000000 Host field and URI host checks of {} octets",
+            bytes.len()
+        );
+        return;
+    }
     if mode.starts_with("match-") {
         let mut reference = [b'a'; 253];
         let mut presented = [b'A'; 253];
