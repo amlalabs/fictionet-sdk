@@ -9,6 +9,7 @@ members = [
     "smoltcp",
     "engines",
     "engines/udp",
+    "engines/modbus",
 ]
 resolver = "3"
 
