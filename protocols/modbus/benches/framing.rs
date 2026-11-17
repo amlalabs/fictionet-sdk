@@ -1,6 +1,6 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    ReadFunction, encode_adu, encode_exception, frame, read_request,
+    ReadFunction, ReadRange, encode_adu, encode_exception, encode_read, frame, read_request,
 };
 use std::hint::black_box;
 
@@ -72,6 +72,18 @@ fn read_cost(name: &str, function: ReadFunction, bytes: &[u8]) {
     });
 }
 
+fn read_emit_cost(name: &str, function: ReadFunction, range: ReadRange) {
+    let mut room = [0; 5];
+    measure(name, 5, || {
+        let written = match encode_read(black_box(function), black_box(range)) {
+            Some(mut emitter) => emitter.emit(black_box(&mut room)),
+            None => (0, true),
+        };
+        black_box(&room);
+        written
+    });
+}
+
 fn main() {
     let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
     let mut maximum = [255; 260];
@@ -123,5 +135,37 @@ fn main() {
         "read oversized body",
         ReadFunction::HoldingRegisters,
         &trailing,
+    );
+    read_emit_cost(
+        "emit read holding registers",
+        ReadFunction::HoldingRegisters,
+        ReadRange {
+            start: 4,
+            quantity: 1,
+        },
+    );
+    read_emit_cost(
+        "emit maximum coil read",
+        ReadFunction::Coils,
+        ReadRange {
+            start: 63536,
+            quantity: 2000,
+        },
+    );
+    read_emit_cost(
+        "refuse read quantity",
+        ReadFunction::HoldingRegisters,
+        ReadRange {
+            start: 0,
+            quantity: u16::MAX,
+        },
+    );
+    read_emit_cost(
+        "refuse read address span",
+        ReadFunction::Coils,
+        ReadRange {
+            start: u16::MAX,
+            quantity: 2,
+        },
     );
 }
