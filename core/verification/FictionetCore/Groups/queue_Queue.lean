@@ -165,4 +165,70 @@ def queue.Queue.pop
       let a := index_mut_back o1
       ok (item, { slots := a, head := i1, len := i2 })
 
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]: loop body 0:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def queue.Queue.move_to_back_loop.body
+  {T : Type _} {N : Std.Usize} (corecmpPartialEqInst : core.cmp.PartialEq T T)
+  (target : T) (self : queue.Queue T N) (selected : Option T)
+  (remaining : Std.Usize) :
+  Result (ControlFlow ((queue.Queue T N) × (Option T) × Std.Usize)
+    ((queue.Queue T N) × (Option T)))
+  := do
+  if remaining > 0#usize
+  then
+    let (o, self1) ← queue.Queue.pop self
+    let (self2, selected1) ←
+      match o with
+      | none => ok (self1, selected)
+      | some item =>
+        do
+        let b ← corecmpPartialEqInst.eq item target
+        if b
+        then
+          let b1 := core.option.Option.is_none selected
+          let o1 ← if b1
+                     then ok o
+                     else ok selected
+          ok (self1, o1)
+        else
+          let (_, self3) ← queue.Queue.push self1 item
+          ok (self3, selected)
+    let remaining1 ← remaining - 1#usize
+    ok (cont (self2, selected1, remaining1))
+  else ok (done (self, selected))
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]: loop 0:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+@[rust_loop]
+def queue.Queue.move_to_back_loop
+  {T : Type _} {N : Std.Usize} (corecmpPartialEqInst : core.cmp.PartialEq T T)
+  (self : queue.Queue T N) (target : T) (selected : Option T)
+  (remaining : Std.Usize) :
+  Result ((queue.Queue T N) × (Option T))
+  := do
+  loop
+    (fun (self1, selected1, remaining1) => queue.Queue.move_to_back_loop.body
+      corecmpPartialEqInst target self1 selected1 remaining1)
+    (self, selected, remaining)
+
+/-- [fictionet_core::queue::{fictionet_core::queue::Queue<T, N>}::move_to_back]:
+    Source: 'core/src/queue.rs'
+    Visibility: public -/
+def queue.Queue.move_to_back
+  {T : Type _} {N : Std.Usize} (corecmpPartialEqInst : core.cmp.PartialEq T T)
+  (self : queue.Queue T N) (target : T) :
+  Result (queue.Queue T N)
+  := do
+  let remaining ← queue.Queue.impl.len self
+  let (self1, selected) ←
+    queue.Queue.move_to_back_loop corecmpPartialEqInst self target none
+      remaining
+  match selected with
+  | none => ok self1
+  | some item => let (_, self2) ← queue.Queue.push self1 item
+                 ok self2
+
 end fictionet_core

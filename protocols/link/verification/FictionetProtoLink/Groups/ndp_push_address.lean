@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_type
 public import FictionetProtoLink.Groups.ndp_Message
@@ -33,11 +34,12 @@ def ndp.push_address
   let i1 ← lift (core.convert.num.FromU128U8.from byte)
   ok (i ||| i1)
 
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_body]:
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::option_body]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_body
-  (self : ndp.Message) («at» : Std.Usize) (byte : Std.U8) :
-  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  («at» : Std.Usize) (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
   if self.sending
   then

@@ -5,8 +5,9 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_deliver_option
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_push_address
@@ -28,11 +29,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_kind]:
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::option_kind]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_kind
-  (self : ndp.Message) (byte : Std.U8) :
-  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
   let o ← lift (Usize.checked_sub self.total 1#usize)
   let r ← core.option.Option.ok_or o ndp.Error.Length
@@ -115,15 +117,16 @@ def ndp.Message.option_kind
         Unit (core.convert.FromSame ndp.Error) residual
     ok (r1, self)
 
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::option_byte]:
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::option_byte]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.option_byte
-  (self : ndp.Message) (byte : Std.U8) :
-  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
   match self.option_have.val with
   | 0 =>
-    let (r, self1) ← ndp.Message.option_kind self byte
+    let (r, self1) ← ndp.Message.option_kind ReceiverViewInst self byte
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -134,18 +137,34 @@ def ndp.Message.option_byte
       | core.ops.control_flow.ControlFlow.Continue val =>
         if (val >= 2#usize) && (val = self1.option_size)
         then
-          ok (core.result.Result.Ok (),
-            {
-              self1
-                with
-                option_have := 0#usize,
-                out :=
-                  (some
-                    (core.result.Result.Ok
-                    (fictionet_codec.parse.Fed.More
-                    (ndp.Event.Option
-                    self1.option))))
-            })
+          let (o1, deliver) ←
+            match self1.receiver with
+            | none => ok (none, true)
+            | some receiver =>
+              do
+              let r2 ← ReceiverViewInst.role receiver
+              let o2 ← ReceiverViewInst.configured_mtu receiver
+              let deliver1 ←
+                ndp.deliver_option self1.header self1.option r2 o2
+              ok (self1.receiver, deliver1)
+          if deliver
+          then
+            ok (core.result.Result.Ok (),
+              {
+                self1
+                  with
+                  receiver := o1,
+                  option_have := 0#usize,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.More
+                      (ndp.Event.Option
+                      self1.option))))
+              })
+          else
+            ok (core.result.Result.Ok (),
+              { self1 with receiver := o1, option_have := 0#usize })
         else ok (core.result.Result.Ok (), { self1 with option_have := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -158,7 +177,7 @@ def ndp.Message.option_byte
           Unit (core.convert.FromSame ndp.Error) residual
       ok (r1, self1)
   | 1 =>
-    let (r, self1) ← ndp.Message.option_length self byte
+    let (r, self1) ← ndp.Message.option_length ReceiverViewInst self byte
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -169,18 +188,34 @@ def ndp.Message.option_byte
       | core.ops.control_flow.ControlFlow.Continue val =>
         if (val >= 2#usize) && (val = self1.option_size)
         then
-          ok (core.result.Result.Ok (),
-            {
-              self1
-                with
-                option_have := 0#usize,
-                out :=
-                  (some
-                    (core.result.Result.Ok
-                    (fictionet_codec.parse.Fed.More
-                    (ndp.Event.Option
-                    self1.option))))
-            })
+          let (o1, deliver) ←
+            match self1.receiver with
+            | none => ok (none, true)
+            | some receiver =>
+              do
+              let r2 ← ReceiverViewInst.role receiver
+              let o2 ← ReceiverViewInst.configured_mtu receiver
+              let deliver1 ←
+                ndp.deliver_option self1.header self1.option r2 o2
+              ok (self1.receiver, deliver1)
+          if deliver
+          then
+            ok (core.result.Result.Ok (),
+              {
+                self1
+                  with
+                  receiver := o1,
+                  option_have := 0#usize,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.More
+                      (ndp.Event.Option
+                      self1.option))))
+              })
+          else
+            ok (core.result.Result.Ok (),
+              { self1 with receiver := o1, option_have := 0#usize })
         else ok (core.result.Result.Ok (), { self1 with option_have := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -193,7 +228,8 @@ def ndp.Message.option_byte
           Unit (core.convert.FromSame ndp.Error) residual
       ok (r1, self1)
   | _ =>
-    let (r, self1) ← ndp.Message.option_body self self.option_have byte
+    let (r, self1) ←
+      ndp.Message.option_body ReceiverViewInst self self.option_have byte
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -204,18 +240,34 @@ def ndp.Message.option_byte
       | core.ops.control_flow.ControlFlow.Continue val =>
         if (val >= 2#usize) && (val = self1.option_size)
         then
-          ok (core.result.Result.Ok (),
-            {
-              self1
-                with
-                option_have := 0#usize,
-                out :=
-                  (some
-                    (core.result.Result.Ok
-                    (fictionet_codec.parse.Fed.More
-                    (ndp.Event.Option
-                    self1.option))))
-            })
+          let (o1, deliver) ←
+            match self1.receiver with
+            | none => ok (none, true)
+            | some receiver =>
+              do
+              let r2 ← ReceiverViewInst.role receiver
+              let o2 ← ReceiverViewInst.configured_mtu receiver
+              let deliver1 ←
+                ndp.deliver_option self1.header self1.option r2 o2
+              ok (self1.receiver, deliver1)
+          if deliver
+          then
+            ok (core.result.Result.Ok (),
+              {
+                self1
+                  with
+                  receiver := o1,
+                  option_have := 0#usize,
+                  out :=
+                    (some
+                      (core.result.Result.Ok
+                      (fictionet_codec.parse.Fed.More
+                      (ndp.Event.Option
+                      self1.option))))
+              })
+          else
+            ok (core.result.Result.Ok (),
+              { self1 with receiver := o1, option_have := 0#usize })
         else ok (core.result.Result.Ok (), { self1 with option_have := val })
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
@@ -228,26 +280,36 @@ def ndp.Message.option_byte
           Unit (core.convert.FromSame ndp.Error) residual
       ok (r1, self1)
 
-/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message}::advance_byte]:
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::advance_byte]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.advance_byte
-  (self : ndp.Message) (byte : Std.U8) :
-  Result ((core.result.Result Unit ndp.Error) × ndp.Message)
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (byte : Std.U8) :
+  Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
-  let i ← ndp.MAX_MESSAGE
-  if self.total >= i
-  then ok (core.result.Result.Err ndp.Error.Length, self)
-  else
-    let i1 ← self.total + 1#usize
+  let o ← lift (Usize.checked_add self.total 1#usize)
+  let r ← core.option.Option.ok_or o ndp.Error.Length
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
     let p ←
       fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
         1#usize) (Array.make 1#usize [ byte ])
-    let (_, i2, _) ←
+    let (_, i, _) ←
       fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
         (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
         (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) self.sum 0#u64 p
     if self.header_done
-    then ndp.Message.option_byte { self with sum := i2, total := i1 } byte
-    else ndp.Message.header_byte { self with sum := i2, total := i1 } byte
+    then
+      ndp.Message.option_byte ReceiverViewInst
+        { self with sum := i, total := val } byte
+    else
+      ndp.Message.header_byte ReceiverViewInst
+        { self with sum := i, total := val } byte
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, self)
 
 end fictionet_proto_link

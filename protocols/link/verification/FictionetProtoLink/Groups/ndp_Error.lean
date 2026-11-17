@@ -39,6 +39,7 @@ inductive ndp.Error where
 | SolicitedToMulticast : ndp.Error
 | Reserved : ndp.Error
 | Span : ndp.Error
+| Receiver : ndp.Error
 
 /-- [fictionet_proto_link::ndp::fixed::read]:
     Source: 'protocols/link/src/ndp/fixed.rs' -/

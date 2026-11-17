@@ -68,6 +68,31 @@ impl<T, const N: usize> Queue<T, N> {
         self.len -= 1;
         item
     }
+
+    /// Move the first matching item to the back and discard later matches.
+    /// When no item matches, the queue keeps the same logical order.
+    pub fn move_to_back(&mut self, target: T)
+    where
+        T: PartialEq,
+    {
+        let mut selected = None;
+        let mut remaining = self.len();
+        while remaining > 0 {
+            if let Some(item) = self.pop() {
+                if item == target {
+                    if selected.is_none() {
+                        selected = Some(item);
+                    }
+                } else {
+                    let _ = self.push(item);
+                }
+            }
+            remaining -= 1;
+        }
+        if let Some(item) = selected {
+            let _ = self.push(item);
+        }
+    }
 }
 
 #[cfg(test)]

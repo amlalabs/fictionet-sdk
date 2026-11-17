@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoLink.Groups.ndp_Error
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
@@ -23,13 +24,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_link
-/-- [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}::next]:
+/-- [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message<R>}::next]:
     Source: 'protocols/link/src/ndp.rs'
     Visibility: public -/
 def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
-  (self : ndp.Message) :
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R) :
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed ndp.Event)
-    ndp.Error)) × ndp.Message)
+    ndp.Error)) × (ndp.Message R))
   := do
   let (o, o1) := core.option.Option.take self.out
   match o with
@@ -41,13 +42,14 @@ def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
     else ok (none, { self with out := o1 })
   | some _ => ok (o, { self with out := o1 })
 
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message}]
+/-- Trait implementation: [fictionet_proto_link::ndp::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_link::ndp::Event>, fictionet_proto_link::ndp::Error>> for fictionet_proto_link::ndp::Message<R>}]
     Source: 'protocols/link/src/ndp.rs' -/
 @[reducible]
-def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError :
-  fictionet_core.Source ndp.Message (core.result.Result
-  (fictionet_codec.parse.Fed ndp.Event) ndp.Error) := {
+def ndp.Message.Insts.Fictionet_coreSourceResultFedEventError {R : Type _}
+  (ReceiverViewInst : ndp.ReceiverView R) : fictionet_core.Source (ndp.Message
+  R) (core.result.Result (fictionet_codec.parse.Fed ndp.Event) ndp.Error) := {
   next := ndp.Message.Insts.Fictionet_coreSourceResultFedEventError.next
+    ReceiverViewInst
   ready := fictionet_core.Source.ready.default (core.result.Result
     (fictionet_codec.parse.Fed ndp.Event) ndp.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result

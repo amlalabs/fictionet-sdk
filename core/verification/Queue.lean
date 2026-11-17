@@ -195,6 +195,125 @@ theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (h
   have := (hx.2.2.2 k h1).symm.trans (hy.2.2.2 k h2)
   simpa using this
 
+def consume (p : T → Bool) : List T → List T → Option T → List T × Option T
+  | [], kept, selected => (kept, selected)
+  | item :: rest, kept, selected =>
+      if p item then
+        consume p rest kept (if selected.isNone then some item else selected)
+      else consume p rest (kept ++ [item]) selected
+
+def first (p : T → Bool) (selected : Option T) (rest : List T) : Option T :=
+  match selected with
+  | some item => some item
+  | none => rest.find? p
+
+theorem consume_spec (p : T → Bool) : ∀ rest kept selected,
+    (consume p rest kept selected).1 = kept ++ rest.filter (fun item => !p item) ∧
+    (consume p rest kept selected).2 = first p selected rest := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro kept selected
+    cases selected <;> simp [consume, first]
+  | cons item rest ih =>
+    intro kept selected
+    cases hit : p item with
+    | true =>
+      cases selected with
+      | none =>
+        simpa [consume, first, hit] using ih kept (some item)
+      | some prior =>
+        simpa [consume, first, hit] using ih kept (some prior)
+    | false =>
+      have step := ih (kept ++ [item]) selected
+      simpa [consume, first, hit, List.append_assoc] using step
+
+theorem move_to_back_loop_spec (inst : core.cmp.PartialEq T T) (target : T)
+    (p : T → Bool) (pure : ∀ item, inst.eq item target = ok (p item)) :
+    ∀ rest kept selected (q : queue.Queue T N) (remaining : Usize),
+      Holds q (rest ++ kept) → remaining.val = rest.length →
+      ∃ q' result,
+        queue.Queue.move_to_back_loop inst q target selected remaining = ok (q', result) ∧
+        Holds q' (consume p rest kept selected).1 ∧
+        result = (consume p rest kept selected).2 := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro kept selected q remaining holds value
+    have zero : remaining = 0#usize := by scalar_tac
+    subst remaining
+    refine ⟨q, selected, ?_, ?_, rfl⟩
+    · unfold queue.Queue.move_to_back_loop
+      rw [loop]
+      simp only [queue.Queue.move_to_back_loop.body, show ¬(0#usize > 0#usize) by decide,
+        ↓reduceIte, bind_ok]
+    · simpa [consume] using holds
+  | cons item rest ih =>
+    intro kept selected q remaining holds value
+    have positive : remaining > 0#usize := by scalar_tac
+    obtain ⟨q1, pop, q1holds⟩ := pop_spec q (item :: rest ++ kept) holds
+    change q.pop = ok (some item, q1) at pop
+    change Holds q1 (rest ++ kept) at q1holds
+    obtain ⟨remaining1, sub, subValue⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := remaining) (y := 1#usize) (by scalar_tac))
+    have remainingValue : remaining1.val = rest.length := by
+      have one : (1#usize).val = 1 := rfl
+      rw [one] at subValue
+      simp at value
+      omega
+    unfold queue.Queue.move_to_back_loop
+    rw [loop]
+    simp only [queue.Queue.move_to_back_loop.body, positive, ↓reduceIte,
+      pop, bind_ok, uncurry_apply_pair, pure item]
+    cases hit : p item with
+    | true =>
+      simp only [↓reduceIte]
+      cases selected with
+      | none =>
+        simp only [show core.option.Option.is_none (none : Option T) = true by rfl,
+          ↓reduceIte, bind_ok, sub]
+        simp only [bind_ok, uncurry_apply_pair]
+        obtain ⟨q', result, run, held, chosen⟩ :=
+          ih kept (some item) q1 remaining1 q1holds remainingValue
+        refine ⟨q', result, ?_, ?_, ?_⟩
+        · change queue.Queue.move_to_back_loop inst q1 target (some item) remaining1 = ok (q', result)
+          exact run
+        · simpa [consume, hit] using held
+        · simpa [consume, hit] using chosen
+      | some previous =>
+        simp only [show core.option.Option.is_none (some previous) = false by rfl,
+          Bool.false_eq_true, ↓reduceIte, bind_ok, sub]
+        simp only [bind_ok, uncurry_apply_pair]
+        obtain ⟨q', result, run, held, chosen⟩ :=
+          ih kept (some previous) q1 remaining1 q1holds remainingValue
+        refine ⟨q', result, ?_, ?_, ?_⟩
+        · change queue.Queue.move_to_back_loop inst q1 target (some previous) remaining1 = ok (q', result)
+          exact run
+        · simpa [consume, hit] using held
+        · simpa [consume, hit] using chosen
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have room : (rest ++ kept).length < N.val := by
+        have bound := holds.2.1
+        simp only [List.length_cons, List.length_append] at bound
+        simp only [List.length_append]
+        omega
+      obtain ⟨result, q2, push, pushed⟩ := push_spec q1 (rest ++ kept) q1holds item
+      rcases pushed with success | full
+      · obtain ⟨_, equals, q2holds⟩ := success
+        simp only [push, bind_ok, sub]
+        simp only [bind_ok, uncurry_apply_pair]
+        have arranged : rest ++ (kept ++ [item]) = (rest ++ kept) ++ [item] := by simp
+        rw [← arranged] at q2holds
+        obtain ⟨q', result, run, held, chosen⟩ :=
+          ih (kept ++ [item]) selected q2 remaining1 q2holds remainingValue
+        refine ⟨q', result, ?_, ?_, ?_⟩
+        · change queue.Queue.move_to_back_loop inst q2 target selected remaining1 = ok (q', result)
+          exact run
+        · simpa [consume, hit] using held
+        · simpa [consume, hit] using chosen
+      · omega
+
 #print axioms push_spec
 #print axioms pop_spec
 
