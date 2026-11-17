@@ -57,6 +57,6 @@ and every Lean package that requires it.
   field of `EntropySpec.StreamObligations` (the spec package
   `entropy-spec`). The ChaCha20 block function is proved equal to
   `Generator.chacha20`, which the spec defines from `CryptoSpec.chachaBlock`
-  (`block_spec`), so `chacha20_stream_obligations`, the theorem for
+  (`chacha20_block_spec`), so `chacha20_stream_obligations`, the theorem for
   `Stream::new`, has no hypothesis. `EntropyFacts.lean` holds the spec-only
   lemmas it uses and reads no translation.
