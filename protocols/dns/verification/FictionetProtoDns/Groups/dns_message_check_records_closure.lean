@@ -7,6 +7,7 @@ public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromI
 public import FictionetProtoDns.Groups.core_result_Result_and_then
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Labels
+public import FictionetProtoDns.Groups.dns_message_suffix_length_closure
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_check_records_closure_closure
 @[expose] public section
