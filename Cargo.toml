@@ -11,6 +11,7 @@ members = [
     "engines/udp",
     "engines/link",
     "engines/modbus",
+    "engines/http1",
 ]
 resolver = "3"
 
