@@ -165,8 +165,8 @@ noncomputable def kernel (c : Connection) : Input → Option (Output × Connecti
   | .rttEstimate ms => some ({}, { c with rtt := ms })
   | .settingsTimeout => some (Advance {} c .settingsTimeout)
   | .transportLost => some (Advance {} c .transportLost)
-  | .decoderError e =>
-      some (Advance {} c (.connectionError (if codeValid e then e else .internalError)))
+  | .decoderError e => some (Advance {} c
+      (.connectionError (if codeValid e then e else .internalError)))
   | .compressionFailure => some (Advance {} c (.connectionError .compressionError))
   | _ => none
 
@@ -382,7 +382,7 @@ theorem step_bounded (o : Options) (s : State) (i : Input) (b : Bounded s) :
   · simp only [advance, accepted, ↓reduceIte]
     apply bounded_sweep
     have fit : fits s (proposed o s i) = true := by
-      simpa only [admitted, localCall, Bool.not_true, Bool.false_or] using accepted
+      exact admitted_fits o s i localCall accepted
     exact bounded_of_fits s _ fit (proposed_limit o s i) (proposed_streamLimit o s i)
       (proposed_blockLimit o s i)
   by_cases peer : i.peerDriven = true
