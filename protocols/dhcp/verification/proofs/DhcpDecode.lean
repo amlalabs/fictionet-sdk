@@ -1,5 +1,6 @@
 import DhcpRead
 import DhcpValues
+import DhcpDirection
 
 /-! # The DHCP decoder against the wire spec
 
@@ -1136,5 +1137,50 @@ theorem decoder_correct : Dhcp.DecoderCorrect decoder := by
     exact ⟨fun rd h => (by rw [hdl] at h; cases h), hlong⟩
 
 #print axioms decoder_correct
+
+/-- The engine cannot represent an opcode that contradicts the message
+type. Check direction on the translated reading before projecting it. -/
+def checkedDecoder : Dhcp.Interface.Decoder := fun b =>
+  match decoder b with
+  | .ok m => if DhcpDirection.directionOk m then .ok m else .error (.deviation .opMismatch)
+  | .error e => .error e
+
+theorem checkedDecoder_correct : Dhcp.DecoderCorrect checkedDecoder := by
+  intro b
+  have correct := decoder_correct b
+  unfold checkedDecoder
+  cases hd : decoder b with
+  | error e => simpa only [hd] using correct
+  | ok m =>
+    rw [hd] at correct
+    obtain ⟨rd, read, same⟩ := correct
+    by_cases direction : DhcpDirection.directionOk m = true
+    · simp only [direction, ↓reduceIte]
+      exact ⟨rd, read, same⟩
+    · simp only [direction]
+      refine ⟨rd, read, ?_⟩
+      by_contra absent
+      exact direction (by rw [← same]; exact (DhcpDirection.decode_direction read).mp absent)
+
+theorem checkedDecoder_deliverable {b : Dhcp.Bytes} {m : Dhcp.Message}
+    (accepted : checkedDecoder b = .ok m) :
+    ∃ rd, Dhcp.decode b = .ok rd ∧ rd.msg = m ∧ .opMismatch ∉ rd.deviations := by
+  unfold checkedDecoder at accepted
+  cases hd : decoder b with
+  | error e => simp only [hd, reduceCtorEq] at accepted
+  | ok w =>
+    simp only [hd] at accepted
+    split at accepted
+    next direction =>
+      simp only [Except.ok.injEq] at accepted
+      subst w
+      have correct := decoder_correct b
+      rw [hd] at correct
+      obtain ⟨rd, read, same⟩ := correct
+      exact ⟨rd, read, same, (DhcpDirection.decode_direction read).mpr (by rw [same]; exact direction)⟩
+    next => cases accepted
+
+#print axioms checkedDecoder_correct
+#print axioms checkedDecoder_deliverable
 
 end DhcpDecode
