@@ -982,20 +982,15 @@ def Frame.endsBlock : Frame → Bool
   | .continuation _ eh _ => eh
   | _ => false
 
+/-- RFC 7541 §5.1: limits no integer read from `bs` reaches. These checks
+set no integer limit of their own. -/
+def hpackIntLimits (n : Nat) (bs : Bytes) : Fictionet.Spec.Huffman.IntLimits :=
+  ⟨2 ^ n + 2 ^ (7 * bs.length), bs.length⟩
+
 /-- RFC 7541 §5.1 (referenced by §4.3.1): decode an HPACK integer with an
-`n`-bit prefix from the low bits of the first octet. -/
-def hpackInt (n : Nat) : Bytes → Option (Nat × Bytes)
-  | [] => none
-  | b :: rest =>
-    let m := 2 ^ n - 1
-    let i := b.toNat % 2 ^ n
-    if i < m then some (i, rest) else hpackIntCont m 0 rest
-where
-  hpackIntCont (acc shift : Nat) : Bytes → Option (Nat × Bytes)
-    | [] => none
-    | b :: rest =>
-      let acc' := acc + (b.toNat % 128) * 2 ^ shift
-      if b.toNat ≥ 128 then hpackIntCont acc' (shift + 7) rest else some (acc', rest)
+`n`-bit prefix, using the Huffman spec's decoder. -/
+def hpackInt (n : Nat) (bs : Bytes) : Option (Nat × Bytes) :=
+  (Fictionet.Spec.Huffman.decodeInt (hpackIntLimits n bs) n bs).toOption
 
 /-- §4.3.1 (RFC 7541 §6.3): the block starts with a Dynamic Table Size Update
 (first three bits 001, a 5-bit prefix integer) that sets the table size to at
@@ -1045,51 +1040,16 @@ abbrev hpackText := Hpack.ascii
 /-- RFC 7541 Appendix A, in its specified index order. -/
 abbrev hpackStaticTable := Hpack.staticTable.map (fun f => (f.name, f.value))
 
-/-- RFC 7541 Appendix B. Entries are the least-significant-bit-aligned code
-and its bit length, in symbol order. Symbol 256 is EOS. -/
-abbrev hpackHuffmanCodes := Fictionet.Spec.Huffman.codeTable
-
-/-- RFC 7541 Appendix B: find the symbol whose complete code matches the accumulated
-bits. The symbol offset follows the fixed table order. -/
-def hpackHuffmanSymbol (code width : Nat) : Nat → List (Nat × Nat) → Option Nat
-  | _, [] => none
-  | symbol, (value, length) :: rest =>
-    if code == value && width == length then some symbol
-    else hpackHuffmanSymbol code width (symbol + 1) rest
-
-/-- RFC 7541 Section 5.2: decode bits in transmission order. EOS is forbidden
-inside a string. A final incomplete code is valid only when it consists of
-at most seven leading EOS bits, which are all one. -/
-def hpackHuffmanBits (code width : Nat) (reversed : Bytes) :
-    List Bool → Option Bytes
-  | [] =>
-    if width ≤ 7 && code == 2 ^ width - 1 then some reversed.reverse else none
-  | next :: rest =>
-    let code' := 2 * code + if next then 1 else 0
-    let width' := width + 1
-    match hpackHuffmanSymbol code' width' 0 hpackHuffmanCodes with
-    | some symbol =>
-      if symbol == 256 then none
-      else hpackHuffmanBits 0 0 (UInt8.ofNat symbol :: reversed) rest
-    | none =>
-      if width' < 30 then hpackHuffmanBits code' width' reversed rest else none
-
-/-- RFC 7541 Section 5.2: Huffman string decoding, including padding and EOS
-validation against the exact Appendix B code. -/
+/-- RFC 7541 Section 5.2: Huffman string decoding (Appendix B code, padding
+and EOS rules), using the Huffman spec's decoder. -/
 def hpackHuffmanDecode (encoded : Bytes) : Option Bytes :=
-  hpackHuffmanBits 0 0 []
-    (encoded.flatMap (fun b => (List.range 8).map (fun i => bit b.toNat (7 - i))))
+  (Fictionet.Spec.Huffman.decodeHuffman encoded).toOption
 
-/-- RFC 7541 Section 5.2: the string length counts encoded octets. The
-decoded bytes, rather than the encoded length, determine dynamic table
+/-- RFC 7541 Section 5.2: a string literal, using the Huffman spec's decoder.
+The decoded bytes, rather than the encoded length, determine dynamic table
 occupancy. Lengths beyond the available input and truncated integers fail. -/
-def hpackString (encoded : Bytes) : Option (Bytes × Bytes) := do
-  let first ← encoded.head?
-  let (length, rest) ← hpackInt 7 encoded
-  if length > rest.length then none else
-    let content := rest.take length
-    let decoded ← if bit first.toNat 7 then hpackHuffmanDecode content else some content
-    pure (decoded, rest.drop length)
+def hpackString (encoded : Bytes) : Option (Bytes × Bytes) :=
+  (Fictionet.Spec.Huffman.decodeString (hpackIntLimits 7 encoded) encoded).toOption
 
 /-- A decoded field preserves its octet name and value and the never-indexed
 instruction required when an intermediary forwards it (RFC 7541 Section
