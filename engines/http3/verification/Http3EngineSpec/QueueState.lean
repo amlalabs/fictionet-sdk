@@ -15,6 +15,7 @@ structure EncodingState (state : Connection) : Prop where
   streamDistinct : state.streamIds.Nodup
   pushes : ∀ id row, state.pushes id = some row → VarInt id ∧
     ∀ stream, row.stream = some stream → VarInt stream
+  pushCatalog : ∀ id, id ∈ state.pushIds ↔ ∃ row, state.pushes id = some row
   control : ∀ id, state.localControl = some id → VarInt id
   encoder : ∀ id, state.localEncoder = some id → VarInt id
   decoder : ∀ id, state.localDecoder = some id → VarInt id
@@ -55,14 +56,22 @@ theorem EncodingState.putStream {state : Connection} (valid : EncodingState stat
 theorem EncodingState.putPush {state : Connection} (valid : EncodingState state)
     (id : Nat) (row : Push) (push : VarInt id)
     (stream : ∀ id, row.stream = some id → VarInt id) : EncodingState (putPush state id row) := by
-  refine { valid with pushes := ?_ }
-  intro other found present
-  simp only [Http3Engine.putPush] at present
-  split at present
-  · rename_i same
-    cases present
-    simpa only [same] using And.intro push stream
-  · exact valid.pushes other found present
+  refine { valid with pushes := ?_, pushCatalog := ?_ }
+  · intro other found present
+    simp only [Http3Engine.putPush] at present
+    split at present
+    · rename_i same
+      cases present
+      simpa only [same] using And.intro push stream
+    · exact valid.pushes other found present
+  · intro other
+    by_cases same : other = id
+    · subst other
+      by_cases present : id ∈ state.pushIds <;> simp [Http3Engine.putPush, present]
+    · simp only [Http3Engine.putPush, same, ite_false]
+      split
+      · exact valid.pushCatalog other
+      · simpa [same] using valid.pushCatalog other
 
 theorem EncodingState.emit {state : Connection} (valid : EncodingState state)
     (lower : List Lower) (upper : List Upper)

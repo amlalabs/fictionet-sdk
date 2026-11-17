@@ -1,5 +1,6 @@
 import Http3EngineSpec.RetainedFrameRefinement
 import Http3EngineSpec.ReceivingFinish
+import Http3EngineSpec.PrefixStateRun
 
 namespace Http3Engine.Refinement
 
@@ -11,6 +12,8 @@ inductive ResumeRefines (c : Config) (state : Connection) (id : Nat)
   | idle : ResumeRefines c state id excess recover interim state
   | frame (row : Stream) (frame : Frame) (rest : List Pending)
       (found : state.streams id = some row) (held : row.pending = .frame frame :: rest)
+      (savedPrefix : ∀ sec, frame.sec = some sec →
+        ∃ arrival, PrefixValid (settingsValues c.localSettings).table arrival sec)
       (meaning : RetainedFrameRefines c (putStream state id { row with pending := rest }) id
         { row with pending := rest } excess recover interim frame next) :
       ResumeRefines c state id excess recover interim next
@@ -50,8 +53,9 @@ theorem run_resume_refines {c : Config} (configuration : ConfigValid c)
             have shape : PendingOrder (.frame frame :: rest) := held ▸ ordered.1
             cases shape <;> assumption
           apply ResumeRefines.frame row frame rest found held
-          exact retained_frame_refines configuration _ id { row with pending := rest } frame
-            duplicates excess recover interim encodingNext declaration message field
+          · exact run_prefix_state execution id row found (ordered.2 occupied).1 (.frame frame) (by simp [held])
+          · exact retained_frame_refines configuration _ id { row with pending := rest } frame
+              duplicates excess recover interim encodingNext declaration message field
         | finish =>
           have last : rest = [] := (held ▸ ordered.1).finish_last
           subst rest

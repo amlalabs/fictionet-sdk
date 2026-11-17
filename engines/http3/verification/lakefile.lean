@@ -102,4 +102,10 @@ package httpThreeSpec where
     `Http3EngineSpec.PushContextInput, `Http3EngineSpec.PushContextFinish,
     `Http3EngineSpec.PushContextLifecycle, `Http3EngineSpec.PushContextPeers,
     `Http3EngineSpec.PushContextSending, `Http3EngineSpec.PushContextRun,
-    `Http3EngineSpec.ErrorChoiceRefinement, `Http3EngineSpec.FinishInputRefinement]
+    `Http3EngineSpec.ErrorChoiceRefinement, `Http3EngineSpec.FinishInputRefinement,
+    `Http3EngineSpec.ParsedFieldRefinement, `Http3EngineSpec.CompletedSectionRefinement,
+    `Http3EngineSpec.RequiredDispatchRefinement, `Http3EngineSpec.AbortDispatchRefinement,
+    `Http3EngineSpec.PushDeclarations, `Http3EngineSpec.PushDeclarationsFields,
+    `Http3EngineSpec.PushDeclarationsLifecycle, `Http3EngineSpec.PushDeclarationsInput,
+    `Http3EngineSpec.PushDeclarationsSending, `Http3EngineSpec.PushDeclarationsRun,
+    `Http3EngineSpec.PreparedNames, `Http3EngineSpec.PushMethodRefinement]

@@ -11,7 +11,9 @@ def PendingPrefix (c : Config) : Pending → Prop
   | .required count => Qpack.decodeRequiredInsertCount (settingsValues c.localSettings).table
       count.arrival count.encoded = some count.required
   | .started head => PrefixValid (settingsValues c.localSettings).table head.arrival (head.section [])
-  | _ => True
+  | .frame frame => ∀ sec, frame.sec = some sec →
+      ∃ arrival, PrefixValid (settingsValues c.localSettings).table arrival sec
+  | .finish => True
 
 def PrefixRow (c : Config) (_state : Connection) (_id : Nat) (row : Stream) : Prop :=
   row.receivingOpen = true → ∀ pending ∈ row.pending, PendingPrefix c pending
