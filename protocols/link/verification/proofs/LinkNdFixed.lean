@@ -15,6 +15,9 @@ open fictionet_codec CodecInputProofs Wire CodecMeaning
 
 namespace LinkNdFixed
 
+attribute [local simp] Library.result_branch_ok Library.result_branch_err
+  Library.result_residual_same
+
 local notation "SolicitationLayout" =>
   ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw
 local notation "AdvertisementLayout" =>
@@ -164,7 +167,7 @@ theorem fixed_solicitation_none
       p byte = ok (.Ok none, p')) :
     ndp.fixed.Fixed.byte (.Solicitation p) byte =
       ok (.Ok none, .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h, core.result.Result.Insts.CoreOpsTry.branch]
+  simp [ndp.fixed.Fixed.byte, h]
 
 theorem fixed_solicitation_last
     (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
@@ -177,8 +180,7 @@ theorem fixed_solicitation_last
     ndp.fixed.Fixed.byte (.Solicitation p) byte =
       ok (if wire.code.val = 0 then .Ok (some .RouterSolicitation) else .Err .Code,
         .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h, finish_spec,
-    core.result.Result.Insts.CoreOpsTry.branch]
+  simp [ndp.fixed.Fixed.byte, h, finish_spec]
 
 theorem fixed_solicitation_cut
     (p p' : layout.Record ndp.fixed.Solicitation error.Flaw
@@ -190,9 +192,7 @@ theorem fixed_solicitation_cut
       p byte = ok (.Err .Cut, p')) :
     ndp.fixed.Fixed.byte (.Solicitation p) byte =
       ok (.Err .Cut, .Solicitation p') := by
-  simp [ndp.fixed.Fixed.byte, h, core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-    core.convert.FromSame.from]
+  simp [ndp.fixed.Fixed.byte, h]
 
 def solicitationResult :
     core.result.Result (Option ndp.fixed.Solicitation) ndp.Error →
@@ -219,10 +219,7 @@ theorem fixed_solicitation_branch
     | none => exact fixed_solicitation_none p p' byte h
     | some wire => simpa [solicitationResult] using fixed_solicitation_last p p' byte wire h
   | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, solicitationResult,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    simp [ndp.fixed.Fixed.byte, h, solicitationResult]
 
 def advertisementResult :
     core.result.Result (Option ndp.fixed.Advertisement) ndp.Error →
@@ -250,16 +247,11 @@ theorem fixed_advertisement_branch
   cases r with
   | Ok value =>
     cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, advertisementResult,
-        core.result.Result.Insts.CoreOpsTry.branch]
+    | none => simp [ndp.fixed.Fixed.byte, h, advertisementResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, advertisementResult, finish_spec,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
+      simp [ndp.fixed.Fixed.byte, h, advertisementResult, finish_spec, lift]
   | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, advertisementResult,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    simp [ndp.fixed.Fixed.byte, h, advertisementResult]
 
 def neighborResult :
     core.result.Result (Option ndp.fixed.Neighbor) ndp.Error →
@@ -295,16 +287,11 @@ theorem fixed_neighbor_branch
   cases r with
   | Ok value =>
     cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, neighborResult,
-        core.result.Result.Insts.CoreOpsTry.branch]
+    | none => simp [ndp.fixed.Fixed.byte, h, neighborResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, neighborResult,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
+      simp [ndp.fixed.Fixed.byte, h, neighborResult, lift]
   | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, neighborResult,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    simp [ndp.fixed.Fixed.byte, h, neighborResult]
 
 def redirectResult :
     core.result.Result (Option ndp.fixed.Redirect) ndp.Error →
@@ -332,16 +319,11 @@ theorem fixed_redirect_branch
   cases r with
   | Ok value =>
     cases value with
-    | none => simp [ndp.fixed.Fixed.byte, h, redirectResult,
-        core.result.Result.Insts.CoreOpsTry.branch]
+    | none => simp [ndp.fixed.Fixed.byte, h, redirectResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, redirectResult,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
+      simp [ndp.fixed.Fixed.byte, h, redirectResult, lift]
   | Err error =>
-    simp [ndp.fixed.Fixed.byte, h, redirectResult,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-      core.convert.FromSame.from]
+    simp [ndp.fixed.Fixed.byte, h, redirectResult]
 
 def fixedScan (self : ndp.fixed.Fixed) (byte : U8) :
     Result (core.result.Result (Option ndp.Header) ndp.Error × ndp.fixed.Fixed) := do
@@ -410,12 +392,9 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [solicitationResult, core.result.Result.Insts.CoreOpsTry.branch,
-        finish_spec]
+      cases value <;> simp [solicitationResult, finish_spec]
     | Err error =>
-      simp [solicitationResult, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+      simp [solicitationResult]
   | Advertisement parser =>
     unfold fixedScan
     simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -427,12 +406,9 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [advertisementResult,
-        core.result.Result.Insts.CoreOpsTry.branch, finish_spec, lift]
+      cases value <;> simp [advertisementResult, finish_spec, lift]
     | Err error =>
-      simp [advertisementResult, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+      simp [advertisementResult]
   | Neighbor parser =>
     unfold fixedScan
     simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -444,12 +420,9 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [neighborResult,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
+      cases value <;> simp [neighborResult, lift]
     | Err error =>
-      simp [neighborResult, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+      simp [neighborResult]
   | Redirect parser =>
     unfold fixedScan
     simp only [ndp.fixed.Fixed.byte, bind_ok, Bool.false_eq_true, ↓reduceIte]
@@ -461,12 +434,9 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [redirectResult,
-        core.result.Result.Insts.CoreOpsTry.branch, lift]
+      cases value <;> simp [redirectResult, lift]
     | Err error =>
-      simp [redirectResult, core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
-        core.convert.FromSame.from]
+      simp [redirectResult]
 
 theorem fixed_byte_step (self : ndp.fixed.Fixed) (byte : U8) :
     ndp.fixed.Fixed.byte self byte = fixedStep self byte := by
