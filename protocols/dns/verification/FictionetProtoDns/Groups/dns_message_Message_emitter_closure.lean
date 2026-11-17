@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_Chains_entry
 public import FictionetProtoDns.Groups.dns_message_Message
 public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_Pieces_check_loop
@@ -117,6 +118,8 @@ def dns_message.Message.emitter
                 let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r11
                 match cf7 with
                 | core.ops.control_flow.ControlFlow.Continue _ =>
+                  let i4 := Slice.len bytes
+                  let chains ← dns_message.Chains.new bytes i4
                   let p ←
                     dns_message.Pieces.new
                       {
@@ -129,7 +132,7 @@ def dns_message.Message.emitter
                       }
                   let r12 ←
                     dns_message.Pieces.check p self.questions self.answers
-                      self.authorities self.additionals bytes
+                      self.authorities self.additionals bytes chains
                   let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r12
                   match cf8 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -140,6 +143,7 @@ def dns_message.Message.emitter
                         authorities := self.authorities,
                         additionals := self.additionals,
                         bytes,
+                        chains,
                         pieces := p,
                         current := none,
                         «at» := 0#usize
