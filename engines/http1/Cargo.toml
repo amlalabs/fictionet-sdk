@@ -15,3 +15,7 @@ fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 fictionet-proto-http1 = { path = "../../protocols/http1" }
 
+
+[[bench]]
+name = "engine"
+harness = false
