@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_numeral_Numeral
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,10 +23,14 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_quic
-/-- [fictionet_proto_quic::quic::MAX_ACK_RANGES]
-    Source: 'protocols/quic/src/quic.rs'
+namespace fictionet_proto_http1
+/-- [fictionet_proto_http1::http1::numeral::{fictionet_proto_http1::http1::numeral::Numeral}::decimal]:
+    Source: 'protocols/http1/src/http1/numeral.rs'
     Visibility: public -/
-@[global_simps, irreducible] def quic.MAX_ACK_RANGES : Std.Usize := 1024#usize
+def http1.numeral.Numeral.decimal
+  (self : http1.numeral.Numeral) (bytes : Slice Std.U8) :
+  Result (Std.Usize × http1.numeral.Numeral)
+  := do
+  http1.numeral.Numeral.digits self bytes 10#u64
 
-end fictionet_proto_quic
+end fictionet_proto_http1
