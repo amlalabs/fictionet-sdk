@@ -176,14 +176,7 @@ fn compare_read_request(name: &str, bytes: &[u8]) {
         )
         .with_broadcast_units(&[]);
         let result = reference.parse();
-        black_box((
-            reference.reg,
-            reference.count,
-            reference.error.is_some(),
-            reference.processing_required,
-            reference.response_required,
-            &reference.response,
-        ));
+        black_box(&reference);
         result
     });
 }
