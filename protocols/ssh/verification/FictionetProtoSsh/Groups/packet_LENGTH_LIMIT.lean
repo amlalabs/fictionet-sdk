@@ -23,14 +23,9 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
-/-- [core::option::{core::option::Option<T>}::and_then]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::option::Option<@T>}::and_then]
-    Visibility: public -/
-@[rust_fun "core::option::{core::option::Option<@T>}::and_then"]
-axiom core.option.Option.and_then
-  {T : Type _} {U : Type _} {F : Type _} (opsfunctionFnOnceFTupleTOptionInst :
-  core.ops.function.FnOnce F T (Option U)) :
-  Option T → F → Result (Option U)
+/-- [fictionet_proto_ssh::packet::LENGTH_LIMIT]
+    Source: 'protocols/ssh/src/packet.rs' -/
+@[global_simps, irreducible]
+def packet.LENGTH_LIMIT : Std.U64 := 4294967296#u64
 
 end fictionet_proto_ssh
