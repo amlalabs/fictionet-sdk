@@ -347,9 +347,184 @@ theorem fixed_request_accepts_stopped :
 
 end Stopped
 
+/-! ## A client that gives up on a response head
+
+RFC 9112 9.5: "A client, server, or proxy MAY close the transport connection at
+any time." RFC 9110 5.4 lets a client discard or truncate field lines "larger
+than the client wishes to process" only when that changes neither framing nor
+semantics, so it gives the client no bound on a response head. Before the fix a
+client decoder had no report for giving up: on an unfinished head the only
+report allowed was to wait, whatever the size of the head.
+
+The example: the strict client profile reads a status-line and 4 octets of a
+header section, `HTTP/1.1 200 OK\r\nA: b`. -/
+
+/-- A report that is right for all of `input` meets the `response` obligation of
+`CodecObligations`: the obligation as it was before `ReadTo` implies it.
+`ResponseReportOk` here is the new definition, which the earlier one
+(`GaveUp.OldResponseReportOk`) implies alternative by alternative
+(`GaveUp.fixed_of_old`). -/
+theorem response_of_whole (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
+    (input : Bytes) (conn : ConnEnd) (rep : Report)
+    (h : ResponseReportOk cfg method requestFields input conn rep) :
+    ∃ seen conn', ReadTo input conn rep seen conn' ∧
+      ResponseReportOk cfg method requestFields seen conn' rep :=
+  ⟨input, conn, .inl ⟨rfl, rfl⟩, h⟩
+
+namespace GaveUp
+
+/-- `ResponseReportOk` in its earlier form, before a client could give up on a
+response: no alternative of `responseHead` or `rejectedResponse` maps to
+`ClientOutcome.abort`. -/
+def OldResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
+    (input : Bytes) (conn : ConnEnd) (rep : Report) : Prop :=
+  match rep.events with
+  | [] =>
+    (rep.stop = none ∧ ClientOk cfg method requestFields input conn .wait) ∨
+    (conn ≠ .open ∧ rep.stop = some .close ∧
+      ClientOk cfg method requestFields input conn .incomplete)
+  | .responseHead r kind :: evs =>
+    r.content = [] ∧ r.trailers = [] ∧ ResponseHeadOk cfg method requestFields input r kind ∧
+    ((∃ content trailers a, BodyEvents kind content trailers evs ∧ rep.stop = some a ∧
+        ∃ t, ClientOk cfg method requestFields input conn
+          (.response { r with content, trailers } t a)) ∨
+      (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg method input kind c ∧
+        rep.stop = none ∧
+        ClientOk cfg method requestFields input conn .wait) ∨
+      ((∃ c, ResponseContentPrefix cfg method input kind c ∧
+          (ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])) ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .incomplete) ∨
+      -- RFC 9110 5.5: trailer fields with unsafe controls; close and discard
+      (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
+        ResponseContentPrefix cfg method input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
+        rep.stop = some .close ∧ ClientOk cfg method requestFields input conn .discard))
+  | .rejectedResponse framing :: evs =>
+    evs = [] ∧ rep.stop = some .close ∧
+    ClientOk cfg method requestFields input conn .discard ∧
+    ∀ x, framing = some x → ∃ sl fs ah, respHeadDecodes cfg.choices input sl fs ah ∧
+      Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.error x)
+  | _ :: _ => False
+
+/-- Every report the earlier form allowed, the new form allows. -/
+theorem fixed_of_old {cfg : DecoderConfig} {method : Bytes} {requestFields : List Field}
+    {input : Bytes} {conn : ConnEnd} {rep : Report}
+    (h : OldResponseReportOk cfg method requestFields input conn rep) :
+    ResponseReportOk cfg method requestFields input conn rep := by
+  unfold OldResponseReportOk at h
+  unfold ResponseReportOk
+  generalize rep.events = E at h ⊢
+  cases E with
+  | nil => exact h
+  | cons ev evs =>
+    cases ev with
+    | responseHead r kind =>
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      refine ⟨h1, h2, h3, ?_⟩
+      rcases h4 with h | h | h | h
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr (.inl h))
+      · exact .inr (.inr (.inr (.inl h)))
+    | rejectedResponse f =>
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      exact ⟨h1, h2, .inl h3, h4⟩
+    | _ => exact h
+
+/-- The strict choices as a client makes them: a user agent replaces each
+obs-fold with SP (RFC 9112 5.2) and reads no request-line. -/
+def choices : Choices :=
+  { strictChoices with obsFold := .replaceWithSP, emptyLinesBeforeRequest := 0 }
+
+/-- The strict client profile. -/
+def cfg : DecoderConfig :=
+  { limits := bigLimits, choices := choices, understood := fun _ => true,
+    defs := { listBased := fun _ => false
+              mergeable := fun _ => false
+              merge := fun _ _ _ _ => False }, knownStatus := fun _ => true,
+    fieldLimit := { maxFieldLine := 8192, ignorable := fun _ => false } }
+
+/-- The method of the request the response answers. -/
+def method : Bytes := str "GET"
+
+/-- The octets read: a status-line and 4 octets of the header section. -/
+def P : Bytes := str "HTTP/1.1 200 OK\r\nA: b"
+
+/-- `P` holds one LF, so its header section has not ended. -/
+theorem no_head {srv : Bool} {st rest : Bytes} {fls : List Bytes} :
+    ¬ HeadSplitAny choices srv P st fls rest := by
+  intro h
+  have h2 := Stopped.headSplitAny_two_lf h
+  have h1 : P.count bLF = 1 := rfl
+  omega
+
+/-- No response head decodes from `P`. -/
+theorem no_decode {sl : StatusLine} {fs : List Field} {ah : Bytes} :
+    ¬ respHeadDecodes choices P sl fs ah := by
+  rintro ⟨_, _, hsp, _⟩
+  exact no_head hsp.1
+
+/-- No complete response is at the start of `P`. -/
+theorem no_response {conn : ConnEnd} {r : Response} {a : After} :
+    ¬ RecvResponse choices method P conn r a := by
+  rintro ⟨_, _, _, _, _, _, hsp, _⟩
+  exact no_head hsp.1
+
+/-- On an unfinished head there is nothing to discard. -/
+theorem no_discard : ¬ ClientOk cfg method [] P .open .discard := by
+  rintro ⟨_, _, h⟩
+  rcases h with ⟨_, _, _, _, _, ho, _⟩ | ⟨ho, _⟩ | ⟨_, _, _, _, hd, _⟩ | ⟨_, _, hr, _⟩ |
+    ⟨_, _, _, _, _, _, _, ho⟩ | ⟨hc, _⟩ | ⟨_, _, _, _, ho⟩ | ⟨_, _, _, _, _, ho⟩
+  · cases ho
+  · cases ho
+  · exact no_decode hd
+  · exact no_response hr
+  · cases ho
+  · obtain ⟨_, _, _, hsp⟩ := hc
+    exact no_head hsp
+  · cases ho
+  · cases ho
+
+/-- RFC 9112 9.5: the client may close on the octets read. No framing error and
+no failed chunked decoding is known, and the connection is open. -/
+theorem may_abort : ClientOk cfg method [] P .open .abort :=
+  ⟨rfl, rfl, .inr (.inl ⟨rfl, fun ⟨_, _, _, _, hd, _⟩ => no_decode hd,
+    fun ⟨_, _, _, _, hd, _⟩ => no_decode hd, .inl rfl⟩)⟩
+
+/-- Before the fix: on an unfinished response head, with the connection open, the only
+report the obligation allowed was to wait, whatever the size of the head. -/
+theorem old_response_must_wait (rep : Report)
+    (h : OldResponseReportOk cfg method [] P .open rep) : rep.events = [] ∧ rep.stop = none := by
+  unfold OldResponseReportOk at h
+  generalize rep.events = E at h ⊢
+  cases E with
+  | nil =>
+    rcases h with ⟨hs, _⟩ | ⟨hc, _⟩
+    · exact ⟨rfl, hs⟩
+    · exact absurd rfl hc
+  | cons ev evs =>
+    cases ev with
+    | responseHead r kind =>
+      obtain ⟨_, _, ⟨_, _, _, hd, _⟩, _⟩ := h
+      exact absurd hd no_decode
+    | rejectedResponse f =>
+      obtain ⟨_, _, hd, _⟩ := h
+      exact absurd hd no_discard
+    | _ => exact h.elim
+
+/-- After the fix the client may give up on it (RFC 9112 9.5). -/
+theorem fixed_response_may_abort :
+    ResponseReportOk cfg method [] P .open ⟨[.rejectedResponse none], some .close⟩ :=
+  ⟨rfl, rfl, .inr ⟨rfl, may_abort⟩, fun _ hx => nomatch hx⟩
+
+end GaveUp
+
 #print axioms request_of_whole
 #print axioms Stopped.stopped_ok
 #print axioms Stopped.old_request_rejects_stopped
 #print axioms Stopped.fixed_request_accepts_stopped
+#print axioms response_of_whole
+#print axioms GaveUp.fixed_of_old
+#print axioms GaveUp.old_response_must_wait
+#print axioms GaveUp.fixed_response_may_abort
 
 end Http1Spec.Interface
