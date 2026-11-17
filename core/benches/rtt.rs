@@ -82,8 +82,8 @@ fn quic_normal() {
     println!("10000000 QUIC observations including single-row record setup");
 }
 
-/// Every row is newly acknowledged and the largest comes last, so each ACK
-/// takes the longest path through the fold and the sample.
+/// Build every ACK's fixed records inside the timed loop. Every row is newly
+/// acknowledged and the largest comes last, exercising the full sample path.
 fn hostile<const N: usize>(rounds: u64) {
     let cfg = Config::new(u64::MAX, u64::MAX).unwrap();
     let policies = Choice {
@@ -91,36 +91,32 @@ fn hostile<const N: usize>(rounds: u64) {
         skip_undercut: true,
     };
     let mut state = Quic::new(&cfg);
-    let mut newly = Table::<u64, Packet, N>::new();
-    for number in 0..N as u64 {
-        assert!(
-            newly
-                .insert(
-                    number,
-                    Packet {
-                        path: 0,
-                        sent_at: 0,
-                        eliciting: number == 0
-                    }
-                )
-                .is_ok()
-        );
-    }
-    let ack = Ack {
-        space: Space::Application,
-        path: 0,
-        largest: N as u64 - 1,
-        newly: &newly,
-        received_at: u64::MAX,
-        processed_at: u64::MAX,
-        delayed_for_keys: false,
-        confirmed: true,
-        delay: u128::MAX,
-        max_ack_delay: u64::MAX,
-        client: false,
-        peer_validated: true,
-    };
-    for _ in 0..rounds {
+    for round in 0..rounds {
+        let first = round * N as u64;
+        let newly = Table::from_rows(std::array::from_fn::<_, N, _>(|at| {
+            Some((
+                first + at as u64,
+                Packet {
+                    path: 0,
+                    sent_at: 0,
+                    eliciting: at == 0,
+                },
+            ))
+        }));
+        let ack = Ack {
+            space: Space::Application,
+            path: 0,
+            largest: first + N as u64 - 1,
+            newly: &newly,
+            received_at: u64::MAX,
+            processed_at: u64::MAX,
+            delayed_for_keys: false,
+            confirmed: true,
+            delay: u128::MAX,
+            max_ack_delay: u64::MAX,
+            client: false,
+            peer_validated: true,
+        };
         state = Quic::expire(state);
         state = Quic::receive(black_box(state), black_box(&policies), black_box(&ack));
         black_box(state.pto(
@@ -133,7 +129,9 @@ fn hostile<const N: usize>(rounds: u64) {
         ));
     }
     black_box(state);
-    println!("{rounds} {N}-row QUIC ACKs, each after a PTO expiry, with saturated PTO queries");
+    println!(
+        "{rounds} {N}-row QUIC ACKs including fixed record construction, expiry and saturated PTO queries"
+    );
 }
 
 /// Each size visits the same 128 million rows in total, so linear cost shows
