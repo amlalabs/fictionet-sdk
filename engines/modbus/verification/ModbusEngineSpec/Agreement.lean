@@ -103,9 +103,9 @@ length field [APP 4.1; TCP 3.1.2-3.1.3]. -/
 theorem incomplete_bytes_bounded {bs : Bytes} (h : Modbus.decodeFrame bs = .needMore) :
     bs.length < 260 := by
   unfold Modbus.decodeFrame at h
+  simp only [Modbus.scanPrefix_short] at h
   split at h
-  · dsimp only at h
-    split at h
+  · split at h
     · cases h
     · split at h
       · cases h
