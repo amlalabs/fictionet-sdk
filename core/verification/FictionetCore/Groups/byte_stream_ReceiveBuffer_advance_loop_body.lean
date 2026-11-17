@@ -11,7 +11,7 @@ public import FictionetCore.Groups.byte_stream_low_ones_loop_body
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_slot
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_overflows
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_overlap
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_differs_loop_body
+public import FictionetCore.Groups.byte_stream_ReceiveBuffer_matches_loop_body
 public import FictionetCore.Groups.byte_stream_ReceiveBuffer_store_gaps_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
