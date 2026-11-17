@@ -1,7 +1,7 @@
 import MptcpEngineSpec
 
 /-!
-# The MPTCP engine obligations can all be met
+# A witness for the MPTCP interface operations
 
 `MptcpEngine.Interface.obligations_of_spec` meets the whole `Obligations`
 structure with the spec's own engine, given a codec that meets
@@ -18,8 +18,12 @@ hypothesis:
   guess": whatever a guesser does with the keys before draw `n` and with every
   nonce, it hits key `n` for at most one seed in 2^64 (`hardToGuess`).
 
-`satisfiable` is the witness for every configuration and every number of key
-draws. The examples at the end show that it is not vacuous: the source's keys
+`satisfiable` witnesses `Interface.Obligations` for every configuration and
+draw count. That structure does not require `ConformsExecution`, and its
+entropy field does not bound the engine's actual draws. This is therefore
+not yet a witness of full engine conformance. In particular, the source
+returns constant keys after its finite budget, which the engine does not
+enforce. The examples exercise the interface operations: the source's keys
 differ between seeds, a guess at the first key hits exactly one seed in 2^64
 when there is one draw, the engine takes an RFC 8684 §3.1 Figure 4 SYN as a
 segment with its MP_CAPABLE, and it writes the MP_TCPRST that refuses an
@@ -189,8 +193,9 @@ noncomputable def impl (d : Nat) :
     Impl State TcpSpec.Tcb TcpSpec.Effect (Host State TcpSpec.Tcb (Seed d)) (Seed d) :=
   specImpl decode encChoice (seeds d) (source d)
 
-/-- Every obligation of `Obligations` holds at once, for every configuration
-`c` and every number of key draws `d`, with no hypothesis. -/
+/-- Every field of the local interface structure holds together. Execution
+conformance and enforcement of the entropy budget are separate, unresolved
+requirements; this theorem does not establish them. -/
 theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
   obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
 
