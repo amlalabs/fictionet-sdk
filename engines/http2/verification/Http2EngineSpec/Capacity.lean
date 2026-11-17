@@ -58,7 +58,8 @@ theorem accepted_bounded (options : Options) (s : State) (input : Input)
   have fit : fits s (proposed options s input) = true := by
     simpa only [admitted, isLocal, Bool.not_true, Bool.false_or] using accepted
   simp only [advance, accepted, ↓reduceIte]
-  simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at fit
+  have fit := fits_descriptors s (proposed options s input) fit
+  simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at fit
   exact fit.1.1.1
 
 /-- A busy call retains the whole original state; no wire error is sent. -/

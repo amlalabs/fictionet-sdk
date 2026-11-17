@@ -297,6 +297,7 @@ theorem other_accepted (o : Options) (s : State) (i : Input)
     descriptor, no new stream record, no field fragment. -/
 theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
     (drained : outputWork s = 0) (room : 1 ≤ s.outputLimit)
+    (byteRoom : 8 ≤ s.outputByteLimit)
     (within : fits s s = true) (eight : bytes.length = 8)
     (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false) :
     admitted o s (.ping bytes) = true ∧
@@ -325,16 +326,43 @@ theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
       emittedError, replaceError, CarriesFields]
   have fit : fits s (proposed o s (.ping bytes)) = true := by
     simp only [proposed, Input.peerDriven, Bool.false_and, Bool.false_eq_true, ↓reduceIte, result]
-    simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at within
-    simp only [fits, outputWork, same, empty.2.1, empty.2.2, List.length_cons, List.length_nil,
+    have descriptor := fits_descriptors s s within
+    have resources := fits_resources s s within
+    simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at descriptor
+    simp only [fits, Bool.and_eq_true]
+    constructor
+    · simp only [descriptorsFit, outputWork, same, empty.2.1, empty.2.2, List.length_cons, List.length_nil,
       Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨⟨⟨by omega, within.1.1.2⟩, ?_⟩, ?_⟩
-    · split
-      · simp
-      · exact within.1.2
-    · split
-      · simp
-      · exact within.2
+      refine ⟨⟨⟨by omega, descriptor.1.1.2⟩, ?_⟩, ?_⟩
+      · split
+        · simp
+        · exact descriptor.1.2
+      · split
+        · simp
+        · exact descriptor.2
+    · simp only [resourceFits, Bool.and_eq_true, decide_eq_true_eq] at resources ⊢
+      constructor
+      · simpa [queuedBytes, transmissionBytes, Http2.Frame.payload, empty.2.1, empty.2.2,
+          eight] using byteRoom
+      · have smaller := contentBytes_le s
+          { s with
+            engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
+            wire := [.frame (.ping false bytes)]
+            fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
+              false || false then [] else s.fragments
+            content := fun id =>
+              if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
+              then [] else s.content id }
+          (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
+          (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
+          (by intro id; dsimp only; split <;> simp)
+        have sameWindow :
+            (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.recvWindow =
+              s.engine.recvWindow := by
+          simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow]
+        unfold receiveReservation at resources ⊢
+        simp only [sameWindow]
+        omega
   refine ⟨fitting_accepted o s _ fit, ?_⟩
   simp only [advance, fitting_accepted o s _ fit, ↓reduceIte, proposed, Input.peerDriven,
     Bool.false_and, Bool.false_eq_true, result, sweep_wire]
