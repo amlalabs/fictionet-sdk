@@ -53,6 +53,1072 @@ axiom core.f64.F64.from_bits : Std.U64 → Result F64
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
 
+/-- [fictionet_core::byte_stream::OnConflict]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.OnConflict where
+| KeepFirst : byte_stream.OnConflict
+| Refuse : byte_stream.OnConflict
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnConflict.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnConflict) : Result byte_stream.OnConflict := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnConflict := {
+  clone := byte_stream.OnConflict.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnConflict := {
+  cloneInst := byte_stream.OnConflict.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnConflict := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+  (self : byte_stream.OnConflict) (other : byte_stream.OnConflict) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnConflict> for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict :
+  core.cmp.PartialEq byte_stream.OnConflict byte_stream.OnConflict := {
+  eq := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnConflict}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnConflict.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnConflict := {
+  partialEqInst := byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnConflict.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::OnOverflow]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.OnOverflow where
+| Trim : byte_stream.OnOverflow
+| Refuse : byte_stream.OnOverflow
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+  (self : byte_stream.OnOverflow) : Result byte_stream.OnOverflow := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.OnOverflow := {
+  clone := byte_stream.OnOverflow.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.OnOverflow := {
+  cloneInst := byte_stream.OnOverflow.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.OnOverflow := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+  (self : byte_stream.OnOverflow) (other : byte_stream.OnOverflow) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::OnOverflow> for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow :
+  core.cmp.PartialEq byte_stream.OnOverflow byte_stream.OnOverflow := {
+  eq := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::OnOverflow}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.OnOverflow.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.OnOverflow := {
+  partialEqInst := byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.OnOverflow.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Choice]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Choice where
+  conflict : byte_stream.OnConflict
+  overflow : byte_stream.OnOverflow
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCloneClone.clone
+  (self : byte_stream.Choice) : Result byte_stream.Choice := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Choice := {
+  clone := byte_stream.Choice.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Choice := {
+  cloneInst := byte_stream.Choice.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Choice := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+  (self : byte_stream.Choice) (other : byte_stream.Choice) : Result Bool := do
+  let b ←
+    byte_stream.OnConflict.Insts.CoreCmpPartialEqOnConflict.eq self.conflict
+      other.conflict
+  if b
+  then
+    byte_stream.OnOverflow.Insts.CoreCmpPartialEqOnOverflow.eq self.overflow
+      other.overflow
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Choice> for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpPartialEqChoice : core.cmp.PartialEq
+  byte_stream.Choice byte_stream.Choice := {
+  eq := byte_stream.Choice.Insts.CoreCmpPartialEqChoice.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Choice) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Choice}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Choice.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Choice := {
+  partialEqInst := byte_stream.Choice.Insts.CoreCmpPartialEqChoice
+  assert_fields_are_eq :=
+    byte_stream.Choice.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::Refusal]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.Refusal where
+| Overflow : byte_stream.Refusal
+| Conflict : byte_stream.Refusal
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCloneClone.clone
+  (self : byte_stream.Refusal) : Result byte_stream.Refusal := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Refusal := {
+  clone := byte_stream.Refusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Refusal := {
+  cloneInst := byte_stream.Refusal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Refusal := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  (self : byte_stream.Refusal) (other : byte_stream.Refusal) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Refusal> for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
+  byte_stream.Refusal byte_stream.Refusal := {
+  eq := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Refusal}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.Refusal.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Refusal
+  := {
+  partialEqInst := byte_stream.Refusal.Insts.CoreCmpPartialEqRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.Refusal.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::ReceiveBuffer]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.ReceiveBuffer (N : Std.Usize) where
+  bytes : Array Std.U8 N
+  held : Array Bool N
+  head : Std.Usize
+  base : Std.U64
+  right_edge : Std.U64
+  readable_len : Std.Usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.new
+  (N : Std.Usize) (base : Std.U64) : Result (byte_stream.ReceiveBuffer N) := do
+  let a := Array.repeat N 0#u8
+  let a1 := Array.repeat N false
+  let i ← lift (UScalar.cast .U64 N)
+  let i1 ← base + i
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := 0#usize,
+      base,
+      right_edge := i1,
+      readable_len := 0#usize
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::frontier]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.frontier
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  self.base + i
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::right_edge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.impl.right_edge
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  ok self.right_edge
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::window]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.window
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) : Result Std.U64 := do
+  let i ← N - self.readable_len
+  ok (UScalar.cast .U64 i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::slot]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.slot
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (j : Std.Usize) :
+  Result Std.Usize
+  := do
+  let room ← N - self.head
+  if j < room
+  then self.head + j
+  else j - room
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::get]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.get
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) («at» : Std.U64) :
+  Result (Option Std.U8)
+  := do
+  if «at» < self.base
+  then ok none
+  else
+    if «at» >= self.right_edge
+    then ok none
+    else
+      let i ← «at» - self.base
+      let i1 ← lift (UScalar.cast .Usize i)
+      let place ← byte_stream.ReceiveBuffer.slot self i1
+      let b ← Array.index_usize self.held place
+      if b
+      then let i2 ← Array.index_usize self.bytes place
+           ok (some i2)
+      else ok none
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overflows]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overflows
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result Bool
+  := do
+  if length = 0#u64
+  then ok false
+  else
+    if offset >= self.right_edge
+    then ok true
+    else let i ← self.right_edge - offset
+         ok (length > i)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::overlap]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.overlap
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (offset : Std.U64)
+  (length : Std.U64) :
+  Result (Std.Usize × Std.Usize × Std.Usize)
+  := do
+  if offset >= self.right_edge
+  then ok (0#usize, 0#usize, 0#usize)
+  else
+    if offset >= self.base
+    then
+      let i ← offset - self.base
+      let first ← lift (UScalar.cast .Usize i)
+      let room ← N - first
+      let i1 ← lift (UScalar.cast .U64 room)
+      if length < i1
+      then let i2 ← lift (UScalar.cast .Usize length)
+           ok (0#usize, first, i2)
+      else ok (0#usize, first, room)
+    else
+      let gap ← self.base - offset
+      if gap >= length
+      then ok (0#usize, 0#usize, 0#usize)
+      else
+        let rest ← length - gap
+        let i ← lift (UScalar.cast .U64 N)
+        if rest < i
+        then
+          let i1 ← lift (UScalar.cast .Usize gap)
+          let i2 ← lift (UScalar.cast .Usize rest)
+          ok (i1, 0#usize, i2)
+        else let i1 ← lift (UScalar.cast .Usize gap)
+             ok (i1, 0#usize, N)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.conflicts_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i1 ← Array.index_usize self.bytes place
+      let i2 ← skip + k
+      let i3 ← Slice.index_usize data i2
+      if i1 != i3
+      then ok (done true)
+      else let k1 ← k + 1#usize
+           ok (cont k1)
+    else let k1 ← k + 1#usize
+         ok (cont k1)
+  else ok (done false)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.conflicts_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun k1 => byte_stream.ReceiveBuffer.conflicts_loop.body self data skip
+      first count k1)
+    k
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::conflicts]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.conflicts
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result Bool
+  := do
+  byte_stream.ReceiveBuffer.conflicts_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.store_loop.body
+  {N : Std.Usize} (data : Slice Std.U8) (skip : Std.Usize) (first : Std.Usize)
+  (count : Std.Usize) (self : byte_stream.ReceiveBuffer N) (k : Std.Usize) :
+  Result (ControlFlow ((byte_stream.ReceiveBuffer N) × Std.Usize)
+    (byte_stream.ReceiveBuffer N))
+  := do
+  if k < count
+  then
+    let i ← first + k
+    let place ← byte_stream.ReceiveBuffer.slot self i
+    let b ← Array.index_usize self.held place
+    if b
+    then let k1 ← k + 1#usize
+         ok (cont (self, k1))
+    else
+      let i1 ← skip + k
+      let i2 ← Slice.index_usize data i1
+      let a ← Array.update self.bytes place i2
+      let a1 ← Array.update self.held place true
+      let k1 ← k + 1#usize
+      ok (cont ({ self with bytes := a, held := a1 }, k1))
+  else ok (done self)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.store_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) (k : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  loop
+    (fun (self1, k1) => byte_stream.ReceiveBuffer.store_loop.body data skip
+      first count self1 k1)
+    (self, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::store]:
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.ReceiveBuffer.store
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (data : Slice Std.U8)
+  (skip : Std.Usize) (first : Std.Usize) (count : Std.Usize) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  byte_stream.ReceiveBuffer.store_loop self data skip first count 0#usize
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop body 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.advance_loop.body
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (ControlFlow (byte_stream.ReceiveBuffer N) ((Array Std.U8 N) × (Array
+    Bool N) × Std.Usize × Std.U64 × Std.U64 × Std.Usize))
+  := do
+  if self.readable_len < N
+  then
+    let place ← byte_stream.ReceiveBuffer.slot self self.readable_len
+    let b ← Array.index_usize self.held place
+    if b
+    then
+      let i ← self.readable_len + 1#usize
+      ok (cont { self with readable_len := i })
+    else
+      ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+        self.readable_len))
+  else
+    ok (done (self.bytes, self.held, self.head, self.base, self.right_edge,
+      self.readable_len))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]: loop 0:
+    Source: 'core/src/byte_stream.rs' -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.advance_loop
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result ((Array Std.U8 N) × (Array Bool N) × Std.Usize × Std.U64 × Std.U64
+    × Std.Usize)
+  := do
+  loop
+    (fun self1 => byte_stream.ReceiveBuffer.advance_loop.body self1)
+    self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::advance]:
+    Source: 'core/src/byte_stream.rs' -/
+def byte_stream.ReceiveBuffer.advance
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let (a, a1, i, i1, i2, i3) ← byte_stream.ReceiveBuffer.advance_loop self
+  ok
+    {
+      bytes := a,
+      held := a1,
+      head := i,
+      base := i1,
+      right_edge := i2,
+      readable_len := i3
+    }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::insert]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.insert
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N)
+  (choice : byte_stream.Choice) (offset : Std.U64) (data : Slice Std.U8) :
+  Result ((core.result.Result Unit byte_stream.Refusal) ×
+    (byte_stream.ReceiveBuffer N))
+  := do
+  let i := Slice.len data
+  let length ← lift (UScalar.cast .U64 i)
+  match choice.overflow with
+  | byte_stream.OnOverflow.Trim =>
+    let (skip, first, count) ←
+      byte_stream.ReceiveBuffer.overlap self offset length
+    match choice.conflict with
+    | byte_stream.OnConflict.KeepFirst =>
+      let self1 ← byte_stream.ReceiveBuffer.store self data skip first count
+      let self2 ← byte_stream.ReceiveBuffer.advance self1
+      ok (core.result.Result.Ok (), self2)
+    | byte_stream.OnConflict.Refuse =>
+      let b ← byte_stream.ReceiveBuffer.conflicts self data skip first count
+      if b
+      then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+      else
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+  | byte_stream.OnOverflow.Refuse =>
+    let b ← byte_stream.ReceiveBuffer.overflows self offset length
+    if b
+    then ok (core.result.Result.Err byte_stream.Refusal.Overflow, self)
+    else
+      let (skip, first, count) ←
+        byte_stream.ReceiveBuffer.overlap self offset length
+      match choice.conflict with
+      | byte_stream.OnConflict.KeepFirst =>
+        let self1 ←
+          byte_stream.ReceiveBuffer.store self data skip first count
+        let self2 ← byte_stream.ReceiveBuffer.advance self1
+        ok (core.result.Result.Ok (), self2)
+      | byte_stream.OnConflict.Refuse =>
+        let b1 ←
+          byte_stream.ReceiveBuffer.conflicts self data skip first count
+        if b1
+        then ok (core.result.Result.Err byte_stream.Refusal.Conflict, self)
+        else
+          let self1 ←
+            byte_stream.ReceiveBuffer.store self data skip first count
+          let self2 ← byte_stream.ReceiveBuffer.advance self1
+          ok (core.result.Result.Ok (), self2)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::readable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.readable
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result ((Slice Std.U8) × (Slice Std.U8))
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let room ← N - self.head
+  if count <= room
+  then
+    let i1 ← self.head + count
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := i1 }
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := 0#usize }
+    ok (s, s1)
+  else
+    let s ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := self.head, «end» := N }
+    let i1 ← count - room
+    let s1 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.bytes
+        { start := 0#usize, «end» := i1 }
+    ok (s, s1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop body 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def byte_stream.ReceiveBuffer.skip_loop.body
+  {N : Std.Usize} (a : Array Std.U8 N) (i : Std.Usize) (i1 : Std.U64)
+  (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize) (a1 : Array Bool N)
+  (k : Std.Usize) :
+  Result (ControlFlow ((Array Bool N) × Std.Usize) (Array Bool N))
+  := do
+  if k < count1
+  then
+    let place ←
+      byte_stream.ReceiveBuffer.slot
+        {
+          bytes := a,
+          held := a1,
+          head := i,
+          base := i1,
+          right_edge := i2,
+          readable_len := count
+        } k
+    let a2 ← Array.update a1 place false
+    let k1 ← k + 1#usize
+    ok (cont (a2, k1))
+  else ok (done a1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]: loop 0:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[rust_loop]
+def byte_stream.ReceiveBuffer.skip_loop
+  {N : Std.Usize} (a : Array Std.U8 N) (a1 : Array Bool N) (i : Std.Usize)
+  (i1 : Std.U64) (i2 : Std.U64) (count : Std.Usize) (count1 : Std.Usize)
+  (k : Std.Usize) :
+  Result (Array Bool N)
+  := do
+  loop
+    (fun (a2, k1) => byte_stream.ReceiveBuffer.skip_loop.body a i i1 i2 count
+      count1 a2 k1)
+    (a1, k)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::ReceiveBuffer<N>}::skip]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.ReceiveBuffer.skip
+  {N : Std.Usize} (self : byte_stream.ReceiveBuffer N) (n : Std.U64) :
+  Result (byte_stream.ReceiveBuffer N)
+  := do
+  let i ← lift (UScalar.cast .U64 self.readable_len)
+  let count ←
+    if n < i
+    then ok (UScalar.cast .Usize n)
+    else ok self.readable_len
+  let i1 ← lift (UScalar.cast .U64 count)
+  let i2 ← self.right_edge + i1
+  let a ←
+    byte_stream.ReceiveBuffer.skip_loop self.bytes self.held self.head
+      self.base i2 self.readable_len count 0#usize
+  let i3 ←
+    byte_stream.ReceiveBuffer.slot { self with held := a, right_edge := i2 }
+      count
+  let i4 ← lift (UScalar.cast .U64 count)
+  let i5 ← self.base + i4
+  let i6 ← self.readable_len - count
+  ok
+    {
+      self
+        with
+        held := a, head := i3, base := i5, right_edge := i2, readable_len := i6
+    }
+
+/-- [fictionet_core::byte_stream::EmptyEndStream]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive byte_stream.EmptyEndStream where
+| Allowed : byte_stream.EmptyEndStream
+| Blocked : byte_stream.EmptyEndStream
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+  (self : byte_stream.EmptyEndStream) : Result byte_stream.EmptyEndStream := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.EmptyEndStream := {
+  clone := byte_stream.EmptyEndStream.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.EmptyEndStream := {
+  cloneInst := byte_stream.EmptyEndStream.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.EmptyEndStream := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+  (self : byte_stream.EmptyEndStream) (other : byte_stream.EmptyEndStream) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::EmptyEndStream> for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream :
+  core.cmp.PartialEq byte_stream.EmptyEndStream byte_stream.EmptyEndStream := {
+  eq := byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream.eq
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::EmptyEndStream}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+impl_def byte_stream.EmptyEndStream.Insts.CoreCmpEq : core.cmp.Eq
+  byte_stream.EmptyEndStream := {
+  partialEqInst :=
+    byte_stream.EmptyEndStream.Insts.CoreCmpPartialEqEmptyEndStream
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    byte_stream.EmptyEndStream.Insts.CoreCmpEq
+}
+
+/-- [fictionet_core::byte_stream::Credit]
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+structure byte_stream.Credit where
+  limit : Std.I64
+  used : Std.U64
+
+/-- [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}::clone]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCloneClone.clone
+  (self : byte_stream.Credit) : Result byte_stream.Credit := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::clone::Clone for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.Credit := {
+  clone := byte_stream.Credit.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::Copy for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.Credit := {
+  cloneInst := byte_stream.Credit.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::marker::StructuralPartialEq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq byte_stream.Credit := {
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}::eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+  (self : byte_stream.Credit) (other : byte_stream.Credit) : Result Bool := do
+  if self.limit = other.limit
+  then ok (self.used = other.used)
+  else ok false
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::PartialEq<fictionet_core::byte_stream::Credit> for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpPartialEqCredit : core.cmp.PartialEq
+  byte_stream.Credit byte_stream.Credit := {
+  eq := byte_stream.Credit.Insts.CoreCmpPartialEqCredit.eq
+}
+
+/-- [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}::assert_fields_are_eq]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : byte_stream.Credit) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::byte_stream::{impl core::cmp::Eq for fictionet_core::byte_stream::Credit}]
+    Source: 'core/src/byte_stream.rs' -/
+@[reducible]
+def byte_stream.Credit.Insts.CoreCmpEq : core.cmp.Eq byte_stream.Credit := {
+  partialEqInst := byte_stream.Credit.Insts.CoreCmpPartialEqCredit
+  assert_fields_are_eq :=
+    byte_stream.Credit.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::new]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.new (limit : Std.I64) : Result byte_stream.Credit := do
+  ok { limit, used := 0#u64 }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.limit
+  (self : byte_stream.Credit) : Result Std.I64 := do
+  ok self.limit
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::used]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.impl.used
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  ok self.used
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::available]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.available
+  (self : byte_stream.Credit) : Result Std.I128 := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  i - i1
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::usable]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.usable
+  (self : byte_stream.Credit) : Result Std.U64 := do
+  let left ← byte_stream.Credit.available self
+  if left <= 0#i128
+  then ok 0#u64
+  else ok (IScalar.hcast .U64 left)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::allows]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.allows
+  (self : byte_stream.Credit) (n : Std.U64) : Result Bool := do
+  let i ← lift (UScalar.hcast .I128 self.used)
+  let i1 ← lift (UScalar.hcast .I128 n)
+  let i2 ← i + i1
+  let i3 ← lift (IScalar.cast .I128 self.limit)
+  ok (i2 <= i3)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge
+  (self : byte_stream.Credit) (n : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← core.num.U64.MAX - self.used
+  if n > i
+  then ok none
+  else let i1 ← self.used + n
+       ok (some { self with used := i1 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_to]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_to
+  (self : byte_stream.Credit) (stop : Std.U64) :
+  Result byte_stream.Credit
+  := do
+  if stop > self.used
+  then ok { self with used := stop }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::charge_stream]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.charge_stream
+  (conn : byte_stream.Credit) (stream : byte_stream.Credit) (stop : Std.U64) :
+  Result (Option (byte_stream.Credit × byte_stream.Credit))
+  := do
+  let growth ← if stop > stream.used
+                 then stop - stream.used
+                 else ok 0#u64
+  let o ← byte_stream.Credit.charge conn growth
+  match o with
+  | none => ok none
+  | some after =>
+    let c ← byte_stream.Credit.charge_to stream stop
+    ok (some (after, c))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::violated]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.violated (self : byte_stream.Credit) : Result Bool := do
+  let i ← lift (IScalar.cast .I128 self.limit)
+  let i1 ← lift (UScalar.hcast .I128 self.used)
+  ok (i < i1)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::raise]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.raise
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  if limit > self.limit
+  then ok { self with limit }
+  else ok self
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::set_limit]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.set_limit
+  (self : byte_stream.Credit) (limit : Std.I64) :
+  Result byte_stream.Credit
+  := do
+  ok { self with limit }
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::grant]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.grant
+  (self : byte_stream.Credit) (more : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 max)
+  let i1 ← byte_stream.Credit.available self
+  let i2 ← lift (UScalar.hcast .I128 more)
+  let i3 ← i1 + i2
+  if i < i3
+  then ok none
+  else
+    let i4 ← lift (IScalar.cast .I128 self.limit)
+    let i5 ← lift (UScalar.hcast .I128 more)
+    let limit ← i4 + i5
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I64 limit)
+      ok (some { self with limit := i7 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::shift]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.shift
+  (self : byte_stream.Credit) (old : Std.U64) (new : Std.U64) (max : Std.U64) :
+  Result (Option byte_stream.Credit)
+  := do
+  let i ← lift (UScalar.hcast .I128 new)
+  let i1 ← lift (UScalar.hcast .I128 old)
+  let change ← i - i1
+  let i2 ← lift (UScalar.hcast .I128 max)
+  let i3 ← byte_stream.Credit.available self
+  let i4 ← i3 + change
+  if i2 < i4
+  then ok none
+  else
+    let i5 ← lift (IScalar.cast .I128 self.limit)
+    let limit ← i5 + change
+    let i6 ← lift (IScalar.cast .I128 core.num.I64.MAX)
+    if limit > i6
+    then ok none
+    else
+      let i7 ← lift (IScalar.cast .I128 core.num.I64.MIN)
+      if limit < i7
+      then ok none
+      else
+        let i8 ← lift (IScalar.cast .I64 limit)
+        ok (some { self with limit := i8 })
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::awaits_positive]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.awaits_positive
+  (self : byte_stream.Credit) (was : Bool) : Result Bool := do
+  let left ← byte_stream.Credit.available self
+  ok ((left < 0#i128) || (was && (left <= 0#i128)))
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::may_send]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.may_send
+  (self : byte_stream.Credit) (reading : byte_stream.EmptyEndStream)
+  (awaits_positive : Bool) (n : Std.U64) (last : Bool) :
+  Result Bool
+  := do
+  let b ← byte_stream.Credit.allows self n
+  let empty_end ←
+    match reading with
+    | byte_stream.EmptyEndStream.Allowed => ok ((n = 0#u64) && last)
+    | byte_stream.EmptyEndStream.Blocked => ok false
+  ok (((¬ awaits_positive) && b) || empty_end)
+
+/-- [fictionet_core::byte_stream::{fictionet_core::byte_stream::Credit}::exceeded_by]:
+    Source: 'core/src/byte_stream.rs'
+    Visibility: public -/
+def byte_stream.Credit.exceeded_by
+  (self : byte_stream.Credit) (n : Std.U64) (last : Bool) : Result Bool := do
+  let i ← byte_stream.Credit.available self
+  let i1 ← lift (UScalar.hcast .I128 n)
+  ok ((¬ ((n = 0#u64) && last)) && (i < i1))
+
 /-- [fictionet_core::domain_names::fold_case]:
     Source: 'core/src/domain_names.rs'
     Visibility: public -/
