@@ -1,7 +1,8 @@
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
     EmptyRequest, ReadFunction, ReadRange, SingleWriteFunction, encode_adu, encode_exception,
-    encode_read, frame, read_empty_request, read_request, read_response, read_single_write,
+    encode_read, frame, read_empty_request, read_fifo_request, read_request, read_response,
+    read_single_write,
 };
 use std::hint::black_box;
 
@@ -103,7 +104,13 @@ fn empty_request_cost(name: &str, request: EmptyRequest, bytes: &[u8]) {
     });
 }
 
+fn fifo_cost(name: &str, bytes: &[u8]) {
+    measure(name, bytes.len(), || read_fifo_request(black_box(bytes)));
+}
+
 fn main() {
+    fifo_cost("read FIFO pointer", &[0x04, 0xDE]);
+    fifo_cost("refuse short FIFO pointer", &[0x04]);
     empty_request_cost(
         "read exception status request",
         EmptyRequest::ReadExceptionStatus,
