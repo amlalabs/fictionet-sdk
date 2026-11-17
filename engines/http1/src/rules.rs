@@ -431,6 +431,37 @@ impl<
         facts
     }
 
+    /// Build the application's view once; accessors then resolve fields
+    /// by index without rescanning or copying their octets.
+    fn expose_request_fields(&mut self, absolute: bool) {
+        self.visible_fields = None;
+        if !absolute {
+            return;
+        }
+        let mut visible = 0usize;
+        let mut i = 0usize;
+        let count = self.decoder.fields();
+        while i < count {
+            let keep = match self.decoder.field(i) {
+                Some(field) => !same(
+                    part(self.octets(), field.name.start, field.name.end),
+                    b"host",
+                ),
+                None => false,
+            };
+            if keep {
+                if visible < LINES {
+                    self.field_rows[visible] = i;
+                    visible += 1;
+                } else {
+                    self.overrun = true;
+                }
+            }
+            i += 1;
+        }
+        self.visible_fields = Some(visible);
+    }
+
     /// Only Upgrade values outlive the decoder's head. The decoder's
     /// header limit bounds them before this request can be admitted.
     fn offered_protocols(&self) -> Vec<u8> {
@@ -932,15 +963,18 @@ impl<
             }
             proto::Event::RejectedHead(error) => {
                 self.head_at = base;
+                self.visible_fields = None;
                 self.server_rejected(error);
             }
             proto::Event::ResponseHead => {
                 self.head_at = base;
+                self.visible_fields = None;
                 self.response_head();
             }
             proto::Event::RejectedResponse(framing) => self.client_rejected(framing),
             proto::Event::EndBody => {
                 self.head_at = base;
+                self.visible_fields = None;
                 if let Read::Body(rd) = self.read {
                     self.receive_end(rd);
                 }
@@ -1033,6 +1067,7 @@ impl<
                 exchange.offered = offered;
             }
         }
+        self.expose_request_fields(matches!(head.form, proto::Form::Absolute));
         self.peer11 |= modern;
         self.read = if empty {
             after_request(head.close, connect)

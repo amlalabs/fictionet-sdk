@@ -443,6 +443,10 @@ pub struct Http1<
     again: bool,
     /// Where in the segment the step that reported the current head began.
     head_at: usize,
+    /// Field indexes exposed for an absolute-form request. Host is
+    /// replaced by its target authority at delivery (RFC 9112 3.2.2).
+    field_rows: [usize; LINES],
+    visible_fields: Option<usize>,
     below: Below,
     /// The end of the stream has been acted on.
     settled: bool,
@@ -525,6 +529,8 @@ impl<
             started: false,
             again: false,
             head_at: 0,
+            field_rows: [0; LINES],
+            visible_fields: None,
             below: Below::Open,
             settled: false,
             release: None,
@@ -549,12 +555,24 @@ impl<
     /// How many field lines the current head has; after
     /// `Event::EndMessage`, how many trailer fields.
     pub fn fields(&self) -> usize {
-        self.decoder.fields()
+        match self.visible_fields {
+            Some(count) => count,
+            None => self.decoder.fields(),
+        }
     }
 
     /// Field line `index` of the current head or trailer section.
     pub fn field(&self, index: usize) -> Option<Field> {
-        self.decoder.field(index)
+        let source = match self.visible_fields {
+            Some(count) => {
+                if (index >= count) | (index >= LINES) {
+                    return None;
+                }
+                self.field_rows[index]
+            }
+            None => index,
+        };
+        self.decoder.field(source)
     }
 
     /// The octets the spans of the current head or trailer section name.
