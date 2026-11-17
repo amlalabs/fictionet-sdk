@@ -18,3 +18,7 @@ fictionet-core = { path = "../../core" }
 [dev-dependencies]
 octets = "0.3.7"
 ssh-packet = { version = "0.12", default-features = false }
+
+[[bench]]
+name = "input"
+harness = false
