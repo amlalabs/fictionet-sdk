@@ -354,7 +354,7 @@ the sole pending slot is occupied. This is an actual busy submission after
 an accepted, encoded first request. -/
 
 private def oneConfig : Config :=
-  { demoCfg with queues := ⟨1, 5, 4, by decide, by decide, by decide⟩ }
+  { demoCfg with queues := ⟨1, 6, 4, 64, 64, by decide, by decide, by decide, by decide, by decide⟩ }
 
 private def localClient : State := beginRequest oneConfig c0 getReq .none false false
 
