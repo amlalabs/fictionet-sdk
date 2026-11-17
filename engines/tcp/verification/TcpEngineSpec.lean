@@ -2,6 +2,7 @@ import TcpProtoSpec
 import EntropySpec
 import Std
 import RttSpec
+import ByteStream.Service
 
 /-!
 TCP endpoint behavior from RFC 9293 section 3.
@@ -757,6 +758,7 @@ inductive Effect
   deriving DecidableEq
 
 /-- RFC 9293 sections 3.9 and 3.10: application, wire and clock events.
+    Writes transfer the shared owned range, with TCP urgent metadata separate.
     Dispatch selects how many queued octets to send; read grants credit,
     delivery consumes it. Request carries the retained SYN and how long application
     admission may take. ActiveOpen from LISTEN is the OPEN of section 3.10.1
@@ -771,7 +773,7 @@ inductive Event
   | request (syn : Arrival) (wait : Tick)
   | accept (iss : Int)
   | reject
-  | write (bytes : List UInt8) (urgent : Bool)
+  | write (span : ByteStream.Service.Range) (urgent : Bool)
   | read (more : Nat)
   | deliver
   | close
@@ -1985,7 +1987,8 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     else (t, [.error .invalid], false)
   | .reject =>
     if t.state = .pending then quiet (reject t) else (t, [.error .invalid], false)
-  | .write bytes urgent =>
+  | .write span urgent =>
+    let bytes := span.bytes
     if t.state = .listen ∨ t.state = .pending then (t, [.error .unspecified], false)
     else if writable t.state ∧ ¬t.closeQueued then
       if bytes = [] ∧ urgent then (t, [.error .invalid], false)
@@ -2826,7 +2829,7 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
     | none => h.answer «name» (.error .nonexistent)
     | some l =>
       match e, l.binding.remote with
-      | .write bytes urgent, some _ =>
+      | .write span urgent, some _ =>
         let opened := Host.open { h with listeners := h.listeners.filter (fun old => old.name != «name») }
           «name» l.binding true l.tcb src choice
         match opened.connections.find? (fun c => c.name == «name») with
@@ -2837,7 +2840,7 @@ def Host.command (h : Host) («name» : Nat) (e : Event) (src : IssSource) (choi
             sndUp := l.tcb.sndUp.map (fun up => up - l.tcb.sndNext + c.engine.tcb.sndNext),
             closeQueued := l.tcb.closeQueued }
           let en := { c.engine with tcb := t }
-          opened.collect { c with engine := enqueue en (step t choice h.now (.write bytes urgent)) }
+          opened.collect { c with engine := enqueue en (step t choice h.now (.write span urgent)) }
       | _, _ =>
         let result := step l.tcb choice h.now e
         { h with
