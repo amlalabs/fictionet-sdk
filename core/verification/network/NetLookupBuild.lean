@@ -1,7 +1,11 @@
-import NetLookup
-import NetBasic
-import NetRouteFacts
-import NetHeader
+module
+
+public import NetLookup
+public import NetBasic
+public import NetRouteFacts
+public import NetHeader
+
+@[expose] public section
 
 /-! # Building the route trees
 
