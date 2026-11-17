@@ -153,4 +153,7 @@ theorem transition_with_work {c : Config} {history : List Entry} {s : State}
     ∃ output after, Transition s action output after ∧ cost s action ≤ bound c action :=
   ⟨(evaluate s action).2, (evaluate s action).1, rfl, reachable_transition_bound reachable action⟩
 
+#print axioms reachable_transition_bound
+#print axioms transition_with_work
+
 end NetworkSpec.Work
