@@ -489,6 +489,10 @@ impl Representations {
             self.number = Integer::new(prefix);
             self.state = State::Index;
         }
+        self.payload_byte(byte)
+    }
+
+    fn payload_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.state == State::Index {
             self.number.byte(byte);
             if let Some(number) = self.number.next() {
