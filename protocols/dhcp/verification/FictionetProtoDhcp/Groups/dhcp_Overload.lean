@@ -28,4 +28,78 @@ inductive dhcp.Overload where
 | Sname : dhcp.Overload
 | Both : dhcp.Overload
 
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Overload}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Overload.Insts.CoreCloneClone.clone
+  (self : dhcp.Overload) : Result dhcp.Overload := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Overload}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Overload.Insts.CoreCloneClone : core.clone.Clone dhcp.Overload := {
+  clone := dhcp.Overload.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Overload}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Overload.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Overload := {
+  cloneInst := dhcp.Overload.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Overload}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Overload.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Overload := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Overload> for fictionet_proto_dhcp::dhcp::Overload}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Overload.Insts.CoreCmpPartialEqOverload.eq
+  (self : dhcp.Overload) (other : dhcp.Overload) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Overload> for fictionet_proto_dhcp::dhcp::Overload}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Overload.Insts.CoreCmpPartialEqOverload : core.cmp.PartialEq
+  dhcp.Overload dhcp.Overload := {
+  eq := dhcp.Overload.Insts.CoreCmpPartialEqOverload.eq
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Overload}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+impl_def dhcp.Overload.Insts.CoreCmpEq : core.cmp.Eq dhcp.Overload := {
+  partialEqInst := dhcp.Overload.Insts.CoreCmpPartialEqOverload
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    dhcp.Overload.Insts.CoreCmpEq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Overload}::file]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Overload.file (self : dhcp.Overload) : Result Bool := do
+  match self with
+  | dhcp.Overload.None => ok false
+  | dhcp.Overload.File => ok true
+  | dhcp.Overload.Sname => ok false
+  | dhcp.Overload.Both => ok true
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Overload}::sname]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Overload.sname (self : dhcp.Overload) : Result Bool := do
+  match self with
+  | dhcp.Overload.None => ok false
+  | dhcp.Overload.File => ok false
+  | dhcp.Overload.Sname => ok true
+  | dhcp.Overload.Both => ok true
+
 end fictionet_proto_dhcp

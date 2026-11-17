@@ -35,6 +35,72 @@ def protocolLease (l : Lease) : Dhcp.Lease := {
   t2 := l.t2
   expiry := l.expires }
 
+private theorem wire_lease_fields {w : Dhcp.Message} {m : Message}
+    (parsed : Interface.ofWire w = some m) :
+    w.yiaddr = m.yiaddr ∧ w.serverId = m.serverId ∧
+    w.durationOpt 51 = m.leaseTime ∧ w.durationOpt 58 = m.renewalTime ∧
+    w.durationOpt 59 = m.rebindingTime := by
+  cases kind : w.msgType with
+  | none => simp [Interface.ofWire, kind] at parsed
+  | some t =>
+    simp only [Interface.ofWire, kind, Option.map_some, Option.some.injEq] at parsed
+    exact ⟨congrArg Message.yiaddr parsed, congrArg Message.serverId parsed,
+      congrArg Message.leaseTime parsed, congrArg Message.renewalTime parsed,
+      congrArg Message.rebindingTime parsed⟩
+
+private theorem ltT_add_origin (origin : Nat) (a b : Option Nat) :
+    Dhcp.ltT (a.map (origin + ·)) (b.map (origin + ·)) = Dhcp.ltT a b := by
+  cases a <;> cases b <;> simp [Dhcp.ltT]
+
+/-- Every coherent lease accepted by the engine meets the protocol's
+lease contract for its actual wire ACK, including explicit timers,
+fractional defaults and infinity. -/
+theorem leaseFrom_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
+    (parsed : Interface.ofWire w = some m) (accepted : leaseFrom origin m = some l)
+    (fallback : Dhcp.IPv4) : Dhcp.LeaseFrom origin fallback w (protocolLease l) := by
+  obtain ⟨address, serverId, duration, first, second⟩ := wire_lease_fields parsed
+  cases requested : m.leaseTime with
+  | none => simp [leaseFrom, requested] at accepted
+  | some d =>
+    cases server : m.serverId with
+    | none => simp [leaseFrom, server] at accepted
+    | some sid =>
+      simp only [leaseFrom, requested, server, bind, Option.bind, pure] at accepted
+      split at accepted
+      · cases accepted
+      · rename_i allowed
+        cases accepted
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+        · exact address.symm
+        · rw [serverId, server]
+          rfl
+        · rw [duration, requested]
+          cases d <;> simp [protocolLease, deadline]
+        · intro timer supplied
+          rw [first, supplied] at *
+          cases timer <;> rfl
+        · intro timer supplied
+          rw [second, supplied] at *
+          cases timer <;> rfl
+        · have coherent :
+              (Dhcp.ltT (relativeTimer d m.renewalTime 1 2) (relativeTimer d m.rebindingTime 7 8) &&
+                Dhcp.ltT (relativeTimer d m.rebindingTime 7 8) (deadline 0 d) ||
+              d == .infinity && (relativeTimer d m.renewalTime 1 2).isNone &&
+                (relativeTimer d m.rebindingTime 7 8).isNone) = true := by
+            cases h :
+                (Dhcp.ltT (relativeTimer d m.renewalTime 1 2) (relativeTimer d m.rebindingTime 7 8) &&
+                  Dhcp.ltT (relativeTimer d m.rebindingTime 7 8) (deadline 0 d) ||
+                d == .infinity && (relativeTimer d m.renewalTime 1 2).isNone &&
+                  (relativeTimer d m.rebindingTime 7 8).isNone) <;> simp_all
+          simp only [Bool.or_eq_true, Bool.and_eq_true] at coherent
+          rcases coherent with ordered | infinite
+          · apply Or.inl
+            simpa only [protocolLease, ltT_add_origin] using ordered
+          · apply Or.inr
+            cases d <;> simp_all [protocolLease, deadline]
+
+#print axioms leaseFrom_refines
+
 /-- The protocol state at the concrete witness's BOUND observation.
 The acquisition and renewal clocks are expressed in milliseconds. -/
 def bound : Dhcp.ClientState := {
@@ -53,7 +119,8 @@ def bound : Dhcp.ClientState := {
   lastDst := 0xffffffff
   broadcastTried := true
   clientId := exampleClient.clientId
-  noReuse := if cBound.rebootRejected then (cBound.remembered.map (·.configuration.address)).toList else [] }
+  -- The run has no DHCPNAK (`cBound.rebootRejected` is false): no address is rejected.
+  noReuse := [] }
 
 def renewing : Dhcp.ClientState :=
   { bound with

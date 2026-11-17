@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Joined
 public import FictionetProtoDhcp.Groups.dhcp_Phase
+public import FictionetProtoDhcp.Groups.dhcp_Stop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,5 +30,239 @@ structure dhcp.Area where
   left : Std.Usize
   overload : dhcp.Joined
   kind : dhcp.Joined
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Area}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.Insts.CoreCloneClone.clone
+  (self : dhcp.Area) : Result dhcp.Area := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.CoreCloneClone : core.clone.Clone dhcp.Area := {
+  clone := dhcp.Area.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Area := {
+  cloneInst := dhcp.Area.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Area := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Area> for fictionet_proto_dhcp::dhcp::Area}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.Insts.CoreCmpPartialEqArea.eq
+  (self : dhcp.Area) (other : dhcp.Area) : Result Bool := do
+  if self.code = other.code
+  then
+    let b ← dhcp.Phase.Insts.CoreCmpPartialEqPhase.eq self.phase other.phase
+    if b
+    then
+      if self.left = other.left
+      then
+        let b1 ←
+          dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq self.overload
+            other.overload
+        if b1
+        then dhcp.Joined.Insts.CoreCmpPartialEqJoined.eq self.kind other.kind
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Area> for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.CoreCmpPartialEqArea : core.cmp.PartialEq dhcp.Area
+  dhcp.Area := {
+  eq := dhcp.Area.Insts.CoreCmpPartialEqArea.eq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Area}::assert_fields_are_eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : dhcp.Area) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.CoreCmpEq : core.cmp.Eq dhcp.Area := {
+  partialEqInst := dhcp.Area.Insts.CoreCmpPartialEqArea
+  assert_fields_are_eq := dhcp.Area.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::START]
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def dhcp.Area.START : dhcp.Area :=
+  {
+    phase := dhcp.Phase.Code,
+    code := 0#u8,
+    left := 0#usize,
+    overload := dhcp.Joined.NONE,
+    kind := dhcp.Joined.NONE
+  }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::code]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.impl.code
+  (self : dhcp.Area) (byte : Std.U8) : Result dhcp.Area := do
+  if byte = 0#u8
+  then ok self
+  else
+    if byte = 255#u8
+    then ok { self with phase := dhcp.Phase.Ended }
+    else
+      let j ←
+        if byte = 52#u8
+        then ok { self.overload with seen := true }
+        else ok self.overload
+      if byte = 53#u8
+      then
+        ok
+          {
+            self
+              with
+              phase := dhcp.Phase.Length,
+              code := byte,
+              overload := j,
+              kind := { self.kind with seen := true }
+          }
+      else
+        ok
+          { self with phase := dhcp.Phase.Length, code := byte, overload := j }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::length]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.length
+  (self : dhcp.Area) (byte : Std.U8) : Result dhcp.Area := do
+  let i ← lift (UScalar.cast .Usize byte)
+  if byte = 0#u8
+  then ok { self with phase := dhcp.Phase.Code, left := i }
+  else ok { self with phase := dhcp.Phase.Value, left := i }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::value]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.value
+  (self : dhcp.Area) (first : Std.U8) (n : Std.Usize) : Result dhcp.Area := do
+  let j ←
+    if self.code = 52#u8
+    then dhcp.Joined.add self.overload first n
+    else ok self.overload
+  let j1 ←
+    if self.code = 53#u8
+    then dhcp.Joined.add self.kind first n
+    else ok self.kind
+  if n >= self.left
+  then
+    ok
+      {
+        self
+          with
+          phase := dhcp.Phase.Code, left := 0#usize, overload := j, kind := j1
+      }
+  else
+    let i ← self.left - n
+    ok { self with left := i, overload := j, kind := j1 }
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::stop]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.stop (self : dhcp.Area) : Result dhcp.Stop := do
+  match self.phase with
+  | dhcp.Phase.Code => ok dhcp.Stop.Unterminated
+  | dhcp.Phase.Length => ok dhcp.Stop.Overrun
+  | dhcp.Phase.Value => ok dhcp.Stop.Overrun
+  | dhcp.Phase.Ended => ok dhcp.Stop.Ended
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::overran]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Area.overran (self : dhcp.Area) : Result Bool := do
+  match self.phase with
+  | dhcp.Phase.Code => ok false
+  | dhcp.Phase.Length => ok true
+  | dhcp.Phase.Value => ok true
+  | dhcp.Phase.Ended => ok false
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::rest]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.rest
+  (self : dhcp.Area) (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (Std.Usize × dhcp.Area)
+  := do
+  match self.phase with
+  | dhcp.Phase.Code => ok (0#usize, self)
+  | dhcp.Phase.Length => ok (0#usize, self)
+  | dhcp.Phase.Value =>
+    let i := Slice.len bytes
+    if «at» >= i
+    then ok (0#usize, self)
+    else
+      let i1 := Slice.len bytes
+      let shown ← i1 - «at»
+      let n ← if self.left < shown
+                then ok self.left
+                else ok shown
+      let i2 ← Slice.index_usize bytes «at»
+      let self1 ← dhcp.Area.value self i2 n
+      ok (n, self1)
+  | dhcp.Phase.Ended => ok (0#usize, self)
+
+/-- [fictionet_proto_dhcp::dhcp::{fictionet_proto_dhcp::dhcp::Area}::one]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.Area.one
+  (self : dhcp.Area) (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (Std.Usize × dhcp.Area)
+  := do
+  let i := Slice.len bytes
+  if «at» >= i
+  then ok (0#usize, self)
+  else
+    match self.phase with
+    | dhcp.Phase.Code =>
+      let i1 := Slice.len bytes
+      let i2 ← i1 - «at»
+      if i2 < 2#usize
+      then ok (0#usize, self)
+      else
+        let code ← Slice.index_usize bytes «at»
+        if code = 0#u8
+        then ok (0#usize, self)
+        else
+          if code = 255#u8
+          then ok (0#usize, self)
+          else
+            let self1 ← dhcp.Area.impl.code self code
+            let i3 ← «at» + 1#usize
+            let i4 ← Slice.index_usize bytes i3
+            let self2 ← dhcp.Area.length self1 i4
+            let i5 ← «at» + 2#usize
+            let (i6, self3) ← dhcp.Area.rest self2 bytes i5
+            let i7 ← 2#usize + i6
+            ok (i7, self3)
+    | dhcp.Phase.Length =>
+      let i1 ← Slice.index_usize bytes «at»
+      let self1 ← dhcp.Area.length self i1
+      let i2 ← «at» + 1#usize
+      let (i3, self2) ← dhcp.Area.rest self1 bytes i2
+      let i4 ← 1#usize + i3
+      ok (i4, self2)
+    | dhcp.Phase.Value => dhcp.Area.rest self bytes «at»
+    | dhcp.Phase.Ended => ok (0#usize, self)
 
 end fictionet_proto_dhcp

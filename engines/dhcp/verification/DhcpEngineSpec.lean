@@ -1050,6 +1050,11 @@ structure Binding where
   pool : Nat
   committedAt : Nat
   expires : Option Nat
+  /-- RFC 2131 sections 3.1 and 4.4.5; RFC 2132 sections 9.11 and 9.12:
+  preserve the advertised intervals, which need not follow the longer
+  committed lifetime allowed for clock drift. -/
+  renewalTime : Option Duration := none
+  rebindingTime : Option Duration := none
   active : Bool
   parameters : List Parameter
   deriving DecidableEq, Repr
@@ -1138,18 +1143,13 @@ structure ServerConfig where
   buffering and loss; a full engine leaves the next input with its caller.
   This does not change any reply required for a consumed datagram. -/
   outputCapacity : Nat := 64
-  /-- RFC 2131 sections 4.2 and 4.3.4: finite peer-created allocation
-  records. Inactive history is reused before refusing a new allocation;
-  trusted restored databases are not restricted by this budget. -/
-  bindingCapacity : Nat := 64
-  /-- RFC 2131 sections 4.1 and 4.3.2: bounded provisional records,
-  including offers that do not reserve their address. The former rule
-  retained another record for every client key until timeout even when
-  every send was drained. When this local storage is full, leave input
-  with UDP until a timeout frees room. Every consumed request keeps its
-  original reply and consistency requirements. Provisional offers consume
-  these records until their hold expires or the client chooses a server
-  (RFC 2131 sections 4.2 and 4.3.1). -/
+  /-- RFC 2131 sections 3.1, 4.1 and 4.3.1: bounded provisional records,
+  including offers that do not reserve their address. They consume local
+  storage until their hold expires or the client chooses a server. The
+  former rule retained another record for every client key until timeout
+  even when every send was drained. A server may decline to answer a
+  DISCOVER, so a full table consumes it without an offer; the client
+  retransmits. A client that already has an offer replaces its own. -/
   offerCapacity : Nat := 64
 
 /-- RFC 2131 section 4.3.1: server defaults come from the same catalog as
@@ -1174,8 +1174,7 @@ def ServerConfig.Sound (c : ServerConfig) : Prop :=
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
   (∀ i, i < c.pools.length → ∃ «as», (i, «as») ∈ c.reachableIdentifiers) ∧
-  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true) ∧
-  0 < c.offerCapacity
+  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
 receiving interface address determines a direct client's subnet. -/
@@ -1211,14 +1210,7 @@ def serverTick (s : ServerState) (milliseconds : Nat) : ServerState :=
 def bindingFor (s : ServerState) (key : ClientKey) : Option Binding :=
   s.bindings.find? (fun b => b.key == key)
 
-/-- RFC 2131 sections 4.2 and 4.3.4: reuse a closed record before applying
-an administrative refusal. Remembered initialization parameters are kept
-while space permits; an old allocation cannot reserve storage forever. -/
-def BindingRoom (c : ServerConfig) (s : ServerState) (m : Message) : Prop :=
-  (∃ b ∈ s.bindings, b.key = clientKey m) ∨
-  (∃ b ∈ s.bindings, b.active = false) ∨ s.bindings.length < c.bindingCapacity
-
-/-- RFC 2131 sections 4.2 and 4.3.1: a retransmission replaces its own
+/-- RFC 2131 sections 4.1 and 4.3.1: a retransmission replaces its own
 offer even when no new provisional record is available. -/
 def OfferRoom (c : ServerConfig) (s : ServerState) (m : Message) : Prop :=
   (∃ o ∈ s.offers, o.key = clientKey m) ∨ s.offers.length < c.offerCapacity
@@ -1485,13 +1477,13 @@ reuse, not an unlimited history after their address is assigned elsewhere.
 Retain a previous record until its address or client key is reassigned. The
 former key-only replacement accumulated an inactive record for every new
 client of one address. Availability excludes removing another live lease.
-When `capacity` records are held, closed records are reclaimed as well
-(sections 4.2 and 4.3.4); active leases are never removed. -/
+The address pool is the only limit on allocation: records created from
+the network never exceed one per configured address, so no separate record
+budget refuses a client while an address is free. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
-    (committedDuration : Duration) (dest : Dest) (capacity : Nat := 64) : ServerState :=
-  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
-  let bindings := b :: s.bindings.filter (fun old =>
-    old.key != b.key && old.address != b.address && (old.active || s.bindings.length < capacity))
+    (committedDuration : Duration) (dest : Dest) : ServerState :=
+  let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime, active := true, parameters := reply.parameters }
+  let bindings := b :: s.bindings.filter (fun old => old.key != b.key && old.address != b.address)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
@@ -1624,12 +1616,12 @@ def ConsistentOffer (s : ServerState) (request reply : Message) : Prop :=
 /-- RFC 2131 sections 4.2 through 4.3.5: every inbound message has one of
 these responses. DECLINE and RELEASE do not wait for another packet/ACK. -/
 inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState → Received → ServerState → Prop where
-  /-- RFC 2131 section 4.2 permits administrative allocation refusal even
-  when free addresses exist. This refusal bounds peer-created records,
-  after reuse of closed records, without restricting trusted setup. -/
+  /-- RFC 2131 section 3.1 step 2 lets each server choose whether to answer
+  a DISCOVER, and section 4.1 has the client retransmit. This refusal
+  bounds provisional records created from the network. REQUEST has no
+  such refusal: the address pool already bounds committed records. -/
   | allocationFull (s : ServerState) (r : Received) :
-      ((r.message.msgType = .discover ∧ ¬ OfferRoom c s r.message) ∨
-       (r.message.msgType = .request ∧ ¬ BindingRoom c s r.message)) →
+      r.message.msgType = .discover → ¬ OfferRoom c s r.message →
       ServerReceive c entropy s r s
   | administrative (s : ServerState) (r : Received) :
       (r.message.msgType = .discover ∨ r.message.msgType = .request) →
@@ -1673,8 +1665,7 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       LeaseReply c s r pool (requestAddress r.message) .ack advertised word reply →
       ConsistentOffer s r.message reply →
       ReplyRoute r.message reply r.directUnicastPossible dest →
-      BindingRoom c s r.message →
-      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest c.bindingCapacity)
+      ServerReceive c entropy s r (commitBinding s r.message reply pool committed dest)
   | negative (s : ServerState) (r : Received) (pool : Nat) (server : IPv4) :
       r.message.msgType = .request → registered c r.message = true → receivePool c r = some pool →
       shouldNak c s r.message pool = true → server ∈ serverIdentifiers c pool r →
@@ -1756,18 +1747,15 @@ inductive ServerObservation where
   | output (o : Option ServerOutput)
   deriving DecidableEq, Repr
 
-/-- RFC 2131 sections 3.1, 4.1 and 4.3.2: reserve the largest effect of one
+/-- RFC 2131 sections 3.1 and 4.1: reserve the largest effect of one
 consumed input: a persistence request and its response after completion.
 Deferred outputs count before storage completes, so completion never
-depends on making room. An input that can create an offer reserves one
-provisional record as well; REQUEST, RELEASE and conflict results need
-no new offer slot and can still finish existing work at capacity.
-The former output-only gate let unheld offers grow with every new key.
-Full input remains with UDP; offer timeout still runs independently.
-No reply or consistency effect of a consumed request is removed. -/
-abbrev ServerRoom (c : ServerConfig) (s : ServerState) (reserveOffer : Bool := true) : Prop :=
-  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity ∧
-    (reserveOffer = true → s.offers.length + 1 ≤ c.offerCapacity)
+depends on making room. This is local admission, not a wire refusal.
+The offer table has its own refusal in `ServerReceive`: a full table never
+holds input below the engine, so a REQUEST, RELEASE or DECLINE queued
+behind a DISCOVER still arrives and can free its record. -/
+abbrev ServerRoom (c : ServerConfig) (s : ServerState) : Prop :=
+  s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity
 
 /-- RFC 2131 section 4: lifetime normalization precedes each message; queued
 ACKs commit their bindings before they reach the network send consumer.
@@ -1779,18 +1767,18 @@ inductive ServerTransition (c : ServerConfig) (entropy : Entropy) :
   | tick (s : ServerState) (ms : Nat) :
       ServerTransition c entropy s (.tick ms) .consumed (serverTick s ms)
   | receive {s t : ServerState} {r : Received} : ServerReceive c entropy (serverTick s 0) r t →
-      s.storage = .ready → ServerRoom c s (r.message.msgType == .discover) →
+      s.storage = .ready → ServerRoom c s →
       ServerTransition c entropy s (.receive r) .consumed t
   | probe {s t : ServerState} {a : IPv4} {result : ProbeResult} :
-      s.storage = .ready → ServerRoom c s (result == .clear) → ServerProbe c entropy (serverTick s 0) a result t →
+      s.storage = .ready → ServerRoom c s → ServerProbe c entropy (serverTick s 0) a result t →
       ServerTransition c entropy s (.probe a result) .consumed t
   | busyReceive (s : ServerState) (r : Received) : s.storage ≠ .ready →
       ServerTransition c entropy s (.receive r) .blocked s
   | busyProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : s.storage ≠ .ready →
       ServerTransition c entropy s (.probe a result) .blocked s
-  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s (r.message.msgType == .discover) →
+  | fullReceive (s : ServerState) (r : Received) : ¬ ServerRoom c s →
       ServerTransition c entropy s (.receive r) .blocked s
-  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s (result == .clear) →
+  | fullProbe (s : ServerState) (a : IPv4) (result : ProbeResult) : ¬ ServerRoom c s →
       ServerTransition c entropy s (.probe a result) .blocked s
   | stored (s : ServerState) : s.storage = .waiting →
       ServerTransition c entropy s .stored .consumed

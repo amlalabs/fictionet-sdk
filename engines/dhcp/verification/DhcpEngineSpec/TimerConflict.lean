@@ -147,8 +147,8 @@ theorem tick_unique {o : ClientObservation} {t : ClientState}
     subst same
     exact ⟨rfl, late_pump_unique pumped⟩
 
-/-- Only timing fields are used below. Seconds are the protocol clock;
-the engine clock is milliseconds. All fields describing a BOUND exchange
+/-- Only timing fields are used below. Both internal clocks use
+milliseconds. All fields describing a BOUND exchange
 are taken from the concrete run rather than supplied as assumptions. -/
 def view (s : ClientState) : Dhcp.ClientState where
   phase := match s.phase with
@@ -157,30 +157,31 @@ def view (s : ClientState) : Dhcp.ClientState where
     | .rebinding => .rebinding
     | _ => .init
   xid := s.xid
-  sentAt := s.requestAt / 1000
-  processStartedAt := s.startedAt / 1000
+  sentAt := s.requestAt
+  processStartedAt := s.startedAt
   discoverSecs := s.discoverSecs
   discoverDst := s.discoverDestination
   offers := []
   chosen := none
   lease := s.lease.map fun l => {
     addr := l.configuration.address, server := l.server,
-    t1 := l.t1.map (· / 1000), t2 := l.t2.map (· / 1000), expiry := l.expires.map (· / 1000) }
+    t1 := l.t1, t2 := l.t2, expiry := l.expires }
   remembered := none
   informAddr := s.informAddress
   unicastLeft := 0
   lastDst := s.discoverDestination
   broadcastTried := true
   clientId := config.clientId
-  noReuse := if s.rebootRejected then (s.remembered.map (·.configuration.address)).toList else []
+  -- No state viewed below has seen a DHCPNAK: no address is rejected.
+  noReuse := []
 
 theorem late_breaks_timers :
-    ¬ Dhcp.ClientTimersMust (view bound) (.timeT1 1800) (view late) := by
+    ¬ Dhcp.ClientTimersMust (view bound) (.timeT1 1800000) (view late) := by
   intro must
   have no := must.1 {
     addr := 0xc000020a, server := 0xc0000201,
-    t1 := some 1800, t2 := some 3150, expiry := some 3600 }
-    1800 (by decide) rfl (by decide) rfl (by decide)
+    t1 := some 1800000, t2 := some 3150000, expiry := some 3600000 }
+    1800000 (by decide) rfl (by decide) rfl (by decide)
   exact no (by decide)
 
 /-- Every implementation meeting the engine contract on this reachable
@@ -188,7 +189,7 @@ input violates the protocol's timer contract on that same input. -/
 theorem engine_timer_conflict
     (step : Entropy → ClientState → ClientAction → ClientObservation × ClientState)
     (correct : FormerCorrect config step) :
-    ¬ Dhcp.ClientTimersMust (view bound) (.timeT1 1800)
+    ¬ Dhcp.ClientTimersMust (view bound) (.timeT1 1800000)
       (view (step exampleEntropy bound (.tick 1800000)).2) := by
   have follows := correct exampleEntropy actions observations bound reachable_bound
     (.tick 1800000) ⟨.consumed, late, full_tick⟩

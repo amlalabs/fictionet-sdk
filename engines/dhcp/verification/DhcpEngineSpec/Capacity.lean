@@ -1,125 +1,23 @@
 import DhcpEngineSpec.Probes
+import DhcpEngineSpec.OfferCapacity
+import DhcpEngineSpec.BindingCapacity
 
 /-! Specification checks for RFC 2131 sections 3.1, 4.1 and 4.3.
 These are not proofs about the Rust implementation. -/
 
 namespace DhcpEngineSpec.Capacity
 
-private theorem filter_shorter {α : Type} {xs : List α} {p : α → Bool}
-    (h : ∃ x ∈ xs, p x = false) : (xs.filter p).length < xs.length := by
-  have le := List.length_filter_le p xs
-  have ne : (xs.filter p).length ≠ xs.length := by
-    intro eq
-    obtain ⟨x, hx, hp⟩ := h
-    have := List.length_filter_eq_length_iff.mp eq x hx
-    simp [hp] at this
-  omega
-
-/-- Allocation replaces its own record, uses spare capacity, or reclaims
-closed history. Trusted restored records need not fit the local budget. -/
-theorem binding_commit_bound {c : ServerConfig} {s : ServerState} {m reply : Message}
-    {pool : Nat} {duration : Dhcp.Duration} {dest : Dest} {limit : Nat}
-    (room : BindingRoom c s m) (bound : s.bindings.length ≤ limit)
-    (budget : c.bindingCapacity ≤ limit) :
-    (commitBinding s m reply pool duration dest c.bindingCapacity).bindings.length ≤ limit := by
-  simp only [commitBinding, List.length_cons]
-  by_cases spare : s.bindings.length < c.bindingCapacity
-  · have le := List.length_filter_le
-      (fun old : Binding => old.key != clientKey m && old.address != reply.yiaddr &&
-        (old.active || s.bindings.length < c.bindingCapacity)) s.bindings
-    omega
-  · have removed : ∃ b ∈ s.bindings,
-        (b.key != clientKey m && b.address != reply.yiaddr &&
-          (b.active || s.bindings.length < c.bindingCapacity)) = false := by
-      rcases room with ⟨b, hb, hk⟩ | ⟨b, hb, inactive⟩ | small
-      · exact ⟨b, hb, by simp [hk]⟩
-      · exact ⟨b, hb, by simp [inactive, spare]⟩
-      · exact False.elim (spare small)
-    have lt := filter_shorter removed
-    omega
-
-theorem offer_record_bound {c : ServerConfig} {s : ServerState} {m reply : Message}
-    {pool : Nat} {dest : Dest}
-    (room : OfferRoom c s m) (bound : s.offers.length ≤ c.offerCapacity) :
-    (recordOffer c s m reply pool dest).offers.length ≤ c.offerCapacity := by
-  simp only [recordOffer, List.length_cons]
-  rcases room with ⟨o, ho, hk⟩ | spare
-  · have lt := filter_shorter (xs := s.offers) (p := fun old => old.key != clientKey m)
-      ⟨o, ho, by simp [hk]⟩
-    omega
-  · have le := List.length_filter_le (fun old : Offer => old.key != clientKey m) s.offers
-    omega
-
-private theorem tick_records {c : ServerConfig} {s : ServerState} {limit : Nat}
-    (bound : s.bindings.length ≤ limit ∧ s.offers.length ≤ c.offerCapacity) (ms : Nat) :
-    (serverTick s ms).bindings.length ≤ limit ∧
-      (serverTick s ms).offers.length ≤ c.offerCapacity := by
-  refine ⟨?_, ?_⟩
-  · simpa [serverTick] using bound.1
-  · exact (List.length_filter_le _ _).trans bound.2
-
-private theorem quarantine_bindings (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4) :
-    (quarantine s a catalog).bindings.length ≤ s.bindings.length := by
-  simp only [quarantine]
-  split
-  · simp
-  · exact List.length_filter_le _ _
-
-private theorem receive_records {c : ServerConfig} {r : Entropy}
-    {s t : ServerState} {packet : Received} {limit : Nat}
-    (h : ServerReceive c r s packet t)
-    (bound : s.bindings.length ≤ limit ∧ s.offers.length ≤ c.offerCapacity)
-    (budget : c.bindingCapacity ≤ limit) :
-    t.bindings.length ≤ limit ∧ t.offers.length ≤ c.offerCapacity := by
-  cases h <;> first
-    | exact bound
-    | exact ⟨bound.1, (List.length_filter_le _ _).trans bound.2⟩
-    | exact ⟨(quarantine_bindings _ _ _).trans bound.1,
-        (List.length_filter_le _ _).trans bound.2⟩
-    | exact ⟨by simpa [serverRelease] using bound.1,
-        (List.length_filter_le _ _).trans bound.2⟩
-    | exact ⟨bound.1, offer_record_bound (by assumption) bound.2⟩
-    | exact ⟨binding_commit_bound (by assumption) bound.1 budget,
-        (List.length_filter_le _ _).trans bound.2⟩
-
-private theorem probe_records {c : ServerConfig} {r : Entropy}
-    {s t : ServerState} {a : Dhcp.IPv4} {result : ProbeResult} {limit : Nat}
-    (h : ServerProbe c r s a result t)
-    (bound : s.bindings.length ≤ limit ∧ s.offers.length ≤ c.offerCapacity) :
-    t.bindings.length ≤ limit ∧ t.offers.length ≤ c.offerCapacity := by
-  cases h <;> first
-    | exact bound
-    | exact ⟨(quarantine_bindings _ _ _).trans bound.1,
-        (List.length_filter_le _ _).trans bound.2⟩
-    | exact ⟨bound.1, offer_record_bound (by assumption) bound.2⟩
-
-theorem records_step {c : ServerConfig} {r : Entropy}
-    {s t : ServerState} {a : ServerAction} {o : ServerObservation} {limit : Nat}
-    (h : ServerTransition c r s a o t)
-    (bound : s.bindings.length ≤ limit ∧ s.offers.length ≤ c.offerCapacity)
-    (budget : c.bindingCapacity ≤ limit) :
-    t.bindings.length ≤ limit ∧ t.offers.length ≤ c.offerCapacity := by
-  cases h <;> first
-    | exact bound
-    | exact tick_records bound _
-    | exact receive_records (by assumption) (tick_records bound 0) budget
-    | exact probe_records (by assumption) (tick_records bound 0)
-
 /-- Every schedule bounds all allocation history and provisional offers.
-Only the initial trusted database may exceed the configured budget. -/
+Committed records never exceed the trusted initial database plus one per
+configured address; offers never exceed their table. -/
 theorem records_bounded {c : ServerConfig} {r : Entropy} {now : Nat}
     {committed : List Binding} {unavailable : List Dhcp.IPv4}
     {actions : List ServerAction} {observations : List ServerObservation} {s : ServerState}
     (run : ServerRun c r now committed unavailable actions observations s) :
-    s.bindings.length ≤ max committed.length c.bindingCapacity ∧
-      s.offers.length ≤ c.offerCapacity := by
-  induction run with
-  | nil => simp [serverInitial, serverTick]
-  | append _ transition ih =>
-    exact records_step transition ih (Nat.le_max_right _ _)
+    s.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
+      s.offers.length ≤ c.offerCapacity :=
+  ⟨BindingCapacity.bindings_bounded run, OfferCapacity.offers_bounded run⟩
 
-#print axioms binding_commit_bound
-#print axioms offer_record_bound
 #print axioms records_bounded
 
 private def historyBinding (n : Nat) : Binding := {
@@ -198,12 +96,12 @@ theorem historical_conflict :
 
 theorem old_history_rejected {c : ServerConfig} {r : Entropy}
     {actions : List ServerAction} {observations : List ServerObservation} {s : ServerState}
-    (overflow : s.bindings = history (c.bindingCapacity + 1)) :
+    (overflow : s.bindings = history ((c.pools.flatMap (·.addresses)).length + 1)) :
     ¬ ServerRun c r 0 [] [] actions observations s := by
   intro run
   have bound := (records_bounded run).1
   rw [overflow, history_length] at bound
-  simp only [List.length_nil, Nat.zero_max] at bound
+  simp only [List.length_nil, Nat.zero_add] at bound
   omega
 
 /-- RELEASE removes the allocation from the live set immediately, while
@@ -219,25 +117,28 @@ theorem released_inactive (s : ServerState) (m : Message) :
     have yes : (old.key == clientKey m && old.address == m.ciaddr) = true := by simp [key, address]
     exact False.elim (test yes)
 
-/-- At capacity, every closed record leaves the table when a new binding
-is committed. Its slot is reusable and cannot accumulate across peers. -/
-theorem closed_history_reclaimed {s : ServerState} {request reply : Message} {pool : Nat}
-    {duration : Dhcp.Duration} {dest : Dest} {capacity : Nat}
-    (full : capacity ≤ s.bindings.length) :
-    ∀ b ∈ (commitBinding s request reply pool duration dest capacity).bindings,
-      b.active = true := by
-  intro b hb
+/-- Reassignment retires every earlier record of that address and of that
+client. The new binding is the only record of its address, so history
+cannot accumulate across the clients of one address. -/
+theorem reassigned_history_retired {s : ServerState} {request reply : Message} {pool : Nat}
+    {duration : Dhcp.Duration} {dest : Dest} :
+    ∀ b ∈ (commitBinding s request reply pool duration dest).bindings,
+      b.address = reply.yiaddr ∨ b.key = clientKey request →
+        b.key = clientKey request ∧ b.address = reply.yiaddr ∧ b.active = true := by
+  intro b hb same
   rcases List.mem_cons.mp hb with rfl | hb
-  · rfl
+  · exact ⟨rfl, rfl, rfl⟩
   · have keep := (List.mem_filter.mp hb).2
-    simp only [Bool.and_eq_true] at keep
-    simpa [show ¬ s.bindings.length < capacity by omega] using keep.2
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at keep
+    rcases same with address | key
+    · exact absurd address keep.2
+    · exact absurd key keep.1
 
 #print axioms historical_unbounded
 #print axioms historical_conflict
 #print axioms old_history_rejected
 #print axioms released_inactive
-#print axioms closed_history_reclaimed
+#print axioms reassigned_history_retired
 
 private def Marks (c : ServerConfig) (initial : List Dhcp.IPv4) (s : ServerState) : Prop :=
   ∃ added : List Dhcp.IPv4, added.Nodup ∧
@@ -374,28 +275,6 @@ theorem foreign_not_acknowledged {c : ServerConfig} {s : ServerState} {m : Messa
 
 #print axioms foreign_not_acknowledged
 
-/-- With exactly one record of storage, a different client can reuse a
-released lease. The old initialization history leaves the table and the
-new binding occupies that same slot. -/
-theorem closed_slot_reused (c : ServerConfig) :
-    let s : ServerState := { bindings := [historyBinding 0] }
-    let request : Message := {
-      msgType := .request, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 1,
-      clientId := some [1, 1], serverId := some 0xc0000201, requestedIp := some 0xc000020a }
-    let reply : Message := {
-      msgType := .ack, htype := 1, hwAddr := [2, 0, 0, 0, 0, 1], xid := 1,
-      yiaddr := 0xc000020a, serverId := some 0xc0000201, leaseTime := some (.seconds 3600) }
-    let dest : Dest := ⟨some 0xc0000201, 0xffffffff, 68, true, none⟩
-    BindingRoom { c with bindingCapacity := 1 } s request ∧
-    (commitBinding s request reply 0 (.seconds 3600) dest 1).bindings.length = 1 ∧
-    (commitBinding s request reply 0 (.seconds 3600) dest 1).bindings.all
-      (fun b => b.active && b.key == clientKey request) = true := by
-  constructor
-  · exact Or.inr (Or.inl ⟨historyBinding 0, by simp, rfl⟩)
-  · decide
-
-#print axioms closed_slot_reused
-
 /-- Queued durable writes and the effects waiting on their completion
 share one budget. A response is reserved before its write is issued. -/
 def outputSize (s : ServerState) : Nat := s.outputs.length + s.afterStored.length
@@ -428,11 +307,11 @@ theorem output_step {c : ServerConfig} {r : Entropy}
   | receive received _ room =>
     have growth := receive_growth received
     rw [tick_size] at growth
-    exact growth.trans room.1
+    exact growth.trans room
   | probe _ room probed =>
     have growth := probe_growth probed
     rw [tick_size] at growth
-    exact growth.trans room.1
+    exact growth.trans room
   | busyReceive => exact bound
   | busyProbe => exact bound
   | fullReceive => exact bound
@@ -462,14 +341,14 @@ theorem output_bounded {c : ServerConfig} {r : Entropy} {now : Nat}
 /-- A full engine does not consume the next datagram or probe result.
 UDP owns receive-buffer refusal; the application keeps blocked input. -/
 theorem full_receive {c : ServerConfig} {r : Entropy} {s t : ServerState}
-    {packet : Received} (full : ¬ ServerRoom c s (packet.message.msgType == .discover)) :
+    {packet : Received} (full : ¬ ServerRoom c s) :
     ¬ ServerTransition c r s (.receive packet) .consumed t := by
   intro h
   cases h with
   | receive _ _ room => exact full room
 
 theorem full_probe {c : ServerConfig} {r : Entropy} {s t : ServerState}
-    {a : Dhcp.IPv4} {result : ProbeResult} (full : ¬ ServerRoom c s (result == .clear)) :
+    {a : Dhcp.IPv4} {result : ProbeResult} (full : ¬ ServerRoom c s) :
     ¬ ServerTransition c r s (.probe a result) .consumed t := by
   intro h
   cases h with
@@ -494,7 +373,7 @@ theorem quarantine_fits {c : ServerConfig} {s : ServerState} (a : Dhcp.IPv4)
     (quarantine s a).afterStored = [.conflict a] := by
   refine ⟨?_, rfl, rfl⟩
   simp only [outputSize, quarantine, List.length_append, List.length_singleton]
-  have room := room.1
+  change s.outputs.length + s.afterStored.length + 2 ≤ c.outputCapacity at room
   omega
 
 private def emptyPool : ServerConfig := {

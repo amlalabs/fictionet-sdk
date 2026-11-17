@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Overload
 public import FictionetProtoDhcp.Groups.dhcp_Joined
-public import FictionetProtoDhcp.Groups.dhcp_Joined_octet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
