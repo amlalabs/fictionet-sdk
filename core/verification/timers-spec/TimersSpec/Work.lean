@@ -1,6 +1,7 @@
 module
 
 public import TimersSpec.Runs
+public import TimersSpec.Backoff
 
 @[expose] public section
 
@@ -17,6 +18,22 @@ namespace TimersSpec
 namespace Work
 
 open TimerTable
+
+/-- A multiplication-based power evaluator takes at most sixteen rounds in
+the saturated DHCP schedule. This is an exact arithmetic shortcut, not a
+limit on retries or elapsed time. -/
+def doublingRounds (initial k : Nat) : Nat := if initial = 0 then 0 else min k 16
+
+theorem doublingRounds_bound (initial k : Nat) : doublingRounds initial k ≤ 16 := by
+  unfold doublingRounds
+  split
+  · omega
+  · exact Nat.min_le_right _ _
+
+theorem dhcp_delay_agrees (rate : TickRate) (initial k : Nat) (jitter : Fin 2001) :
+    Dhcp.retransmitDelay rate initial k jitter =
+      rate.ms (min (initial * 2 ^ k) 64000 - 1000 + jitter.val) := by
+  rw [Dhcp.retransmitDelay, Dhcp.cappedBase_eq]
 
 variable {K : Type} [DecidableEq K]
 
@@ -107,6 +124,9 @@ theorem every_schedule {cmp : K → K → Ordering} [Std.TransCmp cmp] [Std.Lawf
     (capacity : Nat) (ops : List (Op K)) :
     run cmp (empty capacity) ops ≤ ops.length * (4 * capacity + 5) :=
   run_bound _ (empty_valid capacity) ops
+
+#print axioms dhcp_delay_agrees
+#print axioms every_schedule
 
 end Work
 end TimersSpec

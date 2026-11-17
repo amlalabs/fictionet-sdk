@@ -162,16 +162,32 @@ internetwork, the delay before the first retransmission SHOULD be 4
 seconds". In milliseconds. -/
 def ethernetFirstDelayMs : Nat := 4000
 
-/-- RFC 2131 section 4.1 SHOULD: the delay before the first retransmission is
-`initial` milliseconds, "chosen to allow sufficient time for replies from the
-server to be delivered based on the characteristics of the internetwork",
-"randomized by the value of a uniform random number chosen from the range -1
-to +1"; it is "doubled with subsequent retransmissions up to a maximum of 64
-seconds". The draw is the jitter in whole milliseconds from 0 to 2000,
-standing for -1 s to +1 s; the RFC permits "a non-integer randomization
-value". -/
+/-- Once sixteen doublings have occurred, any positive millisecond initial
+delay is already above the RFC's 64-second ceiling. Avoid constructing an
+ever larger power just to discard it under `min`. Zero remains zero. -/
+def cappedBase (initial k : Nat) : Nat :=
+  if initial = 0 then 0 else min (initial * 2 ^ (min k 16)) 64000
+
+theorem cappedBase_eq (initial k : Nat) :
+    cappedBase initial k = min (initial * 2 ^ k) 64000 := by
+  by_cases zero : initial = 0
+  · simp [cappedBase, zero]
+  · by_cases small : k ≤ 16
+    · simp [cappedBase, zero, Nat.min_eq_left small]
+    · have large : 16 ≤ k := by omega
+      have power : 2 ^ 16 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) large
+      have scaled : 2 ^ k ≤ initial * 2 ^ k := Nat.le_mul_of_pos_left _ (by omega)
+      have floor : 64000 ≤ initial * 2 ^ 16 := by
+        have := Nat.le_mul_of_pos_left (2 ^ 16) (show 0 < initial by omega)
+        omega
+      have ceiling : 64000 ≤ initial * 2 ^ k := by omega
+      simp [cappedBase, zero, Nat.min_eq_right large, Nat.min_eq_right floor, Nat.min_eq_right ceiling]
+
+/-- RFC 2131 section 4.1 SHOULD: `initial` milliseconds, randomized by -1 s
+to +1 s and doubled up to 64 seconds. The draw is the jitter in whole
+milliseconds from 0 to 2000. The RFC permits non-integer randomization. -/
 def retransmitDelay (c : TickRate) (initial k : Nat) (w : Fin 2001) : Nat :=
-  c.ms (min (initial * 2 ^ k) 64000 - 1000 + w.val)
+  c.ms (cappedBase initial k - 1000 + w.val)
 
 /-- `retransmitDelay` as a strategy: retransmission `k` uses the latest
 draw. -/
@@ -218,7 +234,7 @@ theorem retransmitStrategy_randomized (c : TickRate) {initial : Nat} (low : 3000
     fun w => ?_, fun w earlier => ?_⟩,
     [⟨0, by decide⟩], [⟨2000, by decide⟩], rfl, fun e => ?_⟩
   · have := w.isLt
-    simp only [GrowthProfileOk, retransmitStrategy, retransmitDelay, TickRate.ms, List.length_nil, Nat.pow_zero,
+    simp only [GrowthProfileOk, retransmitStrategy, retransmitDelay, cappedBase_eq, TickRate.ms, List.length_nil, Nat.pow_zero,
       Nat.mul_one]
     refine ⟨Nat.mul_pos (by omega) hp, by decide, by decide, ?_, ?_, ?_⟩
     · rw [← Nat.mul_assoc]
@@ -228,7 +244,7 @@ theorem retransmitStrategy_randomized (c : TickRate) {initial : Nat} (low : 3000
     · exact Nat.mul_lt_mul_of_pos_right (by omega) hp
   · have := w.isLt
     have hk : 1 ≤ 2 ^ earlier.length := Nat.one_le_two_pow
-    simp only [AboveEnvelope, retransmitStrategy, retransmitDelay, TickRate.ms, Nat.one_pow,
+    simp only [AboveEnvelope, retransmitStrategy, retransmitDelay, cappedBase_eq, TickRate.ms, Nat.one_pow,
       Nat.one_mul]
     rw [show (initial - 1000) * c.ticksPerMs * 2 ^ earlier.length =
       (initial * 2 ^ earlier.length - 1000 * 2 ^ earlier.length) * c.ticksPerMs by
@@ -241,7 +257,7 @@ theorem retransmitStrategy_randomized (c : TickRate) {initial : Nat} (low : 3000
     · right
       rw [Nat.min_eq_right (by omega)]
       exact Nat.mul_le_mul_right _ (by omega)
-  · simp only [retransmitStrategy, retransmitDelay, TickRate.ms, List.length_nil] at e
+  · simp only [retransmitStrategy, retransmitDelay, cappedBase_eq, TickRate.ms, List.length_nil] at e
     have := Nat.eq_of_mul_eq_mul_right hp e
     omega
 
