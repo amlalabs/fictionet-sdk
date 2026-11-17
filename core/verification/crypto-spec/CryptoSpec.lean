@@ -73,7 +73,7 @@ points to those references, including malformed peer inputs.
 | RFC 2104 3 | keys shorter than L are discouraged, not refused | `HmacKeyRecommended` |
 | RFC 5869 2.2 | PRK = HMAC-Hash(salt, IKM); an absent salt is HashLen zeros | `hkdfExtract`, `length_hkdfExtract`, `hkdfExtract_none` |
 | RFC 5869 2.3 | T(i) = HMAC-Hash(PRK, T(i-1) \| info \| i); OKM is the first L octets of T(1) \| ... \| T(N), N = ceil(L/HashLen) | `hkdfNext`, `hkdfT`, `hkdfBlockCount`, `hkdfExpand`, `length_hkdfExpand`, `hkdfExpand_prefix` |
-| RFC 5869 2.3 | L ≤ 255 * HashLen, refused beyond; PRK of at least HashLen octets (the callers' domain) | `HkdfExpandOk`, `HkdfPrkOk`, `Constructions.Obligations.hkdfExpand_eq` |
+| RFC 5869 2.3 | L ≤ 255 * HashLen, refused beyond; PRK of at least HashLen octets (the callers' domain) | `HkdfExpandOk`, `HkdfPrkOk`, `CryptoImpl.Obligations.hkdfExpand_eq` |
 | RFC 8446 7.1 | HKDF-Expand-Label(Secret, Label, Context, Length) = HKDF-Expand(Secret, HkdfLabel, Length) | `expandLabel`, `length_expandLabel` |
 | RFC 8446 7.1 | HkdfLabel: uint16 length; label<7..255> = "tls13 " + Label; context<0..255> | `hkdfLabel`, `tls13Prefix`, `HkdfLabelOk`, `ExpandLabelOk`, `hkdfLabel_injective` |
 | RFC 8446 7.1 | Derive-Secret(Secret, Label, Messages) = HKDF-Expand-Label(Secret, Label, Transcript-Hash(Messages), Hash.length) | `deriveSecret`, `length_deriveSecret` |
@@ -198,20 +198,15 @@ trait IncrementalHash {                        IncrementalHash σ
     fn update(state: &mut State, data: &[u8]); update
     fn finish(state: State, out: &mut [u8]);   finish (out has OUT octets)
 }
-const MAX_BLOCK: usize = 128;                                      blockMax
-fn hmac<H: IncrementalHash>(key, text, out)                        Constructions.hmac
-fn hkdf_extract<H: IncrementalHash>(salt: Option<&[u8]>, ikm, out) Constructions.hkdfExtract
+fn hmac<H: IncrementalHash>(key, text, out)                        CryptoImpl.hmac
+fn hkdf_extract<H: IncrementalHash>(salt: Option<&[u8]>, ikm, out) CryptoImpl.hkdfExtract
 fn hkdf_expand<H: IncrementalHash>(prk, info, out)
-    -> Result<(), Refused>                                         Constructions.hkdfExpand
+    -> Result<(), Refused>                                         CryptoImpl.hkdfExpand
 fn expand_label<H: IncrementalHash>(secret, label, context, out)
-    -> Result<(), Refused>                                         Constructions.expandLabel
-fn xor_nonce(iv, n: u64, out)                                      Constructions.xorNonce
+    -> Result<(), Refused>                                         CryptoImpl.expandLabel
+fn xor_nonce(iv, n: u64, out)                                      CryptoImpl.xorNonce
 fn ssh_key<H: IncrementalHash>(k, h, use: SshKeyUse, session_id,
-    out)                                                           Constructions.sshKey
-TLS 1.3 schedule over IncrementalHash                              Constructions.tls13
-    early_secret, derived_salt, handshake_secret, master_secret,
-    derive_secret, schedule_secret, next_traffic_secret,
-    traffic_key, traffic_iv, exporter, finished_key, verify_data     Tls13Schedule
+    out)                                                           CryptoImpl.sshKey
 trait Aead {                                   Aead, AeadParams
     const KEY, NONCE_MIN, NONCE_MAX: usize;     params.keyLen, nMin, nMax
     const TAG: usize;                          params.ctLen(0)
@@ -285,27 +280,14 @@ and for `sign`, `Ok(len)` is `some` of the first `len` octets of `out`;
 `seal`'s data followed by its tag is `encrypt`'s ciphertext (every algorithm
 here appends its tag, `AeadAlg.ctLen_eq`).
 
-Octet strings cross the interface as slices, so the obligations cover every
-input of at most `sliceMax` octets (the platform's `usize::MAX`), and
-`IncrementalHash.Computes` speaks of
-messages absorbed in parts of at most that length; the whole message has any
-length. The generic constructions hold K0 in a buffer of `blockMax` (128)
-octets, `MAX_BLOCK`, so their obligations cover hashes whose block is at most
-that long: every hash the protocols use with them (SHA-1, SHA-256, SHA-384,
-SHA-512).
-
 ## Obligations
 
 `CryptoImpl.Obligations` at the end of `CryptoSpec.Obligations` is the
-statement an implementation proves, one field per obligation. The generic
-constructions' fields are `Constructions.Obligations`, which it extends: the
-constructions use no primitive but the hash they are given, so their
-obligations are met, and proved, apart from the primitives'.
-`Constructions.reference_obligations` and `CryptoImpl.reference_obligations`
-prove that a concrete reference instance satisfies all of them together.
-The schedule includes every field of `Tls13Schedule.Obligations`;
-`Tls13Schedule.reference_obligations` is its joint witness. Hybrid exchange
-has different client and server operations because the server's ciphertext
-depends on the client's encapsulation key; it is not a symmetric
+statement an implementation proves, one field per obligation.
+`CryptoImpl.reference_obligations` proves that a concrete reference instance
+satisfies all of them together, including the generic hash constructions
+and the ML-KEM and hybrid operations. Hybrid exchange has separate client
+and server operations because the server's ciphertext depends on the
+client's encapsulation key; it is not a symmetric
 `KeyAgreement.publicKey`/`agree` interface.
 -/
