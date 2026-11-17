@@ -653,6 +653,10 @@ impl Parser {
             3 => self.start(byte)?,
             _ => self.body(byte)?,
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.at = self.at.checked_add(1).ok_or(Error::Length)?;
         if self.at == self.length {
             self.out = Some(Ok(Fed::Last(self.value)));
