@@ -43,6 +43,7 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.2.1.1, rule 4; 4.4.1.2 | Outstanding identifiers unique on each connection, independent across connections | `FreeTid`, `Matches`, `Transition.submit`, `Transition.retry` |
 | TCP 4.2.1.1, rules 5-6 | Separate roles and one transmitted ADU per TCP PDU | `Connection.role`, `Open`, `TcpOutput`, `TransportRequirements` behavioral duty; `Modbus.SeparateFlows`, `Modbus.OneAduPerSegment` |
 | TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
+| TCP 4.2.1.1 | Reserve a configured engine connection row before reporting accepted opens | `TransportRequirements.connectionLimit`, `ConnectionRoom`, `Transition.opened`, `Capacity.connections_bounded` |
 | TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
 | TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.RecvBuffer.Incomplete`, `Interface.Engine.Driver` |
@@ -119,6 +120,11 @@ socket configuration and IP configuration belong to that component, not to a
 Modbus response timer. Port and connection obligations are not waived by this
 boundary. Pools/access control apply when automatic management is selected;
 they are described in `TransportRequirements`, not silently replaced by close.
+The provider reserves an engine row before reporting `.opened`
+(`ConnectionRoom`). Its configured `connectionLimit` bounds live rows;
+configuration itself has no upper bound. An automatic eviction reports the
+victim's close before the replacement open, releasing the old engine row
+[TCP 4.2.1.1]. Transport flow control and connection refusal stay with TCP.
 
 The backend supplies real application changes and completion/failure events
 [TCP 4.4.2.3-4]. `Executes` binds both local and asynchronous processing to the
@@ -506,6 +512,12 @@ Socket flags and IP fields are requirements, not tunable engine bypasses.
 The optional automatic manager additionally implements the pools described
 below [TCP 4.1, 4.2.1, 4.3.2-3]. -/
 structure TransportRequirements where
+  /-- Configured provider capacity for live connection rows. The provider
+  reserves one row before reporting an open; an eviction reports the old
+  close first. This is connection admission, not a Modbus exception or a
+  cap on trusted configuration [TCP 4.2.1.1]. -/
+  connectionLimit : Nat
+  connectionPositive : 0 < connectionLimit
   listeningPorts : List Nat
   servicePort : Nat
   listens : 502 ∈ listeningPorts ∧ servicePort ∈ listeningPorts
@@ -915,6 +927,14 @@ def retryPending (s : State) (p : Pending) (tid : Fin 65536) : State :=
     pending := s.pending.map (fun x => if x.key = p.key then p' else x)
     tcp := s.tcp ++ [requestOutput s p'] }
 
+/-- TCP management reports an accepted open only after reserving its
+engine row. At capacity it handles refusal or eviction before notification;
+the Modbus engine does not reject an already accepted connection. Both
+explicit and automatic management configure their connection resources
+[TCP 4.2.1.1]. -/
+def ConnectionRoom (c : Config) (s : State) : Prop :=
+  s.connections.length < c.transport.connectionLimit
+
 /-- Complete transition rules. Admission uses `TcpRoom` [TCP 4.1, 4.3.2]
 for every server input and every new client transaction. Trusted client demands
 receive the API refusal `noTransaction` when transactions or output are full
@@ -930,7 +950,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       (ports : match role with
         | .client => 1024 < lp.val ∧ rp.val = c.transport.servicePort ∧
             ∀ x ∈ s.connections, x.role = .client → x.isOpen = true → x.localPort ≠ lp
-        | .server => lp.val ∈ c.transport.listeningPorts) :
+        | .server => lp.val ∈ c.transport.listeningPorts)
+      (reserved : ConnectionRoom c s) :
       Transition c s (.opened conn remote lp rp role) .none
         { s with
           nextConnection := conn + 1
@@ -1316,6 +1337,7 @@ example (c : Config) (port : c.transport.servicePort = 502) :
       dsimp only [exampleStates, exampleInputs, exampleObservations]
       exact Transition.opened _ _ _ _ _ _ (by simp [initial])
         ⟨by decide, port.symm, by simp [initial]⟩
+        (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)
     | 1 =>
       dsimp only [exampleStates, exampleInputs, exampleObservations]
       exact Transition.submit _ _ _ _ _ _ _
