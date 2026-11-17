@@ -16,7 +16,7 @@ public import FictionetProtoHttp1.Groups.http1_Matches
 public import FictionetProtoHttp1.Groups.http1_Authority_end
 public import FictionetProtoHttp1.Groups.http1_Address_new
 public import FictionetProtoHttp1.Groups.http1_Matches_new
-public import FictionetProtoHttp1.Groups.http1_Address_clear
+public import FictionetProtoHttp1.Groups.http1_Address_plain_digit
 public import FictionetProtoHttp1.Groups.http1_Matches_is
 public import FictionetProtoHttp1.Groups.http1_Matches_took
 public import FictionetProtoHttp1.Groups.http1_same_byte
