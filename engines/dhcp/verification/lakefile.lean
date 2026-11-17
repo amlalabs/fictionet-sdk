@@ -31,4 +31,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.BindingCapacity, `DhcpEngineSpec.BindingHistory,
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
-    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence]
+    `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
+    `DhcpEngineSpec.SpecDone]
