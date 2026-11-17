@@ -2,6 +2,7 @@ import Http3EngineSpec
 import Http3Streaming
 import Http3Payload
 import Http3EngineSpec.Instructions
+import Http3EngineSpec.Scalars
 
 /-!
 Bridges from actual incremental parser schedules to the HTTP engine's batch
@@ -279,6 +280,18 @@ def StreamingEngine.finishInstructions {σ φ π χ ψ δ : Type}
     (impl : StreamingEngine σ φ π χ ψ δ) (state : Instructions.State σ χ) :
     Option (Instructions.State σ χ) := Instructions.finish impl.transitions impl.elements state
 
+def StreamingEngine.startScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (engine : σ) (stream : Nat) (parser : φ) :
+    Option (Scalars.State σ φ π) := Scalars.start impl.transitions impl.frames impl.payloads engine stream parser
+
+def StreamingEngine.readScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (state : Scalars.State σ φ π) (input : Bytes) :
+    Scalars.Result σ φ π := Scalars.feed impl.transitions impl.frames impl.payloads state input
+
+def StreamingEngine.finishScalar {σ φ π χ ψ δ : Type}
+    (impl : StreamingEngine σ φ π χ ψ δ) (state : Scalars.State σ φ π) :
+    Option (Scalars.State σ φ π) := Scalars.finish impl.transitions state
+
 structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
     (impl : StreamingEngine σ φ π χ ψ δ) : Prop where
   transitions : Obligations trust impl.transitions
@@ -287,6 +300,27 @@ structure StreamingObligations {σ φ π χ ψ δ : Type} (trust : SetupTrust)
   elements : Qpack.Streaming.ReaderObligations impl.elements
   sections : Qpack.Streaming.Section.Obligations impl.sections
   data : DataReadObligations impl.transitions impl.data
+
+theorem StreamingObligations.scalar_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (state : Scalars.State σ φ π) (input : Bytes) :
+    ∃ consumed, input = consumed ++ (impl.readScalar state input).rest :=
+  Scalars.feed_source _ _ _ correct.frames state input
+
+theorem StreamingObligations.scalar_step {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (config : Config) (state : Scalars.State σ φ π) (input : Bytes) (event : Event)
+    (valid : ConfigValid config) (reachable : impl.transitions.Reachable trust config state.engine)
+    (taken : (impl.readScalar state input).delivered = some event) :
+    Step config (impl.transitions.view state.engine) event
+      (impl.transitions.view (impl.readScalar state input).state.engine) :=
+  Scalars.delivered_refines correct.transitions _ _ config state input event valid reachable taken
+
+theorem StreamingObligations.scalar_bounded {σ φ π χ ψ δ : Type} {trust : SetupTrust}
+    {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
+    (state : Scalars.State σ φ π) (input : Bytes) (safe : Scalars.Safe impl.frames impl.payloads state) :
+    Scalars.Safe impl.frames impl.payloads (impl.readScalar state input).state :=
+  Scalars.feed_safe _ _ _ correct.frames correct.payloads state input safe
 
 theorem StreamingObligations.instruction_source {σ φ π χ ψ δ : Type} {trust : SetupTrust}
     {impl : StreamingEngine σ φ π χ ψ δ} (correct : StreamingObligations trust impl)
