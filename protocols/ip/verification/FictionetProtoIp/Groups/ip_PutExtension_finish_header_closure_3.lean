@@ -26,30 +26,31 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ip
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}]
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header::{closure#3}]
     Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
-def ip.PutExtension.new.closure_1 := Unit
+def ip.PutExtension.finish_header.closure_3 := Unit
 
-/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}<'a, '_1>}::call_once]:
+/-- [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header::{closure#3}<'a, '_1>}::call_once]:
     Source: 'protocols/ip/src/ip.rs' -/
 def
-  ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
-  (c : ip.PutExtension.new.closure_1) (tupled_args : Std.Usize) :
+  ip.PutExtension.finish_header.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
+  (c : ip.PutExtension.finish_header.closure_3) (tupled_args : Std.Usize) :
   Result (Option Std.U8)
   := do
   let r ←
     U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from tupled_args
   core.result.Result.ok r
 
-/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::new::{closure#1}<'a, '_1>}]
+/-- Trait implementation: [fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header::{impl core::ops::function::FnOnce<(usize,), core::option::Option<u8>> for fictionet_proto_ip::ip::{fictionet_proto_ip::ip::PutExtension<'a>}::finish_header::{closure#3}<'a, '_1>}]
     Source: 'protocols/ip/src/ip.rs' -/
 @[reducible]
-def ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
-  : core.ops.function.FnOnce ip.PutExtension.new.closure_1 Std.Usize (Option
-  Std.U8) := {
+def
+  ip.PutExtension.finish_header.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8
+  : core.ops.function.FnOnce ip.PutExtension.finish_header.closure_3 Std.Usize
+  (Option Std.U8) := {
   call_once :=
-    ip.PutExtension.new.closure_1.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
+    ip.PutExtension.finish_header.closure_3.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionU8.call_once
 }
 
 end fictionet_proto_ip

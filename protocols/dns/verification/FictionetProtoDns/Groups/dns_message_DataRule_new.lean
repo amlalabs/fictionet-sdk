@@ -9,7 +9,7 @@ public import FictionetProtoDns.Groups.core_slice_Slice_split_last
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_NameScan
-public import FictionetProtoDns.Groups.dns_message_NameScan_advance_byte_loop0
+public import FictionetProtoDns.Groups.dns_message_NameScan_advance_byte_closure
 public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_DataRule
 public import FictionetProtoDns.Groups.dns_message_Stage

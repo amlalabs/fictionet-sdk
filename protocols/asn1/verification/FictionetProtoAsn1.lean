@@ -32,8 +32,8 @@ public import FictionetProtoAsn1.Groups.asn1_Error
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_PutHeader
 public import FictionetProtoAsn1.Groups.asn1_put
+public import FictionetProtoAsn1.Groups.asn1_Header_first_octet
 public import FictionetProtoAsn1.Groups.asn1_Header_emitter_closure
-public import FictionetProtoAsn1.Groups.asn1_Header_emitter_loop0
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_Insts_CoreCloneClone_clone
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_2
 public import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure_1

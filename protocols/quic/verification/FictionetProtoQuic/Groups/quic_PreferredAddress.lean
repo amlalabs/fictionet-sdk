@@ -15,6 +15,7 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt_valid
 public import FictionetProtoQuic.Groups.quic_varint_TryFromUsizeVarIntFlaw_try_from_closure
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_size
+public import FictionetProtoQuic.Groups.quic_show_bytes
 public import FictionetProtoQuic.Groups.quic_Error_Insts_CoreConvertFromFlaw_from
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -147,12 +148,46 @@ structure quic.ReadPreferredAddress where
   out : Option (core.result.Result (fictionet_codec.parse.Fed
     quic.PreferredAddress) quic.Error)
 
-/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPreferredAddress}::advance_byte]:
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPreferredAddress}::finish_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
-def quic.ReadPreferredAddress.advance_byte
-  (self : quic.ReadPreferredAddress) (byte : Std.U8) :
+def quic.ReadPreferredAddress.finish_byte
+  (self : quic.ReadPreferredAddress) :
   Result ((core.result.Result (Option quic.PreferredAddress) quic.Error) ×
     quic.ReadPreferredAddress)
+  := do
+  let o ← lift (Usize.checked_add self.have 1#usize)
+  let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
+    let r1 ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      if val = val1
+      then
+        ok (core.result.Result.Ok (some self.value),
+          { self with «have» := val })
+      else ok (core.result.Result.Ok none, { self with «have» := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option quic.PreferredAddress) quic.Error.Insts.CoreConvertFromFlaw
+          residual
+      ok (r2, { self with «have» := val })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Option quic.PreferredAddress) quic.Error.Insts.CoreConvertFromFlaw
+        residual
+    ok (r1, self)
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPreferredAddress}::header_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPreferredAddress.header_byte
+  (self : quic.ReadPreferredAddress) (byte : Std.U8) :
+  Result ((core.result.Result Unit quic.Error) × quic.ReadPreferredAddress)
   := do
   if 0#usize <= self.have
   then
@@ -172,57 +207,10 @@ def quic.ReadPreferredAddress.advance_byte
         ok (core.result.Result.Err e,
           { self with value := { self.value with ipv4 := a } })
       | some _ =>
-        let o1 ← lift (Usize.checked_add self.have 1#usize)
-        let r ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-          let r1 ←
-            core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if val = val1
-            then
-              let s1 := get_mut_back (some byte)
-              let a := to_slice_mut_back s1
-              ok (core.result.Result.Ok (some { self.value with ipv4 := a }),
-                {
-                  self
-                    with
-                    value := { self.value with ipv4 := a }, «have» := val
-                })
-            else
-              let s1 := get_mut_back (some byte)
-              let a := to_slice_mut_back s1
-              ok (core.result.Result.Ok none,
-                {
-                  self
-                    with
-                    value := { self.value with ipv4 := a }, «have» := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option quic.PreferredAddress)
-                quic.Error.Insts.CoreConvertFromFlaw residual
-            let s1 := get_mut_back (some byte)
-            let a := to_slice_mut_back s1
-            ok (r2,
-              {
-                self
-                  with
-                  value := { self.value with ipv4 := a }, «have» := val
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option quic.PreferredAddress)
-              quic.Error.Insts.CoreConvertFromFlaw residual
-          let s1 := get_mut_back (some byte)
-          let a := to_slice_mut_back s1
-          ok (r1, { self with value := { self.value with ipv4 := a } })
+        let s1 := get_mut_back (some byte)
+        let a := to_slice_mut_back s1
+        ok (core.result.Result.Ok (),
+          { self with value := { self.value with ipv4 := a } })
     else
       if 4#usize <= self.have
       then
@@ -231,53 +219,8 @@ def quic.ReadPreferredAddress.advance_byte
           let i ← self.value.ipv4_port <<< 8#i32
           let i1 ← lift (core.convert.num.FromU16U8.from byte)
           let i2 ← lift (i ||| i1)
-          let o ← lift (Usize.checked_add self.have 1#usize)
-          let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-            let r1 ←
-              core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-            match cf1 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              if val = val1
-              then
-                ok (core.result.Result.Ok (some
-                  { self.value with ipv4_port := i2 }),
-                  {
-                    self
-                      with
-                      value := { self.value with ipv4_port := i2 },
-                      «have» := val
-                  })
-              else
-                ok (core.result.Result.Ok none,
-                  {
-                    self
-                      with
-                      value := { self.value with ipv4_port := i2 },
-                      «have» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r2 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.PreferredAddress)
-                  quic.Error.Insts.CoreConvertFromFlaw residual
-              ok (r2,
-                {
-                  self
-                    with
-                    value := { self.value with ipv4_port := i2 },
-                    «have» := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r1 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option quic.PreferredAddress)
-                quic.Error.Insts.CoreConvertFromFlaw residual
-            ok (r1, { self with value := { self.value with ipv4_port := i2 } })
+          ok (core.result.Result.Ok (),
+            { self with value := { self.value with ipv4_port := i2 } })
         else
           if 6#usize <= self.have
           then
@@ -300,62 +243,10 @@ def quic.ReadPreferredAddress.advance_byte
                 ok (core.result.Result.Err e,
                   { self with value := { self.value with ipv6 := a } })
               | some _ =>
-                let o1 ← lift (Usize.checked_add self.have 1#usize)
-                let r ←
-                  core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                  let r1 ←
-                    core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    if val = val1
-                    then
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (core.result.Result.Ok (some
-                        { self.value with ipv6 := a }),
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6 := a },
-                            «have» := val
-                        })
-                    else
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6 := a },
-                            «have» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6 := a },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  let s1 := get_mut_back (some byte)
-                  let a := to_slice_mut_back s1
-                  ok (r1, { self with value := { self.value with ipv6 := a } })
+                let s1 := get_mut_back (some byte)
+                let a := to_slice_mut_back s1
+                ok (core.result.Result.Ok (),
+                  { self with value := { self.value with ipv6 := a } })
             else
               if 22#usize <= self.have
               then
@@ -364,57 +255,8 @@ def quic.ReadPreferredAddress.advance_byte
                   let i ← self.value.ipv6_port <<< 8#i32
                   let i1 ← lift (core.convert.num.FromU16U8.from byte)
                   let i2 ← lift (i ||| i1)
-                  let o ← lift (Usize.checked_add self.have 1#usize)
-                  let r ←
-                    core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-                  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                  match cf with
-                  | core.ops.control_flow.ControlFlow.Continue val =>
-                    let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      if val = val1
-                      then
-                        ok (core.result.Result.Ok (some
-                          { self.value with ipv6_port := i2 }),
-                          {
-                            self
-                              with
-                              value := { self.value with ipv6_port := i2 },
-                              «have» := val
-                          })
-                      else
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              value := { self.value with ipv6_port := i2 },
-                              «have» := val
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r1 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r1,
-                      { self with value := { self.value with ipv6_port := i2 }
-                      })
+                  ok (core.result.Result.Ok (),
+                    { self with value := { self.value with ipv6_port := i2 } })
                 else
                   match self.have.val with
                   | 24 =>
@@ -436,110 +278,24 @@ def quic.ReadPreferredAddress.advance_byte
                         let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                         match cf with
                         | core.ops.control_flow.ControlFlow.Continue val =>
-                          let o1 ← lift (Usize.checked_add self.have 1#usize)
-                          let r1 ←
-                            core.option.Option.ok_or o1
-                              fictionet_codec.error.Flaw.Long
-                          let cf1 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r1
-                          match cf1 with
-                          | core.ops.control_flow.ControlFlow.Continue val1 =>
-                            let o2 ← lift (Usize.checked_add 41#usize i)
-                            let r2 ←
-                              core.option.Option.ok_or o2
-                                fictionet_codec.error.Flaw.Long
-                            let cf2 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r2
-                            match cf2 with
-                            | core.ops.control_flow.ControlFlow.Continue val2
-                              =>
-                              if val1 = val2
-                              then
-                                ok (core.result.Result.Ok (some
+                          ok (core.result.Result.Ok (),
+                            {
+                              self
+                                with
+                                value :=
                                   {
                                     self.value
                                       with
                                       connection_id :=
                                         { start := 25#usize, «end» := val }
-                                  }),
-                                  {
-                                    self
-                                      with
-                                      value :=
-                                        {
-                                          self.value
-                                            with
-                                            connection_id :=
-                                              {
-                                                start := 25#usize,
-                                                «end» := val
-                                              }
-                                        },
-                                      «have» := val1,
-                                      cid_len := i
-                                  })
-                              else
-                                ok (core.result.Result.Ok none,
-                                  {
-                                    self
-                                      with
-                                      value :=
-                                        {
-                                          self.value
-                                            with
-                                            connection_id :=
-                                              {
-                                                start := 25#usize,
-                                                «end» := val
-                                              }
-                                        },
-                                      «have» := val1,
-                                      cid_len := i
-                                  })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              let r3 ←
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  (Option quic.PreferredAddress)
-                                  quic.Error.Insts.CoreConvertFromFlaw residual
-                              ok (r3,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r2 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r2,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  cid_len := i
-                              })
+                                  },
+                                cid_len := i
+                            })
                         | core.ops.control_flow.ControlFlow.Break residual =>
                           let r1 ←
                             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
+                              Unit quic.Error.Insts.CoreConvertFromFlaw
+                              residual
                           ok (r1, { self with cid_len := i })
                   | _ =>
                     let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -573,119 +329,19 @@ def quic.ReadPreferredAddress.advance_byte
                                 value := { self.value with reset_token := a }
                             })
                         | some _ =>
-                          let o2 ← lift (Usize.checked_add self.have 1#usize)
-                          let r1 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf1 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r1
-                          match cf1 with
-                          | core.ops.control_flow.ControlFlow.Continue val1 =>
-                            let o3 ←
-                              lift (Usize.checked_add 41#usize self.cid_len)
-                            let r2 ←
-                              core.option.Option.ok_or o3
-                                fictionet_codec.error.Flaw.Long
-                            let cf2 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r2
-                            match cf2 with
-                            | core.ops.control_flow.ControlFlow.Continue val2
-                              =>
-                              if val1 = val2
-                              then
-                                let s1 := get_mut_back (some byte)
-                                let a := to_slice_mut_back s1
-                                ok (core.result.Result.Ok (some
-                                  { self.value with reset_token := a }),
-                                  {
-                                    self
-                                      with
-                                      value :=
-                                        { self.value with reset_token := a },
-                                      «have» := val1
-                                  })
-                              else
-                                let s1 := get_mut_back (some byte)
-                                let a := to_slice_mut_back s1
-                                ok (core.result.Result.Ok none,
-                                  {
-                                    self
-                                      with
-                                      value :=
-                                        { self.value with reset_token := a },
-                                      «have» := val1
-                                  })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              let r3 ←
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                  (Option quic.PreferredAddress)
-                                  quic.Error.Insts.CoreConvertFromFlaw residual
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (r3,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r2 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (r2,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a }
-                              })
-                      else
-                        let o1 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o2 ←
-                            lift (Usize.checked_add 41#usize self.cid_len)
-                          let r2 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              ok (core.result.Result.Ok (some self.value),
-                                { self with «have» := val1 })
-                            else
-                              ok (core.result.Result.Ok none,
-                                { self with «have» := val1 })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r3, { self with «have» := val1 })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r2, self)
+                          let s1 := get_mut_back (some byte)
+                          let a := to_slice_mut_back s1
+                          ok (core.result.Result.Ok (),
+                            {
+                              self
+                                with
+                                value := { self.value with reset_token := a }
+                            })
+                      else ok (core.result.Result.Ok (), self)
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, self)
               else
                 match self.have.val with
@@ -708,103 +364,23 @@ def quic.ReadPreferredAddress.advance_byte
                       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                       match cf with
                       | core.ops.control_flow.ControlFlow.Continue val =>
-                        let o1 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o2 ← lift (Usize.checked_add 41#usize i)
-                          let r2 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              ok (core.result.Result.Ok (some
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value :=
                                 {
                                   self.value
                                     with
                                     connection_id :=
                                       { start := 25#usize, «end» := val }
-                                }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                            else
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                cid_len := i
-                            })
+                                },
+                              cid_len := i
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r1 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
+                            Unit quic.Error.Insts.CoreConvertFromFlaw residual
                         ok (r1, { self with cid_len := i })
                 | _ =>
                   let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -837,115 +413,19 @@ def quic.ReadPreferredAddress.advance_byte
                               value := { self.value with reset_token := a }
                           })
                       | some _ =>
-                        let o2 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o3 ←
-                            lift (Usize.checked_add 41#usize self.cid_len)
-                          let r2 ←
-                            core.option.Option.ok_or o3
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok (some
-                                { self.value with reset_token := a }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                            else
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a }
-                            })
-                    else
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some self.value),
-                              { self with «have» := val1 })
-                          else
-                            ok (core.result.Result.Ok none,
-                              { self with «have» := val1 })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3, { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2, self)
+                        let s1 := get_mut_back (some byte)
+                        let a := to_slice_mut_back s1
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value := { self.value with reset_token := a }
+                          })
+                    else ok (core.result.Result.Ok (), self)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, self)
           else
             if 22#usize <= self.have
@@ -955,55 +435,8 @@ def quic.ReadPreferredAddress.advance_byte
                 let i ← self.value.ipv6_port <<< 8#i32
                 let i1 ← lift (core.convert.num.FromU16U8.from byte)
                 let i2 ← lift (i ||| i1)
-                let o ← lift (Usize.checked_add self.have 1#usize)
-                let r ←
-                  core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    if val = val1
-                    then
-                      ok (core.result.Result.Ok (some
-                        { self.value with ipv6_port := i2 }),
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r1,
-                    { self with value := { self.value with ipv6_port := i2 } })
+                ok (core.result.Result.Ok (),
+                  { self with value := { self.value with ipv6_port := i2 } })
               else
                 match self.have.val with
                 | 24 =>
@@ -1025,103 +458,23 @@ def quic.ReadPreferredAddress.advance_byte
                       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                       match cf with
                       | core.ops.control_flow.ControlFlow.Continue val =>
-                        let o1 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o2 ← lift (Usize.checked_add 41#usize i)
-                          let r2 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              ok (core.result.Result.Ok (some
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value :=
                                 {
                                   self.value
                                     with
                                     connection_id :=
                                       { start := 25#usize, «end» := val }
-                                }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                            else
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                cid_len := i
-                            })
+                                },
+                              cid_len := i
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r1 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
+                            Unit quic.Error.Insts.CoreConvertFromFlaw residual
                         ok (r1, { self with cid_len := i })
                 | _ =>
                   let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -1154,115 +507,19 @@ def quic.ReadPreferredAddress.advance_byte
                               value := { self.value with reset_token := a }
                           })
                       | some _ =>
-                        let o2 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o3 ←
-                            lift (Usize.checked_add 41#usize self.cid_len)
-                          let r2 ←
-                            core.option.Option.ok_or o3
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok (some
-                                { self.value with reset_token := a }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                            else
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a }
-                            })
-                    else
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some self.value),
-                              { self with «have» := val1 })
-                          else
-                            ok (core.result.Result.Ok none,
-                              { self with «have» := val1 })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3, { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2, self)
+                        let s1 := get_mut_back (some byte)
+                        let a := to_slice_mut_back s1
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value := { self.value with reset_token := a }
+                          })
+                    else ok (core.result.Result.Ok (), self)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, self)
             else
               match self.have.val with
@@ -1285,100 +542,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -1411,110 +591,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
       else
         if 6#usize <= self.have
@@ -1537,61 +626,10 @@ def quic.ReadPreferredAddress.advance_byte
               ok (core.result.Result.Err e,
                 { self with value := { self.value with ipv6 := a } })
             | some _ =>
-              let o1 ← lift (Usize.checked_add self.have 1#usize)
-              let r ←
-                core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                let r1 ←
-                  core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if val = val1
-                  then
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (core.result.Result.Ok (some
-                      { self.value with ipv6 := a }),
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6 := a },
-                          «have» := val
-                      })
-                  else
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (core.result.Result.Ok none,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6 := a },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  let s1 := get_mut_back (some byte)
-                  let a := to_slice_mut_back s1
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6 := a }, «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                let s1 := get_mut_back (some byte)
-                let a := to_slice_mut_back s1
-                ok (r1, { self with value := { self.value with ipv6 := a } })
+              let s1 := get_mut_back (some byte)
+              let a := to_slice_mut_back s1
+              ok (core.result.Result.Ok (),
+                { self with value := { self.value with ipv6 := a } })
           else
             if 22#usize <= self.have
             then
@@ -1600,55 +638,8 @@ def quic.ReadPreferredAddress.advance_byte
                 let i ← self.value.ipv6_port <<< 8#i32
                 let i1 ← lift (core.convert.num.FromU16U8.from byte)
                 let i2 ← lift (i ||| i1)
-                let o ← lift (Usize.checked_add self.have 1#usize)
-                let r ←
-                  core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    if val = val1
-                    then
-                      ok (core.result.Result.Ok (some
-                        { self.value with ipv6_port := i2 }),
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r1,
-                    { self with value := { self.value with ipv6_port := i2 } })
+                ok (core.result.Result.Ok (),
+                  { self with value := { self.value with ipv6_port := i2 } })
               else
                 match self.have.val with
                 | 24 =>
@@ -1670,103 +661,23 @@ def quic.ReadPreferredAddress.advance_byte
                       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                       match cf with
                       | core.ops.control_flow.ControlFlow.Continue val =>
-                        let o1 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o2 ← lift (Usize.checked_add 41#usize i)
-                          let r2 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              ok (core.result.Result.Ok (some
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value :=
                                 {
                                   self.value
                                     with
                                     connection_id :=
                                       { start := 25#usize, «end» := val }
-                                }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                            else
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                cid_len := i
-                            })
+                                },
+                              cid_len := i
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r1 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
+                            Unit quic.Error.Insts.CoreConvertFromFlaw residual
                         ok (r1, { self with cid_len := i })
                 | _ =>
                   let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -1799,115 +710,19 @@ def quic.ReadPreferredAddress.advance_byte
                               value := { self.value with reset_token := a }
                           })
                       | some _ =>
-                        let o2 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o3 ←
-                            lift (Usize.checked_add 41#usize self.cid_len)
-                          let r2 ←
-                            core.option.Option.ok_or o3
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok (some
-                                { self.value with reset_token := a }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                            else
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a }
-                            })
-                    else
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some self.value),
-                              { self with «have» := val1 })
-                          else
-                            ok (core.result.Result.Ok none,
-                              { self with «have» := val1 })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3, { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2, self)
+                        let s1 := get_mut_back (some byte)
+                        let a := to_slice_mut_back s1
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value := { self.value with reset_token := a }
+                          })
+                    else ok (core.result.Result.Ok (), self)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, self)
             else
               match self.have.val with
@@ -1930,100 +745,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -2056,110 +794,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
         else
           if 22#usize <= self.have
@@ -2169,55 +816,8 @@ def quic.ReadPreferredAddress.advance_byte
               let i ← self.value.ipv6_port <<< 8#i32
               let i1 ← lift (core.convert.num.FromU16U8.from byte)
               let i2 ← lift (i ||| i1)
-              let o ← lift (Usize.checked_add self.have 1#usize)
-              let r ←
-                core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                let r1 ←
-                  core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if val = val1
-                  then
-                    ok (core.result.Result.Ok (some
-                      { self.value with ipv6_port := i2 }),
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                  else
-                    ok (core.result.Result.Ok none,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6_port := i2 },
-                        «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                ok (r1,
-                  { self with value := { self.value with ipv6_port := i2 } })
+              ok (core.result.Result.Ok (),
+                { self with value := { self.value with ipv6_port := i2 } })
             else
               match self.have.val with
               | 24 =>
@@ -2239,100 +839,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -2365,110 +888,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
           else
             match self.have.val with
@@ -2490,99 +922,23 @@ def quic.ReadPreferredAddress.advance_byte
                   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                   match cf with
                   | core.ops.control_flow.ControlFlow.Continue val =>
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize i)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          value :=
                             {
                               self.value
                                 with
                                 connection_id :=
                                   { start := 25#usize, «end» := val }
-                            }),
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  connection_id :=
-                                    { start := 25#usize, «end» := val }
-                              },
-                            cid_len := i
-                        })
+                            },
+                          cid_len := i
+                      })
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, { self with cid_len := i })
             | _ =>
               let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -2611,107 +967,16 @@ def quic.ReadPreferredAddress.advance_byte
                       { self with value := { self.value with reset_token := a }
                       })
                   | some _ =>
-                    let o2 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o3 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o3
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok (some
-                            { self.value with reset_token := a }),
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                        else
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with reset_token := a }
-                        })
-                else
-                  let o1 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r2 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        ok (core.result.Result.Ok (some self.value),
-                          { self with «have» := val1 })
-                      else
-                        ok (core.result.Result.Ok none,
-                          { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r3, { self with «have» := val1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2, self)
+                    let s1 := get_mut_back (some byte)
+                    let a := to_slice_mut_back s1
+                    ok (core.result.Result.Ok (),
+                      { self with value := { self.value with reset_token := a }
+                      })
+                else ok (core.result.Result.Ok (), self)
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r1 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
+                    Unit quic.Error.Insts.CoreConvertFromFlaw residual
                 ok (r1, self)
   else
     if 4#usize <= self.have
@@ -2721,52 +986,8 @@ def quic.ReadPreferredAddress.advance_byte
         let i ← self.value.ipv4_port <<< 8#i32
         let i1 ← lift (core.convert.num.FromU16U8.from byte)
         let i2 ← lift (i ||| i1)
-        let o ← lift (Usize.checked_add self.have 1#usize)
-        let r ← core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-        match cf with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-          let r1 ←
-            core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            if val = val1
-            then
-              ok (core.result.Result.Ok (some
-                { self.value with ipv4_port := i2 }),
-                {
-                  self
-                    with
-                    value := { self.value with ipv4_port := i2 },
-                    «have» := val
-                })
-            else
-              ok (core.result.Result.Ok none,
-                {
-                  self
-                    with
-                    value := { self.value with ipv4_port := i2 },
-                    «have» := val
-                })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                (Option quic.PreferredAddress)
-                quic.Error.Insts.CoreConvertFromFlaw residual
-            ok (r2,
-              {
-                self
-                  with
-                  value := { self.value with ipv4_port := i2 }, «have» := val
-              })
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r1 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              (Option quic.PreferredAddress)
-              quic.Error.Insts.CoreConvertFromFlaw residual
-          ok (r1, { self with value := { self.value with ipv4_port := i2 } })
+        ok (core.result.Result.Ok (),
+          { self with value := { self.value with ipv4_port := i2 } })
       else
         if 6#usize <= self.have
         then
@@ -2788,61 +1009,10 @@ def quic.ReadPreferredAddress.advance_byte
               ok (core.result.Result.Err e,
                 { self with value := { self.value with ipv6 := a } })
             | some _ =>
-              let o1 ← lift (Usize.checked_add self.have 1#usize)
-              let r ←
-                core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                let r1 ←
-                  core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if val = val1
-                  then
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (core.result.Result.Ok (some
-                      { self.value with ipv6 := a }),
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6 := a },
-                          «have» := val
-                      })
-                  else
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (core.result.Result.Ok none,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6 := a },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  let s1 := get_mut_back (some byte)
-                  let a := to_slice_mut_back s1
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6 := a }, «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                let s1 := get_mut_back (some byte)
-                let a := to_slice_mut_back s1
-                ok (r1, { self with value := { self.value with ipv6 := a } })
+              let s1 := get_mut_back (some byte)
+              let a := to_slice_mut_back s1
+              ok (core.result.Result.Ok (),
+                { self with value := { self.value with ipv6 := a } })
           else
             if 22#usize <= self.have
             then
@@ -2851,55 +1021,8 @@ def quic.ReadPreferredAddress.advance_byte
                 let i ← self.value.ipv6_port <<< 8#i32
                 let i1 ← lift (core.convert.num.FromU16U8.from byte)
                 let i2 ← lift (i ||| i1)
-                let o ← lift (Usize.checked_add self.have 1#usize)
-                let r ←
-                  core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-                let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-                match cf with
-                | core.ops.control_flow.ControlFlow.Continue val =>
-                  let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    if val = val1
-                    then
-                      ok (core.result.Result.Ok (some
-                        { self.value with ipv6_port := i2 }),
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            value := { self.value with ipv6_port := i2 },
-                            «have» := val
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r1 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r1,
-                    { self with value := { self.value with ipv6_port := i2 } })
+                ok (core.result.Result.Ok (),
+                  { self with value := { self.value with ipv6_port := i2 } })
               else
                 match self.have.val with
                 | 24 =>
@@ -2921,103 +1044,23 @@ def quic.ReadPreferredAddress.advance_byte
                       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                       match cf with
                       | core.ops.control_flow.ControlFlow.Continue val =>
-                        let o1 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o1
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o2 ← lift (Usize.checked_add 41#usize i)
-                          let r2 ←
-                            core.option.Option.ok_or o2
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              ok (core.result.Result.Ok (some
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value :=
                                 {
                                   self.value
                                     with
                                     connection_id :=
                                       { start := 25#usize, «end» := val }
-                                }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                            else
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      {
-                                        self.value
-                                          with
-                                          connection_id :=
-                                            { start := 25#usize, «end» := val
-                                            }
-                                      },
-                                    «have» := val1,
-                                    cid_len := i
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                cid_len := i
-                            })
+                                },
+                              cid_len := i
+                          })
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r1 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
+                            Unit quic.Error.Insts.CoreConvertFromFlaw residual
                         ok (r1, { self with cid_len := i })
                 | _ =>
                   let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -3050,115 +1093,19 @@ def quic.ReadPreferredAddress.advance_byte
                               value := { self.value with reset_token := a }
                           })
                       | some _ =>
-                        let o2 ← lift (Usize.checked_add self.have 1#usize)
-                        let r1 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf1 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r1
-                        match cf1 with
-                        | core.ops.control_flow.ControlFlow.Continue val1 =>
-                          let o3 ←
-                            lift (Usize.checked_add 41#usize self.cid_len)
-                          let r2 ←
-                            core.option.Option.ok_or o3
-                              fictionet_codec.error.Flaw.Long
-                          let cf2 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r2
-                          match cf2 with
-                          | core.ops.control_flow.ControlFlow.Continue val2 =>
-                            if val1 = val2
-                            then
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok (some
-                                { self.value with reset_token := a }),
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                            else
-                              let s1 := get_mut_back (some byte)
-                              let a := to_slice_mut_back s1
-                              ok (core.result.Result.Ok none,
-                                {
-                                  self
-                                    with
-                                    value :=
-                                      { self.value with reset_token := a },
-                                    «have» := val1
-                                })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            let r3 ←
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                (Option quic.PreferredAddress)
-                                quic.Error.Insts.CoreConvertFromFlaw residual
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (r3,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r2 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r2,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a }
-                            })
-                    else
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some self.value),
-                              { self with «have» := val1 })
-                          else
-                            ok (core.result.Result.Ok none,
-                              { self with «have» := val1 })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3, { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2, self)
+                        let s1 := get_mut_back (some byte)
+                        let a := to_slice_mut_back s1
+                        ok (core.result.Result.Ok (),
+                          {
+                            self
+                              with
+                              value := { self.value with reset_token := a }
+                          })
+                    else ok (core.result.Result.Ok (), self)
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, self)
             else
               match self.have.val with
@@ -3181,100 +1128,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -3307,110 +1177,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
         else
           if 22#usize <= self.have
@@ -3420,55 +1199,8 @@ def quic.ReadPreferredAddress.advance_byte
               let i ← self.value.ipv6_port <<< 8#i32
               let i1 ← lift (core.convert.num.FromU16U8.from byte)
               let i2 ← lift (i ||| i1)
-              let o ← lift (Usize.checked_add self.have 1#usize)
-              let r ←
-                core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                let r1 ←
-                  core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if val = val1
-                  then
-                    ok (core.result.Result.Ok (some
-                      { self.value with ipv6_port := i2 }),
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                  else
-                    ok (core.result.Result.Ok none,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6_port := i2 },
-                        «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                ok (r1,
-                  { self with value := { self.value with ipv6_port := i2 } })
+              ok (core.result.Result.Ok (),
+                { self with value := { self.value with ipv6_port := i2 } })
             else
               match self.have.val with
               | 24 =>
@@ -3490,100 +1222,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -3616,110 +1271,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
           else
             match self.have.val with
@@ -3741,99 +1305,23 @@ def quic.ReadPreferredAddress.advance_byte
                   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                   match cf with
                   | core.ops.control_flow.ControlFlow.Continue val =>
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize i)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          value :=
                             {
                               self.value
                                 with
                                 connection_id :=
                                   { start := 25#usize, «end» := val }
-                            }),
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  connection_id :=
-                                    { start := 25#usize, «end» := val }
-                              },
-                            cid_len := i
-                        })
+                            },
+                          cid_len := i
+                      })
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, { self with cid_len := i })
             | _ =>
               let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -3862,107 +1350,16 @@ def quic.ReadPreferredAddress.advance_byte
                       { self with value := { self.value with reset_token := a }
                       })
                   | some _ =>
-                    let o2 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o3 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o3
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok (some
-                            { self.value with reset_token := a }),
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                        else
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with reset_token := a }
-                        })
-                else
-                  let o1 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r2 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        ok (core.result.Result.Ok (some self.value),
-                          { self with «have» := val1 })
-                      else
-                        ok (core.result.Result.Ok none,
-                          { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r3, { self with «have» := val1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2, self)
+                    let s1 := get_mut_back (some byte)
+                    let a := to_slice_mut_back s1
+                    ok (core.result.Result.Ok (),
+                      { self with value := { self.value with reset_token := a }
+                      })
+                else ok (core.result.Result.Ok (), self)
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r1 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
+                    Unit quic.Error.Insts.CoreConvertFromFlaw residual
                 ok (r1, self)
     else
       if 6#usize <= self.have
@@ -3985,59 +1382,10 @@ def quic.ReadPreferredAddress.advance_byte
             ok (core.result.Result.Err e,
               { self with value := { self.value with ipv6 := a } })
           | some _ =>
-            let o1 ← lift (Usize.checked_add self.have 1#usize)
-            let r ←
-              core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-              let r1 ←
-                core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                if val = val1
-                then
-                  let s1 := get_mut_back (some byte)
-                  let a := to_slice_mut_back s1
-                  ok (core.result.Result.Ok (some
-                    { self.value with ipv6 := a }),
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6 := a }, «have» := val
-                    })
-                else
-                  let s1 := get_mut_back (some byte)
-                  let a := to_slice_mut_back s1
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6 := a }, «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                let s1 := get_mut_back (some byte)
-                let a := to_slice_mut_back s1
-                ok (r2,
-                  {
-                    self
-                      with
-                      value := { self.value with ipv6 := a }, «have» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.PreferredAddress)
-                  quic.Error.Insts.CoreConvertFromFlaw residual
-              let s1 := get_mut_back (some byte)
-              let a := to_slice_mut_back s1
-              ok (r1, { self with value := { self.value with ipv6 := a } })
+            let s1 := get_mut_back (some byte)
+            let a := to_slice_mut_back s1
+            ok (core.result.Result.Ok (),
+              { self with value := { self.value with ipv6 := a } })
         else
           if 22#usize <= self.have
           then
@@ -4046,55 +1394,8 @@ def quic.ReadPreferredAddress.advance_byte
               let i ← self.value.ipv6_port <<< 8#i32
               let i1 ← lift (core.convert.num.FromU16U8.from byte)
               let i2 ← lift (i ||| i1)
-              let o ← lift (Usize.checked_add self.have 1#usize)
-              let r ←
-                core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-              let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-              match cf with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-                let r1 ←
-                  core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  if val = val1
-                  then
-                    ok (core.result.Result.Ok (some
-                      { self.value with ipv6_port := i2 }),
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                  else
-                    ok (core.result.Result.Ok none,
-                      {
-                        self
-                          with
-                          value := { self.value with ipv6_port := i2 },
-                          «have» := val
-                      })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r2,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6_port := i2 },
-                        «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r1 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                ok (r1,
-                  { self with value := { self.value with ipv6_port := i2 } })
+              ok (core.result.Result.Ok (),
+                { self with value := { self.value with ipv6_port := i2 } })
             else
               match self.have.val with
               | 24 =>
@@ -4116,100 +1417,23 @@ def quic.ReadPreferredAddress.advance_byte
                     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                     match cf with
                     | core.ops.control_flow.ControlFlow.Continue val =>
-                      let o1 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o1
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o2 ← lift (Usize.checked_add 41#usize i)
-                        let r2 ←
-                          core.option.Option.ok_or o2
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            ok (core.result.Result.Ok (some
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value :=
                               {
                                 self.value
                                   with
                                   connection_id :=
                                     { start := 25#usize, «end» := val }
-                              }),
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                          else
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value :=
-                                    {
-                                      self.value
-                                        with
-                                        connection_id :=
-                                          { start := 25#usize, «end» := val }
-                                    },
-                                  «have» := val1,
-                                  cid_len := i
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              cid_len := i
-                          })
+                              },
+                            cid_len := i
+                        })
                     | core.ops.control_flow.ControlFlow.Break residual =>
                       let r1 ←
                         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
+                          Unit quic.Error.Insts.CoreConvertFromFlaw residual
                       ok (r1, { self with cid_len := i })
               | _ =>
                 let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -4242,110 +1466,19 @@ def quic.ReadPreferredAddress.advance_byte
                             value := { self.value with reset_token := a }
                         })
                     | some _ =>
-                      let o2 ← lift (Usize.checked_add self.have 1#usize)
-                      let r1 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                      match cf1 with
-                      | core.ops.control_flow.ControlFlow.Continue val1 =>
-                        let o3 ←
-                          lift (Usize.checked_add 41#usize self.cid_len)
-                        let r2 ←
-                          core.option.Option.ok_or o3
-                            fictionet_codec.error.Flaw.Long
-                        let cf2 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r2
-                        match cf2 with
-                        | core.ops.control_flow.ControlFlow.Continue val2 =>
-                          if val1 = val2
-                          then
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok (some
-                              { self.value with reset_token := a }),
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                          else
-                            let s1 := get_mut_back (some byte)
-                            let a := to_slice_mut_back s1
-                            ok (core.result.Result.Ok none,
-                              {
-                                self
-                                  with
-                                  value := { self.value with reset_token := a },
-                                  «have» := val1
-                              })
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          let r3 ←
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              (Option quic.PreferredAddress)
-                              quic.Error.Insts.CoreConvertFromFlaw residual
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (r3,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r2 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r2,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a }
-                          })
-                  else
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some self.value),
-                            { self with «have» := val1 })
-                        else
-                          ok (core.result.Result.Ok none,
-                            { self with «have» := val1 })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3, { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2, self)
+                      let s1 := get_mut_back (some byte)
+                      let a := to_slice_mut_back s1
+                      ok (core.result.Result.Ok (),
+                        {
+                          self
+                            with
+                            value := { self.value with reset_token := a }
+                        })
+                  else ok (core.result.Result.Ok (), self)
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, self)
           else
             match self.have.val with
@@ -4367,99 +1500,23 @@ def quic.ReadPreferredAddress.advance_byte
                   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                   match cf with
                   | core.ops.control_flow.ControlFlow.Continue val =>
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize i)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          value :=
                             {
                               self.value
                                 with
                                 connection_id :=
                                   { start := 25#usize, «end» := val }
-                            }),
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  connection_id :=
-                                    { start := 25#usize, «end» := val }
-                              },
-                            cid_len := i
-                        })
+                            },
+                          cid_len := i
+                      })
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, { self with cid_len := i })
             | _ =>
               let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -4488,107 +1545,16 @@ def quic.ReadPreferredAddress.advance_byte
                       { self with value := { self.value with reset_token := a }
                       })
                   | some _ =>
-                    let o2 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o3 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o3
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok (some
-                            { self.value with reset_token := a }),
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                        else
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with reset_token := a }
-                        })
-                else
-                  let o1 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r2 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        ok (core.result.Result.Ok (some self.value),
-                          { self with «have» := val1 })
-                      else
-                        ok (core.result.Result.Ok none,
-                          { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r3, { self with «have» := val1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2, self)
+                    let s1 := get_mut_back (some byte)
+                    let a := to_slice_mut_back s1
+                    ok (core.result.Result.Ok (),
+                      { self with value := { self.value with reset_token := a }
+                      })
+                else ok (core.result.Result.Ok (), self)
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r1 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
+                    Unit quic.Error.Insts.CoreConvertFromFlaw residual
                 ok (r1, self)
       else
         if 22#usize <= self.have
@@ -4598,55 +1564,8 @@ def quic.ReadPreferredAddress.advance_byte
             let i ← self.value.ipv6_port <<< 8#i32
             let i1 ← lift (core.convert.num.FromU16U8.from byte)
             let i2 ← lift (i ||| i1)
-            let o ← lift (Usize.checked_add self.have 1#usize)
-            let r ←
-              core.option.Option.ok_or o fictionet_codec.error.Flaw.Long
-            let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-            match cf with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let o1 ← lift (Usize.checked_add 41#usize self.cid_len)
-              let r1 ←
-                core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-              let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-              match cf1 with
-              | core.ops.control_flow.ControlFlow.Continue val1 =>
-                if val = val1
-                then
-                  ok (core.result.Result.Ok (some
-                    { self.value with ipv6_port := i2 }),
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6_port := i2 },
-                        «have» := val
-                    })
-                else
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        value := { self.value with ipv6_port := i2 },
-                        «have» := val
-                    })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r2 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
-                ok (r2,
-                  {
-                    self
-                      with
-                      value := { self.value with ipv6_port := i2 },
-                      «have» := val
-                  })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r1 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.PreferredAddress)
-                  quic.Error.Insts.CoreConvertFromFlaw residual
-              ok (r1,
-                { self with value := { self.value with ipv6_port := i2 } })
+            ok (core.result.Result.Ok (),
+              { self with value := { self.value with ipv6_port := i2 } })
           else
             match self.have.val with
             | 24 =>
@@ -4667,99 +1586,23 @@ def quic.ReadPreferredAddress.advance_byte
                   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                   match cf with
                   | core.ops.control_flow.ControlFlow.Continue val =>
-                    let o1 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o1
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o2 ← lift (Usize.checked_add 41#usize i)
-                      let r2 ←
-                        core.option.Option.ok_or o2
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          ok (core.result.Result.Ok (some
+                    ok (core.result.Result.Ok (),
+                      {
+                        self
+                          with
+                          value :=
                             {
                               self.value
                                 with
                                 connection_id :=
                                   { start := 25#usize, «end» := val }
-                            }),
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                        else
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value :=
-                                  {
-                                    self.value
-                                      with
-                                      connection_id :=
-                                        { start := 25#usize, «end» := val }
-                                  },
-                                «have» := val1,
-                                cid_len := i
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  connection_id :=
-                                    { start := 25#usize, «end» := val }
-                              },
-                            cid_len := i
-                        })
+                            },
+                          cid_len := i
+                      })
                   | core.ops.control_flow.ControlFlow.Break residual =>
                     let r1 ←
                       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
+                        Unit quic.Error.Insts.CoreConvertFromFlaw residual
                     ok (r1, { self with cid_len := i })
             | _ =>
               let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -4788,107 +1631,16 @@ def quic.ReadPreferredAddress.advance_byte
                       { self with value := { self.value with reset_token := a }
                       })
                   | some _ =>
-                    let o2 ← lift (Usize.checked_add self.have 1#usize)
-                    let r1 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                    match cf1 with
-                    | core.ops.control_flow.ControlFlow.Continue val1 =>
-                      let o3 ← lift (Usize.checked_add 41#usize self.cid_len)
-                      let r2 ←
-                        core.option.Option.ok_or o3
-                          fictionet_codec.error.Flaw.Long
-                      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                      match cf2 with
-                      | core.ops.control_flow.ControlFlow.Continue val2 =>
-                        if val1 = val2
-                        then
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok (some
-                            { self.value with reset_token := a }),
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                        else
-                          let s1 := get_mut_back (some byte)
-                          let a := to_slice_mut_back s1
-                          ok (core.result.Result.Ok none,
-                            {
-                              self
-                                with
-                                value := { self.value with reset_token := a },
-                                «have» := val1
-                            })
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        let r3 ←
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            (Option quic.PreferredAddress)
-                            quic.Error.Insts.CoreConvertFromFlaw residual
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (r3,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r2 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (r2,
-                        {
-                          self
-                            with
-                            value := { self.value with reset_token := a }
-                        })
-                else
-                  let o1 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r2 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        ok (core.result.Result.Ok (some self.value),
-                          { self with «have» := val1 })
-                      else
-                        ok (core.result.Result.Ok none,
-                          { self with «have» := val1 })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r3, { self with «have» := val1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2, self)
+                    let s1 := get_mut_back (some byte)
+                    let a := to_slice_mut_back s1
+                    ok (core.result.Result.Ok (),
+                      { self with value := { self.value with reset_token := a }
+                      })
+                else ok (core.result.Result.Ok (), self)
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r1 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    (Option quic.PreferredAddress)
-                    quic.Error.Insts.CoreConvertFromFlaw residual
+                    Unit quic.Error.Insts.CoreConvertFromFlaw residual
                 ok (r1, self)
         else
           match self.have.val with
@@ -4910,98 +1662,23 @@ def quic.ReadPreferredAddress.advance_byte
                 let cf ← core.result.Result.Insts.CoreOpsTry.branch r
                 match cf with
                 | core.ops.control_flow.ControlFlow.Continue val =>
-                  let o1 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o2 ← lift (Usize.checked_add 41#usize i)
-                    let r2 ←
-                      core.option.Option.ok_or o2
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        ok (core.result.Result.Ok (some
+                  ok (core.result.Result.Ok (),
+                    {
+                      self
+                        with
+                        value :=
                           {
                             self.value
                               with
                               connection_id :=
                                 { start := 25#usize, «end» := val }
-                          }),
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                      else
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              value :=
-                                {
-                                  self.value
-                                    with
-                                    connection_id :=
-                                      { start := 25#usize, «end» := val }
-                                },
-                              «have» := val1,
-                              cid_len := i
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      ok (r3,
-                        {
-                          self
-                            with
-                            value :=
-                              {
-                                self.value
-                                  with
-                                  connection_id :=
-                                    { start := 25#usize, «end» := val }
-                              },
-                            «have» := val1,
-                            cid_len := i
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r2,
-                      {
-                        self
-                          with
-                          value :=
-                            {
-                              self.value
-                                with
-                                connection_id :=
-                                  { start := 25#usize, «end» := val }
-                            },
-                          cid_len := i
-                      })
+                          },
+                        cid_len := i
+                    })
                 | core.ops.control_flow.ControlFlow.Break residual =>
                   let r1 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
+                      Unit quic.Error.Insts.CoreConvertFromFlaw residual
                   ok (r1, { self with cid_len := i })
           | _ =>
             let o ← lift (Usize.checked_add 25#usize self.cid_len)
@@ -5029,103 +1706,35 @@ def quic.ReadPreferredAddress.advance_byte
                   ok (core.result.Result.Err e,
                     { self with value := { self.value with reset_token := a } })
                 | some _ =>
-                  let o2 ← lift (Usize.checked_add self.have 1#usize)
-                  let r1 ←
-                    core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-                  let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                  match cf1 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let o3 ← lift (Usize.checked_add 41#usize self.cid_len)
-                    let r2 ←
-                      core.option.Option.ok_or o3
-                        fictionet_codec.error.Flaw.Long
-                    let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                    match cf2 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      if val1 = val2
-                      then
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (core.result.Result.Ok (some
-                          { self.value with reset_token := a }),
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                      else
-                        let s1 := get_mut_back (some byte)
-                        let a := to_slice_mut_back s1
-                        ok (core.result.Result.Ok none,
-                          {
-                            self
-                              with
-                              value := { self.value with reset_token := a },
-                              «have» := val1
-                          })
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r3 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          (Option quic.PreferredAddress)
-                          quic.Error.Insts.CoreConvertFromFlaw residual
-                      let s1 := get_mut_back (some byte)
-                      let a := to_slice_mut_back s1
-                      ok (r3,
-                        {
-                          self
-                            with
-                            value := { self.value with reset_token := a },
-                            «have» := val1
-                        })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r2 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    let s1 := get_mut_back (some byte)
-                    let a := to_slice_mut_back s1
-                    ok (r2,
-                      { self with value := { self.value with reset_token := a }
-                      })
-              else
-                let o1 ← lift (Usize.checked_add self.have 1#usize)
-                let r1 ←
-                  core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Long
-                let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-                match cf1 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let o2 ← lift (Usize.checked_add 41#usize self.cid_len)
-                  let r2 ←
-                    core.option.Option.ok_or o2 fictionet_codec.error.Flaw.Long
-                  let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-                  match cf2 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    if val1 = val2
-                    then
-                      ok (core.result.Result.Ok (some self.value),
-                        { self with «have» := val1 })
-                    else
-                      ok (core.result.Result.Ok none,
-                        { self with «have» := val1 })
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    let r3 ←
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        (Option quic.PreferredAddress)
-                        quic.Error.Insts.CoreConvertFromFlaw residual
-                    ok (r3, { self with «have» := val1 })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r2 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.PreferredAddress)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r2, self)
+                  let s1 := get_mut_back (some byte)
+                  let a := to_slice_mut_back s1
+                  ok (core.result.Result.Ok (),
+                    { self with value := { self.value with reset_token := a } })
+              else ok (core.result.Result.Ok (), self)
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r1 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                  (Option quic.PreferredAddress)
-                  quic.Error.Insts.CoreConvertFromFlaw residual
+                  Unit quic.Error.Insts.CoreConvertFromFlaw residual
               ok (r1, self)
+
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadPreferredAddress}::advance_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadPreferredAddress.advance_byte
+  (self : quic.ReadPreferredAddress) (byte : Std.U8) :
+  Result ((core.result.Result (Option quic.PreferredAddress) quic.Error) ×
+    quic.ReadPreferredAddress)
+  := do
+  let (r, self1) ← quic.ReadPreferredAddress.header_byte self byte
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    quic.ReadPreferredAddress.finish_byte self1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (Option quic.PreferredAddress) (core.convert.FromSame quic.Error)
+        residual
+    ok (r1, self1)
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Bytewise for fictionet_proto_quic::quic::ReadPreferredAddress}::full]:
     Source: 'protocols/quic/src/quic.rs'
@@ -5279,32 +1888,17 @@ def quic.PreferredAddress.show_fields
       (toStr "connection id length")) s7 (fictionet_codec.view.Value.Number i8)
   let i9 ← lift (core.num.Usize.saturating_add «at» 25#usize)
   let s8 ← fictionet_codec.layout.span_at i9 i7
-  let o ← fictionet_codec.parse.Span.of value.connection_id bytes
-  match o with
-  | none =>
-    let view7 ←
-      fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
-        (toStr "connection id")) s8 fictionet_codec.view.Value.Missing
-    let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
-    let i11 ← lift (core.num.Usize.saturating_add i10 i7)
-    let s9 ← fictionet_codec.layout.span_at i11 16#usize
-    let s10 ← lift (Array.to_slice value.reset_token)
-    let view8 ←
-      fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
-        (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
-    fictionet_codecviewViewInst.close view8
-  | some bytes1 =>
-    let view7 ←
-      fictionet_codecviewViewInst.field view6 (fictionet_codec.view.Name.Is
-        (toStr "connection id")) s8 (fictionet_codec.view.Value.Bytes bytes1)
-    let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
-    let i11 ← lift (core.num.Usize.saturating_add i10 i7)
-    let s9 ← fictionet_codec.layout.span_at i11 16#usize
-    let s10 ← lift (Array.to_slice value.reset_token)
-    let view8 ←
-      fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
-        (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
-    fictionet_codecviewViewInst.close view8
+  let view7 ←
+    quic.show_bytes fictionet_codecviewViewInst (fictionet_codec.view.Name.Is
+      (toStr "connection id")) s8 value.connection_id bytes view6
+  let i10 ← lift (core.num.Usize.saturating_add «at» 25#usize)
+  let i11 ← lift (core.num.Usize.saturating_add i10 i7)
+  let s9 ← fictionet_codec.layout.span_at i11 16#usize
+  let s10 ← lift (Array.to_slice value.reset_token)
+  let view8 ←
+    fictionet_codecviewViewInst.field view7 (fictionet_codec.view.Name.Is
+      (toStr "reset token")) s9 (fictionet_codec.view.Value.Bytes s10)
+  fictionet_codecviewViewInst.close view8
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::PreferredAddress, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::ReadPreferredAddress}::show]:
     Source: 'protocols/quic/src/quic.rs'
@@ -6069,6 +2663,54 @@ def quic.ReadTransportParameter.finish
           quic.TransportParameter quic.Error.Insts.CoreConvertFromFlaw residual
       ok (r1, self)
 
+/-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadTransportParameter}::finish_body_byte]:
+    Source: 'protocols/quic/src/quic.rs' -/
+def quic.ReadTransportParameter.finish_body_byte
+  (self : quic.ReadTransportParameter) (found : Option quic.ParameterValue) :
+  Result ((core.result.Result (Option quic.TransportParameter) quic.Error) ×
+    quic.ReadTransportParameter)
+  := do
+  match found with
+  | none =>
+    if self.left = 0#usize
+    then
+      let (r, self1) ← quic.ReadTransportParameter.finish self
+      match r with
+      | core.result.Result.Ok value =>
+        ok (core.result.Result.Ok (some value), self1)
+      | core.result.Result.Err error =>
+        ok (core.result.Result.Err error, self1)
+    else ok (core.result.Result.Ok none, self)
+  | some found1 =>
+    let r ← quic.ParameterValue.shifted found1 self.start
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if self.left != 0#usize
+      then
+        let e ←
+          core.convert.IntoFrom.into quic.Error.Insts.CoreConvertFromFlaw
+            fictionet_codec.error.Flaw.Spare
+        ok (core.result.Result.Err e, { self with found := (some val) })
+      else
+        if self.left = 0#usize
+        then
+          let (r1, self1) ←
+            quic.ReadTransportParameter.finish
+              { self with found := (some val) }
+          match r1 with
+          | core.result.Result.Ok value =>
+            ok (core.result.Result.Ok (some value), self1)
+          | core.result.Result.Err error =>
+            ok (core.result.Result.Err error, self1)
+        else ok (core.result.Result.Ok none, { self with found := (some val) })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (Option quic.TransportParameter) quic.Error.Insts.CoreConvertFromFlaw
+          residual
+      ok (r1, self)
+
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::ReadTransportParameter}::advance_byte]:
     Source: 'protocols/quic/src/quic.rs' -/
 def quic.ReadTransportParameter.advance_byte
@@ -6247,94 +2889,14 @@ def quic.ReadTransportParameter.advance_byte
                 core.option.Option.map
                   P.Insts.CoreOpsFunctionFnOnceTupleVarIntParameterValue o3
                   (quic.ParameterValue.Number.constructor)
-              match found with
-              | none =>
-                if val1 = 0#usize
-                then
-                  let (r3, self1) ←
-                    quic.ReadTransportParameter.finish
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Number p2),
-                          used := val,
-                          left := val1
-                      }
-                  match r3 with
-                  | core.result.Result.Ok value =>
-                    ok (core.result.Result.Ok (some value), self1)
-                  | core.result.Result.Err error =>
-                    ok (core.result.Result.Err error, self1)
-                else
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Number p2),
-                        used := val,
-                        left := val1
-                    })
-              | some found1 =>
-                let r3 ← quic.ParameterValue.shifted found1 self.start
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  if val1 != 0#usize
-                  then
-                    let e ←
-                      core.convert.IntoFrom.into
-                        quic.Error.Insts.CoreConvertFromFlaw
-                        fictionet_codec.error.Flaw.Spare
-                    ok (core.result.Result.Err e,
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Number p2),
-                          found := (some val3),
-                          used := val,
-                          left := val1
-                      })
-                  else
-                    if val1 = 0#usize
-                    then
-                      let (r4, self1) ←
-                        quic.ReadTransportParameter.finish
-                          {
-                            self
-                              with
-                              body := (quic.ParameterBody.Number p2),
-                              found := (some val3),
-                              used := val,
-                              left := val1
-                          }
-                      match r4 with
-                      | core.result.Result.Ok value =>
-                        ok (core.result.Result.Ok (some value), self1)
-                      | core.result.Result.Err error =>
-                        ok (core.result.Result.Err error, self1)
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            body := (quic.ParameterBody.Number p2),
-                            found := (some val3),
-                            used := val,
-                            left := val1
-                        })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.TransportParameter)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Number p2),
-                        used := val,
-                        left := val1
-                    })
+              quic.ReadTransportParameter.finish_body_byte
+                {
+                  self
+                    with
+                    body := (quic.ParameterBody.Number p2),
+                    used := val,
+                    left := val1
+                } found
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -6366,94 +2928,14 @@ def quic.ReadTransportParameter.advance_byte
                 core.option.Option.map
                   P.Insts.CoreOpsFunctionFnOnceTuplePreferredAddressParameterValue
                   o3 (quic.ParameterValue.Preferred.constructor)
-              match found with
-              | none =>
-                if val1 = 0#usize
-                then
-                  let (r3, self1) ←
-                    quic.ReadTransportParameter.finish
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Preferred p2),
-                          used := val,
-                          left := val1
-                      }
-                  match r3 with
-                  | core.result.Result.Ok value =>
-                    ok (core.result.Result.Ok (some value), self1)
-                  | core.result.Result.Err error =>
-                    ok (core.result.Result.Err error, self1)
-                else
-                  ok (core.result.Result.Ok none,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Preferred p2),
-                        used := val,
-                        left := val1
-                    })
-              | some found1 =>
-                let r3 ← quic.ParameterValue.shifted found1 self.start
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val3 =>
-                  if val1 != 0#usize
-                  then
-                    let e ←
-                      core.convert.IntoFrom.into
-                        quic.Error.Insts.CoreConvertFromFlaw
-                        fictionet_codec.error.Flaw.Spare
-                    ok (core.result.Result.Err e,
-                      {
-                        self
-                          with
-                          body := (quic.ParameterBody.Preferred p2),
-                          found := (some val3),
-                          used := val,
-                          left := val1
-                      })
-                  else
-                    if val1 = 0#usize
-                    then
-                      let (r4, self1) ←
-                        quic.ReadTransportParameter.finish
-                          {
-                            self
-                              with
-                              body := (quic.ParameterBody.Preferred p2),
-                              found := (some val3),
-                              used := val,
-                              left := val1
-                          }
-                      match r4 with
-                      | core.result.Result.Ok value =>
-                        ok (core.result.Result.Ok (some value), self1)
-                      | core.result.Result.Err error =>
-                        ok (core.result.Result.Err error, self1)
-                    else
-                      ok (core.result.Result.Ok none,
-                        {
-                          self
-                            with
-                            body := (quic.ParameterBody.Preferred p2),
-                            found := (some val3),
-                            used := val,
-                            left := val1
-                        })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  let r4 ←
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      (Option quic.TransportParameter)
-                      quic.Error.Insts.CoreConvertFromFlaw residual
-                  ok (r4,
-                    {
-                      self
-                        with
-                        body := (quic.ParameterBody.Preferred p2),
-                        used := val,
-                        left := val1
-                    })
+              quic.ReadTransportParameter.finish_body_byte
+                {
+                  self
+                    with
+                    body := (quic.ParameterBody.Preferred p2),
+                    used := val,
+                    left := val1
+                } found
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r3 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -6468,19 +2950,8 @@ def quic.ReadTransportParameter.advance_byte
                     left := val1
                 })
           | quic.ParameterBody.Bytes =>
-            if val1 = 0#usize
-            then
-              let (r2, self1) ←
-                quic.ReadTransportParameter.finish
-                  { self with used := val, left := val1 }
-              match r2 with
-              | core.result.Result.Ok value =>
-                ok (core.result.Result.Ok (some value), self1)
-              | core.result.Result.Err error =>
-                ok (core.result.Result.Err error, self1)
-            else
-              ok (core.result.Result.Ok none,
-                { self with used := val, left := val1 })
+            quic.ReadTransportParameter.finish_body_byte
+              { self with used := val, left := val1 } none
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -6699,14 +3170,8 @@ def quic.TransportParameter.show_fields
       do
       let i6 ← fictionet_codec.parse.Span.len data
       let s2 ← fictionet_codec.layout.span_at at2 i6
-      let o ← fictionet_codec.parse.Span.of data bytes
-      match o with
-      | none =>
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) s2 fictionet_codec.view.Value.Missing
-      | some bytes1 =>
-        fictionet_codecviewViewInst.field view3 (fictionet_codec.view.Name.Is
-          (toStr "value")) s2 (fictionet_codec.view.Value.Bytes bytes1)
+      quic.show_bytes fictionet_codecviewViewInst (fictionet_codec.view.Name.Is
+        (toStr "value")) s2 data bytes view3
   fictionet_codecviewViewInst.close view4
 
 /-- [fictionet_proto_quic::quic::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::TransportParameter, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::ReadTransportParameter}::show]:
