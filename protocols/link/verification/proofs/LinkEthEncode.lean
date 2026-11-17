@@ -123,6 +123,16 @@ def metadata (r : ethernet.Request) : ethernet.Encoding :=
       have hm : 60 < 2 ^ UScalarTy.Usize.numBits := by scalar_tac
       omega) }
 
+theorem minimum_padding_spec (frame_end : Usize) :
+    ethernet.minimum_padding frame_end =
+      (if frame_end < 60#usize then 60#usize - frame_end else ok 0#usize) := by
+  unfold ethernet.minimum_padding
+  split <;> rfl
+
+theorem outer_type_spec (tagged : Bool) (length_type : U16) :
+    ethernet.outer_type tagged length_type = ok (if tagged then 33024#u16 else length_type) := by
+  cases tagged <;> rfl
+
 theorem prepare_refines (r : ethernet.Request) :
     ethernet.prepare r = ok (if Valid r then some (metadata r) else none) := by
   have hslen : r.source.val.length = 6 := r.source.property
@@ -132,7 +142,7 @@ theorem prepare_refines (r : ethernet.Request) :
       (r.source.val.getD 0 0#u8).val % 2 = 0 := by
     rw [UScalar.eq_equiv, UScalar.val_and]
     simp [Nat.and_one_is_mod]
-  simp only [ethernet.prepare, hidx, lift, bind_ok]
+  simp only [ethernet.prepare, hidx, minimum_padding_spec, outer_type_spec, lift, bind_ok]
   by_cases hsource : (r.source.val.getD 0 0#u8).val % 2 = 0
   · have hs := hsrc.mpr hsource
     simp only [hs, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, frame_width_spec]
@@ -172,7 +182,7 @@ theorem prepare_refines (r : ethernet.Request) :
             rw [he]
             simp only [metadata, lengthType, bodyType]
             cases r.tag <;> rfl
-          · simp only [hp, ↓reduceIte]
+          · simp only [hp, ↓reduceIte, bind_ok]
             have he : 0#usize = (metadata r).padding := by
               apply UScalar.eq_of_val_eq
               simp only [metadata, UScalar.ofNatCore_val_eq]
