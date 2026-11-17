@@ -1174,11 +1174,13 @@ def DiscardedPush (s : Connection) (push : Nat) : Prop :=
 /-- RFC 9114 section 7.2.5 permits discarding a received, consumed push.
 Client cancellation alone does not prove consumption; its permission remains
 reserved. Servers can discard finished or cancelled local pushes because their
-monotone allocation count records which IDs they have promised. -/
+monotone allocation count records which IDs they have promised. Completion
+notifications own their values in the output queue and do not borrow the push
+row, so they do not delay retirement. -/
 def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
   ∃ p, s.pushes push = some p ∧
     (if c.role = .client then
-      p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none ∧ .complete id ∉ s.upper
+      p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none
     else (p.delivered = true ∨ p.cancelled = true) ∧
       ∀ id, p.stream = some id → s.streams id = none) ∧ push ∈ s.pushIds
 
@@ -3833,8 +3835,8 @@ private theorem startup_edge {before after : Connection} {event : Event}
   refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
   simp [closeNotifications, stays]
 
-/-- A consumed response releases its permission only after the terminal
-stream row and its completion notification have both been retired. -/
+/-- A consumed response releases its permission after its terminal stream
+row retires. Already queued completion notifications own their values. -/
 def consumedPush : Connection := putPush (increasePush started 0) 0
   { fields := some [⟨ascii ":method", ascii "GET", false⟩,
       ⟨ascii ":scheme", ascii "https", false⟩, authority, path],
@@ -3843,7 +3845,7 @@ def consumedPush : Connection := putPush (increasePush started 0) 0
 theorem consumed_push_retirable : PushRetirable config consumedPush 0 := by
   refine ⟨_, rfl, ?_, by decide +kernel⟩
   simp only [config, ite_true]
-  exact ⟨trivial, 3, rfl, rfl, by decide +kernel⟩
+  exact ⟨trivial, 3, rfl, rfl⟩
 
 example : Run config consumedPush [.retirePush 0, .increasePush 1]
     (increasePush (retirePush consumedPush 0) 1) := by
