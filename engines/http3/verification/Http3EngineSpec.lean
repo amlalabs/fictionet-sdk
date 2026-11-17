@@ -1039,6 +1039,7 @@ structure Connection where
   nextOpenTicket : Nat := 3
   streamIds : List Nat := []
   pushIds : List Nat := []
+  pushPermissions : List Nat := []
   streams : Nat → Option Stream := fun _ => none
   pushes : Nat → Option Push := fun _ => none
   peerSettings : Settings := {}
@@ -1104,6 +1105,44 @@ theorem retireStream_outputs (s : Connection) (id : Nat) :
 /-- RFC 9114 section 4.6: push identities survive every update. -/
 def putPush (s : Connection) (id : Nat) (v : Push) : Connection :=
   { s with pushes := fun x => if x = id then some v else s.pushes x, pushIds := if id ∈ s.pushIds then s.pushIds else s.pushIds ++ [id] }
+
+/-- The client keeps only live or unused granted permissions. Every lower
+permitted ID absent from this set denotes a consumed, discarded push, not an
+unknown identity. This complement summary preserves duplicate-stream detection
+without storing one tombstone per completed push (RFC 9114 section 6.2.2). -/
+def grantedPushes (s : Connection) : Nat :=
+  match s.sentMaximumPush with | none => 0 | some maximum => maximum + 1
+
+def DiscardedPush (s : Connection) (push : Nat) : Prop :=
+  push < grantedPushes s ∧ push ∉ s.pushPermissions
+
+/-- RFC 9114 section 7.2.5 permits discarding a received, consumed push.
+Client cancellation alone does not prove consumption; its permission remains
+reserved. Servers can discard finished or cancelled local pushes because their
+monotone allocation count records which IDs they have promised. -/
+def PushRetirable (c : Config) (s : Connection) (push : Nat) : Prop :=
+  ∃ p, s.pushes push = some p ∧
+    (if c.role = .client then
+      p.delivered = true ∧ ∃ id, p.stream = some id ∧ s.streams id = none ∧ .complete id ∉ s.upper
+    else (p.delivered = true ∨ p.cancelled = true) ∧
+      ∀ id, p.stream = some id → s.streams id = none)
+
+def retirePush (s : Connection) (push : Nat) : Connection :=
+  { s with
+    pushes := fun other => if other = push then none else s.pushes other
+    pushIds := s.pushIds.filter fun other => other != push
+    pushPermissions := s.pushPermissions.filter fun other => other != push }
+
+theorem retirePush_absent (s : Connection) (push : Nat) :
+    (retirePush s push).pushes push = none ∧ push ∉ (retirePush s push).pushIds ∧
+    push ∉ (retirePush s push).pushPermissions := by simp [retirePush]
+
+theorem retirePush_permission_bound (s : Connection) (push : Nat) :
+    (retirePush s push).pushPermissions.length ≤ s.pushPermissions.length :=
+  List.length_filter_le _ _
+
+theorem retirePush_outputs (s : Connection) (push : Nat) :
+    (retirePush s push).lower = s.lower ∧ (retirePush s push).upper = s.upper := ⟨rfl, rfl⟩
 
 /-- RFC 9114 sections 4 and 6: ordered append-only output production. -/
 def emit (s : Connection) (lower : List Lower := []) (upper : List Upper := []) : Connection :=
@@ -1347,7 +1386,8 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
   classical
   let fs := if repair then repairFields (normalize raw) else normalize raw
   let previous := (s.pushes push).getD { firstSeen := s.now }
-  exact if ∃ old, previous.fields = some old ∧
+  exact if c.role = .client ∧ DiscardedPush s push then s
+  else if ∃ old, previous.fields = some old ∧
     old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
   else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
@@ -1368,6 +1408,11 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
       match p.stream with
       | none => emitControl s' (.cancelPush push)
       | some sid => cancelStream c s' sid .requestCancelled
+
+theorem discarded_promise_ignored (c : Config) (s : Connection) (parent push : Nat)
+    (fields : List FieldLine) (repair : Bool) (client : c.role = .client)
+    (discarded : DiscardedPush s push) : promiseFields c s parent push fields repair = s := by
+  simp [promiseFields, client, discarded]
 
 /-- RFC 9204 sections 2.2.1, 2.2.2.1 and 4.5: each decoded dynamic section
 owes an ACK even when an excess Required Insert Count is accepted. -/
@@ -1447,7 +1492,9 @@ def controlFrame (c : Config) (s : Connection) (id : Nat) (r : Stream)
   | .cancelPush push =>
     let maximum := if c.role = .server then s.peerMaximumPush else s.sentMaximumPush
     if ¬ VarInt push ∨ ¬ (∃ n, maximum = some n ∧ push ≤ n) then connectionError s .id
-    else if c.role = .server ∧ ¬ (∃ p, s.pushes push = some p ∧ p.fields ≠ none) then connectionError s .id
+    else if c.role = .server ∧ s.pushCount ≤ push then connectionError s .id
+    else if (c.role = .server ∧ s.pushes push = none) ∨
+      (c.role = .client ∧ DiscardedPush s push) then s
     else
       let p := (s.pushes push).getD { firstSeen := s.now }
       let next := putPush s push { p with cancelled := true }
@@ -1625,7 +1672,8 @@ def peerPushId (c : Config) (s : Connection) (id push : Nat) : Connection := by
   | none => connectionError s .streamCreation
   | some r =>
     if r.kind ≠ .pushPrefix ∨ c.role ≠ .client then connectionError s .streamCreation
-    else if ¬ VarInt push ∨ ¬ (∃ n, s.sentMaximumPush = some n ∧ push ≤ n) then connectionError s .id
+    else if ¬ VarInt push ∨ ¬ (∃ n, s.sentMaximumPush = some n ∧ push ≤ n) ∨
+      DiscardedPush s push then connectionError s .id
     else
       let p := (s.pushes push).getD { firstSeen := s.now }
       if p.stream ≠ none then connectionError s .id
@@ -1723,7 +1771,8 @@ lifetime instruction counter incorrectly made a sequence of legal insertions
 an excessive-load trigger even when every insertion fit advertised capacity.
 There is no additional instruction-count cap. -/
 def Excessive (c : Config) (s : Connection) : Prop :=
-  c.maximumRememberedPushes < s.pushCount ∨ c.maximumUnknownBytes < s.unknownBytes
+  (c.role = .client ∧ c.maximumRememberedPushes < s.pushIds.length) ∨
+    c.maximumUnknownBytes < s.unknownBytes
 
 /-- A valid peer insertion is accepted independently of how many previous
 instructions have been processed. Backpressure belongs before this transition,
@@ -2113,24 +2162,26 @@ def openPush (s : Connection) (id push : Nat) : Connection :=
   emit (putStream next id { kind := .push push, isLocal := true, receivingOpen := false, requestFields := p.fields.getD [] })
     [.prefix id 1, .pushHeader id push] []
 
-/-- RFC 9114 sections 4.6 and 10.5: fulfilled or cancelled push IDs no
-longer occupy the client's window of outstanding push permissions. -/
-def retiredPushes (s : Connection) : Nat :=
-  (s.pushIds.filter fun id => match s.pushes id with
-    | none => false
-    | some p => p.delivered || p.cancelled).length
-
 /-- RFC 9114 sections 7.2.7 and 10.5: MAX_PUSH_ID is client-only,
-nondecreasing, and limits outstanding push permissions to the configured window. -/
+nondecreasing, and reserves every new permission before advertising it. A
+cancelled, unseen push cannot silently free a slot while a delayed first stream
+may still arrive. The RFC does not require renewing MAX_PUSH_ID. -/
 def CanIncreasePush (c : Config) (s : Connection) (push : Nat) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ VarInt push ∧
-  push + 1 ≤ retiredPushes s + c.maximumRememberedPushes ∧
+  s.pushPermissions.length + (push + 1 - grantedPushes s) ≤ c.maximumRememberedPushes ∧
   ∀ old, s.sentMaximumPush = some old → old ≤ push
 
 /-- RFC 9114 section 7.2.7: the sent maximum is updated with the queued frame. -/
 def increasePush (s : Connection) (push : Nat) : Connection :=
-  emit { s with sentMaximumPush := some push }
+  emit { s with
+    sentMaximumPush := some push
+    pushPermissions := s.pushPermissions ++ List.range' (grantedPushes s) (push + 1 - grantedPushes s) }
     [.frame (s.localControl.getD 0) (.maxPushId push)] []
+
+theorem increasePush_permission_bound {c : Config} {s : Connection} {push : Nat}
+    (admitted : CanIncreasePush c s push) :
+    (increasePush s push).pushPermissions.length ≤ c.maximumRememberedPushes := by
+  simpa [increasePush, emit] using admitted.2.2.2.1
 
 /-- RFC 9114 sections 4.6 and 7.2.3: cancellation before a push stream
 exists prevents fulfillment; open streams are reset or stopped as appropriate. -/
@@ -2283,6 +2334,7 @@ inductive Event where
   | allocate (direction : Http3Stream.Direction)
   | abandonAllocation (direction : Http3Stream.Direction) (stream : Nat)
   | retireStream (stream : Nat)
+  | retirePush (push : Nat)
   | opened (request : Http3Stream.OpenRequest) (stream : Nat)
   | openFailed (request : Http3Stream.OpenRequest) (reason : Http3Stream.OpenFailure)
   | peerOpen (stream : Nat)
@@ -2378,6 +2430,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       CoreStep c s (.abandonAllocation dir id) (abandonAllocation s dir id)
   | retireStream (s : Connection) (id : Nat) (ready : Retirable c s id) :
       CoreStep c s (.retireStream id) (retireStream s id)
+  | retirePush (s : Connection) (push : Nat) (ready : PushRetirable c s push) :
+      CoreStep c s (.retirePush push) (retirePush s push)
   | allocated (s : Connection) (request : Http3Stream.OpenRequest) (id : Nat)
       (pending : applicationPending s request.direction = some request)
       (current : request.epoch = s.epoch) (application : 3 ≤ request.ticket)
@@ -2687,6 +2741,7 @@ inductive Opportunity where
   | resume (stream : Nat) (duplicates excess repair : Bool)
   | expire (push : Nat)
   | retire (stream : Nat)
+  | retirePush (push : Nat)
 
 /-- Only the permitted prefix is offered during startup. Testing the whole
 outlet would incorrectly hide an open request behind a later application write. -/
@@ -2763,6 +2818,9 @@ noncomputable def dispatch (c : Config) (s : Connection) : Opportunity → Optio
   | .retire id =>
     if s.closed = false ∧ InputReady c s (.retireStream id) ∧ Retirable c s id
     then some (.retireStream id) else none
+  | .retirePush push =>
+    if s.closed = false ∧ InputReady c s (.retirePush push) ∧ PushRetirable c s push
+    then some (.retirePush push) else none
 
 /-- Progress constrains the driver at real opportunities. It does not assume
 future network progress or consumer room. Eventual service additionally needs
@@ -2839,6 +2897,14 @@ theorem dispatch_step (c : Config) (s : Connection) (opportunity : Opportunity) 
       cases chosen
       exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
         .core _ (.retireStream s id ready.2.2), .inl rfl, rfl⟩⟩
+    next => cases chosen
+  | retirePush push =>
+    simp only [dispatch] at chosen
+    split at chosen
+    next ready =>
+      cases chosen
+      exact ⟨_, Or.inl ⟨ready.1, ready.2.1, _, _,
+        .core _ (.retirePush s push ready.2.2), .inl rfl, rfl⟩⟩
     next => cases chosen
 
 /-- RFC 9114 sections 3 through 10 and RFC 9204: the engine contract is
@@ -3112,6 +3178,73 @@ private theorem startup_edge {before after : Connection} {event : Event}
     Step config before event after := by
   refine Or.inl ⟨live, ready, after, after, .core after core, Or.inl rfl, ?_⟩
   simp [closeNotifications, stays]
+
+/-- A consumed response releases its permission only after the terminal
+stream row and its completion notification have both been retired. -/
+def consumedPush : Connection := putPush (increasePush started 0) 0
+  { fields := some [⟨ascii ":method", ascii "GET", false⟩,
+      ⟨ascii ":scheme", ascii "https", false⟩, authority, path],
+    stream := some 3, usable := true, delivered := true }
+
+theorem consumed_push_retirable : PushRetirable config consumedPush 0 := by
+  refine ⟨_, rfl, ?_⟩
+  simp only [config, ite_true]
+  exact ⟨trivial, 3, rfl, rfl, by decide +kernel⟩
+
+example : Run config consumedPush [.retirePush 0, .increasePush 1]
+    (increasePush (retirePush consumedPush 0) 1) := by
+  refine .cons _ _ _ _ _ (startup_edge rfl rfl ?_ (.retirePush _ _ consumed_push_retirable)) ?_
+  · change True
+    trivial
+  refine .cons _ _ _ _ _ (startup_edge rfl rfl ?_ (.increasePush _ _ ?_)) (.nil _)
+  · change True
+    trivial
+  · refine ⟨rfl, by decide +kernel, by unfold VarInt; decide, by decide +kernel, ?_⟩
+    intro old was
+    have same : old = 0 := by simpa [retirePush, consumedPush, putPush, increasePush, emit] using was.symm
+    subst old
+    decide
+
+example : (increasePush (retirePush consumedPush 0) 1).pushPermissions = [1] ∧
+    (retirePush consumedPush 0).pushes 0 = none ∧
+    DiscardedPush (retirePush consumedPush 0) 0 := by
+  unfold DiscardedPush grantedPushes
+  decide +kernel
+
+/-- A duplicate stream for an already consumed push is still H3_ID_ERROR;
+discarding a row must not permit that identity to be used again. -/
+example : (peerPushId config (putStream (retirePush consumedPush 0) 7
+    { kind := .pushPrefix, isLocal := false, sendingOpen := false }) 7 0).closed = true := by
+  have discarded : DiscardedPush (putStream (retirePush consumedPush 0) 7
+      { kind := .pushPrefix, isLocal := false, sendingOpen := false }) 0 := by
+    unfold DiscardedPush grantedPushes
+    decide +kernel
+  have found : (putStream (retirePush consumedPush 0) 7
+      { kind := .pushPrefix, isLocal := false, sendingOpen := false }).streams 7 =
+      some { kind := .pushPrefix, isLocal := false, sendingOpen := false } := by
+    simp [putStream]
+  simp only [peerPushId, found, config, ne_eq, not_true_eq_false,
+    or_self, ite_false, discarded, or_true, ite_true, connectionError, emit]
+
+example : promiseFields config (retirePush consumedPush 0) 4 0 [] false =
+    retirePush consumedPush 0 :=
+  discarded_promise_ignored _ _ _ _ _ _ rfl (by unfold DiscardedPush grantedPushes; decide +kernel)
+
+def cancelledUnseenPush : Connection := putPush (increasePush started 0) 0
+  { cancelled := true }
+
+example : ¬ PushRetirable config cancelledUnseenPush 0 := by
+  simp [PushRetirable, config, cancelledUnseenPush, putPush]
+
+example : ¬ CanIncreasePush config cancelledUnseenPush 1 := by
+  intro admitted
+  have impossible := admitted.2.2.2.1
+  contradiction
+
+/-- Legal prior pushes do not accumulate into a lifetime load error. -/
+example : ¬ Excessive config { consumedPush with pushCount := 1000 } := by
+  unfold Excessive
+  decide +kernel
 
 def earlyNegotiated : Negotiated :=
   ⟨.simulation ⟨1, true⟩, true, false, some ⟨some 4096, 220, 1⟩, true⟩
