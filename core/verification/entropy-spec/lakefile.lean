@@ -7,6 +7,7 @@ open Lake DSL
 -- translation, so engine and protocol specs can import it.
 require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
 require wirePrelude from "../../../codec/verification/prelude"
+require cryptoSpec from "../crypto-spec"
 
 package entropySpec where
   packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
