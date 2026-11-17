@@ -80,6 +80,14 @@ theorem delivered_headers :
     rintro ⟨sec, equal, bad⟩
     cases equal
     exact bad prefixValid
+  have sizeReady : ¬ ∃ sec maximum, (Frame.headers deliveredSection).sec = some sec ∧
+      (settingsValues serverConfig.localSettings).fields = some maximum ∧ maximum < sec.minimumSize := by
+    rintro ⟨sec, maximum, same, advertised, tooLarge⟩
+    cases same
+    have limit : maximum = 16384 := by simpa [serverConfig, settingsValues] using advertised.symm
+    subst maximum
+    have bounded : deliveredSection.minimumSize ≤ 16384 := by decide +kernel
+    omega
   have noBlock : ¬ ((Frame.headers deliveredSection).unknownType = false ∧
       (requestStream.pending ≠ [] ∨ ¬ PushReady t1 requestStream ∨
         ∃ sec, (Frame.headers deliveredSection).sec = some sec ∧ t1.qpack.decoding.insertCount < sec.required) ∧
@@ -94,10 +102,15 @@ theorem delivered_headers :
   simp only [found]
   rw [ite_eq_right (show ¬ ¬ requestStream.receivingOpen = true by decide),
     ite_eq_right (show ¬ requestStream.kind = .ignored by decide), ite_eq_right noPlacement,
-    ite_eq_right noPrefix, ite_eq_right noBlock]
+    ite_eq_right noPrefix, ite_eq_right sizeReady, ite_eq_right noBlock]
   change decodeFrameSection serverConfig t1 0 requestStream (.headers deliveredSection) deliveredSection false false = _
+  have limited : decodeWithMaximum serverConfig.staticTable t1.qpack.decoding deliveredSection
+      (settingsValues serverConfig.localSettings).fields = .complete grammarGet [] := by
+    change decodeWithMaximum _ _ _ (some 16384) = _
+    apply FieldDecode.limited_complete decoded
+    decide +kernel
   unfold decodeFrameSection
-  rw [decoded]
+  rw [limited]
   simp only [Bool.false_eq_true, false_and, ite_false,
     show deliveredSection.required = 0 from rfl, ite_true]
   have notResponse : ¬ ReceivingResponse serverConfig requestStream := by
@@ -147,10 +160,9 @@ theorem delivered_retire_selected :
     rw [absent] at found
     cases found
   have chosen : retireCandidate serverConfig deliveredStartup = some 0 := by
-    unfold retireCandidate
-    split
-    next exists_ => rw [unique _ (Classical.choose_spec exists_)]
-    next absent => exact False.elim (absent ⟨0, delivered_retirable⟩)
+    cases found : retireCandidate serverConfig deliveredStartup with
+    | none => exact False.elim (retireCandidate_none found 0 delivered_retirable)
+    | some id => rw [unique id (retireCandidate_some found)]
   have pending : deliveredStartup.opening ≠ none := by decide +kernel
   have decoder : deliveredStartup.localDecoder = none := by decide +kernel
   have live : deliveredStartup.closed = false := by decide +kernel
@@ -185,9 +197,8 @@ theorem delivery_model_run :
       Output.Bounded (capacity.withFloor serverConfig) deliveredStop ∧
       Output.Bounded (capacity.withFloor serverConfig) deliveredStartup ∧
       Output.Bounded (capacity.withFloor serverConfig) deliveredRetired := by
-    rw [capacity_floor_server]
-    unfold Output.Bounded
-    decide +kernel
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply Output.Capacity.withFloor_bounded <;>
+      unfold Output.Bounded <;> decide +kernel
   obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := fits
   have e1 := model_core_edge (by decide) (by decide) (by decide)
     (CoreStep.peerOpen (c := serverConfig) t0 0) rfl (by rw [peerOpen_t0]; decide)
@@ -336,7 +347,7 @@ theorem promise_peer_permission :
 
 theorem promise_retirable : PushRetirable serverConfig promisePending 0 := by
   refine ⟨{ fields := some deliveredFields, usable := true, cancelled := true }, by decide +kernel, ?_⟩
-  exact ⟨Or.inr rfl, fun _ h => nomatch h⟩
+  exact ⟨⟨Or.inr rfl, fun _ h => nomatch h⟩, by decide +kernel⟩
 
 theorem promise_retire_selected :
     dispatch serverConfig promisePending .service = some (.retirePush 0) := by
@@ -381,12 +392,13 @@ theorem promise_retire_selected :
     rw [absent] at found
     cases found
   have picked : retirePushCandidate serverConfig promisePending = some 0 := by
-    unfold retirePushCandidate
-    split
-    next exists_ => rw [unique _ (Classical.choose_spec exists_)]
-    next absent => exact False.elim (absent ⟨0, promise_retirable⟩)
+    cases found : retirePushCandidate serverConfig promisePending with
+    | none => exact False.elim (retirePushCandidate_none found 0 promise_retirable)
+    | some push => rw [unique push (retirePushCandidate_some found)]
   have noPick : retireCandidate serverConfig promisePending = none := by
-    simp [retireCandidate, noStream]
+    cases found : retireCandidate serverConfig promisePending with
+    | none => rfl
+    | some id => exact False.elim (noStream ⟨id, retireCandidate_some found⟩)
   have noCritical : nextCritical promisePending = none := by decide +kernel
   have decoder : promisePending.localDecoder = none := by decide +kernel
   have live : promisePending.closed = false := by decide +kernel
@@ -410,7 +422,7 @@ theorem delivery_reclaimed :
     deliveredRetired.upper = deliveredStartup.upper := by
   have taken := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.retireStream deliveredStartup 0 delivered_retirable) rfl (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   exact ⟨model_drive_taken delivered_retire_selected taken, taken, by decide +kernel,
     by decide +kernel, rfl⟩
 
@@ -430,7 +442,7 @@ theorem promise_model_run :
       (live : before.closed = false) (restart : before.restartPending = none)
       (early : before.earlyPending = false) (stays : after.closed = false)
       (fits : Output.Bounded capacity after) :=
-    model_core_edge live restart early core computed stays (by rwa [capacity_floor_server])
+    model_core_edge live restart early core computed stays (Output.Capacity.withFloor_bounded fits serverConfig)
   have e1 := go (CoreStep.peerOpen (c := serverConfig) t0 0) rfl
     (by decide) (by decide) (by decide) (by rw [peerOpen_t0]; decide)
     (by rw [peerOpen_t0]; unfold Output.Bounded; decide +kernel)
@@ -453,7 +465,7 @@ theorem promise_model_run :
           simpa [promiseStartup, flushFeedback, requestStartup, requestCritical, nextCritical,
             deliveredHeaders, putStream, emit, t1, t0, initial, criticalRequest, Critical.ticket] using member
         subst out
-        trivial)) (by rw [candidate_drain, capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+        trivial)) (by rw [candidate_drain]; exact Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   change (model capacity).step (serverConfig, promiseStartup) (.drain 1 0) =
     some (serverConfig, promiseOpen) at e4
   have opened : CoreStep serverConfig promiseOpen (.opened ⟨0, 0, .uni⟩ 3) promiseControl := by
@@ -473,7 +485,7 @@ theorem promise_model_run :
         intro _ absent
         have present : promiseControl.localControl = some 3 := by decide +kernel
         rw [present] at absent
-        cases absent)) (by rw [candidate_drain, capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+        cases absent)) (by rw [candidate_drain]; exact Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   change (model capacity).step (serverConfig, promiseControl) (.drain 2 0) =
     some (serverConfig, promiseDrained) at e6
   have e7 := go (CoreStep.peerOpen (c := serverConfig) promiseDrained 2) rfl
@@ -525,7 +537,7 @@ theorem promise_reclaimed :
     promiseRetired.lower = promisePending.lower := by
   have taken := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.retirePush promisePending 0 promise_retirable) rfl (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   exact ⟨model_drive_taken promise_retire_selected taken, taken, by decide +kernel,
     by decide +kernel, rfl⟩
 
@@ -560,7 +572,7 @@ theorem feedback_model_run :
       (live : before.closed = false) (restart : before.restartPending = none)
       (early : before.earlyPending = false) (stays : after.closed = false)
       (fits : Output.Bounded capacity after) :=
-    model_core_edge live restart early core computed stays (by rwa [capacity_floor_server])
+    model_core_edge live restart early core computed stays (Output.Capacity.withFloor_bounded fits serverConfig)
   have e1 := go (CoreStep.startup (c := serverConfig) t7) rfl
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (by unfold Output.Bounded; decide +kernel)
@@ -573,7 +585,7 @@ theorem feedback_model_run :
         some (serverConfig, drained before low 0) := by
     have taken := model_step_candidate (capacity := capacity) (c := serverConfig) (s := before) (event := .drain low 0)
       (by rw [candidate_drain]; exact step_drain lowBound (Nat.zero_le _) permitted)
-      (by rw [candidate_drain, capacity_floor_server]; exact fits)
+      (by rw [candidate_drain]; exact Output.Capacity.withFloor_bounded fits serverConfig)
     rwa [candidate_drain] at taken
   have e2 := drain (before := feedbackStartup) 1 (by decide +kernel) (by
       intro _ _ out member
@@ -651,7 +663,7 @@ theorem feedback_delivered :
     rw [ite_eq_left ready]
   have taken := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.startup (c := serverConfig) feedbackDrained) rfl (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   exact ⟨selected, model_drive_taken selected taken, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
@@ -788,15 +800,15 @@ theorem response_model_run :
   have e1 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.headers promiseRetired responseHeaders 0 responseFields responseSection false response_headers)
     (by simp [coreNext, response_headers]) (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   have e2 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.data responseHeaders responseData 0 [67, 68] response_data)
     (by simp [coreNext, response_data]) (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   have e3 := model_core_edge (by decide +kernel) (by decide +kernel) (by decide +kernel)
     (CoreStep.finishSending responseData responseFinished 0 false response_finish)
     (by simp [coreNext, response_finish]) (by decide +kernel)
-    (by rw [capacity_floor_server]; unfold Output.Bounded; decide +kernel)
+    (Output.Capacity.withFloor_bounded (by unfold Output.Bounded; decide +kernel) serverConfig)
   rw [model_run_append, promise_model_run]
   simp only [Option.bind_some, responseEvents, Engine.run, e1, e2, e3]
 
