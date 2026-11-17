@@ -561,7 +561,7 @@ fn status(store: &Store) -> Result<u8> {
                 attempt.batch,
                 attempt.number,
                 (now() - attempt.started) / 1000,
-                store.attempt_path(attempt.number, "log").display()
+                store.attempt_path(attempt.number, "verify.log").display()
             ),
             None => println!("{}: idle", machine.name()),
         }
