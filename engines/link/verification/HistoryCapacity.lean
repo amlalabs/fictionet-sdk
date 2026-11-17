@@ -1,5 +1,7 @@
 import Capacity
 
+set_option maxHeartbeats 1000000
+
 /-! Cooldown histories retain one timestamp per key. Their stored rows,
 not only the derived reservation sets, fit the runtime work bound. -/
 
@@ -118,7 +120,8 @@ theorem fold_unique {α : Type} (f : State → α → State)
     (authenticated multicastRa : Bool) (c : Choices) :
     histories (raOption s o authenticated multicastRa c) = histories s := by
   cases o <;> simp only [raOption]
-  all_goals first | rfl | (solve | simp) | (split <;> rfl)
+  all_goals try simp only [autonomousPrefix_histories, onLinkPrefix_histories]
+  split <;> rfl
 
 @[simp] theorem duplicateAddress_histories (s : State) (a : Ip6) :
     histories (duplicateAddress s a) = histories s := by
@@ -223,13 +226,17 @@ theorem emit_unique (s : State) (o : Output) (old : Unique s) : Unique (emit s o
 
 theorem serviceNeighbor_unique (s : State) (a : Ip6) (old : Unique s) :
     Unique (serviceNeighbor s a) := by
-  unfold serviceNeighbor
-  repeat' first
-  | exact old
-  | exact unique_frame (putNeighbor_histories _ _) old
-  | exact unique_frame (failNeighbor_histories _ _) old
-  | exact unique_frame (putNeighbor_histories _ _) (emit_unique _ _ (markNs_unique _ _ old))
-  | (split <;> dsimp only)
+  cases found : neighbor s a with
+  | none => simpa only [serviceNeighbor, found] using old
+  | some entry =>
+    cases picked : solicitationSource s entry.source <;> cases link : entry.mac <;>
+      simp only [serviceNeighbor, found]
+    all_goals split_ifs
+    all_goals try simp_all only
+    all_goals first
+    | exact old
+    | exact unique_frame (failNeighbor_histories s a) old
+    | exact ⟨old.1, keys_replace _ _ _ old.2.1, old.2.2⟩
 
 theorem sendToHop_unique (s : State) (p : Packet6) (hop : Ip6) (old : Unique s) :
     Unique (sendToHop s p hop) := by
@@ -295,5 +302,259 @@ theorem receiveNd_unique (s : State) (ip : IpFields) (m : NdMessage) (authentica
         · exact old
       · exact unique_frame (receiveNa_histories _ _ _ _ _ _ _) old
     · exact unique_frame (receiveRedirect_histories _ _ _ _ _ _) old
+
+theorem serviceDad_unique (s : State) (a : Ip6) (old : Unique s) :
+    Unique (serviceDad s a) := by
+  unfold serviceDad
+  split
+  · exact old
+  · dsimp only
+    split
+    · exact old
+    · split
+      · exact unique_frame (reportAssigned_histories _ _) old
+      · split
+        · exact old
+        · split <;> simp only [Unique, emit, markNs] <;>
+            exact ⟨old.1, keys_replace _ _ _ old.2.1, old.2.2⟩
+
+theorem serviceRs_unique (s : State) (old : Unique s) : Unique (serviceRs s) := by
+  unfold serviceRs
+  split_ifs <;> exact old
+
+theorem serviceAnnouncement_unique (s : State) (a : Ip6) (old : Unique s) :
+    Unique (serviceAnnouncement s a) := by
+  unfold serviceAnnouncement
+  cases found : s.announcements.find? (fun row => row.target == a) with
+  | none => simpa only [found] using old
+  | some entry =>
+    cases previous : s.lastNa.find? (fun row => row.1 == a) <;>
+      simp_all only <;> split_ifs
+    all_goals first
+    | exact old
+    | (simp only [Unique, emit]; exact ⟨old.1, old.2.1, keys_replace _ _ _ old.2.2⟩)
+
+theorem validateArpEntry_unique (s : State) (a : Bytes) (old : Unique s) :
+    Unique (validateArpEntry s a) := by
+  cases aging : s.config.arpAging <;>
+    cases found : s.arp.find? (fun row => row.spa == a) <;>
+    cases source : s.config.ipv4.head? <;>
+    simp only [validateArpEntry, aging, found, source]
+  all_goals first
+  | exact old
+  | (split_ifs <;> first
+      | exact old
+      | exact ⟨keys_replace _ _ _ old.1, old.2.1, old.2.2⟩)
+
+theorem serviceArp_unique (s : State) (p : Packet4) (old : Unique s) :
+    Unique (serviceArp s p) := by
+  unfold serviceArp
+  split
+  · exact old
+  · exact emit_unique _ _ (markArp_unique _ _ old)
+
+theorem send4_unique (s : State) (p : Packet4) (old : Unique s) :
+    Unique (send4 s p) := by
+  unfold send4
+  split
+  · exact old
+  · split
+    · exact emit_unique _ _ old
+    · exact serviceArp_unique _ _ old
+
+theorem expireHistory_unique (s : State) (old : Unique s) : Unique (expireHistory s) :=
+  ⟨keys_filter _ _ old.1, keys_filter _ _ old.2.1, keys_filter _ _ old.2.2⟩
+
+theorem expireCaches_unique (s : State) (old : Unique s) : Unique (expireCaches s) := by
+  unfold expireCaches
+  dsimp only
+  apply fold_unique (fun acc r => removeRouter acc r.address)
+    (fun acc (r : Router) h => unique_frame (removeRouter_histories acc r.address) h)
+  exact fold_unique (fun acc e => validateArpEntry acc e.spa)
+    (fun acc (e : ArpEntry) => validateArpEntry_unique acc e.spa) _ _ old
+
+theorem tick_unique (s : State) (c : Choices) (old : Unique s) : Unique (tick s c) := by
+  unfold tick
+  generalize agedEq : expireCaches (expireHistory { s with now := s.now + 1 }) = aged
+  try dsimp only
+  have start : Unique aged := by
+    rw [← agedEq]
+    exact expireCaches_unique _ (expireHistory_unique { s with now := s.now + 1 } old)
+  generalize arpEq : aged.arpPending.foldl serviceArp aged = afterArp
+  have arp : Unique afterArp := by
+    rw [← arpEq]
+    exact fold_unique serviceArp serviceArp_unique aged aged.arpPending start
+  split
+  · exact arp
+  · generalize randomEq : (if afterArp.randomizeAt ≤ afterArp.now then
+        { afterArp with
+          reachableTime := reachableSample c afterArp.baseReachableTime
+          randomizeAt := afterArp.now + 7200000 } else afterArp) = randomState
+    have randomized : Unique randomState := by
+      rw [← randomEq]
+      split <;> exact arp
+    generalize expireEq : randomState.addresses.foldl
+      (fun acc a => expireAddress acc a.address) randomState = expiredState
+    have expired : Unique expiredState := by
+      rw [← expireEq]
+      exact fold_unique _
+        (fun acc (a : LocalAddress) h => unique_frame (expireAddress_histories acc a.address) h)
+        randomState randomState.addresses randomized
+    generalize dadEq : expiredState.addresses.foldl
+      (fun acc a => serviceDad acc a.address) expiredState = dadState
+    have dad : Unique dadState := by
+      rw [← dadEq]
+      exact fold_unique _ (fun acc (a : LocalAddress) => serviceDad_unique acc a.address)
+        expiredState expiredState.addresses expired
+    generalize neighborEq : dadState.neighbors.foldl
+      (fun acc n => serviceNeighbor acc n.address) dadState = neighborState
+    have neighbors : Unique neighborState := by
+      rw [← neighborEq]
+      exact fold_unique _ (fun acc (n : Neighbor) => serviceNeighbor_unique acc n.address)
+        dadState dadState.neighbors dad
+    generalize rsEq : serviceRs neighborState = rsState
+    have rs : Unique rsState := by
+      rw [← rsEq]
+      exact serviceRs_unique neighborState neighbors
+    generalize clearedEq :
+      ({ rsState with delayed := rsState.delayed.filter (fun d => d.due > rsState.now) } : State) = delayedState
+    have cleared : Unique delayedState := by
+      rw [← clearedEq]
+      exact rs
+    generalize flushedEq : (rsState.delayed.filter fun d => d.due ≤ rsState.now).foldl
+      (fun acc d => if assigned acc d.packet.source then
+        sendToHop acc d.packet d.packet.destination else acc) delayedState = flushed
+    have flushedUnique : Unique flushed := by
+      rw [← flushedEq]
+      apply fold_unique _ (fun acc (d : Delayed) h => ?_) _ _ cleared
+      split
+      · exact sendToHop_unique _ _ _ h
+      · exact h
+    exact fold_unique _ (fun acc (a : Announcement) => serviceAnnouncement_unique acc a.target)
+      flushed flushed.announcements flushedUnique
+
+theorem reinitialize_histories (s : State) (c : Choices) :
+    histories (reinitialize s c) = histories s := by
+  let failedState := s.neighbors.foldl (fun acc n => failNeighbor acc n.address) s
+  have failed : histories failedState = histories s :=
+    fold_histories _ (fun acc (n : Neighbor) => failNeighbor_histories acc n.address) _ _
+  let invalidatedState := failedState.addresses.foldl (fun acc a => emit acc (.invalidated a.address)) failedState
+  have invalidated : histories invalidatedState = histories failedState :=
+    fold_histories _ (fun acc (a : LocalAddress) => emit_histories acc (.invalidated a.address)) _ _
+  unfold reinitialize
+  rw [installAddress_histories]
+  rw [fold_histories _ (fun acc a => installAddress_histories acc a c false)]
+  simp only [emit_histories]
+  change histories invalidatedState = histories s
+  exact invalidated.trans failed
+
+theorem reinitialize_unique (s : State) (c : Choices) (old : Unique s) :
+    Unique (reinitialize s c) :=
+  unique_frame (reinitialize_histories s c) old
+
+theorem linkAddressChanged_unique (s : State) (mac : Mac) (c : Choices) (old : Unique s) :
+    Unique (linkAddressChanged s mac c) := by
+  unfold linkAddressChanged
+  split <;> exact old
+
+theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
+    Unique (effects s a c).2 := by
+  cases a <;> simp only [effects]
+  · exact tick_unique _ _ old
+  · exact send4_unique _ _ old
+  · exact unique_frame (receiveArp_histories _ _) old
+  · exact send6_unique _ _ old
+  · exact receiveNd_unique _ _ _ _ _ old
+  · split
+    · exact unique_frame (installAddress_histories _ _ _ _) old
+    · exact old
+  · split
+    · exact emit_unique _ _ (unique_frame (removeAddress_histories _ _) old)
+    · exact old
+  · split
+    · exact unique_frame (confirm_histories _ _) old
+    · exact old
+  · exact unique_frame (failNeighbor_histories _ _) old
+  · exact unique_frame (collectNeighbor_histories _ _) old
+  · exact old
+  · exact old
+  · exact reinitialize_unique _ _ old
+  · exact linkAddressChanged_unique _ _ _ old
+  · split <;> exact old
+
+theorem step_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
+    Unique (step s a c).2 := by
+  have safe := effects_unique s a c old
+  cases a <;> simp only [step]
+  all_goals first
+  | exact safe
+  | (split <;> assumption)
+
+theorem initial_unique (config : Config) (c : Choices) : Unique (initial config c) := by
+  unfold initial
+  apply unique_frame (installAddress_histories _ _ _ _)
+  exact ⟨by simp, by simp, by simp⟩
+
+theorem run_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
+    (run : Run s actions outputs t) (old : Unique s) : Unique t := by
+  induction run with
+  | nil => exact old
+  | @cons s0 s1 s2 a acts o os head _ ih =>
+    obtain ⟨c, h⟩ := head
+    apply ih
+    have safe := step_unique s0 a c old
+    rw [h] at safe
+    exact safe
+
+theorem reachable_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
+    (initial : Initial s) (run : Run s actions outputs t) : Unique t := by
+  obtain ⟨config, c, _, rfl⟩ := initial
+  exact run_unique run (initial_unique config c)
+
+#print axioms reachable_unique
+
+theorem history_lengths (s : State) (unique : Unique s) :
+    s.lastArp.length ≤ (arpReservations s).length ∧
+    s.lastNs.length ≤ (nsReservations s).length ∧
+    s.lastNa.length ≤ (naReservations s).length := by
+  constructor
+  · have included : s.lastArp.map Prod.fst ⊆ arpReservations s := by
+      intro key member
+      simp [arpReservations, member]
+    simpa using unique.1.length_le_of_subset included
+  · constructor
+    · have included : s.lastNs.map Prod.fst ⊆ nsReservations s := by
+        intro key member
+        simp [nsReservations, member]
+      simpa using unique.2.1.length_le_of_subset included
+    · have included : s.lastNa.map Prod.fst ⊆ naReservations s := by
+        intro key member
+        simp [naReservations, member]
+      simpa using unique.2.2.length_le_of_subset included
+
+/-- Count stored runtime rows, including cooldown histories. Payload bytes
+remain owned by the world and trusted configuration is excluded. -/
+def rows (s : State) : Nat :=
+  s.arp.length + s.arpPending.length + s.addresses.length + s.neighbors.length +
+    s.delayed.length + s.announcements.length + s.destinations.length +
+    s.prefixes.length + s.routers.length + s.routerTried.length +
+    s.lastArp.length + s.lastNs.length + s.lastNa.length
+
+theorem rows_reserved (s : State) (unique : Unique s) : rows s ≤ workReserve s := by
+  obtain ⟨arp, ns, na⟩ := history_lengths s unique
+  have neighbors := Nat.le_mul_of_pos_right (s.neighbors.length + s.delayed.length)
+    (Nat.zero_lt_succ s.config.queueCapacity)
+  simp only [Nat.succ_eq_add_one] at neighbors
+  simp only [rows, workReserve]
+  omega
+
+theorem reachable_rows {s t : State} {actions : List Action} {outputs : List (Option Output)}
+    (initial : Initial s) (run : Run s actions outputs t) : rows t ≤ t.config.workCapacity := by
+  have reserved := rows_reserved t (reachable_unique initial run)
+  obtain ⟨config, c, valid, rfl⟩ := initial
+  have budget := LinkCapacity.run_work_bound run (LinkCapacity.initial_bounds config c valid).1
+  exact reserved.trans budget
+
+#print axioms reachable_rows
 
 end LinkHistoryCapacity
