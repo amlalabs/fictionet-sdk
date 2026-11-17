@@ -374,7 +374,11 @@ private theorem pendingNames_receive {cfg : Config} {r : Route} {m : Dns.Message
   · rename_i p e hp _ _
     exact pendingNames_retryTcp (pendingNames_recordRtt hs p r) (hs p hp.1) e
   · rename_i p e immediate hp _ _
-    exact pendingNames_removeServer (pendingNames_recordRtt hs p r) (hs p hp.1) e immediate
+    have hrem := pendingNames_removeServer (pendingNames_recordRtt hs p r) (hs p hp.1) e immediate
+    intro q hq
+    obtain ⟨x, hx, rfl | ⟨f, rfl⟩⟩ := consumeAttempt_mem hq
+    · exact hrem q hx
+    · exact ⟨(hrem x hx).1, fun a ha => (hrem x hx).2 a (List.mem_filter.mp ha).1⟩
   · rename_i p hp _ _
     exact pendingNames_retryClassic (pendingNames_recordRtt hs p r) (hs p hp.1)
   · exact pendingNames_finish (pendingNames_recordRtt hs _ _) _ _

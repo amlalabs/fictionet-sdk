@@ -158,6 +158,7 @@ private theorem serverRetained_receive {cfg : Config} {r : Route} {m : Dns.Messa
     exact Nat.le_trans (serverRetained_clear _ _)
       (by rw [serverRetained_recordRtt]; omega)
   | serverFault p e immediate =>
+    change serverRetained (removeServer (recordRtt s p r) p e immediate) ≤ _
     by_cases hempty : ((liveServers p).filter (· != e)).isEmpty = true
     · simp only [removeServer, hempty]
       exact Nat.le_trans (serverRetained_finish _ _ _)
