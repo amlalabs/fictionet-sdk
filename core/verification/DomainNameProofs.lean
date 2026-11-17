@@ -6,6 +6,8 @@ open fictionet_core
 
 namespace DomainNameProofs
 
+set_option backward.isDefEq.respectTransparency false
+
 theorem fold_case_spec (b : U8) :
     domain_names.fold_case b = ok (DomainNames.foldCase b) := by
   unfold domain_names.fold_case DomainNames.foldCase
@@ -59,13 +61,11 @@ theorem case_equal_loop_body_spec (a b : Slice U8) (i : Usize)
     have haidx : Slice.index_usize a i = ok a.val[i.val] := by
       have hs := Slice.index_usize_spec a i h
       cases hh : Slice.index_usize a i <;> simp_all
-      rfl
     have hbidx : Slice.index_usize b i = ok b.val[i.val] := by
       have hs := Slice.index_usize_spec b i hb
       cases hh : Slice.index_usize b i <;> simp_all
     simp only [hi, h, ↓reduceDIte, ↓reduceIte, haidx, hbidx, bind_ok, fold_case_spec]
     simp only [bne_iff_ne, ite_not]
-    rfl
   · have hi : ¬ i < Slice.len a := by scalar_tac
     simp [hi, h]
 
@@ -133,5 +133,185 @@ theorem comparison_obligations :
 #print axioms label_valid_spec
 #print axioms case_equal_spec
 #print axioms comparison_obligations
+
+local notation "labelInst" => domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes
+
+def nameView (ls : Slice domain_names.Label) : DomainNames.Name :=
+  ls.val.map (fun l => l.octets.val)
+
+theorem label_bytes_spec (l : domain_names.Label) :
+    domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes l = ok l.octets := by
+  rfl
+
+theorem name_valid_loop_body_spec (ls : Slice domain_names.Label) (i size : Usize)
+    (hs : size.val ≤ 255) :
+    domain_names.name_valid_loop.body labelInst ls i size =
+      if i < Slice.len ls then do
+        let l ← Slice.index_usize ls i
+        if DomainNames.labelValid l.octets.val then
+          if l.octets.val.length < 255 - size.val then
+            do let n ← Slice.len l.octets + 1#usize
+               let total ← size + n
+               let j ← i + 1#usize
+               ok (cont (j, total))
+          else ok (done false)
+        else ok (done false)
+      else ok (done true) := by
+  unfold domain_names.name_valid_loop.body
+  by_cases hi : i < Slice.len ls
+  · simp only [hi, ↓reduceIte]
+    have h : i.val < ls.val.length := by scalar_tac
+    have hx : Slice.index_usize ls i = ok ls.val[i.val] := by
+      have hspec := Slice.index_usize_spec ls i h
+      cases he : Slice.index_usize ls i <;> simp_all
+    simp only [hx, bind_ok]
+    generalize ls.val[i.val] = l
+    simp only [label_bytes_spec, bind_ok, label_valid_spec]
+    by_cases hv : DomainNames.labelValid l.octets.val = true
+    · simp only [hv, ↓reduceIte]
+      obtain ⟨remaining, hr, hrv⟩ : ∃ r, 255#usize - size = ok r ∧ r.val = 255 - size.val := by
+        have hh := Usize.sub_spec (x := 255#usize) (y := size) (by scalar_tac)
+        cases he : 255#usize - size <;> simp_all
+      simp only [hr, bind_ok]
+      by_cases hl : l.octets.val.length < 255 - size.val
+      · have hn : ¬ Slice.len l.octets >= remaining := by scalar_tac
+        simp only [hl, hn, ↓reduceIte]
+      · have hn : Slice.len l.octets >= remaining := by scalar_tac
+        simp only [hl, hn, ↓reduceIte]
+    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · simp only [hi, ↓reduceIte]
+
+theorem name_valid_loop_spec (ls : Slice domain_names.Label) (i size : Usize)
+    (hi : i.val ≤ ls.val.length) (hs : size.val ≤ 255) :
+    domain_names.name_valid_loop labelInst ls i size =
+      ok (((nameView ls).drop i.val).all DomainNames.labelValid &&
+        decide ((((nameView ls).drop i.val).map (fun l => l.length + 1)).sum + size.val ≤ 255)) := by
+  generalize hk : ls.val.length - i.val = k
+  induction k using Nat.strong_induction_on generalizing i size with
+  | _ k ih =>
+    rw [domain_names.name_valid_loop, loop]
+    simp only []
+    rw [name_valid_loop_body_spec ls i size hs]
+    by_cases h : i.val < ls.val.length
+    · have hi' : i < Slice.len ls := by scalar_tac
+      have hx : Slice.index_usize ls i = ok ls.val[i.val] := by
+        have hspec := Slice.index_usize_spec ls i h
+        cases he : Slice.index_usize ls i <;> simp_all
+      simp only [hi', ↓reduceIte, hx, bind_ok]
+      have hd : (nameView ls).drop i.val = ls.val[i.val].octets.val ::
+          (nameView ls).drop (i.val + 1) := by
+        simp only [nameView]
+        rw [← List.map_drop, List.drop_eq_getElem_cons h, List.map_cons, List.map_drop]
+      rw [hd]
+      by_cases hv : DomainNames.labelValid ls.val[i.val].octets.val = true
+      · simp only [hv, ↓reduceIte, List.all_cons, Bool.true_and, List.map_cons, List.sum_cons]
+        by_cases hl : ls.val[i.val].octets.val.length < 255 - size.val
+        · simp only [hl, ↓reduceIte]
+          obtain ⟨n, hn, hnv⟩ : ∃ n, Slice.len ls.val[i.val].octets + 1#usize = ok n ∧
+              n.val = ls.val[i.val].octets.val.length + 1 := by
+            have hh := Usize.add_spec (x := Slice.len ls.val[i.val].octets) (y := 1#usize) (by scalar_tac)
+            cases he : Slice.len ls.val[i.val].octets + 1#usize <;> simp_all
+          obtain ⟨total, ht, htv⟩ : ∃ total, size + n = ok total ∧ total.val = size.val + n.val := by
+            have hh := Usize.add_spec (x := size) (y := n) (by scalar_tac)
+            cases he : size + n <;> simp_all
+          obtain ⟨j, hj, hjv⟩ : ∃ j, i + 1#usize = ok j ∧ j.val = i.val + 1 := by
+            have hh := Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)
+            cases he : i + 1#usize <;> simp_all
+          simp only [hn, ht, hj, bind_ok]
+          rw [← domain_names.name_valid_loop,
+            ih (ls.val.length - j.val) (by omega) j total (by omega) (by omega) rfl]
+          simp only [hjv, htv, hnv]
+          simp only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+        · have hn : ¬ (ls.val[i.val].octets.val.length + 1 +
+              ((nameView ls).drop (i.val + 1) |>.map (fun l => l.length + 1)).sum) + size.val ≤ 255 := by omega
+          simp only [hl, ↓reduceIte, bind_ok, decide_eq_false hn, Bool.and_false]
+      · simp [hv, List.all_cons]
+    · have hz : i.val = ls.val.length := by omega
+      have hi' : ¬ i < Slice.len ls := by scalar_tac
+      simp [hi', nameView, hz, hs]
+
+theorem name_valid_spec (ls : Slice domain_names.Label) :
+    domain_names.name_valid labelInst ls = ok (DomainNames.nameValid (nameView ls)) := by
+  rw [domain_names.name_valid, name_valid_loop_spec ls 0#usize 1#usize (by simp) (by decide)]
+  simp [DomainNames.nameValid, DomainNames.wireLength]
+
+theorem same_name_loop_body_spec (a b : Slice domain_names.Label) (i : Usize)
+    (hlen : a.val.length = b.val.length) :
+    domain_names.same_name_loop.body labelInst a b i =
+      if h : i.val < a.val.length then
+        if DomainNames.caseEqual a.val[i.val].octets.val b.val[i.val].octets.val then
+          do let j ← i + 1#usize; ok (cont j)
+        else ok (done false)
+      else ok (done true) := by
+  unfold domain_names.same_name_loop.body
+  by_cases h : i.val < a.val.length
+  · have hi : i < Slice.len a := by scalar_tac
+    have hb : i.val < b.val.length := by omega
+    have haidx : Slice.index_usize a i = ok a.val[i.val] := by
+      have hs := Slice.index_usize_spec a i h
+      cases he : Slice.index_usize a i <;> simp_all
+    have hbidx : Slice.index_usize b i = ok b.val[i.val] := by
+      have hs := Slice.index_usize_spec b i hb
+      cases he : Slice.index_usize b i <;> simp_all
+    simp only [hi, h, ↓reduceDIte, ↓reduceIte, haidx, hbidx, bind_ok,
+      label_bytes_spec, case_equal_spec]
+  · have hi : ¬ i < Slice.len a := by scalar_tac
+    simp [hi, h]
+
+theorem same_name_loop_spec (a b : Slice domain_names.Label) (i : Usize)
+    (hlen : a.val.length = b.val.length) (hi : i.val ≤ a.val.length) :
+    domain_names.same_name_loop labelInst a b i =
+      ok (DomainNames.sameName ((nameView a).drop i.val) ((nameView b).drop i.val)) := by
+  generalize hk : a.val.length - i.val = k
+  induction k using Nat.strong_induction_on generalizing i with
+  | _ k ih =>
+    rw [domain_names.same_name_loop, loop, same_name_loop_body_spec a b i hlen]
+    by_cases h : i.val < a.val.length
+    · simp only [h, ↓reduceDIte]
+      have hb : i.val < b.val.length := by omega
+      have haDrop : (nameView a).drop i.val = a.val[i.val].octets.val :: (nameView a).drop (i.val + 1) := by
+        simp only [nameView]
+        rw [← List.map_drop, List.drop_eq_getElem_cons h, List.map_cons, List.map_drop]
+      have hbDrop : (nameView b).drop i.val = b.val[i.val].octets.val :: (nameView b).drop (i.val + 1) := by
+        simp only [nameView]
+        rw [← List.map_drop, List.drop_eq_getElem_cons hb, List.map_cons, List.map_drop]
+      by_cases he : DomainNames.caseEqual a.val[i.val].octets.val b.val[i.val].octets.val = true
+      · simp only [he, ↓reduceIte]
+        obtain ⟨j, hj, hjv⟩ : ∃ j, i + 1#usize = ok j ∧ j.val = i.val + 1 := by
+          have hs := Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac)
+          cases hh : i + 1#usize <;> simp_all
+        simp only [hj, bind_ok]
+        rw [← domain_names.same_name_loop, ih (a.val.length - j.val) (by omega) j (by omega) rfl]
+        rw [haDrop, hbDrop]
+        simp only [DomainNames.caseEqual] at he
+        simp only [DomainNames.sameName, List.map_cons, List.cons_beq_cons, hjv,
+          he, Bool.true_and]
+      · have hf : DomainNames.caseEqual a.val[i.val].octets.val b.val[i.val].octets.val = false := by
+          exact Bool.eq_false_iff.mpr he
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, bind_ok]
+        rw [haDrop, hbDrop]
+        simp only [DomainNames.sameName, List.map_cons, List.cons_beq_cons,
+          show (DomainNames.canonical a.val[i.val].octets.val ==
+            DomainNames.canonical b.val[i.val].octets.val) = false by
+              exact hf, Bool.false_and]
+    · have hz : i.val = a.val.length := by omega
+      simp [DomainNames.sameName, nameView, hz, ← hlen]
+
+theorem same_name_spec (a b : Slice domain_names.Label) :
+    domain_names.same_name labelInst a b = ok (DomainNames.sameName (nameView a) (nameView b)) := by
+  unfold domain_names.same_name
+  by_cases hlen : a.val.length = b.val.length
+  · have he : Slice.len a = Slice.len b := by scalar_tac
+    simp only [he, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    simpa using same_name_loop_spec a b 0#usize hlen (by simp)
+  · have hn : (nameView a).map DomainNames.canonical ≠ (nameView b).map DomainNames.canonical := by
+      intro h
+      have := congrArg List.length h
+      simp only [nameView, List.length_map] at this
+      exact hlen this
+    simp [hlen, DomainNames.sameName, hn]
+
+#print axioms name_valid_spec
+#print axioms same_name_spec
 
 end DomainNameProofs
