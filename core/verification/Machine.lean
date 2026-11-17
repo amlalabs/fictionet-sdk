@@ -251,6 +251,30 @@ structure Spec (A B U W D : Type) where
   GuaranteesUp : List U → Prop
   GuaranteesDown : List D → Prop
 
+/-- Construction returns normally for every configuration. It relates
+every constructed machine to an initial spec state, and refuses only
+invalid configurations. The spec family converts configuration on the
+spec side, without prescribing a state abstraction to the implementation. -/
+def Starts {Cfg S A B U W D : Type} (new : Cfg → Result (Option S))
+    (Sp : Cfg → Spec A B U W D) (R : S → A → Prop) (Valid : Cfg → Prop) : Prop :=
+  ∀ cfg, ∃ result, new cfg = .ok result ∧ match result with
+    | some s => ∃ a, (Sp cfg).init a ∧ R s a
+    | none => ¬ Valid cfg
+
+/-- A valid configuration rules out an empty implementation relation. -/
+theorem Starts.related {Cfg S A B U W D : Type} {new : Cfg → Result (Option S)}
+    {Sp : Cfg → Spec A B U W D} {R : S → A → Prop} {Valid : Cfg → Prop}
+    (h : Starts new Sp R Valid) {cfg : Cfg} (valid : Valid cfg) :
+    ∃ s a, new cfg = .ok (some s) ∧ (Sp cfg).init a ∧ R s a := by
+  obtain ⟨result, e, start⟩ := h cfg
+  cases result with
+  | none => exact False.elim (start valid)
+  | some s =>
+    obtain ⟨a, init, related⟩ := start
+    exact ⟨s, a, e, init, related⟩
+
+#print axioms Starts.related
+
 /-- The facts every spec must prove about itself. -/
 structure Spec.Laws {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
   init_trace : ∀ {a}, Sp.init a → Sp.trace a = ⟨[], [], [], []⟩
