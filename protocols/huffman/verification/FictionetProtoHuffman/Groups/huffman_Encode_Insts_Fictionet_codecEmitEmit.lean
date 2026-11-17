@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetProtoHuffman.Groups.huffman_Encode
-public import FictionetProtoHuffman.Groups.huffman_Encode_Insts_Fictionet_codecEmitEmit_emit_loop
+public import FictionetProtoHuffman.Groups.huffman_Encode_Insts_Fictionet_codecEmitEmit_emit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -19,9 +19,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl fictionet_codec::emit::Emit for fictionet_proto_huffman::huffman::Encode<'_0>}]

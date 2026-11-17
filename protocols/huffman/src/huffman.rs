@@ -214,6 +214,7 @@ pub struct Encode<'a> {
 }
 
 impl<'a> Encode<'a> {
+    #[inline(always)]
     pub const fn new(plain: &'a [u8]) -> Self {
         Self {
             rest: plain,
@@ -224,51 +225,86 @@ impl<'a> Encode<'a> {
 }
 
 impl Encode<'_> {
-    fn fill(&mut self) {
-        let mut exhausted = false;
-        while self.bits < 8 && !exhausted {
-            match self.rest.split_first() {
-                Some((&byte, rest)) => {
-                    let index = usize::from(byte);
-                    match (
-                        HUFFMAN.codes.get(index).copied(),
-                        LENGTHS.get(index).copied(),
-                    ) {
-                        (Some(code), Some(length)) => {
-                            self.pending = self.pending << length | u64::from(code);
-                            self.bits = self.bits.saturating_add(u32::from(length));
-                            self.rest = rest;
-                        }
-                        _ => exhausted = true,
-                    }
-                }
-                None => exhausted = true,
+    /// Emits complete words, keeping fewer than thirty-two bits pending.
+    #[inline(always)]
+    fn words(&mut self, out: &mut [u8]) -> usize {
+        if out.len() < 4 {
+            return 0;
+        }
+        if self.rest.len() < 8 {
+            return 0;
+        }
+        let mut written = 0;
+        let mut rest = self.rest;
+        let mut pending = self.pending;
+        let mut bits = self.bits;
+        while !rest.is_empty() {
+            if out.len() - written < 4 {
+                break;
+            }
+            let byte = rest[0] as usize;
+            let length = LENGTHS[byte] as u32;
+            pending = pending << length | CODES[byte] as u64;
+            bits += length;
+            rest = &rest[1..];
+            if bits >= 32 {
+                bits -= 32;
+                let word = (pending >> bits) as u32;
+                out[written] = (word >> 24) as u8;
+                out[written + 1] = (word >> 16) as u8;
+                out[written + 2] = (word >> 8) as u8;
+                out[written + 3] = word as u8;
+                written += 4;
             }
         }
+        self.rest = rest;
+        self.pending = pending;
+        self.bits = bits;
+        written
+    }
+
+    #[inline(always)]
+    fn fill(&mut self) {
+        while self.bits < 8 {
+            if self.rest.is_empty() {
+                break;
+            }
+            let byte = self.rest[0] as usize;
+            let length = LENGTHS[byte] as u32;
+            self.pending = self.pending << length | CODES[byte] as u64;
+            self.bits += length;
+            self.rest = &self.rest[1..];
+        }
+    }
+
+    #[inline(always)]
+    fn octets(&mut self, out: &mut [u8], start: usize) -> (usize, bool) {
+        let mut written = start;
+        while written < out.len() {
+            self.fill();
+            if self.bits == 0 {
+                break;
+            }
+            if self.bits >= 8 {
+                self.bits -= 8;
+                out[written] = (self.pending >> self.bits) as u8;
+            } else {
+                out[written] = (self.pending << (8 - self.bits)) as u8 | (255u8 >> self.bits);
+                self.bits = 0;
+            }
+            written += 1;
+        }
+        (written, self.rest.is_empty() & (self.bits == 0))
     }
 }
 impl Emit for Encode<'_> {
+    #[inline(always)]
     fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let mut written = 0usize;
-        let mut exhausted = false;
-        while written < out.len() && !exhausted {
-            self.fill();
-            if self.bits == 0 {
-                exhausted = true;
-            } else if let Some(slot) = out.get_mut(written) {
-                if self.bits >= 8 {
-                    self.bits = self.bits.saturating_sub(8);
-                    *slot = (self.pending >> self.bits) as u8;
-                } else {
-                    *slot = (self.pending << 8u32.saturating_sub(self.bits)) as u8
-                        | (255u8 >> self.bits);
-                    self.bits = 0;
-                }
-                self.pending &= (1u64 << self.bits).wrapping_sub(1);
-                written = written.saturating_add(1);
-            }
+        if self.rest.is_empty() & (self.bits == 0) {
+            return (0, true);
         }
-        (written, self.rest.is_empty() && self.bits == 0)
+        let written = self.words(out);
+        self.octets(out, written)
     }
 }
 
@@ -321,31 +357,41 @@ const LENGTHS: [u8; 257] = [
     22, 25, 25, 24, 24, 26, 23, 26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26, 30,
 ];
 
-struct Huffman {
-    codes: [u32; 257],
-}
-
-// Every subscript is bounded by its loop, and the code has at most 30 bits.
-const fn build_huffman() -> Huffman {
-    let mut h = Huffman { codes: [0; 257] };
-    let mut code = 0u32;
-    let mut len = 1usize;
-    while len < 31 {
-        let mut symbol = 0usize;
-        while symbol < 257 {
-            if LENGTHS[symbol] as usize == len {
-                h.codes[symbol] = code;
-                code = code.saturating_add(1);
-            }
-            symbol = symbol.saturating_add(1);
-        }
-        code <<= 1;
-        len = len.saturating_add(1);
-    }
-    h
-}
-
-const HUFFMAN: Huffman = build_huffman();
+/// Appendix B codewords, indexed by octet.
+const CODES: [u32; 256] = [
+    0x00001ff8, 0x007fffd8, 0x0fffffe2, 0x0fffffe3, 0x0fffffe4, 0x0fffffe5, 0x0fffffe6, 0x0fffffe7,
+    0x0fffffe8, 0x00ffffea, 0x3ffffffc, 0x0fffffe9, 0x0fffffea, 0x3ffffffd, 0x0fffffeb, 0x0fffffec,
+    0x0fffffed, 0x0fffffee, 0x0fffffef, 0x0ffffff0, 0x0ffffff1, 0x0ffffff2, 0x3ffffffe, 0x0ffffff3,
+    0x0ffffff4, 0x0ffffff5, 0x0ffffff6, 0x0ffffff7, 0x0ffffff8, 0x0ffffff9, 0x0ffffffa, 0x0ffffffb,
+    0x00000014, 0x000003f8, 0x000003f9, 0x00000ffa, 0x00001ff9, 0x00000015, 0x000000f8, 0x000007fa,
+    0x000003fa, 0x000003fb, 0x000000f9, 0x000007fb, 0x000000fa, 0x00000016, 0x00000017, 0x00000018,
+    0x00000000, 0x00000001, 0x00000002, 0x00000019, 0x0000001a, 0x0000001b, 0x0000001c, 0x0000001d,
+    0x0000001e, 0x0000001f, 0x0000005c, 0x000000fb, 0x00007ffc, 0x00000020, 0x00000ffb, 0x000003fc,
+    0x00001ffa, 0x00000021, 0x0000005d, 0x0000005e, 0x0000005f, 0x00000060, 0x00000061, 0x00000062,
+    0x00000063, 0x00000064, 0x00000065, 0x00000066, 0x00000067, 0x00000068, 0x00000069, 0x0000006a,
+    0x0000006b, 0x0000006c, 0x0000006d, 0x0000006e, 0x0000006f, 0x00000070, 0x00000071, 0x00000072,
+    0x000000fc, 0x00000073, 0x000000fd, 0x00001ffb, 0x0007fff0, 0x00001ffc, 0x00003ffc, 0x00000022,
+    0x00007ffd, 0x00000003, 0x00000023, 0x00000004, 0x00000024, 0x00000005, 0x00000025, 0x00000026,
+    0x00000027, 0x00000006, 0x00000074, 0x00000075, 0x00000028, 0x00000029, 0x0000002a, 0x00000007,
+    0x0000002b, 0x00000076, 0x0000002c, 0x00000008, 0x00000009, 0x0000002d, 0x00000077, 0x00000078,
+    0x00000079, 0x0000007a, 0x0000007b, 0x00007ffe, 0x000007fc, 0x00003ffd, 0x00001ffd, 0x0ffffffc,
+    0x000fffe6, 0x003fffd2, 0x000fffe7, 0x000fffe8, 0x003fffd3, 0x003fffd4, 0x003fffd5, 0x007fffd9,
+    0x003fffd6, 0x007fffda, 0x007fffdb, 0x007fffdc, 0x007fffdd, 0x007fffde, 0x00ffffeb, 0x007fffdf,
+    0x00ffffec, 0x00ffffed, 0x003fffd7, 0x007fffe0, 0x00ffffee, 0x007fffe1, 0x007fffe2, 0x007fffe3,
+    0x007fffe4, 0x001fffdc, 0x003fffd8, 0x007fffe5, 0x003fffd9, 0x007fffe6, 0x007fffe7, 0x00ffffef,
+    0x003fffda, 0x001fffdd, 0x000fffe9, 0x003fffdb, 0x003fffdc, 0x007fffe8, 0x007fffe9, 0x001fffde,
+    0x007fffea, 0x003fffdd, 0x003fffde, 0x00fffff0, 0x001fffdf, 0x003fffdf, 0x007fffeb, 0x007fffec,
+    0x001fffe0, 0x001fffe1, 0x003fffe0, 0x001fffe2, 0x007fffed, 0x003fffe1, 0x007fffee, 0x007fffef,
+    0x000fffea, 0x003fffe2, 0x003fffe3, 0x003fffe4, 0x007ffff0, 0x003fffe5, 0x003fffe6, 0x007ffff1,
+    0x03ffffe0, 0x03ffffe1, 0x000fffeb, 0x0007fff1, 0x003fffe7, 0x007ffff2, 0x003fffe8, 0x01ffffec,
+    0x03ffffe2, 0x03ffffe3, 0x03ffffe4, 0x07ffffde, 0x07ffffdf, 0x03ffffe5, 0x00fffff1, 0x01ffffed,
+    0x0007fff2, 0x001fffe3, 0x03ffffe6, 0x07ffffe0, 0x07ffffe1, 0x03ffffe7, 0x07ffffe2, 0x00fffff2,
+    0x001fffe4, 0x001fffe5, 0x03ffffe8, 0x03ffffe9, 0x0ffffffd, 0x07ffffe3, 0x07ffffe4, 0x07ffffe5,
+    0x000fffec, 0x00fffff3, 0x000fffed, 0x001fffe6, 0x003fffe9, 0x001fffe7, 0x001fffe8, 0x007ffff3,
+    0x003fffea, 0x003fffeb, 0x01ffffee, 0x01ffffef, 0x00fffff4, 0x00fffff5, 0x03ffffea, 0x007ffff4,
+    0x03ffffeb, 0x07ffffe6, 0x03ffffec, 0x03ffffed, 0x07ffffe7, 0x07ffffe8, 0x07ffffe9, 0x07ffffea,
+    0x07ffffeb, 0x0ffffffe, 0x07ffffec, 0x07ffffed, 0x07ffffee, 0x07ffffef, 0x07fffff0, 0x03ffffee,
+];
 
 /// The decoder's transitions: the rows of state `s` are in
 /// `DECODE[4 * s .. 4 * s + 4]`, four 16-bit rows to a word, nibble 0 in the
@@ -645,7 +691,7 @@ mod tests {
                     return None;
                 }
                 if let Some(symbol) =
-                    (0..256).find(|&s| HUFFMAN.codes[s] == code && u32::from(LENGTHS[s]) == length)
+                    (0..256).find(|&s| CODES[s] == code && u32::from(LENGTHS[s]) == length)
                 {
                     out.push(symbol as u8);
                     (code, length) = (0, 0);
@@ -680,6 +726,28 @@ mod tests {
             assert!(wire.len() == encoded_len(&plain));
             assert!(bytewise(&wire) == Ok(plain.clone()));
         }
+    }
+
+    #[test]
+    fn empty_room_keeps_the_remaining_encoding() {
+        let plain: Vec<u8> = (0..=255).chain((0..=255).rev()).collect();
+        let mut expected = Vec::new();
+        httlib_huffman::encode(&plain, &mut expected).unwrap();
+        let mut encoder = Encode::new(&plain);
+        let mut wire = Vec::new();
+        loop {
+            assert_eq!(encoder.emit(&mut []), (0, false));
+            let mut room = [0; 5];
+            let (n, done) = encoder.emit(&mut room);
+            wire.extend_from_slice(&room[..n]);
+            if done {
+                assert_eq!(encoder.emit(&mut []), (0, true));
+                assert_eq!(encoder.emit(&mut room), (0, true));
+                break;
+            }
+            assert_eq!(n, room.len());
+        }
+        assert_eq!(wire, expected);
     }
 
     #[test]

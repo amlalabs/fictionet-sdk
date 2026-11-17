@@ -167,6 +167,59 @@ theorem huffBits_length_le (s : List Byte) : (huffBits s).length ≤ 30 * s.leng
     rw [this, List.length_append, List.length_cons]
     omega
 
+theorem huffBits_eq_nil (s : List Byte) (h : huffBits s = []) : s = [] := by
+  cases s with
+  | nil => rfl
+  | cons b bs =>
+    have positive : ∀ i : Fin 256, 0 < (codeTable.getD i.val (0, 0)).2 := by decide +kernel
+    have hp : 0 < (symBits (octetSym b)).length := by
+      simpa only [symBits, length_bitsOf, code, octetSym] using positive ⟨b.toNat, b.toNat_lt⟩
+    have hl := congrArg List.length h
+    simp only [huffBits, List.map_cons, symsBits_cons, List.length_append, List.length_nil] at hl
+    omega
+
+/-- The codewords followed by the leading bits of EOS to an octet boundary. -/
+def target (s : List UInt8) : Bits :=
+  huffBits s ++ (symBits eos).take (padLen (huffBits s).length)
+
+
+theorem bits_mod_le (p n k : Nat) (h : n ≤ k) : bitsOf (p % 2 ^ k) n = bitsOf p n := by
+  simp only [bitsOf]
+  apply List.map_congr_left
+  intro i hi
+  simp only [List.mem_reverse, List.mem_range] at hi
+  simp [Nat.testBit_mod_two_pow, show i < k by omega]
+
+
+theorem word_bits (w : Nat) :
+    bitsOf w 32 = bitsOf (w / 2 ^ 24 % 256) 8 ++ bitsOf (w / 2 ^ 16 % 256) 8 ++
+      bitsOf (w / 2 ^ 8 % 256) 8 ++ bitsOf (w % 256) 8 := by
+  have e : ∀ v, bitsOf (v % 256) 8 = bitsOf v 8 := fun v => bitsOf_mod v 8
+  rw [e, e, e, e]
+  rw [show (32 : Nat) = 8 + 24 from rfl, bitsOf_add,
+    show (24 : Nat) = 8 + 16 from rfl, bitsOf_add,
+    show (16 : Nat) = 8 + 8 from rfl, bitsOf_add]
+  simp [List.append_assoc]
+
+
+theorem eos_take (k : Nat) (hk : k ≤ 8) :
+    (symBits eos).take k = bitsOf (2 ^ k - 1) k := by
+  have h : ∀ i : Fin 9, (symBits eos).take i.val = bitsOf (2 ^ i.val - 1) i.val := by
+    decide +kernel
+  exact h ⟨k, by omega⟩
+
+theorem ones_shift (n : Nat) (hn : n < 8) : 255 >>> n = 2 ^ (8 - n) - 1 := by
+  have h : ∀ i : Fin 8, 255 >>> i.val = 2 ^ (8 - i.val) - 1 := by decide +kernel
+  exact h ⟨n, hn⟩
+
+
+theorem target_length (s : List UInt8) :
+    (target s).length = ((huffBits s).length + 7) / 8 * 8 := by
+  have heos : (symBits eos).length = 30 := by decide +kernel
+  simp only [target, List.length_append, List.length_take, heos]
+  unfold padLen
+  omega
+
 /-! ## The decoder's states -/
 
 /-- The bits of each decoder state, `(value, length)`: states 0 to 14 are the
