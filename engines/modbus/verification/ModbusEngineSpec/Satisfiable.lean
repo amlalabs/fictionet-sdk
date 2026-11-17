@@ -1709,8 +1709,13 @@ def stIdle : State :=
 
 theorem st_live : Open stAwait 1 .client := by simp [Open, stAwait_connections]
 
-theorem st_good : GoodResponse pStreamAwait.req (.normal (.readDeviceIdentification page)) := by
-  simp [GoodResponse, ResponseMatches, pStreamAwait, page]
+theorem st_good : Confirms stAwait pStreamAwait 0xFF
+    (.normal (.readDeviceIdentification page)) := by
+  refine ⟨by simp [GoodResponse, ResponseMatches, pStreamAwait, page], trivial, ?_⟩
+  intro key hk st hst
+  cases hk
+  cases hst
+  simp [PageOk, StreamSession.after, page]
 
 theorem st_reply : Transition cfg stAwait stReply .none stIdle :=
   Transition.response stAwait 1 0 0xFF pStreamAwait _ st_live (by simp [stAwait_pending])
