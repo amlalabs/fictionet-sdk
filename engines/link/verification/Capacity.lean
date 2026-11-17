@@ -718,15 +718,42 @@ example : (receiveRa routersFull (routerIp routerThree) advertisement none false
 def addressed : NdMessage :=
   { advertisement with options := [.sourceLinkAddr Link.Examples.yMac.toList] }
 
-/-- A router the full list refuses gets no neighbor entry; an admitted one
-gets a STALE entry this host has not used (RFC 4861 sections 5.3 and 6.3.4). -/
+/-- RFC 4861 sections 5.3 and 6.3.4: the Default Router List and the
+Neighbor Cache are separate. A router the full list refuses still gets a
+STALE neighbor entry with IsRouter set that this host has not used, when
+the cache has room, as an admitted router does. -/
 example : (receiveRa routersFull (routerIp routerThree) addressed none false false 120
-    none none false Examples.choices).neighbors = routersFull.neighbors ∧
-    (receiveRa start (routerIp routerThree) addressed none false false 120
+    none none false Examples.choices).neighbors.map
+      (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) =
+      routersFull.neighbors.map (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) ++
+        [(routerThree, Nud.stale, true, (none : Option Nat))] := by decide
+
+example : (receiveRa start (routerIp routerThree) addressed none false false 120
       none none false Examples.choices).neighbors.map
-        (fun n => (n.address, n.nud, n.lastUsed)) =
-      start.neighbors.map (fun n => (n.address, n.nud, n.lastUsed)) ++
-        [(routerThree, .stale, none)] := by decide
+        (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) =
+      start.neighbors.map (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) ++
+        [(routerThree, Nud.stale, true, (none : Option Nat))] := by decide
+
+def retiring : NdMessage :=
+  { addressed with body := .ra none false false 0 none none }
+
+/-- A source advertising Router Lifetime zero stays out of the Default
+Router List but still gets the same neighbor entry. -/
+example : (receiveRa start (routerIp routerThree) retiring none false false 0
+      none none false Examples.choices).neighbors.map
+        (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) =
+      start.neighbors.map (fun n => (n.address, n.nud, n.isRouter, n.lastUsed)) ++
+        [(routerThree, Nud.stale, true, (none : Option Nat))] := by decide
+
+example : (receiveRa start (routerIp routerThree) retiring none false false 0
+      none none false Examples.choices).routers.isEmpty = true := by decide
+
+/-- The same zero-lifetime advertisement is admitted by the whole step:
+the new row fits the example host's work budget. -/
+example : (step start (.nd (routerIp routerThree) retiring false) Examples.choices).2.neighbors.map
+    (fun n => (n.address, n.nud, n.isRouter)) =
+    start.neighbors.map (fun n => (n.address, n.nud, n.isRouter)) ++
+      [(routerThree, .stale, true)] := by decide
 
 def firstRa : NdMessage := { advertisement with options := [.prefixInfo first] }
 def secondRa : NdMessage := { advertisement with options := [.prefixInfo second] }
@@ -890,18 +917,39 @@ theorem learn_unused (s : State) (address : Ip6) (mac : Mac) (router : Option Bo
   · simp [absent, same] at other
   · simp [absent]
 
-/-- RFC 4861 sections 5.3 and 6.3.4: a Router Advertisement adds a neighbor
-entry only for its own source, and only when that source is in the Default
-Router List afterwards. Advertisements from sources the host does not keep as
-routers add no entries, so they cannot add entries past `routerCapacity`. -/
-theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
+/-- `learn` leaves a row for the address it learns, with that MAC and the
+given IsRouter, and STALE when no row existed before (RFC 4861 sections
+6.3.4 and 7.2.3). -/
+theorem learn_records (s : State) (address : Ip6) (mac : Mac) (router : Bool) :
+    ∃ n ∈ (learn s address mac (some router)).neighbors, n.address = address
+      ∧ n.mac = some mac ∧ n.isRouter = router
+      ∧ (neighbor s address = none → n.nud = .stale) := by
+  unfold learn
+  dsimp only
+  rw [(released_kept _ _ _).1]
+  cases found : neighbor s address with
+  | none =>
+    exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), by simp, by simp, by simp,
+      fun _ => by simp⟩
+  | some prior =>
+    have same : prior.address = address := by
+      simpa using List.find?_some found
+    exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), by simp [same], by simp,
+      by simp, fun h => by simp at h⟩
+
+/-- How a Router Advertisement changes the neighbor cache: the steps before
+the source link-layer address only touch other tables, and the options
+after it leave the cache alone. -/
+theorem receiveRa_neighbors (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) :
-    ∀ n ∈ (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c).neighbors,
-      (∃ old ∈ s.neighbors, old.address = n.address) ∨
-      (n.address = ip.src ∧
-        (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c).routers.any
-          (fun r => r.address == ip.src) = true) := by
+    ∃ t : State, t.neighbors = s.neighbors ∧
+      (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c).neighbors =
+        (match sourceMac m c with
+          | some mac => learn t ip.src mac (some true)
+          | none => match neighbor t ip.src with
+            | some n => putNeighbor t { n with isRouter := true }
+            | none => t).neighbors := by
   let existing := s.routers.any (fun r => r.address == ip.src)
   let capacity := s.config.routerCapacity
   let victim := (c.sample 9 s.routers.length).val
@@ -945,56 +993,10 @@ theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Opt
     change second.neighbors = s.neighbors
     rw [secondNeighbors, firstNeighbors]
   let learned := match sourceMac m c with
-    | some mac =>
-      if (neighbor parameters ip.src).isSome ||
-          parameters.routers.any (fun r => r.address == ip.src)
-      then learn parameters ip.src mac (some true) else parameters
+    | some mac => learn parameters ip.src mac (some true)
     | none => match neighbor parameters ip.src with
       | some n => putNeighbor parameters { n with isRouter := true }
       | none => parameters
-  have learnedRouters : learned.routers = parameters.routers := by
-    dsimp only [learned]
-    split
-    · split
-      · exact learn_routers _ _ _ _
-      · rfl
-    · split <;> rfl
-  have learnedAdds : ∀ n ∈ learned.neighbors,
-      (∃ old ∈ s.neighbors, old.address = n.address) ∨
-      (n.address = ip.src ∧ parameters.routers.any (fun r => r.address == ip.src) = true) := by
-    dsimp only [learned]
-    split
-    · split
-      · rename_i admitted
-        intro n member
-        rcases learn_adds _ _ _ _ n member with old | same
-        · rw [parametersNeighbors] at old
-          exact Or.inl old
-        · simp only [Bool.or_eq_true] at admitted
-          rcases admitted with known | listed
-          · obtain ⟨prior, found⟩ := Option.isSome_iff_exists.mp known
-            have priorMember : prior ∈ parameters.neighbors := List.mem_of_find?_eq_some found
-            have priorAddress : prior.address = ip.src := by
-              simpa using List.find?_some found
-            rw [parametersNeighbors] at priorMember
-            exact Or.inl ⟨prior, priorMember, priorAddress.trans same.symm⟩
-          · exact Or.inr ⟨same, listed⟩
-      · intro n member
-        rw [parametersNeighbors] at member
-        exact Or.inl ⟨n, member, rfl⟩
-    · split
-      · rename_i prior found
-        intro n member
-        have priorMember : prior ∈ parameters.neighbors := List.mem_of_find?_eq_some found
-        rw [parametersNeighbors] at priorMember
-        simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
-        rcases member with ⟨old, _⟩ | rfl
-        · rw [parametersNeighbors] at old
-          exact Or.inl ⟨n, old, rfl⟩
-        · exact Or.inl ⟨prior, priorMember, rfl⟩
-      · intro n member
-        rw [parametersNeighbors] at member
-        exact Or.inl ⟨n, member, rfl⟩
   let options := m.options.foldl
     (fun acc o => raOption acc o authenticated (Link.Nd.isMulticast ip.dst) c) learned
   have kept : Kept options learned := options_kept learned m.options authenticated _ c
@@ -1003,15 +1005,65 @@ theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Opt
         (.parameters options.curHopLimit options.linkMtu options.reachableTime options.retransTimer) := by
     simp only [receiveRa, raOptions_eq_fold]
     rfl
+  refine ⟨parameters, parametersNeighbors, ?_⟩
   rw [shape]
-  change ∀ n ∈ options.neighbors, (∃ old ∈ s.neighbors, old.address = n.address) ∨
-    (n.address = ip.src ∧ options.routers.any (fun r => r.address == ip.src) = true)
-  rw [kept.1, kept.2, learnedRouters]
-  exact learnedAdds
+  exact kept.1
+
+/-- RFC 4861 sections 5.3 and 6.3.4: a Router Advertisement adds a neighbor
+entry only for its own source. Whether that row fits is the neighbor
+cache's own admission (`roomRows`), as for any learned neighbor, whatever
+the Router Lifetime. -/
+theorem receiveRa_creates (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
+    (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
+    (authenticated : Bool) (c : Choices) :
+    ∀ n ∈ (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c).neighbors,
+      (∃ old ∈ s.neighbors, old.address = n.address) ∨ n.address = ip.src := by
+  obtain ⟨t, same, eq⟩ :=
+    receiveRa_neighbors s ip m hop managed other lifetime reachable retrans authenticated c
+  rw [eq]
+  split
+  · intro n member
+    rcases learn_adds _ _ _ _ n member with old | source
+    · rw [same] at old
+      exact Or.inl old
+    · exact Or.inr source
+  · split
+    · rename_i prior found
+      intro n member
+      have priorMember : prior ∈ t.neighbors := List.mem_of_find?_eq_some found
+      rw [same] at priorMember
+      simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+      rcases member with ⟨old, _⟩ | rfl
+      · rw [same] at old
+        exact Or.inl ⟨n, old, rfl⟩
+      · exact Or.inl ⟨prior, priorMember, rfl⟩
+    · intro n member
+      rw [same] at member
+      exact Or.inl ⟨n, member, rfl⟩
+
+/-- RFC 4861 section 6.3.4: a Router Advertisement with a usable Source
+Link-Layer Address option records it for its source with IsRouter TRUE,
+and a row it creates is STALE. This holds for every Router Lifetime,
+zero included: lifetime zero only keeps the source out of the Default
+Router List. -/
+theorem receiveRa_records (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
+    (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
+    (authenticated : Bool) (c : Choices) (mac : Mac) (supplied : sourceMac m c = some mac) :
+    ∃ n ∈ (receiveRa s ip m hop managed other lifetime reachable retrans authenticated c).neighbors,
+      n.address = ip.src ∧ n.mac = some mac ∧ n.isRouter = true
+      ∧ (neighbor s ip.src = none → n.nud = .stale) := by
+  obtain ⟨t, same, eq⟩ :=
+    receiveRa_neighbors s ip m hop managed other lifetime reachable retrans authenticated c
+  rw [eq, supplied]
+  have lookup : neighbor t ip.src = neighbor s ip.src := by
+    simp only [neighbor, same]
+  obtain ⟨n, member, address, mac', router, stale⟩ := learn_records t ip.src mac true
+  exact ⟨n, member, address, mac', router, fun none' => stale (lookup.trans none')⟩
 
 end Learned
 
 #print axioms Learned.learn_unused
 #print axioms Learned.receiveRa_creates
+#print axioms Learned.receiveRa_records
 
 end LinkCapacity
