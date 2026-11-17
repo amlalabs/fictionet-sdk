@@ -11,6 +11,132 @@ namespace TlsEngine
 
 noncomputable section
 
+theorem Supported.extensions {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) : CodecExtensions w :=
+  supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+def Place.protocol : Place → Tls.MsgKind
+  | .ch => .ch
+  | .sh => .sh
+  | .hrr => .hrr
+  | .ee => .ee
+  | .cr => .cr
+  | .cert => .ct
+  | .ticket => .nst
+
+theorem ExtValue.protocol_valid {place : Place} {kind : UInt16} {bytes : Bytes} {value : ExtValue}
+    (parsed : ExtValue.Parses place kind bytes value) : Tls.ExtBodyValid place.protocol kind bytes := by
+  have valid {A : Type} {grammar : Tls.Grammar A} {value : A}
+      (h : grammar.Parses bytes value) : grammar.Valid bytes := ⟨value, h⟩
+  cases value <;> cases place
+  all_goals
+    dsimp only [ExtValue.Parses, Place.protocol, Tls.ExtBodyValid,
+      Tls.ExtType.clientCertificateType, Tls.ExtType.serverCertificateType,
+      Tls.ExtType.serverName, Tls.ExtType.statusRequest, Tls.ExtType.supportedGroups,
+      Tls.ExtType.signatureAlgorithms, Tls.ExtType.signatureAlgorithmsCert,
+      Tls.ExtType.alpn, Tls.ExtType.signedCertificateTimestamp, Tls.ExtType.padding,
+      Tls.ExtType.keyShare, Tls.ExtType.preSharedKey, Tls.ExtType.pskKeyExchangeModes,
+      Tls.ExtType.earlyData, Tls.ExtType.cookie, Tls.ExtType.supportedVersions,
+      Tls.ExtType.certificateAuthorities, Tls.ExtType.oidFilters, Tls.ExtType.postHandshakeAuth] at *
+    aesop (add safe apply valid)
+
+/-- ExtIs inspects values decoded from the exact extension bytes found in
+the message; the fixed decoder cannot invent a different list or payload. -/
+theorem ExtIs.parses {w : Codec} (codec : CodecExtensions w)
+    {es : List Extension} {kind : UInt16} {value : ExtValue}
+    (known : interpreted kind = true) (parsed : ExtIs w es kind value) :
+    ∃ bytes, findExt es kind = some bytes ∧ ExtValue.Parses (payloadPlace kind value) kind bytes value := by
+  obtain ⟨bytes, found, decoded⟩ := parsed
+  exact ⟨bytes, found, codec.sound _ _ _ _ known decoded⟩
+
+/-- Every interpreted extension passing the actual extension checks has
+the right typed payload and the same value in ExtIs's canonical context. -/
+theorem extChecks_decoded {w : Codec} (codec : CodecExtensions w)
+    {place : Place} {es : List Extension} {sent : Option (List Extension)} {cookie : Bool}
+    (checked : Good (extChecks w place es sent cookie)) {e : Extension}
+    (member : e ∈ es) (known : interpreted e.etype = true) :
+    ∃ value, w.extension place e.etype e.data = some value ∧
+      ExtValue.Parses place e.etype e.data value ∧
+      w.extension (payloadPlace e.etype value) e.etype e.data = some value := by
+  have decoded := checked
+    ((∀ e ∈ es, interpreted e.etype = true → (w.extension place e.etype e.data).isSome), 50)
+    (by simp [extChecks])
+  have present := decoded e member known
+  cases found : w.extension place e.etype e.data with
+  | none => simp [found] at present
+  | some value => exact ⟨value, rfl, codec.sound _ _ _ _ known found, codec.context _ _ _ _ known found⟩
+
+theorem findExt_member {es : List Extension} {kind : UInt16} {bytes : Bytes}
+    (found : findExt es kind = some bytes) : (⟨kind, bytes⟩ : Extension) ∈ es := by
+  unfold findExt at found
+  cases selected : es.find? (fun e => e.etype == kind) with
+  | none => simp [selected] at found
+  | some e =>
+    have member := List.mem_of_find?_eq_some selected
+    have kindEq : e.etype = kind := by simpa using List.find?_some selected
+    simp only [selected, Option.map_some, Option.some.injEq] at found
+    cases e
+    simp_all
+
+theorem extChecks_found {w : Codec} (codec : CodecExtensions w)
+    {place : Place} {es : List Extension} {sent : Option (List Extension)} {cookie : Bool}
+    (checked : Good (extChecks w place es sent cookie)) {kind : UInt16} {bytes : Bytes}
+    (known : interpreted kind = true) (found : findExt es kind = some bytes) :
+    ∃ value, ExtValue.Parses place kind bytes value ∧ ExtIs w es kind value := by
+  obtain ⟨value, _, parsed, canonical⟩ := extChecks_decoded codec checked (findExt_member found) known
+  exact ⟨value, parsed, bytes, found, canonical⟩
+
+theorem extChecks_protocol {w : Codec} (codec : CodecExtensions w)
+    {place : Place} {es : List Extension} {sent : Option (List Extension)} {cookie : Bool}
+    (checked : Good (extChecks w place es sent cookie)) {e : Extension}
+    (member : e ∈ es) (known : interpreted e.etype = true) :
+    Tls.ExtBodyValid place.protocol e.etype e.data := by
+  obtain ⟨_, _, parsed, _⟩ := extChecks_decoded codec checked member known
+  exact ExtValue.protocol_valid parsed
+
+theorem ReceiveHandshake.client_extensions {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) {c d : State} {hello : ClientHello} {rest : Bytes}
+    {effects : List Effect} (received : ReceiveHandshake w k cfg c (.clientHello hello) rest d effects)
+    {e : Extension} (member : e ∈ hello.exts) (known : interpreted e.etype = true) :
+    Tls.ExtBodyValid .ch e.etype e.data := by
+  cases received with
+  | accept phase order checked boundary =>
+    apply extChecks_protocol supported.extensions (place := .ch) (sent := none) (cookie := false) _ member known
+    intro check membership
+    apply checked check
+    simp only [handshakeChecks, messageChecks, helloChecks, List.mem_append]
+    exact Or.inr (Or.inl (Or.inl membership))
+
+/-- A received ALPN selection is exactly one name from the actual offered
+list. The engine's universal negotiation check cannot be satisfied by a
+decoder returning an unrelated constructor or refusing the other context. -/
+theorem ReceiveHandshake.alpn {w : Codec} {k : Crypto} {cfg : Config}
+    (supported : Supported w k cfg) {c d : State} {es : List Extension} {rest bytes : Bytes}
+    {effects : List Effect} (received : ReceiveHandshake w k cfg c (.encryptedExtensions es) rest d effects)
+    (found : findExt es 16 = some bytes) :
+    ∃ name offered offeredBytes,
+      Tls.protocolNameListG.Parses bytes [name] ∧ name ∈ offered ∧
+      findExt (helloOf c).exts 16 = some offeredBytes ∧
+      Tls.protocolNameListG.Parses offeredBytes offered := by
+  cases received with
+  | accept phase order checked boundary =>
+    have extensions : Good (extChecks w .ee es (some (helloOf c).exts)) := by
+      intro check membership
+      apply checked check
+      simp only [handshakeChecks, messageChecks, eeChecks, List.mem_append]
+      exact Or.inr (Or.inl membership)
+    obtain ⟨value, parsed, named⟩ := extChecks_found supported.extensions extensions (by decide) found
+    cases value <;> simp only [ExtValue.Parses] at parsed
+    all_goals try { simp at parsed }
+    rename_i names
+    have offeredCheck := checked
+      ((∀ ns, ExtIs w es 16 (.protocols ns) → ∃ n offeredNames,
+        ns = [n] ∧ ExtIs w (helloOf c).exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames), 47)
+      (by simp [handshakeChecks, messageChecks, eeChecks])
+    obtain ⟨name, offered, rfl, offeredValue, member⟩ := offeredCheck names named
+    obtain ⟨offeredBytes, offeredFound, offeredParsed⟩ := offeredValue.parses supported.extensions (by decide)
+    exact ⟨name, offered, offeredBytes, parsed.2.2, member, offeredFound, offeredParsed.2.2⟩
+
 theorem CodecFraming.message {w : Codec} (framing : CodecFraming w)
     {bytes rest : Bytes} {m : Body} (decoded : w.decode bytes = .message m rest) :
     Tls.handshakeG.Parses (w.encode m) ⟨m.msgType, m.enc⟩ ∧
@@ -142,6 +268,12 @@ theorem Consume.partition {w : Codec} {k : Crypto} {cfg : Config}
     simp [live] at failed
 
 #print axioms CodecFraming.message
+#print axioms ExtIs.parses
+#print axioms extChecks_decoded
+#print axioms extChecks_found
+#print axioms ExtValue.protocol_valid
+#print axioms ReceiveHandshake.client_extensions
+#print axioms ReceiveHandshake.alpn
 #print axioms ReceiveHandshake.body_parses
 #print axioms ReceiveHandshake.suite_hash
 #print axioms binderTranscript_retry
@@ -182,6 +314,42 @@ example : ¬ RecordServicesOk HandshakeExample.codec
   have assigned := services.suiteHash 0x1302 HandshakeExample.info rfl
   have different : Tls.suiteHash 0x1302 ≠ some HandshakeExample.info.hash := by decide
   exact different assigned
+
+private def opaqueCodec : Codec :=
+  { HandshakeExample.codec with extension := fun _ _ bytes => some (.opaque bytes) }
+
+/-- Merely returning some value satisfied the old decoder contract. A
+supported_groups extension must yield its actual group list, not opaque
+bytes that make every group-list check vacuous. -/
+example : Good (extChecks opaqueCodec .ch [⟨10, [0, 2, 0, 29]⟩]) ∧
+    ¬ CodecExtensions opaqueCodec := by
+  constructor
+  · simp [Good, extChecks, extTypes, placements, opaqueCodec]
+  · intro codec
+    have parsed := codec.sound .ch 10 [0, 2, 0, 29] (.opaque [0, 2, 0, 29]) (by decide) rfl
+    simp [ExtValue.Parses] at parsed
+
+private def inventedVersions : Codec :=
+  { HandshakeExample.codec with extension := fun _ _ _ => some (.versions [0x0304]) }
+
+example : ¬ CodecExtensions inventedVersions := by
+  intro codec
+  have parsed := codec.sound .ch 43 [2, 3, 3] (.versions [0x0304]) (by decide) rfl
+  have invalid : ¬ ExtValue.Parses .ch 43 [2, 3, 3] (.versions [0x0304]) := by
+    dsimp [ExtValue.Parses, Tls.Grammar.Parses, Tls.supportedVersionsCH, Tls.u16Vec, Tls.Bound.Holds]
+    decide +kernel
+  exact invalid parsed
+
+private def oneContextCodec : Codec :=
+  { HandshakeExample.codec with extension := fun place kind bytes =>
+      if place = .ee ∧ kind = 10 ∧ bytes = [0, 2, 0, 29] then some (.groups [29]) else none }
+
+/-- Shared grammar contexts cannot disagree on whether the value exists:
+the negotiation checks use the canonical context through ExtIs. -/
+example : ¬ CodecExtensions oneContextCodec := by
+  intro codec
+  have same := codec.context .ee 10 [0, 2, 0, 29] (.groups [29]) (by decide) (by decide)
+  contradiction
 
 private def binderOffer : OfferedPsks :=
   ⟨[⟨[1], 0⟩], [List.replicate 32 7]⟩
