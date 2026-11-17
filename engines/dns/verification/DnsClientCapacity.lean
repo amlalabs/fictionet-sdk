@@ -201,7 +201,8 @@ private theorem uniqueHandles_receive {cfg : Config} {r : Route} {m : Dns.Messag
   · exact uniqueHandles_finish (uniqueHandles_recordRtt hu _ _) _ _
   · exact uniqueHandles_canonical (uniqueHandles_recordRtt hu _ _) _ _ _ _
   · exact uniqueHandles_retryTcp (uniqueHandles_recordRtt hu _ _) _ _
-  · exact uniqueHandles_removeServer (uniqueHandles_recordRtt hu _ _) _ _ _
+  · exact uniqueHandles_map (uniqueHandles_removeServer (uniqueHandles_recordRtt hu _ _) _ _ _) _
+      (by intro x; split <;> rfl)
   · exact uniqueHandles_retryClassic (uniqueHandles_recordRtt hu _ _) _
   · exact uniqueHandles_finish (uniqueHandles_recordRtt hu _ _) _ _
 
@@ -726,8 +727,9 @@ theorem receive_retainedCredits {cfg : Config} {r : Route} {m : Dns.Message} {si
     exact Nat.le_trans (retainedCredits_retryTcp (uniqueHandles_recordRtt hu p r)
       (by rw [recordRtt_lookups]; exact hp.1) e) (retainedCredits_recordRtt s p r)
   | serverFault p e immediate hp =>
-    exact Nat.le_trans (retainedCredits_removeServer (uniqueHandles_recordRtt hu p r)
-      (by rw [recordRtt_lookups]; exact hp.1) e immediate) (retainedCredits_recordRtt s p r)
+    exact Nat.le_trans (retainedCredits_map _ _ (by intro x _; split <;> exact Nat.le_refl _))
+      (Nat.le_trans (retainedCredits_removeServer (uniqueHandles_recordRtt hu p r)
+        (by rw [recordRtt_lookups]; exact hp.1) e immediate) (retainedCredits_recordRtt s p r))
   | ednsFallback p hp =>
     exact Nat.le_trans (retainedCredits_retryClassic (uniqueHandles_recordRtt hu p r)
       (by rw [recordRtt_lookups]; exact hp.1)) (retainedCredits_recordRtt s p r)
@@ -880,8 +882,17 @@ private theorem tracesBounded_receive {cfg : Config} {r : Route} {m : Dns.Messag
       omega
     · exact tracesBounded_recordRtt hs p r x hx
   | serverFault p e immediate hp =>
-    exact tracesBounded_removeServer (tracesBounded_recordRtt hs p r)
+    have hrem := tracesBounded_removeServer (tracesBounded_recordRtt hs p r)
       (by rw [recordRtt_lookups]; exact hp.1) e immediate
+    apply tracesBounded_map
+    intro x hx
+    have hb := hrem x hx
+    split
+    · have hf := List.length_filter_le (fun a : Attempt => !(a.route == r && a.id == m.header.id))
+        x.attempts
+      dsimp only [TraceBound] at hb ⊢
+      omega
+    · exact hb
   | ednsFail p => exact tracesBounded_finish (tracesBounded_recordRtt hs p r) p _
   | _ => exact hs
 

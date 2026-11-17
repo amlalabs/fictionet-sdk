@@ -636,8 +636,9 @@ inductive Result where
   | failed (why : Failure)
   deriving DecidableEq, Repr
 
-/-- Each outstanding transmission is retained until this stage completes,
-so delayed responses to earlier transmissions remain usable (RFC 1035 7.3).
+/-- Each outstanding transmission is retained until this stage completes
+or a response to it is processed (RFC 7766 section 7), so delayed responses
+to earlier transmissions remain usable (RFC 1035 7.3).
 The UDP size offer belongs to this transmission, never to a server cache. -/
 structure Attempt where
   route : Route
@@ -1084,11 +1085,13 @@ def ageRecords (milliseconds : Nat) (rs : List RR) : List RR :=
     { r with ttlRaw := ⟨remaining % 2^31, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩ }
 
 /-- RFC 2181 section 9: ignore truncated data; use larger capacity if any
-exists. RFC 6891 section 6.2.2: required extensions cannot silently vanish.
+exists. A UDP query without OPT is limited to 512 octets whatever size is
+configured, so its truncated reply always goes to TCP.
+RFC 6891 section 6.2.2: required extensions cannot silently vanish.
 RFC 2308 section 2: distinguish absence, referrals and canonical continuations. -/
 def classify (cfg : Config) (now : Nat) (p : Pending) (m : Message) : ReplyAction :=
   if m.header.tc then
-    if p.tcp || p.udpSize.val == 65535 then .finish (.failed .truncated) else .tcp
+    if p.tcp || (p.edns && p.udpSize.val == 65535) then .finish (.failed .truncated) else .tcp
   else if m.rcode = 16 || (p.edns && m.opt?.isNone &&
       (m.rcode = 1 || m.rcode = 4 || p.request.edns == .required)) then .ednsFailure
   else if m.rcode != 0 && m.rcode != 3 then .serverFault
@@ -1263,6 +1266,16 @@ def removeServer (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) : S
         remaining := p.remaining - 1 }
     else x }
 
+/-- RFC 7766 section 7: a processed response takes the query it answers
+out of the in-flight transmissions, so a repeated copy of it matches
+nothing and cannot spend the lookup's work again. -/
+def consumeAttempt (s : State) (p : Pending) (route : Route) (m : Message) : State :=
+  { s with lookups := s.lookups.map fun x =>
+    if x.request.handle = p.request.handle then
+      { x with attempts := x.attempts.filter fun a =>
+          !(a.route == route && a.id == m.header.id) }
+    else x }
+
 /-- RFC 2181 section 4 and RFC 7766 section 7: identify the replying server
 from the actual packet or connection, never from DNS record content. -/
 def remoteFor (s : State) : Route → Option Endpoint
@@ -1317,7 +1330,8 @@ inductive Receive (cfg : Config) (route : Route) (m : Message) (size : Nat) : St
   | serverFault (s : State) (p : Pending) (e : Endpoint) (immediate : Bool) :
       ReplyMatches s route m p size → classify cfg s.now p m = .serverFault →
       remoteFor s route = some e →
-      Receive cfg route m size s (removeServer (recordRtt s p route) p e immediate)
+      Receive cfg route m size s
+        (consumeAttempt (removeServer (recordRtt s p route) p e immediate) p route m)
   | ednsFallback (s : State) (p : Pending) :
       ReplyMatches s route m p size → classify cfg s.now p m = .ednsFailure →
       p.request.edns = .optional →
@@ -2991,6 +3005,22 @@ theorem sameHeld_removeServer (s : State) (p : Pending) (e : Endpoint) (immediat
   split
   · exact sameHeld_finish s p _
   · exact sameHeld_of rfl rfl rfl
+
+theorem sameHeld_consumeAttempt (s : State) (p : Pending) (route : Route) (m : Message) :
+    SameHeld s (consumeAttempt s p route m) :=
+  sameHeld_of rfl rfl rfl
+
+/-- Every lookup after `consumeAttempt` is a lookup from before, with some
+of its attempts taken out. -/
+theorem consumeAttempt_mem {s : State} {p : Pending} {route : Route} {m : Message} {q : Pending}
+    (h : q ∈ (consumeAttempt s p route m).lookups) :
+    ∃ x ∈ s.lookups, q = x ∨ ∃ f : Attempt → Bool,
+      q = { x with attempts := x.attempts.filter f } := by
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp h
+  refine ⟨x, hx, ?_⟩
+  split
+  · exact Or.inr ⟨_, rfl⟩
+  · exact Or.inl rfl
 
 theorem sameHeld_serviceOne {cfg : Config} {p : Pending} {s t : State}
     (h : ServiceOne cfg p s t) : SameHeld s t := by

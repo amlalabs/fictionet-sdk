@@ -300,8 +300,12 @@ theorem receive_aliasesBounded {cfg : Config} {r : Route} {m : Dns.Message}
     · exact aliasBound_remaining (hs p hp.1) 1
     · exact aliases_recordRtt hs p r x hx
   | serverFault p e immediate hp =>
-    exact aliases_removeServer (aliases_recordRtt hs p r)
+    have hrem := aliases_removeServer (aliases_recordRtt hs p r)
       (by rw [recordRtt_lookups]; exact hp.1) e immediate
+    intro q hq
+    obtain ⟨x, hx, rfl | ⟨f, rfl⟩⟩ := consumeAttempt_mem hq
+    · exact hrem q hx
+    · exact hrem x hx
   | ednsFail p => exact aliases_finish (aliases_recordRtt hs p r) p _
   | _ => exact hs
 
