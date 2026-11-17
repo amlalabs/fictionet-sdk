@@ -1259,6 +1259,8 @@ def committedBinding (reply : Message) : Binding where
   pool := 0
   committedAt := 0
   expires := some 3600000
+  renewalTime := reply.renewalTime
+  rebindingTime := reply.rebindingTime
   active := true
   parameters := reply.parameters
 
