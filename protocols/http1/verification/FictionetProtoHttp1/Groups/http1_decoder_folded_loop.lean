@@ -14,7 +14,7 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_stop
 public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
-public import FictionetProtoHttp1.Groups.http1_head_spaces_over_loop
+public import FictionetProtoHttp1.Groups.http1_head_move_down_loop
 public import FictionetProtoHttp1.Groups.http1_head_follows
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -149,6 +149,9 @@ def http1.decoder.Decoder.response_done
             buffer := a1
         } out (http1.decoder.Event.RejectedResponse error)
         http1.head.After.Close
+  | http1.lines.Found.EndOver _ =>
+    http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
+      none) http1.head.After.Close
   | http1.lines.Found.BareLf =>
     http1.decoder.Decoder.stop self out (http1.decoder.Event.RejectedResponse
       none) http1.head.After.Close

@@ -95,6 +95,8 @@ def http1.lines.Scanner.scan_loop
           http1.lines.Found.More true
       | http1.lines.Found.End _ =>
         http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
+      | http1.lines.Found.EndOver _ =>
+        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
       | http1.lines.Found.BareLf =>
         http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
           http1.lines.Found.BareLf false
@@ -121,6 +123,7 @@ def http1.lines.Scanner.scan
   match found with
   | http1.lines.Found.More => ok (http1.lines.Found.More, self1, rows1)
   | http1.lines.Found.End _ => ok (found, self1, rows1)
+  | http1.lines.Found.EndOver _ => ok (found, self1, rows1)
   | http1.lines.Found.BareLf =>
     let «end» ← lift (core.num.Usize.wrapping_add self1.at 1#usize)
     if self1.started

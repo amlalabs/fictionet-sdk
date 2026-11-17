@@ -113,6 +113,8 @@ pub(super) enum Found {
     More,
     /// The section ends after this many octets, within its limits.
     End(usize),
+    /// The section ends after this many octets, and is over its limit.
+    EndOver(usize),
     /// An LF with no CR before it: no line can end here, so no head can
     /// (`Lines` with `lfAlone = false`).
     BareLf,
@@ -309,7 +311,7 @@ impl Scanner {
         if empty {
             let size = if bounds.counts_end { next } else { line };
             if size.wrapping_sub(self.section) > bounds.max_section {
-                return Found::TooLarge;
+                return Found::EndOver(next);
             }
             return Found::End(next);
         }

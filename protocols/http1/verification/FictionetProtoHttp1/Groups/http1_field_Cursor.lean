@@ -3,8 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_class_part
+public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_lines_row
+public import FictionetProtoHttp1.Groups.http1_field_Options
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,35 +31,61 @@ structure http1.field.Cursor where
   «end» : Std.Usize
   next : Std.Usize
 
-/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::line]:
+/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::token]:
     Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.Cursor.line
-  (self : http1.field.Cursor) (rows : Slice http1.lines.Row) :
-  Result http1.field.Cursor
+def http1.field.Cursor.token
+  (self : http1.field.Cursor) («section» : Slice Std.U8) :
+  Result ((Std.Usize × Std.Usize) × http1.field.Cursor)
   := do
-  if self.next = 0#usize
-  then ok self
-  else
-    let i ← lift (core.num.Usize.wrapping_sub self.next 1#usize)
-    let line ← http1.lines.row rows i
-    let i1 ← lift (UScalar.cast .Usize line.value_start)
-    let i2 ← lift (UScalar.cast .Usize line.value_end)
-    let i3 ← lift (UScalar.cast .Usize line.next)
-    ok { «at» := i1, «end» := i2, next := i3 }
+  let s ← http1.class.part «section» self.at self.end
+  let count ←
+    fictionet_codec.ascii.leading_short
+      fictionet_codec.ascii.Token.Insts.Fictionet_codecAsciiClass s
+  let i ← lift (core.num.Usize.wrapping_add self.at count)
+  ok ((self.at, i), { self with «at» := i })
 
-/-- [fictionet_proto_http1::http1::field::{fictionet_proto_http1::http1::field::Cursor}::bump]:
+/-- [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}::member]:
     Source: 'protocols/http1/src/http1/field.rs' -/
-def http1.field.Cursor.bump
-  (self : http1.field.Cursor) (rows : Slice http1.lines.Row) :
-  Result http1.field.Cursor
+def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
+  (self : http1.field.Options) («section» : Slice Std.U8)
+  (_rows : Slice http1.lines.Row) (cursor : http1.field.Cursor) :
+  Result (Bool × http1.field.Options × http1.field.Cursor)
   := do
-  if self.at < self.end
-  then
-    let i ← lift (core.num.Usize.wrapping_add self.at 1#usize)
-    ok { self with «at» := i }
-  else
-    if self.next != 0#usize
-    then http1.field.Cursor.line self rows
-    else ok self
+  let ((start, «end»), cursor1) ←
+    http1.field.Cursor.token cursor «section»
+  let option ← http1.class.part «section» start «end»
+  let s ←
+    lift (Array.to_slice
+      (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+  let b ← http1.class.same option s
+  let self1 ← if b
+                then ok { self with close := true }
+                else ok self
+  let s1 ←
+    lift (Array.to_slice
+      (Array.make 10#usize [
+        107#u8, 101#u8, 101#u8, 112#u8, 45#u8, 97#u8, 108#u8, 105#u8, 118#u8,
+        101#u8
+        ]))
+  let b1 ← http1.class.same option s1
+  let self2 ← if b1
+                then ok { self1 with keep_alive := true }
+                else ok self1
+  ok («end» != start, self2, cursor1)
+
+/-- Trait declaration: [fictionet_proto_http1::http1::field::Member]
+    Source: 'protocols/http1/src/http1/field.rs' -/
+structure http1.field.Member (Self : Type _) where
+  member : Self → Slice Std.U8 → Slice http1.lines.Row →
+    http1.field.Cursor → Result (Bool × Self × http1.field.Cursor)
+
+/-- Trait implementation: [fictionet_proto_http1::http1::field::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::field::Options}]
+    Source: 'protocols/http1/src/http1/field.rs' -/
+@[reducible]
+def http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember :
+  http1.field.Member http1.field.Options := {
+  member :=
+    http1.field.Options.Insts.Fictionet_proto_http1Http1FieldMember.member
+}
 
 end fictionet_proto_http1

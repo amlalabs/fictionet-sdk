@@ -99,12 +99,12 @@ fn sendable(version: Version) -> bool {
     (version.major == 1) & (version.minor <= 1)
 }
 
-/// The upper-case hex digit of `value`, which is below 16.
+/// The lower-case hex digit of `value`, which is below 16.
 fn hex_digit(value: u8) -> u8 {
     if value < 10 {
         return b'0'.wrapping_add(value);
     }
-    b'A'.wrapping_add(value.wrapping_sub(10))
+    b'a'.wrapping_add(value.wrapping_sub(10))
 }
 
 /// `chunk-size CRLF` for `size` into `out`: `1*HEXDIG` with no leading zero

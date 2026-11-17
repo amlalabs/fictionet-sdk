@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_class_at
+public import FictionetProtoHttp1.Groups.http1_class_put
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,15 +29,22 @@ def http1.class.keep
   Result (Slice Std.U8)
   := do
   let i := Slice.len bytes
-  let i1 ← lift (core.num.Usize.wrapping_add «to» i)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeUsizeSlice
-      Std.U8) room { start := «to», «end» := i1 }
-  match o with
-  | none => ok (get_mut_back none)
-  | some space =>
-    let space1 ←
-      core.slice.Slice.copy_from_slice core.marker.CopyU8 space bytes
-    ok (get_mut_back (some space1))
+  if i = 1#usize
+  then
+    let i1 ← http1.class.at bytes 0#usize
+    let i2 ← lift (UScalar.cast .U8 i1)
+    http1.class.put room «to» i2
+  else
+    let i1 := Slice.len bytes
+    let i2 ← lift (core.num.Usize.wrapping_add «to» i1)
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeUsizeSlice
+        Std.U8) room { start := «to», «end» := i2 }
+    match o with
+    | none => ok (get_mut_back none)
+    | some space =>
+      let space1 ←
+        core.slice.Slice.copy_from_slice core.marker.CopyU8 space bytes
+      ok (get_mut_back (some space1))
 
 end fictionet_proto_http1

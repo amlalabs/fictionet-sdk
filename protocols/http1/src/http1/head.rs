@@ -121,6 +121,8 @@ pub enum RequestError {
     UnknownCoding,
     /// The chunked coding has parameters (RFC 9112 7.1).
     ChunkedParams,
+    /// A compression coding has parameters (RFC 9112 7.2).
+    CompressionParams,
     /// The chunked body is malformed (RFC 9112 7.1).
     BadChunked,
     /// The request-line is invalid (RFC 9112 3).
@@ -269,6 +271,8 @@ pub(super) struct Framed {
     pub(super) chunked_params: bool,
     /// Codings named chunked.
     pub(super) chunked: usize,
+    /// A compression coding has parameters (`compressionHasParams`).
+    pub(super) compression_params: bool,
 }
 
 pub(super) fn framing(
@@ -286,6 +290,7 @@ pub(super) fn framing(
         unknown: false,
         chunked_params: false,
         chunked: 0,
+        compression_params: false,
     };
     let lengths = first_of(section, CONTENT_LENGTH);
     let codings = first_of(section, TRANSFER_ENCODING);
@@ -301,6 +306,7 @@ pub(super) fn framing(
         }
         out.chunked_params = found.chunked_params;
         out.chunked = found.chunked;
+        out.compression_params = found.compression_params;
         if found.chunked_final {
             out.kind = Ok(BodyKind::Chunked);
             out.codings = found.count.wrapping_sub(1);
@@ -381,6 +387,9 @@ impl RequestHead {
 pub(super) enum Extent {
     /// All of it, within the limits.
     Whole,
+    /// All of it, and its field section is over the header limit
+    /// (`headerTooLargeAt` on a complete head).
+    WholeOver,
     /// Its start, up to the octet that passed the header limits
     /// (`headerTooLargeAt`).
     Over,
@@ -458,25 +467,33 @@ fn settled(
     None
 }
 
-/// The errors of a head that decodes, in the order reported: first those
-/// with an exactly required status (`ErrorExactStatus`: Host, and the
-/// framing errors of RFC 9112 6.3 items 4 and 5), then the other mandatory
-/// ones, then the optional ones this reader acts on (`ErrorOptional`).
-fn decoded(
-    head: &RequestHead,
-    line: &RequestLine,
-    framed: &Framed,
-    host: bool,
-    limits: &Limits,
-) -> Option<RequestError> {
+/// The errors with an exactly required status (`ErrorExactStatus`) of a
+/// head that decodes: the Host rules (RFC 9112 3.2), then the framing errors
+/// of RFC 9112 6.3 items 4 and 5.
+fn exact_error(framed: &Framed, host: bool) -> Option<RequestError> {
     if !host {
         return Some(RequestError::Host);
     }
+    match framed.kind {
+        Err(FramingError::BothClTe) => None,
+        Err(FramingError::RepeatedCl) => None,
+        Err(error) => Some(RequestError::Framing(error)),
+        Ok(_) => None,
+    }
+}
+
+/// The other errors of a head that decodes, in the order reported: the
+/// mandatory ones (`ErrorOptional` false), then the optional ones this
+/// reader answers. An Expect member it does not know and a chunked body
+/// without Content-Length are not refused.
+fn other_error(
+    head: &RequestHead,
+    line: &RequestLine,
+    framed: &Framed,
+    limits: &Limits,
+) -> Option<RequestError> {
     if let Err(error) = framed.kind {
-        match error {
-            FramingError::BothClTe | FramingError::RepeatedCl => {}
-            _ => return Some(RequestError::Framing(error)),
-        }
+        return Some(RequestError::Framing(error));
     }
     let target = &line.target;
     if matches!(target.form, Form::Authority) & !target.port_ok {
@@ -486,23 +503,23 @@ fn decoded(
     if target.http & !named {
         return Some(RequestError::HttpEmptyHost);
     }
-    if let Err(error) = framed.kind {
-        return Some(RequestError::Framing(error));
+    if head.version.major != 1 {
+        return Some(RequestError::VersionNotSupported);
     }
     if line.method_end > limits.max_method {
         return Some(RequestError::MethodTooLong);
     }
-    if framed.chunked_params {
-        return Some(RequestError::ChunkedParams);
-    }
-    if framed.unknown {
-        return Some(RequestError::UnknownCoding);
-    }
     if target.http & target.userinfo {
         return Some(RequestError::Userinfo);
     }
-    if head.version.major != 1 {
-        return Some(RequestError::VersionNotSupported);
+    if framed.chunked_params {
+        return Some(RequestError::ChunkedParams);
+    }
+    if framed.compression_params {
+        return Some(RequestError::CompressionParams);
+    }
+    if framed.unknown {
+        return Some(RequestError::UnknownCoding);
     }
     if framed.exceeds {
         return Some(RequestError::ContentTooLarge);
@@ -510,13 +527,51 @@ fn decoded(
     None
 }
 
+/// What the fields of a request head that decodes say beyond its framing:
+/// whether the server closes after its response (`closeRequired`), the
+/// expectations (`hasExpect100`), and the host information (`hostInfoOf`).
+fn request_facts(
+    bytes: &[u8],
+    rows: &[Row],
+    section: &Section,
+    line: &RequestLine,
+    base: usize,
+    head: &mut RequestHead,
+) {
+    let coded = lines_of(section, TRANSFER_ENCODING) != 0;
+    let both = (lines_of(section, CONTENT_LENGTH) != 0) & coded;
+    let old = line.version.is_10() & coded;
+    head.close = both | old | !persists(bytes, rows, section, line.version);
+    let expected = expect(bytes, rows, first_of(section, EXPECT), false);
+    head.expect_continue = expected.continue_100;
+    head.expect_other = expected.other;
+    let target = &line.target;
+    head.host_info = match target.form {
+        Form::Absolute => Some(span(
+            base.wrapping_add(target.host_start),
+            base.wrapping_add(target.info_end),
+        )),
+        _ => host_field(rows, first_of(section, HOST)),
+    };
+}
+
 /// A request head: `bytes` holds it from its first octet, and `lines` and
 /// `rows` are what the scanner found in it: the start-line (if it was read
 /// to its end) and the field lines. Writes what it read to `head` and
-/// gives the one outcome (`RequestErrorAt` and the precedence of
-/// `ServerAllowedUnder`: an error with an exact status, then one with a
-/// required status class, then another mandatory one, then an optional
-/// one).
+/// gives the one outcome, the first that applies (`RequestErrorAt`, in an
+/// order that keeps the precedence of `ServerAllowedUnder`: an error with
+/// an exact status before one with a required status class, before another
+/// mandatory one, before an optional one):
+///
+/// 1. `targetTooLong`, `wsBeforeColon`, `obsFold`;
+/// 2. for a head that is not whole: `headerTooLarge` when a limit is
+///    passed, nothing when the stream ended;
+/// 3. for a head that decodes: `host`, then the framing errors of RFC 9112
+///    6.3 items 4 and 5;
+/// 4. `headerTooLarge`, for a whole head over its limit;
+/// 5. for a head that does not decode: `badRequestLine` when the
+///    request-line is not valid, else `malformed`;
+/// 6. the errors of `other_error`.
 pub(super) fn request_head(
     bytes: &[u8],
     lines: &Scanner,
@@ -541,21 +596,26 @@ pub(super) fn request_head(
         return Verdict::Rejected(RequestError::Malformed);
     }
     let section = field_section(bytes, rows, count);
-    let whole = matches!(extent, Extent::Whole);
+    let whole = matches!(extent, Extent::Whole | Extent::WholeOver);
+    let over = matches!(extent, Extent::WholeOver);
     if let Some(error) = settled(&line, &section, limits, named, whole) {
         return Verdict::Rejected(error);
     }
     if matches!(extent, Extent::Over) {
         return Verdict::Rejected(RequestError::HeaderTooLarge);
     }
-    if started & !line.valid {
-        return Verdict::Rejected(RequestError::BadRequestLine);
-    }
-    if section.bad | section.ws_colon | section.continuation {
-        return Verdict::Rejected(RequestError::Malformed);
-    }
     if !whole {
         return Verdict::Unfinished;
+    }
+    let lines_ok = !(section.bad | section.ws_colon | section.continuation);
+    if !(line.valid & lines_ok) {
+        if over {
+            return Verdict::Rejected(RequestError::HeaderTooLarge);
+        }
+        if !line.valid {
+            return Verdict::Rejected(RequestError::BadRequestLine);
+        }
+        return Verdict::Rejected(RequestError::Malformed);
     }
     let framed = framing(bytes, rows, &section, true, false, config.max_content);
     let host = host_ok(bytes, rows, &section, line.version);
@@ -563,22 +623,14 @@ pub(super) fn request_head(
         head.kind = kind;
     }
     head.codings = framed.codings;
-    let both =
-        (lines_of(&section, CONTENT_LENGTH) != 0) & (lines_of(&section, TRANSFER_ENCODING) != 0);
-    let old = line.version.is_10() & (lines_of(&section, TRANSFER_ENCODING) != 0);
-    head.close = both | old | !persists(bytes, rows, &section, line.version);
-    let expected = expect(bytes, rows, first_of(&section, EXPECT), false);
-    head.expect_continue = expected.continue_100;
-    head.expect_other = expected.other;
-    let target = &line.target;
-    head.host_info = match target.form {
-        Form::Absolute => Some(span(
-            base.wrapping_add(target.host_start),
-            base.wrapping_add(target.info_end),
-        )),
-        _ => host_field(rows, first_of(&section, HOST)),
-    };
-    match decoded(head, &line, &framed, host, limits) {
+    request_facts(bytes, rows, &section, &line, base, head);
+    if let Some(error) = exact_error(&framed, host) {
+        return Verdict::Rejected(error);
+    }
+    if over {
+        return Verdict::Rejected(RequestError::HeaderTooLarge);
+    }
+    match other_error(head, &line, &framed, limits) {
         Some(error) => Verdict::Rejected(error),
         None => Verdict::Head,
     }
@@ -726,46 +778,64 @@ pub(super) fn response_head(
     }
 }
 
-/// Replaces each obs-fold of a response head with SP (RFC 9112 5.2; a user
-/// agent must; `Unfold`, `joinFold`): the whitespace that ends a line, its
-/// CRLF and the whitespace that starts the next line all become SP, which
-/// joins the two lines into one. A whitespace-led first line stays, and the
-/// head is then refused (`DropLeadingWs`). Gives the new count of rows.
+/// Replaces each obs-fold of a response head or trailer section with one
+/// SP (RFC 9112 5.2; a user agent must; `Unfold`, `joinFold` with one SP):
+/// a line that starts with whitespace is joined to the line before it, as
+/// that line without its closing whitespace, SP, and this line without its
+/// leading whitespace. The lines are moved down in `bytes` to close the
+/// gaps, and `rows` name them where they now are. A whitespace-led first
+/// line stays, and the head is then refused (`DropLeadingWs`). Gives the
+/// new count of rows.
 pub(super) fn unfold(bytes: &mut [u8], rows: &mut [Row], count: usize) -> usize {
     let mut kept = 0usize;
+    // Where the next line goes: after the last one and its CRLF.
+    let mut next = row(rows, 0).start as usize;
     let mut i = 0usize;
     while i < count {
         let line = row(rows, i);
-        let first = at(bytes, line.start as usize);
+        let start = line.start as usize;
+        let end = line.end as usize;
+        let first = at(bytes, start);
         let folds = ((first == b' ' as u16) | (first == b'\t' as u16)) & (kept != 0);
         if folds {
             let last = kept.wrapping_sub(1);
             let mut joined = row(rows, last);
-            // From the end of the line without its closing whitespace
-            // (`dropWsRight`) to the first octet of the next line that is
-            // not whitespace (`dropWsLeft`).
-            let from = trimmed(bytes, joined.start as usize, joined.end as usize);
-            let lead = spaces(part(bytes, 0, line.end as usize), line.start as usize);
-            let to = (line.start as usize).wrapping_add(lead);
-            spaces_over(bytes, from, to);
-            joined.end = line.end;
+            let join = trimmed(bytes, joined.start as usize, joined.end as usize);
+            let from = start.wrapping_add(spaces(part(bytes, 0, end), start));
+            put(bytes, join, b' ');
+            let to = join.wrapping_add(1);
+            move_down(bytes, from, end, to);
+            joined.end = to.wrapping_add(end.wrapping_sub(from)) as u32;
             joined.clean &= line.clean;
             joined.bare_cr |= line.bare_cr;
             set_row(rows, last, joined);
+            next = (joined.end as usize).wrapping_add(2);
         } else {
-            set_row(rows, kept, line);
+            let mut moved = line;
+            move_down(bytes, start, end, next);
+            moved.start = next as u32;
+            moved.end = next.wrapping_add(end.wrapping_sub(start)) as u32;
+            set_row(rows, kept, moved);
             kept = kept.wrapping_add(1);
+            next = (moved.end as usize).wrapping_add(2);
         }
         i = i.wrapping_add(1);
     }
     kept
 }
 
-/// Writes SP over `bytes[from..to]`.
-fn spaces_over(bytes: &mut [u8], from: usize, to: usize) {
+/// Moves `bytes[from..end]` down to start at `to`, which is not after
+/// `from`.
+fn move_down(bytes: &mut [u8], from: usize, end: usize, to: usize) {
+    if to == from {
+        return;
+    }
     let mut i = from;
-    while i < to {
-        put(bytes, i, b' ');
+    let mut j = to;
+    while i < end {
+        let byte = at(bytes, i) as u8;
+        put(bytes, j, byte);
         i = i.wrapping_add(1);
+        j = j.wrapping_add(1);
     }
 }

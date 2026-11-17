@@ -49,6 +49,7 @@ inductive http1.head.RequestError where
 | Framing : http1.head.FramingError → http1.head.RequestError
 | UnknownCoding : http1.head.RequestError
 | ChunkedParams : http1.head.RequestError
+| CompressionParams : http1.head.RequestError
 | BadChunked : http1.head.RequestError
 | BadRequestLine : http1.head.RequestError
 | VersionNotSupported : http1.head.RequestError

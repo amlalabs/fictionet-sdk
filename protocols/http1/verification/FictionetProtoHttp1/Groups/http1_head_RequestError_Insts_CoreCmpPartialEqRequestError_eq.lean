@@ -61,6 +61,7 @@ def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq
           __arg1_0
       | http1.head.RequestError.UnknownCoding => ok true
       | http1.head.RequestError.ChunkedParams => ok true
+      | http1.head.RequestError.CompressionParams => ok true
       | http1.head.RequestError.BadChunked => ok true
       | http1.head.RequestError.BadRequestLine => ok true
       | http1.head.RequestError.VersionNotSupported => ok true
@@ -68,6 +69,7 @@ def http1.head.RequestError.Insts.CoreCmpPartialEqRequestError.eq
       | http1.head.RequestError.Malformed => ok true
     | http1.head.RequestError.UnknownCoding => ok true
     | http1.head.RequestError.ChunkedParams => ok true
+    | http1.head.RequestError.CompressionParams => ok true
     | http1.head.RequestError.BadChunked => ok true
     | http1.head.RequestError.BadRequestLine => ok true
     | http1.head.RequestError.VersionNotSupported => ok true
