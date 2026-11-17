@@ -85,6 +85,7 @@ def coreNext (c : Config) (s : Connection) : Event → Connection
   | .sectionPrefix id push pfx => receiveSectionPrefix c s id push pfx
   | .sectionRequired id push encoded => receiveSectionRequired c s id push encoded
   | .sectionComplete id sec duplicates excess repair => receiveSectionComplete c s id sec duplicates excess repair
+  | .sectionTooLarge id _ => receiveSectionTooLarge c s id
   | .encoder id i => receiveEncoder c s id i
   | .decoder id i => receiveDecoder s id i
   | .malformed id fault => faultResult c s id fault false
