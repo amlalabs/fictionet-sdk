@@ -169,17 +169,6 @@ theorem observe_suppressed (probes : Nat) (s : State) (counts : Counts) (o : Opt
     · simp only [ite_eq_right guard] at different
       exact False.elim (different rfl)
 
-/-- A forwarded observation is the exact observation of the core step.
-Suppressing a network request does not authorize replacing any output. -/
-theorem observe_forwarded (probes : Nat) (s : State) (counts : Counts)
-    (o : Option Output) (output : Output)
-    (forwarded : (observe probes s counts o).1 = some output) : o = some output := by
-  by_cases same : (observe probes s counts o).1 = o
-  · exact same.symm.trans forwarded
-  · obtain ⟨_, _, _, _, _, _, suppressed⟩ := observe_suppressed probes s counts o same
-    rw [suppressed] at forwarded
-    cases forwarded
-
 /-- Network loss is separate from the RFC engine observation. A loss here
 is exactly a suppressed broadcast resolution request, never a reply, a
 unicast poll, or an application/failure indication. -/
@@ -217,7 +206,7 @@ theorem settle_observations (probes : Nat) (s : GiveUp) (c : Choices) :
 /-- This closes both the state and observation sides of GiveUp. The
 original engine output remains in the core trace even if the world loses
 its broadcast request; the only additional input is explicit failure advice. -/
-theorem giveUp_preserves (probes : Nat) (s : GiveUp) (a : Action) (c : Choices) :
+theorem giveUp_world_preserves (probes : Nat) (s : GiveUp) (a : Action) (c : Choices) :
     ∃ coreOutput middle advice observations,
       Transition s.engine a coreOutput middle ∧
       Run middle advice observations (giveUpStep probes s a c).2.engine ∧
@@ -237,7 +226,7 @@ theorem giveUp_preserves (probes : Nat) (s : GiveUp) (a : Action) (c : Choices) 
 #print axioms giveUp_memory
 #print axioms giveUp_step_run
 #print axioms observe_suppressed
-#print axioms giveUp_preserves
+#print axioms giveUp_world_preserves
 
 inductive AdapterOutput where
   | core (output : Output)
@@ -348,7 +337,7 @@ def LossyWorldTransition (s : State) (a : Action) (delivered : Option AdapterOut
 
 /-- The executable stack preserves the full core trace, including the
 original attempted input when the outer world discards a refusal. -/
-theorem stacked_preserves (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices) :
+theorem stacked_world_preserves (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices) :
     LossyWorldTransition s.inner.engine a (dropWhenFullStep probes s a c).1
       (dropWhenFullStep probes s a c).2.inner.engine := by
   unfold dropWhenFullStep
@@ -370,7 +359,7 @@ theorem stacked_preserves (probes : Nat) (s : DropWhenFull) (a : Action) (c : Ch
       · exact ⟨some .busy, s.inner.engine, [], [], ⟨c, core.1⟩, .nil _,
           Or.inl rfl, .return6 packet input⟩
     · obtain ⟨original, middle, advice, observations, first, tail, shape, _, delivery⟩ :=
-        giveUp_preserves probes s.inner a c
+        giveUp_world_preserves probes s.inner a c
       exact ⟨original, middle, advice, observations, first, tail, shape, .request delivery⟩
 
 theorem delivery_forwarded {a : Action} {original : Option Output}
@@ -390,7 +379,7 @@ fields of an actual core observation from this very external action. -/
 theorem stacked_forwarded (probes : Nat) (s : DropWhenFull) (a : Action) (c : Choices)
     (output : Output) (forwarded : (dropWhenFullStep probes s a c).1 = some (.core output)) :
     ∃ middle, Transition s.inner.engine a (some output) middle := by
-  obtain ⟨original, middle, _, _, first, _, _, delivery⟩ := stacked_preserves probes s a c
+  obtain ⟨original, middle, _, _, first, _, _, delivery⟩ := stacked_world_preserves probes s a c
   rw [forwarded] at delivery
   have same := delivery_forwarded delivery output rfl
   exact ⟨middle, same ▸ first⟩
@@ -403,11 +392,11 @@ theorem stacked_core_steps (probes : Nat) (s : DropWhenFull) (a : Action) (c : C
       (a :: advice).length ≤ 2 ∧
       (advice = [] ∨ ∃ destination, advice = [.arpFailure destination]) := by
   obtain ⟨original, middle, advice, observations, first, tail, shape, _⟩ :=
-    stacked_preserves probes s a c
+    stacked_world_preserves probes s a c
   refine ⟨advice, original :: observations, .cons first tail, ?_, shape⟩
   rcases shape with rfl | ⟨_, rfl⟩ <;> simp
 
-#print axioms stacked_preserves
+#print axioms stacked_world_preserves
 #print axioms stacked_forwarded
 #print axioms stacked_core_steps
 
@@ -537,7 +526,7 @@ theorem runStacked_preserves (probes : Nat) (s : DropWhenFull)
   induction events generalizing s with
   | nil => exact .nil _
   | cons event events ih =>
-    exact .cons (stacked_preserves probes s event.1 event.2) (ih _)
+    exact .cons (stacked_world_preserves probes s event.1 event.2) (ih _)
 
 theorem runStacked_execution (probes : Nat) (s : DropWhenFull)
     (events : List (Action × Choices)) :
