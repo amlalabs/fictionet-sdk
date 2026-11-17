@@ -25,6 +25,41 @@ theorem full_receive_blocked {c : ClientConfig} {r : Entropy} {s t : ClientState
       subst same
       exact ⟨rfl, ClientCapacity.quiet_pump pump quiet⟩
 
+/-- Provider admission is not an arbitrary predicate: every allowed raw
+receive with room, after due work is finished, consumes the input. -/
+theorem room_receive_consumed {c : ClientConfig} {r : Entropy} {s t : ClientState}
+    {m : Message} {observation : ClientObservation}
+    (quiet : timerKind c s = none) (room : ClientRoom c s)
+    (step : ClientTransition c r s (.receive m) observation t) :
+    observation = .consumed := by
+  cases step with
+  | step operation _ =>
+    cases operation with
+    | receive => rfl
+    | fullReceive before full =>
+      have same := ClientCapacity.quiet_pump before quiet
+      subst same
+      exact False.elim (full room)
+
+/-- The actual example model has exactly the raw admission boundary.
+The engine's enabled-action premise is its existing interface premise;
+no free acceptance function is supplied by the adapter. -/
+theorem model_receive_admission {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {m : Message} (quiet : timerKind c s = none)
+    (enabled : ∃ observation next, ClientTransition c r s (.receive m) observation next) :
+    ((Satisfiable.client c).step r s (.receive m)).1 = .consumed ↔ ClientRoom c s := by
+  classical
+  have actual := Satisfiable.clientStep_spec enabled
+  constructor
+  · intro consumed
+    change (Satisfiable.clientStep c r s (.receive m)).1 = .consumed at consumed
+    by_contra full
+    have blocked := (full_receive_blocked quiet full actual).1
+    rw [consumed] at blocked
+    cases blocked
+  · intro room
+    exact room_receive_consumed quiet room actual
+
 /-- An admitted matching offer is appended by the protocol contract;
 it cannot be represented by the blocked raw step's unchanged state. -/
 theorem accepted_offer_changes_state (s t : Dhcp.ClientState) (m : Dhcp.Message)
@@ -56,6 +91,8 @@ theorem blocked_receive_not_accepted_offer {c : ClientConfig} {r : Entropy}
     (congrArg view same)
 
 #print axioms full_receive_blocked
+#print axioms room_receive_consumed
+#print axioms model_receive_admission
 #print axioms accepted_offer_changes_state
 #print axioms blocked_receive_not_accepted_offer
 
