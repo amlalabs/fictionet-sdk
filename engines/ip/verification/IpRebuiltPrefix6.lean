@@ -64,17 +64,16 @@ theorem rebuild_base_payload6 (cfg : Config) (p out : Bytes) (limit fp field cod
   simp only [length, UInt8.toNat_ofNat']
   omega
 
-theorem rebuild_wellFormed6 (cfg : Config) (p out : Bytes) (limit fp field code : Nat) (lm : Bool)
-    (long : 40 ≤ fp) (inside : fp ≤ p.length) (low : 6 ≤ field)
-    (version : v6Version p = 6) (small : fp - 40 + out.length ≤ 65535) :
-    WellFormed6 (rebuildEcn6 (zero6of cfg p limit fp field lm) out code) := by
+theorem rebuild_payload6 (cfg : Config) (p out : Bytes) (limit fp field code : Nat) (lm : Bool)
+    (long : 40 ≤ fp) (inside : fp ≤ p.length) (small : fp - 40 + out.length ≤ 65535) :
+    payloadLength6 (rebuildEcn6 (zero6of cfg p limit fp field lm) out code) =
+      fp - 40 + out.length := by
   let q := rebuildEcn6 (zero6of cfg p limit fp field lm) out code
   have length : q.length = fp + out.length := by
     rw [Reassembly6.rebuildEcn6_length, zero6of_header_length cfg p limit fp field lm inside]
   have base : v6PayloadLength q = fp - 40 + out.length :=
     rebuild_base_payload6 cfg p out limit fp field code lm long inside small
-  change WellFormed6 q
-  refine ⟨by omega, (rebuild_version6 cfg p out limit fp field code lm long inside low).trans version, ?_⟩
+  change payloadLength6 q = fp - 40 + out.length
   unfold payloadLength6 v6PacketPayloadLength
   by_cases empty : v6PayloadLength q = 0
   · have qlength : q.length = 40 := by omega
@@ -85,12 +84,22 @@ theorem rebuild_wellFormed6 (cfg : Config) (p out : Bytes) (limit fp field code 
     simp only [Option.map_none, Option.getD_none]
     omega
   · rw [ite_eq_right empty, base]
-    omega
+
+theorem rebuild_wellFormed6 (cfg : Config) (p out : Bytes) (limit fp field code : Nat) (lm : Bool)
+    (long : 40 ≤ fp) (inside : fp ≤ p.length) (low : 6 ≤ field)
+    (version : v6Version p = 6) (small : fp - 40 + out.length ≤ 65535) :
+    WellFormed6 (rebuildEcn6 (zero6of cfg p limit fp field lm) out code) := by
+  have length := Reassembly6.rebuildEcn6_length (zero6of cfg p limit fp field lm) out code
+  rw [zero6of_header_length cfg p limit fp field lm inside] at length
+  refine ⟨by omega, (rebuild_version6 cfg p out limit fp field code lm long inside low).trans version, ?_⟩
+  rw [rebuild_payload6 cfg p out limit fp field code lm long inside small]
+  omega
 
 #print axioms rebuild_prefix_bytes6
 #print axioms rebuild_next_field6
 #print axioms rebuild_version6
 #print axioms rebuild_base_payload6
+#print axioms rebuild_payload6
 #print axioms rebuild_wellFormed6
 
 end IpSpec.Interface
