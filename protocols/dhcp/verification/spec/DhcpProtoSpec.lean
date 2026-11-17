@@ -1844,7 +1844,7 @@ theorem datagramSize_of_conforms {b : Bytes} {m : Message} (d : Dest)
   unfold DatagramSizeOk
   omega
 
-/-- RFC 2132 §2: the octets after the options field's 'end' are pads (the
+/-- RFC 2132 §3.2: the octets after the options field's 'end' are pads (the
 first clause of `EncodingShould`). -/
 def PadsAfterEnd (b : Bytes) : Prop :=
   ∀ rest, (optScan b).stop = .ended rest → rest.all (· == 0)
@@ -2291,7 +2291,7 @@ structure CodecObligations (dec : Decoder) (enc : Encoder) : Prop where
   /-- A message with a conforming encoding within the limit gets one. -/
   encodeComplete : ∀ limit peer m, (∃ b, Conforms b m ∧ b.length ≤ limit) →
     (enc.encode limit peer m).isSome
-  /-- RFC 2132 §2 (SHOULD): pads after 'end' when some encoding within the
+  /-- RFC 2132 §3.2 (SHOULD): pads after 'end' when some encoding within the
   limit has them. -/
   encodePads : ∀ limit peer m b, enc.encode limit peer m = some b →
     (∃ b', EncodeOk limit m b' ∧ PadsAfterEnd b') → PadsAfterEnd b
