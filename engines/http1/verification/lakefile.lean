@@ -9,4 +9,6 @@ package httpEngineProofs where
 
 @[default_target] lean_lib Http1EngineSpec
 
+@[default_target] lean_lib Http1CapacityExamples
+
 @[default_target] lean_lib Http1Satisfiable
