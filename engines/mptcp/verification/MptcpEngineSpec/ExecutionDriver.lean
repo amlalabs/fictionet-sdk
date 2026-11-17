@@ -2,6 +2,13 @@ import MptcpEngineSpec
 
 namespace MptcpEngine.Execution
 
+theorem step_at_same_time (random : RandomSource) (s : State) (time : Nat) (input : Input)
+    (clock : s.now = time) (allowed : Allowed random s input) :
+    Step random s time input (finish (act random s input)) := by
+  refine ⟨by omega, (fun _ => clock.symm), allowed, ?_⟩
+  have same : { s with now := time } = s := by rw [← clock]
+  rw [same]
+
 structure Quiet (s : State) : Prop where
   phase : s.phase = .closed
   signals : s.pendingSignals = []
@@ -142,5 +149,6 @@ theorem conforms_of_indexed (random : RandomSource) (c : Config) (keys : List UI
 #print axioms byte_integrity
 #print axioms overwrite_now
 #print axioms quiet_tick_step
+#print axioms step_at_same_time
 
 end MptcpEngine.Execution

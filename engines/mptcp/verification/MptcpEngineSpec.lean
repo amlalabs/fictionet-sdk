@@ -1272,7 +1272,10 @@ def startJoin (random : RandomSource) (s : State) (j : Join) : State :=
   if s.config.maxSubflows ≤ liveCount s then { s with pendingLocalJoin := some j } else
   let nonce := random.nonces s.nonceDraw
   if s.usedNonces.contains nonce then
-    { s with nonceDraw := s.nonceDraw + 1, pendingLocalJoin := some j }
+    { s with
+      nonceDraw := s.nonceDraw + 1
+      pendingLocalJoin := some j
+      nextPath := max s.nextPath (j.path + 1) }
   else
   let p : Path := { id := j.path, tuple := j.tuple, phase := .joinSent, nonce := nonce, localId := j.localId, remoteId := j.remoteId, ownBackup := j.backup, due := some (s.now + 1000), opened := true }
   let s := putPath { s with nonceDraw := s.nonceDraw + 1, usedNonces := s.usedNonces ++ [nonce], pendingLocalJoin := none, joinRequired := s.joinRequired.filter (·.1 != j.tuple.remoteEnd) } p
@@ -1283,6 +1286,17 @@ theorem startJoin_at_capacity (random : RandomSource) (s : State) (j : Join)
     (full : s.config.maxSubflows ≤ liveCount s) :
     startJoin random s j = { s with pendingLocalJoin := some j } := by
   simp only [startJoin, ite_eq_left full]
+
+/-- RFC 8684 section 3.2: a deferred local attempt keeps its own path
+handle, so a newly demultiplexed peer JOIN cannot take it. -/
+theorem startJoin_collision_reserves (random : RandomSource) (s : State) (j : Join)
+    (room : liveCount s < s.config.maxSubflows)
+    (collision : s.usedNonces.contains (random.nonces s.nonceDraw) = true) :
+    j.path < (startJoin random s j).nextPath ∧
+    (startJoin random s j).pendingLocalJoin = some j ∧
+    (startJoin random s j).paths = s.paths := by
+  simp only [startJoin, ite_eq_right (Nat.not_le_of_lt room), collision, ↓reduceIte]
+  exact ⟨by omega, trivial, trivial⟩
 
 /-- RFC 8684 section 3.1: a colliding key or token is discarded and another
 draw is consumed before any key is exposed on the wire. -/
@@ -1418,6 +1432,10 @@ def joinTimeout (s : State) (p : Path) : State :=
 /-- RFC 8684 sections 3.3.3, 3.4.1, 3.4.2 and 3.5: tick services every
 due connection timer. TCP retransmission timing belongs to the TCP binding. -/
 def tick (random : RandomSource) (s : State) : State :=
+  let s := tickTimers s
+  if s.phase == .closed && s.pendingOpen.isNone then
+    { s with pendingSignals := [], pendingSyn := none, pendingJoin := none, pendingLocalJoin := none }
+  else
   let waiting := s.pendingSignals
   let s := waiting.foldl emit { s with pendingSignals := [] }
   if let some tuple := s.pendingOpen then startOpen random s tuple else
@@ -1428,7 +1446,7 @@ def tick (random : RandomSource) (s : State) : State :=
     | some (.joinSyn b id tok nonce) => receiveJoinSyn random s r b id tok nonce
     | _ => { s with pendingJoin := none }
   | _, _, some j => startJoin random s j
-  | _, _, _ => tickTimers s
+  | _, _, _ => s
 where
  tickTimers (s : State) : State :=
   let s := dataFinTimeout s
@@ -1457,6 +1475,16 @@ where
         { s with fastAttempts := s.fastAttempts + 1, due := some (s.now + p.rto) }
   else
     { s with phase := .closed, due := none, output := s.output ++ [.failed] }
+
+/-- An expired connection cannot restart a deferred SYN or JOIN. Closing
+preserves the timer result and cancels work without consuming entropy. -/
+theorem tick_after_closed (random : RandomSource) (s : State)
+    (closed : (tick.tickTimers s).phase = .closed)
+    (opening : (tick.tickTimers s).pendingOpen = none) :
+    tick random s = { tick.tickTimers s with
+      pendingSignals := [], pendingSyn := none, pendingJoin := none, pendingLocalJoin := none } := by
+  simp only [tick, closed, opening, beq_self_eq_true, Option.isNone_none,
+    Bool.and_self, ↓reduceIte]
 
 /-- RFC 8684 section 3.3: application delivery is contiguous and exactly once. -/
 def deliver (s : State) (count : Nat) : State :=
@@ -1927,11 +1955,13 @@ theorem step_drain (random : RandomSource) (s : State) :
     Step random s s.now .drain (finish (act random { s with now := s.now } .drain)) :=
   ⟨Nat.le_refl _, fun _ => rfl, trivial, rfl⟩
 
+set_option maxHeartbeats 2000000 in
 /-- No deadlock: every state takes `tick` at any time that is not earlier. -/
 theorem step_tick (random : RandomSource) (s : State) (time : Nat) (later : s.now ≤ time) :
     Step random s time .tick (finish (act random { s with now := time } .tick)) :=
   ⟨later, fun other => absurd rfl other, trivial, rfl⟩
 
+set_option maxHeartbeats 2000000 in
 /-- No deadlock: from any state, reachable or not, the engine can hand on
 its outputs and then service its timers at any later time. Neither step
 has a premise on queues, windows, paths or the peer. -/
@@ -3118,6 +3148,12 @@ def pathFor (s : State) (t : Tuple) : Nat :=
   match s.paths.find? (fun p => decide (p.tuple = t)) with
   | some p => p.id
   | none => max s.nextPath ((s.paths.map (·.id)).foldr max 0 + 1)
+
+theorem pathFor_fresh_ge_next (s : State) (t : Tuple)
+    (fresh : s.paths.find? (fun p => decide (p.tuple = t)) = none) :
+    s.nextPath ≤ pathFor s t := by
+  rw [pathFor, fresh]
+  exact Nat.le_max_left ..
 
 /-- The index of the first element that `p` accepts. -/
 def firstIdx {α : Type} (p : α → Bool) : List α → Option Nat
