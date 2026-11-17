@@ -159,11 +159,11 @@ def heap.Ranked.down_loop.body
     × Std.Usize × (alloc.vec.Vec (Option Std.Usize)) × (alloc.vec.Vec
     (Option K))))
   := do
-  let i ← 2#usize * «at»
-  let i1 ← i + 1#usize
-  if i1 < self.len
+  let i ← self.len / 2#usize
+  if «at» < i
   then
-    let left ← i + 1#usize
+    let i1 ← 2#usize * «at»
+    let left ← i1 + 1#usize
     let i2 ← left + 1#usize
     let child ←
       if i2 < self.len

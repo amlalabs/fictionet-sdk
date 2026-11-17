@@ -14,6 +14,7 @@ extern crate std;
 #[path = "../../../codec/tests/drive/mod.rs"]
 mod drive;
 
+pub mod packet;
 pub mod ssh;
 #[path = "ssh/connection.rs"]
 pub mod ssh_connection;
