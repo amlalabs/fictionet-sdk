@@ -6,8 +6,8 @@ public import FictionetCore
 public import FictionetProtoHuffman.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoHuffman.Groups.core_slice_Slice_split_first
 public import FictionetProtoHuffman.Groups.huffman_LENGTHS
-public import FictionetProtoHuffman.Groups.huffman_HUFFMAN
 public import FictionetProtoHuffman.Groups.huffman_Encode
+public import FictionetProtoHuffman.Groups.huffman_HUFFMAN
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

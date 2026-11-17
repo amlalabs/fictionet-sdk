@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHuffman.Groups.huffman_Error
+public import FictionetProtoHuffman.Groups.huffman_padded
 public import FictionetProtoHuffman.Groups.huffman_Decode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,20 +36,12 @@ def huffman.Decode.end
   if self.failed
   then ok (core.result.Result.Err huffman.Error.Code, self)
   else
-    if self.bits != 0#u8
+    if self.count != 0#u8
     then ok (core.result.Result.Err huffman.Error.Padding, self)
     else
-      let b := core.option.Option.is_some self.out
+      let b ← huffman.padded self.state
       if b
-      then ok (core.result.Result.Err huffman.Error.Padding, self)
-      else
-        if self.len >= 8#u8
-        then ok (core.result.Result.Err huffman.Error.Padding, self)
-        else
-          let i ← 1#u32 <<< self.len
-          let ones ← lift (core.num.U32.wrapping_sub i 1#u32)
-          if self.code != ones
-          then ok (core.result.Result.Err huffman.Error.Padding, self)
-          else ok (core.result.Result.Ok (), { self with ended := true })
+      then ok (core.result.Result.Ok (), { self with ended := true })
+      else ok (core.result.Result.Err huffman.Error.Padding, self)
 
 end fictionet_proto_huffman

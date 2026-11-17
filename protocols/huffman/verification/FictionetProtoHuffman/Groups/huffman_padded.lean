@@ -23,14 +23,13 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_huffman
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
+/-- [fictionet_proto_huffman::huffman::padded]:
+    Source: 'protocols/huffman/src/huffman.rs' -/
+def huffman.padded (state : Std.U8) : Result Bool := do
+  if state < 4#u8
+  then ok true
+  else if state < 15#u8
+       then ok false
+       else ok (state < 19#u8)
 
 end fictionet_proto_huffman

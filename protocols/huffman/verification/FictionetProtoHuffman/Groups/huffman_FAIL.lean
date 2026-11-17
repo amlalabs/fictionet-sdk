@@ -23,14 +23,8 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_huffman
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
+/-- [fictionet_proto_huffman::huffman::FAIL]
+    Source: 'protocols/huffman/src/huffman.rs' -/
+@[global_simps, irreducible] def huffman.FAIL : Std.U16 := 65535#u16
 
 end fictionet_proto_huffman
