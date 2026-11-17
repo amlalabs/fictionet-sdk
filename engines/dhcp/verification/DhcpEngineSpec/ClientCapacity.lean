@@ -77,7 +77,7 @@ private def entropy : Entropy := {
 private theorem config_sound : config.Sound := by
   simp only [ClientConfig.Sound, config]
   exact ⟨by decide, by decide, by decide, by decide, by decide,
-    recommended_sound, recommended_interval, by decide, by simp, by simp, by decide⟩
+    recommended_sound, recommended_interval, by decide, by simp, by simp, by decide, by decide⟩
 
 private def boot : ClientState := bootClient entropy {} none
 
@@ -107,21 +107,6 @@ private theorem flood_input (n : Nat) :
   have hn : selecting.now = 1000 := rfl
   cases n <;> simpa [collectOffer, flood, hn, config, List.replicate_succ'] using h
 
-private theorem quiet_advance (c : ClientConfig) (r : Entropy)
-    (n : Nat) (s t : ClientState)
-    (quiet : ∀ i < n, timerKind c { s with now := s.now + i } = none)
-    (last : ClientPump c r { s with now := s.now + n } t) :
-    ClientAdvance c r n s t := by
-  induction n generalizing s with
-  | zero => simpa using ClientAdvance.zero last
-  | succ n ih =>
-    refine .succ (.done s (by simpa using quiet 0 (by omega))) ?_
-    apply ih
-    · intro i hi
-      have h := quiet (i + 1) (by omega)
-      simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using h
-    · simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using last
-
 /-- The former receive admitted an offer after timers without checking
 collection storage. Other actions below are used only for the unchanged
 boot and startup tick. This retains the old rule for its counterexample. -/
@@ -146,14 +131,11 @@ private theorem initial_runs :
       [.consumed, .consumed] (flood 0) := by
   have initial : ClientRun config entropy [] [] {} := .nil config_sound
   have booted : ClientTransition config entropy {} (.command (.boot none)) .consumed boot :=
-    .step (.boot (.done _ rfl) rfl) (.done _ rfl)
+    .step (.boot (.done _ rfl) rfl (by decide)) (.done _ rfl)
   have started : ClientPump config entropy { boot with now := 1000 } selecting :=
-    .step (.start _ rfl) (.done _ (flood_quiet 0))
+    .step (.start _ rfl (by decide)) (.done _ (flood_quiet 0))
   have advance : ClientAdvance config entropy 1000 boot selecting := by
-    apply quiet_advance config entropy 1000 boot selecting
-    · intro i hi
-      simp [timerKind, boot, bootClient, restartClient, entropy, reached, Nat.not_le.mpr hi]
-    · exact started
+    exact .current started
   have ticked : ClientTransition config entropy boot (.tick 1000) .consumed (flood 0) :=
     .step (.tick advance) (.done _ (flood_quiet 0))
   refine ⟨.append (.append initial booted) ticked, ?_⟩
@@ -198,17 +180,16 @@ private theorem pump_bound {c : ClientConfig} {r : Entropy} {s t : ClientState}
     s.offers.length ≤ c.offerCapacity → t.offers.length ≤ c.offerCapacity := by
   induction h with
   | done => exact id
+  | full => exact id
   | step timer _ ih => intro hs; exact ih (timer_bound timer hs)
 
 private theorem advance_bound {c : ClientConfig} {r : Entropy} {s t : ClientState} {ms : Nat}
     (h : ClientAdvance c r ms s t) :
     s.offers.length ≤ c.offerCapacity → t.offers.length ≤ c.offerCapacity := by
-  induction h with
-  | zero pump => exact pump_bound pump
-  | succ pump _ ih =>
+  cases h with
+  | current pump =>
     intro hs
-    have ht := pump_bound pump hs
-    exact ih ht
+    exact pump_bound (s := { s with now := s.now + ms }) pump hs
 
 private theorem input_bound {c : ClientConfig} {r : Entropy} {s t : ClientState} {m : Message}
     (h : ClientInputStep c r s m t) (room : ClientRoom c s)
@@ -216,7 +197,7 @@ private theorem input_bound {c : ClientConfig} {r : Entropy} {s t : ClientState}
   cases h with
   | discard => exact hs
   | offer _ phase =>
-    have available : s.offers.length < c.offerCapacity := room.resolve_left (by simp [phase])
+    have available : s.offers.length < c.offerCapacity := room.2.resolve_left (by simp [phase])
     simpa [collectOffer] using Nat.succ_le_of_lt available
   | inform => exact hs
   | nak => simp [nakClient, restartClient]
@@ -244,18 +225,20 @@ private theorem operation_bound {c : ClientConfig} {r : Entropy} {s t : ClientSt
   | fullReceive pump _ => exact pump_bound pump hs
   | clear => simp [bindClient]
   | conflict => simp [declineClient, restartClient]
+  | fullProbe pump _ _ _ => exact pump_bound pump hs
   | staleProbe pump _ => exact pump_bound pump hs
   | boot => simp [boot_offers]
   | changed => simp [boot_offers]
-  | inform pump _ _ =>
+  | inform pump _ _ _ =>
     have ht := pump_bound pump hs
     exact ht
-  | early pump _ _ =>
+  | early pump _ _ _ =>
     have ht := pump_bound pump hs
     exact ht
-  | release pump _ =>
+  | release pump _ _ =>
     have ht := pump_bound pump hs
     exact ht
+  | busy pump _ => exact pump_bound pump hs
   | drainEmpty => exact hs
   | drain => exact hs
 
@@ -274,10 +257,11 @@ theorem offers_bounded {c : ClientConfig} {r : Entropy} {actions : List ClientAc
   | nil => simp
   | append _ step ih => exact transition_bound step ih
 
-private theorem quiet_pump {c : ClientConfig} {r : Entropy} {s t : ClientState}
+theorem quiet_pump {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : ClientPump c r s t) (quiet : timerKind c s = none) : t = s := by
   cases h with
   | done => rfl
+  | full => rfl
   | step timer _ => cases timer <;> simp_all
 
 theorem full_not_consumed {c : ClientConfig} {r : Entropy} {s t : ClientState} {m : Message}
@@ -317,10 +301,10 @@ an additional OFFER is now ignored by the ordinary input rule. -/
 theorem timer_reopens :
     ClientTransition config entropy chooseReady (.receive offer) .consumed requesting := by
   have choose : ClientTimer config entropy chooseReady requesting :=
-    .choose chooseReady offer rfl (by decide) rfl (by decide)
+    .choose chooseReady offer rfl (by decide) rfl (by decide) (by decide)
   have normalized : ClientPump config entropy chooseReady requesting :=
     .step choose (.done _ rfl)
-  have room : ClientRoom config requesting := Or.inl (by decide)
+  have room : ClientRoom config requesting := ⟨by decide, Or.inl (by decide)⟩
   have discarded : ClientInputStep config entropy requesting offer requesting :=
     .discard _ _ rfl
   exact .step (.receive normalized room discarded) (.done _ rfl)
