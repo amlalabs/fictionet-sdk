@@ -1700,6 +1700,15 @@ def LongPnImage (v : Version) (t : LongType) (reserved : Nat) (dcid scid typeSpe
       [UInt8.ofNat scid.length] ++ scid ++ typeSpecific ++ lenEnc
     pnOff = hdr.length ∧ bs = hdr ++ beBytes pnLen pn ++ payload
 
+/-- RFC 9000 17.2.5, Figure 18: a Retry packet up to its Retry Integrity Tag:
+Header Form and Fixed Bit 1, Long Packet Type, Unused (4), Version, the
+connection ID lengths and IDs, then the Retry Token. RFC 9001 5.8 puts these
+bytes after the original Destination Connection ID in the Retry
+Pseudo-Packet. -/
+def retryWithoutTag (v : Version) (unused : Nat) (dcid scid token : Bytes) : Bytes :=
+  [UInt8.ofNat (0xC0 + 16 * LongType.bits v .retry + unused)] ++ beBytes 4 v.wire ++
+    [UInt8.ofNat dcid.length] ++ dcid ++ [UInt8.ofNat scid.length] ++ scid ++ token
+
 /-- `bs` is the header-unprotected image of packet `p`, and `pnOff` is the
 offset of its Packet Number field (0 for packets without one). `cidLen` is
 the receiver's connection ID length, which a short header does not carry
@@ -1723,8 +1732,7 @@ def PacketImage (cidLen : Nat) : Packet → Bytes → Nat → Prop
   | .retry v unused dcid scid token tag, bs, pnOff =>
       -- 17.2.5: Unused (4), Retry Token (..), Retry Integrity Tag (128).
       unused < 16 ∧ dcid.length ≤ 20 ∧ scid.length ≤ 20 ∧ tag.length = 16 ∧ pnOff = 0 ∧
-      bs = [UInt8.ofNat (0xC0 + 16 * LongType.bits v .retry + unused)] ++ beBytes 4 v.wire ++
-        [UInt8.ofNat dcid.length] ++ dcid ++ [UInt8.ofNat scid.length] ++ scid ++ token ++ tag
+      bs = retryWithoutTag v unused dcid scid token ++ tag
   | .oneRtt spin r kp dcid pnLen pn payload, bs, pnOff =>
       -- 17.3.1: Header Form 0, Fixed Bit 1, Spin (0x20), Reserved (0x18),
       -- Key Phase (0x04), Packet Number Length (0x03), DCID, PN, Payload.
@@ -1958,9 +1966,10 @@ def retryNonce : Version → Bytes
   | .v2 => ofHex "d86969bc2d7c6d9990efb04a"
 
 /-- RFC 9001 Figure 8: the Retry Pseudo-Packet is ODCID Length, Original
-Destination Connection ID, then the Retry packet without its tag. -/
-def retryPseudoPacket (odcid retryWithoutTag : Bytes) : Bytes :=
-  [UInt8.ofNat odcid.length] ++ odcid ++ retryWithoutTag
+Destination Connection ID, then the Retry packet without its tag
+(`retryWithoutTag`). -/
+def retryPseudoPacket (odcid untagged : Bytes) : Bytes :=
+  [UInt8.ofNat odcid.length] ++ odcid ++ untagged
 
 /-- AES-128-GCM (NIST SP 800-38D): key, nonce, associated data, plaintext;
 returns ciphertext followed by the 16-byte tag. -/
@@ -3968,7 +3977,7 @@ example : hpApply (ofHex "2ec0d8356a") 18
 
 /-- RFC 9001 Appendix A.4: Retry authenticates an original ID absent from the packet. -/
 example : retryPseudoPacket (ofHex "8394c8f03e515708")
-    (ofHex "ff000000010008f067a5502a4262b5746f6b656e") =
+    (retryWithoutTag .v1 15 [] (ofHex "f067a5502a4262b5") (ofHex "746f6b656e")) =
     ofHex "088394c8f03e515708ff000000010008f067a5502a4262b5746f6b656e" := by decide
 
 /-- RFC 9001 Appendix A.5: the short header's three-byte packet number. -/
@@ -3999,7 +4008,7 @@ example : hpApply (ofHex "4dd92e91ea") 18
 
 /-- RFC 9369 Appendix A.4 and A.5: Retry input and minimal short header. -/
 example : retryPseudoPacket (ofHex "8394c8f03e515708")
-    (ofHex "cf6b3343cf0008f067a5502a4262b5746f6b656e") =
+    (retryWithoutTag .v2 15 [] (ofHex "f067a5502a4262b5") (ofHex "746f6b656e")) =
     ofHex "088394c8f03e515708cf6b3343cf0008f067a5502a4262b5746f6b656e" := by decide
 
 example : hpApply (ofHex "97580e32bf") 1 (ofHex "4200bff4") =
