@@ -288,9 +288,10 @@ theorem dispatch6_ready {cfg : Config} {p : List UInt8} {limit protocol position
       exact ⟨valid, by intro impossible; cases impossible⟩
   | _ => exact ready
 
-theorem walk_fragment_limit (cfg : Config) (p : List UInt8) (limit : Nat) (mc : Bool)
+theorem walk_fragment_bounds (cfg : Config) (p : List UInt8) (limit : Nat) (mc : Bool)
     {fp f : Nat} : ∀ fuel nh position field first,
-    walk cfg p limit mc fuel nh position field first = .fragment fp f → fp + 8 ≤ limit := by
+    walk cfg p limit mc fuel nh position field first = .fragment fp f →
+      position ≤ fp ∧ fp + 8 ≤ limit := by
   intro fuel
   induction fuel with
   | zero => intro nh position field first walked; cases walked
@@ -300,8 +301,8 @@ theorem walk_fragment_limit (cfg : Config) (p : List UInt8) (limit : Nat) (mc : 
     repeat' split at walked
     all_goals first
       | (cases walked; done)
-      | (injection walked with same _; subst same; omega)
-      | (exact ih _ _ _ _ walked)
+      | (injection walked with same _; subst same; exact ⟨Nat.le_refl _, by omega⟩)
+      | (obtain ⟨after, inside⟩ := ih _ _ _ _ walked; exact ⟨by omega, inside⟩)
 
 theorem put_none_shorter {s : Machine} {k : Key} (present : s.lookup k ≠ none) :
     (s.put k none).slots.length < s.slots.length := by
@@ -343,14 +344,13 @@ theorem receive6_total (cfg : Config) (valid : cfg.Valid) (s : Machine) (p : Lis
   | problem code pointer exempt =>
     exact ⟨_, .problem s p limit nh position field first lm fragmented code pointer exempt walked⟩
   | fragment fp f =>
-    have inside : fp + 8 ≤ limit := walk_fragment_limit cfg p limit _ _ _ _ _ _ walked
+    obtain ⟨afterPosition, inside⟩ := walk_fragment_bounds cfg p limit _ _ _ _ _ _ walked
     by_cases aligned : Aligned (piece6 p limit fp)
     · by_cases short : (if fragOffset p fp = 0 then fp - 40 else 0) +
           (piece6 p limit fp).finish ≤ 65535
       · by_cases atomic : fragOffset p fp = 0 ∧ fragMore p fp = false
-        · obtain ⟨after, rest⟩ := receive6_total cfg valid s
-            (rebuild (zero6of cfg p limit fp f lm) (slice p (fp + 8) (limit - (fp + 8))))
-            (limit - 8) (fragNext p fp) fp f false lm true
+        · obtain ⟨after, rest⟩ := receive6_total cfg valid s p limit
+            (fragNext p fp) (fp + 8) fp false lm true
           exact ⟨after, .atomic s after p limit nh position field first lm fragmented fp f walked atomic rest⟩
         · by_cases included : fragOffset p fp = 0 → headersIncluded cfg p limit fp = true
           · have queueable : Queueable cfg p limit fp := ⟨aligned, short, included, atomic⟩
@@ -420,7 +420,7 @@ theorem receive6_total (cfg : Config) (valid : cfg.Valid) (s : Machine) (p : Lis
             exact ⟨_, .headless s p limit nh position field first lm fragmented fp f walked aligned short initial more missing⟩
       · exact ⟨_, .tooLong s p limit nh position field first lm fragmented fp f walked aligned (by omega)⟩
     · exact ⟨_, .unaligned s p limit nh position field first lm fragmented fp f walked aligned⟩
-termination_by (s.slots.length, limit)
+termination_by (s.slots.length, limit - position)
 decreasing_by
   all_goals decreasing_tactic
 
