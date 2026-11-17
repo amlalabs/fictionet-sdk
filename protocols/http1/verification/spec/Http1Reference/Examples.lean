@@ -119,6 +119,17 @@ def chunkedReq : String :=
 -- An LF with no CR before it can never become a head: refused at once (RFC 9112 2.2).
 #guard (req "GET / HTTP/1.1\r\nHost: a\n").events == [.rejectedHead .malformed (str "GET")]
 #guard (req "GET /\n").events == [.rejectedHead .malformed []]
+-- An unfinished request-line is bounded (RFC 9112 3): a first word that is no token and
+-- a second word past the target limit can never become a request-line.
+#guard (refDec.read serverConfig .request
+    (str "G(T " ++ List.replicate 8001 (chr 'a')) .open).events == [.rejectedHead .badRequestLine []]
+#guard (refDec.read serverConfig .request
+    (str "G(T " ++ List.replicate 8000 (chr 'a')) .open).stop == none
+-- With a token before it, the same target is too long: 414.
+#guard (refDec.read serverConfig .request
+    (str "GET " ++ List.replicate 8001 (chr 'a')) .open).events == [.rejectedHead .targetTooLong []]
+-- More than a version after the second SP.
+#guard (req "GET / HTTP/1.1X").events == [.rejectedHead .badRequestLine []]
 -- A CR alone at the end may still become CRLF: wait.
 #guard (req "GET / HTTP/1.1\r\nHost: a\r").stop == none
 
