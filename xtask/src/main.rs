@@ -1876,8 +1876,10 @@ impl LakeSession {
             startup,
             token,
         };
-        if session.reply(&session.startup.clone())? != "ready" {
-            return Err(session.failure(&session.startup));
+        match session.reply(&session.startup.clone())?.as_str() {
+            "ready" => {}
+            "configuration-error" => return Err(session.failure(&session.startup)),
+            _ => return Err(session.interrupted()),
         }
         Ok(session)
     }
@@ -1919,6 +1921,13 @@ impl LakeSession {
         ))
     }
 
+    fn interrupted(&self) -> Error {
+        Error::other(format!(
+            "verification infrastructure: Lake did not complete its protocol; {}",
+            self.failure(&self.startup)
+        ))
+    }
+
     fn builds(&mut self, requests: &[(PathBuf, PathBuf)]) -> io::Result<Vec<io::Result<()>>> {
         let input = self
             .input
@@ -1943,7 +1952,7 @@ impl LakeSession {
             let result = match self.reply(log)?.as_str() {
                 "ok" => Ok(()),
                 "error" => Err(self.failure(log)),
-                _ => Err(self.failure(&self.startup)),
+                _ => Err(self.interrupted()),
             };
             let (_, tail) = diagnostics(BufReader::new(fs::File::open(log)?))?;
             fs::write(log, tail)?;
@@ -3077,6 +3086,7 @@ mod tests {
             .err()
             .ok_or_else(|| Error::other("invalid configuration started Lake"))?;
         assert!(error.to_string().contains("good/lakefile.lean"));
+        assert!(!error.to_string().contains("verification infrastructure:"));
         let missing = root.join("missing-lake");
         let error = LakeSession::start(&root, &output, &missing, &packages, &chosen)
             .err()
