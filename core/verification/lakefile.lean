@@ -108,3 +108,5 @@ package coreProofs where
 @[default_target] lean_lib PipeProofs
 
 @[default_target] lean_lib PipeFailure
+
+@[default_target] lean_lib PipeClosing
