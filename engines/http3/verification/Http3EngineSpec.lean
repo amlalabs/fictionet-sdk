@@ -587,7 +587,7 @@ structure Section where
   lines : List Rep
   deriving DecidableEq, Repr
 
-/-- RFC 9204 sections 2.1 and 2.2: independent encoder and decoder histories. -/
+/-- RFC 9204 sections 2.1 and 2.2: independent live encoder and decoder state. -/
 structure QpackState where
   encoding : Table := {}
   decoding : Table := {}
@@ -595,7 +595,6 @@ structure QpackState where
   reportedReceived : Nat := 0
   outstanding : List Outstanding := []
   feedback : List (DecoderInstr × Nat) := []
-  abandoned : List Nat := []
   deriving DecidableEq, Repr
 
 /-- RFC 9204 Appendix A: the codec's fixed dictionary, without an N annotation. -/
@@ -786,6 +785,7 @@ structure Stream where
   processed : Bool := false
   peerAskedRejected : Bool := false
   cancellationNotified : Bool := false
+  decodingAbandoned : Bool := false
   tunnel : Bool := false
   pending : List Pending := []
   settingsSeen : Bool := false
@@ -794,11 +794,12 @@ structure Stream where
   deriving DecidableEq, Repr
 
 /-- RFC 9114 sections 4.6 and 6.2.2: promises and streams may arrive in either
-order; identities survive closure, cancellation and delivery. -/
+order. Parent associations are emitted as Upper.promised events. Section 4.6
+says those associations do not affect protocol operation; the old parents list
+duplicated application observations and grew with every referencing request. -/
 structure Push where
   fields : Option (List FieldLine) := none
   stream : Option Nat := none
-  parents : List Nat := []
   cancelled : Bool := false
   usable : Bool := false
   delivered : Bool := false
@@ -1066,10 +1067,26 @@ def RetrySafe (c : Config) (r : Stream) (knownUnprocessed : Bool) : Prop :=
   knownUnprocessed = true ∨ c.http.idempotent r.requestFields
 
 /-- RFC 9204 sections 2.2.2.2 and 4.4.2: abandoned decoding retains owed
-section ACKs while queuing one cancellation when dynamic state is possible. -/
+section ACKs while queuing one cancellation when dynamic state is possible.
+The deduplication flag belongs to the live stream. The old connection-wide
+list retained every cancelled stream forever, although cancellation requires
+no such lifetime log. The stream provider rejects callbacks after retirement. -/
 def abandon (c : Config) (s : Connection) (id : Nat) : Connection :=
-  if (settingsValues c.localSettings).table = 0 ∨ id ∈ s.qpack.abandoned then s else
-  { s with qpack := { s.qpack with feedback := s.qpack.feedback ++ [(.streamCancel id, 0)], abandoned := s.qpack.abandoned ++ [id] } }
+  match s.streams id with
+  | none => s
+  | some r =>
+    if (settingsValues c.localSettings).table = 0 ∨ r.decodingAbandoned then s else
+    let next := putStream s id { r with decodingAbandoned := true }
+    { next with qpack := { s.qpack with feedback := s.qpack.feedback ++ [(.streamCancel id, 0)] } }
+
+theorem abandon_idempotent (c : Config) (s : Connection) (id : Nat) :
+    abandon c (abandon c s id) id = abandon c s id := by
+  cases found : s.streams id with
+  | none => simp [abandon, found]
+  | some r =>
+    by_cases omitted : (settingsValues c.localSettings).table = 0 ∨ r.decodingAbandoned = true
+    · simp [abandon, found, omitted]
+    · simp [abandon, found, omitted, putStream]
 
 /-- RFC 9114 sections 4.1.1 and 8: cancellation terminates open directions
 and never retracts a complete response. -/
@@ -1278,7 +1295,7 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     let usable := decide (PushRequest c fs ∧
       (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
       ∀ bound, s.sentGoaway = some bound → push < bound)
-    let p := { previous with fields := some raw, usable := usable, parents := if parent ∈ previous.parents then previous.parents else previous.parents ++ [parent], cancelled := previous.cancelled || !usable }
+    let p := { previous with fields := some raw, usable := usable, cancelled := previous.cancelled || !usable }
     let s' := putPush s push p
     let s' := { s' with pushCount := s.pushCount + if previous.fields = none ∧ previous.stream = none then 1 else 0 }
     let s' := match p.stream with
@@ -1993,7 +2010,7 @@ def CanPromise (c : Config) (s : Connection) (parent push : Nat)
 def sendPromise (c : Config) (s : Connection) (parent push : Nat)
     (fields : List FieldLine) (sec : Section) : Connection :=
   let old := (s.pushes push).getD { firstSeen := s.now }
-  let next := putPush s push { old with fields := some fields, usable := true, parents := if parent ∈ old.parents then old.parents else old.parents ++ [parent] }
+  let next := putPush s push { old with fields := some fields, usable := true }
   let next := { next with pushCount := s.pushCount + if s.pushes push = none then 1 else 0 }
   emit (afterSendSection c next parent sec) [.frame parent (.pushPromise push sec)] []
 
@@ -2884,6 +2901,18 @@ def tableReady : Connection := { fresh with peerEncoder := some 3 }
 def tableSized : Connection := receiveEncoder tableConfig tableReady 3 (.setCapacity 34)
 def tableInserted : Connection := receiveEncoder tableConfig tableSized 3 (.insertLiteral [120] [121])
 def tableReplaced : Connection := receiveEncoder tableConfig tableInserted 3 (.insertLiteral [97] [98])
+
+def cancelReady : Connection := putStream tableReady 0 { kind := .request, isLocal := false }
+def abandoned : Connection := abandon tableConfig cancelReady 0
+
+example : abandoned.qpack.feedback = [(.streamCancel 0, 0)] ∧
+    (abandoned.streams 0).map Stream.decodingAbandoned = some true := by decide +kernel
+
+example : (abandon tableConfig abandoned 0).qpack.feedback = [(.streamCancel 0, 0)] := by decide +kernel
+
+example : (abandon tableConfig { abandoned with qpack := {} } 0).qpack.feedback = [] := by decide +kernel
+
+example : (abandon tableConfig tableReady 0).qpack.feedback = [] := by decide +kernel
 
 example : tableInserted.qpack.decoding.size = 34 ∧ tableReplaced.qpack.decoding.size = 34 ∧
     tableReplaced.qpack.decoding.insertCount = 2 ∧ tableReplaced.closed = false := by decide +kernel
