@@ -344,7 +344,10 @@ theorem receiveRa_out (s : State) (ip : IpFields) (m : NdMessage) (hop : Option 
     rw [parametersNeighbors, parametersConfig]
     exact queues
   let learned := match sourceMac m c with
-    | some mac => learn parameters ip.src mac (some true)
+    | some mac =>
+      if (neighbor parameters ip.src).isSome ||
+          parameters.routers.any (fun r => r.address == ip.src)
+      then learn parameters ip.src mac (some true) else parameters
     | none => match neighbor parameters ip.src with
       | some n => putNeighbor parameters { n with isRouter := true }
       | none => parameters
@@ -353,9 +356,12 @@ theorem receiveRa_out (s : State) (ip : IpFields) (m : NdMessage) (hop : Option 
     dsimp only [learned]
     split
     · rename_i mac supplied
-      have bound := learn_out parameters ip.src mac (some true) parametersQueues
-      rw [parametersOut, parametersConfig] at bound
-      exact bound
+      split
+      · have bound := learn_out parameters ip.src mac (some true) parametersQueues
+        rw [parametersOut, parametersConfig] at bound
+        exact bound
+      · rw [parametersOut]
+        omega
     · split
       · simp only [putNeighbor_out, parametersOut]
         omega
@@ -418,6 +424,8 @@ theorem receiveNd_out (s : State) (ip : IpFields) (m : NdMessage)
 theorem receiveArp_out (s : State) (p : ArpPacket) :
     (receiveArp s p).out.length ≤ s.out.length + s.arpPending.length + 1 := by
   unfold receiveArp
+  split
+  · omega
   split
   · omega
   · let merge := s.arp.any fun e => e.spa == p.spa

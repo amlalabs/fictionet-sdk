@@ -226,6 +226,8 @@ theorem receiveArp_safe (s : State) (p : ArpPacket) : Safe (receiveArp s p) s :=
   unfold receiveArp
   split
   · exact Safe.refl _
+  split
+  · exact Safe.refl _
   · dsimp only
     split
     all_goals
@@ -369,14 +371,19 @@ theorem receiveRa_safe (s : State) (ip : IpFields) (m : NdMessage) (hop : Option
     rsStopped := second.rsStopped || (second.rsSent > 0 && lifetime > 0) }
   have parametersSafe : Safe parameters second := Safe.of_frame rfl rfl
   let learned := match sourceMac m c with
-    | some mac => learn parameters ip.src mac (some true)
+    | some mac =>
+      if (neighbor parameters ip.src).isSome ||
+          parameters.routers.any (fun r => r.address == ip.src)
+      then learn parameters ip.src mac (some true) else parameters
     | none => match neighbor parameters ip.src with
       | some n => putNeighbor parameters { n with isRouter := true }
       | none => parameters
   have learnedSafe : Safe learned parameters := by
     dsimp only [learned]
     split
-    · exact learn_safe _ _ _ _
+    · split
+      · exact learn_safe _ _ _ _
+      · exact Safe.refl _
     · split
       · rename_i n found
         apply putNeighbor_safe
@@ -471,7 +478,10 @@ theorem effects_safe (s : State) (a : Action) (c : Choices) : Safe (effects s a 
   case linkFailure => exact failNeighbor_safe _ _
   case collectNeighbor => exact collectNeighbor_safe _ _
   case collectDestination => exact collectDestination_safe _ _
-  case arpFailure => exact Safe.of_frame rfl rfl
+  case arpFailure =>
+    unfold failArp
+    exact (fold_safe _ (fun acc (q : Packet4) => emit_safe acc (.unresolved4 q)) _ _).trans
+      (Safe.of_frame rfl rfl)
   case reinitialize => exact reinitialize_safe _ _
   case linkAddressChanged => exact linkAddressChanged_safe _ _ _
   case drain => split <;> exact Safe.of_frame rfl rfl

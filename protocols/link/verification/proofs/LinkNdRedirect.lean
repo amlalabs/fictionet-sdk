@@ -136,11 +136,8 @@ theorem parts_eq : (Fields).parts = ok ((uintStart U8 1#usize,
       (uintStart U32 4#usize, (arrayStart 16#usize,
       (arrayStart 16#usize, ())))))) : Parts) := by
   simp [ndp.fixed.Redirect.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser,
-    layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser,
-    U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser,
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser,
-    parse.ReadArray.new, arrayStart, parse.Uint.new, uintStart]
+    CodecMeaning.int16_be_parser, CodecMeaning.int32_be_parser, CodecMeaning.u8_parser,
+    CodecMeaning.array_layout_parser, arrayStart, uintStart]
 
 theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some f)
     (p2 p3 : f.P) (hs : f.parser.stop f.start = ok (.Ok (), p2))
@@ -148,16 +145,9 @@ theorem first_nothing (f : Field error.Flaw Seen Parts) (hf : fields[0]? = some 
     ∃ p4, f.parser.next p3 = ok (none, p4) := by
   simp [fields] at hf
   subst hf
-  simp [Field.parser, layoutParser, kind, u8Field, uintStart,
-    parse.Uint.Insts.Fictionet_codecParseParseTUintError.end] at hs
-  obtain ⟨_, hp⟩ := Prod.mk.inj hs
-  subst hp
-  simp [Field.parser, layoutParser, kind, u8Field,
-    parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next,
-    core.option.Option.take] at hn ⊢
-  obtain ⟨_, hp⟩ := Prod.mk.inj hn
-  subst hp
-  simp
+  exact ⟨p3, CodecMeaning.uint_next_none_repeat 1#usize
+    parse.Be.Insts.Fictionet_codecParseEndian
+    U8.Insts.Fictionet_codecParseNumber p2 p3 hn⟩
 
 theorem shape : Shape Wires fields value Refusals.flaw nothing where
   fields := laws_eq
