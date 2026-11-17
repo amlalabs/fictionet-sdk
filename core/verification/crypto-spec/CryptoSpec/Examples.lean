@@ -219,21 +219,29 @@ def rfc9001Dcid : Bytes := hex "8394c8f03e515708"
 #guard hkdfLabel (ascii "quic key") [] 16 == hex "00100e746c7331332071756963206b657900"
 #guard hkdfLabel (ascii "quic iv") [] 12 == hex "000c0d746c733133207175696320697600"
 #guard hkdfLabel (ascii "quic hp") [] 16 == hex "00100d746c733133207175696320687000"
+#guard initialAead == .aes128Gcm
+#guard initialHp == .aes128
+#guard initialAead.hpAlg == some initialHp
+#guard ChaCha20.CounterOk (2 ^ 32 - 1) 0
+#guard ChaCha20.CounterOk (2 ^ 32 - 1) 1
+#guard ChaCha20.CounterOk (2 ^ 32 - 1) 64
+#guard ¬ ChaCha20.CounterOk (2 ^ 32 - 1) 65
+#guard ¬ ChaCha20.CounterOk (2 ^ 32) 0
 #guard initialSecret .v1 rfc9001Dcid ==
   hex "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44"
 #guard clientInitialSecret .v1 rfc9001Dcid ==
   hex "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
-#guard quicKey sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) 16 == hex "1f369613dd76d5467730efcbe3b1a22d"
-#guard quicIv sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard initialKey .v1 (clientInitialSecret .v1 rfc9001Dcid) == hex "1f369613dd76d5467730efcbe3b1a22d"
+#guard initialIv .v1 (clientInitialSecret .v1 rfc9001Dcid) ==
   hex "fa044b2f42a3fd3b46fb255c"
-#guard quicHp sha256 .v1 (clientInitialSecret .v1 rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard initialHpKey .v1 (clientInitialSecret .v1 rfc9001Dcid) ==
   hex "9f50449e04a0e810283a1e9933adedd2"
 #guard serverInitialSecret .v1 rfc9001Dcid ==
   hex "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b"
-#guard quicKey sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) 16 == hex "cf3a5331653c364c88f0f379b6067e37"
-#guard quicIv sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard initialKey .v1 (serverInitialSecret .v1 rfc9001Dcid) == hex "cf3a5331653c364c88f0f379b6067e37"
+#guard initialIv .v1 (serverInitialSecret .v1 rfc9001Dcid) ==
   hex "0ac1493ca1905853b0bba03e"
-#guard quicHp sha256 .v1 (serverInitialSecret .v1 rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard initialHpKey .v1 (serverInitialSecret .v1 rfc9001Dcid) ==
   hex "c206b8d9b9f0f37644430b490eeaa314"
 -- 5.8: the Retry key and nonce are the "quic key" and "quic iv" of the retry secret.
 #guard quicKey sha256 .v1 (retrySecret .v1) 16 == retryKey .v1
@@ -262,19 +270,19 @@ def rfc9001A5Secret : Bytes :=
   hex "2062e8b3cd8d52092614b8071d0aa1fb7c2e3ac193f78b280e72d8f5751f6aba"
 #guard clientInitialSecret .v2 rfc9001Dcid ==
   hex "14ec9d6eb9fd7af83bf5a668bc17a7e283766aade7ecd0891f70f9ff7f4bf47b"
-#guard quicKey sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) 16 ==
+#guard initialKey .v2 (clientInitialSecret .v2 rfc9001Dcid) ==
   hex "8b1a0bc121284290a29e0971b5cd045d"
-#guard quicIv sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard initialIv .v2 (clientInitialSecret .v2 rfc9001Dcid) ==
   hex "91f73e2351d8fa91660e909f"
-#guard quicHp sha256 .v2 (clientInitialSecret .v2 rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard initialHpKey .v2 (clientInitialSecret .v2 rfc9001Dcid) ==
   hex "45b95e15235d6f45a6b19cbcb0294ba9"
 #guard serverInitialSecret .v2 rfc9001Dcid ==
   hex "0263db1782731bf4588e7e4d93b7463907cb8cd8200b5da55a8bd488eafc37c1"
-#guard quicKey sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) 16 ==
+#guard initialKey .v2 (serverInitialSecret .v2 rfc9001Dcid) ==
   hex "82db637861d55e1d011f19ea71d5d2a7"
-#guard quicIv sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) (AeadAlg.aes128Gcm.params) ==
+#guard initialIv .v2 (serverInitialSecret .v2 rfc9001Dcid) ==
   hex "dd13c276499c0249d3310652"
-#guard quicHp sha256 .v2 (serverInitialSecret .v2 rfc9001Dcid) HpAlg.aes128.keyLen ==
+#guard initialHpKey .v2 (serverInitialSecret .v2 rfc9001Dcid) ==
   hex "edf6d05c83121201b436e16877593c3a"
 #guard quicKey sha256 .v2 (retrySecret .v2) 16 == retryKey .v2
 #guard quicIv sha256 .v2 (retrySecret .v2) (AeadAlg.aes128Gcm.params) == retryNonce .v2
@@ -399,7 +407,7 @@ def gcmCipher16 : Bytes := hex ("522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c
     (hex "088394c8f03e515708cf6b3343cf0008f067a5502a4262b5746f6b656e") ==
   some (hex "c8646ce8bfe33952d955543665dcc7b6")
 -- RFC 9001 A.2: the AES header protection mask of the client Initial.
-#guard hpMask aes128 aes256 chacha20 .aes128 (hex "9f50449e04a0e810283a1e9933adedd2")
+#guard hpMask aes128 aes256 chacha20 initialHp (initialHpKey .v1 (clientInitialSecret .v1 rfc9001Dcid))
     (hex "d1b1c98dd7689fb8ec11d242b123dc9b") == hex "437b9aec36"
 
 /-! ## AES-CCM (RFC 3610 8; NIST SP 800-38C Appendix C) -/

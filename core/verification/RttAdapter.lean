@@ -5,12 +5,28 @@ open fictionet_core RttProofs
 
 namespace RttAdapter
 
-private def word (width : UScalarTy) (value : Nat) : UScalar width :=
+def word (width : UScalarTy) (value : Nat) : UScalar width :=
   ⟨BitVec.ofNat _ value⟩
 
-private theorem word_val (width : UScalarTy) (value : Nat) :
+theorem word_val (width : UScalarTy) (value : Nat) :
     (word width value).val = value % 2^width.numBits := by
   rfl
+
+def encodeRows {K V : Type} (entries : List (K × V)) :
+    Option (Σ N : Usize, table.Table K V N) :=
+  if fits : entries.length < RttSpec.bufferLimit then
+    some ⟨word .Usize entries.length,
+      { rows := Aeneas.Std.Array.from (entries.map some) (by
+          simp only [List.length_map, word_val, UScalarTy.Usize_numBits_eq]
+          exact (Nat.mod_eq_of_lt fits).symm) }⟩
+  else none
+
+theorem rows_encoding {K V : Type} (entries : List (K × V))
+    (fits : entries.length < RttSpec.bufferLimit) :
+    ∃ N storage, encodeRows entries = some ⟨N, storage⟩ ∧ storage.rows.val = entries.map some := by
+  simp only [encodeRows, fits, ↓reduceDIte]
+  refine ⟨_, _, rfl, ?_⟩
+  simp only [Aeneas.Std.Array.from_val]
 
 def encodeConfig (cfg : RttSpec.Tcp.Config) : rtt.TcpConfig :=
   ⟨word .U64 cfg.granularity, word .U64 cfg.initialRto,
