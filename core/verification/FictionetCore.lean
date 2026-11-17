@@ -1315,6 +1315,81 @@ def domain_names.same_name
   then ok false
   else domain_names.same_name_loop LabelBytesInst left right 0#usize
 
+/-- [fictionet_core::domain_names::write_label]:
+    Source: 'core/src/domain_names.rs' -/
+def domain_names.write_label
+  (label : Slice Std.U8) (output : Array Std.U8 255#usize) (start : Std.Usize)
+  :
+  Result (Std.Usize × (Array Std.U8 255#usize))
+  := do
+  let i := Slice.len label
+  let i1 ← lift (UScalar.cast .U8 i)
+  let output1 ← Array.update output start i1
+  let body ← start + 1#usize
+  let i2 := Slice.len label
+  let «end» ← body + i2
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) output1
+      { start := body, «end» }
+  let s1 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s label
+  let output2 := index_mut_back s1
+  ok («end», output2)
+
+/-- [fictionet_core::domain_names::uncompressed]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.uncompressed_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (output : Array Std.U8 255#usize) (position : Std.Usize) (used : Std.Usize) :
+  Result (ControlFlow ((Array Std.U8 255#usize) × Std.Usize × Std.Usize)
+    ((Array Std.U8 255#usize) × Std.Usize))
+  := do
+  let i := Slice.len labels
+  if position < i
+  then
+    let t ← Slice.index_usize labels position
+    let s ← LabelBytesInst.bytes t
+    let (used1, output1) ← domain_names.write_label s output used
+    let position1 ← position + 1#usize
+    ok (cont (output1, position1, used1))
+  else ok (done (output, used))
+
+/-- [fictionet_core::domain_names::uncompressed]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.uncompressed_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (output : Array Std.U8 255#usize) (position : Std.Usize) (used : Std.Usize) :
+  Result ((Array Std.U8 255#usize) × Std.Usize)
+  := do
+  loop
+    (fun (output1, position1, used1) => domain_names.uncompressed_loop.body
+      LabelBytesInst labels output1 position1 used1)
+    (output, position, used)
+
+/-- [fictionet_core::domain_names::uncompressed]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.uncompressed
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  :
+  Result (Option ((Array Std.U8 255#usize) × Std.Usize))
+  := do
+  let b ← domain_names.name_valid LabelBytesInst labels
+  if b
+  then
+    let output := Array.repeat 255#usize 0#u8
+    let (output1, used) ←
+      domain_names.uncompressed_loop LabelBytesInst labels output 0#usize
+        0#usize
+    let output2 ← Array.update output1 used 0#u8
+    let i ← used + 1#usize
+    ok (some (output2, i))
+  else ok none
+
 /-- [fictionet_core::domain_names::letter]:
     Source: 'core/src/domain_names.rs' -/
 def domain_names.letter (byte : Std.U8) : Result Bool := do
