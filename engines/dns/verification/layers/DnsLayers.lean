@@ -30,9 +30,18 @@ are total on `UdpSpec.Delivery` and `TcpSpec.Effect`):
   engine accepts while it has room. An ICMP report, a datagram from port
   0 and a datagram for an address the engine does not serve become no
   input (RFC 1035 section 7.3 leaves loss to the retransmission timer).
-* `dns_accepts_tcp`: each TCP effect becomes inputs the engine accepts:
-  a confirmed connection, the frames in received octets, a close, a failed
-  open; the rest become none.
+* The TCP adapter (`Link`, `Link.step`, `admit`, `openLink`) keeps, for
+  each connection name, the octets TCP delivered and DNS has not read, the
+  writes TCP has not accepted, the open it made and the admission it
+  granted. `dns_accepts_tcp`: every input it hands DNS is one the engine
+  accepts. `refused_write_kept`, `refused_write_retried`: a SEND that TCP
+  refuses for lack of buffer room keeps the connection and is offered again,
+  the same octets once. `pipelined_frames_after_backpressure`: two frames in
+  one delivery wait through a zero-room poll and reach DNS in order.
+  `admit_accepts`, `admit_refuses`, `reserved_established`,
+  `reservation_returned`: passive opens. `observations_agree`: the frames
+  DNS received are exactly the deframed TCP octets, and the writes TCP
+  accepted are exactly the DNS writes, in order.
 
 Above:
 * `dns_accepts_call`: every caller input has a step.
@@ -182,6 +191,10 @@ inductive TcpCall where
   | write (connection : Nat) (octets : List UInt8)
   /-- CLOSE of a named connection. -/
   | close (connection : Nat)
+  /-- Admit the incoming connection TCP holds pending under this name. -/
+  | accept (connection : Nat)
+  /-- Refuse the incoming connection TCP holds pending under this name. -/
+  | reject (connection : Nat)
 
 /-- Where an output goes. -/
 inductive Destination where
@@ -252,18 +265,23 @@ theorem udp_send_answer (u : UdpSpec.State) (c : UdpSpec.Send) :
       some (.sent (UdpSpec.sendResult u c)) := rfl
 
 /-- TCP's host takes every call: an active OPEN under a new name, or a
-SEND or CLOSE on a named connection. `choice` and `config` are TCP's own
-settings; the premises are the ones TCP's step relation asks. -/
+SEND, CLOSE, accept or reject on a named connection. `choice`, `config` and
+the accepted connection's `iss` are TCP's own; the premises are the ones
+TCP's step relation asks. -/
 theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat)
-    (call : TcpCall) (config : TcpSpec.Tcb) (choice : TcpSpec.Choice)
+    (call : TcpCall) (config : TcpSpec.Tcb) (choice : TcpSpec.Choice) (iss : Int)
     (settings : TcpSpec.ValidConfig config) (allowed : TcpSpec.Allowed config choice)
     (hchoice : TcpSpec.HostChoice h choice)
-    (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false) :
+    (batch : ∀ c ∈ h.connections, c.engine.tcb.batchPending = false)
+    (hiss : ∀ c ∈ h.connections,
+      (TcpSpec.Event.accept iss).freshIss (src.forPair c.engine.pair) h.now) :
     TcpSpec.HostStep src h
       (match call with
       | .connect binding => h.open fresh binding true config src choice
       | .write key out => h.command key (.write out false) src choice
-      | .close key => h.command key .close src choice) := by
+      | .close key => h.command key .close src choice
+      | .accept key => h.command key (.accept iss) src choice
+      | .reject key => h.command key .reject src choice) := by
   cases call with
   | connect binding => exact .open h fresh binding true config choice settings allowed
   | write key out =>
@@ -271,6 +289,12 @@ theorem tcp_takes_call (src : TcpSpec.IssSource) (h : TcpSpec.Host) (fresh : Nat
       (fun c member => .inl (batch c member))
   | close key =>
     exact .command h key .close choice rfl hchoice (fun _ _ _ => True.intro)
+      (fun c member => .inl (batch c member))
+  | accept key =>
+    exact .command h key (.accept iss) choice rfl hchoice (fun c member _ => hiss c member)
+      (fun c member => .inl (batch c member))
+  | reject key =>
+    exact .command h key .reject choice rfl hchoice (fun _ _ _ => True.intro)
       (fun c member => .inl (batch c member))
 
 /-! ## Up: what each output of the layers below becomes -/
@@ -332,126 +356,687 @@ theorem dns_accepts_datagram {cfg : Config} (hc : Admitted cfg) {host : Host}
       · cases h
   exact ⟨hbelow, reachable_accepts hc hs hbelow⟩
 
-/-- What a TCP effect means to the DNS host. -/
-inductive TcpSignal where
-  /-- The connection is established. -/
-  | established
-  /-- Octets arrived on the connection. -/
-  | data (octets : List UInt8)
-  /-- The connection ended: the peer closed, it was reset, or it is closed. -/
-  | closed
-  /-- A call failed. For a pending open this is a failed connect. -/
-  | failed
-  /-- An incoming connection asks for admission (answered to TCP, with
-  `CreditRoom` deciding accept or reject). -/
-  | request
-  /-- Nothing for the DNS engine: wire segments, send-side progress,
-  status and path reports. -/
-  | none
+/-! ## Up from TCP: the adapter
 
-/-- Every TCP effect, by what it means to the DNS host. -/
-def tcpSignal : TcpSpec.Effect → TcpSignal
-  | .established => .established
-  | .data octets => .data octets
-  | .endOfStream | .reset | .closed => .closed
-  | .error _ => .failed
-  | .request => .request
-  | .segment _ | .writable _ | .urgent _ | .queued | .ok | .deliveryProblem
-  | .negativeAdvice | .icmpReport _ | .pathDiscovery | .status _ _ _ | .scaleClamped _
-  | .pathAck _ => .none
+TCP answers each call the host makes (RFC 9293 section 3.9.1) and reports
+asynchronous effects on each connection name. The adapter keeps, for each
+name, what DNS needs across those effects, and it is the only place a TCP
+effect becomes a DNS input.
+* `unread`: the octets TCP delivered that DNS has not read as frames. TCP
+  has handed them over, so the adapter owns them. A poll reads one complete
+  frame, and only while DNS has room (`linkSlots`). Complete pipelined
+  frames wait here through a zero-room interval and are read on a later
+  poll, also after the peer's end of stream (RFC 7766 section 6.2.1.1).
+* `writes`: DNS writes TCP has not accepted, oldest first. TCP refuses a
+  SEND that does not fit its send buffer with `error resources` and keeps
+  the connection (`TcpSpec.stepCore`, `.write`). The adapter keeps the
+  refused write at the head and offers the same octets again when TCP
+  reports room (`writable`). Only TCP's answer to the write decides the
+  write's outcome. Transport termination is TCP's `reset` or `closed`; TCP
+  sends one of them with every asynchronous error.
+* `client`: the adapter made the open. A failed or ended open becomes
+  `connectFailed` for exactly that open's endpoints.
+* `reserved`: TCP holds an incoming SYN pending (`request`) until the host
+  accepts or rejects it. The adapter accepts only on a listener and with a
+  unit of retained credit beyond the units already reserved (`admit`). It
+  holds that unit until TCP confirms establishment or the connection ends
+  first.
+* `eof`: the peer ended its direction. DNS keeps answering the queries that
+  came before it (TCP's CLOSE-WAIT still takes writes). The adapter reports
+  the close once no complete frame, held question, queued reply or waiting
+  write remains (RFC 7766 section 6.2.4).
+* `received`, `framed`, `submitted`, `accepted`: what was observed on each
+  side, for `observations_agree`. No decision reads them.
+-/
 
-/-- The inputs a TCP signal on connection `key` becomes. `connection` is the
-record the host keeps for the name (its endpoints and which side opened
-it), `pending` the endpoints of an open still waiting on this name, and
-`waiting` the octets received on the connection and not yet read as
-frames. One poll reads at most one frame (`StreamDelivers`). -/
-def fromTcp (cfg : Config) (host : Host) (s : State) (key : Nat) (connection : Connection)
-    (pending : Option (Endpoint × Endpoint)) (waiting : Bytes) : TcpSignal → List Input
-  | .established => [.established connection]
-  | .data octets => (host.readAvailable cfg s key (waiting ++ octets)).1
-  | .closed => [.closed key]
-  | .failed =>
-    match pending with
-    | some (l, r) => [.connectFailed l r]
-    | none => [.closed key]
-  | .request => []
-  | .none => []
+/-- What the DNS host keeps for one TCP connection name. -/
+structure Link where
+  key : Nat
+  localEndpoint : Endpoint
+  remote : Endpoint
+  /-- The adapter opened it for resolver traffic; otherwise a peer opened it
+  to a listener. -/
+  client : Bool
+  /-- TCP confirmed establishment and DNS took the connection. -/
+  up : Bool := false
+  /-- An accepted incoming open holding one unit of retained credit. -/
+  reserved : Bool := false
+  /-- The name is finished for DNS. -/
+  ended : Bool := false
+  unread : Bytes := []
+  eof : Bool := false
+  writes : List Bytes := []
+  /-- TCP refused the head write for lack of room. -/
+  blocked : Bool := false
+  /-- DNS closed; TCP's CLOSE follows the waiting writes. -/
+  closing : Bool := false
+  received : Bytes := []
+  framed : List Bytes := []
+  submitted : List Bytes := []
+  accepted : List Bytes := []
 
-theorem read_admitted {host : Host}
-    (hread : ∀ key slots b, StreamDelivers key slots b (host.read key slots b).1
-      (host.read key slots b).2)
-    (cfg : Config) (s : State) (key : Nat) (b : Bytes) {i : Input}
-    (hi : i ∈ (host.readAvailable cfg s key b).1) : InputBelow cfg s i := by
-  have hr := hread key (readSlots cfg s) b
-  change i ∈ (host.read key (readSlots cfg s) b).1 at hi
-  unfold StreamDelivers at hr
-  split at hr
-  · rw [hr.1] at hi
-    cases hi
-  · rename_i hslots
-    have hroom : ServerRoom cfg s :=
-      (readSlots_positive cfg s).mp (Nat.pos_of_ne_zero hslots)
-    cases hframe : Dns.Interface.readFrame b with
-    | some pair =>
-      obtain ⟨body, rest⟩ := pair
-      rw [hframe] at hr
-      obtain ⟨⟨j, hdelivers, hinputs⟩, _⟩ := hr
-      rw [hinputs] at hi
-      have hij := List.mem_singleton.mp hi
-      subst hij
-      exact delivers_tcp_admitted hroom (readFrame_body_bound hframe) hdelivers
-    | none =>
-      rw [hframe] at hr
-      rw [hr.1] at hi
-      split at hi
-      · cases hi
-      · have hij := List.mem_singleton.mp hi
-        subst hij
-        exact True.intro
+/-- What happens on one connection name. -/
+inductive LinkEvent where
+  /-- TCP's answer to the SEND of the head write: `queued` or an error. -/
+  | writeAnswer (effect : TcpSpec.Effect)
+  /-- TCP's answer to the active OPEN. -/
+  | openAnswer (effect : TcpSpec.Effect)
+  /-- An effect TCP reports on the name outside a call's answer. -/
+  | effect (effect : TcpSpec.Effect)
+  /-- DNS wrote octets on the connection (`destination`). -/
+  | write (octets : Bytes)
+  /-- DNS closed the connection. -/
+  | close
+  /-- DNS took a step: read the next frame if it has room, or report the
+  close after the peer's end of stream. -/
+  | poll
 
-/-- Every input a TCP effect becomes is one the layers below can supply,
-and the engine has a step for it. A confirmed connection is one TCP
-established for a pending open or on a listener, admitted while the engine
-has credit (`Establishment`, `CreditRoom`); a full engine reads no frame. -/
-theorem dns_accepts_tcp {cfg : Config} (hc : Admitted cfg) {host : Host}
-    (hread : ∀ key slots b, StreamDelivers key slots b (host.read key slots b).1
-      (host.read key slots b).2)
-    {s : State} (hs : Reachable cfg s) (key : Nat) (connection : Connection)
-    (pending : Option (Endpoint × Endpoint)) (waiting : Bytes) (effect : TcpSpec.Effect)
-    (hest : tcpSignal effect = .established → Establishment cfg s connection ∧ CreditRoom cfg s)
-    {i : Input}
-    (hi : i ∈ fromTcp cfg host s key connection pending waiting (tcpSignal effect)) :
-    InputBelow cfg s i ∧ ∃ o t, Transition cfg s i o t := by
-  have hbelow : InputBelow cfg s i := by
-    cases hsig : tcpSignal effect with
-    | established =>
-      rw [hsig] at hi
-      rw [List.mem_singleton.mp hi]
-      exact hest hsig
-    | data octets =>
-      rw [hsig] at hi
-      exact read_admitted hread cfg s key _ hi
-    | closed =>
-      rw [hsig] at hi
-      rw [List.mem_singleton.mp hi]
-      exact True.intro
-    | failed =>
-      rw [hsig] at hi
-      cases pending with
-      | some pair =>
-        obtain ⟨l, r⟩ := pair
-        rw [List.mem_singleton.mp hi]
-        exact True.intro
+/-- Reservation slots left for reading: server room, and retained credit
+beyond the `reserved` units accepted incoming opens hold. -/
+def linkSlots (cfg : Config) (s : State) (reserved : Nat) : Nat :=
+  min (cfg.maxQueued - serverRetained s) (cfg.maxRetained - (retainedCredits s + reserved))
+
+theorem linkSlots_room {cfg : Config} {s : State} {reserved : Nat}
+    (h : 0 < linkSlots cfg s reserved) : ServerRoom cfg s := by
+  apply (readSlots_positive cfg s).mp
+  unfold linkSlots at h
+  unfold readSlots
+  omega
+
+/-- The connection DNS takes when TCP confirms it. -/
+def Link.connection (k : Link) (s : State) : Connection :=
+  { key := k.key, localEndpoint := k.localEndpoint, remote := k.remote, client := k.client,
+    activity := s.now }
+
+/-- DNS has nothing left on the name: no held question, no queued reply and
+no waiting write. -/
+def Link.idle (k : Link) (s : State) : Bool :=
+  k.writes.isEmpty && !(s.asked.any fun a => a.route == .tcp k.key) &&
+    !(s.output.any (·.uses k.key))
+
+/-- What DNS hears when the name ends: a close for a connection it took, a
+failed open for the open the adapter made, nothing for an incoming open DNS
+never saw. -/
+def Link.lost (k : Link) : List Input :=
+  if k.up then [.closed k.key]
+  else if k.client then [.connectFailed k.localEndpoint k.remote]
+  else []
+
+def Link.finish (k : Link) : Link := { k with ended := true, reserved := false }
+
+open Classical in
+/-- One event on one name: the next state of the name, the inputs DNS gets
+and the calls TCP gets. `s` is the DNS state, `reserved` the units all
+accepted incoming opens hold. -/
+noncomputable def Link.step (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (k : Link) : LinkEvent → Link × List Input × List TcpCall
+  | .poll =>
+    if k.ended = false ∧ k.up = true then
+      match Dns.Interface.readFrame k.unread with
+      | some (b, rest) =>
+        if 0 < linkSlots cfg s reserved then
+          ({ k with unread := rest, framed := k.framed ++ [b] },
+            [host.deliver (.tcp k.key) b], [])
+        else (k, [], [])
       | none =>
-        rw [List.mem_singleton.mp hi]
-        exact True.intro
-    | request =>
-      rw [hsig] at hi
-      cases hi
-    | none =>
-      rw [hsig] at hi
-      cases hi
-  exact ⟨hbelow, reachable_accepts hc hs hbelow⟩
+        if k.eof = true ∧ k.idle s = true then (k.finish, [.closed k.key], [])
+        else (k, [], [])
+    else (k, [], [])
+  | .effect .established =>
+    if k.ended = false ∧ k.up = false then
+      if Establishment cfg s (k.connection s) ∧ CreditRoom cfg s then
+        ({ k with up := true, reserved := false }, [.established (k.connection s)], [])
+      else (k.finish, k.lost, [.close k.key])
+    else (k, [], [])
+  | .effect (.data octets) =>
+    if k.ended = false then
+      ({ k with unread := k.unread ++ octets, received := k.received ++ octets }, [], [])
+    else (k, [], [])
+  | .effect .endOfStream =>
+    (if k.ended = false then { k with eof := true } else k, [], [])
+  | .effect .reset =>
+    if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
+  | .effect .closed =>
+    if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
+  | .effect (.writable _) =>
+    match k.writes with
+    | h :: _ =>
+      if k.ended = false ∧ k.blocked = true then
+        ({ k with blocked := false }, [], [.write k.key h])
+      else (k, [], [])
+    | [] => (k, [], [])
+  | .effect _ => (k, [], [])
+  | .writeAnswer .queued =>
+    match k.writes with
+    | h :: t =>
+      if k.ended = false then
+        match t with
+        | h' :: _ =>
+          ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [],
+            [.write k.key h'])
+        | [] =>
+          if k.closing = true then
+            (({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }).finish,
+              [], [.close k.key])
+          else ({ k with writes := t, blocked := false, accepted := k.accepted ++ [h] }, [], [])
+      else (k, [], [])
+    | [] => (k, [], [])
+  | .writeAnswer (.error .resources) =>
+    (if k.ended = false ∧ k.writes ≠ [] then { k with blocked := true } else k, [], [])
+  | .writeAnswer (.error _) =>
+    if k.ended = false then (k.finish, k.lost, []) else (k, [], [])
+  | .writeAnswer _ => (k, [], [])
+  | .openAnswer (.error _) =>
+    if k.ended = false ∧ k.up = false then (k.finish, k.lost, []) else (k, [], [])
+  | .openAnswer _ => (k, [], [])
+  | .write octets =>
+    if k.ended = false then
+      ({ k with writes := k.writes ++ [octets], submitted := k.submitted ++ [octets] }, [],
+        if k.writes = [] then [.write k.key octets] else [])
+    else (k, [], [])
+  | .close =>
+    if k.ended = false then
+      if k.writes = [] then (k.finish, [], [.close k.key])
+      else ({ k with closing := true }, [], [])
+    else (k, [], [])
+
+/-- An incoming connection TCP holds pending under `key`, from `r` to the
+local endpoint `l`: accepted on a listener with credit beyond the reserved
+units, holding one unit; refused otherwise. -/
+def admit (cfg : Config) (s : State) (reserved key : Nat) (l r : Endpoint) :
+    Link × List TcpCall :=
+  if l ∈ cfg.listeners ∧ retainedCredits s + reserved < cfg.maxRetained then
+    ({ key, localEndpoint := l, remote := r, client := false, reserved := true }, [.accept key])
+  else ({ key, localEndpoint := l, remote := r, client := false, ended := true }, [.reject key])
+
+/-- DNS's `connect` output under the name `key` the host gives TCP's OPEN. -/
+def openLink (key : Nat) (l r : Endpoint) : Link × List Input × List TcpCall :=
+  match tcpAddress l.addr, tcpSocket r with
+  | some la, some rs =>
+    ({ key, localEndpoint := l, remote := r, client := true }, [],
+      [.connect ⟨some la, UInt16.ofNat l.port.val, some rs⟩])
+  | _, _ =>
+    (Link.finish { key, localEndpoint := l, remote := r, client := true },
+      [.connectFailed l r], [])
+
+/-- A run of events on one name, with the DNS state and reserved units at
+each. -/
+noncomputable def Link.run (cfg : Config) (host : Host) :
+    Link → List (State × Nat × LinkEvent) → Link × List Input × List TcpCall
+  | k, [] => (k, [], [])
+  | k, (s, reserved, ev) :: rest =>
+    let r := k.step cfg host s reserved ev
+    let r' := r.1.run cfg host rest
+    (r'.1, r.2.1 ++ r'.2.1, r.2.2 ++ r'.2.2)
+
+/-- The inputs that carry a frame: a message or a malformed message. -/
+def isRead : Input → Bool
+  | .message _ _ _ | .malformed _ _ => true
+  | _ => false
+
+/-! ### Every input the adapter hands DNS is accepted -/
+
+theorem lost_below (cfg : Config) (s : State) (k : Link) {i : Input} (hi : i ∈ k.lost) :
+    InputBelow cfg s i := by
+  unfold Link.lost at hi
+  split at hi
+  · rw [List.mem_singleton.mp hi]; trivial
+  · split at hi
+    · rw [List.mem_singleton.mp hi]; trivial
+    · cases hi
+
+theorem step_inputs_below {cfg : Config} {host : Host}
+    (hd : ∀ r b, Delivers r b (host.deliver r b)) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) {i : Input} (hi : i ∈ (k.step cfg host s reserved ev).2.1) :
+    InputBelow cfg s i := by
+  cases ev with
+  | poll =>
+    simp only [Link.step] at hi
+    split at hi
+    · split at hi
+      · rename_i b rest hframe
+        split at hi
+        · rename_i hroom
+          rw [List.mem_singleton.mp hi]
+          exact delivers_tcp_admitted (linkSlots_room hroom) (readFrame_body_bound hframe)
+            (hd _ _)
+        · exact absurd hi List.not_mem_nil
+      · split at hi
+        · rw [List.mem_singleton.mp hi]; trivial
+        · exact absurd hi List.not_mem_nil
+    · exact absurd hi List.not_mem_nil
+  | effect e =>
+    cases e <;> simp only [Link.step] at hi <;> repeat' (split at hi)
+    all_goals first
+      | exact absurd hi List.not_mem_nil
+      | exact lost_below cfg s k hi
+      | rwa [List.mem_singleton.mp hi]
+  | writeAnswer e =>
+    cases e
+    case error r =>
+      cases r <;> simp only [Link.step] at hi <;> repeat' (split at hi)
+      all_goals first
+        | exact absurd hi List.not_mem_nil
+        | exact lost_below cfg s k hi
+    all_goals
+      simp only [Link.step] at hi
+      repeat' (split at hi)
+    all_goals exact absurd hi List.not_mem_nil
+  | openAnswer e =>
+    cases e <;> simp only [Link.step] at hi <;> repeat' (split at hi)
+    all_goals first
+      | exact absurd hi List.not_mem_nil
+      | exact lost_below cfg s k hi
+  | write o =>
+    simp only [Link.step] at hi
+    repeat' (split at hi)
+    all_goals exact absurd hi List.not_mem_nil
+  | close =>
+    simp only [Link.step] at hi
+    repeat' (split at hi)
+    all_goals exact absurd hi List.not_mem_nil
+
+/-- Split an adapter step into the cases of `Link.step`. -/
+syntax "link_cases " ident : tactic
+macro_rules
+  | `(tactic| link_cases $ev) => `(tactic|
+      (cases $ev:ident;
+       all_goals (first | (rename_i e; cases (e : TcpSpec.Effect)) | skip);
+       all_goals (first | (rename_i r; cases (r : TcpSpec.Error)) | skip);
+       all_goals simp only [Link.step];
+       all_goals repeat' split))
+
+theorem lost_length (k : Link) : k.lost.length ≤ 1 := by
+  unfold Link.lost
+  repeat' split
+  all_goals simp
+
+/-- One event hands DNS at most one input, checked against the DNS state
+the event saw. -/
+theorem step_inputs_length (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (k : Link) (ev : LinkEvent) : (k.step cfg host s reserved ev).2.1.length ≤ 1 := by
+  link_cases ev
+  all_goals first | exact lost_length k | simp
+
+/-- Every input the adapter hands DNS is one the engine accepts, and the
+engine has a step for it. -/
+theorem dns_accepts_tcp {cfg : Config} (hc : Admitted cfg) {host : Host}
+    (hd : ∀ r b, Delivers r b (host.deliver r b)) {s : State} (hs : Reachable cfg s)
+    (reserved : Nat) (k : Link) (ev : LinkEvent) {i : Input}
+    (hi : i ∈ (k.step cfg host s reserved ev).2.1) :
+    InputBelow cfg s i ∧ ∃ o t, Transition cfg s i o t :=
+  have hb := step_inputs_below hd s reserved k ev hi
+  ⟨hb, reachable_accepts hc hs hb⟩
+
+theorem openLink_inputs_below (cfg : Config) (s : State) (key : Nat) (l r : Endpoint)
+    {i : Input} (hi : i ∈ (openLink key l r).2.1) : InputBelow cfg s i := by
+  unfold openLink at hi
+  split at hi
+  · exact absurd hi List.not_mem_nil
+  · rw [List.mem_singleton.mp hi]; trivial
+
+theorem deliver_isRead {host : Host} (hd : ∀ r b, Delivers r b (host.deliver r b))
+    (r : Route) (b : Bytes) : isRead (host.deliver r b) = true := by
+  have h := hd r b
+  generalize host.deliver r b = i at h
+  cases i <;> first | rfl | exact h.elim
+
+theorem deliver_ne_connectFailed {host : Host} (hd : ∀ r b, Delivers r b (host.deliver r b))
+    (route : Route) (b : Bytes) (l r : Endpoint) : host.deliver route b ≠ .connectFailed l r := by
+  intro h
+  have := hd route b
+  rw [h] at this
+  exact this.elim
+
+/-- A failed open is reported only for the open the adapter made on this
+name, before TCP confirmed it. -/
+theorem step_connectFailed {cfg : Config} {host : Host}
+    (hd : ∀ r b, Delivers r b (host.deliver r b)) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) {l r : Endpoint}
+    (hi : Input.connectFailed l r ∈ (k.step cfg host s reserved ev).2.1) :
+    k.client = true ∧ k.up = false ∧ l = k.localEndpoint ∧ r = k.remote := by
+  have lost : Input.connectFailed l r ∈ k.lost →
+      k.client = true ∧ k.up = false ∧ l = k.localEndpoint ∧ r = k.remote := by
+    intro h
+    unfold Link.lost at h
+    split at h
+    · simp at h
+    · split at h
+      · simp only [List.mem_singleton, Input.connectFailed.injEq] at h
+        rename_i hup hcl
+        exact ⟨by simpa using hcl, by simpa using hup, h.1, h.2⟩
+      · exact absurd h List.not_mem_nil
+  revert hi
+  link_cases ev
+  all_goals intro hi
+  all_goals first
+    | exact absurd hi List.not_mem_nil
+    | exact lost hi
+    | (simp at hi; done)
+    | exact absurd (List.mem_singleton.mp hi).symm (deliver_ne_connectFailed hd _ _ _ _)
+
+/-! ### Writes: a refused SEND is kept and retried -/
+
+/-- TCP's refusal of a SEND for lack of buffer room hands DNS nothing, so
+the DNS connection, its held questions and its queued replies are as they
+were, and the adapter keeps the connection and every waiting write. -/
+theorem refused_write_kept (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (k : Link) (hk : k.ended = false) (hw : k.writes ≠ []) :
+    k.step cfg host s reserved (.writeAnswer (.error .resources)) =
+      ({ k with blocked := true }, [], []) := by
+  simp [Link.step, hk, hw]
+
+/-- The refused write is offered again, the same octets, when TCP reports
+room, and it is accepted once: TCP's `queued` moves exactly those octets
+from the waiting writes to the accepted ones. -/
+theorem refused_write_retried (cfg : Config) (host : Host) (k : Link) (hk : k.ended = false)
+    (hc : k.closing = false) (out : Bytes) (hw : k.writes = [out])
+    (s₀ s₁ s₂ : State) (r₀ r₁ r₂ more : Nat) :
+    k.run cfg host [(s₀, r₀, .writeAnswer (.error .resources)),
+        (s₁, r₁, .effect (.writable more)), (s₂, r₂, .writeAnswer .queued)] =
+      ({ k with writes := [], blocked := false, accepted := k.accepted ++ [out] }, [],
+        [.write k.key out]) := by
+  simp [Link.run, Link.step, hk, hw, hc]
+
+/-- Every write the adapter has seen is accepted by TCP or still waiting,
+in the order DNS wrote it. -/
+def Link.WritesAgree (k : Link) : Prop := k.accepted ++ k.writes = k.submitted
+
+theorem step_writesAgree (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) (h : k.WritesAgree) : (k.step cfg host s reserved ev).1.WritesAgree := by
+  cases k
+  unfold Link.WritesAgree at *
+  dsimp only at h
+  subst h
+  link_cases ev
+  all_goals simp_all [Link.finish]
+
+/-- A SEND the adapter issues carries the write now at the head of the
+waiting writes, so the octets TCP sees are ones DNS wrote. -/
+theorem step_write_call (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) {j : Nat} {x : Bytes}
+    (hx : TcpCall.write j x ∈ (k.step cfg host s reserved ev).2.2) :
+    j = k.key ∧ (k.step cfg host s reserved ev).1.writes.head? = some x := by
+  revert hx
+  link_cases ev
+  all_goals intro hx
+  all_goals first
+    | exact absurd hx List.not_mem_nil
+    | (simp at hx; done)
+    | (simp only [List.mem_singleton, TcpCall.write.injEq] at hx
+       obtain ⟨rfl, rfl⟩ := hx
+       simp_all)
+
+theorem step_submitted (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) : ∃ ys, (k.step cfg host s reserved ev).1.submitted = k.submitted ++ ys := by
+  link_cases ev
+  all_goals first
+    | exact ⟨_, rfl⟩
+    | (refine ⟨[], ?_⟩; simp [Link.finish])
+
+/-! ### Reads: frames reach DNS in order, none lost or invented -/
+
+/-- The frame at the front of `u` is a frame however the stream continues
+after the octets it was read from (RFC 1035 section 4.2.2). -/
+theorem readFrame_prefix {u b rest : Bytes} (h : Dns.Interface.readFrame u = some (b, rest)) :
+    ∃ head, u = head ++ rest ∧
+      ∀ suf, Dns.deframe (head ++ suf) = (b :: (Dns.deframe suf).1, (Dns.deframe suf).2) := by
+  unfold Dns.Interface.readFrame at h
+  split at h
+  · rename_i hc
+    cases h
+    refine ⟨u.take (2 + Dns.be16 u 0), (List.take_append_drop _ _).symm, fun suf => ?_⟩
+    have hlen : (u.take (2 + Dns.be16 u 0)).length = 2 + Dns.be16 u 0 := by
+      simp only [List.length_take]; exact Nat.min_eq_left hc.2
+    have key : ∀ m, 2 ≤ m → m ≤ u.length → Dns.be16 (u.take m ++ suf) 0 = Dns.be16 u 0 := by
+      intro m hm hmu
+      simp only [Dns.be16, Dns.slice, List.drop_zero]
+      rw [List.take_append_of_le_length (by simp only [List.length_take]; omega), List.take_take,
+        Nat.min_eq_left hm]
+    have hbe : Dns.be16 (u.take (2 + Dns.be16 u 0) ++ suf) 0 = Dns.be16 u 0 :=
+      key _ (by omega) hc.2
+    rw [Dns.deframe]
+    have hcond : 2 ≤ (u.take (2 + Dns.be16 u 0) ++ suf).length ∧
+        2 + Dns.be16 (u.take (2 + Dns.be16 u 0) ++ suf) 0 ≤
+          (u.take (2 + Dns.be16 u 0) ++ suf).length := by
+      rw [hbe, List.length_append, hlen]; omega
+    simp only [hcond, and_self, ↓reduceDIte]
+    rw [hbe]
+    have hdrop : (u.take (2 + Dns.be16 u 0) ++ suf).drop (2 + Dns.be16 u 0) = suf := by
+      rw [List.drop_append_of_le_length (by omega)]
+      simp [hlen]
+    have hslice : Dns.slice (u.take (2 + Dns.be16 u 0) ++ suf) 2 (Dns.be16 u 0) =
+        Dns.slice u 2 (Dns.be16 u 0) := by
+      simp only [Dns.slice]
+      rw [List.drop_append_of_le_length (by omega),
+        List.take_append_of_le_length (by simp only [List.length_drop]; omega),
+        List.drop_take]
+      simp
+    rw [hdrop, hslice]
+  · cases h
+
+/-- A frame written whole is read whole. -/
+theorem readFrame_tcpFrame {b : Bytes} (h : b.length < 2 ^ 16) (rest : Bytes) :
+    Dns.Interface.readFrame (Dns.tcpFrame b ++ rest) = some (b, rest) := by
+  have hlen : (Dns.beBytes 2 b.length).length = 2 := by simp [Dns.beBytes]
+  have hbe : Dns.be16 (Dns.tcpFrame b ++ rest) 0 = b.length := by
+    simpa [Dns.tcpFrame, List.append_assoc] using Dns.Interface.be16_beBytes_two h (b ++ rest)
+  unfold Dns.Interface.readFrame
+  have hcond : 2 ≤ (Dns.tcpFrame b ++ rest).length ∧
+      2 + Dns.be16 (Dns.tcpFrame b ++ rest) 0 ≤ (Dns.tcpFrame b ++ rest).length := by
+    rw [hbe]; simp [Dns.tcpFrame, hlen]
+  simp only [hcond, and_self, ↓reduceIte]
+  rw [hbe]
+  have hdrop : (Dns.tcpFrame b ++ rest).drop (2 + b.length) = rest := by
+    simp [Dns.tcpFrame, List.append_assoc, List.drop_append, hlen]
+  have hslice : Dns.slice (Dns.tcpFrame b ++ rest) 2 b.length = b := by
+    simp [Dns.slice, Dns.tcpFrame, List.append_assoc, hlen]
+  rw [hdrop, hslice]
+
+theorem lost_isRead (k : Link) : k.lost.filter isRead = [] := by
+  unfold Link.lost
+  repeat' split
+  all_goals rfl
+
+/-- What one event does to the read side: nothing; or TCP delivered octets
+`o`; or one complete frame `b` at the front of the unread octets went to
+DNS, which had room. -/
+theorem step_reads (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) :
+    let r := k.step cfg host s reserved ev
+    r.1.key = k.key ∧
+    ((r.1.received = k.received ∧ r.1.unread = k.unread ∧ r.1.framed = k.framed ∧
+        r.2.1.filter isRead = []) ∨
+      (∃ o, r.1.received = k.received ++ o ∧ r.1.unread = k.unread ++ o ∧
+        r.1.framed = k.framed ∧ r.2.1 = []) ∨
+      (∃ b rest, Dns.Interface.readFrame k.unread = some (b, rest) ∧
+        0 < linkSlots cfg s reserved ∧ r.1.received = k.received ∧ r.1.unread = rest ∧
+        r.1.framed = k.framed ++ [b] ∧ r.2.1 = [host.deliver (.tcp k.key) b])) := by
+  intro r
+  subst r
+  link_cases ev
+  all_goals first
+    | (refine ⟨?_, Or.inl ⟨?_, ?_, ?_, ?_⟩⟩ <;> first | trivial | exact lost_isRead k)
+    | (refine ⟨?_, Or.inr (Or.inl ⟨‹List UInt8›, ?_, ?_, ?_, ?_⟩)⟩ <;> trivial)
+    | (refine ⟨?_, Or.inr (Or.inr ⟨_, _, ‹_›, ‹_›, ?_, ?_, ?_, ?_⟩)⟩ <;> trivial)
+
+/-- The frames handed to DNS, then the frames still unread, are exactly the
+frames of the TCP octets received, and the incomplete rest is the same. -/
+def Link.ReadAgrees (k : Link) : Prop :=
+  ∃ pre, k.received = pre ++ k.unread ∧
+    ∀ suf, Dns.deframe (pre ++ suf) = (k.framed ++ (Dns.deframe suf).1, (Dns.deframe suf).2)
+
+theorem Link.ReadAgrees.deframe {k : Link} (h : k.ReadAgrees) :
+    Dns.deframe k.received = (k.framed ++ (Dns.deframe k.unread).1, (Dns.deframe k.unread).2) := by
+  obtain ⟨pre, hrec, hdef⟩ := h
+  rw [hrec, hdef]
+
+theorem step_readAgrees (cfg : Config) (host : Host) (s : State) (reserved : Nat) (k : Link)
+    (ev : LinkEvent) (h : k.ReadAgrees) : (k.step cfg host s reserved ev).1.ReadAgrees := by
+  obtain ⟨pre, hrec, hdef⟩ := h
+  rcases (step_reads cfg host s reserved k ev).2 with
+    ⟨h1, h2, h3, _⟩ | ⟨o, h1, h2, h3, _⟩ | ⟨b, rest, hf, _, h1, h2, h3, _⟩
+  · exact ⟨pre, by rw [h1, h2]; exact hrec, by rw [h3]; exact hdef⟩
+  · exact ⟨pre, by rw [h1, h2, hrec, List.append_assoc], by rw [h3]; exact hdef⟩
+  · obtain ⟨head, hu, hhead⟩ := readFrame_prefix hf
+    refine ⟨pre ++ head, by rw [h1, h2, hrec, hu, List.append_assoc], fun suf => ?_⟩
+    rw [h3, List.append_assoc, hdef, hhead]
+    simp
+
+/-- Over any run of events on one name: the read side keeps agreeing with
+TCP's octets, and the frame inputs DNS got are the frames added, in order. -/
+theorem run_reads {host : Host} (hd : ∀ r b, Delivers r b (host.deliver r b)) (cfg : Config) :
+    ∀ (evs : List (State × Nat × LinkEvent)) (k : Link), k.ReadAgrees →
+      (k.run cfg host evs).1.ReadAgrees ∧ (k.run cfg host evs).1.key = k.key ∧
+      ∃ bs, (k.run cfg host evs).1.framed = k.framed ++ bs ∧
+        (k.run cfg host evs).2.1.filter isRead = bs.map (host.deliver (.tcp k.key))
+  | [], k, h => ⟨h, rfl, [], by simp [Link.run]⟩
+  | (s, reserved, ev) :: rest, k, h => by
+    have hstep := step_reads cfg host s reserved k ev
+    obtain ⟨ih1, ih2, bs, ih3, ih4⟩ :=
+      run_reads hd cfg rest (k.step cfg host s reserved ev).1
+        (step_readAgrees cfg host s reserved k ev h)
+    simp only [Link.run]
+    refine ⟨ih1, ih2.trans hstep.1, ?_⟩
+    rw [hstep.1] at ih4
+    rcases hstep.2 with ⟨_, _, h3, h4⟩ | ⟨o, _, _, h3, h4⟩ | ⟨b, _, _, _, _, _, h3, h4⟩
+    · exact ⟨bs, by rw [ih3, h3], by rw [List.filter_append, h4, ih4]; rfl⟩
+    · exact ⟨bs, by rw [ih3, h3], by rw [List.filter_append, h4, ih4]; rfl⟩
+    · refine ⟨b :: bs, by rw [ih3, h3]; simp, ?_⟩
+      rw [List.filter_append, h4, ih4]
+      simp [deliver_isRead hd]
+
+theorem run_writes (cfg : Config) (host : Host) :
+    ∀ (evs : List (State × Nat × LinkEvent)) (k : Link), k.WritesAgree →
+      (k.run cfg host evs).1.WritesAgree ∧
+      (∃ ys, (k.run cfg host evs).1.submitted = k.submitted ++ ys) ∧
+      ∀ j x, TcpCall.write j x ∈ (k.run cfg host evs).2.2 →
+        j = k.key ∧ x ∈ (k.run cfg host evs).1.submitted
+  | [], k, h => ⟨h, ⟨[], by simp [Link.run]⟩, fun _ _ hx => by simp [Link.run] at hx⟩
+  | (s, reserved, ev) :: rest, k, h => by
+    have hw := step_writesAgree cfg host s reserved k ev h
+    obtain ⟨ys, hys⟩ := step_submitted cfg host s reserved k ev
+    have hkey := (step_reads cfg host s reserved k ev).1
+    obtain ⟨ih1, ⟨zs, ih2⟩, ih3⟩ := run_writes cfg host rest (k.step cfg host s reserved ev).1 hw
+    simp only [Link.run]
+    refine ⟨ih1, ⟨ys ++ zs, by rw [ih2, hys, List.append_assoc]⟩, fun j x hx => ?_⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · obtain ⟨hj, hhead⟩ := step_write_call cfg host s reserved k ev hx
+      refine ⟨hj, ?_⟩
+      rw [ih2]
+      apply List.mem_append_left
+      rw [← hw]
+      apply List.mem_append_right
+      exact List.mem_of_mem_head? hhead
+    · obtain ⟨hj, hmem⟩ := ih3 j x hx
+      exact ⟨hj.trans hkey, hmem⟩
+
+/-- The DNS observations agree with the TCP events and octets they came
+from, over any run on a fresh name:
+* the frames DNS received, then the frames still unread, are the frames of
+  the octets TCP delivered, and what is left over is the same
+  (RFC 1035 section 4.2.2, `Dns.deframe`);
+* the frame inputs DNS got are those frames, one input per frame, in order;
+* the writes TCP accepted, then the writes still waiting, are the writes
+  DNS made, each once and in order;
+* every SEND carries octets DNS wrote on this name. -/
+theorem observations_agree {host : Host} (hd : ∀ r b, Delivers r b (host.deliver r b))
+    (cfg : Config) (key : Nat) (l r : Endpoint) (client : Bool)
+    (evs : List (State × Nat × LinkEvent)) :
+    let k : Link := { key, localEndpoint := l, remote := r, client }
+    let run := k.run cfg host evs
+    Dns.deframe run.1.received =
+        (run.1.framed ++ (Dns.deframe run.1.unread).1, (Dns.deframe run.1.unread).2) ∧
+      run.2.1.filter isRead = run.1.framed.map (host.deliver (.tcp key)) ∧
+      run.1.accepted ++ run.1.writes = run.1.submitted ∧
+      ∀ j x, TcpCall.write j x ∈ run.2.2 → j = key ∧ x ∈ run.1.submitted := by
+  intro k run
+  have hread : k.ReadAgrees := ⟨[], rfl, fun suf => by simp [k]⟩
+  obtain ⟨h1, _, bs, h3, h4⟩ := run_reads hd cfg evs k hread
+  obtain ⟨w1, _, w3⟩ := run_writes cfg host evs k rfl
+  refine ⟨h1.deframe, ?_, w1, w3⟩
+  rw [h4, h3]
+  rfl
+
+/-- Two frames in one TCP delivery, followed by the peer's end of stream:
+a poll while DNS has no room reads nothing and keeps both; the next two
+polls with room hand DNS the two frames in order. -/
+theorem pipelined_frames_after_backpressure (cfg : Config) (host : Host) (k : Link)
+    (hk : k.ended = false) (hup : k.up = true) (hu : k.unread = []) (b₁ b₂ : Bytes)
+    (h₁ : b₁.length < 2 ^ 16) (h₂ : b₂.length < 2 ^ 16) (s₀ s₁ s₂ : State) (r₀ r₁ r₂ : Nat)
+    (full : linkSlots cfg s₀ r₀ = 0) (room₁ : 0 < linkSlots cfg s₁ r₁)
+    (room₂ : 0 < linkSlots cfg s₂ r₂) :
+    let run := k.run cfg host
+      [(s₀, r₀, .effect (.data (Dns.tcpFrame b₁ ++ Dns.tcpFrame b₂))),
+       (s₀, r₀, .effect .endOfStream), (s₀, r₀, .poll), (s₁, r₁, .poll), (s₂, r₂, .poll)]
+    run.2.1 = [host.deliver (.tcp k.key) b₁, host.deliver (.tcp k.key) b₂] ∧ run.2.2 = [] ∧
+      run.1.unread = [] ∧ run.1.framed = k.framed ++ [b₁, b₂] ∧ run.1.ended = false := by
+  intro run
+  have f₁ := readFrame_tcpFrame h₁ (Dns.tcpFrame b₂)
+  have f₂ := readFrame_tcpFrame h₂ []
+  rw [List.append_nil] at f₂
+  simp [run, Link.run, Link.step, hk, hup, hu, f₁, f₂, full, room₁, room₂]
+
+/-! ### Passive opens: admission and its reservation -/
+
+/-- An incoming connection on a listener, with a unit of credit beyond the
+reserved ones, is accepted and holds a reservation. -/
+theorem admit_accepts {cfg : Config} {s : State} {reserved key : Nat} {l r : Endpoint}
+    (hl : l ∈ cfg.listeners) (hroom : retainedCredits s + reserved < cfg.maxRetained) :
+    admit cfg s reserved key l r =
+      ({ key, localEndpoint := l, remote := r, client := false, reserved := true },
+        [.accept key]) := by
+  simp [admit, hl, hroom]
+
+/-- Without a listener or without that credit it is refused, and holds no
+reservation. -/
+theorem admit_refuses {cfg : Config} {s : State} {reserved key : Nat} {l r : Endpoint}
+    (h : l ∉ cfg.listeners ∨ cfg.maxRetained ≤ retainedCredits s + reserved) :
+    (admit cfg s reserved key l r).2 = [.reject key] ∧
+      (admit cfg s reserved key l r).1.reserved = false ∧
+      (admit cfg s reserved key l r).1.ended = true := by
+  have hn : ¬ (l ∈ cfg.listeners ∧ retainedCredits s + reserved < cfg.maxRetained) := by
+    rintro ⟨hl, hr⟩
+    rcases h with h | h
+    · exact h hl
+    · omega
+  simp [admit, hn]
+
+/-- A held reservation carries the accepted connection through
+establishment: with its unit still counted (`1 ≤ reserved` and the
+reserved units fit the credit), TCP's confirmation becomes DNS's
+`established` and the reservation turns into the connection. -/
+theorem reserved_established (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (k : Link) (hk : k.ended = false) (hup : k.up = false)
+    (hest : Establishment cfg s (k.connection s))
+    (hcredit : retainedCredits s + reserved ≤ cfg.maxRetained) (hheld : 1 ≤ reserved) :
+    k.step cfg host s reserved (.effect .established) =
+      ({ k with up := true, reserved := false }, [.established (k.connection s)], []) := by
+  have hroom : CreditRoom cfg s := by unfold CreditRoom; omega
+  simp [Link.step, hk, hup, hest, hroom]
+
+/-- An accepted incoming connection that ends before TCP confirms it
+returns its reservation and is never shown to DNS. -/
+theorem reservation_returned (cfg : Config) (host : Host) (s : State) (reserved : Nat)
+    (k : Link) (hk : k.ended = false) (hup : k.up = false) (hc : k.client = false)
+    (e : TcpSpec.Effect) (he : e = .reset ∨ e = .closed) :
+    (k.step cfg host s reserved (.effect e)).1.reserved = false ∧
+      (k.step cfg host s reserved (.effect e)).1.ended = true ∧
+      (k.step cfg host s reserved (.effect e)).2.1 = [] := by
+  rcases he with rfl | rfl <;> simp [Link.step, Link.finish, Link.lost, hk, hup, hc]
+
+#print axioms step_inputs_below
+#print axioms step_inputs_length
+#print axioms dns_accepts_tcp
+#print axioms step_connectFailed
+#print axioms refused_write_kept
+#print axioms refused_write_retried
+#print axioms observations_agree
+#print axioms pipelined_frames_after_backpressure
+#print axioms admit_accepts
+#print axioms admit_refuses
+#print axioms reserved_established
+#print axioms reservation_returned
 
 /-! ## Above: callers -/
 
@@ -510,20 +1095,17 @@ theorem udp_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
   have hb := (dns_accepts_datagram hc h.deliver (h.reachable hc hs) room hi).1
   exact ⟨h.refines cfg hc st i hs hb, .step st i hs hb⟩
 
-/-- Every input chosen by the TCP adapter, including its capacity-aware
-frame reader, preserves the step relation for the actual engine result. -/
+/-- Every input the TCP adapter hands DNS, from TCP's effects and answers or
+from its own frame reader, keeps the actual engine result in the step
+relation. The adapter checks each input against the DNS state it is handed
+to, one input per event (`step_inputs_length`). -/
 theorem tcp_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
     (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
-    (hs : impl.Reachable cfg st) (key : Nat) (connection : Connection)
-    (pending : Option (Endpoint × Endpoint)) (waiting : Bytes) (effect : TcpSpec.Effect)
-    (hest : tcpSignal effect = .established →
-      Establishment cfg (impl.view st) connection ∧ CreditRoom cfg (impl.view st))
-    {i : Input} (hi : i ∈ fromTcp cfg host (impl.view st) key connection pending waiting
-      (tcpSignal effect)) :
+    (hs : impl.Reachable cfg st) (reserved : Nat) (k : Link) (ev : LinkEvent)
+    {i : Input} (hi : i ∈ (k.step cfg host (impl.view st) reserved ev).2.1) :
     Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2) ∧
       impl.Reachable cfg (impl.step st i).2 := by
-  have hb := (dns_accepts_tcp hc h.read (h.reachable hc hs) key connection pending
-    waiting effect hest hi).1
+  have hb := step_inputs_below h.deliver (impl.view st) reserved k ev hi
   exact ⟨h.refines cfg hc st i hs hb, .step st i hs hb⟩
 
 /-- Administrative and application inputs use the same engine relation;
