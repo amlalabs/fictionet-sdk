@@ -5,7 +5,9 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_encoder_hex_digit
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,16 +25,17 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<LINES>}::content]:
+/-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::content]:
     Source: 'protocols/http1/src/http1/encoder.rs'
     Visibility: public -/
 def http1.encoder.Encoder.content
-  {LINES : Std.Usize} (self : http1.encoder.Encoder LINES) (length : Std.Usize)
+  {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
+  (self : http1.encoder.Encoder K LINES) (length : Std.Usize)
   (out : Slice Std.U8) :
   Result ((core.result.Result Std.Usize http1.encoder.Refused) ×
-    (http1.encoder.Encoder LINES) × (Slice Std.U8))
+    (http1.encoder.Encoder K LINES) × (Slice Std.U8))
   := do
-  if length = 0#usize
+  if (length = 0#usize) || (¬ self.allow_content)
   then ok (core.result.Result.Err http1.encoder.Refused.Invalid, self, out)
   else
     match self.state with
@@ -48,7 +51,11 @@ def http1.encoder.Encoder.content
         let i1 ← lift (UScalar.cast .U64 length)
         let i2 ← lift (core.num.U64.wrapping_sub left i1)
         ok (core.result.Result.Ok 0#usize,
-          { self with state := (http1.encoder.Sending.Length i2) }, out)
+          {
+            self
+              with
+              state := (http1.encoder.Sending.Length i2), saw_content := true
+          }, out)
     | http1.encoder.Sending.Chunked =>
       let i ← lift (UScalar.cast .U64 length)
       let (o, out1) ← http1.encoder.chunk_size_line out i
@@ -57,12 +64,14 @@ def http1.encoder.Encoder.content
         ok (core.result.Result.Err http1.encoder.Refused.Room, self, out1)
       | some written =>
         ok (core.result.Result.Ok written,
-          { self with state := http1.encoder.Sending.Chunk }, out1)
+          { self with state := http1.encoder.Sending.Chunk, saw_content := true
+          }, out1)
     | http1.encoder.Sending.Chunk =>
       ok (core.result.Result.Err http1.encoder.Refused.Invalid, self, out)
     | http1.encoder.Sending.Trailers =>
       ok (core.result.Result.Err http1.encoder.Refused.Invalid, self, out)
     | http1.encoder.Sending.UntilClose =>
-      ok (core.result.Result.Ok 0#usize, self, out)
+      ok (core.result.Result.Ok 0#usize, { self with saw_content := true },
+        out)
 
 end fictionet_proto_http1

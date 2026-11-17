@@ -3,7 +3,10 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -74,5 +77,25 @@ def http1.encoder.same_kind
     | http1.head.BodyKind.Chunked => ok false
     | http1.head.BodyKind.UntilClose => ok false
     | http1.head.BodyKind.Length m => ok (n = m)
+
+/-- [fictionet_proto_http1::http1::encoder::framed_as]:
+    Source: 'protocols/http1/src/http1/encoder.rs' -/
+def http1.encoder.framed_as
+  (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
+  («section» : http1.head.Section) (request : Bool)
+  (kind : http1.head.BodyKind) :
+  Result Bool
+  := do
+  let framed ←
+    http1.head.framing bytes rows «section» request true core.num.U64.MAX
+  if framed.exceeds
+  then ok false
+  else
+    match framed.kind with
+    | core.result.Result.Ok found =>
+      if framed.chunked > 1#usize
+      then ok false
+      else http1.encoder.same_kind found kind
+    | core.result.Result.Err _ => ok false
 
 end fictionet_proto_http1
