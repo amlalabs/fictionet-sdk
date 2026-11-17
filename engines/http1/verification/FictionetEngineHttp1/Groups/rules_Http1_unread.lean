@@ -12,7 +12,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_transport_failed_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_discard
 public import FictionetEngineHttp1.Groups.rules_Http1_holds
-public import FictionetEngineHttp1.Groups.rules_method_facts
+public import FictionetEngineHttp1.Groups.rules_Http1_expose_request_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_releasable
 public import FictionetEngineHttp1.Groups.rules_HEAD_EVENTS
 @[expose] public section

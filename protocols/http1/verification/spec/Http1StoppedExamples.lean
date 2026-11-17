@@ -1,4 +1,5 @@
 import Http1ProtoSpec
+import Http1ReportClosure
 
 /-! RFC 9112 9.3 and 9.5: a server that has decided to answer and close need not
 read on. A report that stops and closes is judged on the octets the decoder had
@@ -361,9 +362,9 @@ header section, `HTTP/1.1 200 OK\r\nA: b`. -/
 
 /-- A report that is right for all of `input` meets the `response` obligation of
 `CodecObligations`: the obligation as it was before `ReadTo` implies it.
-`ResponseReportOk` here is the new definition, which the earlier one
-(`GaveUp.OldResponseReportOk`) implies alternative by alternative
-(`GaveUp.fixed_of_old`). -/
+The voluntary give-up extension preserved earlier reports in
+`GaveUp.giveUp_of_old`; the subsequent closure correction excludes silent
+stops inside close-delimited bodies (`Http1ReportClosure`). -/
 theorem response_of_whole (cfg : DecoderConfig) (method : Bytes) (requestFields : List Field)
     (input : Bytes) (conn : ConnEnd) (rep : Report)
     (h : ResponseReportOk cfg method requestFields input conn rep) :
@@ -405,13 +406,14 @@ def OldResponseReportOk (cfg : DecoderConfig) (method : Bytes) (requestFields : 
       Framing cfg.choices ⟨false, method, sl.code, fs⟩ (.error x)
   | _ :: _ => False
 
-/-- Every report the earlier form allowed, the new form allows. -/
-theorem fixed_of_old {cfg : DecoderConfig} {method : Bytes} {requestFields : List Field}
+/-- Adding voluntary give-up preserved earlier reports. The subsequent
+closure correction is stated separately in `Http1ReportClosure`. -/
+theorem giveUp_of_old {cfg : DecoderConfig} {method : Bytes} {requestFields : List Field}
     {input : Bytes} {conn : ConnEnd} {rep : Report}
     (h : OldResponseReportOk cfg method requestFields input conn rep) :
-    ResponseReportOk cfg method requestFields input conn rep := by
+    ResponseReportOkOld cfg method requestFields input conn rep := by
   unfold OldResponseReportOk at h
-  unfold ResponseReportOk
+  unfold ResponseReportOkOld
   generalize rep.events = E at h ⊢
   cases E with
   | nil => exact h
@@ -523,7 +525,7 @@ end GaveUp
 #print axioms Stopped.old_request_rejects_stopped
 #print axioms Stopped.fixed_request_accepts_stopped
 #print axioms response_of_whole
-#print axioms GaveUp.fixed_of_old
+#print axioms GaveUp.giveUp_of_old
 #print axioms GaveUp.old_response_must_wait
 #print axioms GaveUp.fixed_response_may_abort
 

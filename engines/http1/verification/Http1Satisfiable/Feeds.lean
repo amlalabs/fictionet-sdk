@@ -313,18 +313,22 @@ theorem feeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side
     ∃ b cut evs eofs, ins = Blanks b ++ evs ++ eofs ∧
       Recut (dec.read dcfg side input conn).events cut ∧
       Http1Spec.Each2 (CodecInput side) cut evs ∧
-      (eofs = [] ∨ ∃ c l, eofs = [.eof c l] ∧ (evs ≠ [] → l = false)) ∧
+      (eofs = [] ∨ (∃ c l, eofs = [.eof c l] ∧ (evs ≠ [] → l = false)) ∨
+        (eofs = [.brokenBody .incomplete] ∧
+          stoppedInBody side (dec.read dcfg side input conn).events = true)) ∧
       (eofs ≠ [] → (dec.read dcfg side input conn).stop = some .close) ∧
       NoBlank (evs ++ eofs) := by
   unfold CodecFeeds at hf
   dsimp only at hf
   obtain ⟨blanks, cut, evs, eof, _, hrc, he2, heof, rfl⟩ := hf
-  have heofs : (eof = [] ∨ ∃ c l, eof = [.eof c l] ∧ (evs ≠ [] → l = false)) ∧
+  have heofs : (eof = [] ∨ (∃ c l, eof = [.eof c l] ∧ (evs ≠ [] → l = false)) ∨
+        (eof = [.brokenBody .incomplete] ∧
+          stoppedInBody side (dec.read dcfg side input conn).events = true)) ∧
       (eof ≠ [] → (dec.read dcfg side input conn).stop = some .close) := by
     split at heof
     · rename_i hc
       obtain ⟨i, hi, rfl⟩ := heof
-      refine ⟨.inr ?_, fun _ => hc.2⟩
+      refine ⟨.inr (.inl ?_), fun _ => hc.2⟩
       have hl : evs ≠ [] → ((dec.read dcfg side input conn).events.isEmpty &&
           !List.isEmpty input) = false := by
         intro hne
@@ -340,13 +344,17 @@ theorem feeds_split {dcfg : DecoderConfig} {dec : Decoder} {server : Bool} {side
       cases hi with
       | closed l => exact ⟨_, _, rfl, hl⟩
       | closedWithError l => exact ⟨_, _, rfl, hl⟩
-    · exact ⟨.inl heof, fun h => absurd heof h⟩
+    · split at heof
+      · rename_i hc
+        exact ⟨.inr (.inr ⟨heof, hc.2⟩), fun _ => hc.1⟩
+      · exact ⟨.inl heof, fun h => absurd heof h⟩
   have hnb : NoBlank (evs ++ eof) := by
     intro x hx
     rcases List.mem_append.mp hx with hx | hx
     · exact each2_noBlank he2 x hx
-    · rcases heofs.1 with rfl | ⟨c, l, rfl, _⟩
+    · rcases heofs.1 with rfl | ⟨c, l, rfl, _⟩ | ⟨rfl, _⟩
       · cases hx
+      · simp at hx; subst hx; simp
       · simp at hx; subst hx; simp
   exact ⟨blanks, cut, evs, eof, rfl, hrc, he2, heofs.1, heofs.2, hnb⟩
 
@@ -369,7 +377,12 @@ theorem server_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
        (∃ x m, evIns = [.rejectedHead x m] ∧
           (dec.read dcfg .request input conn).stop = some .close)) := by
   obtain ⟨seen, conn', _, hrep⟩ := hco.request rfl input conn
-  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
+  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs0, hclose, hnb⟩ := feeds_split hf
+  have heofs : eofs = [] ∨ ∃ c l, eofs = [.eof c l] ∧ (evs ≠ [] → l = false) := by
+    rcases heofs0 with h | h | ⟨_, h⟩
+    · exact .inl h
+    · exact .inr h
+    · simp [stoppedInBody] at h
   generalize dec.read dcfg .request input conn = rep at hrep hrc hclose ⊢
   refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
   · intro rest hr
@@ -540,16 +553,18 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
           rep.stop = none ∧ ClientOk cfg m fs input conn .wait) ∨
         ((∃ c, ResponseContentPrefix cfg m input kind c ∧
             (ContentEvents c evs ∨ ∃ pre, ContentEvents c pre ∧ evs = pre ++ [.brokenBody .badChunked])) ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete) ∨
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .incomplete ∧
+          (toClose kind = true → conn ≠ .open)) ∨
         (∃ c pre, headOnly kind = false ∧ ContentEvents c pre ∧
           ResponseContentPrefix cfg m input kind c ∧ evs = pre ++ [.unsafeTrailers] ∧
           rep.stop = some .close ∧ ClientOk cfg m fs input conn .discard) ∨
         (∃ c, ContentEvents c evs ∧ ResponseContentPrefix cfg m input kind c ∧
-          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort)) :
+          rep.stop = some .close ∧ ClientOk cfg m fs input conn .abort ∧
+          toClose kind = false)) :
     EvShape kind rep.stop evs := by
   rcases h with ⟨content, trailers, a, hbe, hst, t, hok⟩ | ⟨c, hce, hpre, hst, _⟩ |
-      ⟨⟨c, hpre, hce⟩, hst, hinc⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
-      ⟨c, hce, hpre, hst, _⟩
+      ⟨⟨c, hpre, hce⟩, hst, hinc, _⟩ | ⟨c, pre, hho, hce, hpre, rfl, hst, _⟩ |
+      ⟨c, hce, hpre, hst, _, _⟩
   · unfold BodyEvents at hbe
     split at hbe
     · rename_i hho
@@ -593,29 +608,22 @@ theorem resp_evShape {cfg : DecoderConfig} {m : Bytes} {fs : List Field} {input 
 
 /-- RFC 9112 4-9: the inputs a response report gives, for the response to a
 request with method `m` and fields `fs`. -/
-theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : Encoder ε}
-    {m : Bytes} {fs : List Field} {input : Bytes} {conn : Http1Spec.ConnEnd} {ins : List Input}
+theorem client_events {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : Encoder ε}
+    {m : Bytes} {fs : List Field} {input : Bytes} {conn : Http1Spec.ConnEnd}
+    {cut : List Event} {evs : List Input}
     (hco : CodecObligations dec dcfg false enc)
-    (hf : CodecFeeds dcfg dec false (some (.response m fs)) input conn ins) :
-    ∃ b evIns eofs, ins = Blanks b ++ evIns ++ eofs ∧ NoBlank (evIns ++ eofs) ∧
-      (eofs = [] ∨ ∃ c l, eofs = [.eof c l] ∧ (evIns ≠ [] → l = false)) ∧
-      (∀ rest, (dec.read dcfg (.response m fs) input conn).stop = some (.next rest) →
-        eofs = [] ∧ evIns ≠ []) ∧
-      (evIns = [] ∨
-       (∃ r kind bodyIns, evIns = .responseHead r kind :: bodyIns ∧ r.content = [] ∧
+    (hrc : Recut (dec.read dcfg (.response m fs) input conn).events cut)
+    (he2 : Http1Spec.Each2 (CodecInput (.response m fs)) cut evs) :
+    (∀ rest, (dec.read dcfg (.response m fs) input conn).stop = some (.next rest) → evs ≠ []) ∧
+      (evs = [] ∨
+       (∃ r kind bodyIns, evs = .responseHead r kind :: bodyIns ∧ r.content = [] ∧
           r.trailers = [] ∧ (∀ e : Exchange, e.request.method = m → RespKind e r kind) ∧
           BodyShape kind (dec.read dcfg (.response m fs) input conn).stop bodyIns) ∨
-       (∃ x, evIns = [.rejectedHead x m])) := by
+       (∃ x, evs = [.rejectedHead x m])) := by
   obtain ⟨seen, conn', _, hrep⟩ := hco.response rfl m fs input conn
-  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
-  generalize dec.read dcfg (.response m fs) input conn = rep at hrep hrc hclose ⊢
-  refine ⟨b, evs, eofs, rfl, hnb, heofs, ?_, ?_⟩
+  generalize dec.read dcfg (.response m fs) input conn = rep at hrep hrc ⊢
+  refine ⟨?_, ?_⟩
   · intro rest hr
-    have he : eofs = [] := by
-      rcases heofs with h | ⟨c, l, rfl, _⟩
-      · exact h
-      · have := hclose (by simp); rw [hr] at this; cases this
-    refine ⟨he, ?_⟩
     rintro rfl
     cases he2
     have hE := recut_of_nil hrc
@@ -662,5 +670,102 @@ theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : E
       | endBody _ => exact absurd hrep (by simp)
       | brokenBody _ => exact absurd hrep (by simp)
       | unsafeTrailers => exact absurd hrep (by simp)
+
+/-- Events that are all content are a list of content pieces. -/
+theorem all_content_map {evs : List Event}
+    (h : evs.all (fun ev => match ev with | .content _ => true | _ => false) = true) :
+    ∃ ps : List Bytes, evs = ps.map Event.content := by
+  induction evs with
+  | nil => exact ⟨[], rfl⟩
+  | cons ev t ih =>
+    rw [List.all_cons, Bool.and_eq_true] at h
+    obtain ⟨ps, rfl⟩ := ih h.2
+    cases ev with
+    | content d => exact ⟨d :: ps, rfl⟩
+    | _ => exact absurd h.1 (by simp)
+
+/-- A report where the decoder stopped inside a response body gives the head
+and then content only, in every cut (RFC 9112 8, 9.5). -/
+theorem stopped_inputs {m : Bytes} {fs : List Field} {events cut : List Event}
+    {evs : List Input} (hs : stoppedInBody (.response m fs) events = true)
+    (hrc : Recut events cut) (he2 : Http1Spec.Each2 (CodecInput (.response m fs)) cut evs) :
+    ∃ (r : Response) (kind : BodyKind) (ps : List Bytes), evs = .responseHead r kind :: ps.map Input.content ∧ headOnly kind = false := by
+  cases events with
+  | nil => simp [stoppedInBody] at hs
+  | cons ev evs0 =>
+    cases ev with
+    | responseHead r kind =>
+      simp only [stoppedInBody, Bool.and_eq_true, Bool.not_eq_true'] at hs
+      obtain ⟨hho, hall⟩ := hs
+      obtain ⟨ps0, rfl⟩ := all_content_map hall
+      obtain ⟨cut0, rfl, hrc0⟩ := recut_cons_other rfl hrc
+      cases he2 with
+      | @cons _ i _ ins' hab hrest =>
+      cases hab
+      obtain ⟨ps', hcut, _, _⟩ := recut_pieces (tail := []) hrc0.2 (by simp)
+        (by simpa using hrc0.1)
+      rw [List.append_nil] at hcut
+      subst hcut
+      exact ⟨r, kind, ps', by rw [each2_content hrest], hho⟩
+    | _ => simp [stoppedInBody] at hs
+
+/-- Inputs that are all content end in no other input. -/
+theorem map_content_tail {ps qs : List Bytes} {tail : List Input}
+    (h : ps.map Input.content = qs.map Input.content ++ tail)
+    (ht : ∀ x ∈ tail, ∀ d, x ≠ .content d) : tail = [] := by
+  cases tail with
+  | nil => rfl
+  | cons x t =>
+    have hx : x ∈ ps.map Input.content := by rw [h]; simp
+    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hx
+    exact absurd rfl (ht _ List.mem_cons_self d)
+
+/-- RFC 9112 4-9: the inputs a response report gives, for the response to a
+request with method `m` and fields `fs`. When the decoder stopped inside the
+body with the stream open, the body's inputs end with `.brokenBody .incomplete`
+(RFC 9112 8, 9.5). -/
+theorem client_feeds {dcfg : DecoderConfig} {dec : Decoder} {ε : Type} {enc : Encoder ε}
+    {m : Bytes} {fs : List Field} {input : Bytes} {conn : Http1Spec.ConnEnd} {ins : List Input}
+    (hco : CodecObligations dec dcfg false enc)
+    (hf : CodecFeeds dcfg dec false (some (.response m fs)) input conn ins) :
+    ∃ b evIns eofs, ins = Blanks b ++ evIns ++ eofs ∧ NoBlank (evIns ++ eofs) ∧
+      (eofs = [] ∨ ∃ c l, eofs = [.eof c l] ∧ (evIns ≠ [] → l = false)) ∧
+      (∀ rest, (dec.read dcfg (.response m fs) input conn).stop = some (.next rest) →
+        eofs = [] ∧ evIns ≠ []) ∧
+      (evIns = [] ∨
+       (∃ r kind bodyIns, evIns = .responseHead r kind :: bodyIns ∧ r.content = [] ∧
+          r.trailers = [] ∧ (∀ e : Exchange, e.request.method = m → RespKind e r kind) ∧
+          BodyShape kind (dec.read dcfg (.response m fs) input conn).stop bodyIns) ∨
+       (∃ x, evIns = [.rejectedHead x m])) := by
+  obtain ⟨b, cut, evs, eofs, rfl, hrc, he2, heofs, hclose, hnb⟩ := feeds_split hf
+  obtain ⟨hnext, hshape⟩ := client_events hco hrc he2
+  rcases heofs with h | h | ⟨rfl, hsb⟩
+  · exact ⟨b, evs, eofs, rfl, hnb, .inl h, fun rest hr => ⟨h, hnext rest hr⟩, hshape⟩
+  · refine ⟨b, evs, eofs, rfl, hnb, .inr h, fun rest hr => ?_, hshape⟩
+    obtain ⟨c, l, rfl, _⟩ := h
+    have := hclose (by simp)
+    rw [hr] at this
+    cases this
+  · have hstop := hclose (by simp)
+    obtain ⟨r, kind, ps, rfl, hho⟩ := stopped_inputs hsb hrc he2
+    refine ⟨b, .responseHead r kind :: (ps.map Input.content ++ [.brokenBody .incomplete]), [],
+      by simp, by simpa using hnb, .inl rfl, fun rest hr => ?_, .inr (.inl ?_)⟩
+    · rw [hr] at hstop
+      cases hstop
+    · rcases hshape with h0 | ⟨r', kind', bodyIns, heq, hc, ht, hk, hbody⟩ | ⟨x, hx⟩
+      · cases h0
+      · obtain ⟨hhd, rfl⟩ := List.cons.inj heq
+        cases hhd
+        obtain ⟨pieces, tail, hins, hne, hb, _, htl, _⟩ := hbody
+        have htail : tail = [] := by
+          refine map_content_tail hins ?_
+          rcases htl with rfl | ⟨t, rfl, _⟩ | ⟨⟨x, rfl⟩, _⟩ <;> simp
+        subst htail
+        refine ⟨r, kind, _, rfl, hc, ht, hk, pieces, [.brokenBody .incomplete], by rw [hins]; simp,
+          hne, hb, fun ho => absurd (ho.symm.trans hho) (by simp), .inr (.inr ⟨⟨_, rfl⟩, hho⟩),
+          fun rest hr => ?_⟩
+        rw [hr] at hstop
+        cases hstop
+      · cases ps <;> cases hx
 
 end HttpSpec.Interface

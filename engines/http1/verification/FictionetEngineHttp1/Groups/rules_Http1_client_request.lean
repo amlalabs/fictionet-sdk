@@ -34,7 +34,7 @@ public import FictionetEngineHttp1.Groups.rules_Http1_blocks
 public import FictionetEngineHttp1.Groups.rules_Http1_send_close_delimited_end
 public import FictionetEngineHttp1.Groups.rules_write_fields_loop
 public import FictionetEngineHttp1.Groups.rules_Http1_send_data
-public import FictionetEngineHttp1.Groups.rules_Http1_encode_response
+public import FictionetEngineHttp1.Groups.rules_Http1_server_interim
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

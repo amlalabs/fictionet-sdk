@@ -89,5 +89,6 @@ def Info.Insts.CoreMarkerCopy : core.marker.Copy Info := {
 structure Exchange (H : Type _) where
   info : Info
   head : Option H
+  offered : alloc.vec.Vec Std.U8
 
 end fictionet_engine_http1

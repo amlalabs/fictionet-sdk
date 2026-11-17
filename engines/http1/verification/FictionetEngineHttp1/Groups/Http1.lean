@@ -75,6 +75,8 @@ structure Http1 (B : Type _) (H : Type _) (HEAD : Std.Usize) (LINES :
   started : Bool
   again : Bool
   head_at : Std.Usize
+  field_rows : Array Std.Usize LINES
+  visible_fields : Option Std.Usize
   below : Below
   settled : Bool
   overrun : Bool

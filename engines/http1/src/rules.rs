@@ -8,12 +8,15 @@
 //! event or the end of the stream), `takes_command` (an application
 //! command) and `drive` (the engine's own work).
 
+use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
 use fictionet_core::Piece;
 use fictionet_proto_http1::http1 as proto;
 use fictionet_proto_http1::http1::{After, Asked, BodyKind, Version};
 
-use crate::fields::{Facts, Head, exact, facts_of, line, offers_all, part, same, tail};
+use crate::fields::{
+    Facts, Head, exact, facts_of, line, lists_protocol, member, offers_all, part, same, tail,
+};
 use crate::{
     Below, Command, Error, Event, Exchange, Handoff, Held, Http1, Info, Is, Read, Receiving,
     Refusal, Sending, Wire, Work, Write,
@@ -182,6 +185,36 @@ fn later(a: u64, b: u64) -> Option<u64> {
     a.checked_add(b)
 }
 
+/// Preserve a field value before the receive buffer is reused. Each comma
+/// replaces the field line's name and delimiter, so the joined values fit
+/// inside the original accepted header section.
+fn append_offer(out: &mut Vec<u8>, value: &[u8]) {
+    if !out.is_empty() {
+        out.push(b',');
+    }
+    let mut i = 0usize;
+    while i < value.len() {
+        let byte = match value.get(i) {
+            Some(byte) => *byte,
+            None => return,
+        };
+        out.push(byte);
+        i += 1;
+    }
+}
+
+/// Every selected protocol must occur in the request's combined offer.
+fn selected_from(offered: &[u8], selected: &[u8]) -> bool {
+    let mut all = true;
+    let mut from = 0usize;
+    while all & (from <= selected.len()) {
+        let m = member(selected, from);
+        all = (m.start >= m.end) | lists_protocol(offered, part(selected, m.start, m.end));
+        from = m.next;
+    }
+    all
+}
+
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     H: Head,
@@ -312,7 +345,14 @@ impl<
         let number = self.next_number;
         let repeatable = info.idempotent;
         let failed = info.error.is_some();
-        match self.exchanges.insert(number, Exchange { info, head }) {
+        match self.exchanges.insert(
+            number,
+            Exchange {
+                info,
+                head,
+                offered: Vec::new(),
+            },
+        ) {
             Ok(row) => {
                 if self.pending == 0 {
                     self.oldest = row;
@@ -393,6 +433,86 @@ impl<
             i += 1;
         }
         facts
+    }
+
+    /// Build the application's view once; accessors then resolve fields
+    /// by index without rescanning or copying their octets.
+    fn expose_request_fields(&mut self, absolute: bool) {
+        self.visible_fields = None;
+        if !absolute {
+            return;
+        }
+        let mut visible = 0usize;
+        let mut i = 0usize;
+        let count = self.decoder.fields();
+        while i < count {
+            let keep = match self.decoder.field(i) {
+                Some(field) => !same(
+                    part(self.octets(), field.name.start, field.name.end),
+                    b"host",
+                ),
+                None => false,
+            };
+            if keep {
+                if visible < LINES {
+                    self.field_rows[visible] = i;
+                    visible += 1;
+                } else {
+                    self.overrun = true;
+                }
+            }
+            i += 1;
+        }
+        self.visible_fields = Some(visible);
+    }
+
+    /// Only Upgrade values outlive the decoder's head. The decoder's
+    /// header limit bounds them before this request can be admitted.
+    fn offered_protocols(&self) -> Vec<u8> {
+        let mut offered = Vec::new();
+        let count = self.decoder.fields();
+        let mut i = 0usize;
+        while i < count {
+            if let Some(field) = self.decoder.field(i) {
+                let octets = self.octets();
+                if same(part(octets, field.name.start, field.name.end), b"upgrade") {
+                    append_offer(
+                        &mut offered,
+                        part(octets, field.value.start, field.value.end),
+                    );
+                }
+            }
+            i += 1;
+        }
+        offered
+    }
+
+    fn selected_line_offered(&self, head: &H, index: usize) -> bool {
+        let field = match head.field(index) {
+            Some(field) => field,
+            None => return false,
+        };
+        let octets = head.octets();
+        if !same(part(octets, field.name.start, field.name.end), b"upgrade") {
+            return true;
+        }
+        match self.exchanges.get(self.oldest) {
+            Some(exchange) => selected_from(
+                &exchange.offered,
+                part(octets, field.value.start, field.value.end),
+            ),
+            None => false,
+        }
+    }
+
+    fn response_selects_offered(&self, head: &H) -> bool {
+        let mut all = true;
+        let mut i = 0usize;
+        while all & (i < head.fields()) {
+            all = self.selected_line_offered(head, i);
+            i += 1;
+        }
+        all
     }
 
     /// Whether the oldest request offered every protocol that field line
@@ -839,15 +959,18 @@ impl<
             }
             proto::Event::RejectedHead(error) => {
                 self.head_at = base;
+                self.visible_fields = None;
                 self.server_rejected(error);
             }
             proto::Event::ResponseHead => {
                 self.head_at = base;
+                self.visible_fields = None;
                 self.response_head();
             }
             proto::Event::RejectedResponse(framing) => self.client_rejected(framing),
             proto::Event::EndBody => {
                 self.head_at = base;
+                self.visible_fields = None;
                 if let Read::Body(rd) = self.read {
                     self.receive_end(rd);
                 }
@@ -934,6 +1057,13 @@ impl<
             Some(row) => row,
             None => return,
         };
+        if info.upgrade {
+            let offered = self.offered_protocols();
+            if let Some(exchange) = self.exchanges.get_mut(row) {
+                exchange.offered = offered;
+            }
+        }
+        self.expose_request_fields(matches!(head.form, proto::Form::Absolute));
         self.peer11 |= modern;
         self.read = if empty {
             after_request(head.close, connect)
@@ -1717,6 +1847,15 @@ impl<
         if matches!(kind, BodyKind::Tunnel | BodyKind::Switched) {
             return false;
         }
+        // RFC 9110 15.3.6: a 205 cannot carry content. Starting a
+        // nonzero fixed-length body would leave no valid way to finish it.
+        if status == 205 {
+            if let BodyKind::Length(length) = kind {
+                if length != 0 {
+                    return false;
+                }
+            }
+        }
         let early = !drain & !exchange.received;
         // `closesResponse`, with RFC 9112 6.1 for an HTTP/1.0 response
         // that has Transfer-Encoding.
@@ -1805,9 +1944,8 @@ impl<
 
     /// `Move.serverUpgrade` (`UpgradeAllowed`): a 101 to a request that
     /// offered an upgrade, after the 100 it asked for (RFC 9110 7.8). That
-    /// the protocols selected are among those offered, and honor the
-    /// request, is the application's: the engine does not keep a request's
-    /// Upgrade field.
+    /// the selected protocols honor the request is the application's;
+    /// the engine checks them against the retained offer.
     fn server_upgrade(
         &mut self,
         exchange: Info,
@@ -1820,6 +1958,9 @@ impl<
     ) -> bool {
         let asked_for = exchange.modern & exchange.upgrade & facts.upgrade & facts.protocols;
         if !asked_for | !matches!(kind, BodyKind::Switched) {
+            return false;
+        }
+        if !self.response_selects_offered(&head) {
             return false;
         }
         if (exchange.expects & !exchange.sent100) | !self.may_close_locally() {

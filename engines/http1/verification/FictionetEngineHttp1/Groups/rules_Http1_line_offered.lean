@@ -100,8 +100,9 @@ def rules.Http1.selects_offered_loop
   (i8 : Std.Usize) (q1 : fictionet_core.queue.Queue (Event B) USER)
   (i9 : Std.Usize) (i10 : Std.Usize) (o3 : Option Std.U64) (b8 : Bool)
   (b9 : Bool) (o4 : Option (Held B)) (o5 : Option fictionet_codec.parse.Span)
-  (b10 : Bool) (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool)
-  (b14 : Bool) (count : Std.Usize) (all : Bool) (i12 : Std.Usize) :
+  (b10 : Bool) (b11 : Bool) (i11 : Std.Usize) (a : Array Std.Usize LINES)
+  (o6 : Option Std.Usize) (b12 : Below) (b13 : Bool) (b14 : Bool)
+  (count : Std.Usize) (all : Bool) (i12 : Std.Usize) :
   Result Bool
   := do
   if all && (i12 < count)
@@ -148,6 +149,8 @@ def rules.Http1.selects_offered_loop
           started := b10,
           again := b11,
           head_at := i11,
+          field_rows := a,
+          visible_fields := o6,
           below := b12,
           settled := b13,
           overrun := b14
@@ -156,7 +159,7 @@ def rules.Http1.selects_offered_loop
     rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
       w t i i1 i2 b1 i3 i4 i5 b2 o b3 b4 b5 b6 b7 o1 i6 i7 q o2 i8 q1 i9 i10 o3
-      b8 b9 o4 o5 b10 b11 i11 b12 b13 b14 count all1 i13
+      b8 b9 o4 o5 b10 b11 i11 a o6 b12 b13 b14 count all1 i13
   else ok all
 partial_fixpoint
 
@@ -182,7 +185,7 @@ def rules.Http1.selects_offered
     self.pending_handoff self.now self.last_activity self.wire self.front
     self.wire_octets self.user self.user_octets self.parked self.abandoned
     self.last_complete_closed self.pipelined self.segment self.carry
-    self.started self.again self.head_at self.below self.settled self.overrun
-    count true 0#usize
+    self.started self.again self.head_at self.field_rows self.visible_fields
+    self.below self.settled self.overrun count true 0#usize
 
 end fictionet_engine_http1
