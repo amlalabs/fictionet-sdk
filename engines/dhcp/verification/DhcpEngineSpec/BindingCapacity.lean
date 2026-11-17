@@ -23,20 +23,21 @@ theorem tick_addresses (s : ServerState) (ms : Nat) :
   dsimp only [Function.comp_apply]
   split <;> rfl
 
-/-- A conflict closes the records of a pool address and removes the
-records of an address outside every pool. Neither adds a record. -/
-theorem quarantine_addresses (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4) :
-    ((quarantine s a catalog).bindings.map (·.address)).Subperm
+/-- A conflict closes at most the declining client's own record. It
+neither adds nor removes a record. -/
+theorem quarantine_addresses (s : ServerState) (a : Dhcp.IPv4) (catalog : List Dhcp.IPv4)
+    (client : Option ClientKey) :
+    ((quarantine s a catalog client).bindings.map (·.address)).Subperm
       (s.bindings.map (·.address)) := by
-  simp only [quarantine]
-  split
-  · refine (List.Perm.of_eq ?_).subperm
-    simp only [List.map_map]
+  refine (List.Perm.of_eq ?_).subperm
+  cases client with
+  | none => rfl
+  | some key =>
+    simp only [quarantine, List.map_map]
     apply List.map_congr_left
     intro b _
     dsimp only [Function.comp_apply]
     split <;> rfl
-  · exact (List.filter_sublist.map (fun b : Binding => b.address)).subperm
 
 theorem release_addresses (s : ServerState) (m : Message) :
     (serverRelease s m).bindings.map (·.address) = s.bindings.map (·.address) := by
@@ -153,7 +154,7 @@ theorem receive_inv {c : ServerConfig} {committed : List Binding} {entropy : Ent
     (h : Inv c committed s) : Inv c committed t := by
   cases step <;> first
     | exact h
-    | exact (quarantine_addresses _ _ _).trans h
+    | exact (quarantine_addresses _ _ _ _).trans h
     | simpa only [Inv, release_addresses] using h
     | (apply commit_inv h
        rw [reply_address (by assumption)]
@@ -162,9 +163,7 @@ theorem receive_inv {c : ServerConfig} {committed : List Binding} {entropy : Ent
 theorem probe_inv {c : ServerConfig} {committed : List Binding} {entropy : Entropy}
     {s t : ServerState} {a : Dhcp.IPv4} {result : ProbeResult}
     (step : ServerProbe c entropy s a result t) (h : Inv c committed s) : Inv c committed t := by
-  cases step <;> first
-    | exact h
-    | exact (quarantine_addresses _ _ _).trans h
+  cases step <;> exact h
 
 theorem transition_inv {c : ServerConfig} {committed : List Binding} {entropy : Entropy}
     {s t : ServerState} {a : ServerAction} {o : ServerObservation}

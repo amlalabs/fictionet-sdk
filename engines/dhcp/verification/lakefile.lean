@@ -3,6 +3,7 @@ open Lake DSL
 
 require protoDhcpSpec from "../../../protocols/dhcp/verification/spec"
 require protoDhcp from "../../../protocols/dhcp/verification"
+require dhcpProofs from "../../../protocols/dhcp/verification/proofs"
 
 package dhcpEngineSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -18,7 +19,8 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
 
 @[default_target] lean_lib DhcpEngineSpecServerRefinement where
-  roots := #[`DhcpEngineSpec.ServerRefinement]
+  roots := #[`DhcpEngineSpec.ServerRefinement, `DhcpEngineSpec.ServerAdmission,
+    `DhcpEngineSpec.InformNetwork, `DhcpEngineSpec.ServerProgress]
 
 @[default_target] lean_lib DhcpEngineSpecClientRunSemantics where
   roots := #[`DhcpEngineSpec.ClientRunSemantics, `DhcpEngineSpec.ClientLifecycle]
@@ -32,4 +34,5 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.Renewal, `DhcpEngineSpec.ClientSemantic,
     `DhcpEngineSpec.TimerConflict, `DhcpEngineSpec.History,
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
-    `DhcpEngineSpec.SpecDone]
+    `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.DeclineFrame,
+    `DhcpEngineSpec.TranslatedCodec, `DhcpEngineSpec.ClientSession]

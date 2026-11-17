@@ -661,10 +661,11 @@ def startClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
       scheduleRetry c r (emitClient c n .discover)
 
 /-- RFC 2131 sections 3.1 and 4.4.1: choose only an offer actually received.
-The offer-selection strategy is intentionally a MAY choice. -/
+The offer-selection strategy is intentionally a MAY choice. Section 4.4.1
+records the lease origin before DISCOVER; selection retains that origin. -/
 def chooseOffer (c : ClientConfig) (r : Entropy) (s : ClientState) (o : Message) : ClientState :=
   scheduleRetry c r (emitClient c
-    { s with phase := .requesting, chosen := some o, xid := o.xid, requestAt := s.now, tries := 1, chooseAt := none } (.select o))
+    { s with phase := .requesting, chosen := some o, xid := o.xid, tries := 1, chooseAt := none } (.select o))
 
 /-- RFC 2131 sections 4.2 and 4.4.1: offer acceptance reflects concrete
 server, lease-duration and required-parameter preferences. -/
@@ -1185,12 +1186,17 @@ structure Received where
   directUnicastPossible : Bool := true
   deriving DecidableEq, Repr
 
-/-- RFC 2131 section 4.3.1: direct interface or explicitly configured relay
-assignment determines allocation domain; relay address need not share it. -/
+/-- RFC 2131 sections 3.4 and 4.3.5: an INFORM client already has its
+address, so locate its configured subnet through ciaddr independently of
+relay allocation configuration. No address need be available to lend.
+For allocation messages, section 4.3.1 uses the interface or relay. -/
 def receivePool (c : ServerConfig) (r : Received) : Option Nat :=
-  let table := if r.message.giaddr == 0 then c.interfacePools else c.relayPools
-  let address := if r.message.giaddr == 0 then r.interfaceAddress else r.message.giaddr
-  (table.find? (fun x => x.1 == address)).map (·.2)
+  if r.message.msgType == .inform && r.message.ciaddr != 0 then
+    ((c.pools.zipIdx).find? (fun entry => onSubnet entry.1 r.message.ciaddr)).map (·.2)
+  else
+    let table := if r.message.giaddr == 0 then c.interfacePools else c.relayPools
+    let address := if r.message.giaddr == 0 then r.interfaceAddress else r.message.giaddr
+    (table.find? (fun x => x.1 == address)).map (·.2)
 
 /-- RFC 2131 section 4.2 administrative filtering is explicitly configured
 registration data, and only suppresses DISCOVER and REQUEST replies. -/
@@ -1487,14 +1493,17 @@ def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
-terminate all offers and leases using it. The mark is persisted. -/
+terminate offers and checks using it. A DECLINE may close only its own
+matching binding; a server probe never revokes a client's committed lease.
+Restored off-pool bindings also name addresses whose mark must persist. -/
 def quarantine (s : ServerState) (address : IPv4)
-    (catalog : List IPv4 := [address]) : ServerState :=
-  let unavailable := if catalog.contains address && !s.unavailable.contains address then address :: s.unavailable
+    (catalog : List IPv4 := [address]) (client : Option ClientKey := none) : ServerState :=
+  let unavailable := if (catalog.contains address || s.bindings.any (fun b => b.address == address)) && !s.unavailable.contains address then address :: s.unavailable
     else s.unavailable
-  let bindings := if catalog.contains address then
-      s.bindings.map (fun b => if b.address == address then { b with active := false } else b)
-    else s.bindings.filter (fun b => b.address != address)
+  let bindings := match client with
+    | none => s.bindings
+    | some key => s.bindings.map (fun b =>
+        if b.address == address && b.key == key then { b with active := false } else b)
   { s with unavailable, bindings, offers := s.offers.filter (fun o => o.address != address), checks := s.checks.filter (fun o => o.address != address), storage := .queued, afterStored := [.conflict address], outputs := s.outputs ++ [.persist bindings unavailable] }
 
 /-- RFC 2131 section 4.3.4: release changes only the matching lease; keep
@@ -1684,7 +1693,7 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
   | decline (s : ServerState) (r : Received) (a server : IPv4) :
       r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
       r.message.requestedIp = some a →
-      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)))
+      ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)) (some (clientKey r.message)))
   | release (s : ServerState) (r : Received) (server : IPv4) :
       r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
       ServerReceive c entropy s r (serverRelease s r.message)
@@ -1798,11 +1807,13 @@ def serverInitial (now : Nat) (committed : List Binding) (unavailable : List IPv
   serverTick { now, bindings := committed, unavailable } 0
 
 /-- RFC 2131 sections 3.1 and 4.2: restored records have unique opaque
-client keys and do not allocate one live address to different clients. -/
-def DatabaseSound (now : Nat) (committed : List Binding) (unavailable : List IPv4) : Prop :=
+client keys and do not allocate one live address to different clients.
+Section 4.3.3 quarantine prevents new allocation; it need not revoke a
+different client's unexpired lease. Such a marked binding is restorable. -/
+def DatabaseSound (now : Nat) (committed : List Binding) (_unavailable : List IPv4) : Prop :=
   (committed.map (·.key)).Nodup ∧
   ∀ b ∈ committed, b.active = true → reached now b.expires = false →
-    b.address ∉ unavailable ∧ ∀ other ∈ committed, other.active = true →
+    ∀ other ∈ committed, other.active = true →
       reached now other.expires = false → other.address = b.address → other.key = b.key
 
 /-- RFC 2131 sections 3 and 4: accepted executions start with an actual
