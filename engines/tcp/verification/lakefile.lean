@@ -2,6 +2,7 @@ import Lake
 open Lake DSL
 
 require protoTcpSpec from "../../../protocols/tcp/verification/spec"
+require entropySpec from "../../../core/verification/entropy-spec"
 
 package tcpSpec
 
