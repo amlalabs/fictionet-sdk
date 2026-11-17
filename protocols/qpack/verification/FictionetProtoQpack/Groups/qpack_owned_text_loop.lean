@@ -19,7 +19,7 @@ public import FictionetProtoQpack.Groups.core_option_Option_as_ref
 public import FictionetProtoQpack.Groups.core_option_Option_and_then
 public import FictionetProtoQpack.Groups.core_result_Result_ok
 public import FictionetProtoQpack.Groups.core_result_Result_or
-public import FictionetProtoQpack.Groups.alloc_vec_Vec_try_reserve
+public import FictionetProtoQpack.Groups.alloc_collections_TryReserveError
 public import FictionetProtoQpack.Groups.alloc_vec_Vec_as_slice
 public import FictionetProtoQpack.Groups.qpack_Error
 public import FictionetProtoQpack.Groups.qpack_Words
