@@ -1460,6 +1460,7 @@ inductive Input where
   | invalidIdentification
   | receive (packet : Received)
   | transportError (reason : UInt32)
+  | transportLost
   | process
   | rekey
   | flushTransport
@@ -1586,6 +1587,13 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | transportError (s reason) (live : s.closed = false)
       (reasonValid : s.identificationSent = true → Ssh.disconnectReasonSendable reason = true) :
       EngineStep c s (.transportError reason) (disconnect s reason)
+  /-- The byte stream can no longer carry SSH. Cancel wire output rather
+  than attempting a disconnect packet on the failed transport. -/
+  | transportLost (s) (live : s.closed = false) :
+      EngineStep c s .transportLost
+        (stop { s with output := [], unaccounted := none } Ssh.SSH_DISCONNECT_CONNECTION_LOST)
+  | transportLostClosed (s) (closed : s.closed = true) :
+      EngineStep c s .transportLost { s with output := [.close], unaccounted := none }
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
