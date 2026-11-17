@@ -1,4 +1,5 @@
 import Http1Satisfiable.Consumes
+import Http1Satisfiable.Encode
 
 /-!
 # The engine at work: runs that meet the progress obligations by acting
@@ -40,16 +41,11 @@ def demoSf : SendFacts :=
     fun _ => false, fun _ => none, fun _ _ => false, fun _ _ => false, [], fun _ => false⟩
 
 /-- The field lines used by the concrete, nonchunked examples. -/
-def demoLines (fs : List Field) : List Bytes :=
-  fs.map (fun f => f.name ++ bytes ": " ++ f.value)
+abbrev demoLines := fieldLines
 
-def demoRequestHead (r : Request) : Bytes :=
-  (Http1Spec.RequestLine.mk r.method r.target r.version).render ++ Http1Spec.CRLF ++
-    Http1Spec.joinLines (demoLines r.headers) ++ Http1Spec.CRLF
+abbrev demoRequestHead := requestHeadBytes
 
-def demoResponseHead (r : Response) : Bytes :=
-  (Http1Spec.StatusLine.mk r.version r.status r.reason).render ++ Http1Spec.CRLF ++
-    Http1Spec.joinLines (demoLines r.headers) ++ Http1Spec.CRLF
+abbrev demoResponseHead := responseHeadBytes
 
 /-- The encoder used by the concrete nonchunked runs. The universal engine
 theorem does not restrict encoders to these examples. -/
