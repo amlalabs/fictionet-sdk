@@ -5,6 +5,78 @@ namespace DhcpEngineSpec.ClientUniversal
 
 set_option maxRecDepth 4096
 
+/-- One invocation of the existing engine API. This is an external trace
+record, not additional runtime storage owned by the client. -/
+structure Invocation where
+  before : ClientState
+  action : ClientAction
+  observed : ClientObservation
+  after : ClientState
+
+noncomputable def invocation (c : ClientConfig) (r : Entropy) (s : ClientState)
+    (action : ClientAction) : Invocation :=
+  let result := Satisfiable.clientStep c r s action
+  ⟨s, action, result.1, result.2⟩
+
+/-- Generated prefixes use the actual example step function and exactly
+the enabled-action domain of the existing engine interface. They cannot
+select arbitrary legal protocol histories or suppress an enabled call. -/
+inductive Generated (c : ClientConfig) (r : Entropy) :
+    List Invocation → ClientState → Prop where
+  | nil : c.Sound → Generated c r [] {}
+  | next {history : List Invocation} {s : ClientState} :
+      Generated c r history s → (action : ClientAction) →
+      (∃ observation nextState, ClientTransition c r s action observation nextState) →
+      Generated c r (history ++ [invocation c r s action])
+        (Satisfiable.clientStep c r s action).2
+
+/-- Every generated prefix is an accepted engine run over its actual
+actions and observations. No protocol correctness is assumed here. -/
+theorem generated_raw_run {c : ClientConfig} {r : Entropy}
+    {history : List Invocation} {s : ClientState} (run : Generated c r history s) :
+    ClientRun c r (history.map (·.action)) (history.map (·.observed)) s := by
+  induction run with
+  | nil sound => exact .nil sound
+  | next _ action enabled ih =>
+    simpa only [List.map_append, List.map_cons, List.map_nil, invocation] using
+      ClientRun.append ih (Satisfiable.clientStep_spec enabled)
+
+theorem generated_reachable {c : ClientConfig} {r : Entropy}
+    {history : List Invocation} {s : ClientState} (run : Generated c r history s) :
+    (Satisfiable.client c).Reachable c r s := by
+  induction run with
+  | nil => exact .start
+  | next _ _ enabled ih => exact .step ih enabled
+
+/-- Every enabled actual invocation extends every generated prefix.
+Admission therefore cannot be replaced by a chosen all-false predicate. -/
+theorem generated_accepts_enabled {c : ClientConfig} {r : Entropy}
+    {history : List Invocation} {s : ClientState} (run : Generated c r history s)
+    (action : ClientAction)
+    (enabled : ∃ observation nextState, ClientTransition c r s action observation nextState) :
+    Generated c r (history ++ [invocation c r s action])
+      (Satisfiable.clientStep c r s action).2 :=
+  .next run action enabled
+
+theorem generated_invocations_exact {c : ClientConfig} {r : Entropy}
+    {history : List Invocation} {s : ClientState} (run : Generated c r history s) :
+    ∀ call ∈ history,
+      Satisfiable.clientStep c r call.before call.action = (call.observed, call.after) := by
+  induction run with
+  | nil => intro call member; cases member
+  | next _ action _ ih =>
+    intro call member
+    rcases List.mem_append.mp member with old | fresh
+    · exact ih call old
+    · rw [List.mem_singleton] at fresh
+      subst call
+      rfl
+
+#print axioms generated_raw_run
+#print axioms generated_reachable
+#print axioms generated_accepts_enabled
+#print axioms generated_invocations_exact
+
 /-- A provider input that the raw interface leaves pending is not a
 protocol receive event. At a quiet full collection the actual engine
 step reports blocked and changes no state. -/
