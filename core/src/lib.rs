@@ -9,6 +9,7 @@ mod heap;
 pub mod net;
 mod piece;
 mod queue;
+pub mod rtt;
 pub mod serial;
 mod sorted;
 mod stack;
