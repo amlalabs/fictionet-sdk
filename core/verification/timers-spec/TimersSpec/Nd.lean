@@ -24,6 +24,15 @@ def maxMulticastSolicit : Nat := 3
 /-- RFC 4861 section 10, MAX_UNICAST_SOLICIT: 3 transmissions. -/
 def maxUnicastSolicit : Nat := 3
 
+/-- RFC 4861 section 10, MAX_NEIGHBOR_ADVERTISEMENT: 3 transmissions. -/
+def maxNeighborAdvertisement : Nat := 3
+
+/-- RFC 4861 section 10, MAX_RA_DELAY_TIME: 0.5 seconds. -/
+def maxRaDelayTime (c : TickRate) : Nat := c.ms 500
+
+/-- RFC 4861 section 10, MIN_DELAY_BETWEEN_RAS: 3 seconds. -/
+def minDelayBetweenRas (c : TickRate) : Nat := c.s 3
+
 /-- RFC 4861 section 10, MAX_RTR_SOLICITATION_DELAY: 1 second. -/
 def maxRtrSolicitationDelay (c : TickRate) : Nat := c.s 1
 
@@ -59,6 +68,43 @@ one solicitation per neighbor every RetransTimer milliseconds"; section 7.3.3:
 "all Neighbor Solicitations are rate-limited on a per-neighbor basis". The
 solicitations to one neighbor, at their send times. -/
 abbrev NsRateLimited (retrans : Nat) (sends : List Nat) : Prop := Spaced retrans sends
+
+/-- RFC 4861 section 7.2.6 permits at most three unsolicited NAs per
+address and says their minimum separation is "RetransTimer seconds".
+`retransValue` is the numeric interface variable, normally measured in
+milliseconds by section 6.3.2. This predicate follows section 7.2.6's
+literal seconds rule, as does the host link engine; it does not silently
+substitute milliseconds. The RFC Editor's verified errata do not change
+this sentence. Send times are clock ticks. -/
+abbrev UnsolicitedNaScheduleOk (c : TickRate) (retransValue : Nat)
+    (sends : List Nat) : Prop :=
+  sends.length ≤ maxNeighborAdvertisement ∧ Spaced (c.s retransValue) sends
+
+/-- RFC 4861 section 6.2.6: the selected random response delay is bounded
+by MAX_RA_DELAY_TIME. It is relative to the first solicitation if several
+are answered together. Multicast rate limiting can postpone the send. -/
+abbrev RaResponseDelayOk (c : TickRate) (delay : Nat) : Prop := delay ≤ maxRaDelayTime c
+
+/-- RFC 4861 section 6.2.6: every multicast RA, solicited or unsolicited,
+is separated by MIN_DELAY_BETWEEN_RAS. Unsolicited sends also respect the
+configured MinRtrAdvInterval. -/
+abbrev RaMulticastScheduleOk (c : TickRate) (minimum : Nat)
+    (allSends unsolicitedSends : List Nat) : Prop :=
+  unsolicitedSends.Sublist allSends ∧ Spaced (minDelayBetweenRas c) allSends ∧
+    Spaced minimum unsolicitedSends
+
+/-- One multicast scheduling procedure allowed by RFC 4861 section 6.2.6.
+A pending periodic RA can answer the solicitation; an overdue periodic RA
+is sent now. The multicast rate limit applies to either choice. `last` is
+the previous multicast RA. Unicast responses use `received + delay`. -/
+def raResponseAt (c : TickRate) (received delay : Nat) (last periodic : Option Nat) : Nat :=
+  let candidate := match periodic with
+    | none => received + delay
+    | some t => min (max received t) (received + delay)
+  match last with
+  | none => candidate
+  | some t => if received < t + minDelayBetweenRas c then
+      t + minDelayBetweenRas c + delay else candidate
 
 /-- Times in the order they happened, each from `interval` to
 `interval + slack` after the one before. -/
@@ -104,8 +150,8 @@ RetransTimer milliseconds"; after "the MAX_UNICAST_SOLICIT solicitations,
 retransmissions cease". The probes of an entry that entered DELAY at
 `enteredDelay` and got no reachability confirmation, at their send times. -/
 abbrev ProbeScheduleOk (c : TickRate) (retrans enteredDelay : Nat) (sends : List Nat) : Prop :=
-  sends.head?.all (· == delayExpiresAt c enteredDelay) = true ∧ EvenlySpaced retrans sends ∧
-    sends.length ≤ maxUnicastSolicit
+  sends.head? = some (delayExpiresAt c enteredDelay) ∧ EvenlySpaced retrans sends ∧
+    sends.length = maxUnicastSolicit
 
 /-- RFC 4861 section 7.3.3: "If no response is received after waiting
 RetransTimer milliseconds after sending the MAX_UNICAST_SOLICIT
@@ -113,11 +159,28 @@ solicitations, retransmissions cease and the entry SHOULD be deleted." When
 the probe fails, given the last probe's send time. -/
 def probeFailsAt (retrans lastSend : Nat) : Nat := lastSend + retrans
 
+/-- A complete failed PROBE attempt includes all required sends, and waits
+one RetransTimer after the final required probe before declaring failure. -/
+abbrev ProbeFailureOk (c : TickRate) (retrans enteredDelay : Nat)
+    (sends : List Nat) (failedAt : Nat) : Prop :=
+  ProbeScheduleOk c retrans enteredDelay sends ∧
+    sends.getLast?.map (probeFailsAt retrans) = some failedAt
+
 /-- RFC 4862 section 5.4.2: "a node sends DupAddrDetectTransmits Neighbor
 Solicitations, each separated by RetransTimer milliseconds". Separated by
 exactly RetransTimer: a probe sent later would stretch the time a duplicate
 address goes unnoticed. -/
 abbrev DadSpaced (retrans : Nat) (sends : List Nat) : Prop := EvenlySpaced retrans sends
+
+/-- RFC 4862 sections 5.4 and 5.4.2: in the absence of a duplicate,
+completion follows the required number of probes and the final response
+window. Zero probes means DAD is disabled. `first` is after multicast join. -/
+abbrev DadCompletionOk (count retrans first : Nat) (sends : List Nat)
+    (completedAt : Nat) : Prop :=
+  sends.length = count ∧ DadSpaced retrans sends ∧
+    if count = 0 then sends = [] ∧ completedAt = first
+    else sends.head? = some first ∧
+      sends.getLast?.map (fun last => last + retrans) = some completedAt
 
 /-- RFC 4861 section 6.3.7: "a host SHOULD transmit up to
 MAX_RTR_SOLICITATIONS Router Solicitation messages, each separated by at
@@ -127,10 +190,20 @@ with retransmission enabled uses `RsSchedule` instead. -/
 abbrev RsLimited (c : TickRate) (sends : List Nat) : Prop :=
   sends.length ≤ maxRtrSolicitations ∧ Spaced (rtrSolicitationInterval c) sends
 
-/-- RFC 4861 section 6.3.7 and RFC 4862 section 5.4.2: the SHOULD random
+/-- RFC 4861 section 6.3.7: the SHOULD random
 delay before the first solicitation, "between 0 and
 MAX_RTR_SOLICITATION_DELAY". -/
 abbrev FirstSolicitDelayOk (c : TickRate) (delay : Nat) : Prop := delay ≤ maxRtrSolicitationDelay c
+
+/-- RFC 4862 section 5.4.2 has two SHOULD triggers for a randomized delay
+before joining the tentative address's solicited-node group: the NS is the
+first interface message after initialization, or the address came from a
+multicast RA. The delay covers the join/MLD report, not just the NS. -/
+abbrev DadJoinDelayOk (c : TickRate) (firstMessage multicastRa : Bool)
+    (started joined firstProbe : Nat) : Prop :=
+  started ≤ joined ∧ joined ≤ firstProbe ∧
+    (firstMessage = true ∨ multicastRa = true →
+      joined - started ≤ maxRtrSolicitationDelay c)
 
 /-- RFC 7559 section 2: "IRT (Initial Retransmission Time): 4 seconds". -/
 def rsIrt (c : TickRate) : Nat := c.s 4
@@ -158,7 +231,11 @@ inductive RaSeen where
   /-- Only Router Advertisements with a Router Lifetime of zero, which give
   no default route. -/
   | noDefaultRoute
-  /-- A Router Advertisement that results in a default route. -/
+  /-- A default route arrived before any RS was sent in this discovery
+  episode. It does not trigger RFC 4861's desist rule. -/
+  | defaultRouteBeforeSolicit
+  /-- A default route arrived after at least one RS was sent in this
+  discovery episode. -/
   | defaultRoute
   deriving DecidableEq, Repr
 
@@ -172,6 +249,7 @@ after an RA that results in a default route is received". -/
 def rsMustContinue (multicastLink : Bool) : RaSeen → Bool
   | .noRa => true
   | .noDefaultRoute => true
+  | .defaultRouteBeforeSolicit => !multicastLink
   | .defaultRoute => !multicastLink
 
 /-- RFC 4861 section 6.3.7: "Once the host sends a Router Solicitation, and
@@ -179,8 +257,8 @@ receives a valid Router Advertisement with a non-zero Router Lifetime, the
 host MUST desist from sending additional solicitations on that interface,
 until the next time one of the above events occurs." RFC 7559 section 2.1
 replaces this for hosts following it, so it binds a host with RS
-retransmission off (`enabled = false`). `seen` counts from the event that
-started the solicitations. -/
+retransmission off (`enabled = false`). `seen.defaultRoute` records both
+an RS send and a subsequent valid RA, not just the starting event. -/
 def rsMustDesist (enabled : Bool) (seen : RaSeen) : Bool :=
   !enabled && seen == .defaultRoute
 
@@ -188,8 +266,8 @@ def rsMustDesist (enabled : Bool) (seen : RaSeen) : Bool :=
 keeps sending Router Solicitations is allowed. `enabled` is the
 configuration option of RFC 7559 section 3 (`rsRetransmitEnabledDefault`
 unless an operator changed it). With it on, the host keeps going whenever
-RFC 7559 says it MUST; with it off, the host stops once an RA gives a default
-route, and also limits its solicitations as `RsLimited` says. -/
+RFC 7559 says it MUST; with it off, the host stops once an RA received after
+an RS gives a default route. `RsLimited` separately bounds its sends. -/
 abbrev RsContinuesOk (enabled multicastLink : Bool) (seen : RaSeen) (continues : Bool) : Prop :=
   (enabled = true → rsMustContinue multicastLink seen = true → continues = true) ∧
     (rsMustDesist enabled seen = true → continues = false)
@@ -199,9 +277,10 @@ retransmission on, it follows RFC 7559 section 2.1: on multicast-capable
 links the host "SHOULD stop retransmitting the RSs when Router Discovery is
 successful (i.e., an RA with a non-zero Router Lifetime that results in a
 default route is received)". With it off, it follows RFC 4861 section 6.3.7
-and stops on such an RA. -/
+and stops on such an RA only after an RS has been sent. -/
 def rsContinues (enabled multicastLink : Bool) (seen : RaSeen) : Bool :=
-  if enabled then !(multicastLink && seen == .defaultRoute) else seen != .defaultRoute
+  if enabled then !(multicastLink &&
+    (seen == .defaultRoute || seen == .defaultRouteBeforeSolicit)) else seen != .defaultRoute
 
 theorem rsContinues_ok (enabled multicastLink : Bool) (seen : RaSeen) :
     RsContinuesOk enabled multicastLink seen (rsContinues enabled multicastLink seen) := by
