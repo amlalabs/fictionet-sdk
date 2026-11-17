@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetProtoDhcp.Groups.dhcp_Phase
 public import FictionetProtoDhcp.Groups.dhcp_Area
+public import FictionetProtoDhcp.Groups.dhcp_Pad
+public import FictionetProtoDhcp.Groups.dhcp_Area_Insts_Fictionet_codecParseBytewise_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +32,34 @@ def dhcp.Area.Insts.Fictionet_codecParseBytewise.full
   | dhcp.Phase.Length => ok false
   | dhcp.Phase.Value => ok false
   | dhcp.Phase.Ended => ok true
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl fictionet_codec::parse::Bytewise for fictionet_proto_dhcp::dhcp::Area}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Area.Insts.Fictionet_codecParseBytewise :
+  fictionet_codec.parse.Bytewise dhcp.Area := {
+  full := dhcp.Area.Insts.Fictionet_codecParseBytewise.full
+  byte := dhcp.Area.Insts.Fictionet_codecParseBytewise.byte
+  run := dhcp.Area.Insts.Fictionet_codecParseBytewise.run
+}
+
+/-- [fictionet_proto_dhcp::dhcp::scan]:
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+def dhcp.scan
+  (bytes : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
+  Result dhcp.Area
+  := do
+  let s ←
+    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
+      Std.U8) bytes { start, «end» }
+  let piece ←
+    fictionet_core.piece.Piece.new
+      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 s
+  let (_, area, _) ←
+    fictionet_codec.parse.pull dhcp.Area.Insts.Fictionet_codecParseBytewise
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+      dhcp.Area.START 0#u64 piece
+  ok area
 
 end fictionet_proto_dhcp

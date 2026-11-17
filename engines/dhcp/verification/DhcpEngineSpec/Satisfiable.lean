@@ -972,11 +972,9 @@ theorem server_discover :
   cases h with
   | receive hr _ _ =>
     cases hr with
-    | allocationFull full =>
-      rcases full with ⟨_, full⟩ | ⟨wrong, _⟩
-      · exact absurd (show OfferRoom exampleServer (serverTick sv0 0)
-          discoverReceived.message from .inr (by decide)) full
-      · cases wrong
+    | allocationFull _ full =>
+      exact absurd (show OfferRoom exampleServer (serverTick sv0 0)
+        discoverReceived.message from .inr (by decide)) full
     | discoverProbe pool a _ _ hp ha _ _ =>
       rw [hpool] at hp
       cases hp
@@ -987,7 +985,7 @@ theorem server_discover :
       all_goals (exfalso; try simp only [hpool, hnob, Option.some.injEq, Option.any_none] at *)
       all_goals (subst_vars; simp_all +decide)
   | busyReceive _ hs => exact absurd rfl hs
-  | fullReceive _ hf => exact absurd ((show ∀ b, ServerRoom exampleServer sv0 b by decide) _) hf
+  | fullReceive _ hf => exact absurd (show ServerRoom exampleServer sv0 by decide) hf
 
 
 theorem discover_allowed : ServerTransition exampleServer exampleEntropy sv0
@@ -1129,7 +1127,7 @@ theorem server_offer :
         subst hmem
         exact absurd hav (by decide)
     | busyProbe _ _ hs => exact absurd rfl hs
-    | fullProbe _ _ hf => exact absurd ((show ∀ b, ServerRoom exampleServer svCheckDrained b by decide) _) hf)
+    | fullProbe _ _ hf => exact absurd (show ServerRoom exampleServer svCheckDrained by decide) hf)
   obtain ⟨ho, d, hd, hu⟩ := this
   exact ⟨d, hd, Prod.ext ho hu⟩
 
@@ -1192,8 +1190,7 @@ theorem request_allowed (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none)
     rfl rfl rfl (by decide) (by decide) hdur
     ⟨0xc0000201, by decide, packed_nil_intro _ (.inl rfl) (by decide)
       (fits_plain (by decide +kernel)), by decide +kernel⟩
-    hcons (.inl ⟨rfl, fun _ _ hb => absurd hb (by decide)⟩)
-      (.inr (.inr (by decide)))) rfl (by decide)
+    hcons (.inl ⟨rfl, fun _ _ hb => absurd hb (by decide)⟩)) rfl (by decide)
 
 theorem server_request (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) :
     ∃ reply, serverStep exampleServer exampleEntropy (svOfferDrained d) (.receive requestReceived) =
@@ -1218,12 +1215,8 @@ theorem server_request (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) 
     cases h with
     | receive hr _ _ =>
       cases hr with
-      | allocationFull full =>
-        rcases full with ⟨wrong, _⟩ | ⟨_, full⟩
-        · cases wrong
-        · exact absurd (show BindingRoom exampleServer (serverTick (svOfferDrained d) 0)
-            requestReceived.message from .inr (.inr (by rcases hd with rfl | rfl <;> decide))) full
-      | acknowledge pool advertised committed word reply dest _ _ _ hp _ hdur hlr _ hroute _ =>
+      | allocationFull wrong _ => cases wrong
+      | acknowledge pool advertised committed word reply dest _ _ _ hp _ hdur hlr _ hroute =>
         rw [hpool] at hp
         cases hp
         obtain ⟨_, _, hc⟩ := hdur
@@ -1247,8 +1240,8 @@ theorem server_request (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) 
         all_goals (subst_vars; simp_all +decide)
     | busyReceive _ hs => exact absurd rfl hs
     | fullReceive _ hf =>
-      exact absurd ((show ∀ b, ServerRoom exampleServer (svOfferDrained d) b by
-        rcases hd with rfl | rfl <;> decide) _) hf)
+      exact absurd (show ServerRoom exampleServer (svOfferDrained d) by
+        rcases hd with rfl | rfl <;> decide) hf)
   obtain ⟨ho, reply, hu, hr⟩ := this
   exact ⟨reply, Prod.ext ho hu, hr⟩
 
@@ -1259,6 +1252,8 @@ def committedBinding (reply : Message) : Binding where
   pool := 0
   committedAt := 0
   expires := some 3600000
+  renewalTime := reply.renewalTime
+  rebindingTime := reply.rebindingTime
   active := true
   parameters := reply.parameters
 
@@ -1266,24 +1261,10 @@ theorem svAcking_outputs (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none
     (svAcking d reply).outputs = [.persist [committedBinding reply] []] := by
   rcases hd with rfl | rfl <;> rfl
 
-/-- The one provisional record, of the offer that the DHCPREQUEST accepts. -/
-theorem svOfferDrained_offers (d : Option Bytes) : (svOfferDrained d).offers.length = 1 := by
-  have empty : (serverTick svCheckDrained 0).offers = [] := by decide
-  simp [svOfferDrained, svOffered, recordOffer, empty]
-
-theorem svAcking_offers (d : Option Bytes) (reply : Message) :
-    (svAcking d reply).offers.length ≤ 1 := by
-  have tick : (serverTick (svOfferDrained d) 0).offers.length ≤ 1 :=
-    (List.length_filter_le _ _).trans (svOfferDrained_offers d).le
-  exact (List.length_filter_le _ _).trans tick
-
-theorem svAcking_room (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) (reply : Message)
-    (reserveOffer : Bool) : ServerRoom exampleServer (svAcking d reply) reserveOffer := by
-  have offers := svAcking_offers d reply
+theorem svAcking_room (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) (reply : Message) :
+    ServerRoom exampleServer (svAcking d reply) := by
   simp only [ServerRoom, svAcking_outputs d hd reply]
-  refine ⟨by simp [svAcking, commitBinding, exampleServer], fun _ => ?_⟩
-  simp only [exampleServer]
-  omega
+  simp [svAcking, commitBinding, exampleServer]
 
 /-- While the write is outstanding, new input is refused (busy), not
 consumed. -/
@@ -1300,7 +1281,7 @@ theorem server_busy (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) (re
   cases h with
   | receive _ hs _ => cases hs
   | busyReceive _ _ => exact ⟨rfl, rfl⟩
-  | fullReceive _ hf => exact absurd (svAcking_room d hd reply _) hf
+  | fullReceive _ hf => exact absurd (svAcking_room d hd reply) hf
 
 def svWaiting (d : Option Bytes) (reply : Message) : ServerState :=
   { svAcking d reply with outputs := [], storage := .waiting }
@@ -1579,17 +1560,13 @@ def svDone (d : Option Bytes) (reply : Message) : ServerState := { svAcked d rep
 def svReleased (d : Option Bytes) (reply : Message) : ServerState :=
   serverRelease (serverTick (svDone d reply) 0) releaseReceived.message
 
-theorem svDone_room (d : Option Bytes) (reply : Message) (reserveOffer : Bool) :
-    ServerRoom exampleServer (svDone d reply) reserveOffer := by
-  have offers := svAcking_offers d reply
-  refine ⟨by simp [svDone, svAcked, svWaiting, exampleServer], fun _ => ?_⟩
-  simp only [svDone, svAcked, svWaiting, exampleServer]
-  omega
+theorem svDone_room (d : Option Bytes) (reply : Message) : ServerRoom exampleServer (svDone d reply) := by
+  simp [ServerRoom, svDone, svAcked, svWaiting, exampleServer]
 
 theorem releaseServer_allowed (d : Option Bytes) (reply : Message) :
     ServerTransition exampleServer exampleEntropy (svDone d reply) (.receive releaseReceived)
       .consumed (svReleased d reply) :=
-  .receive (.release _ _ 0xc0000201 rfl rfl (by decide)) rfl (svDone_room d reply _)
+  .receive (.release _ _ 0xc0000201 rfl rfl (by decide)) rfl (svDone_room d reply)
 
 theorem server_release (d : Option Bytes) (reply : Message) :
     serverStep exampleServer exampleEntropy (svDone d reply) (.receive releaseReceived) =
@@ -1607,7 +1584,7 @@ theorem server_release (d : Option Bytes) (reply : Message) :
       exact absurd (by decide) hn
     | _ => all_goals (exfalso; simp_all +decide)
   | busyReceive _ hs => exact absurd rfl hs
-  | fullReceive _ hf => exact absurd (svDone_room d reply _) hf
+  | fullReceive _ hf => exact absurd (svDone_room d reply) hf
 
 /-- The binding is no longer active, and the change is queued for
 durable storage. -/
@@ -1676,13 +1653,14 @@ theorem server_probe_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
   obtain ⟨_, _, run⟩ := server_reachable_run hc hdb h
   exact Probes.pending_bounded run
 
-/-- Every reachable state bounds peer-created allocation records, held
-offers and quarantine marks. Trusted restored records remain unrestricted. -/
+/-- Every reachable state bounds allocation records created from the
+network by the configured addresses, and bounds held offers and quarantine
+marks. Trusted restored records remain unrestricted. -/
 theorem server_record_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
     {committed : List Binding} {unavailable : List IPv4} (hc : c.Sound)
     (hdb : DatabaseSound now committed unavailable) {st : ServerState}
     (h : (server c).Reachable c r now committed unavailable st) :
-    st.bindings.length ≤ max committed.length c.bindingCapacity ∧
+    st.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
     st.offers.length ≤ c.offerCapacity ∧
     st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length := by
   obtain ⟨_, _, run⟩ := server_reachable_run hc hdb h
@@ -1723,7 +1701,7 @@ theorem dhcp_satisfiable :
     (∀ (c : ServerConfig) r now committed unavailable st, c.Sound → DatabaseSound now committed unavailable →
       (server c).Reachable c r now committed unavailable st →
       Capacity.outputSize st ≤ c.outputCapacity ∧ st.checks.length ≤ (Probes.addresses c).length ∧
-      st.bindings.length ≤ max committed.length c.bindingCapacity ∧
+      st.bindings.length ≤ committed.length + (c.pools.flatMap (·.addresses)).length ∧
       st.offers.length ≤ c.offerCapacity ∧
       st.unavailable.length ≤ unavailable.length + (c.pools.flatMap (·.addresses)).length) ∧
     exampleClient.Sound ∧ exampleServer.Sound ∧ DatabaseSound 0 [] [] ∧

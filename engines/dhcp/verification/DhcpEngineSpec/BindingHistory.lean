@@ -85,6 +85,7 @@ def formerCommit (s : ServerState) (request reply : Message) (pool : Nat)
   let b : Binding := {
     key := clientKey request, address := reply.yiaddr, pool,
     committedAt := s.now, expires := deadline s.now duration,
+    renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime,
     active := true, parameters := reply.parameters }
   let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
   { s with
@@ -102,7 +103,7 @@ duration, configuration consistency, routing and admission premise. -/
 inductive FormerLast (entropy : Entropy) : ServerState → Received → ServerState → Prop where
   | acknowledge (s : ServerState) (r : Received) (pool : Nat)
       (advertised duration : Dhcp.Duration) (word : UInt32) (reply : Message) (dest : Dest) :
-      s.storage = .ready → ServerRoom config s false → word = entropy s.entropyIndex →
+      s.storage = .ready → ServerRoom config s → word = entropy s.entropyIndex →
       r.message.msgType = .request → registered config r.message = true →
       receivePool config r = some pool →
       mayAcknowledge config (serverTick s 0) r.message pool = true →
@@ -129,7 +130,7 @@ theorem prefix_run (entropy : Entropy) :
     .receive (.acknowledge _ _ 0 (.seconds 3) (.seconds 3) _ _ _ rfl rfl rfl rfl
       (by decide) (duration_allowed _ _) (reply_allowed _ _ _ rfl)
       (by simp [ConsistentOffer, serverTick])
-      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩) (Or.inr (Or.inr (by decide)))) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩)) rfl (by decide)
   have persist : ServerTransition config entropy committed .drain
       (.output (some (.persist committed.bindings []))) waiting :=
     .drainStore _ _ _ [] rfl rfl
@@ -165,7 +166,7 @@ theorem reassign_run (entropy : Entropy) :
       (by decide) (duration_allowed _ _) (reply_allowed _ _ _ rfl)
       (by simp [ConsistentOffer, expired, idle, completed, waiting, committed,
         commitBinding, serverTick])
-      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩) (Or.inr (Or.inr (by decide)))) rfl (by decide)
+      (Or.inl ⟨rfl, by simp [request, OfferCapacity.packet]⟩)) rfl (by decide)
   exact .append (prefix_run entropy) second
 
 theorem retained_after_reassignment :

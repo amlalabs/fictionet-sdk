@@ -27,4 +27,58 @@ inductive dhcp.Stop where
 | Unterminated : dhcp.Stop
 | Overrun : dhcp.Stop
 
+/-- [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Stop}::clone]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Stop.Insts.CoreCloneClone.clone
+  (self : dhcp.Stop) : Result dhcp.Stop := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::clone::Clone for fictionet_proto_dhcp::dhcp::Stop}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Stop.Insts.CoreCloneClone : core.clone.Clone dhcp.Stop := {
+  clone := dhcp.Stop.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::Copy for fictionet_proto_dhcp::dhcp::Stop}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Stop.Insts.CoreMarkerCopy : core.marker.Copy dhcp.Stop := {
+  cloneInst := dhcp.Stop.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::marker::StructuralPartialEq for fictionet_proto_dhcp::dhcp::Stop}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Stop.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq dhcp.Stop := {
+}
+
+/-- [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Stop> for fictionet_proto_dhcp::dhcp::Stop}::eq]:
+    Source: 'protocols/dhcp/src/dhcp.rs'
+    Visibility: public -/
+def dhcp.Stop.Insts.CoreCmpPartialEqStop.eq
+  (self : dhcp.Stop) (other : dhcp.Stop) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::PartialEq<fictionet_proto_dhcp::dhcp::Stop> for fictionet_proto_dhcp::dhcp::Stop}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+def dhcp.Stop.Insts.CoreCmpPartialEqStop : core.cmp.PartialEq dhcp.Stop
+  dhcp.Stop := {
+  eq := dhcp.Stop.Insts.CoreCmpPartialEqStop.eq
+}
+
+/-- Trait implementation: [fictionet_proto_dhcp::dhcp::{impl core::cmp::Eq for fictionet_proto_dhcp::dhcp::Stop}]
+    Source: 'protocols/dhcp/src/dhcp.rs' -/
+@[reducible]
+impl_def dhcp.Stop.Insts.CoreCmpEq : core.cmp.Eq dhcp.Stop := {
+  partialEqInst := dhcp.Stop.Insts.CoreCmpPartialEqStop
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    dhcp.Stop.Insts.CoreCmpEq
+}
+
 end fictionet_proto_dhcp
