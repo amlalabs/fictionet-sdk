@@ -385,18 +385,22 @@ impl ReadOctets {
         } else {
             self.left = self.left.checked_sub(1).ok_or(Flaw::Short)?;
         }
+        Ok(self.complete())
+    }
+
+    fn complete(&self) -> Option<Octets> {
         if let Some(length) = self.length
             && self.left == 0
         {
-            return Ok(Some(Octets {
+            return Some(Octets {
                 data: Span {
                     start: usize::from(length.width),
                     end: self.used,
                 },
                 width: length.width,
-            }));
+            });
         }
-        Ok(None)
+        None
     }
 }
 
