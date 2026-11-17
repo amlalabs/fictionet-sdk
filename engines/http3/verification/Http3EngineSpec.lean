@@ -10,6 +10,7 @@ import Http3EngineSpec.Receiving
 import Http3EngineSpec.Sending
 import Http3EngineSpec.Boundary
 import Http3EngineSpec.BoundaryInvariant
+import Http3EngineSpec.BoundaryPublication
 
 /-!
 HTTP/3 endpoint engine, RFC 9114, with the RFC 9204 interaction.
