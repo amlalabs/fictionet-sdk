@@ -7,14 +7,11 @@ public import FictionetProtoHpack
 public import FictionetProtoHuffman
 public import FictionetProtoPrefixInt
 public import FictionetProtoQpack.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
-public import FictionetProtoQpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
 public import FictionetProtoQpack.Groups.core_option_Option_Insts_CoreCloneClone_clone
 public import FictionetProtoQpack.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoQpack.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
 public import FictionetProtoQpack.Groups.core_result_Result_Insts_CoreCloneClone_clone
 public import FictionetProtoQpack.Groups.alloc_collections_TryReserveError
-public import FictionetProtoQpack.Groups.alloc_collections_vec_deque_VecDeque
-public import FictionetProtoQpack.Groups.alloc_vec_Vec_try_reserve_exact
 public import FictionetProtoQpack.Groups.qpack_ENTRY_OVERHEAD
 public import FictionetProtoQpack.Groups.qpack_STATIC_ROWS
 public import FictionetProtoQpack.Groups.qpack_Error
@@ -230,12 +227,23 @@ def qpack.Slot.size (self : qpack.Slot) : Result Std.U64 := do
   let i4 ← lift (core.num.U64.saturating_add i1 i3)
   ok (core.num.U64.saturating_add i4 qpack.ENTRY_OVERHEAD)
 
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Slot}::empty]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.Slot.empty : Result qpack.Slot := do
+  ok
+    {
+      «name» := (alloc.vec.Vec.new Std.U8),
+      value := (alloc.vec.Vec.new Std.U8)
+    }
+
 /-- [fictionet_proto_qpack::qpack::Table]
     Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 structure qpack.Table where
   out : Option (core.result.Result Unit qpack.Error)
-  slots : alloc.collections.vec_deque.VecDeque qpack.Slot alloc.alloc.Global
+  slots : alloc.vec.Vec qpack.Slot
+  first : Std.Usize
+  «end» : Std.Usize
   size : Std.U64
   capacity : Std.U64
   maximum : Std.U64
@@ -250,21 +258,23 @@ def qpack.Table.Insts.CoreCloneClone.clone
     core.option.Option.Insts.CoreCloneClone.clone
       (core.result.Result.Insts.CoreCloneClone (BuiltinClone Unit)
       qpack.Error.Insts.CoreCloneClone) self.out
-  let vd ←
-    alloc.collections.vec_deque.VecDeque.Insts.CoreCloneClone.clone
-      qpack.Slot.Insts.CoreCloneClone core.clone.CloneGlobal self.slots
-  let i ← lift (core.clone.impls.CloneU64.clone self.size)
-  let i1 ← lift (core.clone.impls.CloneU64.clone self.capacity)
-  let i2 ← lift (core.clone.impls.CloneU64.clone self.maximum)
-  let i3 ← lift (core.clone.impls.CloneU64.clone self.inserted)
+  let v ← alloc.vec.CloneVec.clone qpack.Slot.Insts.CoreCloneClone self.slots
+  let i ← lift (core.clone.impls.CloneUsize.clone self.first)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.end)
+  let i2 ← lift (core.clone.impls.CloneU64.clone self.size)
+  let i3 ← lift (core.clone.impls.CloneU64.clone self.capacity)
+  let i4 ← lift (core.clone.impls.CloneU64.clone self.maximum)
+  let i5 ← lift (core.clone.impls.CloneU64.clone self.inserted)
   ok
     {
       out := o,
-      slots := vd,
-      size := i,
-      capacity := i1,
-      maximum := i2,
-      inserted := i3
+      slots := v,
+      first := i,
+      «end» := i1,
+      size := i2,
+      capacity := i3,
+      maximum := i4,
+      inserted := i5
     }
 
 /-- Trait implementation: [fictionet_proto_qpack::qpack::{impl core::clone::Clone for fictionet_proto_qpack::qpack::Table}]
@@ -349,69 +359,125 @@ def
     qpack.Table.place_text.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
 }
 
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}]
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::store]:
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def qpack.Table.place.closure := Unit
+def qpack.Table.store
+  (self : qpack.Table) (slot : qpack.Slot) : Result qpack.Table := do
+  let i := alloc.vec.Vec.len self.slots
+  let v ←
+    if self.end < i
+    then
+      do
+      let (_, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          qpack.Slot) self.slots self.end
+      ok (index_mut_back slot)
+    else alloc.vec.Vec.push self.slots slot
+  let i1 ← lift (core.num.Usize.saturating_add self.end 1#usize)
+  ok { self with slots := v, «end» := i1 }
 
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}}::call_once]:
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::len]:
+    Source: 'protocols/qpack/src/qpack.rs'
+    Visibility: public -/
+def qpack.Table.len (self : qpack.Table) : Result Std.Usize := do
+  ok (core.num.Usize.saturating_sub self.end self.first)
+
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::compact]: loop 0:
     Source: 'protocols/qpack/src/qpack.rs' -/
-def
-  qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
-  (c : qpack.Table.place.closure)
-  (tupled_args : alloc.collections.TryReserveError) :
-  Result qpack.Error
+@[rust_loop]
+def qpack.Table.compact_loop
+  (v : alloc.vec.Vec qpack.Slot) (i : Std.Usize) (live : Std.Usize)
+  («at» : Std.Usize) :
+  Result (alloc.vec.Vec qpack.Slot)
   := do
-  ok qpack.Error.Memory
+  if «at» < live
+  then
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut v)
+    let i1 ← lift (core.num.Usize.saturating_add i «at»)
+    let s1 ← core.slice.Slice.swap s «at» i1
+    let at1 ← lift (core.num.Usize.saturating_add «at» 1#usize)
+    let v1 := deref_mut_back s1
+    qpack.Table.compact_loop v1 i live at1
+  else ok v
+partial_fixpoint
 
-/-- Trait implementation: [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{impl core::ops::function::FnOnce<(alloc::collections::TryReserveError,), fictionet_proto_qpack::qpack::Error> for fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place::{closure}}]
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::compact]:
     Source: 'protocols/qpack/src/qpack.rs' -/
-@[reducible]
-def
-  qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-  : core.ops.function.FnOnce qpack.Table.place.closure
-  alloc.collections.TryReserveError qpack.Error := {
-  call_once :=
-    qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError.call_once
-}
+def qpack.Table.compact (self : qpack.Table) : Result qpack.Table := do
+  let live ← qpack.Table.len self
+  if self.first = 0#usize
+  then ok self
+  else
+    if self.first < live
+    then ok self
+    else
+      let v ← qpack.Table.compact_loop self.slots self.first live 0#usize
+      ok { self with slots := v, first := 0#usize, «end» := live }
+
+/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::evict]:
+    Source: 'protocols/qpack/src/qpack.rs' -/
+def qpack.Table.evict
+  (self : qpack.Table) : Result ((Option Std.U64) × qpack.Table) := do
+  if self.first >= self.end
+  then ok (none, self)
+  else
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.slots)
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+        qpack.Slot) s self.first
+    match o with
+    | none =>
+      let s1 := get_mut_back none
+      let v := deref_mut_back s1
+      ok (none, { self with slots := v })
+    | some place =>
+      let s1 ← qpack.Slot.empty
+      let (slot, place1) := core.mem.replace place s1
+      let i ← lift (core.num.Usize.saturating_add self.first 1#usize)
+      let i1 ← qpack.Slot.size slot
+      let s2 := get_mut_back (some place1)
+      let v := deref_mut_back s2
+      ok (some i1, { self with slots := v, first := i })
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::evict_to]: loop 0:
     Source: 'protocols/qpack/src/qpack.rs' -/
 @[rust_loop]
 def qpack.Table.evict_to_loop
   (self : qpack.Table) (room : Std.U64) :
-  Result ((Option (core.result.Result Unit qpack.Error)) ×
-    (alloc.collections.vec_deque.VecDeque qpack.Slot alloc.alloc.Global) ×
-    Std.U64 × Std.U64 × Std.U64 × Std.U64)
+  Result ((Option (core.result.Result Unit qpack.Error)) × (alloc.vec.Vec
+    qpack.Slot) × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64 ×
+    Std.U64)
   := do
   if self.size > room
   then
-    let (o, vd) ← alloc.collections.vec_deque.VecDeque.pop_front self.slots
+    let (o, self1) ← qpack.Table.evict self
     match o with
     | none =>
-      ok (self.out, vd, 0#u64, self.capacity, self.maximum, self.inserted)
-    | some slot =>
-      let i ← qpack.Slot.size slot
-      let i1 ← lift (core.num.U64.saturating_sub self.size i)
-      qpack.Table.evict_to_loop { self with slots := vd, size := i1 } room
+      ok (self1.out, self1.slots, self1.first, self1.end, 0#u64,
+        self1.capacity, self1.maximum, self1.inserted)
+    | some size =>
+      let i ← lift (core.num.U64.saturating_sub self1.size size)
+      qpack.Table.evict_to_loop { self1 with size := i } room
   else
-    ok (self.out, self.slots, self.size, self.capacity, self.maximum,
-      self.inserted)
+    ok (self.out, self.slots, self.first, self.end, self.size, self.capacity,
+      self.maximum, self.inserted)
 partial_fixpoint
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::evict_to]:
     Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.evict_to
   (self : qpack.Table) (room : Std.U64) : Result qpack.Table := do
-  let (o, vd, i, i1, i2, i3) ← qpack.Table.evict_to_loop self room
-  ok
+  let (o, v, i, i1, i2, i3, i4, i5) ← qpack.Table.evict_to_loop self room
+  qpack.Table.compact
     {
       out := o,
-      slots := vd,
-      size := i,
-      capacity := i1,
-      maximum := i2,
-      inserted := i3
+      slots := v,
+      first := i,
+      «end» := i1,
+      size := i2,
+      capacity := i3,
+      maximum := i4,
+      inserted := i5
     }
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::place]:
@@ -425,28 +491,13 @@ def qpack.Table.place
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, vd) ←
-      alloc.collections.vec_deque.VecDeque.try_reserve self.slots 1#usize
-    let r2 ←
-      core.result.Result.map_err
-        qpack.Table.place.closure.Insts.CoreOpsFunctionFnOnceTupleTryReserveErrorError
-        r1 ()
-    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r2
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let size ← qpack.Slot.size slot
-      let i ← lift (core.num.U64.saturating_sub self.capacity size)
-      let self1 ← qpack.Table.evict_to { self with slots := vd } i
-      let vd1 ←
-        alloc.collections.vec_deque.VecDeque.push_back self1.slots slot
-      let i1 ← lift (core.num.U64.saturating_add self1.size size)
-      ok (core.result.Result.Ok self.inserted,
-        { self1 with slots := vd1, size := i1, inserted := val })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r3 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Std.U64 (core.convert.FromSame qpack.Error) residual
-      ok (r3, { self with slots := vd })
+    let size ← qpack.Slot.size slot
+    let i ← lift (core.num.U64.saturating_sub self.capacity size)
+    let self1 ← qpack.Table.evict_to self i
+    let self2 ← qpack.Table.store self1 slot
+    let i1 ← lift (core.num.U64.saturating_add self2.size size)
+    ok (core.result.Result.Ok self.inserted,
+      { self2 with size := i1, inserted := val })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -522,27 +573,27 @@ def qpack.Table.place_text
     Source: 'protocols/qpack/src/qpack.rs' -/
 def qpack.Table.slot
   (self : qpack.Table) (absolute : Std.U64) : Result (Option qpack.Slot) := do
-  let i ← alloc.collections.vec_deque.VecDeque.len self.slots
-  let i1 ← lift (UScalar.cast .U64 i)
-  let o ← lift (U64.checked_sub self.inserted i1)
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let o1 ← lift (U64.checked_sub absolute val)
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r ← Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from val1
-      match r with
-      | core.result.Result.Ok offset =>
-        alloc.collections.vec_deque.VecDeque.get self.slots offset
-      | core.result.Result.Err _ => ok none
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        qpack.Slot residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      qpack.Slot residual
+  let live ← qpack.Table.len self
+  let count ← lift (UScalar.cast .U64 live)
+  if absolute >= self.inserted
+  then ok none
+  else
+    if self.inserted < count
+    then ok none
+    else
+      let oldest ← lift (core.num.U64.saturating_sub self.inserted count)
+      if absolute < oldest
+      then ok none
+      else
+        let i ← lift (core.num.U64.saturating_sub absolute oldest)
+        let offset ← lift (UScalar.cast .Usize i)
+        if offset >= live
+        then ok none
+        else
+          let s := alloc.vec.Vec.deref self.slots
+          let i1 ← lift (core.num.Usize.saturating_add self.first offset)
+          core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+            qpack.Slot) s i1
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::back]:
     Source: 'protocols/qpack/src/qpack.rs'
@@ -748,11 +799,12 @@ def qpack.Table.apply
     Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.new (maximum : Std.U64) : Result qpack.Table := do
-  let vd ← alloc.collections.vec_deque.VecDequeTGlobal.new qpack.Slot
   ok
     {
       out := none,
-      slots := vd,
+      slots := (alloc.vec.Vec.new qpack.Slot),
+      first := 0#usize,
+      «end» := 0#usize,
       size := 0#u64,
       capacity := 0#u64,
       maximum,
@@ -777,17 +829,11 @@ def qpack.Table.impl.capacity (self : qpack.Table) : Result Std.U64 := do
 def qpack.Table.impl.size (self : qpack.Table) : Result Std.U64 := do
   ok self.size
 
-/-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::len]:
-    Source: 'protocols/qpack/src/qpack.rs'
-    Visibility: public -/
-def qpack.Table.len (self : qpack.Table) : Result Std.Usize := do
-  alloc.collections.vec_deque.VecDeque.len self.slots
-
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::is_empty]:
     Source: 'protocols/qpack/src/qpack.rs'
     Visibility: public -/
 def qpack.Table.is_empty (self : qpack.Table) : Result Bool := do
-  alloc.collections.vec_deque.VecDeque.is_empty self.slots
+  ok (self.end <= self.first)
 
 /-- [fictionet_proto_qpack::qpack::{fictionet_proto_qpack::qpack::Table}::insert_count]:
     Source: 'protocols/qpack/src/qpack.rs'
