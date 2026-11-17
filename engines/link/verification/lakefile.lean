@@ -19,6 +19,8 @@ package linkEngineSpec where
 
 @[default_target] lean_lib LinkAdapters
 
+@[default_target] lean_lib LinkAdapterPreservation
+
 @[default_target] lean_lib NdRefinement
 
 @[default_target] lean_lib FictionetEngineLink
