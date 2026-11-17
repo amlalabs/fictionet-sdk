@@ -1,4 +1,6 @@
 import Asn1ProtoSpec
+import Library
+import FictionetProtoAsn1.Groups.asn1_GetHeader_advance_byte_closure
 import FictionetProtoAsn1.Groups.asn1_Header_first_octet
 
 open Aeneas Aeneas.Std Result fictionet_proto_asn1
@@ -108,5 +110,131 @@ theorem short_identifier_round_trip (h : asn1.Header) (hn : h.tag.number.val < 3
   refine ⟨b, hb, ?_⟩
   rw [← List.singleton_append, ← he]
   exact short_identifier_read _ _ _ (by omega) rest
+
+private theorem constructedBit (b : U8) :
+    (b &&& 32#u8 != 0#u8) = (b.val / 32 % 2 == 1) := by
+  have low : (b.val &&& 32) % 32 = 0 := by
+    change (b.val &&& 32) % 2^5 = _
+    rw [Nat.and_mod_two_pow]
+    change (b.val % 32 &&& 0) = 0
+    exact Nat.and_zero _
+  have high : (b.val &&& 32) / 32 = b.val / 32 % 2 := by
+    change (b.val &&& 32) / 2^5 = _
+    rw [Nat.and_div_two_pow]
+    change (b.val / 32 &&& (2^1 - 1)) = b.val / 32 % 2
+    exact Nat.and_two_pow_sub_one_eq_mod _ 1
+  apply Bool.eq_iff_iff.mpr
+  simp only [bne_iff_ne, beq_iff_eq]
+  constructor
+  · intro h
+    by_contra he
+    apply h
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and]
+    change b.val &&& 32 = 0
+    omega
+  · intro h he
+    have heq := UScalar.val_eq_of_eq he
+    rw [UScalar.val_and] at heq
+    change b.val &&& 32 = 0 at heq
+    omega
+
+private def readClass (code : U8) : Result asn1.Class :=
+  match code with
+  | 0#uscalar => ok .Universal
+  | 1#uscalar => ok .Application
+  | 2#uscalar => ok .ContextSpecific
+  | _ => ok .Private
+
+private theorem readClass_spec (code : U8) (hcode : code.val < 4) :
+    ∃ c, readClass code = ok c ∧ tagClass c = Asn1Spec.TagClass.ofBits code.val := by
+  unfold readClass
+  split
+  · exact ⟨_, rfl, rfl⟩
+  · exact ⟨_, rfl, rfl⟩
+  · exact ⟨_, rfl, rfl⟩
+  · rename_i _ h0 h1 h2
+    have hn (n : Nat) (h : n < 256) (ne : code ≠ ⟨BitVec.ofNat 8 n⟩) :
+        code.val ≠ n := by
+      intro he
+      apply ne
+      apply UScalar.eq_of_val_eq
+      change code.val = n % 256
+      rw [Nat.mod_eq_of_lt h]
+      exact he
+    have hn0 := hn 0 (by decide) h0
+    have hn1 := hn 1 (by decide) h1
+    have hn2 := hn 2 (by decide) h2
+    refine ⟨.Private, rfl, ?_⟩
+    unfold Asn1Spec.TagClass.ofBits
+    rw [Nat.mod_eq_of_lt hcode]
+    split <;> first | rfl | contradiction
+
+/-- On a short identifier the translated reader advances to the length
+field and recovers the X.690 class, form and number. It takes one octet
+and leaves the following bytes for the length and contents. -/
+theorem short_identifier_decode (s : asn1.GetHeader) (b : U8) (hstart : s.phase = 0#u8)
+    (hroom : s.octets.val < Usize.max) (hshort : b.val % 32 < 31) (rest : Asn1Spec.Bytes) :
+    ∃ t, s.advance_byte b = ok (.Ok none, t) ∧ t.phase = 2#u8 ∧
+      t.octets.val = s.octets.val + 1 ∧
+      Asn1Spec.readIdentifier (UInt8.ofNat b.val :: rest) =
+        .ok (tag t.tag, t.tag.constructed, rest) := by
+  obtain ⟨next, hnext, hval⟩ : ∃ next : Usize,
+      Usize.checked_add s.octets 1#usize = some next ∧ next.val = s.octets.val + 1 := by
+    have h := Usize.checked_add_bv_spec s.octets 1#usize
+    split at h
+    · rename_i next hnext
+      exact ⟨_, hnext, h.2.1⟩
+    · scalar_tac
+  obtain ⟨code, hcode, hcval, _⟩ := Library.ok_of_spec
+    (U8.ShiftRight_IScalar_spec b 6#i32 (by decide) (by decide))
+  have hclassNum : code.val = b.val / 64 := by
+    simpa [Nat.shiftRight_eq_div_pow] using hcval
+  have hwidth : b.val < 256 := b.bv.isLt
+  obtain ⟨cls, hclass, hcls⟩ := readClass_spec code (by omega)
+  let num := core.convert.num.FromU32U8.from (b &&& 31#u8)
+  have hnum : num.val = b.val % 32 := by
+    dsimp only [num]
+    rw [core.convert.num.FromU32U8.from_val_eq, UScalar.val_and]
+    exact Nat.and_two_pow_sub_one_eq_mod b.val 5
+  have hlt : num ≠ 31#u32 := by
+    intro h
+    rw [h] at hnum
+    scalar_tac
+  let t : asn1.GetHeader := { s with
+    phase := 2#u8
+    octets := next
+    tag := ⟨cls, b &&& 32#u8 != 0#u8, num⟩ }
+  refine ⟨t, ?_, rfl, hval, ?_⟩
+  · simp only [asn1.GetHeader.advance_byte, lift, bind_ok, hnext, core.option.Option.ok_or,
+      Library.result_branch_ok, hstart, hcode, show
+        core.convert.num.FromU32U8.from (b &&& 31#u8) ≠ 31#u32 from hlt, ↓reduceIte]
+    change Std.bind (readClass code) (fun c =>
+      ok ((.Ok none : core.result.Result (Option asn1.Header) asn1.Error),
+        { t with tag := ⟨c, b &&& 32#u8 != 0#u8, num⟩ })) = _
+    rw [hclass, bind_ok]
+  · have hbyte : (UInt8.ofNat b.val).toNat = b.val := Nat.mod_eq_of_lt hwidth
+    simp only [Asn1Spec.readIdentifier, hbyte, hshort, ↓reduceIte, t, tag, hnum,
+      hcls, hclassNum, constructedBit]
+
+/-- The translated short-form writer and reader agree on every X.690
+identifier field. The reader is positioned at the start of the length. -/
+theorem short_identifier_translated_round_trip (h : asn1.Header) (s : asn1.GetHeader)
+    (hn : h.tag.number.val < 31) (hs : s.phase = 0#u8) (hroom : s.octets.val < Usize.max) :
+    ∃ b t, h.first_octet = ok b ∧ s.advance_byte b = ok (.Ok none, t) ∧
+      t.phase = 2#u8 ∧ tag t.tag = tag h.tag ∧ t.tag.constructed = h.tag.constructed := by
+  obtain ⟨b, hemit, hread⟩ := short_identifier_round_trip h hn []
+  have hshort : b.val % 32 < 31 := by
+    by_contra hlong
+    have hbyte : (UInt8.ofNat b.val).toNat = b.val := Nat.mod_eq_of_lt b.bv.isLt
+    simp only [Asn1Spec.readIdentifier, hbyte, hlong, ↓reduceIte] at hread
+    cases hread
+  obtain ⟨t, hstep, hphase, _, hparsed⟩ := short_identifier_decode s b hs hroom hshort []
+  have htag := hparsed.symm.trans hread
+  simp only [Except.ok.injEq, Prod.mk.injEq, and_true] at htag
+  exact ⟨b, t, hemit, hstep, hphase, htag.1, htag.2⟩
+
+#print axioms short_identifier_decode
+#print axioms short_identifier_translated_round_trip
 
 end Asn1Codec
