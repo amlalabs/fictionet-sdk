@@ -387,6 +387,18 @@ pub(super) struct TransferEncoding {
     pub(super) chunked: usize,
     /// A coding named chunked has parameters (`chunkedHasParams`).
     pub(super) chunked_params: bool,
+    /// A compression coding has parameters (`compressionHasParams`).
+    pub(super) compression_params: bool,
+}
+
+/// Whether `name` is a compression coding: compress, x-compress, deflate,
+/// gzip or x-gzip (RFC 9112 7.2; `isCompressionCoding`).
+fn compression(name: &[u8]) -> bool {
+    same(name, b"compress")
+        | same(name, b"x-compress")
+        | same(name, b"deflate")
+        | same(name, b"gzip")
+        | same(name, b"x-gzip")
 }
 
 struct Codings {
@@ -397,6 +409,7 @@ struct Codings {
     chunked: usize,
     last_chunked: bool,
     chunked_params: bool,
+    compression_params: bool,
 }
 
 /// `transfer-parameter = token BWS "=" BWS ( token / quoted-string )` at
@@ -427,7 +440,9 @@ impl Member for Codings {
         if end == start {
             return false;
         }
-        let chunked = same(part(section, start, end), b"chunked");
+        let name = part(section, start, end);
+        let chunked = same(name, b"chunked");
+        let compressed = compression(name);
         let mut params = false;
         let mut valid = true;
         let mut going = true;
@@ -441,6 +456,7 @@ impl Member for Codings {
         }
         self.count = self.count.wrapping_add(1);
         self.last_chunked = chunked;
+        self.compression_params |= compressed & params;
         if chunked {
             self.chunked = self.chunked.wrapping_add(1);
             self.chunked_params |= params;
@@ -462,6 +478,7 @@ pub(super) fn transfer_encoding(
         chunked: 0,
         last_chunked: false,
         chunked_params: false,
+        compression_params: false,
     };
     let valid = list(section, rows, first, &mut codings, sender);
     TransferEncoding {
@@ -470,6 +487,7 @@ pub(super) fn transfer_encoding(
         count: codings.count,
         chunked: codings.chunked,
         chunked_params: valid & codings.chunked_params,
+        compression_params: valid & codings.compression_params,
     }
 }
 

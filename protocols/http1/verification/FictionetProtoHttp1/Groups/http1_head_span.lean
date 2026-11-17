@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
-public import FictionetProtoHttp1.Groups.http1_start_Form
-public import FictionetProtoHttp1.Groups.http1_start_Target
+public import FictionetProtoHttp1.Groups.http1_lines_Row
+public import FictionetProtoHttp1.Groups.http1_lines_row
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,29 +30,20 @@ def http1.head.span
   := do
   ok { start := «from», «end» := «to» }
 
-/-- [fictionet_proto_http1::http1::head::request_words]:
+/-- [fictionet_proto_http1::http1::head::host_field]:
     Source: 'protocols/http1/src/http1/head.rs' -/
-def http1.head.request_words
-  (head : http1.head.RequestHead) (line : http1.start.RequestLine)
-  (base : Std.Usize) :
-  Result http1.head.RequestHead
+def http1.head.host_field
+  (rows : Slice http1.lines.Row) (first : Std.Usize) :
+  Result (Option fictionet_codec.parse.Span)
   := do
-  if line.words
-  then
-    let i ← lift (core.num.Usize.wrapping_add base line.method_end)
-    let s ← http1.head.span base i
-    let i1 ← lift (core.num.Usize.wrapping_add base line.target_start)
-    let i2 ← lift (core.num.Usize.wrapping_add base line.target_end)
-    let s1 ← http1.head.span i1 i2
-    ok
-      {
-        head
-          with
-          method := s,
-          target := s1,
-          form := line.target.form,
-          version := line.version
-      }
-  else ok { head with form := line.target.form, version := line.version }
+  if first = 0#usize
+  then ok none
+  else
+    let i ← lift (core.num.Usize.wrapping_sub first 1#usize)
+    let line ← http1.lines.row rows i
+    let i1 ← lift (UScalar.cast .Usize line.value_start)
+    let i2 ← lift (UScalar.cast .Usize line.value_end)
+    let s ← http1.head.span i1 i2
+    ok (some s)
 
 end fictionet_proto_http1

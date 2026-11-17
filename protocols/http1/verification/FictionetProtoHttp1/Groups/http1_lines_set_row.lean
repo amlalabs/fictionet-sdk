@@ -75,7 +75,7 @@ def http1.lines.Scanner.close
       let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
       if i2 > bounds.max_section
       then
-        ok (http1.lines.Found.TooLarge,
+        ok (http1.lines.Found.EndOver next,
           {
             self
               with

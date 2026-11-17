@@ -34,85 +34,74 @@ structure http1.head.Framed where
   unknown : Bool
   chunked_params : Bool
   chunked : Std.Usize
+  compression_params : Bool
 
-/-- [fictionet_proto_http1::http1::head::decoded]:
+/-- [fictionet_proto_http1::http1::head::other_error]:
     Source: 'protocols/http1/src/http1/head.rs' -/
-def http1.head.decoded
+def http1.head.other_error
   (head : http1.head.RequestHead) (line : http1.start.RequestLine)
-  (framed : http1.head.Framed) (host : Bool) (limits : http1.head.Limits) :
+  (framed : http1.head.Framed) (limits : http1.head.Limits) :
+  Result (Option http1.head.RequestError)
+  := do
+  match framed.kind with
+  | core.result.Result.Ok _ =>
+    let b ←
+      match line.target.form with
+      | http1.start.Form.Origin => ok false
+      | http1.start.Form.Absolute => ok false
+      | http1.start.Form.Authority => ok true
+      | http1.start.Form.Asterisk => ok false
+    if b && (¬ line.target.port_ok)
+    then ok (some http1.head.RequestError.ConnectPort)
+    else
+      if line.target.http && (¬ (line.target.has_authority &&
+        (line.target.host_end != line.target.host_start)))
+      then ok (some http1.head.RequestError.HttpEmptyHost)
+      else
+        if head.version.major != 1#u8
+        then ok (some http1.head.RequestError.VersionNotSupported)
+        else
+          if line.method_end > limits.max_method
+          then ok (some http1.head.RequestError.MethodTooLong)
+          else
+            if line.target.http && line.target.userinfo
+            then ok (some http1.head.RequestError.Userinfo)
+            else
+              if framed.chunked_params
+              then ok (some http1.head.RequestError.ChunkedParams)
+              else
+                if framed.compression_params
+                then ok (some http1.head.RequestError.CompressionParams)
+                else
+                  if framed.unknown
+                  then ok (some http1.head.RequestError.UnknownCoding)
+                  else
+                    if framed.exceeds
+                    then ok (some http1.head.RequestError.ContentTooLarge)
+                    else ok none
+  | core.result.Result.Err error =>
+    ok (some (http1.head.RequestError.Framing error))
+
+/-- [fictionet_proto_http1::http1::head::exact_error]:
+    Source: 'protocols/http1/src/http1/head.rs' -/
+def http1.head.exact_error
+  (framed : http1.head.Framed) (host : Bool) :
   Result (Option http1.head.RequestError)
   := do
   if host
   then
     match framed.kind with
-    | core.result.Result.Ok _ =>
-      let b ←
-        match line.target.form with
-        | http1.start.Form.Origin => ok false
-        | http1.start.Form.Absolute => ok false
-        | http1.start.Form.Authority => ok true
-        | http1.start.Form.Asterisk => ok false
-      if b && (¬ line.target.port_ok)
-      then ok (some http1.head.RequestError.ConnectPort)
-      else
-        if line.target.http && (¬ (line.target.has_authority &&
-          (line.target.host_end != line.target.host_start)))
-        then ok (some http1.head.RequestError.HttpEmptyHost)
-        else
-          if line.method_end > limits.max_method
-          then ok (some http1.head.RequestError.MethodTooLong)
-          else
-            if framed.chunked_params
-            then ok (some http1.head.RequestError.ChunkedParams)
-            else
-              if framed.unknown
-              then ok (some http1.head.RequestError.UnknownCoding)
-              else
-                if line.target.http && line.target.userinfo
-                then ok (some http1.head.RequestError.Userinfo)
-                else
-                  if head.version.major != 1#u8
-                  then ok (some http1.head.RequestError.VersionNotSupported)
-                  else
-                    if framed.exceeds
-                    then ok (some http1.head.RequestError.ContentTooLarge)
-                    else ok none
-    | core.result.Result.Err error =>
-      match error with
+    | core.result.Result.Ok _ => ok none
+    | core.result.Result.Err fe =>
+      match fe with
       | http1.head.FramingError.TeNotChunkedFinal =>
         ok (some (http1.head.RequestError.Framing
           http1.head.FramingError.TeNotChunkedFinal))
       | http1.head.FramingError.InvalidContentLength =>
         ok (some (http1.head.RequestError.Framing
           http1.head.FramingError.InvalidContentLength))
-      | http1.head.FramingError.BothClTe =>
-        let b ←
-          match line.target.form with
-          | http1.start.Form.Origin => ok false
-          | http1.start.Form.Absolute => ok false
-          | http1.start.Form.Authority => ok true
-          | http1.start.Form.Asterisk => ok false
-        if b && (¬ line.target.port_ok)
-        then ok (some http1.head.RequestError.ConnectPort)
-        else
-          if line.target.http && (¬ (line.target.has_authority &&
-            (line.target.host_end != line.target.host_start)))
-          then ok (some http1.head.RequestError.HttpEmptyHost)
-          else ok (some (http1.head.RequestError.Framing error))
-      | http1.head.FramingError.RepeatedCl =>
-        let b ←
-          match line.target.form with
-          | http1.start.Form.Origin => ok false
-          | http1.start.Form.Absolute => ok false
-          | http1.start.Form.Authority => ok true
-          | http1.start.Form.Asterisk => ok false
-        if b && (¬ line.target.port_ok)
-        then ok (some http1.head.RequestError.ConnectPort)
-        else
-          if line.target.http && (¬ (line.target.has_authority &&
-            (line.target.host_end != line.target.host_start)))
-          then ok (some http1.head.RequestError.HttpEmptyHost)
-          else ok (some (http1.head.RequestError.Framing error))
+      | http1.head.FramingError.BothClTe => ok none
+      | http1.head.FramingError.RepeatedCl => ok none
       | http1.head.FramingError.InvalidTransferEncoding =>
         ok (some (http1.head.RequestError.Framing
           http1.head.FramingError.InvalidTransferEncoding))

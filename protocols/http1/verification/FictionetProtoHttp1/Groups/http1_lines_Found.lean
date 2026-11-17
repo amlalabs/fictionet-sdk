@@ -33,6 +33,7 @@ namespace fictionet_proto_http1
 inductive http1.lines.Found where
 | More : http1.lines.Found
 | End : Std.Usize → http1.lines.Found
+| EndOver : Std.Usize → http1.lines.Found
 | BareLf : http1.lines.Found
 | StartTooLong : http1.lines.Found
 | TooLarge : http1.lines.Found

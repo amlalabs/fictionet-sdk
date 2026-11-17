@@ -37,6 +37,16 @@ def http1.lines.Found.Insts.CoreCmpPartialEqFound.eq
       | http1.lines.Found.More => ok true
       | http1.lines.Found.End __arg1_0 =>
         lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+      | http1.lines.Found.EndOver _ => ok true
+      | http1.lines.Found.BareLf => ok true
+      | http1.lines.Found.StartTooLong => ok true
+      | http1.lines.Found.TooLarge => ok true
+    | http1.lines.Found.EndOver __self_0 =>
+      match other with
+      | http1.lines.Found.More => ok true
+      | http1.lines.Found.End _ => ok true
+      | http1.lines.Found.EndOver __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
       | http1.lines.Found.BareLf => ok true
       | http1.lines.Found.StartTooLong => ok true
       | http1.lines.Found.TooLarge => ok true

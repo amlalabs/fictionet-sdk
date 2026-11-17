@@ -67,6 +67,9 @@ def http1.decoder.Decoder.scan
     | http1.lines.Found.End _ =>
       ok ((found, taken),
         { self with scanner := s5, filled := i1, rows := a1, buffer := a })
+    | http1.lines.Found.EndOver _ =>
+      ok ((found, taken),
+        { self with scanner := s5, filled := i1, rows := a1, buffer := a })
     | http1.lines.Found.BareLf =>
       if taken < count
       then
@@ -104,6 +107,7 @@ def http1.decoder.Decoder.scan
       match found with
       | http1.lines.Found.More => ok true
       | http1.lines.Found.End _ => ok false
+      | http1.lines.Found.EndOver _ => ok false
       | http1.lines.Found.BareLf => ok false
       | http1.lines.Found.StartTooLong => ok false
       | http1.lines.Found.TooLarge => ok false
@@ -137,6 +141,17 @@ def http1.decoder.Decoder.scan
               buffer := a1
           })
       | http1.lines.Found.End _ =>
+        ok ((found1, taken),
+          {
+            self
+              with
+              scanner := s6,
+              buffered := true,
+              filled := i1,
+              rows := a2,
+              buffer := a1
+          })
+      | http1.lines.Found.EndOver _ =>
         ok ((found1, taken),
           {
             self

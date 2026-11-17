@@ -15,7 +15,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_taken
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_OTHER
-public import FictionetProtoHttp1.Groups.http1_head_spaces_over_loop
+public import FictionetProtoHttp1.Groups.http1_head_move_down_loop
 public import FictionetProtoHttp1.Groups.http1_decoder_folded_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -156,6 +156,15 @@ def http1.decoder.Decoder.trailers
             } { out with consumed := i } (http1.decoder.Event.BrokenBody error)
             http1.head.After.Close
         ok (false, self3, out1)
+    | http1.lines.Found.EndOver _ =>
+      let error ←
+        if self2.server
+        then ok http1.head.RequestError.TrailerTooLarge
+        else ok http1.head.RequestError.BadChunked
+      let (self3, out1) ←
+        http1.decoder.Decoder.stop self2 { out with consumed := i }
+          (http1.decoder.Event.BrokenBody error) http1.head.After.Close
+      ok (false, self3, out1)
     | http1.lines.Found.BareLf =>
       let (self3, out1) ←
         http1.decoder.Decoder.stop self2 { out with consumed := i }

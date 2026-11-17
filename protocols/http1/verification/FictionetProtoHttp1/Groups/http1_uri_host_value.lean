@@ -4,7 +4,14 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHttp1.Groups.http1_class_part
+public import FictionetProtoHttp1.Groups.http1_lines_Row
+public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_uri_port_loop
+public import FictionetProtoHttp1.Groups.http1_lines_row
+public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_head_lines_of
+public import FictionetProtoHttp1.Groups.http1_field_HOST
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,5 +40,27 @@ def http1.uri.host_value
   match o with
   | none => ok false
   | some found => ok (found.end = «to»)
+
+/-- [fictionet_proto_http1::http1::head::host_ok]:
+    Source: 'protocols/http1/src/http1/head.rs' -/
+def http1.head.host_ok
+  (bytes : Slice Std.U8) (rows : Slice http1.lines.Row)
+  («section» : http1.head.Section) (version : http1.start.Version) :
+  Result Bool
+  := do
+  let lines ← http1.head.lines_of «section» http1.field.HOST
+  if lines = 0#usize
+  then let b ← http1.start.Version.at_least_11 version
+       ok (¬ b)
+  else
+    if lines != 1#usize
+    then ok false
+    else
+      let i ← http1.head.first_of «section» http1.field.HOST
+      let i1 ← lift (core.num.Usize.wrapping_sub i 1#usize)
+      let line ← http1.lines.row rows i1
+      let i2 ← lift (UScalar.cast .Usize line.value_start)
+      let i3 ← lift (UScalar.cast .Usize line.value_end)
+      http1.uri.host_value bytes i2 i3
 
 end fictionet_proto_http1
