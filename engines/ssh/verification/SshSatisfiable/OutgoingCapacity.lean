@@ -360,6 +360,8 @@ theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
     (step : EngineStep c s i t) (bounded : pendingGlobalReplies s ≤ c.globalLimit) :
     pendingGlobalReplies t ≤ c.globalLimit := by
   cases step
+  case transportLost =>
+    exact (stop_le _ _).trans bounded
   case globalRequest reply request live service replyRoom valid fits =>
     exact enqueue_global_bound c s reply request replyRoom
   case sendGeneric m live identified kind valid fits =>
