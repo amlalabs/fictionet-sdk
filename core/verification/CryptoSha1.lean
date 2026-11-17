@@ -834,11 +834,10 @@ any parts that fit in slices and finishing gives FIPS 180-4's SHA-1 of their
 concatenation. -/
 theorem sha1_computes : sha1Hash.Computes CryptoSpec.sha1 := by
   refine ⟨rfl, rfl, fun parts hp => ?_⟩
-  have hs := sha1Hash_fold parts hp [] sha1Start (by
-    have := start_spec
-    simp only [crypto.sha1.Sha1.Insts.Fictionet_coreCryptoIncrementalHashSha1State.start,
-      WP.spec_ok] at this
-    exact this.2)
+  have hstart : Absorbs [] sha1Start := by
+    obtain ⟨s, _, he, ha⟩ := TableProofs.ok_of_spec start_spec
+    simpa only [he] using ha
+  have hs := sha1Hash_fold parts hp [] sha1Start hstart
   simp only [List.nil_append] at hs
   obtain ⟨r, h1, h2⟩ := TableProofs.ok_of_spec (finish_spec _ _ hs
     (Slice.from (zeros 20) (by simp; scalar_tac)) (by simp [Slice.from_val]))
@@ -861,7 +860,8 @@ theorem sha1_rfc6234 :
         (ascii "ljklmklmnlmnomnopnopq")) =
       hex "84983e441c3bd26ebaae4aa1f95129e5e54670f1" := by
   constructor
-  · have := sha1_computes.2.2 [ascii "abc"] (fits_singleton (by decide +kernel))
+  · have := sha1_computes.2.2 [ascii "abc"]
+      (fits_singleton (by exact le_trans (by decide +kernel) sliceMax_ge))
     simp only [List.foldl_cons, List.foldl_nil, List.flatten_cons, List.flatten_nil,
       List.append_nil] at this
     exact this.trans (by decide +kernel)
@@ -870,7 +870,8 @@ theorem sha1_rfc6234 :
       (by
         intro p hp
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-        rcases hp with hp | hp <;> rw [hp] <;> decide +kernel)
+        rcases hp with hp | hp <;> rw [hp] <;>
+          exact le_trans (by decide +kernel) sliceMax_ge)
     simp only [List.foldl_cons, List.foldl_nil, List.flatten_cons, List.flatten_nil,
       List.append_nil] at this
     exact this.trans (by decide +kernel)

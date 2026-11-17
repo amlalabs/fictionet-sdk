@@ -373,11 +373,12 @@ theorem hmac_finish_spec (h : HashHyp inst I H) (k0 : Array U8 128#usize) (K : W
     rw [s2_post, Array.val_to_slice, k01_post, hk0, i1_post, pad_take K 92#u8 _ hK]
     simp [opad, byte_5c]
   have hfits : Fits [xorBytes K (opad H), H.digest parts.flatten] := by
+    have hmax := sliceMax_ge
     intro p hp
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with hp | hp <;> rw [hp]
-    · simp [opad, hK, sliceMax]; omega
-    · rw [hlen]; simp [sliceMax]; omega
+    · simp [opad, hK]; omega
+    · rw [hlen]; omega
   rw [r_post, state2_post, state1_post, state_post, hs2, hs3]
   simpa [absorbed] using h.take_digest _ _ rfl hfits
 
@@ -385,7 +386,8 @@ theorem length_hmacKey' (h : HashHyp inst I H) (key : Wire.Bytes) :
     (hmacKey H key).length = H.blockLen := length_hmacKey h.valid key
 
 theorem fits_short {p : Wire.Bytes} (hp : p.length ≤ 128) : p.length ≤ sliceMax := by
-  simp [sliceMax]; omega
+  have := sliceMax_ge
+  omega
 
 /-- `hmac`: HMAC(key, text) (RFC 2104 section 2). -/
 theorem hmac_spec (h : HashHyp inst I H) (key text out : Slice U8)
@@ -683,7 +685,8 @@ theorem expand_label_spec (h : HashHyp inst I H) (secret label context out : Sli
   · simp only [Answers, ExpandLabelOk, HkdfLabelOk]; scalar_tac
   · simp only [Answers, ExpandLabelOk, HkdfLabelOk]; scalar_tac
   · simp only [Answers, ExpandLabelOk, HkdfLabelOk]; scalar_tac
-  · simp only [sliceMax]; scalar_tac
+  · have := sliceMax_ge
+    scalar_tac
   · rename_i hne h249 h255 h65535 _
     have hl1 : 1 ≤ label.val.length := by scalar_tac
     have hl2 : label.val.length ≤ 249 := by scalar_tac

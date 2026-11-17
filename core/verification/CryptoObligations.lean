@@ -67,8 +67,49 @@ def useBack : SshKeyUse → crypto.SshKeyUse
 
 theorem useOf_useBack (u : SshKeyUse) : useOf (useBack u) = u := by cases u <;> rfl
 
+/-- The Rust label corresponding to each schedule label. -/
+def labelBack : ScheduleLabel → crypto.tls13.ScheduleLabel
+  | .extBinder => .ExtBinder
+  | .resBinder => .ResBinder
+  | .clientEarlyTraffic => .ClientEarlyTraffic
+  | .earlyExporter => .EarlyExporter
+  | .clientHandshakeTraffic => .ClientHandshakeTraffic
+  | .serverHandshakeTraffic => .ServerHandshakeTraffic
+  | .clientApplicationTraffic => .ClientApplicationTraffic
+  | .serverApplicationTraffic => .ServerApplicationTraffic
+  | .exporterMaster => .ExporterMaster
+  | .resumptionMaster => .ResumptionMaster
+
+theorem labelOf_labelBack (l : ScheduleLabel) : labelOf (labelBack l) = l := by cases l <;> rfl
+
+/-- The TLS schedule's translation with byte and output-buffer conversions. -/
+def translatedSchedule (I : CryptoSpec.IncrementalHash σ) : Tls13Schedule where
+  earlySecret p := output (crypto.tls13.early_secret (instOf I) (p.map toSlice)
+    (toSlice (zeros I.outLen)))
+  derivedSalt s := answer (crypto.tls13.derived_salt (instOf I) (toSlice s)
+    (toSlice (zeros I.outLen)))
+  handshakeSecret s d := answer (crypto.tls13.handshake_secret (instOf I) (toSlice s)
+    (d.map toSlice) (toSlice (zeros I.outLen)))
+  masterSecret s := answer (crypto.tls13.master_secret (instOf I) (toSlice s)
+    (toSlice (zeros I.outLen)))
+  deriveSecret s l t := answer (crypto.tls13.derive_secret (instOf I) (toSlice s) (toSlice l)
+    (toSlice t) (toSlice (zeros I.outLen)))
+  scheduleSecret s l t := answer (crypto.tls13.schedule_secret (instOf I) (toSlice s) (labelBack l)
+    (toSlice t) (toSlice (zeros I.outLen)))
+  nextTrafficSecret s := answer (crypto.tls13.next_traffic_secret (instOf I) (toSlice s)
+    (toSlice (zeros I.outLen)))
+  trafficKey s l := answer (crypto.tls13.traffic_key (instOf I) (toSlice s) (toSlice (zeros l)))
+  trafficIv s l := answer (crypto.tls13.traffic_iv (instOf I) (toSlice s) (toSlice (zeros l)))
+  exporter s label context l := answer (crypto.tls13.exporter (instOf I) (toSlice s)
+    (toSlice label) (toSlice context) (toSlice (zeros l)))
+  finishedKey s := answer (crypto.tls13.finished_key (instOf I) (toSlice s)
+    (toSlice (zeros I.outLen)))
+  verifyData s t := answer (crypto.tls13.verify_data (instOf I) (toSlice s) (toSlice t)
+    (toSlice (zeros I.outLen)))
+
 /-- The constructions of `core/src/crypto.rs`, through the translation. -/
 def translated : Constructions where
+  tls13 := translatedSchedule
   hmac I key text :=
     output (crypto.hmac (instOf I) (toSlice key) (toSlice text) (toSlice (zeros I.outLen)))
   hkdfExtract I salt ikm :=
@@ -88,7 +129,7 @@ def translated : Constructions where
 /-! ## The glue is conversion -/
 
 theorem sliceMax_le : sliceMax ≤ Usize.max := by
-  rcases Usize.bounds_eq with h | h <;> rw [h] <;> simp [U32.max_eq, U64.max_eq, sliceMax]
+  simp [sliceMax, Usize.max, Usize.numBits]
 
 theorem toSlice_val {b : Wire.Bytes} (h : b.length ≤ sliceMax) : (toSlice b).val = b := by
   simp [toSlice, le_trans h sliceMax_le, Slice.from_val]
@@ -112,8 +153,10 @@ theorem instOf_refines (I : CryptoSpec.IncrementalHash σ) (hb : I.blockLen ≤ 
 /-- The hash assumptions of an obligation give the translation's. -/
 theorem hashHyp_of (I : CryptoSpec.IncrementalHash σ) (H : HashFn) (hv : H.Valid)
     (hb : H.blockLen ≤ blockMax) (hc : I.Computes H) : HashHyp (instOf I) I H where
-  refines := instOf_refines I (by rw [hc.2.1]; simp [blockMax, sliceMax] at hb ⊢; omega)
-    (by rw [hc.1]; have := hv.outLen_le_blockLen; simp [blockMax, sliceMax] at hb ⊢; omega)
+  refines := instOf_refines I
+    (by rw [hc.2.1]; have := sliceMax_ge; simp only [blockMax] at hb; omega)
+    (by rw [hc.1]; have := hv.outLen_le_blockLen; have := sliceMax_ge
+        simp only [blockMax] at hb; omega)
   valid := hv
   block_le := hb
   computes := hc
@@ -140,13 +183,119 @@ theorem answer_of {r : Result (core.result.Result Unit crypto.Refused × Slice U
 theorem length_zeros_le {n : Nat} (h : n ≤ sliceMax) : (zeros n).length ≤ sliceMax := by
   simpa using h
 
+theorem optionSlice_val (p : Option Wire.Bytes) (hp : ∀ b ∈ p, b.length ≤ sliceMax) :
+    (p.map toSlice).map (·.val) = p := by
+  cases p with
+  | none => rfl
+  | some b => simp [toSlice_val (hp b rfl)]
+
+theorem optionSlice_fits (p : Option Wire.Bytes) (hp : ∀ b ∈ p, b.length ≤ sliceMax) :
+    ∀ b ∈ p.map toSlice, b.val.length ≤ sliceMax := by
+  cases p with
+  | none => simp
+  | some b => simpa [toSlice_val (hp b rfl)] using hp b rfl
+
+theorem answer_of_ok {r : Result (core.result.Result Unit crypto.Refused × Slice U8)}
+    {v : Wire.Bytes} (h : r ⦃ q => q.1 = .Ok () ∧ q.2.val = v ⦄) : answer r = some v := by
+  obtain ⟨⟨a, s⟩, hs, ha, hv⟩ := TableProofs.ok_of_spec h
+  simp only at ha hv
+  simp [answer, hs, EntropyProofs.toOption_ok, ha, hv]
+
+/-- Every field of the schedule interface follows from the individual
+translation theorems, assuming only the hash obligations. -/
+theorem translatedSchedule_obligations (I : CryptoSpec.IncrementalHash σ) (H : HashFn)
+    (hv : H.Valid) (hb : H.blockLen ≤ blockMax) (hc : I.Computes H) :
+    (translatedSchedule I).Obligations H := by
+  have h := hashHyp_of I H hv hb hc
+  have houtBound : I.outLen ≤ sliceMax := by
+    rw [hc.1]; have := hv.outLen_le_blockLen; have := sliceMax_ge
+    simp only [blockMax] at hb; omega
+  have hout : (toSlice (zeros I.outLen)).val.length = H.outLen := by
+    rw [toSlice_val (length_zeros_le houtBound), length_zeros, hc.1]
+  refine {
+    earlySecret_eq := ?_
+    derivedSalt_eq := ?_
+    handshakeSecret_eq := ?_
+    masterSecret_eq := ?_
+    deriveSecret_eq := ?_
+    scheduleSecret_eq := ?_
+    nextTrafficSecret_eq := ?_
+    trafficKey_eq := ?_
+    trafficIv_eq := ?_
+    exporter_eq := ?_
+    finishedKey_eq := ?_
+    verifyData_eq := ?_ }
+  · intro p hp
+    exact output_of (by
+      simpa only [optionSlice_val p hp] using
+        (early_secret_spec h (p.map toSlice) _ (optionSlice_fits p hp) hout))
+  · intro s hs _
+    have proof := derived_salt_spec h (toSlice s) (toSlice (zeros I.outLen))
+      (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+  · intro s d hs hd _
+    apply answer_of_ok
+    simpa [optionSlice_val d hd, toSlice_val hs] using
+      handshake_secret_spec h (toSlice s) (d.map toSlice) _
+        (by rw [toSlice_val hs]; exact hs) (optionSlice_fits d hd) hout
+  · intro s hs _
+    apply answer_of_ok
+    simpa [toSlice_val hs] using master_secret_spec h (toSlice s) _
+      (by rw [toSlice_val hs]; exact hs) hout
+  · intro s l t hs hl ht _
+    have proof := derive_secret_spec h (toSlice s) (toSlice l) (toSlice t)
+      (toSlice (zeros I.outLen)) (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, toSlice_val hl, toSlice_val ht, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+  · intro s l t hs ht _
+    have proof := schedule_secret_spec h (toSlice s) (labelBack l) (toSlice t)
+      (toSlice (zeros I.outLen)) (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, toSlice_val ht, labelOf_labelBack, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+  · intro s hs _
+    have proof := next_traffic_secret_spec h (toSlice s) (toSlice (zeros I.outLen))
+      (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+  · intro s l hs hl _
+    have proof := traffic_key_spec h (toSlice s) (toSlice (zeros l))
+      (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, toSlice_val (length_zeros_le hl), length_zeros] at proof
+    exact answer_of proof
+  · intro s l hs hl _
+    have proof := traffic_iv_spec h (toSlice s) (toSlice (zeros l))
+      (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, toSlice_val (length_zeros_le hl), length_zeros] at proof
+    exact answer_of proof
+  · intro s l c n hs hl hctx hn _
+    have proof := exporter_spec h (toSlice s) (toSlice l) (toSlice c) (toSlice (zeros n))
+      (by rw [toSlice_val hs]; exact hs) (by rw [toSlice_val hctx]; exact hctx)
+    rw [toSlice_val hs, toSlice_val hl, toSlice_val hctx,
+      toSlice_val (length_zeros_le hn), length_zeros] at proof
+    exact answer_of proof
+  · intro s hs _
+    have proof := finished_key_spec h (toSlice s) (toSlice (zeros I.outLen))
+      (by rw [toSlice_val hs]; exact hs)
+    rw [toSlice_val hs, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+  · intro s t hs ht _
+    have proof := verify_data_spec h (toSlice s) (toSlice t) (toSlice (zeros I.outLen))
+      (by rw [toSlice_val hs]; exact hs) (by rw [toSlice_val ht]; exact ht)
+    rw [toSlice_val hs, toSlice_val ht, hout] at proof
+    simpa [translatedSchedule] using answer_of proof
+
+#print axioms translatedSchedule_obligations
+
 /-- The constructions of `core/src/crypto.rs` meet every obligation of
 `Constructions.Obligations`, through their Aeneas translation. -/
 theorem translated_obligations : translated.Obligations where
+  tls13_eq := translatedSchedule_obligations
   hmac_eq I H hv hb hc key text hk ht := by
     have h := hashHyp_of I H hv hb hc
     have hl : H.outLen ≤ sliceMax := by
-      have := hv.outLen_le_blockLen; simp [blockMax, sliceMax] at hb ⊢; omega
+      have := hv.outLen_le_blockLen; have := sliceMax_ge
+      simp only [blockMax] at hb; omega
     show output _ = _
     apply output_of
     have := hmac_spec h (toSlice key) (toSlice text) (toSlice (zeros I.outLen))
@@ -156,7 +305,8 @@ theorem translated_obligations : translated.Obligations where
   hkdfExtract_eq I H hv hb hc salt ikm hs hi := by
     have h := hashHyp_of I H hv hb hc
     have hl : H.outLen ≤ sliceMax := by
-      have := hv.outLen_le_blockLen; simp [blockMax, sliceMax] at hb ⊢; omega
+      have := hv.outLen_le_blockLen; have := sliceMax_ge
+      simp only [blockMax] at hb; omega
     show output _ = _
     apply output_of
     have hsalt : (salt.map toSlice).map (·.val) = salt := by
