@@ -193,6 +193,34 @@ pub fn read_single_write(
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum EmptyRequest {
+    ReadExceptionStatus,
+    GetCommEventCounter,
+    GetCommEventLog,
+    ReportServerId,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum EmptyRequestError {
+    PduTooLong,
+    LengthMismatch,
+}
+
+/// Decode a request that has no data after its function byte.
+pub fn read_empty_request(
+    request: EmptyRequest,
+    data: &[u8],
+) -> Result<EmptyRequest, EmptyRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(EmptyRequestError::PduTooLong);
+    }
+    if data.len() != 0 {
+        return Err(EmptyRequestError::LengthMismatch);
+    }
+    Ok(request)
+}
+
 layout! {
     /// Data after the function byte in a primary-table read request.
     pub struct ReadRange {
@@ -411,6 +439,28 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn empty_requests_accept_only_an_empty_body() {
+        for request in [
+            EmptyRequest::ReadExceptionStatus,
+            EmptyRequest::GetCommEventCounter,
+            EmptyRequest::GetCommEventLog,
+            EmptyRequest::ReportServerId,
+        ] {
+            assert!(read_empty_request(request, &[]).is_ok());
+            for length in [1, 2, 4, 252] {
+                assert!(matches!(
+                    read_empty_request(request, &vec![0; length]),
+                    Err(EmptyRequestError::LengthMismatch)
+                ));
+            }
+            assert!(matches!(
+                read_empty_request(request, &[0; 253]),
+                Err(EmptyRequestError::PduTooLong)
+            ));
+        }
+    }
 
     #[test]
     fn single_writes_preserve_words_and_enforce_coil_values() {
