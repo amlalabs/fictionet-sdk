@@ -1,25 +1,25 @@
 import Lake
 open Lake DSL
 
-require aeneas from "/home/souvik/tools/aeneas-xcrate/backends/lean"
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoUdp from "../../../protocols/udp/verification"
 require protoUdpSpec from "../../../protocols/udp/verification/spec"
 
 package udpProofs where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib UdpEngineSpec
 
 @[default_target] lean_lib FictionetEngineUdp
 
-@[default_target] lean_lib Refines
+@[default_target] lean_lib UdpRefines
 
 @[default_target] lean_lib Engine
 
-@[default_target] lean_lib Initial
+@[default_target] lean_lib UdpInitial
 
 @[default_target] lean_lib Outputs
 
@@ -39,8 +39,8 @@ package udpProofs where
 
 @[default_target] lean_lib ProtoBridge
 
-@[default_target] lean_lib Derived
+@[default_target] lean_lib UdpDerived
 
-@[default_target] lean_lib Machine
+@[default_target] lean_lib UdpMachine
 
 @[default_target] lean_lib UdpSatisfiable

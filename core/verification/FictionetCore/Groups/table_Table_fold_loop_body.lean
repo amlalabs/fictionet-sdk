@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Choice
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Fold
-public import FictionetCore.Groups.table_Table_find_loop_body
-public import FictionetCore.Groups.table_Table_get
+public import FictionetCore.Groups.rtt_quic_Newly_Insts_Fictionet_coreTableFoldU64PacketAcknowledged_row
+public import FictionetCore.Groups.rtt_quic_sample
 public import FictionetCore.Groups.rtt_quic_Quic
 public import FictionetCore.Groups.rtt_quic_Quic_average
 @[expose] public section
@@ -76,26 +76,27 @@ def table.Table.fold
     Source: 'core/src/rtt/quic.rs'
     Visibility: public -/
 def rtt.quic.Quic.receive
-  {A : Std.Usize} {P : Std.Usize} {S : Std.Usize} (before : rtt.quic.Quic)
-  (choice : rtt.quic.Choice) (ack : rtt.quic.Ack A P S) :
+  {N : Std.Usize} (before : rtt.quic.Quic) (choice : rtt.quic.Choice)
+  (ack : rtt.quic.Ack N) :
   Result rtt.quic.Quic
   := do
   let acknowledged ←
     table.Table.fold
-      (rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged A P)
-      ack.sent { numbers := ack.numbers, previous := ack.previous }
-      { any := false, eliciting := false }
-  let o ← rtt.quic.sample ack acknowledged.eliciting
+      rtt.quic.Newly.Insts.Fictionet_coreTableFoldU64PacketAcknowledged
+      ack.newly () { eliciting := false, top := none }
+  let o ← rtt.quic.sample ack acknowledged
   match o with
   | none =>
-    if acknowledged.any && ((¬ ack.client) || ack.peer_validated)
+    let b := core.option.Option.is_some acknowledged.top
+    if b && ((¬ ack.client) || ack.peer_validated)
     then ok { before with count := 0#u8 }
     else ok before
   | some value =>
     let next ←
       rtt.quic.Quic.update before choice ack.space ack.confirmed value
         ack.delay ack.max_ack_delay
-    if acknowledged.any && ((¬ ack.client) || ack.peer_validated)
+    let b := core.option.Option.is_some acknowledged.top
+    if b && ((¬ ack.client) || ack.peer_validated)
     then ok { next with count := 0#u8 }
     else ok next
 

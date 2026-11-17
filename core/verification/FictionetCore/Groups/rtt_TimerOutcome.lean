@@ -45,24 +45,21 @@ def rtt.quic.Quic.pto
   then ok (rtt.TimerOutcome.Lifetime idle)
   else
     let base ← rtt.quic.Quic.base_pto self cfg space confirmed cap
-    if base = 0#u128
-    then ok (rtt.TimerOutcome.Deadline start)
+    if self.count >= 64#u8
+    then ok (rtt.TimerOutcome.Lifetime idle)
     else
-      if self.count >= 64#u8
+      let factor ← 1#u128 <<< self.count
+      let i ← idle - start
+      let i1 ← i - 1#u64
+      let room ← lift (UScalar.cast .U128 i1)
+      let i2 ← room / factor
+      if base > i2
       then ok (rtt.TimerOutcome.Lifetime idle)
       else
-        let factor ← 1#u128 <<< self.count
-        let i ← idle - start
-        let i1 ← i - 1#u64
-        let room ← lift (UScalar.cast .U128 i1)
-        let i2 ← room / factor
-        if base > i2
-        then ok (rtt.TimerOutcome.Lifetime idle)
-        else
-          let i3 ← lift (UScalar.cast .U128 start)
-          let i4 ← base * factor
-          let i5 ← i3 + i4
-          let i6 ← lift (UScalar.cast .U64 i5)
-          ok (rtt.TimerOutcome.Deadline i6)
+        let i3 ← lift (UScalar.cast .U128 start)
+        let i4 ← base * factor
+        let i5 ← i3 + i4
+        let i6 ← lift (UScalar.cast .U64 i5)
+        ok (rtt.TimerOutcome.Deadline i6)
 
 end fictionet_core
