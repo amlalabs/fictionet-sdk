@@ -5,7 +5,7 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoSsh.Groups.core_result_Result_and_then
 public import FictionetProtoSsh.Groups.ssh_ReadOctets_Insts_Fictionet_coreSourceResultFedSpanError_next
-public import FictionetProtoSsh.Groups.ssh_ContentState_finish
+public import FictionetProtoSsh.Groups.ssh_ReadOctets_advance_byte_closure
 public import FictionetProtoSsh.Groups.ssh_transport_ReadShare
 public import FictionetProtoSsh.Groups.ssh_transport_BytewiseReadShare_byte_closure
 @[expose] public section
