@@ -30,6 +30,21 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
+/-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::may_end]:
+    Source: 'protocols/http1/src/http1/lines.rs' -/
+def http1.lines.Scanner.may_end
+  (self : http1.lines.Scanner) (bounds : http1.lines.Bounds) :
+  Result Bool
+  := do
+  if self.started
+  then
+    if bounds.counts_end
+    then ok false
+    else
+      let i ← lift (core.num.Usize.wrapping_add self.line 1#usize)
+      ok (i = self.at)
+  else ok (¬ self.bare)
+
 /-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::window]:
     Source: 'protocols/http1/src/http1/lines.rs' -/
 def http1.lines.Scanner.window
@@ -50,21 +65,17 @@ def http1.lines.Scanner.window
         lift (core.num.Usize.saturating_add self.line bounds.max_method)
       let i1 ← lift (core.num.Usize.saturating_add i bounds.max_target)
       ok (core.num.Usize.saturating_add i1 12#usize)
-  let end1 ←
+  let (p, b) ←
     match self.phase with
-    | http1.lines.Phase.Plain => ok «end»
-    | http1.lines.Phase.Control => ok «end»
-    | http1.lines.Phase.Cr =>
-      do
-      let i ← lift (core.num.Usize.wrapping_add self.line 1#usize)
-      let «open» ←
-        if self.started
-        then ok ((¬ bounds.counts_end) && (i = self.at))
-        else ok (¬ self.bare)
-      if «open» && («end» = self.at)
-      then ok (core.num.Usize.saturating_add «end» 1#usize)
-      else ok «end»
-    | http1.lines.Phase.Bare => ok «end»
+    | http1.lines.Phase.Plain => ok (http1.lines.Phase.Plain, false)
+    | http1.lines.Phase.Control => ok (http1.lines.Phase.Control, false)
+    | http1.lines.Phase.Cr => ok (http1.lines.Phase.Cr, true)
+    | http1.lines.Phase.Bare => ok (http1.lines.Phase.Bare, false)
+  let b1 ← http1.lines.Scanner.may_end { self with phase := p } bounds
+  let end1 ←
+    if (b && («end» = self.at)) && b1
+    then ok (core.num.Usize.saturating_add «end» 1#usize)
+    else ok «end»
   let i := Slice.len bytes
   if end1 < i
   then ok end1

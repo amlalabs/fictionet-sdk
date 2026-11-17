@@ -81,7 +81,7 @@ public import FictionetProtoHttp1.Groups.http1_lines_Found
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_settled
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_stop
 public import FictionetProtoHttp1.Groups.http1_lines_set_row
-public import FictionetProtoHttp1.Groups.http1_lines_Scanner_window
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_may_end
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_taken
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_uri_http_scheme

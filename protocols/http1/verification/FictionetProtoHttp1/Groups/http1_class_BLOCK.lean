@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec
 public import FictionetCore
+public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_class_keep
 @[expose] public section
@@ -38,16 +39,29 @@ def http1.class.scan
   if i >= http1.class.BLOCK
   then fictionet_codec.ascii.leading fictionet_codecasciiClassInst rest
   else
-    let block := Array.repeat 64#usize 0#u8
-    let (s, to_slice_mut_back) ← lift (Array.to_slice_mut block)
-    let s1 ← http1.class.keep s 0#usize rest
-    let block1 := to_slice_mut_back s1
-    let s2 ← lift (Array.to_slice block1)
-    let count ←
-      fictionet_codec.ascii.leading fictionet_codecasciiClassInst s2
     let i1 := Slice.len rest
-    if count < i1
-    then ok count
-    else ok (Slice.len rest)
+    if i1 <= 1#usize
+    then
+      let byte ← http1.class.at rest 0#usize
+      if byte > 255#u16
+      then ok 0#usize
+      else
+        let i2 ← lift (UScalar.cast .U8 byte)
+        let b ← fictionet_codecasciiClassInst.has i2
+        if b
+        then ok 1#usize
+        else ok 0#usize
+    else
+      let block := Array.repeat 64#usize 0#u8
+      let (s, to_slice_mut_back) ← lift (Array.to_slice_mut block)
+      let s1 ← http1.class.keep s 0#usize rest
+      let block1 := to_slice_mut_back s1
+      let s2 ← lift (Array.to_slice block1)
+      let count ←
+        fictionet_codec.ascii.leading fictionet_codecasciiClassInst s2
+      let i2 := Slice.len rest
+      if count < i2
+      then ok count
+      else ok (Slice.len rest)
 
 end fictionet_proto_http1

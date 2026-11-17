@@ -95,6 +95,17 @@ pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
     if rest.len() >= BLOCK {
         return leading::<C>(rest);
     }
+    if rest.len() <= 1 {
+        // A stream that comes an octet at a time: no block for one octet.
+        let byte = at(rest, 0);
+        if byte > 255 {
+            return 0;
+        }
+        if C::has(byte as u8) {
+            return 1;
+        }
+        return 0;
+    }
     let mut block = [0u8; BLOCK];
     keep(&mut block, 0, rest);
     let count = leading::<C>(&block);
