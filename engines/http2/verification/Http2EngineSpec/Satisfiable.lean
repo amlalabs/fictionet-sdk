@@ -1240,6 +1240,9 @@ theorem proposed_writable (options : Options) (s : State) (input : Input) (hs : 
   case drainWire => exact baseAdvance_writable _ _ _ hs
   case drainEvent => exact baseAdvance_writable _ _ _ hs
   case drainFields => exact baseAdvance_writable _ _ _ hs
+  case retire id =>
+    unfold retire
+    split <;> exact ⟨hs.1, hs.2⟩
   all_goals apply writable_ite' <;> intro _
   all_goals try exact hs
   all_goals apply writable_final _ s _ _ _ _ _ _ rfl rfl
