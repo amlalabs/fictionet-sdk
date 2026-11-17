@@ -350,7 +350,7 @@ example : (retained.streams 0).map Stream.pending = some [.frame (.headers one)]
     rw [ite_eq_right (show ¬¬row.receivingOpen by decide), ite_eq_right (show row.kind ≠ .ignored by decide),
       ite_eq_right placementSafe, ite_eq_right prefixSafe, ite_eq_right sizeSafe, ite_eq_left mustBlock]
     rw [show row.pending = [] from rfl]
-    change (if BlockedLimitExceeded (settingsValues config.localSettings).blocked (Blocked pendingState) then connectionError pendingState .decompression else pendingState) = _
+    change (if BlockedLimitExceeded (settingsValues config.localSettings).blocked (Blocked pendingState) then connectionError waiting .decompression else pendingState) = _
     rw [ite_eq_right safe]
   rw [retained, parsed]
   simp [pendingState, waiting, putStream, initial]
