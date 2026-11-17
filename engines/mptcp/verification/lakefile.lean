@@ -11,4 +11,5 @@ package mptcpProofs where
   roots := #[`MptcpEngineSpec, `MptcpEngineSpec.Satisfiable,
     `MptcpEngineSpec.ExecutionConforms, `MptcpEngineSpec.DeferredJoin,
     `MptcpEngineSpec.CurrentKeys, `MptcpEngineSpec.KeyOwnership,
-    `MptcpEngineSpec.Lifecycle]
+    `MptcpEngineSpec.Lifecycle, `MptcpEngineSpec.HostKeys,
+    `MptcpEngineSpec.RefusalQueue]
