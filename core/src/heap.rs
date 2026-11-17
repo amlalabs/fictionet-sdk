@@ -54,7 +54,8 @@ pub(crate) fn pop<T: Before>(rows: &mut [Option<T>], len: usize) -> Option<T> {
     let least = rows[last].take();
     let rest = last;
     let mut at = 0;
-    while 2 * at + 1 < rest {
+    // `2 * at + 1 < rest`, written so it cannot overflow.
+    while at < rest / 2 {
         let child = smaller(rows, rest, 2 * at + 1);
         if !earlier(rows, child, at) {
             return least;
@@ -206,7 +207,8 @@ impl<K: Copy + Before> Ranked<K> {
     /// first.
     fn down(&mut self, at: usize) {
         let mut at = at;
-        while 2 * at + 1 < self.len {
+        // `2 * at + 1 < self.len`, written so it cannot overflow.
+        while at < self.len / 2 {
             let left = 2 * at + 1;
             let mut child = left;
             if left + 1 < self.len {
