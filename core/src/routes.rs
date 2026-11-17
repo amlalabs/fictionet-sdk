@@ -501,10 +501,9 @@ pub fn assignable6(physical: bool, a: u128) -> bool {
     if is_multicast(class) {
         return false;
     }
-    if physical {
-        if a == 1 {
-            return false;
-        }
+    let physical_loopback = physical && a == 1;
+    if physical_loopback {
+        return false;
     }
     if is_link_local(class) {
         return a >> 64 == 0xfe80_0000_0000_0000;
@@ -698,15 +697,13 @@ where
     if destination == 0 {
         return false;
     }
-    if external {
-        if destination == 1 {
-            return false;
-        }
+    let external_loopback = external && destination == 1;
+    if external_loopback {
+        return false;
     }
-    if is_multicast(classify6(destination)) {
-        if scope6(destination) == 0 {
-            return false;
-        }
+    let scope_zero = is_multicast(classify6(destination)) && scope6(destination) == 0;
+    if scope_zero {
+        return false;
     }
     required6(node, arrival, destination)
 }
@@ -733,12 +730,7 @@ where
     if is_multicast(classify6(source)) {
         return false;
     }
-    if external {
-        if source == 1 {
-            return false;
-        }
-    }
-    true
+    !(external && source == 1)
 }
 
 /// Whether an interface of the node has `a` as unicast or anycast.
@@ -771,41 +763,58 @@ where
     K: Matches<K> + Copy,
     I: Source<Interface6<A, P, K>> + Copy,
 {
-    if source == 1 {
-        if outside {
-            return false;
-        }
-    } else if source != 0 {
-        if !assigned6(node.interfaces, source) {
-            return false;
-        }
-    }
-    if is_multicast(classify6(source)) {
+    if !source_ok6(node, outside, source) {
         return false;
     }
+    destination_ok6(outside, destination)
+}
+
+/// The source rule: an address of one of the node's interfaces, the
+/// unspecified address, or loopback that stays in the node; never
+/// multicast (RFC 4291 2.5.2, 2.5.3, 2.7).
+fn source_ok6<A, P, K, I>(node: Node6<I>, outside: bool, source: u128) -> bool
+where
+    A: Source<u128> + Copy,
+    P: Source<Prefix> + Copy,
+    K: Matches<K> + Copy,
+    I: Source<Interface6<A, P, K>> + Copy,
+{
+    let allowed = if source == 0 {
+        true
+    } else if source == 1 {
+        !outside
+    } else {
+        assigned6(node.interfaces, source)
+    };
+    if !allowed {
+        return false;
+    }
+    !is_multicast(classify6(source))
+}
+
+/// The destination rule: never unspecified, never loopback outside the
+/// node, and a multicast destination has a nonzero scope, a zero reserved
+/// flag, and interface-local scope only inside the node (RFC 4291 2.5.2,
+/// 2.5.3, 2.7).
+fn destination_ok6(outside: bool, destination: u128) -> bool {
     if destination == 0 {
         return false;
     }
-    if outside {
-        if destination == 1 {
-            return false;
-        }
+    let leaving_loopback = outside && destination == 1;
+    if leaving_loopback {
+        return false;
     }
-    if is_multicast(classify6(destination)) {
-        let scope = scope6(destination);
-        if scope == 0 {
-            return false;
-        }
-        if (destination >> 119) & 1 != 0 {
-            return false;
-        }
-        if scope == 1 {
-            if outside {
-                return false;
-            }
-        }
+    if !is_multicast(classify6(destination)) {
+        return true;
     }
-    true
+    let scope = scope6(destination);
+    if scope == 0 {
+        return false;
+    }
+    if (destination >> 119) & 1 != 0 {
+        return false;
+    }
+    !(scope == 1 && outside)
 }
 
 /// Whether every address in the list may be assigned, with its
@@ -902,11 +911,12 @@ where
     if !subnets_valid6(iface.router_subnets, iface.anycast) {
         return false;
     }
-    if iface.loopback {
-        if iface.physical {
-            return false;
-        }
-    } else if !has_link_local6(iface.unicast) {
+    let link_ok = if iface.loopback {
+        !iface.physical
+    } else {
+        has_link_local6(iface.unicast)
+    };
+    if !link_ok {
         return false;
     }
     if router {
@@ -961,41 +971,50 @@ pub fn may_forward6<Z: Zones>(zones: &Z, source: u128, destination: u128) -> boo
         return false;
     }
     let from = classify6(source);
-    let to = classify6(destination);
     if is_multicast(from) {
         return false;
     }
-    if is_link_local(from) {
-        if !zones.same_link() {
-            return false;
-        }
+    let to = classify6(destination);
+    let link_local = is_link_local(from) || is_link_local(to);
+    let off_link = if link_local {
+        !zones.same_link()
+    } else {
+        false
+    };
+    if off_link {
+        return false;
     }
-    if is_link_local(to) {
-        if !zones.same_link() {
-            return false;
-        }
+    if !is_multicast(to) {
+        return true;
     }
-    if is_multicast(to) {
-        let scope = scope6(destination);
-        if scope == 0 {
-            return false;
-        }
-        if scope == 1 {
-            return false;
-        }
-        if scope == 2 {
-            if !zones.same_link() {
-                return false;
-            }
-        }
-        let effective = effective_scope6(destination);
-        if effective != 14 {
-            if !zones.same_region(effective) {
-                return false;
-            }
-        }
+    multicast_forward6(zones, destination)
+}
+
+/// Whether a multicast destination may cross from one interface to the
+/// other: never interface-local or scope 0, link-local only on one link,
+/// and other scopes below global only inside their region (RFC 4291 2.7,
+/// RFC 4007 5).
+fn multicast_forward6<Z: Zones>(zones: &Z, destination: u128) -> bool {
+    let scope = scope6(destination);
+    if scope == 0 {
+        return false;
     }
-    true
+    if scope == 1 {
+        return false;
+    }
+    let leaves_link = if scope == 2 {
+        !zones.same_link()
+    } else {
+        false
+    };
+    if leaves_link {
+        return false;
+    }
+    let effective = effective_scope6(destination);
+    if effective == 14 {
+        return true;
+    }
+    zones.same_region(effective)
 }
 
 /// What a route does with a packet: send it to a next hop, or drop it on

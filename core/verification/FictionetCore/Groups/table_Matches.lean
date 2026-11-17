@@ -177,39 +177,23 @@ def routes.destined6
   if destination = 0#u128
   then ok false
   else
-    if external
-    then
-      if destination = 1#u128
-      then ok false
-      else
-        let c ← routes.classify6 destination
-        let b ← routes.is_multicast c
-        if b
-        then
-          let i ← routes.scope6 destination
-          if i = 0#u8
-          then ok false
-          else
-            routes.required6 SourceAU128Inst coremarkerCopyInst
-              SourcePPrefixInst coremarkerCopyInst1 tableMatchesInst
-              coremarkerCopyInst2 SourceIInterface6Inst coremarkerCopyInst3
-              node arrival destination
-        else
-          routes.required6 SourceAU128Inst coremarkerCopyInst SourcePPrefixInst
-            coremarkerCopyInst1 tableMatchesInst coremarkerCopyInst2
-            SourceIInterface6Inst coremarkerCopyInst3 node arrival destination
+    let external_loopback ←
+      if external
+      then ok (destination = 1#u128)
+      else ok false
+    if external_loopback
+    then ok false
     else
       let c ← routes.classify6 destination
       let b ← routes.is_multicast c
-      if b
-      then
-        let i ← routes.scope6 destination
-        if i = 0#u8
-        then ok false
-        else
-          routes.required6 SourceAU128Inst coremarkerCopyInst SourcePPrefixInst
-            coremarkerCopyInst1 tableMatchesInst coremarkerCopyInst2
-            SourceIInterface6Inst coremarkerCopyInst3 node arrival destination
+      let scope_zero ←
+        if b
+        then do
+             let i ← routes.scope6 destination
+             ok (i = 0#u8)
+        else ok false
+      if scope_zero
+      then ok false
       else
         routes.required6 SourceAU128Inst coremarkerCopyInst SourcePPrefixInst
           coremarkerCopyInst1 tableMatchesInst coremarkerCopyInst2
@@ -241,11 +225,10 @@ def routes.receive6
     if b1
     then ok false
     else
-      if external
-      then if source = 1#u128
-           then ok false
-           else ok true
-      else ok true
+      let b2 ← if external
+                 then ok (source = 1#u128)
+                 else ok false
+      ok (¬ b2)
   else ok false
 
 end fictionet_core
