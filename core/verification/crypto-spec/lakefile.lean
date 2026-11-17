@@ -12,3 +12,6 @@ package cryptoSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib CryptoSpec
+
+@[default_target] lean_lib CryptoSpecMlKemExamples where
+  roots := #[`CryptoSpec.MlKemExamples]
