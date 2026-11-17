@@ -1005,6 +1005,14 @@ fn complete(state: &mut State, index: usize, receipt: Receipt, timestamp: u128) 
     Ok(message)
 }
 
+fn worker_executable() -> Result<PathBuf> {
+    if cfg!(target_os = "linux") {
+        Ok(PathBuf::from("/proc/self/exe"))
+    } else {
+        env::current_exe()
+    }
+}
+
 fn launch(store: &Store, attempt: &Attempt) -> Result<()> {
     let path = store.attempt_path(attempt.number, "json");
     if !path.exists() {
@@ -1014,7 +1022,7 @@ fn launch(store: &Store, attempt: &Attempt) -> Result<()> {
         .append(true)
         .create(true)
         .open(store.attempt_path(attempt.number, "log"))?;
-    let mut child = Command::new(env::current_exe()?)
+    let mut child = Command::new(worker_executable()?)
         .arg("ci-worker")
         .arg(attempt.number.to_string())
         .env("FICTIONET_CI_DIR", &store.directory)
@@ -1408,6 +1416,38 @@ mod tests {
         let state = state(2);
         fixture.store.save(&state)?;
         assert_eq!(fixture.store.load()?.requests.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn workers_still_start_after_the_cargo_binary_is_replaced() -> Result<()> {
+        if env::var_os("FICTIONET_CI_TEST_EXECUTABLE").is_some() {
+            fs::remove_file(env::current_exe()?)?;
+            assert!(
+                Command::new(worker_executable()?)
+                    .arg("--list")
+                    .status()?
+                    .success()
+            );
+            return Ok(());
+        }
+        let fixture = Fixture::new()?;
+        let executable = fixture.root.join("xtask");
+        fs::hard_link(env::current_exe()?, &executable)?;
+        let output = Command::new(executable)
+            .args([
+                "--exact",
+                "ci::tests::workers_still_start_after_the_cargo_binary_is_replaced",
+            ])
+            .env("FICTIONET_CI_TEST_EXECUTABLE", "1")
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
         Ok(())
     }
     fn package(value: usize) -> Package {
