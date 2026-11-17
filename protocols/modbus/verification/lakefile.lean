@@ -42,3 +42,7 @@ package protoModbus where
 @[default_target] lean_lib ModbusDiagnosticRequest
 
 @[default_target] lean_lib ModbusMaskWrite
+
+@[default_target] lean_lib ModbusMultipleSpec
+
+@[default_target] lean_lib ModbusMultipleWrite

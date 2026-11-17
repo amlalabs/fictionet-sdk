@@ -38,6 +38,12 @@ public import FictionetProtoModbus.Groups.modbus_ReadRange_CODEC
 public import FictionetProtoModbus.Groups.modbus_ReadError
 public import FictionetProtoModbus.Groups.modbus_read_limit
 public import FictionetProtoModbus.Groups.modbus_read_code
+public import FictionetProtoModbus.Groups.modbus_MultipleWriteFunction
+public import FictionetProtoModbus.Groups.modbus_MultipleWrite
+public import FictionetProtoModbus.Groups.modbus_MultipleWriteError
+public import FictionetProtoModbus.Groups.modbus_multiple_limit
+public import FictionetProtoModbus.Groups.modbus_multiple_bytes
+public import FictionetProtoModbus.Groups.modbus_encode_read
 public import FictionetProtoModbus.Groups.modbus_ReadResponse
 public import FictionetProtoModbus.Groups.modbus_ResponseError
 public import FictionetProtoModbus.Groups.modbus_read_bytes
