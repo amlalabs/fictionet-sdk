@@ -354,11 +354,7 @@ impl MptcpOption {
             }
             Self::TcpRst { transient, reason } => out.put(&[0x80 | u8::from(transient), reason])?,
         }
-        let Some(length) = out.bytes.get_mut(1) else {
-            return Err(Error::Length);
-        };
-        *length = out.length;
-        Ok(out)
+        out.finish()
     }
 }
 
@@ -971,6 +967,14 @@ pub struct Encoder {
 }
 
 impl Encoder {
+    fn finish(mut self) -> Result<Self, Error> {
+        let Some(length) = self.bytes.get_mut(1) else {
+            return Err(Error::Length);
+        };
+        *length = self.length;
+        Ok(self)
+    }
+
     fn put(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let start = usize::from(self.length);
         let end = start.checked_add(bytes.len()).ok_or(Error::Length)?;
