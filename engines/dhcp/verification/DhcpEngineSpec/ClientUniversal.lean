@@ -87,10 +87,26 @@ theorem one_second_ack_conforms :
   · decide +kernel
   · decide +kernel
 
-/-- The protocol's integral-second clock cannot fit two strictly ordered
-lease timers before a one-second expiry at time zero. -/
-theorem one_second_protocol_lease_impossible (fallback : Dhcp.IPv4) (l : Dhcp.Lease) :
-    ¬ Dhcp.LeaseFrom 0 fallback oneSecondWire l := by
+/-- The former lease rule used integral seconds for client moments as
+well as wire durations. Retain its exact constraints for the counterexample. -/
+def FormerLeaseFrom (sentAt : Nat) (serverFallback : Dhcp.IPv4)
+    (ack : Dhcp.Message) (l : Dhcp.Lease) : Prop :=
+  l.addr = ack.yiaddr ∧
+  l.server = (ack.serverId.getD serverFallback) ∧
+  (match ack.durationOpt 51 with
+   | some (.seconds n) => l.expiry = some (sentAt + n)
+   | some .infinity => l.expiry = none
+   | none => False) ∧
+  (∀ d, ack.durationOpt 58 = some d →
+    l.t1 = (match d with | .seconds n => some (sentAt + n) | .infinity => none)) ∧
+  (∀ d, ack.durationOpt 59 = some d →
+    l.t2 = (match d with | .seconds n => some (sentAt + n) | .infinity => none)) ∧
+  Dhcp.LeaseTimesOk l.t1 l.t2 l.expiry
+
+/-- The old clock cannot fit two strictly ordered timers before its
+one-second expiry. This theorem remains after the precision correction. -/
+theorem former_one_second_lease_impossible (fallback : Dhcp.IPv4) (l : Dhcp.Lease) :
+    ¬ FormerLeaseFrom 0 fallback oneSecondWire l := by
   have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
   intro valid
   rcases valid with ⟨_, _, expires, _, _, ordered⟩
@@ -100,19 +116,112 @@ theorem one_second_protocol_lease_impossible (fallback : Dhcp.IPv4) (l : Dhcp.Le
     simp [Dhcp.LeaseTimesOk, Dhcp.ltT, first, second, expiry] at ordered
   omega
 
-/-- The valid wire ACK has no accepted protocol receive step, although
-the engine above has a coherent fractional-second lease for it. -/
-theorem one_second_ack_no_protocol_step (s t : Dhcp.ClientState)
-    (out : List (Dhcp.ClientSend × Dhcp.Message))
-    (phase : s.phase = .rebooting) (matching : s.matches oneSecondWire)
-    (origin : s.sentAt = 0) :
-    ¬ Dhcp.ClientStep s (.recv oneSecondWire false 0) t out := by
-  have kind : oneSecondWire.msgType = some .ack := by decide +kernel
-  intro step
-  cases step <;> simp_all [one_second_protocol_lease_impossible]
+def oneSecondProtocolLease : Dhcp.Lease := {
+  addr := oneSecondLease.configuration.address
+  server := oneSecondLease.server
+  t1 := oneSecondLease.t1
+  t2 := oneSecondLease.t2
+  expiry := oneSecondLease.expires }
+
+/-- The corrected contract records the same 500 ms and 875 ms defaults
+as the engine, with unchanged one-second wire duration. -/
+theorem one_second_protocol_lease (fallback : Dhcp.IPv4) :
+    Dhcp.LeaseFrom 0 fallback oneSecondWire oneSecondProtocolLease := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · decide +kernel
+  · have server : oneSecondWire.serverId = some 0xc0000201 := by decide +kernel
+    rw [server]
+    rfl
+  · have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
+    rw [duration]
+    rfl
+  · intro d supplied
+    have absent : oneSecondWire.durationOpt 58 = none := by decide +kernel
+    rw [absent] at supplied
+    cases supplied
+  · intro d supplied
+    have absent : oneSecondWire.durationOpt 59 = none := by decide +kernel
+    rw [absent] at supplied
+    cases supplied
+  · exact Or.inl ⟨by decide, by decide⟩
+
+/-- Interpreting a one-second duration as one millisecond is rejected;
+the correction changes clock precision, not any wire lease value. -/
+theorem former_expiry_rejected (fallback : Dhcp.IPv4) (l : Dhcp.Lease)
+    (oldExpiry : l.expiry = some 1) :
+    ¬ Dhcp.LeaseFrom 0 fallback oneSecondWire l := by
+  have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
+  intro valid
+  have expiry := valid.2.2.1
+  rw [duration] at expiry
+  rw [oldExpiry] at expiry
+  contradiction
+
+theorem one_second_protocol_defaults :
+    Dhcp.LeaseTimesShould 0 0 oneSecondWire oneSecondProtocolLease := by
+  have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
+  have first : oneSecondWire.durationOpt 58 = none := by decide +kernel
+  have second : oneSecondWire.durationOpt 59 = none := by decide +kernel
+  unfold Dhcp.LeaseTimesShould
+  rw [duration, first, second]
+  exact ⟨⟨500, rfl, by decide, by decide⟩, ⟨875, rfl, by decide, by decide⟩⟩
+
+def oneSecondRebooting : Dhcp.ClientState := {
+  phase := .rebooting
+  xid := 0x12345678
+  sentAt := 0
+  processStartedAt := 0
+  discoverSecs := 0
+  discoverDst := 0xffffffff
+  offers := []
+  chosen := none
+  lease := none
+  remembered := some {
+    addr := 0xc000020a
+    server := 0xc0000201
+    t1 := some 1800000
+    t2 := some 3150000
+    expiry := some 3600000 }
+  informAddr := none
+  unicastLeft := 0
+  lastDst := 0xffffffff
+  broadcastTried := true
+  clientId := none
+  noReuse := [] }
+
+def oneSecondBound : Dhcp.ClientState :=
+  { oneSecondRebooting with
+    phase := .bound
+    lease := some oneSecondProtocolLease
+    remembered := some oneSecondProtocolLease }
+
+/-- The formerly impossible ACK now has a complete accepted client
+protocol step, with the lease's timers strictly ordered below expiry. -/
+theorem one_second_protocol_receive :
+    Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none oneSecondRebooting
+      (.recv oneSecondWire false 0) oneSecondBound [] := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · refine Dhcp.ClientStep.ackBound oneSecondRebooting oneSecondWire 0
+      oneSecondProtocolLease (.inr rfl) ?_ (by decide +kernel)
+      (one_second_protocol_lease 0) (by decide) ?_
+    · refine ⟨by decide +kernel, by decide +kernel, ?_⟩
+      intro id present
+      have absent : oneSecondWire.opts 61 = none := by decide +kernel
+      rw [absent] at present
+      cases present
+    · intro _
+      exact List.not_mem_nil
+  · intro l x usingAddress
+    cases usingAddress
+  · constructor <;> intro l t phase <;> cases phase
+  · intro x member
+    cases member
 
 #print axioms one_second_ack_conforms
-#print axioms one_second_protocol_lease_impossible
-#print axioms one_second_ack_no_protocol_step
+#print axioms former_one_second_lease_impossible
+#print axioms one_second_protocol_lease
+#print axioms former_expiry_rejected
+#print axioms one_second_protocol_defaults
+#print axioms one_second_protocol_receive
 
 end DhcpEngineSpec.ClientUniversal
