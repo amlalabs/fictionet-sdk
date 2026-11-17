@@ -365,7 +365,8 @@ holds are distinct, with one-byte identifiers. -/
 structure Streamed (s : State) : Prop where
   holder : ∀ st ∈ s.streams, st.pending = true →
     ∃ p ∈ s.pending, p.stream = some st.key ∧ p.connection = st.connection
-  objects : ∀ st ∈ s.streams, (st.objects.map Prod.fst).Nodup ∧ ∀ o ∈ st.objects, o.1 < 256
+  objects : ∀ st ∈ s.streams, (st.objects.map Prod.fst).Nodup ∧
+    ∀ o ∈ st.objects, o.1 < 256 ∧ o.2.length ≤ 244
 
 theorem streamed_initial (data : DataModel) : Streamed (initial data) :=
   ⟨by simp [initial], by simp [initial]⟩
@@ -507,7 +508,8 @@ theorem streamed_accept (inv : Inv c s) (h : Streamed s) {p : Pending} (hp : p �
           obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hst
           by_cases e : y.key = key
           · simp only [e, ite_true]
-            exact ⟨ok.1, fun o ho => ok.2.1 o.1 (List.mem_map_of_mem ho)⟩
+            exact ⟨ok.1, fun o ho =>
+              ⟨ok.2.1 o.1 (List.mem_map_of_mem ho), ok.2.2.1 o ho⟩⟩
           · simp only [e, ite_false]
             exact h.objects y hy
       · refine ⟨?_, fun st hst => h.objects st (List.mem_filter.mp hst).1⟩
@@ -638,8 +640,30 @@ theorem objects_bounded {data : DataModel} (h : Steps c (initial data) s) :
   obtain ⟨nodup, small⟩ := (streamed_reach h).objects st hst
   have := length_le_of_subset _ (List.range 256) nodup (fun i hi => by
     obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hi
-    exact List.mem_range.mpr (small o ho))
+    exact List.mem_range.mpr (small o ho).1)
   simpa using this
+
+/-- The accumulated object data is bounded in bytes, including across an
+arbitrarily long peer stream. This follows from the protocol's byte-sized
+identifiers and indivisible objects, with no extra implementation cap. -/
+theorem stream_payload_bounded {data : DataModel} (h : Steps c (initial data) s) :
+    ∀ st ∈ s.streams, (st.objects.map (fun o => o.2.length)).sum ≤ 256 * 244 := by
+  intro st hst
+  have perObject := (streamed_reach h).objects st hst
+  have sumBound : ∀ xs : List (Nat × Bytes),
+      (∀ o ∈ xs, o.2.length ≤ 244) →
+      (xs.map (fun o => o.2.length)).sum ≤ xs.length * 244 := by
+    intro xs
+    induction xs with
+    | nil => simp
+    | cons x xs ih =>
+      intro hx
+      have head := hx x List.mem_cons_self
+      have tail := ih (fun o ho => hx o (List.mem_cons_of_mem _ ho))
+      simp only [List.map_cons, List.sum_cons, List.length_cons]
+      omega
+  exact (sumBound st.objects (fun o ho => (perObject.2 o ho).2)).trans
+    (Nat.mul_le_mul_right 244 (objects_bounded h st hst))
 
 /-- Every list of the engine state but the confirmation queue is within a
 limit of the configuration or of the protocol, in every state reached from
@@ -656,6 +680,7 @@ theorem memory_bounded {data : DataModel} (h : Steps c (initial data) s) :
     backend_bounded h, streams_bounded h, objects_bounded h⟩
 
 #print axioms memory_bounded
+#print axioms stream_payload_bounded
 
 /-! ## Confirmations [TCP 4.4.1.1-3]
 
