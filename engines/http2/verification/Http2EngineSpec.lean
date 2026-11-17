@@ -237,11 +237,11 @@ inductive Setting where
 /- RFC 9113 section 6.5.2. The values one endpoint has set; the defaults
    are the initial values. None is the initial unlimited value. -/
 structure Settings where
-  headerTableSize : Nat := 4096
+  headerTableSize : Nat := Http2.defaultHeaderTableSize
   enablePush : Bool := true
   maxConcurrentStreams : Option Nat := none
-  initialWindowSize : Nat := 65535
-  maxFrameSize : Nat := 16384
+  initialWindowSize : Nat := Http2.defaultWindow
+  maxFrameSize : Nat := Http2.minMaxFrameSize
   maxHeaderListSize : Option Nat := none
   deriving DecidableEq, Repr
 
@@ -972,8 +972,8 @@ abbrev MaxFrame := Http2.maxMaxFrameSize
 
 /- RFC 9113 section 6.5.2. Values a sender may set. -/
 def Settings.Valid (v : Settings) : Bool :=
-  v.initialWindowSize ≤ MaxWindow && 16384 ≤ v.maxFrameSize && v.maxFrameSize ≤ MaxFrame &&
-  v.headerTableSize < 2^32 &&
+  v.initialWindowSize ≤ MaxWindow && Http2.minMaxFrameSize ≤ v.maxFrameSize &&
+  v.maxFrameSize ≤ MaxFrame && v.headerTableSize < 2^32 &&
   v.maxConcurrentStreams.all (· < 2^32) && v.maxHeaderListSize.all (· < 2^32)
 
 /- RFC 9113 sections 6.5.1 and 6.5.2. The entries sent for some values.
@@ -1000,7 +1000,7 @@ noncomputable def ApplySetting (c : Connection) (x : Setting) : Except ErrorCode
   | .initialWindowSize v =>
     if SettingsAllowed c v then .ok (SettingsWindow c v) else .error .flowControlError
   | .maxFrameSize v =>
-    if 16384 ≤ v && v ≤ MaxFrame then
+    if Http2.minMaxFrameSize ≤ v && v ≤ MaxFrame then
       .ok { c with peerSettings := { c.peerSettings with maxFrameSize := v } }
     else .error .protocolError
   | .maxHeaderListSize v =>
@@ -2368,9 +2368,10 @@ theorem window_setting_error (c : Connection) (v : Nat) (h : MaxWindow < v) :
 
 /- RFC 9113 section 6.5.2. MAX_FRAME_SIZE outside [2^14, 2^24-1] is a
    PROTOCOL_ERROR. -/
-theorem frame_size_setting_error (c : Connection) (v : Nat) (h : v < 16384 ∨ MaxFrame < v) :
+theorem frame_size_setting_error (c : Connection) (v : Nat)
+    (h : v < Http2.minMaxFrameSize ∨ MaxFrame < v) :
     ApplySetting c (.maxFrameSize v) = .error .protocolError := by
-  have no : ¬ (16384 ≤ v ∧ v ≤ MaxFrame) := by omega
+  have no : ¬ (Http2.minMaxFrameSize ≤ v ∧ v ≤ MaxFrame) := by omega
   simp only [ApplySetting]
   split
   · rename_i yes
@@ -3786,7 +3787,7 @@ def advertised (role : Role) : Settings → List Http2Spec.Setting → Option Se
       | .maxConcurrentStreams n => some { v with maxConcurrentStreams := some n }
       | .initialWindowSize n => if n > MaxWindow then none
           else some { v with initialWindowSize := n }
-      | .maxFrameSize n => if n < 16384 || MaxFrame < n then none
+      | .maxFrameSize n => if n < Http2.minMaxFrameSize || MaxFrame < n then none
           else some { v with maxFrameSize := n }
       | .maxHeaderListSize n => some { v with maxHeaderListSize := some n }
       | .unknown _ _ => some v
