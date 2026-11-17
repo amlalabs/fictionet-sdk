@@ -30,3 +30,5 @@ package httpEngineProofs where
 @[default_target] lean_lib Http1EngineMeaning
 
 @[default_target] lean_lib Http1EngineRules
+
+@[default_target] lean_lib Http1SpecDone
