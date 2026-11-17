@@ -44,6 +44,12 @@ noncomputable def formerAdmission (options : Options) (s : State) (input : Input
 theorem former_accepts_starved : formerAdmission {} starved content = true := by
   decide +kernel
 
+/-- Fitting storage alone does not justify transferring an unsent octet. -/
+theorem fits_alone_does_not_accept :
+    fits starved (proposed {} starved content) = true ∧
+      admitted {} starved content = false := by
+  decide +kernel
+
 theorem starved_call_busy : admitted {} starved content = false := by
   decide +kernel
 
@@ -90,6 +96,7 @@ theorem settings_budget_busy :
   decide +kernel
 
 #print axioms former_accepts_starved
+#print axioms fits_alone_does_not_accept
 #print axioms accepted_data_has_transmission
 #print axioms starved_call_busy
 #print axioms starved_content_not_queued
