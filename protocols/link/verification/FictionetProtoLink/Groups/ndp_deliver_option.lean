@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_uses_option
 public import FictionetProtoLink.Groups.ndp_option_type
 @[expose] public section

@@ -25,7 +25,7 @@ def view {B : Type} (packet : B → LinkEngineSpec.Packet6)
     probes := entry.probes.val
     source := LinkAddress.address entry.source
     queue := queued.map packet
-    lastUsed := entry.last_used.val
+    lastUsed := entry.last_used.map (·.val)
     confirmedAt := entry.confirmed_at.val }
 
 def rowKeys {N : Usize} (rows : fictionet_core.table.Table
