@@ -1,5 +1,7 @@
 use fictionet_codec::emit::Emit;
-use fictionet_proto_modbus::modbus::{encode_adu, encode_exception, frame};
+use fictionet_proto_modbus::modbus::{
+    ReadFunction, ReadRange, encode_adu, encode_exception, encode_read, frame, read_request,
+};
 use std::hint::black_box;
 
 // Linux reports the running thread's scheduled CPU time in nanoseconds.
@@ -64,6 +66,24 @@ fn exception_cost(name: &str, function: u8, code: u8) {
     });
 }
 
+fn read_cost(name: &str, function: ReadFunction, bytes: &[u8]) {
+    measure(name, bytes.len(), || {
+        read_request(black_box(function), black_box(bytes))
+    });
+}
+
+fn read_emit_cost(name: &str, function: ReadFunction, range: ReadRange) {
+    let mut room = [0; 5];
+    measure(name, 5, || {
+        let written = match encode_read(black_box(function), black_box(range)) {
+            Some(mut emitter) => emitter.emit(black_box(&mut room)),
+            None => (0, true),
+        };
+        black_box(&room);
+        written
+    });
+}
+
 fn main() {
     let read = [0x15, 1, 0, 0, 0, 6, 255, 3, 0, 4, 0, 1];
     let mut maximum = [255; 260];
@@ -86,4 +106,66 @@ fn main() {
     exception_cost("emit busy exception", 0x83, 6);
     exception_cost("emit high function exception", 255, 255);
     exception_cost("refuse low exception function", 127, 6);
+    read_cost(
+        "read holding registers",
+        ReadFunction::HoldingRegisters,
+        &[0, 4, 0, 1],
+    );
+    read_cost(
+        "read maximum coils",
+        ReadFunction::Coils,
+        &[248, 48, 7, 208],
+    );
+    read_cost(
+        "read invalid quantity",
+        ReadFunction::Coils,
+        &[255, 255, 255, 255],
+    );
+    read_cost(
+        "read overflowing address span",
+        ReadFunction::Coils,
+        &[255, 255, 0, 2],
+    );
+    read_cost(
+        "read short body",
+        ReadFunction::HoldingRegisters,
+        &[0, 4, 0],
+    );
+    read_cost(
+        "read oversized body",
+        ReadFunction::HoldingRegisters,
+        &trailing,
+    );
+    read_emit_cost(
+        "emit read holding registers",
+        ReadFunction::HoldingRegisters,
+        ReadRange {
+            start: 4,
+            quantity: 1,
+        },
+    );
+    read_emit_cost(
+        "emit maximum coil read",
+        ReadFunction::Coils,
+        ReadRange {
+            start: 63536,
+            quantity: 2000,
+        },
+    );
+    read_emit_cost(
+        "refuse read quantity",
+        ReadFunction::HoldingRegisters,
+        ReadRange {
+            start: 0,
+            quantity: u16::MAX,
+        },
+    );
+    read_emit_cost(
+        "refuse read address span",
+        ReadFunction::Coils,
+        ReadRange {
+            start: u16::MAX,
+            quantity: 2,
+        },
+    );
 }

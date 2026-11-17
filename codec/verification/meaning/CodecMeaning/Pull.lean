@@ -16,6 +16,21 @@ open fictionet_codec CodecInputProofs Wire
 
 namespace CodecMeaning
 
+/-- Borrowed bytes expose their original slice. -/
+theorem borrowed_as_ref (bytes : Slice U8) :
+    parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref bytes = ok bytes := by
+  unfold parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
+  rfl
+
+/-- A piece starts at the beginning of the slice exposed by its buffer. -/
+theorem piece_new {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (bytes : B) (s : Slice U8) (h : asRef.as_ref bytes = ok s) :
+    fictionet_core.piece.Piece.new asRef bytes =
+      ok ⟨bytes, 0#usize, Slice.len s⟩ := by
+  unfold fictionet_core.piece.Piece.new
+  rw [h]
+  simp only [bind_ok]
+
 /-- One `pull` from a state the parser reaches from `s0` takes bytes as
 `feed` does, from any ordered source. -/
 theorem Parser.pull_from {P α ε I : Type} (m : Parser P α ε) {s0 s : P}
