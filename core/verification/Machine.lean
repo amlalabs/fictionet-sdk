@@ -243,6 +243,16 @@ structure Spec (A B U W D : Type) where
   Inv : A → Prop
   takeBelow : A → U64 → List B → Bool → A → Prop
   takeAbove : A → U64 → List W → Bool → A → Prop
+  /-- Room for the most one input can require, before inspecting it. -/
+  roomBelow : A → Prop
+  roomAbove : A → Prop
+  /-- The next requested step when the machine has done no work. -/
+  wake : A → Option U64
+  /-- Enabled work that needs no new input at this time. -/
+  pending : A → U64 → Prop
+  /-- A terminal resource limit, after which no input is taken. -/
+  spent : A → Prop
+  sameButClock : A → A → Prop
   up : Outlet A U
   down : Outlet A D
   trace : A → Trace B U W D
@@ -274,6 +284,17 @@ theorem Starts.related {Cfg S A B U W D : Type} {new : Cfg → Result (Option S)
     exact ⟨s, a, e, init, related⟩
 
 #print axioms Starts.related
+
+/-- Capacity and local progress, on both input sides. A blocked stack can
+also clear space by doing internal work before an external output is ready. -/
+structure Spec.Progress {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
+  blocked : ∀ a, Sp.Inv a → (¬ Sp.roomBelow a ∨ ¬ Sp.roomAbove a) →
+    (∃ o a', Sp.up.give a (some o) a') ∨ (∃ o a', Sp.down.give a (some o) a') ∨
+      (∃ now, Sp.pending a now) ∨ Sp.spent a
+  works : ∀ {a now a'}, Sp.Inv a → Sp.pending a now →
+    ¬ Sp.takeBelow a now [] false a' ∧ ¬ Sp.takeAbove a now [] false a'
+  quiet : ∀ {a now a'},
+    (Sp.takeBelow a now [] false a' ∨ Sp.takeAbove a now [] false a') → Sp.sameButClock a a'
 
 /-- The facts every spec must prove about itself. -/
 structure Spec.Laws {A B U W D : Type} (Sp : Spec A B U W D) : Prop where
@@ -319,6 +340,56 @@ theorem givesDown (L : Sp.Laws) {a a' : A} {xs : List D} (h : Gives Sp.down.give
 
 end Spec.Laws
 
+/-- A step takes a finite prefix, reserving room before each item, then
+does its timer work. Transitions queue their outputs in the protocol state;
+the outlets expose them only when a neighbor pulls. -/
+inductive Spec.Takes {A In Out B : Type} (T : A → In → List Out → A → Prop)
+    (input : U64 → B → In) (room : A → Prop)
+    (tick : A → U64 → Bool → A → Prop) (now : U64) :
+    A → List B → Bool → A → Prop
+  | done {a a' did} : tick a now did a' → Takes T input room tick now a [] did a'
+  | take {a a₁ a' x xs did} : room a → T a (input now x) [] a₁ →
+      Takes T input room tick now a₁ xs did a' → Takes T input room tick now a (x :: xs) true a'
+
+/-- Keep a protocol's transitions and queues while using the common
+machine obligation shape. Input transitions have no externally pulled
+output; any replies they create stay in the state's output queues. -/
+def Spec.ofTransitions {A In Out B U W D : Type}
+    (T : A → In → List Out → A → Prop) (below : U64 → B → In) (above : U64 → W → In)
+    (tick : A → U64 → Bool → A → Prop)
+    (init Inv roomBelow roomAbove : A → Prop) (wake : A → Option U64)
+    (pending : A → U64 → Prop) (spent : A → Prop) (sameButClock : A → A → Prop)
+    (up : Outlet A U) (down : Outlet A D) (trace : A → Trace B U W D)
+    (AssumesBelow : List B → Prop) (AssumesAbove : List W → Prop)
+    (GuaranteesUp : List U → Prop) (GuaranteesDown : List D → Prop) : Spec A B U W D where
+  init := init
+  Inv := Inv
+  takeBelow a now := Takes T below roomBelow tick now a
+  takeAbove a now := Takes T above roomAbove tick now a
+  roomBelow := roomBelow
+  roomAbove := roomAbove
+  wake := wake
+  pending := pending
+  spent := spent
+  sameButClock := sameButClock
+  up := up
+  down := down
+  trace := trace
+  AssumesBelow := AssumesBelow
+  AssumesAbove := AssumesAbove
+  GuaranteesUp := GuaranteesUp
+  GuaranteesDown := GuaranteesDown
+
+/-- An idle step consumes no input. -/
+theorem Spec.Takes.quiet {A In Out B : Type} {T : A → In → List Out → A → Prop}
+    {input : U64 → B → In} {room : A → Prop} {tick : A → U64 → Bool → A → Prop}
+    {now : U64} {a a' : A} {xs : List B} (h : Takes T input room tick now a xs false a') :
+    xs = [] ∧ tick a now false a' := by
+  cases h with
+  | done h => exact ⟨rfl, h⟩
+
+#print axioms Spec.Takes.quiet
+
 /-- Express a spec over the items a translated machine can hold. The
 extra trace records those items before conversion; conversions need not
 be injective. This is ghost history, not additional machine storage. -/
@@ -333,6 +404,12 @@ def Spec.over {A B U W D B' U' W' D' : Type} (Sp : Spec A B U W D)
     a'.2 = { a.2 with below := a.2.below ++ xs }
   takeAbove a now xs did a' := Sp.takeAbove a.1 now (xs.map w) did a'.1 ∧
     a'.2 = { a.2 with above := a.2.above ++ xs }
+  roomBelow a := Sp.roomBelow a.1
+  roomAbove a := Sp.roomAbove a.1
+  wake a := Sp.wake a.1
+  pending a := Sp.pending a.1
+  spent a := Sp.spent a.1
+  sameButClock a a' := Sp.sameButClock a.1 a'.1 ∧ a.2 = a'.2
   up :=
     { K := Sp.up.K
       rank := Sp.up.rank
@@ -394,6 +471,35 @@ theorem Spec.over_laws {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
     exact promises
 
 #print axioms Spec.over_laws
+
+/-- Conversion preserves room, wakes and all three progress laws. -/
+theorem Spec.over_progress {A B U W D B' U' W' D' : Type} {Sp : Spec A B U W D}
+    (P : Sp.Progress) (u : U' → U) (d : D' → D)
+    (uCover : ∀ a o a', Sp.Inv a → Sp.up.give a (some o) a' → ∃ x, u x = o)
+    (dCover : ∀ a o a', Sp.Inv a → Sp.down.give a (some o) a' → ∃ x, d x = o)
+    (b : B' → B) (w : W' → W) :
+    (Sp.over b u w d).Progress where
+  blocked := by
+    rintro a inv blocked
+    rcases P.blocked a.1 inv.1 blocked with up | down | work | spent
+    · obtain ⟨o, a', give⟩ := up
+      obtain ⟨o', rfl⟩ := uCover _ _ _ inv.1 give
+      exact Or.inl ⟨o', (a', { a.2 with up := a.2.up ++ [o'] }), give, rfl⟩
+    · obtain ⟨o, a', give⟩ := down
+      obtain ⟨o', rfl⟩ := dCover _ _ _ inv.1 give
+      exact Or.inr (Or.inl ⟨o', (a', { a.2 with down := a.2.down ++ [o'] }), give, rfl⟩)
+    · exact Or.inr (Or.inr (Or.inl work))
+    · exact Or.inr (Or.inr (Or.inr spent))
+  works := by
+    intro a now a' inv pending
+    have works := P.works (a' := a'.1) inv.1 pending
+    exact ⟨fun h => works.1 h.1, fun h => works.2 h.1⟩
+  quiet := by
+    rintro a now a' (h | h)
+    · exact ⟨P.quiet (Or.inl h.1), by simpa using h.2.symm⟩
+    · exact ⟨P.quiet (Or.inr h.1), by simpa using h.2.symm⟩
+
+#print axioms Spec.over_progress
 
 /-! ## Two machines settling
 
@@ -530,6 +636,17 @@ def Spec.stack (J : Joint Sp₁ Sp₂ f g) : Spec (A₁ × A₂) B U W D where
   Inv := Sp₁.stackInv Sp₂ f g
   takeBelow a now xs did a' := Rounds ((Sp₁.talkUp Sp₂ f g).round now) a xs did a'
   takeAbove a now ws did a' := Rounds ((Sp₁.talkDown Sp₂ f g).round now) (a.2, a.1) ws did (a'.2, a'.1)
+  roomBelow a := Sp₁.roomBelow a.1
+  roomAbove a := Sp₂.roomAbove a.2
+  wake a := match Sp₁.wake a.1, Sp₂.wake a.2 with
+    | none, w => w
+    | w, none => w
+    | some x, some y => some (if x ≤ y then x else y)
+  pending a now := Sp₁.pending a.1 now ∨ Sp₂.pending a.2 now ∨
+    (∃ x a₁', Sp₁.up.give a.1 (some x) a₁' ∧ Sp₂.roomBelow a.2) ∨
+    (∃ y a₂', Sp₂.down.give a.2 (some y) a₂' ∧ Sp₁.roomAbove a.1)
+  spent a := Sp₁.spent a.1 ∨ Sp₂.spent a.2
+  sameButClock a a' := Sp₁.sameButClock a.1 a'.1 ∧ Sp₂.sameButClock a.2 a'.2
   up :=
     { K := J.K
       rank := J.rank

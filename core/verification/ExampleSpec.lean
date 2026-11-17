@@ -106,6 +106,12 @@ def evensSpec : Spec Held U8 U8 U8 U8 where
   Inv a := (∀ x ∈ a.trace.up, even x) ∧ ∀ x, a.up = some x → even x
   takeBelow a _ := takeUp (fun x => decide (even x)) a
   takeAbove a _ := takeDown a
+  roomBelow a := a.up = none
+  roomAbove a := a.down = none
+  wake _ := none
+  pending _ _ := False
+  spent _ := False
+  sameButClock := Eq
   up := upOut
   down := downOut
   trace a := a.trace
@@ -120,6 +126,12 @@ def slotSpec : Spec Held U8 U8 U8 U8 where
   Inv a := (∀ x, a.up = some x → x ∈ a.trace.below) ∧ ∀ x, a.down = some x → x ∈ a.trace.above
   takeBelow a _ := takeUp (fun _ => true) a
   takeAbove a _ := takeDown a
+  roomBelow a := a.up = none
+  roomAbove a := a.down = none
+  wake _ := none
+  pending _ _ := False
+  spent _ := False
+  sameButClock := Eq
   up := upOut
   down := downOut
   trace a := a.trace
@@ -406,5 +418,169 @@ theorem stack_blocked_can_work :
       Or.inl ⟨rfl, rfl, rfl⟩, rfl⟩
 
 #print axioms stack_blocked_can_work
+
+/-! A finite transition witness with real timer work. At tick one a byte
+held upward is returned downward, when that output place is free. -/
+
+def echoPending (a : Held) (now : U64) : Prop :=
+  a.up ≠ none ∧ a.down = none ∧ 1#u64 ≤ now
+
+instance (a : Held) (now : U64) : Decidable (echoPending a now) :=
+  inferInstanceAs (Decidable (a.up ≠ none ∧ a.down = none ∧ 1#u64 ≤ now))
+
+def echoTick (a : Held) (now : U64) (did : Bool) (a' : Held) : Prop :=
+  if echoPending a now then did = true ∧ a' = { a with up := none, down := a.up }
+  else did = false ∧ a' = a
+
+def echoTransition (a : Held) (input : Sum U8 U8) (out : List U8) (a' : Held) : Prop :=
+  out = [] ∧ match input with
+    | .inl x => a' = { a with trace := { a.trace with below := a.trace.below ++ [x] }, up := some x }
+    | .inr x => a' = { a with trace := { a.trace with above := a.trace.above ++ [x] }, down := some x }
+
+def echoSpec : Spec Held U8 U8 U8 U8 :=
+  Spec.ofTransitions echoTransition (fun _ => Sum.inl) (fun _ => Sum.inr) echoTick
+    (fun a => a = ⟨⟨[], [], [], []⟩, none, none⟩) (fun _ => True)
+    (fun a => a.up = none) (fun a => a.down = none)
+    (fun a => if a.up.isSome && a.down.isNone then some 1#u64 else none)
+    echoPending (fun _ => False) Eq upOut downOut Held.trace
+    (fun _ => True) (fun _ => True) (fun _ => True) (fun _ => True)
+
+theorem echo_tick_trace {a a' : Held} {now : U64} {did : Bool} (h : echoTick a now did a') :
+    a'.trace = a.trace := by
+  unfold echoTick at h
+  split at h <;> obtain ⟨_, rfl⟩ := h <;> rfl
+
+theorem echo_quiet {a a' : Held} {now : U64} (h : echoTick a now false a') : a = a' := by
+  unfold echoTick at h
+  split at h
+  · cases h.1
+  · exact h.2.symm
+
+theorem echo_laws : echoSpec.Laws where
+  init_trace h := by subst h; rfl
+  takeBelow := by
+    intro a now xs did a' h
+    induction h with
+    | done h => simpa [echoSpec, Spec.ofTransitions] using echo_tick_trace h
+    | @take a a₁ a' x xs did room step rest ih =>
+      obtain ⟨_, rfl⟩ := step
+      simpa [echoSpec, Spec.ofTransitions, List.append_assoc] using ih
+  takeAbove := by
+    intro a now xs did a' h
+    induction h with
+    | done h => simpa [echoSpec, Spec.ofTransitions] using echo_tick_trace h
+    | @take a a₁ a' x xs did room step rest ih =>
+      obtain ⟨_, rfl⟩ := step
+      simpa [echoSpec, Spec.ofTransitions, List.append_assoc] using ih
+  giveUp := by rintro a o a' ⟨rfl, rfl⟩; rfl
+  giveDown := by rintro a o a' ⟨rfl, rfl⟩; rfl
+  inv_init _ := trivial
+  inv_takeBelow _ _ := trivial
+  inv_takeAbove _ _ := trivial
+  inv_giveUp _ _ := trivial
+  inv_giveDown _ _ := trivial
+  guarantees _ := ⟨trivial, trivial⟩
+
+theorem echo_progress : echoSpec.Progress where
+  blocked := by
+    intro a _ blocked
+    rcases blocked with up | down
+    · cases e : a.up with
+      | none => exact False.elim (up e)
+      | some x => exact Or.inl ⟨x, _, e.symm, rfl⟩
+    · cases e : a.down with
+      | none => exact False.elim (down e)
+      | some x => exact Or.inr (Or.inl ⟨x, _, e.symm, rfl⟩)
+  works := by
+    intro a now a' _ pending
+    change echoPending a now at pending
+    constructor <;> intro h
+    all_goals
+      have tick := (Spec.Takes.quiet h).2
+      simp [echoTick, pending] at tick
+  quiet := by
+    rintro a now a' (h | h)
+    · exact echo_quiet (Spec.Takes.quiet h).2
+    · exact echo_quiet (Spec.Takes.quiet h).2
+
+theorem echo_starts : Starts holderNew (fun _ => echoSpec) holderR (fun _ => True) := by
+  intro cfg
+  exact ⟨some (none, none), rfl, ⟨⟨⟨[], [], [], []⟩, none, none⟩, rfl, rfl, rfl⟩⟩
+
+/-- All laws hold together, with two optional bytes of implementation state. -/
+theorem echo_satisfiable : echoSpec.Laws ∧ echoSpec.Progress ∧
+    Starts holderNew (fun _ => echoSpec) holderR (fun _ => True) :=
+  ⟨echo_laws, echo_progress, echo_starts⟩
+
+/-- A real input arms the wake, then an input-free step does the work and
+the neighbor pulls the returned byte. -/
+theorem echo_delivers :
+    ∃ a b c d, echoSpec.init a ∧
+      echoSpec.takeBelow a 0#u64 [4#u8] true b ∧ echoSpec.wake b = some 1#u64 ∧
+      echoSpec.pending b 1#u64 ∧ echoSpec.takeBelow b 1#u64 [] true c ∧
+      echoSpec.down.give c (some 4#u8) d ∧ d.down = none := by
+  let a : Held := ⟨⟨[], [], [], []⟩, none, none⟩
+  let b : Held := ⟨⟨[4#u8], [], [], []⟩, some 4#u8, none⟩
+  let c : Held := ⟨b.trace, none, some 4#u8⟩
+  refine ⟨a, b, c, _, rfl, .take (did := false) rfl ⟨rfl, rfl⟩ (.done ?_), rfl, ?_, .done ?_, ⟨rfl, rfl⟩, rfl⟩
+  · simp [echoTick, echoPending, a, b]
+  · change echoPending b 1#u64
+    decide
+  · simp [echoTick, echoPending, b, c]
+
+/-- A full output place prevents taking even an otherwise valid input. -/
+theorem echo_refuses_without_room :
+    ∀ a a' now xs did, a.up ≠ none →
+      echoSpec.takeBelow a now xs did a' → xs = [] := by
+  intro a a' now xs did full h
+  cases h with
+  | done => rfl
+  | take room => exact False.elim (full room)
+
+#print axioms echo_satisfiable
+#print axioms echo_delivers
+#print axioms echo_refuses_without_room
+
+theorem echo_over_satisfiable :
+    (echoSpec.over id id id id).Laws ∧ (echoSpec.over id id id id).Progress ∧
+      Starts holderNew (fun _ => echoSpec.over id id id id)
+        (fun s a => holderR s a.1) (fun _ => True) := by
+  refine ⟨Spec.over_laws echo_laws id id id id,
+    Spec.over_progress echo_progress id id (fun _ o _ _ _ => ⟨o, rfl⟩)
+      (fun _ o _ _ _ => ⟨o, rfl⟩) id id, ?_⟩
+  intro cfg
+  exact ⟨some (none, none), rfl,
+    (⟨⟨[], [], [], []⟩, none, none⟩, ⟨[], [], [], []⟩), ⟨rfl, rfl⟩, rfl, rfl⟩
+
+theorem echo_over_delivers :
+    ∃ a b c d, (echoSpec.over id id id id).init a ∧
+      (echoSpec.over id id id id).takeBelow a 0#u64 [4#u8] true b ∧
+      (echoSpec.over id id id id).wake b = some 1#u64 ∧
+      (echoSpec.over id id id id).pending b 1#u64 ∧
+      (echoSpec.over id id id id).takeBelow b 1#u64 [] true c ∧
+      (echoSpec.over id id id id).down.give c (some 4#u8) d ∧ d.2.down = [4#u8] := by
+  obtain ⟨a, b, c, d, init, take, wake, pending, work, give, _⟩ := echo_delivers
+  exact ⟨(a, ⟨[], [], [], []⟩), (b, ⟨[4#u8], [], [], []⟩),
+    (c, ⟨[4#u8], [], [], []⟩), (d, ⟨[4#u8], [], [], [4#u8]⟩),
+    ⟨init, rfl⟩, ⟨by simpa using take, rfl⟩, wake, pending, ⟨work, rfl⟩,
+    ⟨give, rfl⟩, rfl⟩
+
+#print axioms echo_over_satisfiable
+#print axioms echo_over_delivers
+
+/-- A zero-round run cannot stand for a completed step when the stack has
+an enabled transfer between its machines. -/
+theorem stack_progress_rejects_empty_run : ¬ twoSpec.Progress := by
+  intro progress
+  let lower : Held := ⟨⟨[4#u8], [], [], []⟩, some 4#u8, none⟩
+  let upper : Held := ⟨⟨[], [], [], []⟩, none, none⟩
+  have inv : twoSpec.Inv (lower, upper) := by
+    have four : even 4#u8 := by decide
+    simpa [twoSpec, Spec.stack, Spec.stackInv, evensSpec, slotSpec, lower, upper] using four
+  have pending : twoSpec.pending (lower, upper) 0#u64 := by
+    exact Or.inr (Or.inr (Or.inl ⟨4#u8, _, ⟨rfl, rfl⟩, rfl⟩))
+  exact (progress.works inv pending).1 (.nil (lower, upper))
+
+#print axioms stack_progress_rejects_empty_run
 
 end Machines.Example
