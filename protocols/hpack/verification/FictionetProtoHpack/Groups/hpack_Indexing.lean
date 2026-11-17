@@ -99,4 +99,12 @@ def hpack.Indexing.prefix
   | hpack.Indexing.Without => ok (4#u8, 0#u8)
   | hpack.Indexing.Never => ok (4#u8, 16#u8)
 
+/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::Indexing}::label]:
+    Source: 'protocols/hpack/src/hpack.rs' -/
+def hpack.Indexing.label (self : hpack.Indexing) : Result Str := do
+  match self with
+  | hpack.Indexing.Incremental => ok (toStr "incremental")
+  | hpack.Indexing.Without => ok (toStr "without")
+  | hpack.Indexing.Never => ok (toStr "never")
+
 end fictionet_proto_hpack

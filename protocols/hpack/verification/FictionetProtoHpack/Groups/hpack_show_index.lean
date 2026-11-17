@@ -77,55 +77,21 @@ def
     let view1 ←
       fictionet_codecviewViewInst.«open» view (fictionet_codec.view.Name.Is
         (toStr "literal field")) place.at
-    match indexing with
-    | hpack.Indexing.Incremental =>
-      let view2 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "indexing")) place.at (fictionet_codec.view.Value.Word (toStr
-          "incremental"))
-      let view3 ←
-        match «name» with
-        | hpack.Name.Index i =>
-          hpack.show_index fictionet_codecviewViewInst i false place view2
-        | hpack.Name.Literal n =>
-          hpack.show_literal fictionet_codecviewViewInst (toStr "name") n place
-            view2
-      let view4 ←
-        hpack.show_literal fictionet_codecviewViewInst (toStr "value") value
-          place view3
-      fictionet_codecviewViewInst.close view4
-    | hpack.Indexing.Without =>
-      let view2 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "indexing")) place.at (fictionet_codec.view.Value.Word (toStr
-          "without"))
-      let view3 ←
-        match «name» with
-        | hpack.Name.Index i =>
-          hpack.show_index fictionet_codecviewViewInst i false place view2
-        | hpack.Name.Literal n =>
-          hpack.show_literal fictionet_codecviewViewInst (toStr "name") n place
-            view2
-      let view4 ←
-        hpack.show_literal fictionet_codecviewViewInst (toStr "value") value
-          place view3
-      fictionet_codecviewViewInst.close view4
-    | hpack.Indexing.Never =>
-      let view2 ←
-        fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
-          (toStr "indexing")) place.at (fictionet_codec.view.Value.Word (toStr
-          "never"))
-      let view3 ←
-        match «name» with
-        | hpack.Name.Index i =>
-          hpack.show_index fictionet_codecviewViewInst i false place view2
-        | hpack.Name.Literal n =>
-          hpack.show_literal fictionet_codecviewViewInst (toStr "name") n place
-            view2
-      let view4 ←
-        hpack.show_literal fictionet_codecviewViewInst (toStr "value") value
-          place view3
-      fictionet_codecviewViewInst.close view4
+    let s ← hpack.Indexing.label indexing
+    let view2 ←
+      fictionet_codecviewViewInst.field view1 (fictionet_codec.view.Name.Is
+        (toStr "indexing")) place.at (fictionet_codec.view.Value.Word s)
+    let view3 ←
+      match «name» with
+      | hpack.Name.Index i =>
+        hpack.show_index fictionet_codecviewViewInst i false place view2
+      | hpack.Name.Literal n =>
+        hpack.show_literal fictionet_codecviewViewInst (toStr "name") n place
+          view2
+    let view4 ←
+      hpack.show_literal fictionet_codecviewViewInst (toStr "value") value
+        place view3
+    fictionet_codecviewViewInst.close view4
   | hpack.Representation.End => ok view
 
 end fictionet_proto_hpack
