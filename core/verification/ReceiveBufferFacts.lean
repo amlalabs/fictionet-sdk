@@ -38,6 +38,21 @@ theorem pos_pos {n head k j : Nat} (hh : HeadOk n head) (hk : k ≤ n) (hj : j <
   unfold pos HeadOk at *
   rcases hh with hh | hh <;> (repeat' split) <;> omega
 
+/-- Slots after `r` that do not reach the end of the ring follow its slot. -/
+theorem pos_add {n head r i : Nat} (hp : pos n head r + i < n) :
+    pos n head (r + i) = pos n head r + i := by
+  unfold pos at *
+  by_cases h1 : r < n - head
+  · rw [ite_eq_left h1] at hp; rw [ite_eq_left h1, ite_eq_left (by omega)]; omega
+  · rw [ite_eq_right h1] at hp; rw [ite_eq_right h1, ite_eq_right (by omega)]; omega
+
+/-- The slots from `first` on: up to the end of the ring, then from its start. -/
+theorem pos_wrap {n head first i : Nat} (hh : HeadOk n head) (hf : first + i < n) :
+    pos n head (first + i) =
+      if i < n - pos n head first then pos n head first + i else i - (n - pos n head first) := by
+  unfold pos HeadOk at *
+  rcases hh with hh | hh <;> (repeat' split) <;> omega
+
 /-! ## The leading run -/
 
 /-- The leading run is `r` long when the first `r` slots are filled and the
