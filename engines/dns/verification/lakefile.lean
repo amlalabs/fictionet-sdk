@@ -26,3 +26,5 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsAuthority
 
 @[default_target] lean_lib DnsRetainedServers
+
+@[default_target] lean_lib DnsClientCapacity
