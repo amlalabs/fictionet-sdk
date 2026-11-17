@@ -29,48 +29,61 @@ namespace fictionet_core
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result (ControlFlow Std.Usize Bool)
   := do
-  if i < 32#usize
+  if i4 < 32#usize
   then
-    let i1 ← Array.index_usize self.seed i
-    let i2 ← Array.index_usize other.seed i
-    if i1 != i2
+    let i5 ← Array.index_usize a i4
+    let i6 ← Array.index_usize a2 i4
+    if i5 != i6
     then ok (done false)
-    else let i3 ← i + 1#usize
-         ok (cont i3)
+    else let i7 ← i4 + 1#usize
+         ok (cont i7)
   else
-    let i1 ← entropy.Stream.position GeneratorInst self
-    let i2 ← entropy.Stream.position GeneratorInst other
-    ok (done (i1 = i2))
+    let i5 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t, seed := a, counter := i, block := a1, used := i1 }
+    let i6 ←
+      entropy.Stream.position GeneratorInst
+        { generator := t1, seed := a2, counter := i2, block := a3, used := i3 }
+    ok (done (i5 = i6))
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
-  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
-  (other : entropy.Stream G) (i : Std.Usize) :
+  {G : Type _} (GeneratorInst : entropy.Generator G) (t : G)
+  (a : Array Std.U8 32#usize) (i : Std.U64) (a1 : Array Std.U8 64#usize)
+  (i1 : Std.Usize) (t1 : G) (a2 : Array Std.U8 32#usize) (i2 : Std.U64)
+  (a3 : Array Std.U8 64#usize) (i3 : Std.Usize) (i4 : Std.Usize) :
   Result Bool
   := do
   loop
-    (fun i1 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
-      GeneratorInst self other i1)
-    i
+    (fun i5 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+      GeneratorInst t a i a1 i1 t1 a2 i2 a3 i3 i5)
+    i4
 
 /-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-@[reducible]
 def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (other : entropy.Stream G) :
   Result Bool
   := do
-  entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst self other
-    0#usize
+  let same_generator ←
+    GeneratorInst.corecmpEqInst.partialEqInst.eq self.generator other.generator
+  if same_generator
+  then
+    entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst
+      self.generator self.seed self.counter self.block self.used
+      other.generator other.seed other.counter other.block other.used 0#usize
+  else ok false
 
 /-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/

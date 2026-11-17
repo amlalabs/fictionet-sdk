@@ -26,6 +26,7 @@ namespace fictionet_core
     Visibility: public -/
 structure entropy.Generator (Self : Type _) where
   coremarkerCopyInst : core.marker.Copy Self
+  corecmpEqInst : core.cmp.Eq Self
   block : Self → Array Std.U8 32#usize → Std.U64 → Result (Array Std.U8
     64#usize)
 

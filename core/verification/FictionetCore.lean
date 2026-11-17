@@ -2,7 +2,6 @@
 module
 public import FictionetCore.Groups.U64_Insts_CoreHashHash_hash
 public import FictionetCore.Groups.core_marker_PhantomData
-public import FictionetCore.Groups.core_f64_F64_from_bits
 public import FictionetCore.Groups.core_num_U64_wrapping_neg
 public import FictionetCore.Groups.byte_stream_OnConflict
 public import FictionetCore.Groups.byte_stream_OnOverflow
