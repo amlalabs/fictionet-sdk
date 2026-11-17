@@ -2788,7 +2788,7 @@ theorem oversizedMessage_response : Dns.ResponseTo oversizedQuery oversizedMessa
     have he : o = ⟨512, 0, 0, false, 0, []⟩ := by
       simpa [oversizedQuery, Dns.Message.opt?] using ho.symm
     subst he
-    exact ⟨⟨_, rfl, rfl⟩, Or.inr ⟨rfl, by decide +kernel, List.nil_sublist _⟩,
+    exact ⟨⟨_, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, by decide +kernel, List.nil_sublist _⟩),
       by decide +kernel⟩
   · rw [oversizedMessage_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
