@@ -1,6 +1,7 @@
 import DhcpEngineSpec.Capacity
 import DhcpEngineSpec.ClientOfferBytes
 import DhcpEngineSpec.ClientOutputBound
+import DhcpEngineSpec.TranslatedCodec
 
 /-! # DHCP engine spec: memory bounds and server progress
 
@@ -59,13 +60,28 @@ theorem client_memory_bound_datagrams {c : ClientConfig} {r : Entropy}
     (fromWire : ∀ m, .receive m ∈ actions →
       ∃ b w, Interface.Deliverable b w ∧ Interface.ofWire w = some m) :
     s.offers.length ≤ c.offerCapacity ∧ s.outputs.length ≤ c.outputCapacity ∧
-      ClientOfferBytes.offerBytes s ≤ c.offerCapacity * (208 + 4 * 65507 + 256 * (1 + 65507)) :=
+      ClientOfferBytes.offerBytes s ≤ c.offerCapacity * ClientOfferBytes.maxOfferBytes :=
   ⟨(client_memory_bound run).1, (client_memory_bound run).2,
     ClientOfferBytes.offers_bounded run fromWire⟩
+
+/-- The same bound applies when packets enter the specification model
+through the translated Rust decoder. -/
+theorem client_memory_bound_translated {c : ClientConfig} {r : Entropy}
+    {actions : List ClientAction} {observations : List ClientObservation} {s : ClientState}
+    (run : ClientRun c r actions observations s)
+    (fromWire : ∀ m, .receive m ∈ actions → ∃ b, TranslatedCodec.receive b = some m) :
+    s.offers.length ≤ c.offerCapacity ∧ s.outputs.length ≤ c.outputCapacity ∧
+      ClientOfferBytes.offerBytes s ≤ c.offerCapacity * ClientOfferBytes.maxOfferBytes := by
+  apply client_memory_bound_datagrams run
+  intro m hm
+  obtain ⟨b, hb⟩ := fromWire m hm
+  obtain ⟨w, hw, hp⟩ := TranslatedCodec.receive_obligations.1 b m hb
+  exact ⟨b, w, hw, hp⟩
 
 #print axioms server_memory_bound
 #print axioms client_memory_bound
 #print axioms client_memory_bound_datagrams
+#print axioms client_memory_bound_translated
 
 /-! ## Server progress -/
 

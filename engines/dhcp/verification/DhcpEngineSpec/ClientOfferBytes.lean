@@ -9,19 +9,41 @@ open Dhcp (Bytes)
 
 private def optionBytes (b : Option Bytes) : Nat := (b.getD []).length
 
-private theorem collect_bound (xs : List (UInt8 × Bytes)) (c : UInt8) :
-    optionBytes (Dhcp.collect xs c) ≤ Dhcp.Work.instanceBytes xs := by
+private theorem collect_sum_cons (code : UInt8) (payload : Bytes)
+    (xs : List (UInt8 × Bytes)) {codes : List UInt8} (distinct : codes.Nodup) :
+    (codes.map (fun c => optionBytes (Dhcp.collect ((code, payload) :: xs) c))).sum =
+      (codes.map (fun c => optionBytes (Dhcp.collect xs c))).sum +
+        (if code ∈ codes then payload.length else 0) := by
+  induction codes with
+  | nil => simp
+  | cons c cs ih =>
+    obtain ⟨hf, ht⟩ := List.nodup_cons.mp distinct
+    have rest := ih ht
+    simp only [List.map_cons, List.sum_cons]
+    rw [rest, DhcpSpecFacts.collect_cons]
+    by_cases h : code = c
+    · subst c
+      simp only [hf, ↓reduceIte, optionBytes, DhcpSpecFacts.joinO_getD, Option.getD_some,
+        List.length_append, List.mem_cons, true_or, Nat.add_zero]
+      omega
+    · simp only [h, ↓reduceIte, List.mem_cons, false_or]
+      omega
+
+private theorem collect_sum_bound (xs : List (UInt8 × Bytes)) {codes : List UInt8}
+    (distinct : codes.Nodup) :
+    (codes.map (fun c => optionBytes (Dhcp.collect xs c))).sum ≤
+      Dhcp.Work.instanceBytes xs := by
   induction xs with
-  | nil => simp [optionBytes, Dhcp.Work.instanceBytes]
+  | nil =>
+    simp only [Dhcp.Work.instanceBytes, DhcpSpecFacts.collect_nil]
+    induction codes with
+    | nil => simp
+    | cons c cs ih => simp [optionBytes]
   | cons x xs ih =>
     obtain ⟨code, payload⟩ := x
-    rw [DhcpSpecFacts.collect_cons]
-    by_cases h : code = c
-    · simp only [h, ↓reduceIte, optionBytes, DhcpSpecFacts.joinO_getD, Option.getD_some,
-        List.length_append, Dhcp.Work.instanceBytes] at *
-      omega
-    · simp only [h, ↓reduceIte, Dhcp.Work.instanceBytes]
-      omega
+    rw [collect_sum_cons code payload xs distinct]
+    simp only [Dhcp.Work.instanceBytes]
+    split <;> omega
 
 private theorem scan_bound (b : Bytes) :
     Dhcp.Work.instanceBytes (Dhcp.scan b).insts ≤ b.length := by
@@ -117,10 +139,11 @@ theorem decode_storage {b : Bytes} {rd : Dhcp.Reading} (h : Dhcp.decode b = .ok 
     rd.msg.hwAddr.length ≤ 16 ∧
     (Interface.fieldText rd.msg.sname).length ≤ 64 ∧
     (Interface.fieldText rd.msg.file).length ≤ 128 ∧
-    ∀ c, optionBytes (rd.msg.opts c) ≤ b.length ∧ b.length ≤ 65507 := by
+    b.length ≤ 65507 ∧ ∃ insts, rd.msg.opts = Dhcp.collect insts ∧
+      Dhcp.Work.instanceBytes insts ≤ b.length := by
   obtain ⟨ov, fs, ss, hf, ha, hm⟩ := decode_shape h
   rw [hm]
-  refine ⟨?_, ?_, ?_, fun c => ⟨?_, Nat.le_of_not_gt hf.short⟩⟩
+  refine ⟨?_, ?_, ?_, Nat.le_of_not_gt hf.short, ⟨_, rfl, ?_⟩⟩
   · simp only [Dhcp.Message.hwAddr, DhcpSpecFacts.msgOf, Dhcp.slice, List.length_take]
     omega
   · simp only [DhcpSpecFacts.msgOf]
@@ -131,8 +154,7 @@ theorem decode_storage {b : Bytes} {rd : Dhcp.Reading} (h : Dhcp.decode b = .ok 
     split
     · decide
     · exact (field_bound _ _).trans (by simp [Dhcp.slice, List.length_take])
-  · refine (collect_bound (DhcpSpecFacts.instsOf b fs ss) c).trans ?_
-    simp only [DhcpSpecFacts.instsOf, Dhcp.Work.instanceBytes_append, Dhcp.optionsOffset]
+  · simp only [DhcpSpecFacts.instsOf, Dhcp.Work.instanceBytes_append, Dhcp.optionsOffset]
     have main := scan_bound (b.drop (Dhcp.optionsOffset + 4))
     simp only [List.length_drop, Dhcp.optionsOffset] at main
     have file := file_bound ha.file
@@ -220,57 +242,94 @@ private theorem sum_bounded {α : Type} (f : α → Nat) (bound : Nat) (xs : Lis
     simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
     omega
 
-private theorem parameter_bound {m : Dhcp.Message} {p : Parameter} {n : Nat}
-    (hw : ∀ c, optionBytes (m.opts c) ≤ n) (hp : p ∈ Interface.parametersOfWire m) :
-    parameterBytes p ≤ 1 + n := by
-  simp only [Interface.parametersOfWire, List.mem_filterMap] at hp
-  obtain ⟨i, _, hi⟩ := hp
-  split at hi
-  · obtain ⟨_, hvalue, rfl⟩ := Option.map_eq_some_iff.mp hi
+private def parameterAt (m : Dhcp.Message) (i : Nat) : Option Parameter :=
+  let c := UInt8.ofNat i
+  if configurationCode c then ((m.value c).bind Interface.valueOfWire).map (Parameter.mk c)
+  else none
+
+private theorem parameter_bound {m : Dhcp.Message} {p : Parameter} {i : Nat}
+    (hp : parameterAt m i = some p) :
+    parameterBytes p ≤ 1 + optionBytes (m.opts (UInt8.ofNat i)) := by
+  unfold parameterAt at hp
+  dsimp only at hp
+  split at hp
+  · obtain ⟨_, hvalue, rfl⟩ := Option.map_eq_some_iff.mp hp
     obtain ⟨wire, hwv, hpv⟩ := Option.bind_eq_some_iff.mp hvalue
     unfold parameterBytes
     rw [Interface.valueOfWire_toWire hpv]
-    exact Nat.add_le_add_left ((projectedValue_bound hwv).trans (hw (UInt8.ofNat i))) 1
-  · cases hi
+    exact Nat.add_le_add_left (projectedValue_bound hwv) 1
+  · cases hp
 
-/-- The UDP payload ceiling bounds the octets retained after projection.
-The estimate lets every option code use the entire option-area allowance
-independently, so it also covers split and overloaded options. -/
+private theorem parameter_sum_bound (m : Dhcp.Message) (indices : List Nat) :
+    ((indices.filterMap (parameterAt m)).map parameterBytes).sum ≤
+      indices.length + ((indices.map UInt8.ofNat).map (fun c => optionBytes (m.opts c))).sum := by
+  induction indices with
+  | nil => simp
+  | cons i indices ih =>
+    simp only [List.filterMap_cons, List.map_cons, List.sum_cons, List.length_cons]
+    split
+    · omega
+    · rename_i p hp
+      simp only [List.map_cons, List.sum_cons]
+      have hv := parameter_bound hp
+      omega
+
+private theorem option_codes_nodup : ((List.range 256).map UInt8.ofNat).Nodup := by
+  rw [List.Nodup, List.pairwise_map]
+  apply List.Pairwise.imp_of_mem _ List.nodup_range
+  intro i j hi hj hneq hcode
+  have hi' := List.mem_range.mp hi
+  have hj' := List.mem_range.mp hj
+  have hv := congrArg UInt8.toNat hcode
+  change i % 256 = j % 256 at hv
+  rw [Nat.mod_eq_of_lt hi', Nat.mod_eq_of_lt hj'] at hv
+  exact hneq hv
+
+/-- At most 208 fixed-field octets, 256 parameter slots, and one UDP
+payload's worth of bytes in each of the configuration and control
+options. Within each group an option is charged once, even when its
+on-wire value used multiple instances or overloaded fields. -/
+def maxOfferBytes : Nat := 208 + 256 + 2 * 65507
+
+/-- The UDP payload ceiling bounds the octets retained after projection. -/
 theorem ofWire_bytes {b : Bytes} {rd : Dhcp.Reading} {m : Message}
     (hd : Dhcp.decode b = .ok rd) (hm : Interface.ofWire rd.msg = some m) :
-    messageBytes m ≤ 208 + 4 * 65507 + 256 * (1 + 65507) := by
-  obtain ⟨hhw, hsn, hf, hopt⟩ := decode_storage hd
-  have hw (c : UInt8) : optionBytes (rd.msg.opts c) ≤ 65507 :=
-    (hopt c).1.trans (hopt c).2
+    messageBytes m ≤ maxOfferBytes := by
+  obtain ⟨hhw, hsn, hf, plen, insts, hopts, hinsts⟩ := decode_storage hd
   obtain ⟨msgType, _, hm⟩ := Option.map_eq_some_iff.mp hm
   subst m
-  have hprl := hw 55
-  have hid := hw 61
-  have hvendor := hw 60
+  have hc := parameter_sum_bound rd.msg (List.range 256)
+  rw [List.length_range] at hc
+  have hraw : ((List.range 256).map UInt8.ofNat |>.map (fun c => optionBytes (rd.msg.opts c))).sum ≤ b.length := by
+    rw [hopts]
+    exact (collect_sum_bound insts option_codes_nodup).trans hinsts
+  have hcontrols : optionBytes (rd.msg.opts 61) + optionBytes (rd.msg.opts 55) +
+      optionBytes (rd.msg.opts 60) + optionBytes (rd.msg.opts 56) ≤ b.length := by
+    have hc := (collect_sum_bound insts (show ([61, 55, 60, 56] : List UInt8).Nodup by decide)).trans hinsts
+    rw [hopts]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at hc
+    omega
   have hdg : optionBytes (match rd.msg.value 56 with
       | some (.text s) => some s
-      | _ => none) ≤ 65507 := by
+      | _ => none) ≤ optionBytes (rd.msg.opts 56) := by
     split
     · rename_i payload h
-      exact (projectedValue_bound h).trans (hw 56)
-    · simp [optionBytes]
-  have hc : (Interface.parametersOfWire rd.msg).length ≤ 256 := by
-    unfold Interface.parametersOfWire
-    exact (List.length_filterMap_le _ _).trans (by simp)
-  have hp := sum_bounded parameterBytes (1 + 65507) (Interface.parametersOfWire rd.msg)
-    (fun _ h => parameter_bound hw h)
-  have hs := Nat.mul_le_mul_right (1 + 65507) hc
-  simp only [messageBytes, Dhcp.Message.prl]
-  change _ + optionBytes (match rd.msg.value 56 with
+      exact projectedValue_bound h
+    · exact Nat.zero_le _
+  change rd.msg.hwAddr.length + (Interface.fieldText rd.msg.sname).length +
+    (Interface.fieldText rd.msg.file).length + optionBytes (rd.msg.opts 61) +
+    optionBytes (rd.msg.opts 55) + optionBytes (rd.msg.opts 60) +
+    optionBytes (match rd.msg.value 56 with
     | some (.text s) => some s
-    | _ => none) + _ ≤ _
+    | _ => none) + (((List.range 256).filterMap (parameterAt rd.msg)).map parameterBytes).sum ≤ _
+  unfold maxOfferBytes
   omega
 
 /-- An admitted network payload incurs the decoder-derived charge. -/
 theorem received_bytes {b : Bytes} {m : Message} {dec : Dhcp.Interface.Decoder}
     (correct : Dhcp.DecoderCorrect dec) (rejectMismatch : Interface.RejectsOpMismatch dec)
     (h : Interface.receiveWith dec b = some m) :
-    messageBytes m ≤ 208 + 4 * 65507 + 256 * (1 + 65507) := by
+    messageBytes m ≤ maxOfferBytes := by
   obtain ⟨w, ⟨rd, hd, rfl, _⟩, hm⟩ := (Interface.receiveWith_obligations correct rejectMismatch).1 b m h
   exact ofWire_bytes hd hm
 
@@ -285,8 +344,8 @@ theorem offers_bounded {c : ClientConfig} {r : Entropy} {actions : List ClientAc
     (run : ClientRun c r actions observations s)
     (fromWire : ∀ m, .receive m ∈ actions →
       ∃ b w, Interface.Deliverable b w ∧ Interface.ofWire w = some m) :
-    offerBytes s ≤ c.offerCapacity * (208 + 4 * 65507 + 256 * (1 + 65507)) := by
-  have bounded : ∀ m ∈ s.offers, messageBytes m ≤ 208 + 4 * 65507 + 256 * (1 + 65507) := by
+    offerBytes s ≤ c.offerCapacity * (maxOfferBytes) := by
+  have bounded : ∀ m ∈ s.offers, messageBytes m ≤ maxOfferBytes := by
     induction run with
     | nil => simp
     | append _ step ih =>
