@@ -85,6 +85,7 @@ def formerCommit (s : ServerState) (request reply : Message) (pool : Nat)
   let b : Binding := {
     key := clientKey request, address := reply.yiaddr, pool,
     committedAt := s.now, expires := deadline s.now duration,
+    renewalTime := reply.renewalTime, rebindingTime := reply.rebindingTime,
     active := true, parameters := reply.parameters }
   let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
   { s with
