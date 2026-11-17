@@ -14,9 +14,8 @@ the network spec from its initial state, whatever bytes each port sends:
 - `run_routes_fixed`: no packet changes a route. The configuration before and
   after every entry, and at the end, is the configured one.
 - `run_counted`: every packet is counted, taken = delivered + dropped + held.
-- `run_no_gateway`, `run_no_gateway_ports`, `no_route_to_gateway`: in a world
-  with no gateway port, or no route to one, no packet is ever pulled at a
-  gateway. The bytes are arbitrary: malformed headers, IPv6 extension headers,
+- `run_no_gateway`, `no_route_to_gateway`: in a world with no route to a
+  gateway port, no packet is ever pulled at a gateway. The bytes are arbitrary: malformed headers, IPv6 extension headers,
   source routes, fragments and ICMP redirects are all byte strings a port may
   send, and none of them moves a packet off its configured route.
 
@@ -26,11 +25,18 @@ at the gateway.
 
 The second half lifts these to any implementation, from the refinement:
 `trace_lift_of_refinement` builds the model run behind every execution from
-`initialization`, `step_refines` and `next_refines`, and the `*_of_trace_lift`
-theorems give `RequiredRefinement`'s `containment`, `no_gateway`,
-`no_gateway_ports`, `routes_fixed`, `counted` and `provenance` from it. The
-translated network gets them once its own `step_refines` and `next_refines`
-are proved. The edge code that moves bytes between a gateway port and real
+`step_refines`, `next_refines` and the fact that a created machine stands for
+the initial state, and the `*_of_trace_lift` theorems give
+`RequiredRefinement`'s `containment`, `no_gateway`, `routes_fixed`, `counted`
+and `provenance` from it. The translated network gets them once its own
+`step_refines` and `next_refines` are proved (`NetImpl.lean` builds the
+implementation and proves the created machine stands for the initial state).
+
+A world with no gateway port at all (`c.gateways = []`) is a special case of
+`run_no_gateway`, since `NoGatewayRoute` then holds trivially. The spec's
+separate `no_gateway_ports` field states it as a check on that empty list and
+holds for every implementation, so it is not proved here as a containment
+result. The edge code that moves bytes between a gateway port and real
 sockets is not translated; it is the trusted part (see `../README.md`).
 -/
 
@@ -577,14 +583,6 @@ theorem run_no_gateway {c : Config} {history : List Entry} {last : State}
   intro e m p port gw del
   exact none p.bytes port gw (run_contained run e m p port del)
 
-/-- With no gateway port, no packet is pulled at one. -/
-theorem run_no_gateway_ports {c : Config} {history : List Entry} {last : State}
-    (_run : Run c (initial c) history last) (empty : c.gateways = []) :
-    NoGatewayDelivery c history := by
-  intro e _ p port gw _
-  rw [empty] at gw
-  cases gw
-
 theorem prefer_mem (a : Address) (routes : List Route) :
     ∀ init r, routes.foldl (prefer a) init = some r → init = some r ∨ r ∈ routes := by
   induction routes with
@@ -654,10 +652,13 @@ theorem gateway_reachable :
 
 /-! ## From the refinement to any implementation -/
 
-/-- The model run behind every execution, built from the refinement's
-`initialization`, `step_refines` and `next_refines`. -/
+/-- The model run behind every execution, built from `step_refines`,
+`next_refines`, and the `Represents` half of `initialization`: a machine the
+implementation creates stands for the initial state. Whether `create`
+succeeds for every valid configuration (the other half) plays no part, since
+an execution starts from a machine `create` gave. -/
 theorem trace_lift_of_refinement (i : Implementation)
-    (initialization : ∀ c, c.Valid → ∃ s, i.create c = some s ∧ Represents i s (initial c))
+    (created : ∀ c s, c.Valid → i.create c = some s → Represents i s (initial c))
     (step_refines : ∀ c s history model now source packets after output,
       c.Valid → Execution i c s history → Matches i c s history model →
       i.step s now source packets = some (after, output) →
@@ -671,11 +672,8 @@ theorem trace_lift_of_refinement (i : Implementation)
     ∀ c s history, c.Valid → Execution i c s history → ∃ model, Matches i c s history model := by
   intro c s history valid exec
   induction exec with
-  | @initial s created =>
-    obtain ⟨s', created', rep⟩ := initialization c valid
-    rw [created] at created'
-    cases created'
-    exact ⟨initial c, [], Run.empty, rfl, rep⟩
+  | @initial s made =>
+    exact ⟨initial c, [], Run.empty, rfl, created c s valid made⟩
   | @call s history call after output exec' invoked ih =>
     obtain ⟨model, mh, run, erased, rep⟩ := ih
     have m : Matches i c s history model := ⟨mh, run, erased, rep⟩
@@ -745,14 +743,6 @@ theorem no_gateway_of_trace_lift {i : Implementation} (lift : TraceLift i) :
   intro c s history valid exec none e m bytes port gw act out
   exact none bytes port gw (containment_of_trace_lift lift c s history valid exec e m bytes port act out)
 
-/-- `RequiredRefinement.no_gateway_ports` from the trace lift. -/
-theorem no_gateway_ports_of_trace_lift {i : Implementation} (_lift : TraceLift i) :
-    ∀ c s history, c.Valid → Execution i c s history →
-      c.gateways = [] → VisibleNoGatewayDelivery c history := by
-  intro c s history _ _ empty e _ bytes port gw
-  rw [empty] at gw
-  cases gw
-
 /-- `RequiredRefinement.routes_fixed` from the trace lift. -/
 theorem routes_fixed_of_trace_lift {i : Implementation} (lift : TraceLift i) :
     ∀ c s history, c.Valid → Execution i c s history →
@@ -789,13 +779,11 @@ theorem provenance_of_trace_lift {i : Implementation} (lift : TraceLift i) :
 #print axioms run_routes_fixed
 #print axioms run_counted
 #print axioms run_no_gateway
-#print axioms run_no_gateway_ports
 #print axioms no_route_to_gateway
 #print axioms gateway_reachable
 #print axioms trace_lift_of_refinement
 #print axioms containment_of_trace_lift
 #print axioms no_gateway_of_trace_lift
-#print axioms no_gateway_ports_of_trace_lift
 #print axioms routes_fixed_of_trace_lift
 #print axioms counted_of_trace_lift
 #print axioms provenance_of_trace_lift

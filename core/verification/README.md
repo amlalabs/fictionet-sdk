@@ -46,13 +46,23 @@ and every Lean package that requires it.
   for any bytes the ports send. No packet is invented (`run_provenance`),
   packets leave only where the configured routes send them
   (`run_contained`), no packet changes a route (`run_routes_fixed`), and
-  taken = delivered + dropped + held (`run_counted`). So with no gateway port,
-  or no route to one, nothing is pulled at a gateway (`run_no_gateway`,
-  `run_no_gateway_ports`, `no_route_to_gateway`). `trace_lift_of_refinement`
-  and the `*_of_trace_lift` theorems carry these to any implementation whose
-  `initialization`, `step_refines` and `next_refines` hold. For the
-  translated network those three are not proved yet, so containment over the
-  translation waits on them.
+  taken = delivered + dropped + held (`run_counted`). So with no route to a
+  gateway port, nothing is pulled at a gateway (`run_no_gateway`,
+  `no_route_to_gateway`); a world with no gateway port is the case where
+  that premise holds trivially. `trace_lift_of_refinement` and the
+  `*_of_trace_lift` theorems carry these to any implementation whose
+  created machines stand for the initial state and whose `step_refines` and
+  `next_refines` hold.
+  `NetImpl.lean`: the translated network as the spec's `Implementation`
+  (`translated`). The adapter builds the configuration with the translated
+  setup calls, picks ports with `at`, and calls the translated `step` and
+  `Source::next`; `view` reads the machine's own fields. Proved:
+  `bytes_cover` (every byte string is a packet), `created_represents` (a
+  created machine stands for the initial state, the trace lift's first
+  premise) and `initialization_in_room` (every valid configuration whose
+  lists fit the platform's `Vec`s is created). `NetRanked.lean`: `Ranked::new`.
+  Not proved yet: `step_refines` and `next_refines` for `translated`, so
+  containment over the translation is not proved yet.
 
   **The trusted part.** The edge code that moves bytes between a gateway
   port and real sockets (or a guest's card) is not translated and is outside
