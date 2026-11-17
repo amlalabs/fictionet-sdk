@@ -352,10 +352,12 @@ fn help() -> io::Result<()> {
         translation as aeneas --check does, builds the crate's Lean default targets\n\
         and those of every Lean package that requires one of those verification\n\
         folders, directly or through another package, as the lakefiles' require lines\n\
-        say. A package is built after the packages it requires, and is not built when\n\
-        one of them failed. Warnings fail a build, so a sorry does too. Each translation\n\
+        say. A package passes only when its required packages pass too.\n\
+        Warnings fail a build, so a sorry does too. Each translation\n\
         and package prints one line; any failure makes the command exit nonzero.\n\
-        Builds share one Lake process, started only after an input cache miss.\n\
+        Cache misses build together in one Lake job graph and one process.\n\
+        XTASK_LAKE_JOBS caps Lake worker threads (and concurrent Lean builds).\n\
+        It must be a positive integer; unset uses Lake's default concurrency.\n\
         A package is not built again when, since its last passing build, nothing has\n\
         changed in its folder (all files but hidden folders and target), in the folders\n\
         outside the workspace it requires (the Aeneas library: its sources, lakefile,\n\
@@ -1696,23 +1698,70 @@ fn verify(
         found: HashMap::new(),
         outside: HashMap::new(),
     };
-    let mut session = None;
-    let result = verify_packages(&mut inputs, target, force, &chosen, |folder, log| {
-        let session = session.get_or_insert_with(|| {
-            LakeSession::start(root, target, &lake, &packages, &chosen)
-                .map_err(|error| error.to_string())
-        });
-        match session {
-            Ok(session) => session.build(&root.join(folder), log),
-            Err(error) => Err(Error::other(error.as_str())),
-        }
-    });
+    let result = verify_lake_packages(&mut inputs, target, force, &chosen);
     failed |= result.is_err();
     if failed {
         Err(Error::other("verification failed"))
     } else {
         Ok(())
     }
+}
+
+fn verify_lake_packages(
+    inputs: &mut LakeInputs<'_>,
+    target: &Path,
+    force: bool,
+    chosen: &[&Package],
+) -> io::Result<()> {
+    let root = inputs.root;
+    let lake = inputs.lake;
+    let packages = inputs.packages;
+    verify_lake_packages_with(inputs, target, force, chosen, |pending| {
+        LakeSession::start(root, target, lake, packages, chosen)?.builds(pending)
+    })
+}
+
+fn verify_lake_packages_with(
+    inputs: &mut LakeInputs<'_>,
+    target: &Path,
+    force: bool,
+    chosen: &[&Package],
+    build: impl FnOnce(&[(PathBuf, PathBuf)]) -> io::Result<Vec<io::Result<()>>>,
+) -> io::Result<()> {
+    let mut pending = Vec::new();
+    for package in chosen {
+        let name = package.folder.to_string_lossy().replace('/', "-");
+        let digest = inputs.digest(&package.folder)?;
+        let stored = optional(fs::read(target.join("lake-passed").join(&name)))?;
+        if force || stored.as_deref() != Some(digest.as_bytes()) {
+            pending.push((
+                inputs.root.join(&package.folder),
+                target.join("lake-logs").join(name + ".log"),
+            ));
+        }
+    }
+    let root = inputs.root;
+    let mut build = Some(build);
+    let mut results = None;
+    verify_packages(inputs, target, force, chosen, |folder, _| {
+        let results = results.get_or_insert_with(|| {
+            build.take().expect("one Lake build")(&pending)
+                .map(|results| {
+                    pending
+                        .iter()
+                        .map(|(folder, _)| folder.clone())
+                        .zip(results)
+                        .collect::<HashMap<_, _>>()
+                })
+                .map_err(|error| format!("Lake failed; {error}"))
+        });
+        match results {
+            Ok(results) => results
+                .remove(&root.join(folder))
+                .unwrap_or_else(|| Err(Error::other("Lake omitted a package result"))),
+            Err(error) => Err(Error::other(error.as_str())),
+        }
+    })
 }
 
 /// One Lake process, requested only after the first input cache miss.
@@ -1785,6 +1834,14 @@ impl LakeSession {
                 .as_nanos()
         );
         let mut command = scoped(lake, "16G");
+        if let Some(jobs) = env::var_os("XTASK_LAKE_JOBS") {
+            let jobs = jobs
+                .to_str()
+                .and_then(|jobs| jobs.parse::<u32>().ok())
+                .filter(|jobs| *jobs > 0)
+                .ok_or_else(|| Error::other("XTASK_LAKE_JOBS must be a positive integer"))?;
+            command.env("LEAN_NUM_THREADS", jobs.to_string());
+        }
         command
             .current_dir(&dir)
             .args(["script", "run", "verify"])
@@ -1862,30 +1919,44 @@ impl LakeSession {
         ))
     }
 
-    fn build(&mut self, folder: &Path, log: &Path) -> io::Result<()> {
-        fs::write(log, [])?;
+    fn builds(&mut self, requests: &[(PathBuf, PathBuf)]) -> io::Result<Vec<io::Result<()>>> {
         let input = self
             .input
             .as_mut()
             .ok_or_else(|| Error::other("Lake stopped"))?;
-        for path in [folder, log] {
-            let path = path
-                .to_str()
-                .ok_or_else(|| Error::other("Lake path is not UTF-8"))?;
-            if path.contains('\n') {
-                return Err(Error::other("Lake path contains a newline"));
+        for (folder, log) in requests {
+            fs::write(log, [])?;
+            for path in [folder, log] {
+                let path = path
+                    .to_str()
+                    .ok_or_else(|| Error::other("Lake path is not UTF-8"))?;
+                if path.contains('\n') {
+                    return Err(Error::other("Lake path contains a newline"));
+                }
+                writeln!(input, "{path}")?;
             }
-            writeln!(input, "{path}")?;
         }
+        writeln!(input)?;
         input.flush()?;
-        let result = match self.reply(log)?.as_str() {
-            "ok" => Ok(()),
-            "error" => Err(self.failure(log)),
-            _ => Err(self.failure(&self.startup)),
-        };
-        let (_, tail) = diagnostics(BufReader::new(fs::File::open(log)?))?;
-        fs::write(log, tail)?;
-        result
+        let mut results = Vec::new();
+        for (_, log) in requests {
+            let result = match self.reply(log)?.as_str() {
+                "ok" => Ok(()),
+                "error" => Err(self.failure(log)),
+                _ => Err(self.failure(&self.startup)),
+            };
+            let (_, tail) = diagnostics(BufReader::new(fs::File::open(log)?))?;
+            fs::write(log, tail)?;
+            results.push(result);
+        }
+        Ok(results)
+    }
+
+    #[cfg(test)]
+    fn build(&mut self, folder: &Path, log: &Path) -> io::Result<()> {
+        self.builds(&[(folder.to_owned(), log.to_owned())])?
+            .pop()
+            .ok_or_else(|| Error::other("Lake omitted a package result"))?
     }
 }
 
@@ -2585,6 +2656,125 @@ mod tests {
         assert_ne!(digest(Path::new("/other/lake"))?, last, "another lake");
         fs::remove_dir_all(root)?;
         fs::remove_dir_all(library)
+    }
+
+    #[test]
+    fn one_lake_build_keeps_package_failures_and_cached_successes() -> io::Result<()> {
+        let root = scratch("lake-batch")?;
+        let toolchain = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
+        )?;
+        for (folder, config, module, source) in [
+            (
+                "shared",
+                "package shared\n",
+                "Shared",
+                "import Lean\nrun_cmd Lean.logWarning \"shared warning\"\n",
+            ),
+            (
+                "first",
+                "require shared from \"../shared\"\npackage first\n",
+                "First",
+                "import Shared\n",
+            ),
+            (
+                "second",
+                "require shared from \"../shared\"\npackage second\n",
+                "Second",
+                "import Shared\n",
+            ),
+            (
+                "broken",
+                "package broken\n@[default_target] lean_lib Proof\n",
+                "Translation",
+                "def value := 0\n",
+            ),
+            (
+                "dependent",
+                "require broken from \"../broken\"\npackage dependent\n",
+                "Dependent",
+                "def value := 0\n",
+            ),
+            (
+                "good",
+                "package good\n@[default_target] lean_lib Proof\n",
+                "Good",
+                "def value := 0\n",
+            ),
+        ] {
+            write(
+                &root.join(folder).join("lakefile.lean"),
+                &format!(
+                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
+                ),
+            )?;
+            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            write(&root.join(folder).join(format!("{module}.lean")), source)?;
+        }
+        write(
+            &root.join("broken/Proof.lean"),
+            "example : False := missingProof\n",
+        )?;
+        write(&root.join("good/Good.lean"), "import Proof\n")?;
+        write(
+            &root.join("good/Proof.lean"),
+            "example : True := True.intro\n",
+        )?;
+        let packages = packages(&root)?;
+        let chosen: Vec<_> = packages
+            .iter()
+            .filter(|package| package.folder != Path::new("shared"))
+            .collect();
+        let output = root.join("target");
+        let lake = lake();
+        let run = |expected: &[&str]| -> io::Result<()> {
+            let mut inputs = LakeInputs {
+                root: &root,
+                packages: &packages,
+                lake: &lake,
+                found: HashMap::new(),
+                outside: HashMap::new(),
+            };
+            let mut calls = 0;
+            let result =
+                verify_lake_packages_with(&mut inputs, &output, false, &chosen, |pending| {
+                    calls += 1;
+                    assert_eq!(
+                        pending
+                            .iter()
+                            .map(|(folder, _)| folder
+                                .strip_prefix(&root)
+                                .unwrap()
+                                .to_str()
+                                .unwrap())
+                            .collect::<Vec<_>>(),
+                        expected
+                    );
+                    LakeSession::start(&root, &output, &lake, &packages, &chosen)?.builds(pending)
+                });
+            assert_eq!(calls, usize::from(!expected.is_empty()));
+            result
+        };
+        assert!(run(&["broken", "dependent", "first", "good", "second"]).is_err());
+        assert!(output.join("lake-passed/good").is_file());
+        for folder in ["broken", "dependent", "first", "second"] {
+            assert!(!output.join("lake-passed").join(folder).exists());
+        }
+        for folder in ["first", "second"] {
+            assert!(
+                fs::read_to_string(output.join("lake-logs").join(format!("{folder}.log")))?
+                    .contains("shared warning")
+            );
+        }
+        assert!(fs::read_to_string(output.join("lake-logs/broken.log"))?.contains("missingProof"));
+        write(&root.join("shared/Shared.lean"), "def value := 0\n")?;
+        write(
+            &root.join("broken/Proof.lean"),
+            "example : True := True.intro\n",
+        )?;
+        run(&["broken", "dependent", "first", "second"])?;
+        run(&[])?;
+        fs::remove_dir_all(root)
     }
 
     #[test]
