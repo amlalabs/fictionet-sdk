@@ -1,0 +1,255 @@
+import MptcpEngineSpec
+
+/-!
+# The MPTCP engine obligations can all be met
+
+`MptcpEngine.Interface.obligations_of_spec` meets the whole `Obligations`
+structure with the spec's own engine, given a codec that meets
+`CodecObligations` and an entropy service that meets
+`RandomSourceHardToGuess`. This file supplies both, so the witness carries no
+hypothesis:
+
+* the codec reads with the protocol spec's `decode` and writes, for each value
+  that has an encoding meeting every sender rule (`Encodes`), one such encoding
+  (`encChoice`);
+* the entropy service for `d` key draws has one equally likely seed for each
+  choice of `d` keys and `d` nonces (`Seed d`), and draw `n` reads the seed's
+  `n`-th key and nonce (`source`). RFC 8684 §3.1: "The key MUST be hard to
+  guess": whatever a guesser does with the keys before draw `n` and with every
+  nonce, it hits key `n` for at most one seed in 2^64 (`hardToGuess`).
+
+`satisfiable` is the witness for every configuration and every number of key
+draws. The examples at the end show that it is not vacuous: the source's keys
+differ between seeds, a guess at the first key hits exactly one seed in 2^64
+when there is one draw, the engine takes an RFC 8684 §3.1 Figure 4 SYN as a
+segment with its MP_CAPABLE, and it writes the MP_TCPRST that refuses an
+unknown-token JOIN (RFC 8684 §3.2).
+-/
+
+namespace MptcpEngine.Interface.Satisfiable
+
+open MptcpSpec MptcpSpec.Interface MptcpEngine MptcpEngine.Interface
+
+/-- `UInt64` is `Fin (2 ^ 64)`. -/
+def uint64Equiv : UInt64 ≃ Fin (2 ^ 64) where
+  toFun x := x.toFin
+  invFun f := UInt64.ofFin f
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- `UInt32` is `Fin (2 ^ 32)`. -/
+def uint32Equiv : UInt32 ≃ Fin (2 ^ 32) where
+  toFun x := x.toFin
+  invFun f := UInt32.ofFin f
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+instance : Fintype UInt64 := Fintype.ofEquiv _ uint64Equiv.symm
+instance : Fintype UInt32 := Fintype.ofEquiv _ uint32Equiv.symm
+
+theorem card_uint64 : Fintype.card UInt64 = 2 ^ 64 := by
+  rw [Fintype.card_congr uint64Equiv, Fintype.card_fin]
+
+theorem card_uint32 : Fintype.card UInt32 = 2 ^ 32 := by
+  rw [Fintype.card_congr uint32Equiv, Fintype.card_fin]
+
+/-! ## The codec -/
+
+/-- The encoder: for a value with an encoding that meets every sender rule
+(`Encodes`), one such encoding; for any other value, nothing. -/
+noncomputable def encChoice : Encoder := fun ctx m =>
+  open Classical in
+  if h : ∃ b, Encodes ctx m b then some (Classical.choose h) else none
+
+theorem codec : CodecObligations decode encChoice where
+  decoder _ _ := rfl
+  encodeSound ctx m b h := by
+    unfold encChoice at h
+    split at h
+    · next hb =>
+      cases h
+      exact Classical.choose_spec hb
+    · cases h
+  encodeComplete ctx m h := by
+    simp [encChoice, h]
+
+/-! ## The entropy service -/
+
+/-- A seed for `d` draws: the `d` keys and `d` nonces it gives. -/
+abbrev Seed (d : Nat) := Fin d → UInt64 × UInt32
+
+/-- Draw `n` of a seed reads its `n`-th key and nonce. Past the `d` draws the
+source gives 0; `RandomSourceHardToGuess` says nothing about those draws. -/
+def source (d : Nat) (x : Seed d) : RandomSource where
+  keys n := if h : n < d then (x ⟨n, h⟩).1 else 0
+  nonces n := if h : n < d then (x ⟨n, h⟩).2 else 0
+
+/-- Every seed, each once: the seeds are equally likely. -/
+noncomputable def seeds (d : Nat) : List (Seed d) := (Finset.univ : Finset (Seed d)).toList
+
+theorem length_filter_toList {α : Type} (s : Finset α) (p : α → Bool) :
+    (s.toList.filter p).length = (s.filter fun x => p x = true).card := by
+  rw [Finset.card_def, Finset.filter_val, ← Finset.coe_toList s, Multiset.filter_coe,
+    Multiset.coe_card]
+  simp
+
+theorem card_seed (d : Nat) : Fintype.card (Seed d) = (2 ^ 64 * 2 ^ 32) ^ d := by
+  simp [Fintype.card_prod, card_uint64, card_uint32]
+
+/-- Two seeds that are in the guessing set of draw `n` and agree on every
+nonce and on every key but the `n`-th are the same seed: the guess fixes the
+`n`-th key from the others. -/
+theorem guess_injective (d n : Nat) (hn : n < d)
+    (guess : (Nat → Option UInt64) → (Nat → UInt32) → UInt64) (x y : Seed d)
+    (hx : guess (fun i => if i < n then some ((source d x).keys i) else none)
+      (source d x).nonces = (source d x).keys n)
+    (hy : guess (fun i => if i < n then some ((source d y).keys i) else none)
+      (source d y).nonces = (source d y).keys n)
+    (hnonce : ∀ i, (x i).2 = (y i).2) (hkey : ∀ i : Fin d, i.val ≠ n → (x i).1 = (y i).1) :
+    x = y := by
+  have hprefix : (fun i => if i < n then some ((source d x).keys i) else none) =
+      (fun i => if i < n then some ((source d y).keys i) else none) := by
+    funext i
+    by_cases hi : i < n
+    · have hid : i < d := lt_trans hi hn
+      simp only [hi, ↓reduceIte, source, hid, ↓reduceDIte]
+      rw [hkey ⟨i, hid⟩ (Nat.ne_of_lt hi)]
+    · simp [hi]
+  have hnonces : (source d x).nonces = (source d y).nonces := by
+    funext i
+    simp only [source]
+    split
+    · rw [hnonce]
+    · rfl
+  have hk : (x ⟨n, hn⟩).1 = (y ⟨n, hn⟩).1 := by
+    have h1 : (source d x).keys n = (source d y).keys n := by
+      rw [← hx, ← hy, hprefix, hnonces]
+    simpa [source, hn] using h1
+  funext i
+  refine Prod.ext ?_ (hnonce i)
+  by_cases hi : i.val = n
+  · have : i = ⟨n, hn⟩ := Fin.ext hi
+    subst this
+    exact hk
+  · exact hkey i hi
+
+/-- RFC 8684 §3.1, "The key MUST be hard to guess": the source over `seeds d`
+meets `RandomSourceHardToGuess` for its `d` draws. -/
+theorem hardToGuess (d : Nat) : RandomSourceHardToGuess (seeds d) d (source d) := by
+  unfold RandomSourceHardToGuess keysHardToGuess
+  refine ⟨?_, ?_⟩
+  · intro h
+    have : (Finset.univ : Finset (Seed d)) = ∅ := Finset.toList_eq_nil.mp h
+    exact (Finset.univ_nonempty (α := Seed d)).ne_empty this
+  · intro n hn guess
+    obtain ⟨m, rfl⟩ : ∃ m, d = m + 1 := ⟨d - 1, by omega⟩
+    let P : Seed (m + 1) → Bool := fun x =>
+      guess (fun i => if i < n then some ((source (m + 1) x).keys i) else none)
+        (source (m + 1) x).nonces == (source (m + 1) x).keys n
+    let f : Seed (m + 1) → (Fin (m + 1) → UInt32) × ({i : Fin (m + 1) // i.val ≠ n} → UInt64) :=
+      fun x => (fun i => (x i).2, fun i => (x i.1).1)
+    have hcard : (Finset.univ.filter fun x => P x = true).card ≤
+        Fintype.card ((Fin (m + 1) → UInt32) × ({i : Fin (m + 1) // i.val ≠ n} → UInt64)) := by
+      rw [← Finset.card_univ]
+      refine Finset.card_le_card_of_injOn f (fun _ _ => Finset.mem_univ _) ?_
+      intro x hx y hy hxy
+      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq, P,
+        beq_iff_eq] at hx hy
+      have h1 := congrArg Prod.fst hxy
+      have h2 := congrArg Prod.snd hxy
+      exact guess_injective (m + 1) n hn guess x y hx hy (fun i => congrFun h1 i)
+        (fun i hi => congrFun h2 ⟨i, hi⟩)
+    have hsub : Fintype.card {i : Fin (m + 1) // i.val ≠ n} = m := by
+      have : Fintype.card {i : Fin (m + 1) // i.val ≠ n} =
+          Fintype.card {i : Fin (m + 1) // i ≠ ⟨n, hn⟩} :=
+        Fintype.card_congr (Equiv.subtypeEquivRight fun i => by
+          constructor
+          · intro h he; exact h (congrArg Fin.val he)
+          · intro h he; exact h (Fin.ext he))
+      rw [this, Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique]
+      simp
+    have htarget : Fintype.card ((Fin (m + 1) → UInt32) × ({i : Fin (m + 1) // i.val ≠ n} → UInt64)) =
+        (2 ^ 32) ^ (m + 1) * (2 ^ 64) ^ m := by
+      rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, hsub, Fintype.card_fin,
+        card_uint32, card_uint64]
+    change ((seeds (m + 1)).filter P).length * 2 ^ 64 ≤ (seeds (m + 1)).length
+    rw [seeds, length_filter_toList, Finset.length_toList, Finset.card_univ, card_seed]
+    calc (Finset.univ.filter fun x => P x = true).card * 2 ^ 64
+        ≤ (2 ^ 32) ^ (m + 1) * (2 ^ 64) ^ m * 2 ^ 64 :=
+          Nat.mul_le_mul_right _ (htarget ▸ hcard)
+      _ = (2 ^ 64 * 2 ^ 32) ^ (m + 1) := by
+        simp only [← pow_mul, ← pow_add]
+        congr 1
+        ring
+
+/-! ## The witness -/
+
+/-- The spec's own engine with this codec and entropy service. -/
+noncomputable def impl (d : Nat) : Impl State (Seed d) :=
+  specImpl decode encChoice (seeds d) (source d)
+
+/-- Every obligation of `Obligations` holds at once, for every configuration
+`c` and every number of key draws `d`, with no hypothesis. -/
+theorem satisfiable (c : Config) (d : Nat) : Obligations c d (impl d) :=
+  obligations_of_spec codec c d (seeds d) (source d) (hardToGuess d)
+
+/-! ## Not vacuous -/
+
+namespace Examples
+
+-- The keys differ between seeds: two seeds give different first keys.
+example : (source 1 fun _ => (0, 0)).keys 0 ≠ (source 1 fun _ => (1, 0)).keys 0 := by decide
+
+-- With one draw there are 2^96 seeds, and the guess "the first key is 0"
+-- hits exactly the 2^32 seeds whose key is 0: one seed in 2^64.
+example : Fintype.card (Seed 1) = 2 ^ 96 := by rw [card_seed]; norm_num
+example : (Finset.univ.filter fun x : Seed 1 => (source 1 x).keys 0 = 0).card = 2 ^ 32 := by
+  have e : {x : Seed 1 // (source 1 x).keys 0 = 0} ≃ UInt32 :=
+    { toFun := fun x => (x.1 0).2
+      invFun := fun v => ⟨fun _ => (0, v), rfl⟩
+      left_inv := fun x => by
+        obtain ⟨x, hx⟩ := x
+        apply Subtype.ext
+        funext i
+        have hi : i = 0 := Subsingleton.elim _ _
+        subst hi
+        simp only [source, Nat.lt_one_iff, ↓reduceDIte] at hx
+        exact Prod.ext hx.symm rfl
+      right_inv := fun _ => rfl }
+  rw [← Fintype.card_subtype, Fintype.card_congr e, card_uint32]
+
+-- RFC 8684 §3.1 Figure 4: a SYN with MP_CAPABLE (v1, H) beside an MSS option.
+private def synSegment : TcpSpec.Segment :=
+  { header := { seq := 1000, flags := { syn := true } },
+    options := [.mss 1460, .unknown 30 [1, 1]] }
+
+private def tuple : Tuple := ⟨⟨.v4 [192, 0, 2, 2], 443⟩, ⟨.v4 [192, 0, 2, 1], 1234⟩⟩
+
+-- The engine takes the SYN as a segment that carries the MP_CAPABLE.
+example (d : Nat) (sub : Subflow) : (impl d).receive sub synSegment =
+    some (segmentOf sub synSegment [.capable (.synV1 1 ⟨false, false, 1⟩)]) := by
+  have hraw : rawOptions synSegment = [[30, 4, 1, 1]] := by decide
+  have hdec : decode (tcpFlags synSegment) [30, 4, 1, 1] =
+      .ok (.capable (.synV1 1 ⟨false, false, 1⟩)) := by decide
+  have hof : ofWire (.capable (.synV1 1 ⟨false, false, 1⟩)) =
+      some (.capable (.synV1 1 ⟨false, false, 1⟩)) := by decide
+  have hc : ¬ ∃ b ∈ rawOptions synSegment, ∃ e, decode (tcpFlags synSegment) b = .error e ∧
+      ¬ CapableErrorReaction (tcpFlags synSegment) e .ignoreOption := by
+    rintro ⟨b, hb, e, he, -⟩
+    rw [hraw, List.mem_singleton] at hb
+    subst hb
+    rw [hdec] at he
+    cases he
+  change receiveWith decode sub synSegment = _
+  unfold receiveWith
+  rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
+  simp only [hraw, List.filterMap_cons, hdec, hof, List.filterMap_nil]
+
+-- RFC 8684 §3.2: the engine writes the MP_TCPRST that refuses an
+-- unknown-token JOIN.
+example (d : Nat) : ((impl d).send (refusalSegment tuple)).isSome := by
+  exact (satisfiable {} d).sendComplete _ ⟨_, refusal_sendWire tuple⟩
+
+end Examples
+
+end MptcpEngine.Interface.Satisfiable
