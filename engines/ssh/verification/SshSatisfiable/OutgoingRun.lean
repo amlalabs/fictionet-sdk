@@ -31,7 +31,7 @@ theorem local_global_valid : config.codec.messageSendValid (.globalRequest true 
 theorem local_global_enqueued : impl.step (config, s20) (.globalRequest true global) =
     some (.none, (config, localGlobalQueued)) := by
   have step := EngineStep.globalRequest (c := config) s20 true global
-    (by decide +kernel) (by decide +kernel) (by intro _; decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
     local_global_valid (by decide +kernel)
   apply chosen_transition (Transition.step _ _ _ config_valid step)
   intro o t transition
@@ -86,11 +86,51 @@ theorem local_global_reachable : Engine.Reachable impl config (config, localGlob
     local_global_reply_received) local_global_reply_processed)
     local_global_result_delivered.1) local_global_result_delivered.2.1
 
+noncomputable def localNoReplyQueued : State :=
+  { s20 with ready := s20.ready ++ [.globalRequest false global] }
+
+noncomputable def localNoReplySent : State := SshSpec.flushService config localNoReplyQueued
+
+theorem local_no_reply_valid : config.codec.messageSendValid (.globalRequest false global) = true :=
+  (services.messageSendValid _).mpr (by
+    refine ⟨Or.inl rfl, ?_⟩
+    dsimp only [Msg.SendValid, GlobalReq.SendValid, global]
+    decide +kernel)
+
+theorem local_no_reply_enqueued : impl.step (config, s20) (.globalRequest false global) =
+    some (.none, (config, localNoReplyQueued)) := by
+  have step := EngineStep.globalRequest (c := config) s20 false global
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    local_no_reply_valid (by decide +kernel)
+  apply chosen_transition (Transition.step _ _ _ config_valid step)
+  intro o t transition
+  cases transition with
+  | step _ _ _ enabled => cases enabled; exact ⟨rfl, rfl⟩
+  | refused _ _ _ disabled => exact False.elim (disabled ⟨_, step⟩)
+  | silentFailure _ _ _ _ _ _ _ _ input => simp at input
+
+theorem local_no_reply_sent : impl.step (config, localNoReplyQueued) .flushService =
+    some (.none, (config, localNoReplySent)) :=
+  flush_service_step localNoReplyQueued (.globalRequest false global) []
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) local_no_reply_valid (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+theorem local_no_reply_slots : pendingGlobalReplies localNoReplyQueued = 1 ∧
+    pendingGlobalReplies localNoReplySent = 0 := by decide +kernel
+
+theorem local_no_reply_reachable : Engine.Reachable impl config (config, localNoReplySent) :=
+  .step (.step (reachable 20 (by decide)) local_no_reply_enqueued) local_no_reply_sent
+
 #print axioms local_global_enqueued
 #print axioms local_global_sent
 #print axioms local_global_reply_decoded
 #print axioms local_global_slots
 #print axioms local_global_result_delivered
 #print axioms local_global_reachable
+#print axioms local_no_reply_enqueued
+#print axioms local_no_reply_sent
+#print axioms local_no_reply_slots
+#print axioms local_no_reply_reachable
 
 end SshSpec.Satisfiable.Session

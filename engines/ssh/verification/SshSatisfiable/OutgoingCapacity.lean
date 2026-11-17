@@ -7,22 +7,22 @@ open Ssh SshSpec
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
-@[simp] theorem globals_nil : wantReplyGlobals [] = [] := rfl
+@[simp] theorem globals_nil : globalRequests [] = [] := rfl
 
 @[simp] theorem globals_append (xs ys : List Msg) :
-    wantReplyGlobals (xs ++ ys) = wantReplyGlobals xs ++ wantReplyGlobals ys :=
+    globalRequests (xs ++ ys) = globalRequests xs ++ globalRequests ys :=
   List.filterMap_append
 
 theorem globals_cons (m : Msg) (xs : List Msg) :
-    wantReplyGlobals (m :: xs) = wantReplyGlobals [m] ++ wantReplyGlobals xs := by
+    globalRequests (m :: xs) = globalRequests [m] ++ globalRequests xs := by
   exact globals_append [m] xs
 
 @[simp] theorem requestReply_globals (peer : UInt32) (reply accepted : Bool) :
-    wantReplyGlobals (requestReply peer reply accepted) = [] := by
+    globalRequests (requestReply peer reply accepted) = [] := by
   cases reply <;> cases accepted <;> rfl
 
 @[simp] theorem requestReplies_globals (peer : UInt32) (qs : List PendingRequest) :
-    wantReplyGlobals ((qs.map (fun q => requestReply peer q.wantReply false)).flatten) = [] := by
+    globalRequests ((qs.map (fun q => requestReply peer q.wantReply false)).flatten) = [] := by
   induction qs with
   | nil => rfl
   | cons q qs ih => simp [List.flatten_cons, ih]
@@ -55,7 +55,7 @@ theorem disconnect_le (s : State) (r : UInt32) :
 
 @[simp] theorem beginExchange_count (c : Config) (s : State) :
     pendingGlobalReplies (beginExchange c s) = pendingGlobalReplies s := by
-  simp [pendingGlobalReplies, beginExchange, wantReplyGlobals]
+  simp [pendingGlobalReplies, beginExchange, globalRequests]
 
 @[simp] theorem finishExchange_count (s : State) :
     pendingGlobalReplies (finishExchange s) = pendingGlobalReplies s := by
@@ -74,7 +74,7 @@ theorem receiveDh_le (c : Config) (s : State) (e : Int) :
   repeat' (split <;> try dsimp only)
   all_goals first
     | exact disconnect_le _ _
-    | simp [pendingGlobalReplies, wantReplyGlobals]
+    | simp [pendingGlobalReplies, globalRequests]
 
 theorem receiveNewkeys_le (s : State) :
     pendingGlobalReplies (receiveNewkeys s) ≤ pendingGlobalReplies s := by
@@ -90,7 +90,7 @@ theorem receiveKexinit_le (c : Config) (s : State) (k : KexInit) (bytes : Bytes)
   unfold receiveKexinit
   repeat' (split <;> try dsimp only)
   all_goals try rw [disconnect_count]
-  all_goals simp [pendingGlobalReplies, beginExchange, wantReplyGlobals]
+  all_goals simp [pendingGlobalReplies, beginExchange, globalRequests]
   all_goals omega
 
 theorem queueGlobal_count (c : Config) (s : State) (reply : Bool) (r : GlobalReq) :
@@ -98,7 +98,7 @@ theorem queueGlobal_count (c : Config) (s : State) (reply : Bool) (r : GlobalReq
   unfold queueGlobal
   dsimp only
   repeat' split
-  all_goals simp [pendingGlobalReplies, wantReplyGlobals]
+  all_goals simp [pendingGlobalReplies, globalRequests]
 
 theorem queueChannelRequest_count (c : Config) (s : State) (ch : Channel) (reply : Bool) (r : ChanReq) :
     pendingGlobalReplies (queueChannelRequest c s ch reply r) = pendingGlobalReplies s := by
@@ -111,37 +111,37 @@ theorem closeChannel_count (s : State) (ch : Channel) :
     pendingGlobalReplies (closeChannel s ch) = pendingGlobalReplies s := by
   simp only [closeChannel, pendingGlobalReplies, putChannel, globals_append,
     requestReplies_globals]
-  simp [wantReplyGlobals]
+  simp [globalRequests]
 
 def keepOnClose (peer : UInt32) : Msg → Bool
   | .channelData r .. | .channelExtendedData r .. | .channelRequest r .. => r != peer
   | _ => true
 
 theorem filter_channel_globals (peer : UInt32) (messages : List Msg) :
-    wantReplyGlobals (messages.filter (keepOnClose peer)) = wantReplyGlobals messages := by
+    globalRequests (messages.filter (keepOnClose peer)) = globalRequests messages := by
   induction messages with
   | nil => rfl
   | cons m messages ih =>
     cases m
     case globalRequest reply r =>
-      cases reply <;> simpa [List.filter_cons, keepOnClose, wantReplyGlobals] using ih
+      cases reply <;> simpa [List.filter_cons, keepOnClose, globalRequests] using ih
     case channelData recipient data =>
       cases same : (recipient != peer) <;>
-        simpa [List.filter_cons, keepOnClose, same, wantReplyGlobals] using ih
+        simpa [List.filter_cons, keepOnClose, same, globalRequests] using ih
     case channelExtendedData recipient code data =>
       cases same : (recipient != peer) <;>
-        simpa [List.filter_cons, keepOnClose, same, wantReplyGlobals] using ih
+        simpa [List.filter_cons, keepOnClose, same, globalRequests] using ih
     case channelRequest recipient reply request =>
       cases same : (recipient != peer) <;>
-        simpa [List.filter_cons, keepOnClose, same, wantReplyGlobals] using ih
-    all_goals simpa [List.filter_cons, keepOnClose, wantReplyGlobals] using ih
+        simpa [List.filter_cons, keepOnClose, same, globalRequests] using ih
+    all_goals simpa [List.filter_cons, keepOnClose, globalRequests] using ih
 
 theorem receiveClose_count (s : State) (ch : Channel) :
     pendingGlobalReplies (receiveClose s ch) = pendingGlobalReplies s := by
   unfold receiveClose
   rw [closeChannel_count]
-  change s.globalOut.length + (wantReplyGlobals (s.ready.filter (keepOnClose ch.peer))).length +
-    (wantReplyGlobals s.transportReady).length = pendingGlobalReplies s
+  change s.globalOut.length + (globalRequests (s.ready.filter (keepOnClose ch.peer))).length +
+    (globalRequests s.transportReady).length = pendingGlobalReplies s
   rw [filter_channel_globals]
   rfl
 
@@ -159,7 +159,7 @@ theorem receiveOpen_le (c : Config) (s : State) (peer window maxPacket : UInt32)
   repeat' (split <;> try dsimp only)
   all_goals first
     | exact disconnect_le _ _
-    | simp [pendingGlobalReplies, putChannel, wantReplyGlobals]
+    | simp [pendingGlobalReplies, putChannel, globalRequests]
 
 theorem receiveConfirmation_le (c : Config) (s : State) (id peer window maxPacket : UInt32) (bytes : Bytes) :
     pendingGlobalReplies (receiveConfirmation c s id peer window maxPacket bytes) ≤ pendingGlobalReplies s := by
@@ -167,7 +167,7 @@ theorem receiveConfirmation_le (c : Config) (s : State) (id peer window maxPacke
   repeat' split
   all_goals first
     | exact disconnect_le _ _
-    | simp [pendingGlobalReplies, wantReplyGlobals]
+    | simp [pendingGlobalReplies, globalRequests]
 
 theorem receiveRequestReply_le (c : Config) (s : State) (ch : Channel) (accepted : Bool) :
     pendingGlobalReplies (receiveRequestReply c s ch accepted) ≤ pendingGlobalReplies s := by
@@ -224,7 +224,7 @@ theorem authenticate_le (c : Config) (s : State) (u service : Bytes) (method : A
     pendingGlobalReplies (authenticate c s u service method) ≤ pendingGlobalReplies s := by
   simp only [authenticate, authResult, authReply]
   repeat' (split <;> try dsimp only)
-  all_goals simp [pendingGlobalReplies, wantReplyGlobals, List.filterMap_append]
+  all_goals simp [pendingGlobalReplies, globalRequests, List.filterMap_append]
 
 theorem process_le (c : Config) (s : State) :
     pendingGlobalReplies (process c s) ≤ pendingGlobalReplies s := by
@@ -234,7 +234,7 @@ theorem process_le (c : Config) (s : State) :
     | exact connectionMessage_le _ _ _
     | exact authenticate_le _ _ _ _ _
     | exact disconnect_le _ _
-    | simp [pendingGlobalReplies, wantReplyGlobals]
+    | simp [pendingGlobalReplies, globalRequests]
 
 theorem receive_le (c : Config) (s : State) (p : Received) :
     pendingGlobalReplies (SshSpec.receive c s p) ≤ pendingGlobalReplies s := by
@@ -258,7 +258,7 @@ theorem receive_le (c : Config) (s : State) (p : Received) :
 
 theorem sentEffects_le (c : Config) (s : State) (m : Message) :
     pendingGlobalReplies (sentEffects c s m) ≤
-      pendingGlobalReplies s + (wantReplyGlobals [m]).length := by
+      pendingGlobalReplies s + (globalRequests [m]).length := by
   unfold sentEffects
   repeat' (split <;> try dsimp only)
   all_goals try rw [finishExchange_count]
@@ -266,7 +266,7 @@ theorem sentEffects_le (c : Config) (s : State) (m : Message) :
   all_goals try rw [stop_count]
   all_goals first
     | exact receiveDh_le c _ _
-    | simp_all [pendingGlobalReplies, putChannel, wantReplyGlobals]
+    | simp_all [pendingGlobalReplies, putChannel, globalRequests]
   all_goals omega
 
 theorem flushTransport_le (c : Config) (s : State) :
@@ -277,7 +277,7 @@ theorem flushTransport_le (c : Config) (s : State) :
   · rename_i m tail head
     have effect := sentEffects_le c (emit { s with transportReady := tail } m) m
     have conserved : pendingGlobalReplies (emit { s with transportReady := tail } m) +
-        (wantReplyGlobals [m]).length = pendingGlobalReplies s := by
+        (globalRequests [m]).length = pendingGlobalReplies s := by
       simp only [pendingGlobalReplies, emit, head]
       rw [globals_cons m tail]
       simp only [List.length_append]
@@ -292,7 +292,7 @@ theorem flushService_le (c : Config) (s : State) :
   · rename_i m tail head
     have effect := sentEffects_le c (emit { s with ready := tail } m) m
     have conserved : pendingGlobalReplies (emit { s with ready := tail } m) +
-        (wantReplyGlobals [m]).length = pendingGlobalReplies s := by
+        (globalRequests [m]).length = pendingGlobalReplies s := by
       simp only [pendingGlobalReplies, emit, head]
       rw [globals_cons m tail]
       simp only [List.length_append]
@@ -329,36 +329,32 @@ theorem answerGlobal_count (c : Config) (s : State) (accepted : Bool) (allocated
     pendingGlobalReplies (answerGlobal c s accepted allocated) = pendingGlobalReplies s := by
   simp only [answerGlobal, forwardResult]
   repeat' (split <;> try dsimp only)
-  all_goals simp [pendingGlobalReplies, wantReplyGlobals]
+  all_goals simp [pendingGlobalReplies, globalRequests]
 
 theorem enqueue_global_bound (c : Config) (s : State) (reply : Bool) (r : GlobalReq)
-    (room : reply = true → pendingGlobalReplies s < c.globalLimit)
-    (bounded : pendingGlobalReplies s ≤ c.globalLimit) :
+    (room : pendingGlobalReplies s < c.globalLimit) :
     pendingGlobalReplies { s with ready := s.ready ++ [.globalRequest reply r] } ≤ c.globalLimit := by
-  cases reply
-  · simpa [pendingGlobalReplies, wantReplyGlobals, List.filterMap_append] using bounded
-  · have fits := room rfl
-    simp only [pendingGlobalReplies, wantReplyGlobals] at fits
-    simp [pendingGlobalReplies, wantReplyGlobals, List.filterMap_append]
-    omega
+  simp only [pendingGlobalReplies, globalRequests] at room
+  simp [pendingGlobalReplies, globalRequests, List.filterMap_append]
+  omega
 
 theorem sendGeneric_count (s : State) (m : Message) (kind : genericSend m = true) :
     pendingGlobalReplies { s with transportReady := s.transportReady ++ [m] } = pendingGlobalReplies s := by
   cases m <;> simp [genericSend] at kind
-  all_goals simp [pendingGlobalReplies, wantReplyGlobals]
+  all_goals simp [pendingGlobalReplies, globalRequests]
 
 theorem answerRequest_count (c : Config) (s : State) (ch : Channel) (accepted : Bool) :
     pendingGlobalReplies (answerRequest c s ch accepted) = pendingGlobalReplies s := by
   simp only [answerRequest, applyRequest, putChannel, requestReply]
   repeat' (split <;> try dsimp only)
-  all_goals simp [pendingGlobalReplies, wantReplyGlobals]
+  all_goals simp [pendingGlobalReplies, globalRequests]
 
 theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
     (step : EngineStep c s i t) (bounded : pendingGlobalReplies s ≤ c.globalLimit) :
     pendingGlobalReplies t ≤ c.globalLimit := by
   cases step
   case globalRequest reply request live service replyRoom valid fits =>
-    exact enqueue_global_bound c s reply request replyRoom bounded
+    exact enqueue_global_bound c s reply request replyRoom
   case sendGeneric m live identified kind valid fits =>
     simpa only [sendGeneric_count s m kind] using bounded
   all_goals try first
@@ -373,7 +369,7 @@ theorem step_bound (c : Config) (s : State) (i : Input) (t : State)
   all_goals simp only [pendingGlobalReplies, answerOpen, openLocal, localRequest, sendData,
     readData, reportExit, putChannel]
   all_goals repeat' (split <;> try dsimp only)
-  all_goals simp_all [pendingGlobalReplies, wantReplyGlobals]
+  all_goals simp_all [pendingGlobalReplies, globalRequests]
 
 theorem transition_bound (c : Config) (s : State) (i : Input) (o : Observation) (t : State)
     (transition : Transition c s i o t) (bounded : pendingGlobalReplies s ≤ c.globalLimit) :
@@ -400,7 +396,7 @@ def legacyEnqueue (s : State) : State :=
 
 theorem legacyEnqueue_count (s : State) :
     pendingGlobalReplies (legacyEnqueue s) = pendingGlobalReplies s + 1 := by
-  simp only [legacyEnqueue, pendingGlobalReplies, wantReplyGlobals, List.filterMap_append,
+  simp only [legacyEnqueue, pendingGlobalReplies, globalRequests, List.filterMap_append,
     List.filterMap_cons, List.filterMap_nil, List.length_append, List.length_cons, List.length_nil]
   omega
 
@@ -418,14 +414,13 @@ theorem legacy_outgoing_unbounded (s : State) (bound : Nat) :
   rw [count]
   omega
 
-theorem full_api_refused (c : Config) (valid : c.Valid) (s : State) (r : GlobalReq)
+theorem full_api_refused (c : Config) (valid : c.Valid) (s : State) (reply : Bool) (r : GlobalReq)
     (full : c.globalLimit ≤ pendingGlobalReplies s) :
-    Transition c s (.globalRequest true r) .refused s := by
+    Transition c s (.globalRequest reply r) .refused s := by
   apply Transition.refused s _ valid rfl
   rintro ⟨t, step⟩
   cases step
   rename_i live service replyRoom valid fits
-  have room := replyRoom rfl
   omega
 
 #print axioms legacy_outgoing_unbounded

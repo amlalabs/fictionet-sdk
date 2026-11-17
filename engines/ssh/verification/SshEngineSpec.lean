@@ -389,7 +389,7 @@ structure Config where
   full; do not reject a valid packet or advance its sequence number. -/
   inboxLimit : Nat := 32
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
-  our own reply-requesting global calls. Our API is busy at its bound.
+  our own global calls. Our API is busy at its bound.
   At capacity the oldest
   undecided request is refused before the new request is retained, preserving
   reply order. Trusted configuration does not consume this capacity. -/
@@ -1531,11 +1531,16 @@ flow control belongs to the provider. Packet processing and output draining
 remain available. Other retained resources need their own admission rules. -/
 def receiveRoom (c : Config) (s : State) : Prop := s.inbox.length < c.inboxLimit
 
-/-- Engine policy at the local API: queued and transmitted requests both
-spend a slot until a peer reply releases it (RFC 4254 section 4). -/
+/-- Global calls queued for transmission, including no-reply calls. -/
+def globalRequests (messages : List Message) : List GlobalReq :=
+  messages.filterMap (fun m => match m with | .globalRequest _ r => some r | _ => none)
+
+/-- Engine policy at the local API: every queued global call spends a
+slot. A sent reply-wanted call retains it until the peer reply (RFC 4254
+section 4); a no-reply call releases it when sent. -/
 def pendingGlobalReplies (s : State) : Nat :=
-  s.globalOut.length + (Ssh.wantReplyGlobals s.ready).length +
-    (Ssh.wantReplyGlobals s.transportReady).length
+  s.globalOut.length + (globalRequests s.ready).length +
+    (globalRequests s.transportReady).length
 
 /-- RFC 4253 section 7.1: first exchange follows identification; a server may send KEXINIT
 before receiving the client's line. No method is run until both identifications and
@@ -1614,7 +1619,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
   | globalRequest (s reply request) (live : s.closed = false) (service : connectionActive s = true)
-      (replyRoom : reply = true → pendingGlobalReplies s < c.globalLimit)
+      (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
