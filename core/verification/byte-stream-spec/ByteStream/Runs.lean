@@ -329,25 +329,26 @@ end Credit
 
 namespace Service
 
-/-- Progress. Every command gets an answer in every state. -/
+/-- The owned endpoint returns an admission decision for every command. -/
 theorem submit_enabled (cfg : Config) (s : State) (c : Command) :
-    ∃ o s', s.apply cfg (.submit c o) = some s' :=
-  ⟨(s.submit cfg c).1, (s.submit cfg c).2, by simp [State.apply]⟩
+    ∃ accepted, (call cfg s (.submit c)).1 = .submitted accepted := by
+  cases c <;> cases closed : s.notices.closed <;> simp [call, plan, closed]
 
-/-- Every arrival has a legal answer in every state: bytes may be left with
-the transport, an end or a failure is taken. -/
+/-- Every arrival receives an explicit ownership decision. -/
 theorem receive_enabled (cfg : Config) (s : State) (a : Arrival) :
-    ∃ taken s', s.apply cfg (.receive a taken) = some s' := by
-  cases a with
-  | bytes b => exact ⟨false, s, rfl⟩
-  | peerEnd e => exact ⟨true, _, rfl⟩
-  | fail f => exact ⟨true, _, rfl⟩
+    ∃ taken, (call cfg s (.receive a)).1 = .received taken := by
+  simp only [call, plan]
+  split
+  · exact ⟨_, rfl⟩
+  · cases a <;> exact ⟨_, rfl⟩
 
-/-- An aborted connection that is not yet closed offers `closed`: the user
-is never left waiting on a connection it destroyed. -/
-theorem aborted_offers_closed (cfg : Config) (s : State) (aborted : s.aborted = true)
-    (open_ : s.closed = false) : (s.pull cfg .closed).isSome = true := by
-  simp [State.pull, aborted, open_]
+/-- After abort, higher priority failure notices are drained before Closed. -/
+theorem aborted_offers_closed (cfg : Config) (s : State)
+    (closing : s.notices.closing = true) (failed : s.send.failed = true)
+    (live : s.notices.closed = false) (both : s.notices.failure = none)
+    (recv : s.notices.readFailure = none) (send : s.notices.writeFailure = none) :
+    (call cfg s .pull).1 = .event (some .closed) := by
+  simp [call, plan, closing, failed, live, both, recv, send]
 
 #print axioms submit_enabled
 #print axioms receive_enabled

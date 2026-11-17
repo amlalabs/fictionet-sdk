@@ -137,15 +137,19 @@ theorem reset_image (filler token : Bytes) (random : 5 ≤ filler.length)
   have firstSmall : first.toNat % 64 + 64 < 256 := by omega
   have encoded : (first % 64 + 64).toNat = first.toNat % 64 + 64 := by
     simp only [UInt8.toNat_add, UInt8.toNat_mod, UInt8.toNat_ofNat]
+    norm_num
     omega
   refine ⟨tokenSize, ?_, ?_, ?_⟩
   · simp only [resetBytes, List.length_cons, List.length_append, tokenSize] at *
     omega
-  · simp only [QuicSpec.byte0, resetBytes, List.headD_cons, encoded]
+  · change (first % 64 + 64).toNat / 64 = 1
+    rw [encoded]
     omega
   · simp only [resetBytes, List.length_cons, List.length_append, tokenSize]
     have index : rest.length + 16 + 1 - 16 = rest.length + 1 := by omega
-    rw [index, List.drop_cons, List.drop_left]
+    rw [index]
+    change (rest ++ token).drop rest.length = token
+    exact List.drop_left
 
 def ResetPrefixes (s : State) : Prop :=
   ∀ pending ∈ s.resetOutput, 5 ≤ pending.unpredictable.length
@@ -186,11 +190,11 @@ theorem reachable_statelessReset {crypto : Crypto} {port : ConnectionPort} {s af
     (reachable : Reachable crypto port s)
     (step : Step crypto port s action (.statelessReset path filler token send) after) :
     QuicSpec.StatelessResetEnc token send.bytes := by
-  have h := beforeInput_resetPrefixes (action := action) (reachable_resetPrefixes reachable)
+  have h := beforeInput_resetPrefixes (port := port) (action := action) (reachable_resetPrefixes reachable)
   cases step with
   | perform _ _ op =>
     cases op with
-    | resetOutput s pending rest send held _ _ _ handoff =>
+    | resetOutput pending rest send held _ _ _ handoff =>
       rw [handoff.2.1]
       apply reset_image _ _ _ (crypto.resetSize _)
       exact h pending (by simp [held])

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.byte_stream_octets_Short
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +29,16 @@ namespace fictionet_core
 def queue.Queue.is_empty
   {T : Type _} {N : Std.Usize} (self : queue.Queue T N) : Result Bool := do
   ok (self.len = 0#usize)
+
+/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::is_empty]:
+    Source: 'core/src/byte_stream/buffers.rs'
+    Visibility: public -/
+def byte_stream.buffers.Buffers.is_empty
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8))
+  (self : byte_stream.buffers.Buffers B SLOTS) :
+  Result Bool
+  := do
+  queue.Queue.is_empty self.queue
 
 end fictionet_core

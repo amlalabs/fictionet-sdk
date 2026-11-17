@@ -1,6 +1,7 @@
 import Lake
 open Lake DSL
 
+require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
 require protoKeysSpec from "../../../protocols/keys/verification/spec"
 require protoX509Spec from "../../../protocols/x509/verification/spec"
@@ -29,3 +30,11 @@ package tlsSpec where
 @[default_target] lean_lib TlsWireCapacity
 
 @[default_target] lean_lib TlsKeyUpdateFacts
+
+@[default_target] lean_lib TlsByteStream
+
+@[default_target] lean_lib TlsRecordCodec
+
+@[default_target] lean_lib TlsRecordFraming
+
+@[default_target] lean_lib TlsIngress

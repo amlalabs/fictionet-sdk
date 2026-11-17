@@ -2,6 +2,7 @@
 //! server engine fed raw octets. The tests check what crosses, never the
 //! octets an encoder happens to choose.
 
+use crate::{NoClock, RequestContext, ResponseContext};
 use std::boxed::Box;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -121,7 +122,38 @@ const PENDING: usize = 4;
 const USER: usize = 12;
 const WIRE: usize = 6;
 
-type Engine = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE>;
+struct AppKnowledge;
+impl proto::Knowledge for AppKnowledge {
+    fn list_based(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn connection_specific(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn end_to_end(&self, _: &[u8]) -> bool {
+        false
+    }
+    fn trailer_allowed(&self, name: &[u8]) -> bool {
+        name.eq_ignore_ascii_case(b"X-Sum")
+    }
+    fn sensitive_field(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn other_default_port(&self, _: &[u8]) -> Option<&[u8]> {
+        None
+    }
+    fn layer_below(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn prefers(&self, _: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    fn honors_request(&self, protocols: &[u8]) -> bool {
+        protocols.eq_ignore_ascii_case(b"websocket") || protocols.eq_ignore_ascii_case(b"irc/6.9")
+    }
+}
+
+type Engine = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoClock>;
 type Cmd = Command<Buf, Parts>;
 
 fn config() -> Config {
@@ -142,12 +174,14 @@ fn config() -> Config {
         user_octets: 48,
         transport_octets: 128,
         piece: 64,
+        stream_segment: CAPACITY,
+        stream_backing: 4096,
         failed_pipeline: false,
     }
 }
 
 fn engine(config: Config, server: bool) -> Box<Engine> {
-    Box::new(Engine::new(config, server).expect("the configuration fits"))
+    Box::new(Engine::new(config, server, AppKnowledge, NoClock).expect("the configuration fits"))
 }
 
 /// What an application saw, with every span resolved and adjacent content
@@ -381,12 +415,39 @@ impl Body {
 }
 
 fn request(method: &str, target: &str, fields: &Pairs, body: &Body, wait: bool) -> Cmd {
+    let authority = fields
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(b"host"))
+        .map(|(_, value)| value.as_slice())
+        .unwrap_or(b"");
+    let uri = if target.contains("://") {
+        target.as_bytes().to_vec()
+    } else if method == "CONNECT" {
+        [b"https://".as_slice(), target.as_bytes()].concat()
+    } else {
+        [
+            b"http://".as_slice(),
+            authority,
+            if target == "*" {
+                b"/"
+            } else {
+                target.as_bytes()
+            },
+        ]
+        .concat()
+    };
     let (head, spans) = Parts::new(
-        &[method.as_bytes(), target.as_bytes()],
+        &[method.as_bytes(), target.as_bytes(), &uri],
         &body.framed(fields),
     );
     Command::Request {
         head,
+        context: RequestContext {
+            target_uri: spans[2],
+            to_proxy: target.contains("://"),
+            server_wide: target == "*",
+            server_rejected_higher_version: false,
+        },
         method: spans[0],
         target: spans[1],
         version: Version::HTTP_11,
@@ -400,6 +461,14 @@ fn response(status: u16, fields: &Pairs, body: &Body, kind: BodyKind) -> Cmd {
     let (head, spans) = Parts::new(&[b"OK"], &body.framed(fields));
     Command::Response {
         head,
+        context: ResponseContext {
+            get_length: fields
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(b"content-length"))
+                .and_then(|(_, value)| core::str::from_utf8(value).ok()?.parse().ok()),
+            upgrade_acceptable: Span { start: 0, end: 0 },
+            client_needs_downgrade: false,
+        },
         version: Version::HTTP_11,
         status,
         reason: spans[0],
@@ -492,7 +561,11 @@ impl End {
         assert!(engine.pending <= PENDING);
         for row in 0..PENDING {
             if let Some(exchange) = engine.exchanges.get(row) {
-                assert!(exchange.offered.len() <= engine.config.decoder.limits.max_header);
+                let request = &exchange.request;
+                let kept = request.method.len()
+                    + request.te.as_ref().map_or(0, Vec::len)
+                    + request.upgrade.as_ref().map_or(0, Vec::len);
+                assert!(kept <= HEAD);
             }
         }
     }
@@ -557,10 +630,12 @@ const CAPACITY: usize = 256;
 
 impl Pair {
     fn new(limit: usize) -> Self {
+        let mut config = config();
+        config.stream_segment = limit.min(CAPACITY);
         Pair {
-            client: End::new(config(), false),
-            server: End::new(config(), true),
-            pipe: Pipe::new(1, CAPACITY, limit).expect("a pipe"),
+            client: End::new(config, false),
+            server: End::new(config, true),
+            pipe: Pipe::new(CAPACITY, config.stream_segment, 4096).expect("a pipe"),
             now: 0,
             answers: VecDeque::new(),
             answered: 0,
@@ -607,7 +682,10 @@ impl Pair {
             rounds += 1;
             assert!(rounds < 100_000, "the pair never comes to rest");
         }
-        assert_eq!(self.pipe.refused(), 0, "an engine broke the stream's rules");
+        assert!(
+            !self.pipe.invalid_input(),
+            "an engine broke the stream's rules"
+        );
     }
 
     fn ask(&mut self, method: &str, target: &str, fields: &Pairs, body: &Body) {
@@ -691,7 +769,12 @@ fn what_is_sent_is_what_arrives_for_every_segment_size() {
                 pair.server.seen
             );
             assert_eq!(content_of(&pair.server.seen, number), body.content());
-            assert_eq!(content_of(&pair.client.seen, number), body.content());
+            assert_eq!(
+                content_of(&pair.client.seen, number),
+                body.content(),
+                "response {number} limit {limit}: {:?}",
+                pair.client.seen
+            );
             let trailer = match body {
                 Body::Chunked(_, fields) => fields.clone(),
                 _ => Vec::new(),
@@ -754,38 +837,32 @@ impl Raw {
 
     fn round_for(&mut self, pipe: &mut Pipe<Buf, 8>, end: bool) -> bool {
         let mut moved = false;
-        if let Some(next) = self.left.front() {
-            pipe.take(
-                end,
-                StreamCommand::RequestWrite {
-                    maximum: next.len(),
-                },
+        if !self.left.is_empty() && pipe.room(end) {
+            let next = self.left.pop_front().unwrap();
+            let count = pipe.segment_limit().min(next.len());
+            if count < next.len() {
+                self.left.push_front(next[count..].to_vec());
+            }
+            assert!(
+                pipe.take(
+                    end,
+                    StreamCommand::Write {
+                        span: Octets::new(Buf::of(&next[..count])),
+                    }
+                )
+                .is_ok()
             );
-        } else if self.finish {
+            moved = true;
+        } else if self.left.is_empty() && self.finish {
             self.finish = false;
-            pipe.take(end, StreamCommand::FinishWrite);
+            assert!(pipe.take(end, StreamCommand::FinishWrite).is_ok());
             moved = true;
         }
         while let Some(event) = pipe.give(end) {
             moved = true;
             match event {
-                StreamEvent::WriteGrant { lease, capacity } => {
-                    let next = self.left.pop_front().expect("a write was wanted");
-                    let count = capacity.min(next.len());
-                    if count < next.len() {
-                        self.left.push_front(next[count..].to_vec());
-                    }
-                    pipe.take(
-                        end,
-                        StreamCommand::Write {
-                            span: Octets::new(Buf::of(&next[..count])),
-                            grant: lease,
-                        },
-                    );
-                }
-                StreamEvent::Data { span, lease } => {
+                StreamEvent::Data { span } => {
                     self.got.extend_from_slice(span.bytes());
-                    pipe.take(end, StreamCommand::ReleaseRx(lease));
                 }
                 StreamEvent::Ended(_) => self.ended = true,
                 StreamEvent::Failed(_) => self.ended = true,
@@ -799,7 +876,7 @@ impl Raw {
 /// A server fed raw octets; its application answers nothing unless told.
 fn serve_raw(writes: Vec<Vec<u8>>, finish: bool) -> (End, Raw) {
     let mut server = End::new(config(), true);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(writes, finish);
     let mut rounds = 0;
     loop {
@@ -811,7 +888,7 @@ fn serve_raw(writes: Vec<Vec<u8>>, finish: bool) -> (End, Raw) {
         rounds += 1;
         assert!(rounds < 100_000);
     }
-    assert_eq!(pipe.refused(), 0);
+    assert!(!pipe.invalid_input());
     (server, raw)
 }
 
@@ -1035,7 +1112,7 @@ fn a_request_cut_short_is_incomplete() {
 fn requests_before_a_half_close_are_still_answered() {
     let octets = b"GET /1 HTTP/1.1\r\nHost: h\r\n\r\nGET /2 HTTP/1.1\r\nHost: h\r\n\r\n".to_vec();
     let mut server = End::new(config(), true);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(vec![octets], true);
     let mut answered = 0;
     for _ in 0..200 {
@@ -1135,7 +1212,7 @@ fn a_waiting_request_gets_100_and_proceeds() {
 #[test]
 fn the_wait_for_100_ends_at_its_deadline() {
     let mut client = End::new(config(), false);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
     let body = Body::Fixed(vec![b"data".to_vec()]);
     client
@@ -1158,7 +1235,7 @@ fn an_idle_connection_times_out() {
     let mut settings = config();
     settings.idle_timeout = Some(30);
     let mut server = End::new(settings, true);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(Vec::new(), false);
     let wake = SM::<Down<Cmd>>::step(&mut *server.engine, Time(0), &mut server.commands);
     assert_eq!(wake, Some(Time(30)));
@@ -1206,7 +1283,7 @@ fn an_upgrade_hands_the_connection_over() {
 #[test]
 fn an_upgrade_to_an_unoffered_protocol_is_refused() {
     let mut client = End::new(config(), false);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let fields = pairs(&[
         ("Host", "h"),
         ("Connection", "upgrade"),
@@ -1235,7 +1312,7 @@ fn an_upgrade_to_an_unoffered_protocol_is_refused() {
         reason: "invalid switch"
     }));
     assert_eq!(client.seen.last(), Some(&Seen::Closed));
-    assert_eq!(pipe.refused(), 0);
+    assert!(!pipe.invalid_input());
 }
 
 /// RFC 9110 7.8: a refused server selection leaves the request available
@@ -1385,7 +1462,7 @@ fn absolute_form_field_view_ends_before_trailers_and_the_next_head() {
 #[test]
 fn a_successful_connect_becomes_a_tunnel() {
     let mut server = End::new(config(), true);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let octets = b"CONNECT h.test:443 HTTP/1.1\r\nHost: h.test:443\r\n\r\ntunnel octets".to_vec();
     let mut raw = Raw::new(vec![octets], false);
     for _ in 0..50 {
@@ -1411,7 +1488,7 @@ fn a_successful_connect_becomes_a_tunnel() {
             tunnel: true
         })
     );
-    let (_, rest) = server.engine.rest().expect("the octets after the head");
+    let rest = server.engine.rest().expect("the octets after the head");
     assert_eq!(rest.bytes(), b"tunnel octets");
 }
 
@@ -1440,6 +1517,142 @@ fn a_response_to_head_has_no_content() {
     assert!(content_of(&pair.client.seen, 0).is_empty());
     assert_eq!(content_of(&pair.client.seen, 1), b"second");
     assert!(pair.client.engine.live());
+}
+
+#[test]
+fn target_context_must_agree_with_the_wire_target() {
+    let mut pair = Pair::new(3);
+    let host = pairs(&[("Host", "h")]);
+    let mut wrong = request("GET", "/", &host, &Body::None, false);
+    if let Command::Request {
+        context, method, ..
+    } = &mut wrong
+    {
+        context.target_uri = *method;
+    }
+    pair.client.commands.0.push_back(wrong);
+    pair.settle();
+    assert_eq!(pair.client.seen, [Seen::Refused("invalid")]);
+    assert!(pair.server.seen.is_empty());
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    assert!(
+        pair.server
+            .seen
+            .iter()
+            .any(|e| matches!(e, Seen::Request { number: 0, .. }))
+    );
+}
+
+#[test]
+fn utc_clock_controls_application_and_generated_response_dates() {
+    const DATE: [u8; 29] = *b"Mon, 27 Jul 2009 12:28:53 GMT";
+    struct Utc;
+    impl crate::Clock for Utc {
+        fn date(&self, now: Time) -> Option<[u8; 29]> {
+            assert_eq!(now.0, 7);
+            Some(DATE)
+        }
+    }
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Utc>;
+    for malformed in [false, true] {
+        let mut server = Server::new(config(), true, AppKnowledge, Utc).unwrap();
+        let request = if malformed {
+            b"GET / HTTP/1.1\r\n\r\n".as_slice()
+        } else {
+            b"GET / HTTP/1.1\r\nHost: h\r\n\r\n".as_slice()
+        };
+        let mut source = Events(VecDeque::from([Up(StreamEvent::Data {
+            span: Octets::new(Buf::of(request)),
+        })]));
+        for _ in 0..8 {
+            SM::<Up<StreamEvent<Buf>>>::step(&mut server, Time(7), &mut source);
+            while Source::<Up<Event<Buf>>>::next(&mut server).is_some() {}
+        }
+        if !malformed {
+            let body = Body::Fixed(Vec::new());
+            let mut commands = Commands(VecDeque::from([
+                response(
+                    200,
+                    &pairs(&[("Date", "Mon, 27 Jul 2009 12:28:52 GMT")]),
+                    &body,
+                    body.kind(),
+                ),
+                response(
+                    200,
+                    &pairs(&[("Date", core::str::from_utf8(&DATE).unwrap())]),
+                    &body,
+                    body.kind(),
+                ),
+            ]));
+            for _ in 0..8 {
+                SM::<Down<Cmd>>::step(&mut server, Time(7), &mut commands);
+                while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut server) {
+                    assert!(matches!(
+                        event,
+                        Event::Refused {
+                            reason: Refusal::Invalid
+                        }
+                    ));
+                }
+            }
+            assert!(commands.0.is_empty());
+        }
+        let mut wire = Vec::new();
+        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut server) {
+            if let StreamCommand::Write { span } = command {
+                wire.extend_from_slice(span.bytes());
+            }
+        }
+        assert!(!server.overrun());
+        assert!(wire.starts_with(if malformed {
+            b"HTTP/1.1 400"
+        } else {
+            b"HTTP/1.1 200"
+        }));
+        assert!(wire.windows(DATE.len()).any(|bytes| bytes == DATE));
+        assert!(
+            !wire
+                .windows(29)
+                .any(|bytes| bytes == b"Mon, 27 Jul 2009 12:28:52 GMT")
+        );
+    }
+}
+
+#[test]
+fn a_refused_head_response_keeps_the_original_request_context() {
+    let mut pair = Pair::new(3);
+    let host = pairs(&[("Host", "h")]);
+    pair.ask("HEAD", "/", &host, &Body::None);
+    pair.ask("GET", "/later", &host, &Body::None);
+    pair.settle();
+    let fields = pairs(&[("Content-Length", "500")]);
+    let mut wrong = response(200, &fields, &Body::None, BodyKind::None);
+    if let Command::Response { context, .. } = &mut wrong {
+        context.get_length = Some(499);
+    }
+    pair.server.commands.0.push_back(wrong);
+    pair.settle();
+    assert!(pair.server.seen.contains(&Seen::Refused("invalid")));
+    assert!(pair.client.seen.is_empty());
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &fields, &Body::None, BodyKind::None));
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|e| matches!(e, Seen::End { number: 0, .. }))
+    );
+    assert!(content_of(&pair.client.seen, 0).is_empty());
 }
 
 /// Commands no rule allows are refused with no effect: the next valid
@@ -1499,54 +1712,55 @@ fn nothing_is_pipelined_behind_a_request_that_cannot_be_repeated() {
 /// incomplete.
 #[test]
 fn a_truncated_response_is_incomplete() {
-    let mut client = End::new(config(), false);
-    let mut pipe: Pipe<Buf, 8> = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
-    client.commands.0.push_back(request(
-        "GET",
-        "/",
-        &pairs(&[("Host", "h")]),
-        &Body::None,
-        false,
-    ));
-    while client.round(&mut pipe, false, Time(0)) {}
-    let lease = crate::Lease {
-        incarnation: 9,
-        id: 0,
-    };
-    let octets = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort";
-    let mut events = VecDeque::from([
-        Up(StreamEvent::Data {
-            span: Octets::new(Buf::of(octets)),
-            lease,
-        }),
-        Up(StreamEvent::Ended(ReceiveEnd::Truncated)),
-    ]);
-    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-    impl Source<Up<StreamEvent<Buf>>> for Events {
-        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-            self.0.pop_front()
+    for terminal in [
+        StreamEvent::Ended(ReceiveEnd::Truncated),
+        StreamEvent::ReadFailed(Failure { code: 11 }),
+        StreamEvent::WriteFailed(Failure { code: 12 }),
+    ] {
+        let mut client = End::new(config(), false);
+        let mut pipe: Pipe<Buf, 8> = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+        client.commands.0.push_back(request(
+            "GET",
+            "/",
+            &pairs(&[("Host", "h")]),
+            &Body::None,
+            false,
+        ));
+        while client.round(&mut pipe, false, Time(0)) {}
+        let octets = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort";
+        let mut events = VecDeque::from([
+            Up(StreamEvent::Data {
+                span: Octets::new(Buf::of(octets)),
+            }),
+            Up(terminal),
+        ]);
+        struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+        impl Source<Up<StreamEvent<Buf>>> for Events {
+            fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+                self.0.pop_front()
+            }
         }
-    }
-    let mut source = Events(std::mem::take(&mut events));
-    for _ in 0..10 {
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
-            see(&client.engine, event, &mut client.seen);
+        let mut source = Events(std::mem::take(&mut events));
+        for _ in 0..10 {
+            let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+            while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+                see(&client.engine, event, &mut client.seen);
+            }
+            while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
         }
-        while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
+        assert_eq!(content_of(&client.seen, 0), b"short");
+        assert!(client.seen.contains(&Seen::Error {
+            number: 0,
+            reason: "incomplete"
+        }));
+        assert!(
+            !client
+                .seen
+                .iter()
+                .any(|seen| matches!(seen, Seen::End { .. }))
+        );
+        assert_eq!(client.seen.last(), Some(&Seen::Closed));
     }
-    assert_eq!(content_of(&client.seen, 0), b"short");
-    assert!(client.seen.contains(&Seen::Error {
-        number: 0,
-        reason: "incomplete"
-    }));
-    assert!(
-        !client
-            .seen
-            .iter()
-            .any(|seen| matches!(seen, Seen::End { .. }))
-    );
-    assert_eq!(client.seen.last(), Some(&Seen::Closed));
 }
 
 /// RFC 9112 9.3.2: a server processes a later request beside an earlier
@@ -1557,7 +1771,7 @@ fn processing_overlaps_only_for_safe_requests() {
 GET /b HTTP/1.1\r\nHost: h\r\n\r\nGET /c HTTP/1.1\r\nHost: h\r\n\r\n"
         .to_vec();
     let mut server = End::new(config(), true);
-    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(vec![octets], false);
     let mut run = |server: &mut End, commands: Vec<Cmd>| {
         server.commands.0.extend(commands);
@@ -1672,8 +1886,10 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
             self.0.pop_front()
         }
     }
-    let mut client = End::new(config(), false);
-    let mut pipe: Pipe<Buf, 8> = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut config = config();
+    config.stream_segment = size;
+    let mut client = End::new(config, false);
+    let mut pipe: Pipe<Buf, 8> = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     client.commands.0.push_back(request(
         "GET",
         "/",
@@ -1683,18 +1899,12 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
     ));
     while client.round(&mut pipe, false, Time(0)) {}
     let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
-    let mut id = 0;
-    let mut held = false;
+    let mut source = Events(VecDeque::new());
     for _ in 0..(4 * octets.len() + 20) {
-        let mut source = Events(VecDeque::new());
-        if !held {
+        if source.0.is_empty() {
             if let Some(segment) = segments.pop_front() {
-                let lease = crate::Lease { incarnation: 9, id };
-                id += 1;
-                held = true;
                 source.0.push_back(Up(StreamEvent::Data {
                     span: Octets::new(Buf::of(segment)),
-                    lease,
                 }));
             }
         }
@@ -1702,13 +1912,7 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
         while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
             see(&client.engine, event, &mut client.seen);
         }
-        while let Some(Down(command)) =
-            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
-        {
-            if let StreamCommand::ReleaseRx(_) = command {
-                held = false;
-            }
-        }
+        while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
         client.check();
     }
     client.seen

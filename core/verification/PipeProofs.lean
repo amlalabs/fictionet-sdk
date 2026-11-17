@@ -1,0 +1,223 @@
+module
+
+public import BuffersProofs
+public import FictionetCore
+
+@[expose] public section
+
+open Aeneas Aeneas.Std Result
+open fictionet_core
+open byte_stream.pipe byte_stream.buffers byte_stream.octets byte_stream.service
+
+namespace PipeProofs
+
+def pair {A : Type} (first second : A) : Std.Array A 2#usize :=
+  Array.make 2#usize [first, second]
+
+/-- A live duplex pipe with its two concrete queues, in endpoint order. -/
+def live {B : Type} {N : Usize} (first second : Way B N) : Pipe B N :=
+  ⟨pair first second, false, pair none none, pair false false, pair false false, false⟩
+
+theorem pair_index_first {A : Type} (a b : A) :
+    Array.index_usize (pair a b) 0#usize = ok a := by simp [pair, Array.index_usize]
+
+theorem pair_index_second {A : Type} (a b : A) :
+    Array.index_usize (pair a b) 1#usize = ok b := by simp [pair, Array.index_usize]
+
+theorem pair_mut_first {A : Type} (a b : A) :
+    Array.index_mut_usize (pair a b) 0#usize = ok (a, fun x => pair x b) := by
+  simp only [Array.index_mut_usize, pair_index_first,
+    bind_tc_ok, ok.injEq, Prod.mk.injEq, true_and]
+  funext x
+  apply Std.Array.ext
+  simp [pair, Array.set_val_eq]
+
+theorem pair_mut_second {A : Type} (a b : A) :
+    Array.index_mut_usize (pair a b) 1#usize = ok (b, fun x => pair a x) := by
+  simp only [Array.index_mut_usize, pair_index_second,
+    bind_tc_ok, ok.injEq, Prod.mk.injEq, true_and]
+  funext x
+  apply Std.Array.ext
+  simp [pair, Array.set_val_eq]
+
+private theorem cast_false : UScalar.cast_fromBool .Usize false = 0#usize := by rfl
+
+private theorem cast_true : UScalar.cast_fromBool .Usize true = 1#usize := by
+  apply UScalar.eq_of_val_eq
+  rw [show (1#usize).val = 1 by simp]
+  change 1 % 2 ^ System.Platform.numBits = 1
+  rcases System.Platform.numBits_eq with h | h <;> simp [h]
+
+private theorem subtract_zero : 1#usize - 0#usize = ok 1#usize := by
+  obtain ⟨v, call, value, _⟩ := TableProofs.ok_of_spec
+    (Usize.sub_spec (x := 1#usize) (y := 0#usize) (by simp))
+  have equal : v = 1#usize := UScalar.eq_of_val_eq (by simpa using value)
+  simpa [equal] using call
+
+private theorem subtract_one : 1#usize - 1#usize = ok 0#usize := by
+  obtain ⟨v, call, value, _⟩ := TableProofs.ok_of_spec
+    (Usize.sub_spec (x := 1#usize) (y := 1#usize) (by simp))
+  have equal : v = 0#usize := UScalar.eq_of_val_eq (by simpa using value)
+  simpa [equal] using call
+
+/-- An open write reaches exactly the owned buffer queue. No grant,
+allocation, byte scan, or owner replacement occurs at the pipe seam. -/
+theorem take_write {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N)
+    (span : Octets B) (openFirst : first.sealed = false)
+    (result : core.result.Result Unit (Octets B)) (next : Buffers B N)
+    (pushed : Buffers.push inst first.writes span = ok (result, next)) :
+    Pipe.take inst (live first second) false (.Write span) =
+      ok ((match result with | .Ok _ => .Ok () | .Err s => .Err (.Write s)),
+        live { first with writes := next } second) := by
+  cases result <;> simp [Pipe.take, live, cast_false, lift,
+    subtract_zero, pair_index_second, pair_mut_first, openFirst, pushed]
+
+/-- The symmetric endpoint uses the same queue operation. -/
+theorem take_write_second {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N)
+    (span : Octets B) (openSecond : second.sealed = false)
+    (result : core.result.Result Unit (Octets B)) (next : Buffers B N)
+    (pushed : Buffers.push inst second.writes span = ok (result, next)) :
+    Pipe.take inst (live first second) true (.Write span) =
+      ok ((match result with | .Ok _ => .Ok () | .Err s => .Err (.Write s)),
+        live first { second with writes := next }) := by
+  cases result <;> simp [Pipe.take, live, cast_true, lift,
+    subtract_one, pair_index_first, pair_mut_second, openSecond, pushed]
+
+/-- The exact old owner is returned on refusal. Successful writes append
+it once, preserving both visible-byte and backing-storage bounds. -/
+theorem take_write_owned {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
+    (law : OctetsProofs.BufferView inst view) (first second : Way B N)
+    (xs : List (Octets B)) (bounded : BuffersProofs.Represents view first.writes xs)
+    (openFirst : first.sealed = false) (span : Octets B) :
+    ∃ result next, Pipe.take inst (live first second) false (.Write span) =
+        ok (result, live { first with writes := next } second) ∧
+      BuffersProofs.limits next = BuffersProofs.limits first.writes ∧
+      ((result = .Ok () ∧ BuffersProofs.Represents view next (xs ++ [span])) ∨
+       (result = .Err (.Write span) ∧ next = first.writes)) := by
+  obtain ⟨result, next, pushed, limits, facts⟩ :=
+    BuffersProofs.push_spec inst view law bounded span
+  refine ⟨_, next, take_write inst first second span openFirst result next pushed, limits, ?_⟩
+  cases result with
+  | Ok value => cases value; exact Or.inl ⟨rfl, facts.1⟩
+  | Err returned => obtain ⟨rfl, rfl, _⟩ := facts; exact Or.inr ⟨rfl, rfl⟩
+
+/-- Reading at the other endpoint removes and returns the exact queue head.
+The sender's finish flags cannot make a queued range disappear. -/
+theorem give_data_second {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N)
+    (span : Octets B) (next : Buffers B N) (empty : Bool)
+    (ownEmpty : Buffers.is_empty inst second.writes = ok empty)
+    (popped : Buffers.pop inst first.writes = ok (some span, next)) :
+    Pipe.give inst (live first second) true =
+      ok (some (.Data span), live { first with writes := next } second) := by
+  simp [Pipe.give, live, cast_true, lift, subtract_one,
+    pair_index_second, pair_mut_first, pair_mut_second,
+    core.option.Option.take, ownEmpty, popped]
+
+theorem give_data_first {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N)
+    (span : Octets B) (next : Buffers B N) (empty : Bool)
+    (ownEmpty : Buffers.is_empty inst first.writes = ok empty)
+    (popped : Buffers.pop inst second.writes = ok (some span, next)) :
+    Pipe.give inst (live first second) false =
+      ok (some (.Data span), live first { second with writes := next }) := by
+  simp [Pipe.give, live, cast_false, lift, subtract_zero, pair_index_first,
+    pair_mut_first, pair_mut_second,
+    core.option.Option.take, ownEmpty, popped]
+
+theorem give_owned {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
+    (first second : Way B N) (span : Octets B) (rest ys : List (Octets B))
+    (firstBound : BuffersProofs.Represents view first.writes (span :: rest))
+    (secondBound : BuffersProofs.Represents view second.writes ys) :
+    ∃ next, Pipe.give inst (live first second) true =
+        ok (some (.Data span), live { first with writes := next } second) ∧
+      BuffersProofs.Represents view next rest ∧
+      BuffersProofs.limits next = BuffersProofs.limits first.writes := by
+  obtain ⟨next, popped, bound, limits⟩ := BuffersProofs.pop_spec inst firstBound
+  exact ⟨next, give_data_second inst first second span next _
+    (BuffersProofs.is_empty_spec inst secondBound) popped, bound, limits⟩
+
+/-- The advertised room is sufficient for any range within the published
+segment and backing limits. No second permission exchange is required. -/
+theorem room_accepts {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
+    (law : OctetsProofs.BufferView inst view) (first second : Way B N)
+    (xs : List (Octets B)) (bounded : BuffersProofs.Represents view first.writes xs)
+    (span : Octets B) (fits : (BuffersProofs.footprint view span).Fits
+      (BuffersProofs.limits first.writes))
+    (room : Pipe.room inst (live first second) false = ok true) :
+    ∃ next, Pipe.take inst (live first second) false (.Write span) =
+        ok (.Ok (), live { first with writes := next } second) ∧
+      BuffersProofs.Represents view next (xs ++ [span]) := by
+  obtain ⟨r, hr, _⟩ := BuffersProofs.room_spec inst bounded
+  have flags : first.sealed = false ∧ r = true := by
+    simpa [Pipe.room, live, cast_false, lift, pair_index_first, hr] using room
+  obtain ⟨next, pushed, bound⟩ := BuffersProofs.room_accepts inst view law bounded span
+    (flags.2 ▸ hr) fits
+  exact ⟨next, take_write inst first second span flags.1 _ next pushed, bound⟩
+
+/-- Finishing records a fixed-size flag even when the send queue is full. -/
+theorem finish_without_room {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (first second : Way B N) :
+    Pipe.take inst (live first second) false .FinishWrite =
+      ok (.Ok (), live { first with sealed := true } second) := by
+  simp [Pipe.take, live, cast_false, lift, subtract_zero, pair_mut_first]
+
+theorem give_end {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
+    (first second : Way B N) (ys : List (Octets B))
+    (firstBound : BuffersProofs.Represents view first.writes [])
+    (secondBound : BuffersProofs.Represents view second.writes ys)
+    (sealed : first.sealed = true) (notEnded : first.ended = false) :
+    ∃ next, Pipe.give inst (live first second) true =
+        ok (some (.Ended .Normal), live { first with writes := next, ended := true } second) ∧
+      BuffersProofs.Represents view next [] := by
+  obtain ⟨next, popped, bound, _⟩ := BuffersProofs.pop_spec inst firstBound
+  refine ⟨next, ?_, bound⟩
+  simp [Pipe.give, live, cast_true, lift, subtract_one,
+    pair_index_second, pair_mut_first, pair_mut_second, core.option.Option.take,
+    BuffersProofs.is_empty_spec inst secondBound, popped, sealed, notEnded]
+
+inductive Gives {B : Type} {N : Usize} (inst : core.convert.AsRef B (Slice U8)) :
+    Pipe B N → List (Event B) → Pipe B N → Prop
+  | nil {p} : Gives inst p [] p
+  | cons {p next last event rest} : Pipe.give inst p true = ok (some event, next) →
+      Gives inst next rest last → Gives inst p (event :: rest) last
+
+/-- A real finite execution returns each owned range once, in FIFO order.
+The opposite direction is unchanged throughout the drain. -/
+theorem drain_owned {B : Type} {N : Usize}
+    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
+    (first second : Way B N) (xs ys : List (Octets B))
+    (firstBound : BuffersProofs.Represents view first.writes xs)
+    (secondBound : BuffersProofs.Represents view second.writes ys) :
+    ∃ next, Gives inst (live first second) (xs.map Event.Data)
+        (live { first with writes := next } second) ∧
+      BuffersProofs.Represents view next [] ∧
+      Buffers.room inst next = ok true := by
+  obtain ⟨next, pulls, bound, room⟩ := BuffersProofs.drain_room inst firstBound
+  refine ⟨next, ?_, bound, room⟩
+  clear firstBound bound room
+  generalize firstEq : first.writes = writes at pulls
+  induction pulls generalizing first with
+  | nil => subst firstEq; exact .nil
+  | @cons b b' last s rest popped pulls ih =>
+    subst firstEq
+    exact .cons (give_data_second inst first second s b' _
+      (BuffersProofs.is_empty_spec inst secondBound) popped)
+      (ih { first with writes := b' } rfl)
+
+#print axioms take_write_owned
+#print axioms take_write_second
+#print axioms give_owned
+#print axioms give_data_first
+#print axioms room_accepts
+#print axioms finish_without_room
+#print axioms give_end
+#print axioms drain_owned
+
+end PipeProofs

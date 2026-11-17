@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_FramingError
+public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
+public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Error
 public import FictionetEngineHttp1.Groups.Receiving
 public import FictionetEngineHttp1.Groups.Http1
@@ -76,17 +78,19 @@ def rules.error_for
   | fictionet_proto_http1.http1.head.RequestError.Malformed =>
     ok Error.Malformed
 
-/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>}::body_failure]:
+/-- [fictionet_engine_http1::rules::{fictionet_engine_http1::Http1<B, H, K, C, HEAD, LINES, PENDING, USER, WIRE>}::body_failure]:
     Source: 'engines/http1/src/rules.rs' -/
 def rules.Http1.body_failure
-  {B : Type _} {H : Type _} {HEAD : Std.Usize} {LINES : Std.Usize} {PENDING :
-  Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
+  {B : Type _} {H : Type _} {K : Type _} {C : Type _} {HEAD : Std.Usize} {LINES
+  : Std.Usize} {PENDING : Std.Usize} {USER : Std.Usize} {WIRE : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (fieldsHeadInst : fields.Head H)
-  (self : Http1 B H HEAD LINES PENDING USER WIRE) (rd : Receiving)
+  (fictionet_proto_http1http1sendKnowledgeInst :
+  fictionet_proto_http1.http1.send.Knowledge K) (ClockInst : Clock C)
+  (self : Http1 B H K C HEAD LINES PENDING USER WIRE) (rd : Receiving)
   (error : fictionet_proto_http1.http1.head.RequestError) :
-  Result (Http1 B H HEAD LINES PENDING USER WIRE)
+  Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
   let reason ←
     if self.server
@@ -94,7 +98,7 @@ def rules.Http1.body_failure
     else ok Error.BrokenChunked
   let i ← rules.error_status reason
   rules.Http1.fail_body coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst self rd
-    reason i
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
+    fictionet_proto_http1http1sendKnowledgeInst ClockInst self rd reason i
 
 end fictionet_engine_http1

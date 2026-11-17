@@ -109,6 +109,8 @@ theorem Step.wireBound {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {c d : State} {input : Input} {effects : List Effect}
     (step : Step w k cfg c input d effects) : WireBound effects := by
   cases step
+  case transportFailure =>
+    cases c.failed <;> cases c.readClosed <;> simp [WireBound]
   all_goals first
     | exact ReceiveRecord.wireBound supported (by assumption)
     | exact Abort.wireBound supported (by assumption)

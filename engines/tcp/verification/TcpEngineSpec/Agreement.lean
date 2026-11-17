@@ -109,7 +109,7 @@ theorem tsValues_toProto (p : Segment) :
     choice: no decoded segment is outside the engine's input type. -/
 theorem decoded_handled (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
     (seg : TcpProtoSpec.Segment) (_decoded : TcpProtoSpec.decode net bs = .ok seg)
-    (t : Tcb) (c : Choice) (time : Rat) (iss : Int) (ce more : Bool) :
+    (t : Tcb) (c : Choice) (time : Tick) (iss : Int) (ce more : Bool) :
     ∃ arrival : Arrival, arrival.segment.toProto = seg ∧ arrival.ce = ce ∧ arrival.more = more ∧
       ∃ result, step t c time (.segment arrival iss) = result :=
   ⟨{ segment := Segment.ofProto seg, ce, more }, Segment.toProto_ofProto seg, rfl, rfl, _, rfl⟩

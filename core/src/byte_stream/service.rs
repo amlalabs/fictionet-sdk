@@ -1,80 +1,64 @@
-//! The byte-stream service as items: what a provider (a memory pipe, TCP,
-//! TLS over TCP, a QUIC stream) takes from the protocol above it and gives
-//! it. The names are those of `ByteStream.Service` in
-//! `core/verification/byte-stream-spec`: `Command`, `Event`, `Lease`,
-//! `ReceiveEnd`, `Failure`. A span is `Octets<B>`: the provider and its
-//! user pass buffer handles, never copies.
+//! The owned byte-stream boundary. A producer keeps a write until the
+//! consumer has Room; a pull transfers its buffer owner without copying.
+//! Both sides agree on the largest segment and backing buffer beforehand.
+//! Received ranges remain valid independently of the provider's lifetime.
 
 pub use super::octets::{Octets, SHORT, Short};
 
-/// Names one write grant or one received span of one provider instance
-/// (`Lease`).
-#[derive(Clone, Copy)]
-pub struct Lease {
-    pub incarnation: u64,
-    pub id: u64,
-}
-
-impl Lease {
-    /// The same lease.
-    pub fn same(&self, other: &Lease) -> bool {
-        (self.incarnation == other.incarnation) & (self.id == other.id)
-    }
-}
-
-/// How the receiving direction ended (`ReceiveEnd`).
+/// How the receiving direction ended.
 #[derive(Clone, Copy)]
 pub enum ReceiveEnd {
-    /// The peer finished cleanly: TCP FIN, or TLS close_notify.
+    /// TCP FIN, QUIC FIN after all bytes, or authenticated TLS close_notify.
     Normal,
-    /// It ended without proof of a clean end, such as TCP FIN under TLS
-    /// without close_notify (RFC 8446 section 6.1).
+    /// Transport EOF without an authenticated TLS close_notify.
     Truncated,
 }
 
-/// A transport failure: the provider's cause, which its user does not
-/// interpret (`Failure`).
+/// The provider's transport error code.
 #[derive(Clone, Copy)]
 pub struct Failure {
     pub code: u64,
 }
 
-/// What the user above gives the provider (`Command`).
-pub enum Command<B> {
-    /// Asks for a write grant of at most `maximum` octets. The user holds
-    /// at most one such demand.
-    RequestWrite { maximum: usize },
-    /// Writes `span` under `grant`: never empty, never more than granted.
-    Write { span: Octets<B>, grant: Lease },
-    /// Gives back an unused grant.
-    ReturnWrite(Lease),
-    /// Releases a received span.
-    ReleaseRx(Lease),
-    /// Shuts the send half after every octet written so far. The receive
-    /// half stays.
+/// Control has its own input and Room, independent of the data budget.
+/// A finish seals only writes already accepted. A producer with queued
+/// bytes uses the ordered Command stream to finish after those bytes.
+#[derive(Clone, Copy)]
+pub enum Control {
     FinishWrite,
-    /// Finishes writing, then disposes of the connection.
     Close,
-    /// Destroys the connection now.
     Abort,
 }
 
-/// What the provider gives the user above (`Event`).
+/// Ordered input from the user. A refused direct call returns this owner.
+pub enum Command<B> {
+    /// A nonempty range within the joint segment and backing limits.
+    Write { span: Octets<B> },
+    /// Shut the send half after all previously accepted writes.
+    FinishWrite,
+    /// Finish writing and dispose of the connection.
+    Close,
+    /// Destroy the connection immediately.
+    Abort,
+}
+
+/// Output to the user. There are no buffer identifiers or release messages.
 pub enum Event<B> {
-    /// Received octets, in order, held under `lease` until `ReleaseRx`.
-    Data { span: Octets<B>, lease: Lease },
-    /// Room for one write of at most `capacity` octets, reserved under
-    /// `lease`.
-    WriteGrant { lease: Lease, capacity: usize },
-    /// The receiving direction ended, after all its octets.
+    /// Received octets in order. The next owner accounts for their storage.
+    Data {
+        span: Octets<B>,
+    },
+    /// The receiving direction ended after its last octet.
     Ended(ReceiveEnd),
-    /// The transport failed.
+    /// Only reception failed, such as QUIC RESET_STREAM. The send half
+    /// remains independent; already transferred ranges remain valid.
+    ReadFailed(Failure),
+    /// Only sending failed, such as QUIC STOP_SENDING followed by reset.
+    /// This never certifies delivery of the accepted writes.
+    WriteFailed(Failure),
+    /// Both directions failed, such as TCP reset or a connection error.
     Failed(Failure),
-    /// The span written under this grant left the provider's storage.
-    /// This is not an acknowledgment.
-    WriteReleased(Lease),
-    /// Every octet written and the end of writing went to the transport.
+    /// The accepted writes and their end left the send queue, not an ACK.
     WriteFinished,
-    /// The connection is closed. Live leases stay live.
     Closed,
 }

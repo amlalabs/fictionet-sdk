@@ -262,7 +262,7 @@ theorem Inv.consume {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFram
     exact ⟨known, closed, by simp, rest⟩
   | «prefix» c bytes _ incomplete =>
     obtain ⟨known, closed, _, rest⟩ := inv
-    exact ⟨known, closed, framing.2.1 bytes incomplete, rest⟩
+    exact ⟨known, closed, framing.2 bytes incomplete, rest⟩
   | message _ _ _ _ _ _ _ _ _ received _ ih => exact ih (inv.receiveHandshake received)
   | malformed _ _ _ _ _ abort => exact Inv.abort abort
   | unknown _ _ _ _ _ abort => exact Inv.abort abort
@@ -394,6 +394,7 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config} (framing : CodecFraming
     exact after
   case cleanEnd => exact inv
   case truncatedEnd => exact Inv.erase k cfg c
+  case transportFailure => exact Inv.erase k cfg c
   case internalFailure => exact Inv.abort (by assumption)
   case tick =>
     obtain ⟨known, closed, i, o, x, q, n, t, rest⟩ := inv

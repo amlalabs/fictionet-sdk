@@ -296,6 +296,9 @@ queue within what the active exchange owes. -/
 theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i t)
     (h : KexOk s) : KexOk t := by
   cases step
+  case transportLost =>
+    exact kex_stop (s := { s with output := [], unaccounted := none }) h
+      Ssh.SSH_DISCONNECT_CONNECTION_LOST
   case receive => exact kex_receive h _
   case process => exact (svc_process _ _).kex h
   case rekey idle => exact kex_begin h idle
