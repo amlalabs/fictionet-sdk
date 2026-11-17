@@ -24,3 +24,6 @@ package entropySpec where
 
 -- A plain model that meets every obligation of the spec at once.
 @[default_target] lean_lib EntropySatisfiable
+
+@[default_target] lean_lib EntropyModelRuns where
+  roots := #[`EntropySpec.ModelRuns]
