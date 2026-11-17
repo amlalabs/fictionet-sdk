@@ -2160,15 +2160,26 @@ theorem identInput_total (mode : Ssh.IdentMode) (bytes : Bytes) :
 /-- RFC 4253 sections 6-6.4, 7.3: the server-to-client packet bytes for the
 engine's stamped packets, from the first packet of the connection. Each
 packet's material is the protocol's epoch for some key exchange outputs,
-its sequence number is its position mod 2^32, and the bytes are a sending
-direction for the encoded messages (`Ssh.SendDirectionOk`): compressed,
-padded, MACed with the stamp's keys and encrypted as one stream per
-epoch. -/
+its sequence number is its position mod 2^32, its epoch is the number of
+NEWKEYS packets before it, and the bytes are a sending direction for the
+encoded messages (`Ssh.SendDirectionOk`): compressed, padded, MACed with
+the stamp's keys and encrypted as one stream per epoch.
+
+RFC 4253 section 7.3: NEWKEYS "is sent with the old keys and algorithms.
+All messages sent after this message MUST use the new keys and
+algorithms." So a packet's key epoch is fixed by the NEWKEYS packets before
+it, as `Ssh.SendDirectionOk` encrypts it, and a stamp naming another epoch
+names keys the packet is not sent with. Without the epoch conjunct, outputs
+whose stamps disagree with the NEWKEYS count counted as transmittable, and
+no `write` could serve both them and their extensions
+(`SshSatisfiable.Conflict`). -/
 def SentWire (P : Ssh.Prims) (peer : Ssh.Limits) (pkts : List Packet) (wire : Bytes) : Prop :=
   ∃ kexes : List Ssh.KexOutput,
     (∀ p ∈ pkts, epochOf p.material .s2c = Ssh.epochAt P .s2c kexes p.epoch) ∧
     (∀ i p, pkts[i]? = some p → p.sequence.toNat = Ssh.seqNo i) ∧
-    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire
+    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire ∧
+    (∀ i p, pkts[i]? = some p →
+      p.epoch = Ssh.epochIdx (pkts.map (fun p => Ssh.encodeMsg p.message)) i)
 
 /-- RFC 4253 sections 4.2, 6: the bytes for the engine's transport outputs,
 from the start of the connection: other lines, each ending in CR LF, then
