@@ -2088,9 +2088,11 @@ the stream's end `conn` so far (RFC 9112 2.2, 6.3, 8, 9.2):
   earlier form gave nothing here, so the engine stayed in the body of a
   response its decoder had stopped reading (`Http1SpecDone.Fixes`:
   `old_feed_gives_nothing`).
-* A client with no outstanding request reads no message: octets are `.extra`
-  (RFC 9112 6.3, 9.2; `Move.extra`), and an end with no octets is the end of
-  the stream. -/
+* A client with no outstanding request reads no message: any nonempty prefix
+  of the available octets can be `.extra` (RFC 9112 6.3, 9.2; `Move.extra`), and
+  an end with no octets is the end of the stream. A surplus-data inspection
+  must fit its output queue too: insisting on the whole accumulated buffer
+  prevented pulling a smaller segment under flow control (RFC 9112 9.5). -/
 def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Interface.Decoder)
     (server : Bool) (side : Option Http1Spec.Interface.Side) (bytes : Bytes)
     (conn : Http1Spec.ConnEnd) (inputs : List Input) : Prop :=
@@ -2106,7 +2108,7 @@ def CodecFeeds (dcfg : Http1Spec.Interface.DecoderConfig) (dec : Http1Spec.Inter
        else eof = []) ∧
       inputs = List.replicate blanks .blank ++ evs ++ eof
   | none =>
-    (bytes ≠ [] ∧ inputs = [.extra bytes]) ∨
+    (∃ data, data ≠ [] ∧ data <+: bytes ∧ inputs = [.extra data]) ∨
     (bytes = [] ∧ conn ≠ .open ∧ ∃ i, EofInput conn false i ∧ inputs = [i])
 
 /-- The inputs only the lower layer gives: decoder events and the end of the
