@@ -1511,6 +1511,9 @@ structure TcpProgress where
 
 /-- RFC 8684 section 3: supported application and TCP-service inputs. -/
 inductive Input where
+  /-- RFC 8684 section 3.1: trusted host context immediately before a key
+  draw, excluding this incarnation. Applications cannot supply it. -/
+  | liveKeys (keys : List UInt64)
   | listen
   | open (tuple : Tuple)
   | packet (value : Segment) (retainAddress : Bool)
@@ -1542,6 +1545,7 @@ timestamps option (10 octets) on every segment once negotiated, which
 IDs (`Interface.removeAddr_fits`). A longer list is refused; the application
 sends it as several commands. -/
 def Allowed (random : RandomSource) (s : State) : Input → Prop
+  | .liveKeys _ => True
   | .listen => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
   | .open _ => s.phase = .closed ∧ s.original = none ∧ s.pendingOpen = none
   | .packet _ _ => s.phase ≠ .closed
@@ -1602,6 +1606,7 @@ def removeLocal (s : State) (id : Nat) (ids : List UInt8) : State :=
 
 /-- RFC 8684 section 3: every admitted input has one fixed result. -/
 noncomputable def act (random : RandomSource) (s : State) : Input → State
+  | .liveKeys keys => { s with liveKeys := keys, liveTokens := keys.map token }
   | .listen => { s with phase := .listen }
   | .open tuple =>
     startOpen random s tuple
@@ -3110,7 +3115,7 @@ def isKeyed (s : State) : Bool := s.phase != .closed && s.phase != .listen
 /-- The incarnations that hold a key. -/
 def keyed (conns : List State) : List State := conns.filter isKeyed
 
-/-- RFC 8684 §3.1: the keys a new incarnation must not reuse. -/
+/-- RFC 8684 §3.1: the keys a newly installed local key must not reuse. -/
 def liveKeysOf (conns : List State) : List UInt64 := (keyed conns).map (·.localKey)
 
 /-- RFC 8684 §3.2: the keys a JOIN SYN is checked against. This host is B. -/
@@ -3297,13 +3302,14 @@ inductive HostInput (Seed : Type) where
   | drain
 
 /-- RFC 8684 §3, §3.1, §3.3.3 and §3.7: the inputs that come from the
-application or the driver, not from TCP's events. The others the host derives
+application or the driver. Key snapshots come only from the host's current
+incarnations. The remaining internal inputs the host derives
 from TCP in `Parts.tcpEvent`: an accepted segment (`packet`), TCP's state
 (`tcpProgress`), its retransmission timeout (`tcpRto`), a handshake ACK it
 rejected (`handshakeAckError`), and the end of its connection (`failed`,
 `pathClosed`). -/
 def fromApplication : Input → Bool
-  | .packet .. | .tcpProgress .. | .tcpRto .. | .handshakeAckError .. | .failed ..
+  | .liveKeys .. | .packet .. | .tcpProgress .. | .tcpRto .. | .handshakeAckError .. | .failed ..
   | .pathClosed .. => false
   | _ => true
 
@@ -3344,7 +3350,7 @@ structure Parts (σ τ ε Seed : Type) where
   It reads the segment's tuple, flags and options; the host receives the
   segment on path 0 and picks the path after routing (`Parts.dispatch`). -/
   route : List σ → Segment → Option Nat
-  /-- The keys a new incarnation must avoid. -/
+  /-- The current keys supplied to a fresh-key attempt. -/
   liveKeys : List σ → List UInt64
   /-- The entropy service: equally likely seeds, and the draws each gives. -/
   seeds : List Seed
@@ -3610,11 +3616,37 @@ theorem Parts.advertise_invalid_address {σ τ ε Seed : Type} (impl : Parts σ 
       after.toApp = h.toApp ++ [(i, .refused .invalidInput)] :=
   impl.denied_application_input h time i _ entry present rfl (fun admitted => invalid admitted.1)
 
-/-- Give input `x` to incarnation `i` at `time`: an incarnation behind `time`
+/-- The only operations that may install a new local key. -/
+def drawsKey (s : State) : Input → Bool
+  | .open _ => s.phase == .closed && s.original.isNone && s.pendingOpen.isNone
+  | .packet r _ => s.phase == .listen && r.syn && !r.ack
+  | .tick => s.pendingOpen.isSome || s.pendingSyn.isSome
+  | _ => false
+
+def needsKeys (s : State) (time : Nat) (input : Input) : Bool :=
+  decide (s.now ≤ time) &&
+    (drawsKey s input || (decide (s.now < time) && drawsKey s .tick))
+
+/-- RFC 8684 section 3.1: listeners created before other connections draw
+their keys, and deferred collisions, see the current host at each attempt.
+An automatic tick before another input may also draw a key. -/
+noncomputable def Parts.refreshKeys {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) : Host σ τ Seed :=
+  match h.conns[i]? with
+  | none => h
+  | some e =>
+    let s := impl.view e.2
+    if needsKeys s time x then
+      impl.feed h s.now i (.liveKeys (impl.liveKeys ((h.conns.eraseIdx i).map (·.2))))
+    else h
+
+/-- Give input `x` to incarnation `i` at `time`: refresh key context before
+any possible draw; an incarnation behind `time`
 is ticked to `time` first, so that it admits an input other than `tick`
 then. -/
 noncomputable def Parts.give {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed) (time : Nat)
     (i : Nat) (x : Input) : Host σ τ Seed :=
+  let h := impl.refreshKeys h time i x
   match h.conns[i]? with
   | none => h
   | some e =>
@@ -3939,8 +3971,8 @@ noncomputable def Parts.tcpEvent {σ τ ε Seed : Type} (impl : Parts σ τ ε S
       impl.afterArrival g time sock result irs reopens
 
 /-- RFC 8684 §3 to §3.3.5: the host's step as the composition of the parts.
-A new incarnation starts with the keys of the live ones (`liveKeys`) and its
-own seed. -/
+A new incarnation starts with the live keys and its own seed. Before each
+possible draw, `give` refreshes the keys from the other current incarnations. -/
 noncomputable def Parts.hostOf {σ τ ε Seed : Type} (impl : Parts σ τ ε Seed) (h : Host σ τ Seed)
     (time : Nat) : HostInput Seed → Host σ τ Seed
   | .start c seed =>
@@ -3986,7 +4018,7 @@ inductive Impl.HostReachable {σ τ ε η Seed : Type} (impl : Impl σ τ ε η 
 * `routeJoin`, `routeEstablished`, `routeOpen`, `liveKeys`: the host routes
   JOIN SYNs by token, segments of a bound subflow by tuple, and the SYN that
   opens a connection to a listening incarnation; it gives each new
-  incarnation the live keys.
+  incarnation the live keys, refreshed at every possible draw.
 * `entropy`: the keys are hard to guess.
 * `empty`, `host`: the host, in the implementation's own type and read
   through `hostView`, starts empty and steps as `hostOf`, the composition of
@@ -4063,7 +4095,7 @@ structure Obligations {σ τ ε η Seed : Type} (c : Config) (draws : Nat) (impl
     ¬ Bound (bindingsOf (conns.map impl.view)) (subflowTupleOf r.tuple) →
     ListenRouted (conns.map impl.view) r.tuple
       ((impl.route conns r).bind fun i => conns[i]?.map impl.view)
-  /-- RFC 8684 §3.1: a new incarnation avoids the keys of the live ones. -/
+  /-- RFC 8684 §3.1: fresh-key attempts see the other current incarnations' keys. -/
   liveKeys : ∀ conns, impl.liveKeys conns = liveKeysOf (conns.map impl.view)
   /-- RFC 8684 §3.1: "The key MUST be hard to guess." -/
   entropy : RandomSourceHardToGuess impl.seeds draws impl.entropy
@@ -4218,12 +4250,24 @@ theorem Impl.feed_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η See
     · exact (impl.deliver_conns i _ _).2
     · split <;> rfl
 
+theorem Impl.refreshKeys_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed)
+    (h : Host σ τ Seed) (time i : Nat) (x : Input) :
+    (impl.refreshKeys h time i x).sockets = h.sockets := by
+  unfold Parts.refreshKeys
+  split
+  · rfl
+  · dsimp only
+    split
+    · exact impl.feed_sockets ..
+    · rfl
+
 theorem Impl.give_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time i : Nat)
     (x : Input) : (impl.give h time i x).sockets = h.sockets := by
   unfold Parts.give
+  dsimp only
   split
-  · rfl
-  · split <;> simp only [Impl.feed_sockets]
+  · exact impl.refreshKeys_sockets ..
+  · split <;> simp only [Impl.feed_sockets, Impl.refreshKeys_sockets]
 
 theorem Impl.arrive_sockets {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) (h : Host σ τ Seed) (time : Nat)
     (sub : Subflow τ) (seg : TcpSpec.Segment) (keep : Bool) :
@@ -4340,14 +4384,27 @@ theorem Impl.feed_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {
         exact ⟨hseed, keys, .step hreach hle ht ha⟩
     · split <;> exact hi
 
-theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
-    (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
-  unfold Parts.give
+theorem Impl.refreshKeys_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed)
+    {c : Config} {h : Host σ τ Seed} (hi : impl.HostInv c h) (time i : Nat) (x : Input) :
+    impl.HostInv c (impl.refreshKeys h time i x) := by
+  unfold Parts.refreshKeys
   split
   · exact hi
-  · split
-    · exact impl.feed_inv (impl.feed_inv hi _ _ _) _ _ _
+  · dsimp only
+    split
     · exact impl.feed_inv hi _ _ _
+    · exact hi
+
+theorem Impl.give_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
+    (hi : impl.HostInv c h) (time i : Nat) (x : Input) : impl.HostInv c (impl.give h time i x) := by
+  have ready := impl.refreshKeys_inv hi time i x
+  unfold Parts.give
+  dsimp only
+  split
+  · exact ready
+  · split
+    · exact impl.feed_inv (impl.feed_inv ready _ _ _) _ _ _
+    · exact impl.feed_inv ready _ _ _
 
 theorem Impl.tell_inv {σ τ ε η Seed : Type} (impl : Impl σ τ ε η Seed) {c : Config} {h : Host σ τ Seed}
     (hi : impl.HostInv c h) (time : Nat) (t : Tuple) (f : Path → Option Input) :
@@ -5348,6 +5405,17 @@ private theorem refusal_result (st : State)
         ⟨tuple, synSentTcb, none⟩ result none false).conns = _
   rw [hj]
   simp only [Parts.arrive, hd]
+  have refresh : refusalParts.refreshKeys g 0 0 (.packet refusalRead false) = g := by
+    simp [Parts.refreshKeys, needsKeys, g, Host.afterTcp, refusalHost, drawsKey,
+      show refusalRead.syn = false from rfl]
+  have give : refusalParts.give g 0 0 (.packet refusalRead false) =
+      refusalParts.feed g 0 0 (.packet refusalRead false) := by
+    unfold Parts.give
+    dsimp only
+    rw [refresh]
+    simp only [g, Host.afterTcp, refusalHost, List.getElem?_cons_zero]
+    rw [ite_eq_right (by intro advance; have clock := hadm.1; omega)]
+  rw [give]
   change ((refusalParts.afterArrival (refusalParts.feed g 0 0 (.packet refusalRead false)) 0
     ⟨tuple, synSentTcb, none⟩ result none false).conns) = _
   have hX : (refusalParts.feed g 0 0 (.packet refusalRead false)).conns =
