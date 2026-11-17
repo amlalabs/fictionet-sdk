@@ -3791,7 +3791,6 @@ inductive Input where
   | frameSizeError (stream : Nat) (fault : SizeFault)
   | decoderError (error : ErrorCode) | compressionFailure
   | drainWire | drainEvent | drainFields
-  | retire (stream : Nat)
   deriving DecidableEq, Repr
 
 /-- RFC 9113 sections 5.1 and 5.1.1: discard a completed stream record only
@@ -3819,13 +3818,45 @@ def retirable (s : State) (id : Nat) : Bool :=
 /-- Local reclamation creates no output, keeps connection credit and identifier
     high-water marks, and erases every field of the stream record. Late frames
     still use Lookup and the existing closed-stream rules (RFC 9113 section 5.1).
-    This operation also applies to failed streams once their notices drain. -/
+    This operation also applies to failed streams once their notices drain.
+    The engine applies it to every retirable identifier at the end of each
+    accepted step (`sweep`); it is not an input. -/
 def retire (s : State) (id : Nat) : State :=
   if retirable s id then
     { s with
       engine := Put s.engine id {}
       content := fun other => if other = id then [] else s.content other }
   else s
+
+/-- RFC 9113 sections 5.1 and 5.1.1: the engine retires stream records
+    itself. Every step it accepts ends by erasing each record that is
+    `retirable`; no caller names a stream or has to remember to ask. Each
+    erased record is `retire` of its identifier, so the waits of `retirable`
+    apply unchanged. Queues, credit and high-water marks are untouched. -/
+def sweep (s : State) : State :=
+  { s with
+    engine := { s.engine with
+      streams := fun id => if retirable s id then {} else s.engine.streams id }
+    content := fun id => if retirable s id then [] else s.content id }
+
+@[simp] theorem sweep_wire (s : State) : (sweep s).wire = s.wire := rfl
+@[simp] theorem sweep_events (s : State) : (sweep s).events = s.events := rfl
+@[simp] theorem sweep_processFields (s : State) : (sweep s).processFields = s.processFields := rfl
+@[simp] theorem sweep_fragments (s : State) : (sweep s).fragments = s.fragments := rfl
+@[simp] theorem sweep_prefaceDrained (s : State) :
+    (sweep s).prefaceDrained = s.prefaceDrained := rfl
+@[simp] theorem sweep_outputLimit (s : State) : (sweep s).outputLimit = s.outputLimit := rfl
+@[simp] theorem sweep_blockLimit (s : State) : (sweep s).blockLimit = s.blockLimit := rfl
+@[simp] theorem sweep_streamLimit (s : State) : (sweep s).streamLimit = s.streamLimit := rfl
+@[simp] theorem sweep_authorities (s : State) : (sweep s).authorities = s.authorities := rfl
+@[simp] theorem sweep_failure (s : State) : (sweep s).engine.failure = s.engine.failure := rfl
+@[simp] theorem sweep_transportClosed (s : State) :
+    (sweep s).engine.transportClosed = s.engine.transportClosed := rfl
+@[simp] theorem sweep_now (s : State) : (sweep s).engine.now = s.engine.now := rfl
+@[simp] theorem sweep_localHigh (s : State) :
+    (sweep s).engine.localHigh = s.engine.localHigh := rfl
+@[simp] theorem sweep_remoteHigh (s : State) :
+    (sweep s).engine.remoteHigh = s.engine.remoteHigh := rfl
 
 /-- RFC 9113 section 6.5: apply the actual outgoing entries to their previous
     values. Omitted settings persist, duplicate entries are processed in order. -/
@@ -4046,7 +4077,7 @@ noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State 
     | .frameSizeError id fault => Advance ch c (.sizeError id fault)
     | .decoderError e => Advance {} c (.connectionError e)
     | .compressionFailure => Advance {} c (.connectionError .compressionError)
-    | .drainWire | .drainEvent | .drainFields | .retire _ => ({}, c)
+    | .drainWire | .drainEvent | .drainFields => ({}, c)
   let (o, c') := result
   let extension := match input with
     | .extension t flags id payload =>
@@ -4170,7 +4201,6 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
   exact
     match input with
     | .drainWire | .drainEvent | .drainFields => baseAdvance options.receiver s input
-    | .retire id => retire s id
     | _ =>
       let c := s.engine
       let gracefulBlocked := match input with
@@ -4276,11 +4306,14 @@ def Input.peerDriven : Input → Bool
   | .receive .. | .frameSizeError .. => true
   | _ => false
 
-/-- RFC 9113 section 10.5: a transition's complete result fits the budgets
-    the configuration gave: pending output descriptors and stored stream
-    records. -/
+/-- RFC 9113 sections 4.3 and 10.5: a transition's complete result fits the
+    budgets the configuration gave: pending output descriptors, stored stream
+    records, and the fragments of an unfinished field block by count and by
+    octets. -/
 def fits (s t : State) : Bool :=
-  decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit)
+  decide (outputWork t ≤ s.outputLimit) && decide (stored t.engine ≤ s.streamLimit) &&
+    decide (t.fragments.length ≤ s.outputLimit) &&
+    decide ((t.fragments.map fragmentSize).sum ≤ s.blockLimit)
 
 /-- RFC 9113 sections 5.4.1, 6.8 and 10.5: the connection error for a peer
     input whose effects do not fit. "An endpoint MAY treat activity that is
@@ -4303,11 +4336,13 @@ def overflowed (s : State) : State :=
     peer sends. `attempted` alone let rejected-size frames queue a RST_STREAM
     each without limit, and let streams the peer opened and closed stay
     stored without limit. A peer input whose result does not fit fails the
-    connection (`overflowed`). Local calls are refused by `admitted` instead. -/
+    connection (`overflowed`); on a connection that has already failed or
+    lost its transport it changes nothing. Local calls are refused by
+    `admitted` instead. -/
 noncomputable def proposed (options : Options) (s : State) (input : Input) : State :=
   let candidate := attempted options s input
-  if input.peerDriven && !fits s candidate && s.engine.failure.isNone &&
-      !s.engine.transportClosed then overflowed s
+  if input.peerDriven && !fits s candidate then
+    if s.engine.failure.isNone && !s.engine.transportClosed then overflowed s else s
   else candidate
 
 /-- RFC 9113 section 10.5: reserve the complete effects of a local call
@@ -4318,9 +4353,10 @@ noncomputable def admitted (options : Options) (s : State) (input : Input) : Boo
   !input.localSubmission || fits s (proposed options s input)
 
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
-    All admitted calls retain the protocol transition and all its effects. -/
+    All admitted calls retain the protocol transition and all its effects,
+    and end with the engine's own retirement of finished streams (`sweep`). -/
 noncomputable def advance (options : Options) (s : State) (input : Input) : State :=
-  if admitted options s input then proposed options s input else s
+  if admitted options s input then sweep (proposed options s input) else s
 
 /-- RFC 9113 section 10.5: whether the engine accepted a call, together
     with its complete transition. False is an API busy refusal and consumes

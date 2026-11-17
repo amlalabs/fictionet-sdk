@@ -59,7 +59,7 @@ theorem accepted_bounded (options : Options) (s : State) (input : Input)
     simpa only [admitted, isLocal, Bool.not_true, Bool.false_or] using accepted
   simp only [advance, accepted, ↓reduceIte]
   simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at fit
-  exact fit.1
+  exact fit.1.1.1
 
 /-- A busy call retains the whole original state; no wire error is sent. -/
 theorem busy_unchanged (options : Options) (s : State) (input : Input)
@@ -71,13 +71,13 @@ theorem attempted_limit (options : Options) (s : State) (input : Input) :
   have base_limit (ch : Choice) (t : State) (i : Input) :
       (baseAdvance ch t i).outputLimit = t.outputLimit := rfl
   cases input <;>
-    simp only [attempted, retire, apply_ite State.outputLimit, Fail, base_limit, ite_self]
+    simp only [attempted, apply_ite State.outputLimit, Fail, base_limit, ite_self]
 
 theorem proposed_limit (options : Options) (s : State) (input : Input) :
     (proposed options s input).outputLimit = s.outputLimit := by
   simp only [proposed]
   split
-  · rfl
+  · split <;> rfl
   · exact attempted_limit options s input
 
 theorem advance_limit (options : Options) (s : State) (input : Input) :
