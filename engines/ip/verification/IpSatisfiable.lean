@@ -14,7 +14,7 @@ specs at once (`ip_satisfiable`):
 * the engine spec's `IpSpec.Interface.Obligations` for an engine (`engine`):
   it starts on every valid configuration in `Interface.start`, every step
   from every reachable state is a spec `Transition`, every enabled input is
-  taken, the queues drain in order, and its security service meets
+  taken, the queue peeks read the heads, and its security service meets
   `IpsecServiceContract`;
 * through `Interface.Obligations.refines`, the original `RequiredRefinement`
   for every valid configuration.
@@ -645,7 +645,7 @@ theorem spi_from_caller (crypto : IpSpec.IpsecTransforms) install receive send
 /-! ## The engine
 
 The state is the configuration with the machine. `step` takes an enabled
-transition; the queues pop their heads. -/
+transition; the queue peeks read their heads. -/
 
 section Engine
 
@@ -657,12 +657,8 @@ noncomputable def engine : IpSpec.Interface.Engine (IpSpec.Config × IpSpec.Mach
     if h : ∃ after, IpSpec.Transition st.1 st.2 message after then
       some (st.1, Classical.choose h)
     else none
-  receive st := match st.2.received with
-    | [] => none
-    | output :: rest => some (output, (st.1, { st.2 with received := rest }))
-  transmit st := match st.2.transmitted with
-    | [] => none
-    | frame :: rest => some (frame, (st.1, { st.2 with transmitted := rest }))
+  peekReceived st := st.2.received.head?
+  peekTransmitted st := st.2.transmitted.head?
   pendingIcmp st := st.2.icmpTransmitted.head?
   view st := st.2
   codec := codec
@@ -692,16 +688,6 @@ theorem engine_step_sound (st after : IpSpec.Config × IpSpec.Machine) (message 
 
 end Engine
 
-theorem engine_receive (st : IpSpec.Config × IpSpec.Machine) :
-    engine.receive st = match st.2.received with
-      | [] => none
-      | output :: rest => some (output, (st.1, { st.2 with received := rest })) := rfl
-
-theorem engine_transmit (st : IpSpec.Config × IpSpec.Machine) :
-    engine.transmit st = match st.2.transmitted with
-      | [] => none
-      | frame :: rest => some (frame, (st.1, { st.2 with transmitted := rest })) := rfl
-
 /-- A reachable state carries the configuration it was created with. -/
 theorem reachable_config {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Machine}
     (h : engine.Reachable cfg st) : st.1 = cfg := by
@@ -713,18 +699,6 @@ theorem reachable_config {cfg : IpSpec.Config} {st : IpSpec.Config × IpSpec.Mac
   | step s after message _ stepped ih =>
     rw [← ih]
     exact (engine_step_sound s after message stepped).1
-  | receive s after output _ taken ih =>
-    rw [engine_receive] at taken
-    split at taken
-    · cases taken
-    · cases taken
-      exact ih
-  | transmit s after frame _ taken ih =>
-    rw [engine_transmit] at taken
-    split at taken
-    · cases taken
-    · cases taken
-      exact ih
 
 theorem engine_obligations : IpSpec.Interface.Obligations engine where
   initializes cfg now valid := ⟨_, engine_new cfg valid now⟩
@@ -741,26 +715,8 @@ theorem engine_obligations : IpSpec.Interface.Obligations engine where
     have hc : c = cfg := reachable_config reachable
     subst hc
     exact ⟨_, engine_step c m message enabled⟩
-  receive cfg s _ := by
-    obtain ⟨c, m⟩ := s
-    show (match m.received with
-      | [] => engine.receive (c, m) = none
-      | output :: _ => ∃ after, engine.receive (c, m) = some (output, after) ∧
-          IpSpec.Interface.ProducesUpper m output (engine.view after))
-    rw [engine_receive]
-    cases h : m.received with
-    | nil => rfl
-    | cons output rest => exact ⟨_, rfl, rest, h, rfl⟩
-  transmit cfg s _ := by
-    obtain ⟨c, m⟩ := s
-    show (match m.transmitted with
-      | [] => engine.transmit (c, m) = none
-      | frame :: _ => ∃ after, engine.transmit (c, m) = some (frame, after) ∧
-          IpSpec.Interface.ProducesLower m frame (engine.view after))
-    rw [engine_transmit]
-    cases h : m.transmitted with
-    | nil => rfl
-    | cons frame rest => exact ⟨_, rfl, rest, h, rfl⟩
+  peekReceived _ _ _ := rfl
+  peekTransmitted _ _ _ := rfl
   pendingIcmp _ _ _ := rfl
   codec := codec_obligations
   security := security_contract
@@ -854,10 +810,25 @@ theorem run_refuse_ttl0 :
     ⟨_, .setTtlRefused _ 0 (by decide)⟩
   rw [engine_step _ _ _ enabled, setTtl0_refused _ _ (Classical.choose_spec enabled)]
 
+/-- Taking from the receive queue removes only its head. -/
+theorem take_received (s after : IpSpec.Machine) (o : IpSpec.Output) (rest : List IpSpec.Output)
+    (head : s.received = o :: rest) (h : IpSpec.Transition config s .takeReceived after) :
+    after = { s with received := rest } := by
+  cases h with
+  | receive o' rest' head' => rw [head] at head'; cases head'; rfl
+
 /-- The refusal reaches the caller through the receive queue. -/
 theorem run_refusal_delivered :
     engine.receive (config, s0.emit (.refusedSetting 0)) =
-      some (.refusedSetting 0, (config, s0)) := rfl
+      some (.refusedSetting 0, (config, s0)) := by
+  have enabled :
+      ∃ after, IpSpec.Transition config (s0.emit (.refusedSetting 0)) .takeReceived after :=
+    ⟨_, .receive _ (.refusedSetting 0) [] rfl⟩
+  have taken := take_received _ _ _ [] rfl (Classical.choose_spec enabled)
+  unfold IpSpec.Interface.Engine.receive
+  rw [show engine.peekReceived (config, s0.emit (.refusedSetting 0)) =
+      some (.refusedSetting 0) from rfl, engine_step _ _ _ enabled, taken]
+  rfl
 
 theorem run_take_ttl7 :
     engine.step (config, s0) (.setTtl 7) = some (config, { s0 with ttl := 7 }) := by
@@ -913,11 +884,17 @@ theorem run_send :
       request_route⟩
   refine ⟨_, engine_step _ _ _ enabled, .step _ _ _ s0_reachable (engine_step _ _ _ enabled), ?_⟩
   have queued := request_transmits _ (Classical.choose_spec enabled)
-  rw [engine_transmit]
-  dsimp only
   cases hq : (Classical.choose enabled).transmitted with
   | nil => exact absurd hq queued
-  | cons frame rest => exact ⟨frame, _, rfl⟩
+  | cons frame rest =>
+    have more : ∃ after, IpSpec.Transition config (Classical.choose enabled) .takeTransmitted after :=
+      ⟨_, .transmitted _ frame rest hq⟩
+    refine ⟨frame, (config, Classical.choose more), ?_⟩
+    unfold IpSpec.Interface.Engine.transmit
+    rw [show engine.peekTransmitted (config, Classical.choose enabled) = some frame by
+      show (Classical.choose enabled).transmitted.head? = some frame
+      rw [hq]; rfl, engine_step _ _ _ more]
+    rfl
 
 end Runs
 
