@@ -1,4 +1,5 @@
 import WirePrelude
+import CryptoSpec.AeadValid
 
 /-!
 # Per-connection randomness
@@ -49,7 +50,7 @@ values are drawn by the engines.
 | Fictionet: isolation | Each row's stream is a separate fork; a connection's draws depend only on its own operations; a removed row's window is never handed out again | `isolated`, `step_local`, `Separate.rows_apart` | the `separate` field of every role, the `RealizesRow` fields |
 | Fictionet: reproducibility | Every draw is a function of the root seed and the fork path | `reachable_derive`, `fill_derive` | `StreamObligations` (core) |
 | Fictionet: chunking | Drawing a then b bytes equals drawing a + b | `fill_append` | `StreamObligations.fill_spec` |
-| Fictionet: no reuse | A stream ends after 2^64 blocks; a draw past the end does not return, so the counter never wraps onto bytes already handed out | `keystreamLength` | `StreamObligations.fill_spec`, `randomU32_spec`, `randomU64_spec`, `randomF64_spec`, `randomBelow_spec`, `fork_spec` |
+| Fictionet: no reuse | A stream ends after 2^64 blocks; a draw past the end does not return, so the counter never wraps onto bytes already handed out | `keystreamLength` | `StreamObligations.fill_spec`, `randomU32_spec`, `randomU64_spec`, `randomF64Bits_spec`, `randomBelow_spec`, `fork_spec` |
 | Fictionet: uniform bounded draws | Rejection sampling maps uniform words uniformly below the bound | `randomBelow_uniform`, `randomBelow_lt` | `StreamObligations.randomBelow_spec` |
 
 ## INTERFACE
@@ -60,11 +61,14 @@ and a 64-bit block counter. Its keystream is the blocks for counters 0 to
 does not wrap: a draw that would read past the end does not return
 (`StreamObligations`), because a wrapped counter would hand out the same bytes a
 second time. The default generator is ChaCha20
-(`Generator.chacha20`, RFC 8439 section 2.3) keyed with the seed, with a 64-bit block
-counter in state words 12 and 13 and zero in words 14 and 15. This is the
-layout of D. J. Bernstein's original and of `rand_chacha::ChaCha20Rng`; for
-counters below 2^32 it is RFC 8439's layout with an all-zero nonce, which is
-how the Appendix A.1 vectors check it below.
+(`Generator.chacha20`) keyed with the seed, in D. J. Bernstein's original
+layout: a 64-bit block counter in state words 12 and 13 and zero in words 14
+and 15, as in `rand_chacha::ChaCha20Rng`. RFC 8439 2.3 puts a 32-bit counter
+in word 12 and a 96-bit nonce in words 13 to 15, so `Generator.chacha20` is
+the shared crypto spec's block function (`CryptoSpec.chachaBlock`) with the
+counter's high half as the first nonce word. For counters below 2^32 it is
+RFC 8439's block with an all-zero nonce, which is how the Appendix A.1
+vectors check it below.
 
 A stream (`Stream`) is a seed and a position in the seed's keystream. Its
 operations:
@@ -74,8 +78,8 @@ operations:
   (`Stream::fill`).
 * `randomU32`, `randomU64`: 4 or 8 bytes read as a little-endian number
   (`random_u32`, `random_u64`).
-* `randomF64`: one `randomU64`, its high 53 bits as the IEEE 754 binary64 bits of
-  a number in [0, 1) (`random_f64`; `unitBits_normal` says which number).
+* `randomF64Bits`: one `randomU64`, its high 53 bits as the IEEE 754 binary64 bits of
+  a number in [0, 1) (`random_f64_bits`, the bits `f64::from_bits` reads; `unitBits_normal` says which number).
 * `randomBelow G s bound`: uniform below `bound` by rejection
   (`random_below`). A zero bound draws nothing and gives 0. Otherwise 64-bit
   words are drawn until one is at least `threshold bound`, and that word
@@ -267,97 +271,16 @@ theorem Generator.window_sub (G : Generator) (seed : Seed) (pos n j m : Nat) (h 
     simp only [List.getElem_take, List.getElem_drop]
     rw [Generator.getElem_window, Generator.getElem_window, Nat.add_assoc]
 
-/-! ## ChaCha20, the default generator (RFC 8439 section 2) -/
-
-namespace ChaCha
-
-/-- RFC 8439 2.1: 32-bit words; sums are modulo 2^32. -/
-def w32 (n : Nat) : Nat := n % 2 ^ 32
-
-/-- RFC 8439 2.1: "<<< n" is an n-bit left roll of a 32-bit word. -/
-def rotl (x n : Nat) : Nat := w32 (x <<< n) ||| (x >>> (32 - n))
-
-/-- RFC 8439 2.1 and 2.2: the quarter round on words `a`, `b`, `c`, `d` of
-the state. -/
-def quarterRound (st : List Nat) (a b c d : Nat) : List Nat :=
-  let A := st.getD a 0
-  let B := st.getD b 0
-  let C := st.getD c 0
-  let D := st.getD d 0
-  let A := w32 (A + B)
-  let D := rotl (D ^^^ A) 16
-  let C := w32 (C + D)
-  let B := rotl (B ^^^ C) 12
-  let A := w32 (A + B)
-  let D := rotl (D ^^^ A) 8
-  let C := w32 (C + D)
-  let B := rotl (B ^^^ C) 7
-  (((st.set a A).set b B).set c C).set d D
-
-/-- RFC 8439 2.3: a column round then a diagonal round. -/
-def doubleRound (st : List Nat) : List Nat :=
-  let st := quarterRound st 0 4 8 12
-  let st := quarterRound st 1 5 9 13
-  let st := quarterRound st 2 6 10 14
-  let st := quarterRound st 3 7 11 15
-  let st := quarterRound st 0 5 10 15
-  let st := quarterRound st 1 6 11 12
-  let st := quarterRound st 2 7 8 13
-  quarterRound st 3 4 9 14
-
-/-- RFC 8439 2.3: `n` double rounds. -/
-def rounds : Nat → List Nat → List Nat
-  | 0, st => st
-  | n + 1, st => rounds n (doubleRound st)
-
-/-- RFC 8439 2.3: four bytes, little-endian, as a word. -/
-def leWord (l : List Nat) : Nat :=
-  l.getD 0 0 + 256 * l.getD 1 0 + 65536 * l.getD 2 0 + 16777216 * l.getD 3 0
-
-/-- RFC 8439 2.3: "serialize the state by writing the numbers in
-little-endian order". -/
-def serialize : List Nat → List Nat
-  | [] => []
-  | w :: ws => w % 256 :: w / 256 % 256 :: w / 65536 % 256 :: w / 16777216 % 256 :: serialize ws
-
-theorem length_serialize (l : List Nat) : (serialize l).length = 4 * l.length := by
-  induction l with
-  | nil => rfl
-  | cons w ws ih => simp only [serialize, List.length_cons, ih]; omega
-
-/-- RFC 8439 2.3: the ChaCha20 block function on a 32-byte key (as numbers
-below 256) and state words 12 to 15: the constants, the key, words 12 to 15;
-20 rounds; the input state added word by word; serialized. -/
-def chachaBlock (key : List Nat) (w12 w13 w14 w15 : Nat) : List Nat :=
-  let init := [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] ++
-    (List.range 8).map (fun i => leWord ((key.drop (4 * i)).take 4)) ++ [w12, w13, w14, w15]
-  serialize (List.zipWith (fun x y => w32 (x + y)) (rounds 10 init) init)
-
-theorem length_quarterRound (st : List Nat) (a b c d : Nat) :
-    (quarterRound st a b c d).length = st.length := by
-  simp [quarterRound]
-
-theorem length_doubleRound (st : List Nat) : (doubleRound st).length = st.length := by
-  simp [doubleRound, length_quarterRound]
-
-theorem length_rounds (n : Nat) (st : List Nat) : (rounds n st).length = st.length := by
-  induction n generalizing st with
-  | zero => rfl
-  | succ n ih => rw [rounds, ih, length_doubleRound]
-
-theorem length_chachaBlock (key : List Nat) (w12 w13 w14 w15 : Nat) :
-    (chachaBlock key w12 w13 w14 w15).length = 64 := by
-  simp [chachaBlock, length_serialize, length_rounds]
-
-end ChaCha
-
-/-- The default generator: ChaCha20 keyed with the seed, the 64-bit block
-counter in words 12 (low half) and 13 (high half), zero in words 14 and 15
-(`rand_chacha::ChaCha20Rng`, stream 0). -/
+/-- The default generator: ChaCha20 keyed with the seed, in D. J. Bernstein's
+original layout (`rand_chacha::ChaCha20Rng`, stream 0): the 64-bit block
+counter in state words 12 (low half) and 13 (high half), zero in words 14
+and 15. RFC 8439 2.3's block function (`CryptoSpec.chachaBlock`) takes word
+12 as its counter and words 13 to 15 as its nonce, so the high half of the
+counter goes in as the first nonce word. -/
 def Generator.chacha20 : Generator where
   block seed counter :=
-    (ChaCha.chachaBlock (seed.bytes.map (·.val)) (counter % 2 ^ 32) (counter / 2 ^ 32 % 2 ^ 32) 0 0).map byte
-  length_block seed counter := by simp [ChaCha.length_chachaBlock]
+    CryptoSpec.chachaBlock seed.bytes (counter % 2 ^ 32) (leBytes 4 (counter / 2 ^ 32) ++ leBytes 8 0)
+  length_block _ _ := CryptoSpec.length_chachaBlock _ _ _
 
 /-! ## Streams -/
 
@@ -415,7 +338,7 @@ noncomputable def randomBelow (s : Stream) (bound : Nat) : Option (Nat × Stream
     some (wordAt G s (Nat.find h) % bound, s.skip (8 * (Nat.find h + 1)))
   else none
 
-/-- `random_f64`: the IEEE 754 binary64 bits of the high 53 bits of a word
+/-- `random_f64_bits`: the IEEE 754 binary64 bits of the high 53 bits of a word
 divided by 2^53. For a nonzero value `v` with `k = log2 v`, the biased
 exponent is 970 + k and the fraction field is `v` without its leading one,
 shifted to 52 bits (`unitBits_normal`). -/
@@ -423,8 +346,8 @@ def unitBits (w : Nat) : Nat :=
   let v := w / 2 ^ 11
   if v = 0 then 0 else (970 + Nat.log2 v) * 2 ^ 52 + (v - 2 ^ Nat.log2 v) * 2 ^ (52 - Nat.log2 v)
 
-/-- `random_f64`: one 64-bit word, as `unitBits`. -/
-def randomF64 (s : Stream) : Nat × Stream := (unitBits (randomU64 G s).1, s.skip 8)
+/-- `random_f64_bits`: one 64-bit word, as `unitBits`. -/
+def randomF64Bits (s : Stream) : Nat × Stream := (unitBits (randomU64 G s).1, s.skip 8)
 
 /-- `PartialEq for Stream`: the same bytes remain to be drawn. -/
 def Stream.Same (s t : Stream) : Prop :=
@@ -541,7 +464,7 @@ theorem randomBelow_uniform (bound v : Nat) (h0 : 0 < bound) (hb : bound ≤ 2 ^
     omega
   rw [hq, residueCount_periods _ _ _ _ h0 hv]
 
-/-- `random_f64` gives the binary64 number `v / 2^53` for the word's high 53
+/-- `random_f64_bits` gives the binary64 number `v / 2^53` for the word's high 53
 bits `v`: a positive sign-free normal number below one whose biased exponent
 `e` and fraction `m` satisfy `(2^52 + m) * 2^(e - 1075) = v * 2^-53`, written
 here without fractions. A zero `v` gives the bits of +0.0. -/
@@ -622,7 +545,7 @@ inductive Op where
   | fill (n : Nat)
   | randomU32
   | randomU64
-  | randomF64
+  | randomF64Bits
   | randomBelow (bound : Nat)
   | fork
 
@@ -637,7 +560,7 @@ noncomputable def step (s : Stream) : Op → Option (Out × Stream)
   | .fill n => some (.bytes (fill G s n).1, (fill G s n).2)
   | .randomU32 => some (.value (randomU32 G s).1, (randomU32 G s).2)
   | .randomU64 => some (.value (randomU64 G s).1, (randomU64 G s).2)
-  | .randomF64 => some (.value (randomF64 G s).1, (randomF64 G s).2)
+  | .randomF64Bits => some (.value (randomF64Bits G s).1, (randomF64Bits G s).2)
   | .randomBelow bound => (randomBelow G s bound).map fun r => (.value r.1, r.2)
   | .fork => some (.child (fork G s).1, (fork G s).2)
 
@@ -655,7 +578,7 @@ theorem step_skip (s : Stream) (op : Op) (out : Out) (s' : Stream)
   | fill n => simp [step] at h; exact ⟨n, h.2.symm⟩
   | randomU32 => simp [step] at h; exact ⟨4, by rw [← h.2]; rfl⟩
   | randomU64 => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
-  | randomF64 => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
+  | randomF64Bits => simp [step] at h; exact ⟨8, by rw [← h.2]; rfl⟩
   | randomBelow bound =>
     simp only [step, Option.map_eq_some_iff] at h
     obtain ⟨⟨v, t⟩, hb, he⟩ := h
@@ -740,10 +663,10 @@ theorem step_local (s : Stream) (op : Op) (out : Out) (s' : Stream)
     obtain ⟨rfl, rfl⟩ := h
     simp only [step, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
     rw [ht]
-  | randomF64 =>
+  | randomF64Bits =>
     simp only [step, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    simp only [step, randomF64, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
+    simp only [step, randomF64Bits, randomU64, fill, Stream.skip, Nat.add_sub_cancel_left] at ht ⊢
     rw [ht]
   | fork =>
     simp only [step, Option.some.injEq, Prod.mk.injEq] at h
@@ -1612,20 +1535,6 @@ end
 
 namespace Examples
 
-/-- RFC 8439 2.1.1: the quarter round test vector. -/
-example : ChaCha.quarterRound [0x11111111, 0x01020304, 0x9b8d6f43, 0x01234567] 0 1 2 3 =
-    [0xea2a92f4, 0xcb1cf8ce, 0x4581472e, 0x5881c4bb] := by
-  decide +kernel
-
-/-- RFC 8439 2.3.2: the block function test vector (key 00..1f, block count
-1, nonce 00:00:00:09:00:00:00:4a:00:00:00:00). -/
-example : ChaCha.chachaBlock (List.range 32) 1 0x09000000 0x4a000000 0 =
-    [0x10, 0xf1, 0xe7, 0xe4, 0xd1, 0x3b, 0x59, 0x15, 0x50, 0x0f, 0xdd, 0x1f, 0xa3, 0x20, 0x71, 0xc4,
-     0xc7, 0xd1, 0xf4, 0xc7, 0x33, 0xc0, 0x68, 0x03, 0x04, 0x22, 0xaa, 0x9a, 0xc3, 0xd4, 0x6c, 0x4e,
-     0xd2, 0x82, 0x64, 0x46, 0x07, 0x9f, 0xaa, 0x09, 0x14, 0xc2, 0xd7, 0x05, 0xd9, 0x8b, 0x02, 0xa2,
-     0xb5, 0x12, 0x9c, 0xd1, 0xde, 0x16, 0x4e, 0xb9, 0xcb, 0xd0, 0x83, 0xe8, 0xa2, 0x50, 0x3c, 0x4e] := by
-  decide +kernel
-
 /-- The all-zero seed of RFC 8439 A.1 test vectors 1 and 2. -/
 def zeroSeed : Seed := ⟨List.replicate 32 (byte 0), by simp⟩
 
@@ -1801,7 +1710,7 @@ structure StreamImplementation where
   fill : Machine → Nat → Option (Bytes × Machine)
   randomU32 : Machine → Option (Nat × Machine)
   randomU64 : Machine → Option (Nat × Machine)
-  randomF64 : Machine → Option (Nat × Machine)
+  randomF64Bits : Machine → Option (Nat × Machine)
   randomBelow : Machine → Nat → Option (Nat × Machine)
   fork : Machine → Option (Machine × Machine)
   eq : Machine → Machine → Bool
@@ -1814,7 +1723,7 @@ inductive StreamImplementation.Reachable (i : StreamImplementation) : i.Machine 
       Reachable i m → i.fill m n = some (b, m') → Reachable i m'
   | randomU32 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomU32 m = some (v, m') → Reachable i m'
   | randomU64 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomU64 m = some (v, m') → Reachable i m'
-  | randomF64 {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomF64 m = some (v, m') → Reachable i m'
+  | randomF64Bits {m m' : i.Machine} {v : Nat} : Reachable i m → i.randomF64Bits m = some (v, m') → Reachable i m'
   | randomBelow {m m' : i.Machine} {bound v : Nat} :
       Reachable i m → i.randomBelow m bound = some (v, m') → Reachable i m'
   | forkChild {m c m' : i.Machine} : Reachable i m → i.fork m = some (c, m') → Reachable i c
@@ -1843,8 +1752,8 @@ structure StreamObligations (G : Generator) (i : StreamImplementation) : Prop wh
   randomU32_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomU32 m) (i.view m) 4 (randomU32 G (i.view m)).1
   /-- `random_u64`. -/
   randomU64_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomU64 m) (i.view m) 8 (randomU64 G (i.view m)).1
-  /-- `random_f64`, as its bits. -/
-  randomF64_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomF64 m) (i.view m) 8 (randomF64 G (i.view m)).1
+  /-- `random_f64_bits`. -/
+  randomF64Bits_spec : ∀ m, i.Reachable m → Consumes i.view (i.randomF64Bits m) (i.view m) 8 (randomF64Bits G (i.view m)).1
   /-- `random_below`, for every 64-bit bound: the spec's value when the loop
   ends inside the keystream, and no return when it does not end there. -/
   randomBelow_spec : ∀ bound, bound < 2 ^ 64 → ∀ m, i.Reachable m →
