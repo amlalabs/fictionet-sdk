@@ -51,4 +51,12 @@ def rtt.quic.Space.Insts.CoreMarkerCopy : core.marker.Copy rtt.quic.Space := {
   cloneInst := rtt.quic.Space.Insts.CoreCloneClone
 }
 
+/-- [fictionet_core::rtt::quic::is_application]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.is_application (space : rtt.quic.Space) : Result Bool := do
+  match space with
+  | rtt.quic.Space.Initial => ok false
+  | rtt.quic.Space.Handshake => ok false
+  | rtt.quic.Space.Application => ok true
+
 end fictionet_core

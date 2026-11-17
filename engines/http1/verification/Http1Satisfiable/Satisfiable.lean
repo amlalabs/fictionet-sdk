@@ -2,6 +2,9 @@ import Http1Satisfiable.Wire
 import Http1Satisfiable.Capacity
 import Http1Satisfiable.CodecCounterexample
 import Http1Satisfiable.Retained
+import Http1Satisfiable.Cuts
+import Http1Satisfiable.Octets
+import Http1Satisfiable.Joint
 
 /-!
 # HTTP/1 engine obligations and streaming runs
@@ -13,21 +16,41 @@ decoder and encoder; and the runs it makes meet the progress obligations of
 `Live` (`InternalLive`, `ContinueLive`, `FinalLive`, `ErrorLive`,
 `ClosureLive`). The same theorem checks the concrete requests and responses
 against the protocol's sender and receiver relations, using the sender contexts
-fixed by the engine state. Codec existence remains a separate protocol claim:
-the engine's `consumes` field assumes `CodecObligations`, as its spec requires.
+fixed by the engine state.
+
+`http1_joint` (`Http1Satisfiable.Joint`) is the simultaneous witness of the
+protocol and the engine: the reference codec meets every field of
+`CodecObligations`, the engine writing through it meets every field of
+`Obligations`, and `consumes` holds with its codec premise discharged.
+
+The lower layer gives the content of a decoder's report in any cut (`Recut`
+in `CodecFeeds`; RFC 9112 2.2, 6.3, 7.1), so `consumes` covers a decoder that
+re-cuts content between reports. `Http1Satisfiable.Cuts` keeps the earlier
+exact form: it implies the present one (`offered_of_exact`), it leaves a
+segment reader stuck (`exact_feeds_reject_recut`), and every nonempty start of
+an offered content input is offered too (`offered_shorter_cut`).
 
 `http1_nonvacuous`: in those runs every progress obligation is discharged by
-the engine acting while the connection is live, and abstract lower inputs reach
-the application. These are not runs through a conforming decoder. Accepted
-calls preserve the configured descriptor bounds;
-the model accepts the first head and blocks a full pipeline. Descriptor
-bounds do not establish the remaining retained-byte bound.
+the engine acting while the connection is live, and the lower inputs reach
+the application. The runs write through the reference encoder. Their inputs are
+decoder events; `Http1Satisfiable.RealRuns` drives the same engine steps from
+wire octets through the reference decoder (`http1_real_delivery`,
+`http1_real_fed`), with a chunked request taken in two cuts. Accepted
+calls preserve the configured bounds, in descriptors and in the content octets
+of both queues (`QueueFits`, the second part of `http1_satisfiable`;
+`calls_octets_bounded` for every engine that meets the obligations). The model
+accepts the first head and blocks a full pipeline. `Http1Satisfiable.Octets`:
+content beyond the octet budget stays below as pressure
+(`large_content_is_blocked`), a piece that fits has room
+(`content_cut_has_room`), and an engine with empty queues has room for every
+head (`head_room`). The earlier descriptor-only bound held any number of
+octets in one event (`descriptor_only_holds_any_octets`).
 
 `http1_streaming_nonvacuous`: every finite chunked prefix can be accepted with
 immediate application drains and no content retained in pending requests.
 The old append-on-receive transition is rejected by every conforming engine
-in `engine_rejects_legacy_retention`. Neither result supplies the remaining
-codec witness or a bound on all other retained state.
+in `engine_rejects_legacy_retention`. Heads and trailer sections are bounded
+by the decoder, not by this spec (the table at `QueueFits`).
 -/
 
 namespace HttpSpec.Interface

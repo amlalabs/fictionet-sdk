@@ -1,6 +1,179 @@
+use fictionet_core::crypto::{self as core_crypto, IncrementalHash};
 use fictionet_crypto::*;
 use ring::{aead, agreement, digest, hkdf, rand, signature};
 use signature::KeyPair;
+use std::hint::black_box;
+
+struct CoreSha256;
+
+impl IncrementalHash for CoreSha256 {
+    const OUT: usize = 32;
+    const BLOCK: usize = 64;
+    type State = sha2::Sha256;
+
+    fn start() -> Self::State {
+        <sha2::Sha256 as sha2::Digest>::new()
+    }
+
+    fn update(state: &mut Self::State, data: &[u8]) {
+        sha2::Digest::update(state, data);
+    }
+
+    fn finish(state: Self::State, out: &mut [u8]) {
+        out.copy_from_slice(&sha2::Digest::finalize(state));
+    }
+}
+
+fn construction_comparison() -> bool {
+    let args: Vec<String> = std::env::args().filter(|arg| arg != "--bench").collect();
+    if args.get(1).map(String::as_str) != Some("--construction") {
+        return false;
+    }
+    assert_eq!(
+        args.len(),
+        6,
+        "--construction old|core operation normal|hostile rounds"
+    );
+    let own = match args[2].as_str() {
+        "old" => false,
+        "core" => true,
+        _ => panic!("unknown implementation"),
+    };
+    let hostile = match args[4].as_str() {
+        "normal" => false,
+        "hostile" => true,
+        _ => panic!("unknown input class"),
+    };
+    let rounds: usize = args[5].parse().unwrap();
+    let key = vec![7; if hostile { 4096 } else { 32 }];
+    let text = vec![3; if hostile { 16384 } else { 64 }];
+    let info = vec![5; if hostile { 1024 } else { 32 }];
+    let label = vec![b'x'; if hostile { 249 } else { 3 }];
+    let context = vec![9; if hostile { 255 } else { 32 }];
+    let mut expanded = vec![0; if hostile { 255 * 32 } else { 44 }];
+    let mut digest = [0; 32];
+    for _ in 0..rounds {
+        match args[3].as_str() {
+            "hmac" => {
+                if own {
+                    core_crypto::hmac::<CoreSha256>(black_box(&key), black_box(&text), &mut digest);
+                } else {
+                    digest = Sha256::hmac(black_box(&key), &[black_box(&text)]);
+                }
+                black_box(&digest);
+            }
+            "extract" => {
+                if own {
+                    core_crypto::hkdf_extract::<CoreSha256>(
+                        Some(black_box(&key)),
+                        black_box(&text),
+                        &mut digest,
+                    );
+                } else {
+                    digest = Sha256::hkdf_extract(black_box(&key), black_box(&text));
+                }
+                black_box(&digest);
+            }
+            "expand" => {
+                if own {
+                    core_crypto::hkdf_expand::<CoreSha256>(
+                        black_box(&key),
+                        black_box(&info),
+                        &mut expanded,
+                    )
+                    .unwrap();
+                } else {
+                    Sha256::hkdf_expand(black_box(&key), &[black_box(&info)], &mut expanded)
+                        .unwrap();
+                }
+                black_box(&expanded);
+            }
+            "label" => {
+                if own {
+                    core_crypto::expand_label::<CoreSha256>(
+                        black_box(&key),
+                        black_box(&label),
+                        black_box(&context),
+                        &mut expanded,
+                    )
+                    .unwrap();
+                } else {
+                    tls13::expand_label::<Sha256>(
+                        black_box(&key),
+                        black_box(&label),
+                        black_box(&context),
+                        &mut expanded,
+                    )
+                    .unwrap();
+                }
+                black_box(&expanded);
+            }
+            "schedule" => {
+                if own {
+                    black_box(core_schedule(black_box(&key), black_box(&digest)));
+                } else {
+                    black_box(old_schedule(black_box(&key), black_box(&digest)));
+                }
+            }
+            "nonce" => {
+                if own {
+                    let mut out = [0; 12];
+                    core_crypto::xor_nonce(black_box(&[3; 12]), black_box(u64::MAX), &mut out);
+                    black_box(out);
+                } else {
+                    black_box(tls13::nonce(black_box(&[3; 12]), black_box(u64::MAX)));
+                }
+            }
+            _ => panic!("unknown construction"),
+        }
+    }
+    true
+}
+
+type ScheduleOutput = ([u8; 32], [u8; 32], [u8; 16], [u8; 12], [u8; 32]);
+
+fn old_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
+    let handshake = tls13::Early::<Sha256>::new(None).handshake(shared).unwrap();
+    let traffic = handshake.client_traffic(transcript).unwrap();
+    let master = handshake.master().unwrap();
+    let application = master.client_traffic(transcript).unwrap();
+    let (key, iv) = tls13::traffic_keys::<Sha256, 16>(&application).unwrap();
+    let verify = tls13::verify_data::<Sha256>(&traffic, transcript).unwrap();
+    (traffic, application, key, iv, verify)
+}
+
+fn core_schedule(shared: &[u8], transcript: &[u8; 32]) -> ScheduleOutput {
+    use core_crypto::tls13 as schedule;
+    let mut early = [0; 32];
+    let mut handshake = [0; 32];
+    let mut traffic = [0; 32];
+    let mut master = [0; 32];
+    let mut application = [0; 32];
+    let mut key = [0; 16];
+    let mut iv = [0; 12];
+    let mut verify = [0; 32];
+    schedule::early_secret::<CoreSha256>(None, &mut early);
+    schedule::handshake_secret::<CoreSha256>(&early, Some(shared), &mut handshake).unwrap();
+    schedule::schedule_secret::<CoreSha256>(
+        &handshake,
+        schedule::ScheduleLabel::ClientHandshakeTraffic,
+        transcript,
+        &mut traffic,
+    )
+    .unwrap();
+    schedule::master_secret::<CoreSha256>(&handshake, &mut master).unwrap();
+    schedule::schedule_secret::<CoreSha256>(
+        &master,
+        schedule::ScheduleLabel::ClientApplicationTraffic,
+        transcript,
+        &mut application,
+    )
+    .unwrap();
+    schedule::traffic_key::<CoreSha256>(&application, &mut key).unwrap();
+    schedule::traffic_iv::<CoreSha256>(&application, &mut iv).unwrap();
+    schedule::verify_data::<CoreSha256>(&traffic, transcript, &mut verify).unwrap();
+    (traffic, application, key, iv, verify)
+}
 
 fn rsa_pss_vector() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     fn hex(s: &str) -> Vec<u8> {
@@ -39,6 +212,9 @@ fn ring_rsa_pss_verify(bencher: divan::Bencher) {
 }
 
 fn main() {
+    if construction_comparison() {
+        return;
+    }
     divan::main();
 }
 

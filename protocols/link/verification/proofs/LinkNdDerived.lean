@@ -1,0 +1,156 @@
+import FictionetProtoLink
+import Library
+import CodecMeaning.Equality
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_link
+
+namespace LinkNdDerived
+
+theorem envelope_clone (x : ndp.Envelope) :
+    ndp.Envelope.Insts.CoreCloneClone.clone x = ok x := rfl
+
+theorem header_clone (x : ndp.Header) :
+    ndp.Header.Insts.CoreCloneClone.clone x = ok x := rfl
+
+theorem prefix_clone (x : ndp.PrefixInformation) :
+    ndp.PrefixInformation.Insts.CoreCloneClone.clone x = ok x := rfl
+
+theorem option_clone (x : ndp.NdOption) :
+    ndp.NdOption.Insts.CoreCloneClone.clone x = ok x := rfl
+
+theorem event_clone (x : ndp.Event) :
+    ndp.Event.Insts.CoreCloneClone.clone x = ok x := rfl
+
+theorem error_clone (x : ndp.Error) :
+    ndp.Error.Insts.CoreCloneClone.clone x = ok x := by cases x <;> rfl
+
+theorem header_assert_fields (x : ndp.Header) :
+    ndp.Header.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem prefix_assert_fields (x : ndp.PrefixInformation) :
+    ndp.PrefixInformation.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem option_assert_fields (x : ndp.NdOption) :
+    ndp.NdOption.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem event_assert_fields (x : ndp.Event) :
+    ndp.Event.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+def Decides (result : Result Bool) (p : Prop) : Prop :=
+  ∃ same, result = ok same ∧ (same = true ↔ p)
+
+theorem error_eq (a b : ndp.Error) :
+    Decides (ndp.Error.Insts.CoreCmpPartialEqError.eq a b) (a = b) := by
+  cases a <;> cases b <;>
+    simp [Decides, ndp.Error.Insts.CoreCmpPartialEqError.eq, ndp.Error.read_discriminant]
+
+theorem prefix_eq (a b : ndp.PrefixInformation) :
+    Decides (ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq a b)
+      (a = b) := by
+  cases a
+  cases b
+  simp only [Decides, ndp.PrefixInformation.Insts.CoreCmpPartialEqPrefixInformation.eq,
+    ndp.PrefixInformation.mk.injEq]
+  split_ifs <;> exact ⟨_, rfl, by simp_all⟩
+
+theorem header_eq (a b : ndp.Header) :
+    Decides (ndp.Header.Insts.CoreCmpPartialEqHeader.eq a b) (a = b) := by
+  cases a <;> cases b <;>
+    simp only [Decides, ndp.Header.Insts.CoreCmpPartialEqHeader.eq,
+      ndp.Header.read_discriminant, CodecMeaning.bool_eq, lift, bind_ok]
+  all_goals split_ifs <;> simp_all
+
+theorem option_eq (a b : ndp.NdOption) :
+    Decides (ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq a b) (a = b) := by
+  cases a <;> cases b <;>
+    simp only [ndp.NdOption.Insts.CoreCmpPartialEqNdOption.eq,
+      ndp.NdOption.read_discriminant, lift, bind_ok]
+  all_goals try first
+    | solve | simp [Decides]
+    | simpa [Decides] using CodecMeaning.byte_array_eq _ _
+    | simpa [Decides] using CodecMeaning.span_eq _ _
+    | simpa [Decides] using prefix_eq _ _
+  rename_i kind span kind' span'
+  obtain ⟨same, heq, hsame⟩ := CodecMeaning.span_eq span span'
+  by_cases hk : kind = kind' <;> cases same <;> simp_all [Decides]
+
+theorem event_eq (a b : ndp.Event) :
+    Decides (ndp.Event.Insts.CoreCmpPartialEqEvent.eq a b) (a = b) := by
+  cases a <;> cases b <;>
+    simp only [ndp.Event.Insts.CoreCmpPartialEqEvent.eq, ndp.Event.read_discriminant]
+  all_goals first
+    | solve | simp [Decides]
+    | simpa [Decides] using header_eq _ _
+    | simpa [Decides] using option_eq _ _
+
+theorem solicitation_clone (x : ndp.fixed.Solicitation) :
+    ndp.fixed.Solicitation.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem solicitation_seen_clone (x : ndp.fixed.Solicitation.CODEC.Seen) :
+    ndp.fixed.Solicitation.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem solicitation_assert_fields (x : ndp.fixed.Solicitation) :
+    ndp.fixed.Solicitation.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem advertisement_clone (x : ndp.fixed.Advertisement) :
+    ndp.fixed.Advertisement.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem advertisement_seen_clone (x : ndp.fixed.Advertisement.CODEC.Seen) :
+    ndp.fixed.Advertisement.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem advertisement_assert_fields (x : ndp.fixed.Advertisement) :
+    ndp.fixed.Advertisement.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem neighbor_clone (x : ndp.fixed.Neighbor) :
+    ndp.fixed.Neighbor.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem neighbor_seen_clone (x : ndp.fixed.Neighbor.CODEC.Seen) :
+    ndp.fixed.Neighbor.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem neighbor_assert_fields (x : ndp.fixed.Neighbor) :
+    ndp.fixed.Neighbor.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem redirect_clone (x : ndp.fixed.Redirect) :
+    ndp.fixed.Redirect.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem redirect_seen_clone (x : ndp.fixed.Redirect.CODEC.Seen) :
+    ndp.fixed.Redirect.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
+theorem redirect_assert_fields (x : ndp.fixed.Redirect) :
+    ndp.fixed.Redirect.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
+
+theorem solicitation_eq (a b : ndp.fixed.Solicitation) :
+    Decides (ndp.fixed.Solicitation.Insts.CoreCmpPartialEqSolicitation.eq a b) (a = b) := by
+  cases a
+  cases b
+  simp only [Decides, ndp.fixed.Solicitation.Insts.CoreCmpPartialEqSolicitation.eq]
+  split_ifs <;> exact ⟨_, rfl, by simp_all⟩
+
+theorem advertisement_eq (a b : ndp.fixed.Advertisement) :
+    Decides (ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq a b) (a = b) := by
+  cases a
+  cases b
+  simp only [Decides, ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq]
+  split_ifs <;> exact ⟨_, rfl, by simp_all⟩
+
+theorem neighbor_eq (a b : ndp.fixed.Neighbor) :
+    Decides (ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq a b) (a = b) := by
+  obtain ⟨same, heq, hsame⟩ := CodecMeaning.byte_array_eq a.target b.target
+  cases a
+  cases b
+  simp only [Decides, ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq, heq]
+  split_ifs <;> cases same <;> simp_all
+
+theorem redirect_eq (a b : ndp.fixed.Redirect) :
+    Decides (ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq a b) (a = b) := by
+  obtain ⟨target, ht, htarget⟩ := CodecMeaning.byte_array_eq a.target b.target
+  obtain ⟨destination, hd, hdest⟩ := CodecMeaning.byte_array_eq a.destination b.destination
+  cases a
+  cases b
+  simp only [Decides, ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq, ht, hd, bind_ok]
+  split_ifs <;> cases target <;> cases destination <;> simp_all
+
+#print axioms error_eq
+#print axioms prefix_eq
+#print axioms header_eq
+#print axioms option_eq
+#print axioms event_eq
+#print axioms solicitation_eq
+#print axioms advertisement_eq
+#print axioms neighbor_eq
+#print axioms redirect_eq
+
+end LinkNdDerived

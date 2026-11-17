@@ -1,4 +1,8 @@
-import CodecMeaning.Record
+module
+
+public import CodecMeaning.Record
+
+@[expose] public section
 
 /-! # Tagged choices: a tag, then the layout it names
 

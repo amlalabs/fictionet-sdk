@@ -1,4 +1,7 @@
-import WirePrelude
+module
+public import WirePrelude
+
+@[expose] public section
 
 /-! # Byte helpers the crypto definitions share
 

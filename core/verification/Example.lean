@@ -14,14 +14,29 @@ open fictionet_core
 
 namespace Machines.Example
 
-abbrev evensBelow := stack.example.Evens.Insts.Fictionet_coreSMUpU8
-abbrev evensAbove := stack.example.Evens.Insts.Fictionet_coreSMDownU8
-abbrev evensUp := stack.example.Evens.Insts.Fictionet_coreSourceUpU8
-abbrev evensDown := stack.example.Evens.Insts.Fictionet_coreSourceDownU8
-abbrev slotBelow := stack.example.Slot.Insts.Fictionet_coreSMUpU8
-abbrev slotAbove := stack.example.Slot.Insts.Fictionet_coreSMDownU8
-abbrev slotUp := stack.example.Slot.Insts.Fictionet_coreSourceUpU8
-abbrev slotDown := stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+/-- The translated `Evens` as a two-way machine. -/
+abbrev evens : Layer stack.example.Evens U8 U8 U8 U8 where
+  below := stack.example.Evens.Insts.Fictionet_coreSMUpU8
+  above := stack.example.Evens.Insts.Fictionet_coreSMDownU8
+  up := stack.example.Evens.Insts.Fictionet_coreSourceUpU8
+  down := stack.example.Evens.Insts.Fictionet_coreSourceDownU8
+  roomBelow := stack.example.Evens.Insts.Fictionet_coreRoomUpU8
+  roomAbove := stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+  holdsUp := stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+  holdsDown := stack.example.Evens.Insts.Fictionet_coreHoldsDownU8
+  wake := stack.example.Evens.Insts.Fictionet_coreWake
+
+/-- The translated `Slot` as a two-way machine. -/
+abbrev slot : Layer stack.example.Slot U8 U8 U8 U8 where
+  below := stack.example.Slot.Insts.Fictionet_coreSMUpU8
+  above := stack.example.Slot.Insts.Fictionet_coreSMDownU8
+  up := stack.example.Slot.Insts.Fictionet_coreSourceUpU8
+  down := stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+  roomBelow := stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+  roomAbove := stack.example.Slot.Insts.Fictionet_coreRoomDownU8
+  holdsUp := stack.example.Slot.Insts.Fictionet_coreHoldsUpU8
+  holdsDown := stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+  wake := stack.example.Slot.Insts.Fictionet_coreWake
 
 /-- An `Evens` against its spec state: the same two places. -/
 def evensR (s : stack.example.Evens) (a : Held) : Prop := s.up = a.up ∧ s.down = a.down
@@ -29,20 +44,34 @@ def evensR (s : stack.example.Evens) (a : Held) : Prop := s.up = a.up ∧ s.down
 /-- A `Slot` against its spec state: the same two places. -/
 def slotR (s : stack.example.Slot) (a : Held) : Prop := s.up = a.up ∧ s.down = a.down
 
+/-- A place read as empty. -/
+theorem is_none_spec (o : Option U8) : core.option.Option.is_none o = true ↔ o = none := by
+  cases o <;> simp [core.option.Option.is_none]
+
+/-- A place read as full. -/
+theorem is_some_spec (o : Option U8) : core.option.Option.is_some o = true ↔ o ≠ none := by
+  cases o <;> simp [core.option.Option.is_some]
+
 /-! ## `Evens` -/
 
-theorem evens_below_spec : StepRefines evensBelow evensSpec.takeBelow evensR := by
-  intro I B src O Rs hs now s a i b r hi
+theorem evens_below_spec :
+    StepRefines evens.below evensSpec.takeBelow evensSpec.roomBelow evensSpec.wake
+      evensSpec.Inv evensR := by
+  intro I B src O Rs hs now s a i b r _ hi
   cases e : s.up with
   | some x =>
-    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r⟩
-    simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e]
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e]
+    · have full : a.up = some x := r.1 ▸ e
+      cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, g, hi'⟩ := hs.next i b hi
     cases o with
     | none =>
       refine ⟨none, s, i', [], a, b', ?_, Gives.none g (Gives.nil _), hi',
-        Or.inl ⟨rfl, by simp, rfl⟩, r⟩
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo]
     | some x =>
       have ha : a.up = none := by rw [← r.1]; exact e
@@ -50,34 +79,41 @@ theorem evens_below_spec : StepRefines evensBelow evensSpec.takeBelow evensR := 
       · have bit : (x &&& 1#u8) = 0#u8 := ev
         refine ⟨some now, { s with up := some x }, i', [x], _, b', ?_,
           Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩,
-          by simp [ev], r.2⟩
+          ⟨by simp [ev], r.2⟩, fun _ _ => by simp, fun ne => absurd rfl ne⟩
         simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo, lift, bit]
       · have bit : ¬ (x &&& 1#u8) = 0#u8 := ev
         refine ⟨some now, s, i', [x], _, b', ?_,
           Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩,
-          by simp [ev, e], r.2⟩
+          ⟨by simp [ev, e], r.2⟩, fun _ _ => by simp, fun ne => absurd rfl ne⟩
         simp [stack.example.Evens.Insts.Fictionet_coreSMUpU8.step, e, eo, lift, bit]
 
-theorem evens_above_spec : StepRefines evensAbove evensSpec.takeAbove evensR := by
-  intro I B src O Rs hs now s a i b r hi
+theorem evens_above_spec :
+    StepRefines evens.above evensSpec.takeAbove evensSpec.roomAbove evensSpec.wake
+      evensSpec.Inv evensR := by
+  intro I B src O Rs hs now s a i b r _ hi
   cases e : s.down with
   | some x =>
-    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r⟩
-    simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e]
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e]
+    · have full : a.down = some x := r.2 ▸ e
+      cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, g, hi'⟩ := hs.next i b hi
     cases o with
     | none =>
       refine ⟨none, s, i', [], a, b', ?_, Gives.none g (Gives.nil _), hi',
-        Or.inl ⟨rfl, by simp, rfl⟩, r⟩
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e, eo]
     | some x =>
       have ha : a.down = none := by rw [← r.2]; exact e
       refine ⟨some now, { s with down := some x }, i', [x], _, b', ?_,
-        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, r.1, rfl⟩
+        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
+        fun _ _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Evens.Insts.Fictionet_coreSMDownU8.step, e, eo]
 
-theorem evens_up_spec : SourceRefines evensUp evensSpec.up evensR := by
+theorem evens_up_spec : SourceRefines evens.up evensSpec.up evensR := by
   refine ⟨?_, ready_default rfl rfl⟩
   intro s a r
   cases e : s.up with
@@ -89,7 +125,7 @@ theorem evens_up_spec : SourceRefines evensUp evensSpec.up evensR := by
       by simp [stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next, e],
       ⟨by rw [← r.1, e], rfl⟩, rfl, r.2⟩
 
-theorem evens_down_spec : SourceRefines evensDown evensSpec.down evensR := by
+theorem evens_down_spec : SourceRefines evens.down evensSpec.down evensR := by
   refine ⟨?_, ready_default rfl rfl⟩
   intro s a r
   cases e : s.down with
@@ -101,50 +137,72 @@ theorem evens_down_spec : SourceRefines evensDown evensSpec.down evensR := by
       by simp [stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next, e],
       ⟨by rw [← r.2, e], rfl⟩, r.1, rfl⟩
 
-theorem evens_refines : Refines evensBelow evensAbove evensUp evensDown evensSpec evensR :=
-  ⟨evens_below_spec, evens_above_spec, evens_up_spec, evens_down_spec⟩
+theorem evens_refines : Refines evens evensSpec evensR where
+  below := evens_below_spec
+  above := evens_above_spec
+  up := evens_up_spec
+  down := evens_down_spec
+  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
+  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
+  holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
+  wake _ _ _ := rfl
 
 /-! ## `Slot` -/
 
-theorem slot_below_spec : StepRefines slotBelow slotSpec.takeBelow slotR := by
-  intro I B src O Rs hs now s a i b r hi
+theorem slot_below_spec :
+    StepRefines slot.below slotSpec.takeBelow slotSpec.roomBelow slotSpec.wake
+      slotSpec.Inv slotR := by
+  intro I B src O Rs hs now s a i b r _ hi
   cases e : s.up with
   | some x =>
-    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r⟩
-    simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e]
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e]
+    · have full : a.up = some x := r.1 ▸ e
+      cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, g, hi'⟩ := hs.next i b hi
     cases o with
     | none =>
       refine ⟨none, s, i', [], a, b', ?_, Gives.none g (Gives.nil _), hi',
-        Or.inl ⟨rfl, by simp, rfl⟩, r⟩
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e, eo]
     | some x =>
       have ha : a.up = none := by rw [← r.1]; exact e
       refine ⟨some now, { s with up := some x }, i', [x], _, b', ?_,
-        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, rfl, r.2⟩
+        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨rfl, r.2⟩,
+        fun _ _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMUpU8.step, e, eo]
 
-theorem slot_above_spec : StepRefines slotAbove slotSpec.takeAbove slotR := by
-  intro I B src O Rs hs now s a i b r hi
+theorem slot_above_spec :
+    StepRefines slot.above slotSpec.takeAbove slotSpec.roomAbove slotSpec.wake
+      slotSpec.Inv slotR := by
+  intro I B src O Rs hs now s a i b r _ hi
   cases e : s.down with
   | some x =>
-    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r⟩
-    simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e]
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e]
+    · have full : a.down = some x := r.2 ▸ e
+      cases full.symm.trans room
   | none =>
     obtain ⟨o, i', b', eo, g, hi'⟩ := hs.next i b hi
     cases o with
     | none =>
       refine ⟨none, s, i', [], a, b', ?_, Gives.none g (Gives.nil _), hi',
-        Or.inl ⟨rfl, by simp, rfl⟩, r⟩
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e, eo]
     | some x =>
       have ha : a.down = none := by rw [← r.2]; exact e
       refine ⟨some now, { s with down := some x }, i', [x], _, b', ?_,
-        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, r.1, rfl⟩
+        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
+        fun _ _ => by simp, fun ne => absurd rfl ne⟩
       simp [stack.example.Slot.Insts.Fictionet_coreSMDownU8.step, e, eo]
 
-theorem slot_up_spec : SourceRefines slotUp slotSpec.up slotR := by
+theorem slot_up_spec : SourceRefines slot.up slotSpec.up slotR := by
   refine ⟨?_, ready_default rfl rfl⟩
   intro s a r
   cases e : s.up with
@@ -156,7 +214,7 @@ theorem slot_up_spec : SourceRefines slotUp slotSpec.up slotR := by
       by simp [stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next, e],
       ⟨by rw [← r.1, e], rfl⟩, rfl, r.2⟩
 
-theorem slot_down_spec : SourceRefines slotDown slotSpec.down slotR := by
+theorem slot_down_spec : SourceRefines slot.down slotSpec.down slotR := by
   refine ⟨?_, ready_default rfl rfl⟩
   intro s a r
   cases e : s.down with
@@ -168,8 +226,16 @@ theorem slot_down_spec : SourceRefines slotDown slotSpec.down slotR := by
       by simp [stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next, e],
       ⟨by rw [← r.2, e], rfl⟩, r.1, rfl⟩
 
-theorem slot_refines : Refines slotBelow slotAbove slotUp slotDown slotSpec slotR :=
-  ⟨slot_below_spec, slot_above_spec, slot_up_spec, slot_down_spec⟩
+theorem slot_refines : Refines slot slotSpec slotR where
+  below := slot_below_spec
+  above := slot_above_spec
+  up := slot_up_spec
+  down := slot_down_spec
+  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
+  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
+  holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
+  wake _ _ _ := rfl
 
 /-! ## The two adapters -/
 
@@ -192,49 +258,34 @@ theorem clear_refines : AdapterRefines clearAdapter clear clear :=
 abbrev Two := stack.Stack stack.example.Evens stack.example.Slot (stack.Convert U8 U8 U8 U8)
 abbrev Three := stack.Stack Two stack.example.Slot stack.example.Clear
 
-abbrev twoBelow : SM Two (stack.Up U8) :=
-  stack.Stack.Insts.Fictionet_coreSMUp sameAdapter evensBelow evensUp evensAbove slotBelow slotDown
-abbrev twoAbove : SM Two (stack.Down U8) :=
-  stack.Stack.Insts.Fictionet_coreSMDown sameAdapter slotAbove slotDown slotBelow evensAbove
-    evensUp
-abbrev twoUp : Source Two (stack.Up U8) :=
-  stack.Stack.Insts.Fictionet_coreSourceUp stack.example.Evens (stack.Convert U8 U8 U8 U8) slotUp
-abbrev twoDown : Source Two (stack.Down U8) :=
-  stack.Stack.Insts.Fictionet_coreSourceDown stack.example.Slot (stack.Convert U8 U8 U8 U8)
-    evensDown
+/-- `Evens` under a `Slot`, joined by `From`. -/
+abbrev two : Layer Two U8 U8 U8 U8 := evens.stack slot sameAdapter
 
-abbrev threeBelow : SM Three (stack.Up U8) :=
-  stack.Stack.Insts.Fictionet_coreSMUp clearAdapter twoBelow twoUp twoAbove slotBelow slotDown
-abbrev threeAbove : SM Three (stack.Down U8) :=
-  stack.Stack.Insts.Fictionet_coreSMDown clearAdapter slotAbove slotDown slotBelow twoAbove twoUp
-abbrev threeUp : Source Three (stack.Up U8) :=
-  stack.Stack.Insts.Fictionet_coreSourceUp Two stack.example.Clear slotUp
-abbrev threeDown : Source Three (stack.Down U8) :=
-  stack.Stack.Insts.Fictionet_coreSourceDown stack.example.Slot stack.example.Clear twoDown
+/-- `two` under another `Slot`, joined by `Clear`. -/
+abbrev three : Layer Three U8 U8 U8 U8 := two.stack slot clearAdapter
 
 /-- `Evens` under a `Slot` refines the pair's spec. -/
-theorem two_refines :
-    Refines twoBelow twoAbove twoUp twoDown twoSpec (stackR evensR slotR) :=
-  stack_refines evens_refines slot_refines same_refines _
+theorem two_refines : Refines two twoSpec (stackR evensR slotR) :=
+  stack_refines evens_refines slot_refines same_refines evens_laws slot_laws evens_progress
+    slot_progress _
 
 /-- The stack of three refines its spec: `stack_refines` again, with the
 pair as the lower machine. -/
-theorem three_refines :
-    Refines threeBelow threeAbove threeUp threeDown threeSpec
-      (stackR (stackR evensR slotR) slotR) :=
-  stack_refines two_refines slot_refines clear_refines _
+theorem three_refines : Refines three threeSpec (stackR (stackR evensR slotR) slotR) :=
+  stack_refines two_refines slot_refines clear_refines two_laws slot_laws two_progress
+    slot_progress _
 
 /-! ## The translated uses of the stack -/
 
 theorem below_spec {S : Type} (src : Source S (stack.Up U8)) (s : Three) (now : Time) (i : S) :
-    stack.example.below src s now i = threeBelow.step src s now i := rfl
+    stack.example.below src s now i = three.below.step src s now i := rfl
 
 theorem above_spec {S : Type} (src : Source S (stack.Down U8)) (s : Three) (now : Time)
-    (i : S) : stack.example.above src s now i = threeAbove.step src s now i := rfl
+    (i : S) : stack.example.above src s now i = three.above.step src s now i := rfl
 
-theorem up_spec (s : Three) : stack.example.up s = threeUp.next s := rfl
+theorem up_spec (s : Three) : stack.example.up s = three.up.next s := rfl
 
-theorem down_spec (s : Three) : stack.example.down s = threeDown.next s := rfl
+theorem down_spec (s : Three) : stack.example.down s = three.down.next s := rfl
 
 /-- The spec state every layer starts in. -/
 def empty : Held := ⟨⟨[], [], [], []⟩, none, none⟩
@@ -249,6 +300,42 @@ theorem three_spec : ∃ s, stack.example.three = ok s ∧
   simp [stack.example.three, evens_new_spec, slot_new_spec, stack.StackLUConvert.new,
     stack.Stack.with_adapter, stackR, evensR, slotR, empty]
 
+/-- The translated constructor inhabits the same relation used by the
+three-layer refinement proof. Wrapping its infallible result in `some`
+only converts the constructor's return type. -/
+theorem three_starts :
+    Starts (fun _ : Unit => do
+      let s ← stack.example.three
+      ok (some s)) (fun _ => threeSpec)
+      (stackR (stackR evensR slotR) slotR) (fun _ => True) := by
+  intro _
+  obtain ⟨s, e, related⟩ := three_spec
+  exact ⟨some s, by simp [e], ((empty, empty), empty), ⟨⟨rfl, rfl⟩, rfl⟩, related⟩
+
+/-- The two machines' constructors, as constructors that may refuse. Neither
+does. -/
+def evensNew (_ : Unit) : Result (Option stack.example.Evens) := do
+  let s ← stack.example.Evens.new
+  ok (some s)
+
+def slotNew (_ : Unit) : Result (Option stack.example.Slot) := do
+  let s ← stack.example.Slot.new
+  ok (some s)
+
+/-- Each translated machine starts in its spec. -/
+theorem evens_starts : Starts evensNew (fun _ => evensSpec) evensR (fun _ => True) :=
+  fun _ => ⟨some ⟨none, none⟩, by simp [evensNew, evens_new_spec], empty, rfl, rfl, rfl⟩
+
+theorem slot_starts : Starts slotNew (fun _ => slotSpec) slotR (fun _ => True) :=
+  fun _ => ⟨some ⟨none, none⟩, by simp [slotNew, slot_new_spec], empty, rfl, rfl, rfl⟩
+
+/-- `stack_starts` on the two machines: stacked, they start in the pair's
+spec, under the relation `stack_refines` uses. -/
+theorem two_starts (adapter : stack.Convert U8 U8 U8 U8) :
+    Starts (stackNew evensNew slotNew adapter) (fun _ => twoSpec) (stackR evensR slotR)
+      (fun _ => True ∧ True) :=
+  stack_starts evens_starts slot_starts adapter (fun _ => evensCalm.joint id id slotCalm)
+
 /-- End to end, on the translated stack of three layers. Start from `three`
 and let a world step it from below and from above, on any sources, and pull
 its outputs, in any order and any number of times. Then each byte the middle
@@ -257,7 +344,7 @@ layer holds going up. Going up, that is because `Evens` below gives only even
 bytes; going down, and into the top layer, because the adapter `Clear` clears
 the lowest bit. -/
 theorem three_layers_hold_evens {s₀ s : Three} (h₀ : stack.example.three = ok s₀)
-    (run : Reach threeBelow threeAbove threeUp threeDown s₀ s) :
+    (run : Reach three s₀ s) :
     (∀ x, s.lower.machine.upper.machine.up = some x → even x) ∧
     (∀ x, s.lower.machine.upper.machine.down = some x → even x) ∧
     (∀ x, s.upper.machine.up = some x → even x) := by
@@ -271,5 +358,32 @@ theorem three_layers_hold_evens {s₀ s : Three} (h₀ : stack.example.three = o
   obtain ⟨midUp, midDown, topUp⟩ := three_holds_evens inv
   exact ⟨fun x hx => midUp x (mid.1 ▸ hx), fun x hx => midDown x (mid.2 ▸ hx),
     fun x hx => topUp x (top.1 ▸ hx)⟩
+
+/-- On the translated stack of three layers: a step that answers anything
+but `now` answers the spec's wake, and no work was left waiting at `now`. A
+stack cannot say it did nothing while a byte can cross between its layers. -/
+theorem three_idle_step_rests {S B : Type} (src : Source S (stack.Up U8)) (O : Outlet B U8)
+    (Rs : S → B → Prop) (hs : SourceRefines src O Rs) (now : Time) (s s' : Three)
+    (a : (Held × Held) × Held) (i i' : S) (b : B) (w : Option Time)
+    (r : stackR (stackR evensR slotR) slotR s a) (inv : threeSpec.Inv a) (hi : Rs i b)
+    (step : stack.example.below src s now i = ok (w, s', i')) (quiet : w ≠ some now) :
+    ∃ a', stackR (stackR evensR slotR) slotR s' a' ∧ w = threeSpec.wake a' ∧
+      ¬ Due (threeSpec.wake a') now := by
+  obtain ⟨w', s'', i'', xs, a', b', e, -, -, tk, r', -, wake⟩ :=
+    three_refines.below src O Rs hs now s a i b r inv hi
+  rw [below_spec, e] at step
+  simp only [ok.injEq, Prod.mk.injEq] at step
+  obtain ⟨rfl, rfl, rfl⟩ := step
+  have idle : threeSpec.takeBelow a now xs false a' := by simpa [quiet] using tk
+  refine ⟨a', r', wake quiet, fun due => ?_⟩
+  have same := (three_progress.quietBelow idle).2
+  rw [← same.wake] at due
+  cases three_progress.worksBelow inv due idle
+
+#print axioms three_refines
+#print axioms three_starts
+#print axioms two_starts
+#print axioms three_layers_hold_evens
+#print axioms three_idle_step_rests
 
 end Machines.Example

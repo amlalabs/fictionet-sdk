@@ -173,7 +173,7 @@ theorem grow_keys {s : State} (h : s.Keys) (kind : Kind) (ordinal : Nat)
       pair.2.receive.key = ⟨s.epoch, 4 * pair.1 + k.tag s.config.server⟩) h
   exact Space.grow_rows grown
     (fun n value => value.receive.key = ⟨s.epoch, 4 * n + kind.tag s.config.server⟩)
-    (h kind) (fun n _ _ => freshRow_key s kind n)
+    (h kind) (fun n _ => freshRow_key s kind n)
 
 theorem fail_keys {s : State} (h : s.Keys) (cause : CloseCause) : (s.fail cause).2.Keys := by
   unfold fail
@@ -375,7 +375,8 @@ theorem stream_keys_bounded {state : State} (keys : state.Keys) (sized : state.S
     row.2.receive.key.epoch < counterBound ∧ row.2.receive.key.stream < streamBound := by
   rw [keys kind row member]
   refine ⟨epoch, ?_⟩
-  have ordinal := (sized kind).2.1.2 row member
+  have ordinal := (sized kind).2.1.2.1 row.1
+    (List.mem_append_left _ (List.mem_map_of_mem (f := Prod.fst) member))
   have count := (sized kind).1.2.1
   have maximum := (sized kind).1.2.2.2
   have tag : kind.tag state.config.server < 4 := by

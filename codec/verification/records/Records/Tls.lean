@@ -1,5 +1,9 @@
-import Records.Parts
-import FictionetProtoTls
+module
+
+public import Records.Parts
+public import FictionetProtoTls
+
+@[expose] public section
 
 /-! # The TLS 1.3 protected record
 

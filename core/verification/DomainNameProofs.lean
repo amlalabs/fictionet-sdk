@@ -1,5 +1,9 @@
-import FictionetCore
-import DomainNames
+module
+
+public import FictionetCore
+public import DomainNames
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_core

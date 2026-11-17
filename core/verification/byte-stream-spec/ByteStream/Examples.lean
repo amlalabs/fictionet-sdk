@@ -1,5 +1,9 @@
-import ByteStream.ReceiveBuffer
-import ByteStream.Credit
+module
+
+public import ByteStream.ReceiveBuffer
+public import ByteStream.Credit
+
+@[expose] public section
 
 /-!
 # Examples and inputs to refuse

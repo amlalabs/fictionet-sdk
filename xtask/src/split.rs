@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::{self, Error};
 
+pub type Imports = BTreeMap<String, BTreeMap<String, String>>;
+
 struct Declaration<'a> {
     text: &'a str,
     names: Vec<String>,
@@ -181,7 +183,11 @@ fn declarations<'a>(body: &'a str, namespace: &str) -> io::Result<Vec<Declaratio
 
 /// Split only at declaration boundaries; recursive declarations stay together.
 /// Source order makes the resulting import graph acyclic.
-pub fn split(source: &str, module: &str) -> io::Result<BTreeMap<String, String>> {
+pub fn split(
+    source: &str,
+    module: &str,
+    imports: &Imports,
+) -> io::Result<BTreeMap<String, String>> {
     let namespace_at = source
         .find("\nnamespace ")
         .ok_or_else(|| Error::other("Aeneas namespace missing"))?
@@ -250,8 +256,43 @@ pub fn split(source: &str, module: &str) -> io::Result<BTreeMap<String, String>>
             .lines()
             .filter(|line| line.starts_with("public import "))
         {
-            text.push_str(line);
-            text.push('\n');
+            let imported = line.trim_start_matches("public import ");
+            if !imports.contains_key(imported) {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        let mut external = BTreeSet::new();
+        for index in range.clone() {
+            for token in identifiers(blocks[index].text) {
+                for declarations in imports.values() {
+                    let mut name = token.strip_prefix("_root_.").unwrap_or(&token);
+                    let namespace = name.split_once('.').map(|(namespace, _)| namespace);
+                    if !namespace.is_some_and(|namespace| {
+                        declarations
+                            .keys()
+                            .next()
+                            .is_some_and(|name| name.starts_with(&format!("{namespace}.")))
+                    }) {
+                        continue;
+                    }
+                    loop {
+                        if let Some(owner) = declarations.get(name) {
+                            external.insert(owner);
+                            break;
+                        }
+                        let Some((parent, _)) = name.rsplit_once('.') else {
+                            return Err(Error::other(format!(
+                                "unresolved cross-crate Aeneas declaration {token}"
+                            )));
+                        };
+                        name = parent;
+                    }
+                }
+            }
+        }
+        for dep in external {
+            text.push_str(&format!("public import {dep}\n"));
         }
         let dependencies: BTreeSet<_> = range
             .clone()
@@ -277,6 +318,33 @@ pub fn split(source: &str, module: &str) -> io::Result<BTreeMap<String, String>>
     }
     files.insert(format!("{module}.lean"), umbrella);
     Ok(files)
+}
+
+/// Declaration owners from generated group files, including the parent of
+/// constructors, projections and generated equation names.
+pub fn exports(files: &BTreeMap<String, String>) -> io::Result<BTreeMap<String, String>> {
+    let mut exports = BTreeMap::new();
+    for (path, source) in files {
+        let Some((_, rest)) = source.split_once("\nnamespace ") else {
+            continue;
+        };
+        let (namespace, body) = rest
+            .split_once('\n')
+            .ok_or_else(|| Error::other("Aeneas namespace malformed"))?;
+        let (body, _) = body
+            .rsplit_once(&format!("end {namespace}"))
+            .ok_or_else(|| Error::other("Aeneas namespace not closed"))?;
+        let module = path.trim_end_matches(".lean").replace('/', ".");
+        for block in declarations(body, namespace)? {
+            for name in block.names {
+                let name = format!("{namespace}.{name}");
+                if exports.insert(name.clone(), module.clone()).is_some() {
+                    return Err(Error::other(format!("duplicate Aeneas declaration {name}")));
+                }
+            }
+        }
+    }
+    Ok(exports)
 }
 
 fn component(name: &str) -> String {
@@ -323,7 +391,7 @@ mod tests {
     #[test]
     fn loops_and_mutually_recursive_declarations_stay_together() -> io::Result<()> {
         let source = "module\npublic import Aeneas\n@[expose] public section\nnamespace test\n\n/-- [rust::f]: loop 0: -/\n@[rust_loop]\ndef f_loop (n : Nat) : Nat := n\n\n/-- [rust::f]: -/\ndef f (n : Nat) : Nat := f_loop n\n\nmutual\n  /-- The first half. -/\n  def a : Nat := 1\n  /-- The second half. -/\n  def b : Nat := 2\nend\n\n/-- A later function. -/\ndef last : Nat := a + b\nend test\n";
-        let files = split(source, "Test")?;
+        let files = split(source, "Test", &Imports::new())?;
         assert_eq!(files.len(), 4);
         let loop_group = &files["Test/Groups/f_loop.lean"];
         assert!(loop_group.contains("def f_loop"));
@@ -338,10 +406,11 @@ mod tests {
     #[test]
     fn body_edits_leave_other_group_sources_and_the_umbrella_identical() -> io::Result<()> {
         let source = "module\npublic import Aeneas\n@[expose] public section\nnamespace test\n/-- One. -/\ndef one : Nat := 1\n/-- Two. -/\ndef two : Nat := one + 1\n/-- Unused. -/\ndef unused : Nat := 3\nend test\n";
-        let before = split(source, "Test")?;
+        let before = split(source, "Test", &Imports::new())?;
         let after = split(
             &source.replace("unused : Nat := 3", "unused : Nat := 4"),
             "Test",
+            &Imports::new(),
         )?;
         let changed: Vec<_> = before
             .keys()
@@ -356,7 +425,7 @@ mod tests {
     fn empty_crates_and_long_or_colliding_names_are_handled() -> io::Result<()> {
         let empty = "module\npublic import Aeneas\nnamespace test\n\nend test\n";
         assert_eq!(
-            split(empty, "Test")?,
+            split(empty, "Test", &Imports::new())?,
             BTreeMap::from([("Test.lean".to_owned(), empty.to_owned())])
         );
         assert!(component(&"Long".repeat(100)).len() < 200);
@@ -365,8 +434,35 @@ mod tests {
             component(&("Long".repeat(100) + "b"))
         );
         let collision = "module\nnamespace test\ndef a.b := 1\ndef a_b := 2\nend test\n";
-        assert!(split(collision, "Test").is_err());
-        assert!(split("module\n", "Test").is_err());
+        assert!(split(collision, "Test", &Imports::new()).is_err());
+        assert!(split("module\n", "Test", &Imports::new()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn cross_crate_imports_follow_declarations_and_their_generated_names() -> io::Result<()> {
+        let dependency = "module\npublic import Aeneas\n@[expose] public section\nnamespace dependency\nstructure Thing where\n  value : Nat\ndef unused : Nat := 2\nmutual\n  def even : Nat := 0\n  def odd : Nat := 1\nend\nend dependency\n";
+        let files = split(dependency, "Dependency", &Imports::new())?;
+        let imports = Imports::from([("Dependency".to_owned(), exports(&files)?)]);
+        let source = "module\npublic import Aeneas\npublic import Dependency\n@[expose] public section\nnamespace test\n-- dependency.unused is not a reference.\ndef label : String := \"dependency.unused\"\ndef make : dependency.Thing := dependency.Thing.mk dependency.odd\ndef get (t : dependency.Thing) : Nat := _root_.dependency.Thing.value t\nend test\n";
+        let files = split(source, "Test", &imports)?;
+        let label = &files["Test/Groups/label.lean"];
+        assert!(!label.contains("public import Dependency"));
+        let make = &files["Test/Groups/make.lean"];
+        assert!(make.contains("public import Dependency.Groups.Thing\n"));
+        assert!(make.contains("public import Dependency.Groups.even\n"));
+        assert!(!make.contains("public import Dependency.Groups.unused"));
+        let get = &files["Test/Groups/get.lean"];
+        assert!(get.contains("public import Dependency.Groups.Thing\n"));
+        assert!(!get.contains("public import Dependency.Groups.even"));
+        assert!(
+            split(
+                &source.replace("dependency.odd", "dependency.missing"),
+                "Test",
+                &imports
+            )
+            .is_err()
+        );
         Ok(())
     }
 }

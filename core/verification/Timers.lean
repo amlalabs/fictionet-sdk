@@ -1,7 +1,11 @@
-import FictionetCore
-import Table
-import TimersSpec
-import TimersFacts
+module
+
+public import FictionetCore
+public import Table
+public import TimersSpec
+public import TimersFacts
+
+@[expose] public section
 
 /-! # The timer table
 

@@ -1149,7 +1149,17 @@ impl Wires for () {
         Ok(())
     }
 
-    fn show<V: View>(_: &(), _: &[&'static str], _: usize, _: u64, _: u64, _: usize, _: &[u8], _: &mut V) {}
+    fn show<V: View>(
+        _: &(),
+        _: &[&'static str],
+        _: usize,
+        _: u64,
+        _: u64,
+        _: usize,
+        _: &[u8],
+        _: &mut V,
+    ) {
+    }
 }
 
 impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
@@ -1202,10 +1212,28 @@ impl<W: Layout<'static>, R: Wires> Wires for (W, R) {
         if opens & 1 != 0 {
             let length = R::covered(&values.1, covered >> 1);
             output.field(name, span_at(at, size), Value::Number(length as u128));
-            return R::show(&values.1, names, next, opens >> 1, covered >> 1, after, bytes, output);
+            return R::show(
+                &values.1,
+                names,
+                next,
+                opens >> 1,
+                covered >> 1,
+                after,
+                bytes,
+                output,
+            );
         }
         <W as Layout<'static>>::show(&values.0, name, at, bytes, output);
-        R::show(&values.1, names, next, opens >> 1, covered >> 1, after, bytes, output);
+        R::show(
+            &values.1,
+            names,
+            next,
+            opens >> 1,
+            covered >> 1,
+            after,
+            bytes,
+            output,
+        );
     }
 }
 
@@ -1329,10 +1357,25 @@ pub fn record_shifted<F: Writes>(value: F, by: usize) -> Result<F, Flaw> {
 /// Shows a struct layout as [`Layout::show`] does: a group with each field
 /// inside it, the lengths among them, in the order they are on the wire.
 #[doc(hidden)]
-pub fn record_show<F: Writes, V: View>(value: &F, name: Name, at: usize, bytes: &[u8], output: &mut V) {
+pub fn record_show<F: Writes, V: View>(
+    value: &F,
+    name: Name,
+    at: usize,
+    bytes: &[u8],
+    output: &mut V,
+) {
     let values = F::values(value);
     output.open(name, span_at(at, F::Wires::size(&values)));
-    F::Wires::show(&values, F::NAMES, 0, F::OPENS, F::COVERED, at, bytes, output);
+    F::Wires::show(
+        &values,
+        F::NAMES,
+        0,
+        F::OPENS,
+        F::COVERED,
+        at,
+        bytes,
+        output,
+    );
     output.close();
 }
 
@@ -1354,7 +1397,7 @@ pub struct Record<F: Fields> {
 impl<F: Fields> Record<F> {
     /// A parser at the start of a struct.
     pub fn new() -> Self {
-        Record {
+        let mut record = Record {
             at: 0,
             used: 0,
             base: 0,
@@ -1362,6 +1405,15 @@ impl<F: Fields> Record<F> {
             seen: F::NOTHING,
             parts: F::parts(),
             out: None,
+        };
+        record.settle_pending();
+        record
+    }
+
+    fn settle_pending(&mut self) {
+        if let Err(error) = self.settle(false) {
+            self.at = F::DONE;
+            self.out = Some(Err(error));
         }
     }
 
@@ -1422,10 +1474,7 @@ impl<F: Fields> Record<F> {
     fn ran(&mut self, count: usize, spent: usize) -> usize {
         self.used = self.used.saturating_add(count);
         self.left = self.left.saturating_sub(spent);
-        if let Err(error) = self.settle(false) {
-            self.at = F::DONE;
-            self.out = Some(Err(error));
-        }
+        self.settle_pending();
         count
     }
 }
@@ -1475,10 +1524,7 @@ impl<F: Fields> SM<u8> for Record<F> {
 impl<F: Fields> Source<Result<Fed<F>, F::Error>> for Record<F> {
     fn next(&mut self) -> Option<Result<Fed<F>, F::Error>> {
         if self.out.is_none() {
-            if let Err(error) = self.settle(false) {
-                self.at = F::DONE;
-                self.out = Some(Err(error));
-            }
+            self.settle_pending();
         }
         self.out.take()
     }
@@ -1500,6 +1546,7 @@ impl<F: Writes> Parse for Record<F> {
         self.seen = F::NOTHING;
         self.out = None;
         self.parts.reset();
+        self.settle_pending();
     }
 
     fn show<V: View>(&self, found: &F, place: Place<'_>, output: &mut V) {
@@ -1529,7 +1576,13 @@ pub fn choice_show<T: Layout<'static, Value: Into<u128>>, W: Layout<'static>, V:
 ) {
     let width = <T as Layout<'static>>::size(&<T as Layout<'static>>::EMPTY);
     let head = span_at(at, width);
-    output.open(name, span_at(at, width.saturating_add(<W as Layout<'static>>::size(value))));
+    output.open(
+        name,
+        span_at(
+            at,
+            width.saturating_add(<W as Layout<'static>>::size(value)),
+        ),
+    );
     output.field(Name::Is("tag"), head, Value::Number(tag.into()));
     <W as Layout<'static>>::show(value, Name::Is(choice), head.end, bytes, output);
     output.close();

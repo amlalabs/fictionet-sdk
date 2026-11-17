@@ -1,0 +1,1776 @@
+//! A client engine and a server engine joined by the memory pipe, and a
+//! server engine fed raw octets. The tests check what crosses, never the
+//! octets an encoder happens to choose.
+
+use std::boxed::Box;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::vec;
+use std::vec::Vec;
+
+use fictionet_codec::parse::Span;
+use fictionet_core::{Down, SM, Source, Time, Up};
+use fictionet_proto_http1::http1 as proto;
+
+use fictionet_core::byte_stream::pipe::{First, Pipe, Second};
+use fictionet_core::byte_stream::service::Failure;
+
+use crate::{
+    Admission, BodyKind, Command, Config, Error, Event, Field, Head, Http1, Limits, Octets,
+    ReceiveEnd, Refusal, StreamCommand, StreamEvent, Version,
+};
+
+/// A buffer the world made: written while it has one owner, shared after.
+#[derive(Clone)]
+struct Buf(Rc<[u8]>);
+
+impl Buf {
+    fn of(bytes: &[u8]) -> Self {
+        Buf(Rc::from(bytes))
+    }
+
+    fn room(length: usize) -> Self {
+        Buf(Rc::from(vec![0u8; length]))
+    }
+}
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match Rc::get_mut(&mut self.0) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
+/// The parts of a head an application sends.
+struct Parts {
+    octets: Vec<u8>,
+    fields: Vec<Field>,
+}
+
+type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
+
+fn pairs(fields: &[(&str, &str)]) -> Pairs {
+    fields
+        .iter()
+        .map(|(name, value)| (name.as_bytes().to_vec(), value.as_bytes().to_vec()))
+        .collect()
+}
+
+impl Parts {
+    /// `words` first, each with its span, then the field lines.
+    fn new(words: &[&[u8]], fields: &Pairs) -> (Parts, Vec<Span>) {
+        let mut octets = Vec::new();
+        let mut spans = Vec::new();
+        for word in words {
+            let start = octets.len();
+            octets.extend_from_slice(word);
+            spans.push(Span {
+                start,
+                end: octets.len(),
+            });
+        }
+        let mut lines = Vec::new();
+        for (name, value) in fields {
+            let start = octets.len();
+            octets.extend_from_slice(name);
+            let middle = octets.len();
+            octets.extend_from_slice(value);
+            lines.push(Field {
+                name: Span { start, end: middle },
+                value: Span {
+                    start: middle,
+                    end: octets.len(),
+                },
+            });
+        }
+        (
+            Parts {
+                octets,
+                fields: lines,
+            },
+            spans,
+        )
+    }
+}
+
+impl Head for Parts {
+    fn octets(&self) -> &[u8] {
+        &self.octets
+    }
+
+    fn fields(&self) -> usize {
+        self.fields.len()
+    }
+
+    fn field(&self, index: usize) -> Option<Field> {
+        self.fields.get(index).copied()
+    }
+}
+
+const HEAD: usize = 1024;
+const LINES: usize = 180;
+const PENDING: usize = 4;
+const USER: usize = 12;
+const WIRE: usize = 6;
+
+type Engine = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE>;
+type Cmd = Command<Buf, Parts>;
+
+fn config() -> Config {
+    Config {
+        decoder: proto::Config {
+            limits: Limits {
+                max_target: 256,
+                max_header: 512,
+                max_method: 16,
+                max_trailer: 256,
+                max_field_line: 256,
+            },
+            max_content: 1 << 20,
+        },
+        idle_timeout: None,
+        continue_wait: 1000,
+        peer_known_11: true,
+        user_octets: 48,
+        transport_octets: 128,
+        piece: 64,
+        failed_pipeline: false,
+    }
+}
+
+fn engine(config: Config, server: bool) -> Box<Engine> {
+    Box::new(Engine::new(config, server).expect("the configuration fits"))
+}
+
+/// What an application saw, with every span resolved and adjacent content
+/// joined: where content is cut carries no meaning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Seen {
+    Request {
+        number: u64,
+        method: Vec<u8>,
+        target: Vec<u8>,
+        fields: Pairs,
+    },
+    Response {
+        number: u64,
+        status: u16,
+        fields: Pairs,
+    },
+    Interim {
+        number: u64,
+        status: u16,
+    },
+    Content {
+        number: u64,
+        bytes: Vec<u8>,
+    },
+    End {
+        number: u64,
+        trailers: Pairs,
+    },
+    Error {
+        number: u64,
+        reason: &'static str,
+    },
+    MayProceed(u64),
+    Stopped(u64),
+    HandedOff {
+        number: u64,
+        tunnel: bool,
+    },
+    Recovery {
+        from: u64,
+        until: u64,
+    },
+    RepeatWithoutExpect(u64),
+    Closed,
+    Refused(&'static str),
+}
+
+fn reason(error: Error) -> &'static str {
+    match error {
+        Error::Malformed => "malformed",
+        Error::BadHost => "bad host",
+        Error::BadTargetPort => "bad target port",
+        Error::InvalidLength => "invalid length",
+        Error::NonfinalChunked => "nonfinal chunked",
+        Error::BothFraming => "both framing",
+        Error::RepeatedLength => "repeated length",
+        Error::CodingParameters => "coding parameters",
+        Error::UnknownCoding => "unknown coding",
+        Error::MethodTooLong => "method too long",
+        Error::TargetTooLong => "target too long",
+        Error::FieldsTooLarge => "fields too large",
+        Error::ContentTooLarge => "content too large",
+        Error::BrokenChunked => "broken chunked",
+        Error::UnsupportedVersion => "unsupported version",
+        Error::Incomplete => "incomplete",
+        Error::InvalidSwitch => "invalid switch",
+    }
+}
+
+fn span(octets: &[u8], span: Span) -> Vec<u8> {
+    octets[span.start..span.end].to_vec()
+}
+
+fn fields_of(engine: &Engine) -> Pairs {
+    let octets = engine.octets();
+    (0..engine.fields())
+        .map(|index| {
+            let field = engine.field(index).expect("a field below the count");
+            (span(octets, field.name), span(octets, field.value))
+        })
+        .collect()
+}
+
+/// Reads an event as the application would, right after pulling it.
+fn see(engine: &Engine, event: Event<Buf>, seen: &mut Vec<Seen>) {
+    let next = match event {
+        Event::RequestHead { number } => {
+            let head = *engine.request();
+            Seen::Request {
+                number,
+                method: span(engine.octets(), head.method),
+                target: span(engine.octets(), head.target),
+                fields: fields_of(engine),
+            }
+        }
+        Event::ResponseHead { number, status, .. } => Seen::Response {
+            number,
+            status,
+            fields: fields_of(engine),
+        },
+        Event::Interim { number, status, .. } => Seen::Interim { number, status },
+        Event::Content { number, bytes } => {
+            assert!(!bytes.is_empty(), "content is never empty");
+            if let Some(Seen::Content {
+                number: last,
+                bytes: joined,
+            }) = seen.last_mut()
+            {
+                if *last == number {
+                    joined.extend_from_slice(bytes.bytes());
+                    return;
+                }
+            }
+            Seen::Content {
+                number,
+                bytes: bytes.bytes().to_vec(),
+            }
+        }
+        Event::EndMessage { number, trailers } => Seen::End {
+            number,
+            trailers: if trailers == 0 {
+                Vec::new()
+            } else {
+                fields_of(engine)
+            },
+        },
+        Event::Error {
+            number,
+            reason: why,
+        } => Seen::Error {
+            number,
+            reason: reason(why),
+        },
+        Event::BodyMayProceed { number } => Seen::MayProceed(number),
+        Event::StoppedBody { number } => Seen::Stopped(number),
+        Event::HandedOff { number, tunnel } => Seen::HandedOff { number, tunnel },
+        Event::Recovery { from, until, .. } => Seen::Recovery { from, until },
+        Event::RepeatWithoutExpect { number } => Seen::RepeatWithoutExpect(number),
+        Event::Closed => Seen::Closed,
+        Event::Refused { reason } => Seen::Refused(match reason {
+            Refusal::Invalid => "invalid",
+            Refusal::Closed => "closed",
+        }),
+    };
+    seen.push(next);
+}
+
+/// Commands waiting for an engine to pull them.
+struct Commands(VecDeque<Cmd>);
+
+impl Source<Down<Cmd>> for Commands {
+    fn next(&mut self) -> Option<Down<Cmd>> {
+        self.0.pop_front().map(Down)
+    }
+}
+
+/// How a message's content is sent.
+#[derive(Clone)]
+enum Body {
+    None,
+    Fixed(Vec<Vec<u8>>),
+    Chunked(Vec<Vec<u8>>, Pairs),
+    ToClose(Vec<Vec<u8>>),
+}
+
+impl Body {
+    fn content(&self) -> Vec<u8> {
+        match self {
+            Body::None => Vec::new(),
+            Body::Fixed(pieces) | Body::Chunked(pieces, _) | Body::ToClose(pieces) => {
+                pieces.concat()
+            }
+        }
+    }
+
+    fn kind(&self) -> BodyKind {
+        match self {
+            Body::None => BodyKind::None,
+            Body::Fixed(pieces) => BodyKind::Length(pieces.concat().len() as u64),
+            Body::Chunked(..) => BodyKind::Chunked,
+            Body::ToClose(_) => BodyKind::UntilClose,
+        }
+    }
+
+    /// The fields with the framing field this body needs.
+    fn framed(&self, fields: &Pairs) -> Pairs {
+        let mut all = fields.clone();
+        match self {
+            Body::Fixed(pieces) => all.push((
+                b"Content-Length".to_vec(),
+                std::format!("{}", pieces.concat().len()).into_bytes(),
+            )),
+            Body::Chunked(..) => all.push((b"Transfer-Encoding".to_vec(), b"chunked".to_vec())),
+            Body::None | Body::ToClose(_) => {}
+        }
+        all
+    }
+
+    /// The commands that send the content and end the body.
+    fn commands(&self, queue: &mut VecDeque<Cmd>) {
+        match self {
+            Body::None => {}
+            Body::Fixed(pieces) => {
+                for piece in pieces {
+                    queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
+                }
+            }
+            Body::Chunked(pieces, trailers) => {
+                for piece in pieces {
+                    queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
+                }
+                if trailers.is_empty() {
+                    queue.push_back(Command::Finish);
+                } else {
+                    let (parts, _) = Parts::new(&[], trailers);
+                    queue.push_back(Command::FinishWith {
+                        trailers: parts,
+                        room: Buf::room(512),
+                    });
+                }
+            }
+            Body::ToClose(pieces) => {
+                for piece in pieces {
+                    queue.push_back(Command::Content(Octets::new(Buf::of(piece))));
+                }
+                queue.push_back(Command::Finish);
+            }
+        }
+    }
+}
+
+fn request(method: &str, target: &str, fields: &Pairs, body: &Body, wait: bool) -> Cmd {
+    let (head, spans) = Parts::new(
+        &[method.as_bytes(), target.as_bytes()],
+        &body.framed(fields),
+    );
+    Command::Request {
+        head,
+        method: spans[0],
+        target: spans[1],
+        version: Version::HTTP_11,
+        room: Buf::room(1024),
+        kind: body.kind(),
+        wait,
+    }
+}
+
+fn response(status: u16, fields: &Pairs, body: &Body, kind: BodyKind) -> Cmd {
+    let (head, spans) = Parts::new(&[b"OK"], &body.framed(fields));
+    Command::Response {
+        head,
+        version: Version::HTTP_11,
+        status,
+        reason: spans[0],
+        room: Buf::room(1024),
+        kind,
+        drain: true,
+    }
+}
+
+/// A response the server application gives to the next complete request.
+#[derive(Clone)]
+struct Answer {
+    status: u16,
+    fields: Pairs,
+    body: Body,
+}
+
+/// One end: an engine, the commands its application has for it and what
+/// its application saw.
+struct End {
+    engine: Box<Engine>,
+    commands: Commands,
+    seen: Vec<Seen>,
+    /// The application pulls events.
+    pulls: bool,
+    /// The engine and the pipe exchange items.
+    wired: bool,
+}
+
+impl End {
+    fn new(config: Config, server: bool) -> Self {
+        End {
+            engine: engine(config, server),
+            commands: Commands(VecDeque::new()),
+            seen: Vec::new(),
+            pulls: true,
+            wired: true,
+        }
+    }
+
+    /// One round at this end; whether anything moved. Every bound the
+    /// engine keeps is checked after each call.
+    fn round(&mut self, pipe: &mut Pipe<Buf, 8>, end: bool, now: Time) -> bool {
+        // A step with no input does something exactly when the engine says
+        // it has work waiting.
+        let due = self.engine.wake().is_some_and(|at| at <= now);
+        let wake = SM::<Down<Cmd>>::step(&mut *self.engine, now, &mut Commands(VecDeque::new()));
+        assert_eq!(due, wake == Some(now), "wake and step disagree");
+        let mut moved = due;
+        let before = self.commands.0.len();
+        let _ = SM::<Down<Cmd>>::step(&mut *self.engine, now, &mut self.commands);
+        moved |= self.commands.0.len() != before;
+        self.check();
+        if self.wired {
+            let downs = Checked(&mut self.engine);
+            let took = if end {
+                SM::<Down<Second<StreamCommand<Buf>>>>::step(pipe, now, &mut AsSecond(downs))
+            } else {
+                SM::<Down<First<StreamCommand<Buf>>>>::step(pipe, now, &mut AsFirst(downs))
+            };
+            moved |= took.is_some();
+            let wake = if end {
+                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromSecond(pipe))
+            } else {
+                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromFirst(pipe))
+            };
+            moved |= wake == Some(now);
+            self.check();
+        }
+        if self.pulls {
+            loop {
+                let holds = self.engine.holds_up();
+                let next = Source::<Up<Event<Buf>>>::next(&mut *self.engine);
+                assert_eq!(holds, next.is_some(), "holds_up and next disagree");
+                let Some(Up(event)) = next else { break };
+                see(&self.engine, event, &mut self.seen);
+                moved = true;
+            }
+        }
+        moved
+    }
+
+    fn check(&self) {
+        let engine = &self.engine;
+        assert!(!engine.overrun(), "an effect found no room");
+        assert!(engine.user.len() <= USER);
+        assert!(engine.wire.len() <= WIRE);
+        assert!(engine.user_octets <= engine.config.user_octets);
+        assert!(engine.wire_octets <= engine.config.transport_octets);
+        assert!(engine.pending <= PENDING);
+        for row in 0..PENDING {
+            if let Some(exchange) = engine.exchanges.get(row) {
+                assert!(exchange.offered.len() <= engine.config.decoder.limits.max_header);
+            }
+        }
+    }
+}
+
+/// The engine's commands for the stream, checked against what it says it
+/// holds.
+struct Checked<'a>(&'a mut Engine);
+
+impl Source<Down<StreamCommand<Buf>>> for Checked<'_> {
+    fn next(&mut self) -> Option<Down<StreamCommand<Buf>>> {
+        let holds = self.0.holds_down();
+        let next = Source::<Down<StreamCommand<Buf>>>::next(self.0);
+        assert_eq!(holds, next.is_some(), "holds_down and next disagree");
+        next
+    }
+}
+
+/// The adapters between an engine's stream items and the items of one end
+/// of the pipe.
+struct AsFirst<'a>(Checked<'a>);
+struct AsSecond<'a>(Checked<'a>);
+struct FromFirst<'a>(&'a mut Pipe<Buf, 8>);
+struct FromSecond<'a>(&'a mut Pipe<Buf, 8>);
+
+impl Source<Down<First<StreamCommand<Buf>>>> for AsFirst<'_> {
+    fn next(&mut self) -> Option<Down<First<StreamCommand<Buf>>>> {
+        self.0.next().map(|Down(command)| Down(First(command)))
+    }
+}
+
+impl Source<Down<Second<StreamCommand<Buf>>>> for AsSecond<'_> {
+    fn next(&mut self) -> Option<Down<Second<StreamCommand<Buf>>>> {
+        self.0.next().map(|Down(command)| Down(Second(command)))
+    }
+}
+
+impl Source<Up<StreamEvent<Buf>>> for FromFirst<'_> {
+    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+        Source::<Up<First<StreamEvent<Buf>>>>::next(self.0).map(|Up(First(event))| Up(event))
+    }
+}
+
+impl Source<Up<StreamEvent<Buf>>> for FromSecond<'_> {
+    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+        Source::<Up<Second<StreamEvent<Buf>>>>::next(self.0).map(|Up(Second(event))| Up(event))
+    }
+}
+
+/// A client and a server joined by a pipe, with a server application that
+/// answers each complete request with the next scripted answer.
+struct Pair {
+    client: End,
+    server: End,
+    pipe: Pipe<Buf, 8>,
+    now: u64,
+    answers: VecDeque<Answer>,
+    answered: usize,
+}
+
+const CAPACITY: usize = 256;
+
+impl Pair {
+    fn new(limit: usize) -> Self {
+        Pair {
+            client: End::new(config(), false),
+            server: End::new(config(), true),
+            pipe: Pipe::new(1, CAPACITY, limit).expect("a pipe"),
+            now: 0,
+            answers: VecDeque::new(),
+            answered: 0,
+        }
+    }
+
+    /// Queues the scripted answer for each request that completed.
+    fn serve(&mut self) {
+        let complete = self
+            .server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::End { .. }))
+            .count();
+        while self.answered < complete {
+            self.answered += 1;
+            let Some(answer) = self.answers.pop_front() else {
+                continue;
+            };
+            let kind = answer.body.kind();
+            self.server.commands.0.push_back(response(
+                answer.status,
+                &answer.fields,
+                &answer.body,
+                kind,
+            ));
+            answer.body.commands(&mut self.server.commands.0);
+        }
+    }
+
+    /// Runs until nothing moves.
+    fn settle(&mut self) {
+        let mut rounds = 0;
+        loop {
+            let now = Time(self.now);
+            let mut moved = self.client.round(&mut self.pipe, false, now);
+            moved |= self.server.round(&mut self.pipe, true, now);
+            assert!(self.pipe.charged(false) <= CAPACITY);
+            assert!(self.pipe.charged(true) <= CAPACITY);
+            self.serve();
+            if !moved {
+                break;
+            }
+            rounds += 1;
+            assert!(rounds < 100_000, "the pair never comes to rest");
+        }
+        assert_eq!(self.pipe.refused(), 0, "an engine broke the stream's rules");
+    }
+
+    fn ask(&mut self, method: &str, target: &str, fields: &Pairs, body: &Body) {
+        self.client
+            .commands
+            .0
+            .push_back(request(method, target, fields, body, false));
+        body.commands(&mut self.client.commands.0);
+    }
+}
+
+fn pieces(bytes: &[u8], size: usize) -> Vec<Vec<u8>> {
+    bytes.chunks(size).map(<[u8]>::to_vec).collect()
+}
+
+fn text(length: usize, salt: u8) -> Vec<u8> {
+    (0..length)
+        .map(|index| b'a' + ((index as u8).wrapping_mul(7).wrapping_add(salt) % 26))
+        .collect()
+}
+
+/// The content events of message `number`, joined.
+fn content_of(seen: &[Seen], number: u64) -> Vec<u8> {
+    let mut all = Vec::new();
+    for event in seen {
+        if let Seen::Content { number: n, bytes } = event {
+            if *n == number {
+                all.extend_from_slice(bytes);
+            }
+        }
+    }
+    all
+}
+
+/// What the client's application sends is what the server's application
+/// receives, and back, however the pipe cuts the octets.
+#[test]
+fn what_is_sent_is_what_arrives_for_every_segment_size() {
+    let host = pairs(&[("Host", "example.test"), ("X-Note", "a b,c")]);
+    let trailers = pairs(&[("X-Sum", "17")]);
+    let bodies = [
+        Body::None,
+        Body::Fixed(pieces(&text(150, 1), 40)),
+        Body::Chunked(pieces(&text(201, 2), 64), trailers.clone()),
+        Body::Chunked(pieces(&text(64, 3), 7), Vec::new()),
+    ];
+    let targets = ["/", "/upload?x=1", "/chunks", "/small"];
+    let methods = ["GET", "PUT", "PUT", "PUT"];
+    let reply_fields = pairs(&[("Server", "fictionet")]);
+    for limit in [1, 2, 3, 5, 17, 64, 4096] {
+        let mut pair = Pair::new(limit);
+        for (index, body) in bodies.iter().enumerate() {
+            // The answer to each request echoes its content, framed the
+            // other way.
+            let content = body.content();
+            let reply = match body {
+                Body::None => Body::Fixed(Vec::new()),
+                Body::Fixed(_) => Body::Chunked(pieces(&content, 33), trailers.clone()),
+                _ => Body::Fixed(pieces(&content, 50)),
+            };
+            pair.answers.push_back(Answer {
+                status: 200,
+                fields: reply_fields.clone(),
+                body: reply,
+            });
+            // PUT is idempotent, so the requests may be pipelined.
+            pair.ask(methods[index], targets[index], &host, body);
+        }
+        pair.settle();
+        for (index, body) in bodies.iter().enumerate() {
+            let number = index as u64;
+            let sent = body.framed(&host);
+            assert!(
+                pair.server.seen.contains(&Seen::Request {
+                    number,
+                    method: methods[index].as_bytes().to_vec(),
+                    target: targets[index].as_bytes().to_vec(),
+                    fields: sent,
+                }),
+                "request {number} at limit {limit}: {:?}",
+                pair.server.seen
+            );
+            assert_eq!(content_of(&pair.server.seen, number), body.content());
+            assert_eq!(content_of(&pair.client.seen, number), body.content());
+            let trailer = match body {
+                Body::Chunked(_, fields) => fields.clone(),
+                _ => Vec::new(),
+            };
+            assert!(pair.server.seen.contains(&Seen::End {
+                number,
+                trailers: trailer
+            }));
+            assert!(
+                pair.client.seen.iter().any(
+                    |seen| matches!(seen, Seen::Response { number: n, status: 200, fields }
+                    if *n == number && fields.starts_with(&reply_fields))
+                ),
+                "response {number} at limit {limit}: {:?}",
+                pair.client.seen
+            );
+            assert!(
+                pair.client
+                    .seen
+                    .iter()
+                    .any(|seen| matches!(seen, Seen::End { number: n, .. } if *n == number))
+            );
+        }
+        // Responses come in the order of the requests (RFC 9112 9.3.2).
+        let order: Vec<u64> = pair
+            .client
+            .seen
+            .iter()
+            .filter_map(|seen| match seen {
+                Seen::Response { number, .. } => Some(*number),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, [0, 1, 2, 3]);
+        assert!(pair.client.engine.live() & pair.server.engine.live());
+    }
+}
+
+/// Writes raw octets into end `false` of a pipe, as far as it has room.
+struct Raw {
+    left: VecDeque<Vec<u8>>,
+    finish: bool,
+    got: Vec<u8>,
+    ended: bool,
+}
+
+impl Raw {
+    fn new(writes: Vec<Vec<u8>>, finish: bool) -> Self {
+        Raw {
+            left: writes.into(),
+            finish,
+            got: Vec::new(),
+            ended: false,
+        }
+    }
+
+    fn round(&mut self, pipe: &mut Pipe<Buf, 8>) -> bool {
+        self.round_for(pipe, false)
+    }
+
+    fn round_for(&mut self, pipe: &mut Pipe<Buf, 8>, end: bool) -> bool {
+        let mut moved = false;
+        if let Some(next) = self.left.front() {
+            pipe.take(
+                end,
+                StreamCommand::RequestWrite {
+                    maximum: next.len(),
+                },
+            );
+        } else if self.finish {
+            self.finish = false;
+            pipe.take(end, StreamCommand::FinishWrite);
+            moved = true;
+        }
+        while let Some(event) = pipe.give(end) {
+            moved = true;
+            match event {
+                StreamEvent::WriteGrant { lease, capacity } => {
+                    let next = self.left.pop_front().expect("a write was wanted");
+                    let count = capacity.min(next.len());
+                    if count < next.len() {
+                        self.left.push_front(next[count..].to_vec());
+                    }
+                    pipe.take(
+                        end,
+                        StreamCommand::Write {
+                            span: Octets::new(Buf::of(&next[..count])),
+                            grant: lease,
+                        },
+                    );
+                }
+                StreamEvent::Data { span, lease } => {
+                    self.got.extend_from_slice(span.bytes());
+                    pipe.take(end, StreamCommand::ReleaseRx(lease));
+                }
+                StreamEvent::Ended(_) => self.ended = true,
+                StreamEvent::Failed(_) => self.ended = true,
+                _ => {}
+            }
+        }
+        moved
+    }
+}
+
+/// A server fed raw octets; its application answers nothing unless told.
+fn serve_raw(writes: Vec<Vec<u8>>, finish: bool) -> (End, Raw) {
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(writes, finish);
+    let mut rounds = 0;
+    loop {
+        let mut moved = raw.round(&mut pipe);
+        moved |= server.round(&mut pipe, true, Time(0));
+        if !moved {
+            break;
+        }
+        rounds += 1;
+        assert!(rounds < 100_000);
+    }
+    assert_eq!(pipe.refused(), 0);
+    (server, raw)
+}
+
+const STREAM: &[u8] = b"POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\nhello\
+GET /b?q HTTP/1.1\r\nHost: h\r\nAccept: */*\r\n\r\n\
+PUT /c HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n\
+3\r\nabc\r\n10\r\n0123456789abcdef\r\n0\r\nX-T: 1\r\n\r\n";
+
+/// The server's application sees the same thing for every cut of the
+/// stream into two segments, and for one octet per segment.
+#[test]
+fn every_cut_of_the_octets_gives_the_same_events() {
+    let (whole, _) = serve_raw(vec![STREAM.to_vec()], false);
+    assert_eq!(
+        whole
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::Request { .. }))
+            .count(),
+        3
+    );
+    assert_eq!(content_of(&whole.seen, 0), b"hello");
+    assert_eq!(content_of(&whole.seen, 2), b"abc0123456789abcdef");
+    for cut in 1..STREAM.len() {
+        let (server, _) = serve_raw(vec![STREAM[..cut].to_vec(), STREAM[cut..].to_vec()], false);
+        assert_eq!(server.seen, whole.seen, "cut at {cut}");
+    }
+    let single = STREAM.iter().map(|byte| vec![*byte]).collect();
+    let (server, _) = serve_raw(single, false);
+    assert_eq!(server.seen, whole.seen);
+}
+
+/// An application that does not pull stops the reader. The queues stay
+/// within their limits (checked every round), the peer's octets stay in
+/// the pipe, and nothing is lost once the application pulls again.
+#[test]
+fn a_full_application_queue_stops_reading_and_loses_nothing() {
+    let mut pair = Pair::new(4096);
+    let host = pairs(&[("Host", "h")]);
+    let body = Body::Chunked(pieces(&text(2000, 5), 64), Vec::new());
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: Vec::new(),
+        body: Body::Fixed(Vec::new()),
+    });
+    pair.ask("PUT", "/big", &host, &body);
+    pair.server.pulls = false;
+    pair.settle();
+    // The server holds the head and is at rest; the client still has
+    // commands it could not hand over, and the pipe is not empty.
+    assert!(!pair.client.commands.0.is_empty());
+    assert!(matches!(pair.client.engine.admits(), Admission::Busy));
+    assert!(pair.pipe.charged(false) > 0);
+    assert!(content_of(&pair.server.seen, 0).is_empty());
+    pair.server.pulls = true;
+    pair.settle();
+    assert_eq!(content_of(&pair.server.seen, 0), body.content());
+    assert!(pair.client.commands.0.is_empty());
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Response { status: 200, .. }))
+    );
+}
+
+/// A stream that takes nothing stops the engine pulling commands: they
+/// stay with the application, and all go out once the stream takes again.
+#[test]
+fn a_blocked_stream_leaves_commands_with_the_application() {
+    let mut pair = Pair::new(4096);
+    let host = pairs(&[("Host", "h")]);
+    let body = Body::Fixed(pieces(&text(640, 9), 64));
+    pair.answers.push_back(Answer {
+        status: 204,
+        fields: Vec::new(),
+        body: Body::None,
+    });
+    pair.ask("PUT", "/x", &host, &body);
+    pair.client.wired = false;
+    pair.settle();
+    assert!(matches!(pair.client.engine.admits(), Admission::Busy));
+    assert!(pair.client.commands.0.len() >= 2);
+    assert!(pair.server.seen.is_empty());
+    pair.client.wired = true;
+    pair.settle();
+    assert_eq!(content_of(&pair.server.seen, 0), body.content());
+    assert!(matches!(pair.client.engine.admits(), Admission::Ready));
+}
+
+/// RFC 9112 9.6: a response with "close" ends the connection after it, on
+/// both sides, and the client is told nothing was left unanswered.
+#[test]
+fn a_closing_response_closes_both_ends() {
+    let mut pair = Pair::new(7);
+    let host = pairs(&[("Host", "h")]);
+    let content = text(90, 4);
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: pairs(&[("Connection", "close")]),
+        body: Body::Fixed(pieces(&content, 30)),
+    });
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    assert_eq!(content_of(&pair.client.seen, 0), content);
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Closed));
+    assert!(
+        pair.client
+            .seen
+            .contains(&Seen::Recovery { from: 1, until: 1 })
+    );
+    // A command after the close is refused, with no effect.
+    pair.ask("GET", "/again", &host, &Body::None);
+    pair.settle();
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Refused("closed")));
+}
+
+/// RFC 9112 6.3 item 8: a response body that runs to the close is complete
+/// at a clean end of the stream.
+#[test]
+fn a_body_that_runs_to_the_close_ends_with_the_stream() {
+    let mut pair = Pair::new(11);
+    let content = text(130, 8);
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: Vec::new(),
+        body: Body::ToClose(pieces(&content, 64)),
+    });
+    pair.ask("GET", "/", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    assert_eq!(content_of(&pair.client.seen, 0), content);
+    assert!(pair.client.seen.contains(&Seen::End {
+        number: 0,
+        trailers: Vec::new()
+    }));
+    assert!(
+        !pair
+            .client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Error { .. }))
+    );
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+}
+
+/// RFC 9112 9.6: a client that closes between requests ends the
+/// connection on both sides once the server has nothing left to answer.
+#[test]
+fn an_application_close_ends_an_idle_connection() {
+    let mut pair = Pair::new(4096);
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: Vec::new(),
+        body: Body::Fixed(Vec::new()),
+    });
+    pair.ask("GET", "/", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    pair.client.commands.0.push_back(Command::Close);
+    pair.settle();
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Closed));
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Closed));
+}
+
+fn status_of(octets: &[u8]) -> &[u8] {
+    assert!(octets.starts_with(b"HTTP/1.1 "), "{:?}", octets);
+    &octets[9..12]
+}
+
+fn has_close(octets: &[u8]) -> bool {
+    let lower = octets.to_ascii_lowercase();
+    lower
+        .windows(19)
+        .any(|window| window == b"\r\nconnection: close")
+}
+
+/// RFC 9112 3.2: a request with no Host is answered 400 without the
+/// application, and the server closes (RFC 9112 9.6).
+#[test]
+fn a_rejected_request_is_answered_and_the_connection_closes() {
+    let (server, raw) = serve_raw(vec![b"GET / HTTP/1.1\r\n\r\n".to_vec()], true);
+    assert_eq!(status_of(&raw.got), b"400");
+    assert!(has_close(&raw.got));
+    assert!(raw.ended);
+    assert!(!server.engine.live());
+    // The application never saw a request.
+    assert_eq!(server.seen, [Seen::Closed]);
+}
+
+/// RFC 9112 3: an overlong request-target is answered 414.
+#[test]
+fn an_overlong_target_is_answered_414() {
+    let mut request = b"GET /".to_vec();
+    request.extend(std::iter::repeat_n(b'a', 400));
+    request.extend_from_slice(b" HTTP/1.1\r\nHost: h\r\n\r\n");
+    let (_, raw) = serve_raw(pieces(&request, 100), true);
+    assert_eq!(status_of(&raw.got), b"414");
+    assert!(has_close(&raw.got));
+}
+
+/// RFC 9112 8: a request cut short by the end of the stream is reported
+/// incomplete, and answered 400.
+#[test]
+fn a_request_cut_short_is_incomplete() {
+    let octets = b"POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 50\r\n\r\nonly this".to_vec();
+    let (server, raw) = serve_raw(vec![octets], true);
+    assert!(server.seen.contains(&Seen::Error {
+        number: 0,
+        reason: "incomplete"
+    }));
+    assert_eq!(content_of(&server.seen, 0), b"only this");
+    assert_eq!(status_of(&raw.got), b"400");
+    assert!(!server.engine.live());
+}
+
+/// RFC 9112 9.6: requests complete before the client finished sending are
+/// still answered, in order, before the server closes.
+#[test]
+fn requests_before_a_half_close_are_still_answered() {
+    let octets = b"GET /1 HTTP/1.1\r\nHost: h\r\n\r\nGET /2 HTTP/1.1\r\nHost: h\r\n\r\n".to_vec();
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets], true);
+    let mut answered = 0;
+    for _ in 0..200 {
+        let mut moved = raw.round(&mut pipe);
+        moved |= server.round(&mut pipe, true, Time(0));
+        let complete = server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::End { .. }))
+            .count();
+        while answered < complete {
+            answered += 1;
+            let body = Body::Fixed(vec![std::format!("answer {answered}").into_bytes()]);
+            let kind = body.kind();
+            server
+                .commands
+                .0
+                .push_back(response(200, &Vec::new(), &body, kind));
+            body.commands(&mut server.commands.0);
+            moved = true;
+        }
+        if !moved {
+            break;
+        }
+    }
+    let got = raw.got.clone();
+    let first = got
+        .windows(8)
+        .position(|window| window == b"answer 1")
+        .expect("the first answer");
+    let second = got
+        .windows(8)
+        .position(|window| window == b"answer 2")
+        .expect("the second answer");
+    assert!(first < second);
+    assert!(raw.ended);
+    assert!(!server.engine.live());
+}
+
+/// A lost connection ends both engines, and the client learns which
+/// requests got no final response (RFC 9112 9.3.1).
+#[test]
+fn a_lost_connection_reports_the_unanswered_requests() {
+    let mut pair = Pair::new(4096);
+    let host = pairs(&[("Host", "h")]);
+    pair.ask("GET", "/1", &host, &Body::None);
+    pair.ask("GET", "/2", &host, &Body::None);
+    pair.settle();
+    pair.pipe.fail(Failure { code: 7 });
+    pair.settle();
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+    assert!(
+        pair.client
+            .seen
+            .contains(&Seen::Recovery { from: 0, until: 2 })
+    );
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Closed));
+}
+
+/// RFC 9110 10.1.1: a server sends 100 for a request that waits for it,
+/// without its application, and the client's body then proceeds.
+#[test]
+fn a_waiting_request_gets_100_and_proceeds() {
+    let mut pair = Pair::new(9);
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(pieces(&text(100, 2), 50));
+    pair.answers.push_back(Answer {
+        status: 201,
+        fields: Vec::new(),
+        body: Body::Fixed(Vec::new()),
+    });
+    pair.client
+        .commands
+        .0
+        .push_back(request("PUT", "/doc", &fields, &body, true));
+    pair.settle();
+    let seen = &pair.client.seen;
+    let interim = seen
+        .iter()
+        .position(|seen| matches!(seen, Seen::Interim { status: 100, .. }));
+    let proceed = seen.iter().position(|seen| *seen == Seen::MayProceed(0));
+    assert!(interim.is_some() & proceed.is_some(), "{seen:?}");
+    body.commands(&mut pair.client.commands.0);
+    pair.settle();
+    assert_eq!(content_of(&pair.server.seen, 0), body.content());
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Response { status: 201, .. }))
+    );
+}
+
+/// RFC 9110 10.1.1: the wait for 100 ends at its deadline, and the step
+/// before says when that is.
+#[test]
+fn the_wait_for_100_ends_at_its_deadline() {
+    let mut client = End::new(config(), false);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    client
+        .commands
+        .0
+        .push_back(request("PUT", "/doc", &fields, &body, true));
+    while client.round(&mut pipe, false, Time(5)) {}
+    let wake = SM::<Down<Cmd>>::step(&mut *client.engine, Time(5), &mut client.commands);
+    assert_eq!(wake, Some(Time(1005)));
+    assert!(!client.seen.contains(&Seen::MayProceed(0)));
+    while client.round(&mut pipe, false, Time(1004)) {}
+    assert!(!client.seen.contains(&Seen::MayProceed(0)));
+    while client.round(&mut pipe, false, Time(1005)) {}
+    assert!(client.seen.contains(&Seen::MayProceed(0)));
+}
+
+/// RFC 9112 9.5: an idle connection closes at the configured time.
+#[test]
+fn an_idle_connection_times_out() {
+    let mut settings = config();
+    settings.idle_timeout = Some(30);
+    let mut server = End::new(settings, true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(Vec::new(), false);
+    let wake = SM::<Down<Cmd>>::step(&mut *server.engine, Time(0), &mut server.commands);
+    assert_eq!(wake, Some(Time(30)));
+    for now in [10, 29, 30] {
+        loop {
+            let mut moved = raw.round(&mut pipe);
+            moved |= server.round(&mut pipe, true, Time(now));
+            if !moved {
+                break;
+            }
+        }
+        assert_eq!(raw.ended, now == 30, "at {now}");
+    }
+}
+
+/// RFC 9110 7.8: a 101 that selects an offered protocol hands the
+/// connection over on both sides, with the octets that follow it.
+#[test]
+fn an_upgrade_hands_the_connection_over() {
+    let mut pair = Pair::new(4096);
+    let fields = pairs(&[
+        ("Host", "h"),
+        ("Connection", "upgrade"),
+        ("Upgrade", "websocket, IRC/6.9"),
+    ]);
+    pair.ask("GET", "/chat", &fields, &Body::None);
+    pair.settle();
+    let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "irc/6.9")]);
+    pair.server
+        .commands
+        .0
+        .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
+    pair.settle();
+    let handed = Seen::HandedOff {
+        number: 0,
+        tunnel: false,
+    };
+    assert_eq!(pair.server.seen.last(), Some(&handed));
+    assert_eq!(pair.client.seen.last(), Some(&handed));
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+}
+
+/// RFC 9110 7.8: a 101 that selects a protocol the request did not offer
+/// is an error, and the client closes.
+#[test]
+fn an_upgrade_to_an_unoffered_protocol_is_refused() {
+    let mut client = End::new(config(), false);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let fields = pairs(&[
+        ("Host", "h"),
+        ("Connection", "upgrade"),
+        ("Upgrade", "websocket"),
+    ]);
+    client
+        .commands
+        .0
+        .push_back(request("GET", "/chat", &fields, &Body::None, false));
+    let mut raw = Raw::new(
+        vec![
+            b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: h2c\r\n\r\n"
+                .to_vec(),
+        ],
+        false,
+    );
+    loop {
+        let mut moved = client.round(&mut pipe, false, Time(0));
+        moved |= raw.round_for(&mut pipe, true);
+        if !moved {
+            break;
+        }
+    }
+    assert!(client.seen.contains(&Seen::Error {
+        number: 0,
+        reason: "invalid switch"
+    }));
+    assert_eq!(client.seen.last(), Some(&Seen::Closed));
+    assert_eq!(pipe.refused(), 0);
+}
+
+/// RFC 9110 7.8: a refused server selection leaves the request available
+/// for a valid response, even after another request reused the head buffer.
+#[test]
+fn a_server_checks_the_retained_upgrade_offer() {
+    for limit in [1, 17, 4096] {
+        let mut pair = Pair::new(limit);
+        let fields = pairs(&[
+            ("Host", "h"),
+            ("Connection", "upgrade"),
+            ("Upgrade", "websocket"),
+            ("Upgrade", "IRC/6.9"),
+        ]);
+        pair.ask("GET", "/chat", &fields, &Body::None);
+        pair.ask("GET", "/later", &pairs(&[("Host", "h")]), &Body::None);
+        pair.settle();
+        for selected in ["h2c", "irc/6.8"] {
+            let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", selected)]);
+            pair.server.commands.0.push_back(response(
+                101,
+                &reply,
+                &Body::None,
+                BodyKind::Switched,
+            ));
+            pair.settle();
+            assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+            assert!(pair.server.engine.live() & pair.client.engine.live());
+        }
+        let reply = pairs(&[("Connection", "upgrade"), ("Upgrade", "irc/6.9")]);
+        pair.server
+            .commands
+            .0
+            .push_back(response(101, &reply, &Body::None, BodyKind::Switched));
+        pair.settle();
+        assert_eq!(
+            pair.server.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+        assert_eq!(
+            pair.client.seen.last(),
+            Some(&Seen::HandedOff {
+                number: 0,
+                tunnel: false
+            })
+        );
+    }
+}
+
+/// A 205 cannot promise nonempty fixed-length content (RFC 9110 15.3.6).
+/// Refusal leaves the pending exchange available for a valid empty 205.
+#[test]
+fn a_205_refuses_nonzero_fixed_length_before_starting_the_response() {
+    let mut pair = Pair::new(1);
+    pair.ask("GET", "/reset", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(vec![b"x".to_vec()]),
+        BodyKind::Length(1),
+    ));
+    pair.settle();
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+    assert!(
+        !pair
+            .client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { .. }))
+    );
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(Vec::new()),
+        BodyKind::Length(0),
+    ));
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { status: 205, .. }))
+    );
+    assert!(pair.client.seen.contains(&Seen::End {
+        number: 0,
+        trailers: Vec::new()
+    }));
+    assert!(content_of(&pair.client.seen, 0).is_empty());
+}
+
+/// Absolute-form authority replaces Host at delivery (RFC 9112 3.2.2).
+#[test]
+fn absolute_form_delivery_omits_host_without_hiding_other_fields() {
+    let bytes = b"GET http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nX-Note: kept\r\n\r\n";
+    for size in [1, 7, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        let fields = server
+            .seen
+            .iter()
+            .find_map(|event| match event {
+                Seen::Request { fields, .. } => Some(fields),
+                _ => None,
+            })
+            .expect("an accepted absolute-form request");
+        assert!(
+            !fields
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(b"host"))
+        );
+        assert!(
+            fields
+                .iter()
+                .any(|(name, value)| name == b"X-Note" && value == b"kept")
+        );
+    }
+}
+
+#[test]
+fn absolute_form_field_view_ends_before_trailers_and_the_next_head() {
+    let bytes = b"POST http://origin.test/a HTTP/1.1\r\nHost: ignored.test\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: kept\r\n\r\nGET /next HTTP/1.1\r\nHost: next.test\r\n\r\n";
+    for size in [1, 13, bytes.len()] {
+        let (server, _) = serve_raw(pieces(bytes, size), false);
+        assert_eq!(content_of(&server.seen, 0), b"x");
+        assert!(server.seen.contains(&Seen::End {
+            number: 0,
+            trailers: pairs(&[("X-End", "kept")]),
+        }));
+        assert!(server.seen.iter().any(|event| {
+            match event {
+                Seen::Request {
+                    number: 1, fields, ..
+                } => fields.iter().any(|(name, value)| {
+                    name.eq_ignore_ascii_case(b"host") && value == b"next.test"
+                }),
+                _ => false,
+            }
+        }));
+    }
+}
+
+/// RFC 9110 9.3.6: a 2xx to CONNECT makes the connection a tunnel, and
+/// the octets after the head go to its next owner unread.
+#[test]
+fn a_successful_connect_becomes_a_tunnel() {
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let octets = b"CONNECT h.test:443 HTTP/1.1\r\nHost: h.test:443\r\n\r\ntunnel octets".to_vec();
+    let mut raw = Raw::new(vec![octets], false);
+    for _ in 0..50 {
+        raw.round(&mut pipe);
+        server.round(&mut pipe, true, Time(0));
+    }
+    assert!(server.seen.iter().any(
+        |seen| matches!(seen, Seen::Request { method, .. } if method.as_slice() == b"CONNECT")
+    ));
+    server
+        .commands
+        .0
+        .push_back(response(200, &Vec::new(), &Body::None, BodyKind::Tunnel));
+    for _ in 0..50 {
+        raw.round(&mut pipe);
+        server.round(&mut pipe, true, Time(0));
+    }
+    assert_eq!(status_of(&raw.got), b"200");
+    assert_eq!(
+        server.seen.last(),
+        Some(&Seen::HandedOff {
+            number: 0,
+            tunnel: true
+        })
+    );
+    let (_, rest) = server.engine.rest().expect("the octets after the head");
+    assert_eq!(rest.bytes(), b"tunnel octets");
+}
+
+/// RFC 9110 9.3.2: a response to HEAD has no content, whatever its
+/// Content-Length says, and the next response follows it.
+#[test]
+fn a_response_to_head_has_no_content() {
+    let mut pair = Pair::new(3);
+    let host = pairs(&[("Host", "h")]);
+    pair.ask("HEAD", "/", &host, &Body::None);
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    let length = pairs(&[("Content-Length", "500")]);
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &length, &Body::None, BodyKind::None));
+    let body = Body::Fixed(vec![b"second".to_vec()]);
+    let kind = body.kind();
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &Vec::new(), &body, kind));
+    body.commands(&mut pair.server.commands.0);
+    pair.settle();
+    assert!(content_of(&pair.client.seen, 0).is_empty());
+    assert_eq!(content_of(&pair.client.seen, 1), b"second");
+    assert!(pair.client.engine.live());
+}
+
+/// Commands no rule allows are refused with no effect: the next valid
+/// command still works.
+#[test]
+fn commands_no_rule_allows_are_refused() {
+    let mut pair = Pair::new(4096);
+    let host = pairs(&[("Host", "h")]);
+    // Content with no message being sent, and a request with no Host.
+    pair.client
+        .commands
+        .0
+        .push_back(Command::Content(Octets::new(Buf::of(b"stray"))));
+    pair.ask("GET", "/", &Vec::new(), &Body::None);
+    pair.settle();
+    assert_eq!(
+        pair.client.seen,
+        [Seen::Refused("invalid"), Seen::Refused("invalid")]
+    );
+    assert!(pair.server.seen.is_empty());
+    // A response with no request to answer.
+    pair.server
+        .commands
+        .0
+        .push_back(response(200, &Vec::new(), &Body::None, BodyKind::None));
+    pair.settle();
+    assert_eq!(pair.server.seen, [Seen::Refused("invalid")]);
+    pair.answers.push_back(Answer {
+        status: 200,
+        fields: Vec::new(),
+        body: Body::Fixed(Vec::new()),
+    });
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Response { status: 200, .. }))
+    );
+}
+
+/// RFC 9112 9.3.2: a request that is not idempotent is not followed by
+/// another until it is answered.
+#[test]
+fn nothing_is_pipelined_behind_a_request_that_cannot_be_repeated() {
+    let mut pair = Pair::new(4096);
+    let host = pairs(&[("Host", "h")]);
+    pair.server.pulls = false;
+    pair.ask("POST", "/order", &host, &Body::Fixed(vec![b"one".to_vec()]));
+    pair.ask("GET", "/", &host, &Body::None);
+    pair.settle();
+    assert_eq!(pair.client.seen, [Seen::Refused("invalid")]);
+}
+
+/// RFC 9112 8: a response cut short by an end that is not clean is
+/// incomplete.
+#[test]
+fn a_truncated_response_is_incomplete() {
+    let mut client = End::new(config(), false);
+    let mut pipe: Pipe<Buf, 8> = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    client.commands.0.push_back(request(
+        "GET",
+        "/",
+        &pairs(&[("Host", "h")]),
+        &Body::None,
+        false,
+    ));
+    while client.round(&mut pipe, false, Time(0)) {}
+    let lease = crate::Lease {
+        incarnation: 9,
+        id: 0,
+    };
+    let octets = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort";
+    let mut events = VecDeque::from([
+        Up(StreamEvent::Data {
+            span: Octets::new(Buf::of(octets)),
+            lease,
+        }),
+        Up(StreamEvent::Ended(ReceiveEnd::Truncated)),
+    ]);
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    let mut source = Events(std::mem::take(&mut events));
+    for _ in 0..10 {
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+            see(&client.engine, event, &mut client.seen);
+        }
+        while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
+    }
+    assert_eq!(content_of(&client.seen, 0), b"short");
+    assert!(client.seen.contains(&Seen::Error {
+        number: 0,
+        reason: "incomplete"
+    }));
+    assert!(
+        !client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::End { .. }))
+    );
+    assert_eq!(client.seen.last(), Some(&Seen::Closed));
+}
+
+/// RFC 9112 9.3.2: a server processes a later request beside an earlier
+/// one only when both are safe; otherwise the earlier one finishes first.
+#[test]
+fn processing_overlaps_only_for_safe_requests() {
+    let octets = b"POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 0\r\n\r\n\
+GET /b HTTP/1.1\r\nHost: h\r\n\r\nGET /c HTTP/1.1\r\nHost: h\r\n\r\n"
+        .to_vec();
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets], false);
+    let mut run = |server: &mut End, commands: Vec<Cmd>| {
+        server.commands.0.extend(commands);
+        for _ in 0..50 {
+            raw.round(&mut pipe);
+            server.round(&mut pipe, true, Time(0));
+        }
+        server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::Refused(_)))
+            .count()
+    };
+    assert_eq!(run(&mut server, Vec::new()), 0);
+    // The GET cannot start before the POST is finished, running or not.
+    assert_eq!(run(&mut server, vec![Command::Process(1)]), 1);
+    assert_eq!(
+        run(&mut server, vec![Command::Process(0), Command::Process(1)]),
+        2
+    );
+    assert_eq!(run(&mut server, vec![Command::Processed(0)]), 2);
+    // The two GETs are safe and overlap.
+    assert_eq!(
+        run(&mut server, vec![Command::Process(1), Command::Process(2)]),
+        2
+    );
+    // A request is processed once.
+    assert_eq!(run(&mut server, vec![Command::Process(2)]), 3);
+}
+
+/// RFC 9112 9.5, 9.6: a final response that closes, sent before the
+/// request's content is read, stops the client's body and ends the
+/// connection on both sides.
+#[test]
+fn an_early_closing_response_stops_the_request_body() {
+    let mut pair = Pair::new(4096);
+    let body = Body::Fixed(pieces(&text(300, 6), 60));
+    pair.client.commands.0.push_back(request(
+        "PUT",
+        "/big",
+        &pairs(&[("Host", "h")]),
+        &body,
+        false,
+    ));
+    pair.client
+        .commands
+        .0
+        .push_back(Command::Content(Octets::new(Buf::of(&text(60, 6)))));
+    pair.settle();
+    let empty = Body::Fixed(Vec::new());
+    let mut refusal = response(413, &Vec::new(), &empty, empty.kind());
+    if let Command::Response { drain, .. } = &mut refusal {
+        *drain = false;
+    }
+    pair.server.commands.0.push_back(refusal);
+    pair.settle();
+    let seen = &pair.client.seen;
+    assert!(seen.contains(&Seen::Stopped(0)), "{seen:?}");
+    assert!(
+        seen.iter().any(
+            |seen| matches!(seen, Seen::Response { status: 413, fields, .. }
+            if fields.iter().any(|(name, value)| name.eq_ignore_ascii_case(b"connection")
+                && value.as_slice() == b"close"))
+        ),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last(), Some(&Seen::Closed));
+    assert!(!pair.client.engine.live() & !pair.server.engine.live());
+    // More content after the stop is refused, with no effect.
+    pair.client
+        .commands
+        .0
+        .push_back(Command::Content(Octets::new(Buf::of(b"more"))));
+    pair.settle();
+    assert_eq!(pair.client.seen.last(), Some(&Seen::Refused("closed")));
+}
+
+/// RFC 9110 10.1.1: a 417 to a request with Expect: 100-continue tells
+/// the client's application to repeat the request without it.
+#[test]
+fn a_417_asks_for_the_request_without_expect() {
+    let mut pair = Pair::new(4096);
+    let fields = pairs(&[("Host", "h"), ("Expect", "100-continue")]);
+    let body = Body::Fixed(vec![b"data".to_vec()]);
+    pair.client
+        .commands
+        .0
+        .push_back(request("PUT", "/doc", &fields, &body, true));
+    pair.settle();
+    let empty = Body::Fixed(Vec::new());
+    let mut refusal = response(417, &Vec::new(), &empty, empty.kind());
+    if let Command::Response { drain, .. } = &mut refusal {
+        *drain = false;
+    }
+    pair.server.commands.0.push_back(refusal);
+    pair.settle();
+    assert!(pair.client.seen.contains(&Seen::RepeatWithoutExpect(0)));
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|seen| matches!(seen, Seen::Response { status: 417, .. }))
+    );
+}
+
+/// Feeds a client that has one GET outstanding these response octets, in
+/// segments of `size`, and gives what its application saw.
+fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
+    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
+    impl Source<Up<StreamEvent<Buf>>> for Events {
+        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
+            self.0.pop_front()
+        }
+    }
+    let mut client = End::new(config(), false);
+    let mut pipe: Pipe<Buf, 8> = Pipe::new(1, CAPACITY, 4096).expect("a pipe");
+    client.commands.0.push_back(request(
+        "GET",
+        "/",
+        &pairs(&[("Host", "h")]),
+        &Body::None,
+        false,
+    ));
+    while client.round(&mut pipe, false, Time(0)) {}
+    let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
+    let mut id = 0;
+    let mut held = false;
+    for _ in 0..(4 * octets.len() + 20) {
+        let mut source = Events(VecDeque::new());
+        if !held {
+            if let Some(segment) = segments.pop_front() {
+                let lease = crate::Lease { incarnation: 9, id };
+                id += 1;
+                held = true;
+                source.0.push_back(Up(StreamEvent::Data {
+                    span: Octets::new(Buf::of(segment)),
+                    lease,
+                }));
+            }
+        }
+        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+            see(&client.engine, event, &mut client.seen);
+        }
+        while let Some(Down(command)) =
+            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
+        {
+            if let StreamCommand::ReleaseRx(_) = command {
+                held = false;
+            }
+        }
+        client.check();
+    }
+    client.seen
+}
+
+/// RFC 9112 9.5, RFC 9110 5.4: a response head larger than the client
+/// holds is not delivered; the client reports the error and closes, for
+/// every size of segment.
+#[test]
+fn a_response_head_over_the_limit_closes_the_connection() {
+    let mut octets = b"HTTP/1.1 200 OK\r\nX-Long: ".to_vec();
+    octets.extend(std::iter::repeat_n(b'a', 200));
+    for _ in 0..4 {
+        octets.extend_from_slice(b"\r\nX-More: ");
+        octets.extend(std::iter::repeat_n(b'b', 200));
+    }
+    octets.extend_from_slice(b"\r\nContent-Length: 0\r\n\r\n");
+    for size in [1, 7, 100, 4096] {
+        let seen = answer_raw(&octets, size);
+        assert!(
+            !seen
+                .iter()
+                .any(|seen| matches!(seen, Seen::Response { .. } | Seen::End { .. })),
+            "segments of {size}: {seen:?}"
+        );
+        assert!(
+            seen.iter()
+                .any(|seen| matches!(seen, Seen::Error { number: 0, .. }))
+        );
+        assert_eq!(seen.last(), Some(&Seen::Closed));
+    }
+}
+
+/// RFC 9112 8, 9.5: a trailer section larger than the client holds leaves
+/// the response incomplete, after the content that came before it.
+#[test]
+fn a_trailer_section_over_the_limit_leaves_the_response_incomplete() {
+    let mut octets =
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n".to_vec();
+    for _ in 0..3 {
+        octets.extend_from_slice(b"X-T: ");
+        octets.extend(std::iter::repeat_n(b't', 120));
+        octets.extend_from_slice(b"\r\n");
+    }
+    octets.extend_from_slice(b"\r\n");
+    for size in [1, 9, 4096] {
+        let seen = answer_raw(&octets, size);
+        assert_eq!(content_of(&seen, 0), b"hello");
+        assert!(seen.contains(&Seen::Error {
+            number: 0,
+            reason: "incomplete"
+        }));
+        assert!(!seen.iter().any(|seen| matches!(seen, Seen::End { .. })));
+        assert_eq!(seen.last(), Some(&Seen::Closed));
+    }
+}
+
+/// Items stay small enough to move cheaply.
+#[test]
+fn items_are_under_128_bytes() {
+    assert!(size_of::<Event<Buf>>() < 128);
+    assert!(size_of::<StreamEvent<Buf>>() < 128);
+    assert!(size_of::<StreamCommand<Buf>>() < 128);
+    assert!(size_of::<crate::Wire<Buf>>() < 128);
+}

@@ -1,5 +1,9 @@
-import Records.Ethernet
-import CodecMeaning.Fields
+module
+
+public import Records.Ethernet
+public import CodecMeaning.Fields
+
+@[expose] public section
 
 /-! The raw Ethernet header emitter and its round trip. -/
 

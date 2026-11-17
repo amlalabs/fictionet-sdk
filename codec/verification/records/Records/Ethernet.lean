@@ -1,8 +1,12 @@
-import CodecMeaning.Record
-import CodecMeaning.Array
-import CodecMeaning.Uint
-import CodecMeaning.List
-import FictionetProtoLink
+module
+
+public import CodecMeaning.Record
+public import CodecMeaning.Array
+public import CodecMeaning.Uint
+public import CodecMeaning.List
+public import FictionetProtoLink
+
+@[expose] public section
 
 /-! # The Ethernet MAC header
 
@@ -123,7 +127,7 @@ theorem uint_single (l : Bytes) (v : U16) (n : Nat) (rest : Verdict U16 parse.Ui
 theorem destination_laws : destination.Laws Refusals.flaw where
   reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
-  opens := ⟨.nothing, by simp [destination, arrayReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [destination, arrayReads]⟩
   shifted := fun _ _ => rfl
   into := fun _ => by
     simp [destination, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
@@ -139,7 +143,7 @@ theorem destination_laws : destination.Laws Refusals.flaw where
 theorem source_laws : source.Laws Refusals.flaw where
   reads := (array_reads 6#usize arrayStart array_start)
   single := array_single
-  opens := ⟨.nothing, by simp [source, arrayReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [source, arrayReads]⟩
   shifted := fun _ _ => rfl
   into := fun _ => by
     simp [source, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
@@ -155,7 +159,7 @@ theorem source_laws : source.Laws Refusals.flaw where
 theorem lengthType_laws : lengthType.Laws Refusals.flaw where
   reads := (u16_be_reads uintStart rfl)
   single := uint_single
-  opens := ⟨.nothing, by simp [lengthType, uintReads]⟩
+  opens := Or.inl ⟨.nothing, by simp [lengthType, uintReads]⟩
   shifted := fun _ _ => rfl
   into := fun e => by
     cases e <;> simp [lengthType, core.convert.IntoFrom.into,
@@ -416,17 +420,25 @@ theorem header_parts_eq : ethernet.Header.Insts.Fictionet_codecLayoutFieldsFlawS
     ok ((arrayStart, (arrayStart, (uintStart, ()))) : Parts) :=
   header_parts
 
+/-- Resetting the header's parts returns each field to its constructor. -/
+theorem header_parts_reset (pt : Parts) : (HeaderFields).PartsInst.reset pt =
+    ok ((arrayStart, (arrayStart, (uintStart, ()))) : Parts) := by
+  rcases pt with ⟨a, b, c, u⟩
+  simp only [ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset, Std.bind_pure]
+  apply pair_parts_reset (pa := (Bytes6).parseParseInst) (ba := (Bytes6).parseBytewiseInst)
+  · exact (array_reset 6#usize a).trans array_start
+  · apply pair_parts_reset (pa := (Bytes6).parseParseInst) (ba := (Bytes6).parseBytewiseInst)
+    · exact (array_reset 6#usize b).trans array_start
+    · apply pair_parts_reset (pa := (U16Be).parseParseInst) (ba := (U16Be).parseBytewiseInst)
+      · exact (uint_reset 2#usize parse.Be.Insts.Fictionet_codecParseEndian
+          U16.Insts.Fictionet_codecParseNumber c).trans rfl
+      · exact tuple_parts_reset u
+
 /-- The header parser's `reset` gives its start, from every state. -/
 theorem header_reset (s t : layout.Record ethernet.Header error.Flaw Seen Parts)
     (hs : (HeaderLayout).parser = ok s) : (HeaderLayout).parseParseInst.reset t = ok s := by
-  simp only [ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.parser,
-    layout.Record.new, header_parts_eq, bind_ok, ok.injEq] at hs
-  subst hs
-  rcases t with ⟨_, _, _, _, _, ⟨a, b, c, u⟩, _⟩
-  simp [layout.Record.Insts.Fictionet_codecParseParse.reset,
-    ethernet.Header.CODEC.Parts.Insts.Fictionet_codecLayoutParts.reset,
-    Pair.Insts.Fictionet_codecLayoutParts.reset, Tuple.Insts.Fictionet_codecLayoutParts.reset,
-    array_reset, uint_reset, parse.ReadArray.new, parse.Uint.new, arrayStart, uintStart]
+  exact (record_reset HeaderWrites t _ nothing (header_parts_reset t.parts)
+    header_parts header_shape.nothing).trans hs
 
 /-- `ListOf<Header>` (`list(Header)`), from its parser, reads Ethernet
 headers one after another until the input ends: each as `headerReads`
@@ -437,10 +449,7 @@ theorem header_list_reads (s : layout.Listed ethernet.Header
     (hs : layout.ListOf.Insts.Fictionet_codecLayoutLayoutAListClause0_ErrorListedPutBytesClause0_Error.parser
       HeaderLayout = ok s) :
     (listedParser HeaderLayout).ReadsFrom s (listReads headerReads id id none) := by
-  obtain ⟨s0, hs0⟩ : ∃ s0, (HeaderLayout).parser = ok s0 := ⟨_, by
-    simp only [ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.parser,
-      layout.Record.new, header_parts_eq, bind_ok]
-    rfl⟩
+  obtain ⟨s0, hs0⟩ : ∃ s0, (HeaderLayout).parser = ok s0 := header_shape.new_total
   exact listed_reads HeaderLayout (fun _ => rfl) (fun _ => rfl) s0 hs0 (header_reads s0 hs0)
     header_flat _ (Keeps.always _ _ s0 (fun t => header_reset s0 t hs0)) s hs
 

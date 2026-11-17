@@ -16,26 +16,26 @@ theorem seed_initial : initial .client {} [] = some seed := by rfl
 /-- A local producer need not wait for the transport to drain. -/
 noncomputable def unguarded : Nat → State
   | 0 => seed
-  | n + 1 => proposed {} (unguarded n) localFrame
+  | n + 1 => attempted {} (unguarded n) localFrame
 
 theorem unguarded_engine (n : Nat) :
     (unguarded n).engine = seed.engine := by
   induction n with
   | zero => rfl
-  | succ n ih => simp [unguarded, proposed, baseAdvance, localFrame, ih, seed, Initial]
+  | succ n ih => simp [unguarded, attempted, baseAdvance, localFrame, ih, seed, Initial]
 
 theorem unguarded_wire (n : Nat) : (unguarded n).wire.length = n + 1 := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    simp [unguarded, proposed, baseAdvance, localFrame, unguarded_engine, enqueue,
+    simp [unguarded, attempted, baseAdvance, localFrame, unguarded_engine, enqueue,
       seed, Initial, Lookup, Local, ih]
 
 /-- Finite calls under the former transition, from a genuine initial state. -/
 inductive FormerSteps : State → Nat → State → Prop
   | nil (s : State) : FormerSteps s 0 s
   | snoc {s t : State} {n : Nat} : FormerSteps s n t →
-      FormerSteps s (n + 1) (proposed {} t localFrame)
+      FormerSteps s (n + 1) (attempted {} t localFrame)
 
 theorem unguarded_run (n : Nat) : FormerSteps seed n (unguarded n) := by
   induction n with
@@ -55,22 +55,30 @@ theorem unguarded_exceeds (bound : Nat) :
 theorem accepted_bounded (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
     outputWork (advance options s input) ≤ s.outputLimit := by
-  simp only [admitted, isLocal, Bool.not_true, Bool.false_or, decide_eq_true_eq] at accepted
-  simp only [advance, show admitted options s input = true from by
-    simp [admitted, isLocal, accepted], ↓reduceIte]
-  exact accepted
+  have fit : fits s (proposed options s input) = true := by
+    simpa only [admitted, isLocal, Bool.not_true, Bool.false_or] using accepted
+  simp only [advance, accepted, ↓reduceIte]
+  simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at fit
+  exact fit.1.1.1
 
 /-- A busy call retains the whole original state; no wire error is sent. -/
 theorem busy_unchanged (options : Options) (s : State) (input : Input)
     (busy : admitted options s input = false) : advance options s input = s := by
   simp [advance, busy]
 
-theorem proposed_limit (options : Options) (s : State) (input : Input) :
-    (proposed options s input).outputLimit = s.outputLimit := by
+theorem attempted_limit (options : Options) (s : State) (input : Input) :
+    (attempted options s input).outputLimit = s.outputLimit := by
   have base_limit (ch : Choice) (t : State) (i : Input) :
       (baseAdvance ch t i).outputLimit = t.outputLimit := rfl
   cases input <;>
-    simp only [proposed, apply_ite State.outputLimit, Fail, base_limit, ite_self]
+    simp only [attempted, apply_ite State.outputLimit, Fail, base_limit, ite_self]
+
+theorem proposed_limit (options : Options) (s : State) (input : Input) :
+    (proposed options s input).outputLimit = s.outputLimit := by
+  simp only [proposed]
+  split
+  · split <;> rfl
+  · exact attempted_limit options s input
 
 theorem advance_limit (options : Options) (s : State) (input : Input) :
     (advance options s input).outputLimit = s.outputLimit := by

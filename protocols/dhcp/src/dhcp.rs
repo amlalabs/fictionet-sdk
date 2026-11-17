@@ -1,7 +1,8 @@
 //! DHCPv4 messages (RFC 2131, RFC 2132, RFC 3396), read whole from one UDP
 //! payload. A reading keeps the fixed fields and the facts the format rules
 //! need; 'chaddr', 'sname', 'file' and every option value stay in the
-//! payload, at the positions RFC 2131 Figure 1 fixes.
+//! payload, at the positions RFC 2131 Figure 1 fixes. `chaddr`, `sname`,
+//! `file` and `option` read them from there.
 
 use fictionet_codec::ascii::{Class, leading};
 use fictionet_codec::parse::{Borrowed, Bytewise, pull};
@@ -608,6 +609,217 @@ pub fn decode(bytes: &[u8]) -> Result<Message, Reject> {
     }
 }
 
+/// What begins at a position of an option area (RFC 2132 §2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// An 'end' option, the end of the area, or an option that runs past
+    /// the end of the area: nothing more is read.
+    Stop,
+    /// A pad option, one octet.
+    Pad,
+    /// An option with this code, whose value is `len` octets from `at`.
+    Instance { code: u8, at: usize, len: usize },
+}
+
+/// What begins at `at` in the area `bytes[..end]`. `end` is at most
+/// `bytes.len()`.
+fn next(bytes: &[u8], at: usize, end: usize) -> Next {
+    if at >= end {
+        return Next::Stop;
+    }
+    let code = bytes[at];
+    if code == 0 {
+        return Next::Pad;
+    }
+    if code == 255 {
+        return Next::Stop;
+    }
+    if end - at < 2 {
+        return Next::Stop;
+    }
+    let len = bytes[at + 1] as usize;
+    if end - at - 2 < len {
+        return Next::Stop;
+    }
+    Next::Instance {
+        code,
+        at: at + 2,
+        len,
+    }
+}
+
+/// One option code's value as it is gathered from the option areas: whether
+/// an instance came, the octets written to the front of the output so far,
+/// and whether every one of them fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Gathered {
+    seen: bool,
+    len: usize,
+    fits: bool,
+}
+
+impl Gathered {
+    const NONE: Self = Self {
+        seen: false,
+        len: 0,
+        fits: true,
+    };
+}
+
+/// One more instance, the `n` octets of `bytes` from `at`, written to `out`
+/// after the octets gathered so far.
+fn keep(bytes: &[u8], at: usize, n: usize, out: &mut [u8], found: Gathered) -> Gathered {
+    if !found.fits {
+        return found;
+    }
+    if found.len > out.len() {
+        return Gathered {
+            seen: true,
+            len: found.len,
+            fits: false,
+        };
+    }
+    if out.len() - found.len < n {
+        return Gathered {
+            seen: true,
+            len: found.len,
+            fits: false,
+        };
+    }
+    out[found.len..found.len + n].copy_from_slice(&bytes[at..at + n]);
+    Gathered {
+        seen: true,
+        len: found.len + n,
+        fits: true,
+    }
+}
+
+/// The instances of option `code` in the area `bytes[start..end]`, each
+/// written to `out` after the octets gathered so far, in the order they
+/// come (RFC 3396 §7). `end` is at most `bytes.len()`.
+fn gather(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    code: u8,
+    out: &mut [u8],
+    so_far: Gathered,
+) -> Gathered {
+    let mut found = so_far;
+    let mut at = start;
+    let mut going = true;
+    while going {
+        match next(bytes, at, end) {
+            Next::Stop => going = false,
+            Next::Pad => at += 1,
+            Next::Instance {
+                code: this,
+                at: value,
+                len,
+            } => {
+                if this == code {
+                    found = keep(bytes, value, len, out, found);
+                }
+                at = value + len;
+            }
+        }
+    }
+    found
+}
+
+/// An overloaded field at `start..end` gathered, or nothing more when the
+/// field is not overloaded.
+fn gather_field(
+    bytes: &[u8],
+    used: bool,
+    start: usize,
+    end: usize,
+    code: u8,
+    out: &mut [u8],
+    so_far: Gathered,
+) -> Gathered {
+    if used {
+        gather(bytes, start, end, code, out, so_far)
+    } else {
+        so_far
+    }
+}
+
+/// The value `option` finds for a code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value {
+    /// No instance of the option is in the message.
+    Absent,
+    /// The value is this many octets at the front of the output.
+    Held(usize),
+    /// The output is shorter than the value. A value is never longer than
+    /// its payload.
+    NoRoom,
+}
+
+/// The value of option `code` in a payload `decode` read with `overload`:
+/// its instances joined in the order of interpretation, the options field,
+/// then 'file', then 'sname' (RFC 2131 §4.1, RFC 3396 §5, §7), written to
+/// the front of `out`.
+pub fn option(bytes: &[u8], overload: Overload, code: u8, out: &mut [u8]) -> Value {
+    if bytes.len() < MIN_MESSAGE {
+        return Value::Absent;
+    }
+    let options = gather(bytes, MIN_MESSAGE, bytes.len(), code, out, Gathered::NONE);
+    let file = gather_field(
+        bytes,
+        overload.file(),
+        FILE_AT,
+        OPTIONS_AT,
+        code,
+        out,
+        options,
+    );
+    let sname = gather_field(bytes, overload.sname(), SNAME_AT, FILE_AT, code, out, file);
+    if !sname.seen {
+        return Value::Absent;
+    }
+    if !sname.fits {
+        return Value::NoRoom;
+    }
+    Value::Held(sname.len)
+}
+
+/// Every octet but NUL: the text of 'sname' and 'file' ends at the first
+/// NUL (RFC 2131 Table 1, "null terminated string").
+struct Text;
+
+impl Class for Text {
+    fn has(byte: u8) -> bool {
+        byte != 0
+    }
+}
+
+/// The octets of the field `bytes[start..end]` before its first NUL, or
+/// the whole field when it has none.
+fn text(bytes: &[u8], start: usize, end: usize) -> &[u8] {
+    let field = &bytes[start..end];
+    let n = leading::<Text>(field);
+    &field[..n]
+}
+
+/// 'chaddr', all 16 octets (RFC 2131 Figure 1), of a payload `decode` read.
+pub fn chaddr(bytes: &[u8]) -> &[u8] {
+    &bytes[CHADDR_AT..SNAME_AT]
+}
+
+/// The text of 'sname' (RFC 2131 Table 1) of a payload `decode` read, when
+/// its overload leaves 'sname' a server host name.
+pub fn sname(bytes: &[u8]) -> &[u8] {
+    text(bytes, SNAME_AT, FILE_AT)
+}
+
+/// The text of 'file' (RFC 2131 Table 1) of a payload `decode` read, when
+/// its overload leaves 'file' a boot file name.
+pub fn file(bytes: &[u8]) -> &[u8] {
+    text(bytes, FILE_AT, OPTIONS_AT)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,6 +935,84 @@ mod tests {
             Err(Reject::BadMessageType)
         );
         assert!(decode(&fixture(&[53, 1, 1])).is_ok());
+    }
+
+    #[test]
+    fn option_values_agree_with_an_independent_codec() {
+        let mut theirs = v4::Message::default();
+        theirs.set_chaddr(&[1, 2, 3, 4, 5, 6]);
+        theirs
+            .opts_mut()
+            .insert(v4::DhcpOption::MessageType(v4::MessageType::Request));
+        theirs
+            .opts_mut()
+            .insert(v4::DhcpOption::RequestedIpAddress([10, 0, 0, 7].into()));
+        theirs
+            .opts_mut()
+            .insert(v4::DhcpOption::ClientIdentifier(vec![1, 2, 3, 4, 5, 6, 7]));
+        let mut wire = Vec::new();
+        assert!(theirs.encode(&mut Encoder::new(&mut wire)).is_ok());
+        let ours = decode(&wire);
+        assert!(ours.is_ok());
+        let Ok(ours) = ours else { return };
+        let back = v4::Message::decode(&mut Decoder::new(&wire));
+        assert!(back.is_ok());
+        let Ok(back) = back else { return };
+        let mut out = vec![0; wire.len()];
+        let address = option(&wire, ours.overload, 50, &mut out);
+        let Value::Held(n) = address else {
+            panic!("option 50 is absent")
+        };
+        assert!(matches!(
+            back.opts().get(v4::OptionCode::RequestedIpAddress),
+            Some(v4::DhcpOption::RequestedIpAddress(a)) if a.octets() == out[..n]
+        ));
+        let identifier = option(&wire, ours.overload, 61, &mut out);
+        let Value::Held(n) = identifier else {
+            panic!("option 61 is absent")
+        };
+        assert!(matches!(
+            back.opts().get(v4::OptionCode::ClientIdentifier),
+            Some(v4::DhcpOption::ClientIdentifier(id)) if id[..] == out[..n]
+        ));
+        assert_eq!(option(&wire, ours.overload, 12, &mut out), Value::Absent);
+        assert_eq!(chaddr(&wire)[..6], back.chaddr()[..6]);
+        assert_eq!(
+            option(&wire, ours.overload, 61, &mut out[..3]),
+            Value::NoRoom
+        );
+    }
+
+    #[test]
+    fn split_values_join_across_the_areas() {
+        // One value in one instance, and the same value split over the
+        // options field, 'file' and 'sname' (RFC 3396 §5).
+        let whole = fixture(&[53, 1, 5, 224, 5, 1, 2, 3, 4, 5, 255]);
+        let mut split = fixture(&[53, 1, 5, 52, 1, 3, 224, 2, 1, 2, 255]);
+        split[FILE_AT..FILE_AT + 5].copy_from_slice(&[224, 2, 3, 4, 255]);
+        split[SNAME_AT..SNAME_AT + 5].copy_from_slice(&[0, 224, 1, 5, 255]);
+        let (Ok(a), Ok(b)) = (decode(&whole), decode(&split)) else {
+            panic!("a payload has no reading")
+        };
+        let mut first = vec![0; whole.len()];
+        let mut second = vec![0; split.len()];
+        let one = option(&whole, a.overload, 224, &mut first);
+        let two = option(&split, b.overload, 224, &mut second);
+        let (Value::Held(n), Value::Held(m)) = (one, two) else {
+            panic!("option 224 is absent")
+        };
+        assert_eq!(first[..n], second[..m]);
+        assert_eq!(option(&split, b.overload, 0, &mut second), Value::Absent);
+        assert_eq!(option(&split, b.overload, 255, &mut second), Value::Absent);
+    }
+
+    #[test]
+    fn text_ends_at_the_first_nul() {
+        let mut wire = fixture(&[53, 1, 1, 255]);
+        wire[SNAME_AT..SNAME_AT + 4].copy_from_slice(b"host");
+        wire[FILE_AT..OPTIONS_AT].fill(b'f');
+        assert_eq!(sname(&wire), b"host");
+        assert_eq!(file(&wire).len(), OPTIONS_AT - FILE_AT);
     }
 
     #[test]

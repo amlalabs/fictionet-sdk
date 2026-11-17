@@ -7,13 +7,13 @@ namespace UdpOutputs
 
 variable {P B : Type} {N M : Usize}
 
-/-- Reading a discard count returns its specified value modulo the
-counter width and leaves the engine untouched. -/
-theorem drops_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+/-- Reading a discard count returns its exact specified value and leaves
+the engine untouched. -/
+theorem drops_exact (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) (r : DropReason) :
     ∃ n, Udp.impl.drops ipI asRef s r = ok n ∧
-      n.val = a.drops (reason r) % 2 ^ 64 := by
+      n.val = a.drops (reason r) := by
   obtain ⟨i, hi, hiv⟩ := index_spec r
   have hl : i.val < s.drops.val.length := by
     rw [s.drops.property, hiv]; exact slot_lt _
@@ -22,6 +22,17 @@ theorem drops_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   rw [hnv]
   have hv := h.drops (reason r)
   simpa [← hiv, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hl] using hv
+
+/-- The exact specified count is already within the public counter width. -/
+theorem drops_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
+    (a : UdpSpec.State) (h : Rel bytes s a) (r : DropReason) :
+    ∃ n, Udp.impl.drops ipI asRef s r = ok n ∧
+      n.val = a.drops (reason r) % 2 ^ 64 := by
+  obtain ⟨n, hn, he⟩ := drops_exact bytes ipI asRef s a h r
+  refine ⟨n, hn, ?_⟩
+  have hlt : n.val < 2 ^ 64 := U64.lt_succ_max n
+  rw [← he, Nat.mod_eq_of_lt hlt]
 
 /-- Draining an answer preserves the full state relation. -/
 theorem answer_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
@@ -83,6 +94,7 @@ theorem unreachable_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   all_goals simp only [h.report, hcfg, datagram, hreply, hdir] at hstore
   all_goals first | exact hno | exact hwait | exact ⟨_, rfl, hstore, rfl⟩
 
+#print axioms drops_exact
 #print axioms drops_refines
 #print axioms answer_refines
 #print axioms ip_refines

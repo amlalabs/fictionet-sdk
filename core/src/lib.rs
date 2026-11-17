@@ -4,12 +4,14 @@
 extern crate alloc;
 
 pub mod byte_stream;
+pub mod crypto;
 pub mod domain_names;
 mod entropy;
 mod heap;
 pub mod net;
 mod piece;
 mod queue;
+pub mod routes;
 pub mod rtt;
 pub mod serial;
 mod sorted;
@@ -49,6 +51,26 @@ pub trait SM<T> {
     /// room for. Returns `Some(now)` if it took or made anything, else when
     /// it next wants a step.
     fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time>;
+}
+
+/// A source that says, without giving anything, whether it holds a `T`.
+pub trait Holds<T> {
+    /// Whether `next` gives an item now.
+    fn holds(&self) -> bool;
+}
+
+/// A machine that says, without stepping, whether it has room for a `T`.
+pub trait Room<T> {
+    /// Whether a step now takes an item when its inputs hold one.
+    fn room(&self) -> bool;
+}
+
+/// A machine that says when it next has work.
+pub trait Wake {
+    /// The earliest moment at which a step does something with no new
+    /// input. `None` is never. A moment that has passed means the work is
+    /// waiting for a step.
+    fn wake(&self) -> Option<Time>;
 }
 
 /// A standard iterator used as a source.

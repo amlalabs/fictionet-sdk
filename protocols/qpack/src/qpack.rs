@@ -10,7 +10,6 @@ use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_huffman::huffman::{self, Decode, Encode};
 use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
 extern crate alloc;
-use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 /// What each entry adds to the size of the dynamic table, over the bytes
 /// of its name and value (RFC 9204 section 3.2.1).
@@ -1570,6 +1569,14 @@ impl Slot {
             .saturating_add(self.value.len() as u64)
             .saturating_add(ENTRY_OVERHEAD)
     }
+
+    /// What an evicted place holds: no bytes.
+    fn empty() -> Self {
+        Self {
+            name: Vec::new(),
+            value: Vec::new(),
+        }
+    }
 }
 
 /// The dynamic table kept by each end. Its capacity bounds the names,
@@ -1577,7 +1584,11 @@ impl Slot {
 #[derive(Clone, Debug)]
 pub struct Table {
     out: Option<Result<(), Error>>,
-    slots: VecDeque<Slot>,
+    /// The retained entries are `slots[first..end]`, oldest first. Every
+    /// other place holds an empty slot.
+    slots: Vec<Slot>,
+    first: usize,
+    end: usize,
     size: u64,
     capacity: u64,
     maximum: u64,
@@ -1628,7 +1639,9 @@ impl Table {
     pub fn new(maximum: u64) -> Self {
         Self {
             out: None,
-            slots: VecDeque::new(),
+            slots: Vec::new(),
+            first: 0,
+            end: 0,
             size: 0,
             capacity: 0,
             maximum,
@@ -1653,12 +1666,12 @@ impl Table {
 
     /// The number of retained entries.
     pub fn len(&self) -> usize {
-        self.slots.len()
+        self.end.saturating_sub(self.first)
     }
 
     /// Whether the table holds no entries.
     pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
+        self.end <= self.first
     }
 
     /// The absolute index assigned to the next insert.
@@ -1683,31 +1696,84 @@ impl Table {
     }
 
     fn slot(&self, absolute: u64) -> Option<&Slot> {
-        let first = self.inserted.checked_sub(self.slots.len() as u64)?;
-        let relative = absolute.checked_sub(first)?;
-        match usize::try_from(relative) {
-            Ok(offset) => self.slots.get(offset),
-            Err(_) => None,
+        let live = self.len();
+        let count = live as u64;
+        if absolute >= self.inserted || self.inserted < count {
+            return None;
+        }
+        let oldest = self.inserted.saturating_sub(count);
+        if absolute < oldest {
+            return None;
+        }
+        // Below `live`, so the cast keeps the value.
+        let offset = absolute.saturating_sub(oldest) as usize;
+        if offset >= live {
+            return None;
+        }
+        self.slots.get(self.first.saturating_add(offset))
+    }
+
+    /// Drops the oldest entry and releases its bytes. Returns its size.
+    fn evict(&mut self) -> Option<u64> {
+        if self.first >= self.end {
+            return None;
+        }
+        match self.slots.get_mut(self.first) {
+            Some(place) => {
+                let slot = core::mem::replace(place, Slot::empty());
+                self.first = self.first.saturating_add(1);
+                Some(slot.size())
+            }
+            None => None,
         }
     }
 
     fn evict_to(&mut self, room: u64) {
         while self.size > room {
-            let Some(slot) = self.slots.pop_front() else {
-                self.size = 0;
-                break;
-            };
-            self.size = self.size.saturating_sub(slot.size());
+            match self.evict() {
+                Some(size) => self.size = self.size.saturating_sub(size),
+                None => {
+                    self.size = 0;
+                    break;
+                }
+            }
         }
+        self.compact();
+    }
+
+    /// Moves the retained entries to the front once the evicted places are
+    /// at least as many. The storage then never holds more than twice the
+    /// most entries retained together, and each move pays for one eviction.
+    fn compact(&mut self) {
+        let live = self.len();
+        if self.first == 0 || self.first < live {
+            return;
+        }
+        let mut at = 0;
+        while at < live {
+            self.slots.swap(at, self.first.saturating_add(at));
+            at = at.saturating_add(1);
+        }
+        self.first = 0;
+        self.end = live;
+    }
+
+    /// Puts an entry after the newest one, in a free place if there is one.
+    fn store(&mut self, slot: Slot) {
+        if self.end < self.slots.len() {
+            self.slots[self.end] = slot;
+        } else {
+            self.slots.push(slot);
+        }
+        self.end = self.end.saturating_add(1);
     }
 
     fn place(&mut self, slot: Slot) -> Result<u64, Error> {
         let absolute = self.inserted;
         let inserted = absolute.checked_add(1).ok_or(Error::TooLong)?;
-        self.slots.try_reserve(1).map_err(|_| Error::Memory)?;
         let size = slot.size();
         self.evict_to(self.capacity.saturating_sub(size));
-        self.slots.push_back(slot);
+        self.store(slot);
         self.size = self.size.saturating_add(size);
         self.inserted = inserted;
         Ok(absolute)
@@ -1950,6 +2016,7 @@ impl Source<Result<(), Error>> for Table {
 mod tests {
     use super::*;
     use crate::drive::{self, Tree};
+    use alloc::collections::VecDeque;
     use fictionet_core::Piece;
     fn span(bytes: &[u8]) -> Span {
         Span {
@@ -2814,6 +2881,13 @@ mod tests {
                             == Some((name.as_slice(), value.as_slice()))
                     );
                 }
+                assert!(table.get(inserted).is_none());
+                assert!(
+                    first
+                        .checked_sub(1)
+                        .is_none_or(|gone| table.get(gone).is_none())
+                );
+                assert!(table.slots.len() as u64 <= table.max_entries().saturating_mul(2));
             }
         }
         Ok(())

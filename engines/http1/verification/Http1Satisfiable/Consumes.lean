@@ -260,7 +260,7 @@ theorem inv_other {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
       · exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
     | continueNow e rest hs _ _ _ _ =>
       exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
-    | serverFinal e rest r kind drain hs _ _ _ _ _ _ _ _ =>
+    | serverFinal e rest r kind drain hs =>
       dsimp only
       exact inv_serverFinal hinv hs
     | serverUpgrade e rest r drain hs _ _ _ _ _ =>
@@ -284,7 +284,7 @@ theorem inv_other {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
       refine inv_calm hinv (calm_of_quiet ?_ (quiet_close _))
       rw [close_server]; exact (abandonResponse_same s).1
     | sendError e rest reason status hs _ _ _ =>
-      exact inv_calm hinv (startResponse_calm _ _ _ _ _ hs)
+      exact inv_serverFinal hinv hs
     | serverHead => simp [fromBelow] at hfb
     | serverBlank => simp [fromBelow] at hfb
     | serverRejected => simp [fromBelow] at hfb
@@ -566,6 +566,7 @@ theorem move_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i :
   case serverFinal =>
     dsimp only
     rw [startResponse_server]
+    unfold resumeAfterConnect
     rw [apply_ite State.server]
     simp
   case serverUpgrade => rfl
@@ -579,7 +580,12 @@ theorem move_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i :
   case finishServer => exact finishClosure_server _
   case finishTransport => exact close_server _
   case transportFailed => rw [close_server]; exact (abandonResponse_same _).1
-  case sendError => exact startResponse_server _ _ _ _ _
+  case sendError =>
+    dsimp only
+    rw [startResponse_server]
+    unfold resumeAfterConnect
+    rw [apply_ite State.server]
+    simp
 
 theorem transition_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i : Input}
     {o : Observation} (ht : Transition cfg facts s i o t) : t.server = s.server := by
@@ -886,7 +892,7 @@ theorem feeds_not_drain {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
     ∀ x ∈ ins, x ≠ .drainTransport ∧ x ≠ .drainUser := by
   unfold CodecFeeds at hf
   split at hf
-  · obtain ⟨blanks, evs, eof, _, he2, heof, rfl⟩ := hf
+  · obtain ⟨blanks, _, evs, eof, _, _, he2, heof, rfl⟩ := hf
     intro x hx
     simp only [List.mem_append, List.mem_replicate] at hx
     rcases hx with (⟨_, rfl⟩ | hx) | hx
@@ -896,7 +902,9 @@ theorem feeds_not_drain {dcfg : DecoderConfig} {dec : Decoder} {server : Bool}
       · obtain ⟨i, hi, rfl⟩ := heof
         simp at hx; subst hx
         cases hi <;> simp
-      · rw [heof] at hx; cases hx
+      · split at heof <;> rw [heof] at hx <;> simp at hx
+        subst hx
+        simp
   · rcases hf with ⟨_, rfl⟩ | ⟨_, _, i, hi, rfl⟩
     · intro x hx; simp at hx; subst hx; simp
     · intro x hx; simp at hx; subst hx; cases hi <;> simp
