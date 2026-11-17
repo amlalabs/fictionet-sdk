@@ -160,4 +160,7 @@ theorem decodeError_obligation (data : List UInt8) (e : Interface.Error) :
     rintro rfl
     exact ⟨_, rfl, eos_applies r more hb⟩
 
+#print axioms decode_obligation
+#print axioms decodeError_obligation
+
 end HuffmanRefines
