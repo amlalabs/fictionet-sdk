@@ -2480,6 +2480,52 @@ def referenceWriter : Writer Bytes where
 theorem referenceWriter_meets : WriterObligations referenceWriter :=
   ⟨fun _ _ => ⟨rfl, rfl⟩⟩
 
+/-- Actual successive calls of an implementation's writer. The accumulated
+output here is ghost trace data, not a runtime queue. -/
+def Writer.run {σ : Type} (writer : Writer σ) : σ → List Nat → Bytes × σ
+  | state, [] => ([], state)
+  | state, room :: rooms =>
+    let current := writer.emit state room
+    let later := writer.run current.2 rooms
+    (current.1 ++ later.1, later.2)
+
+/-- The implementation's actual calls, including zero-room calls, have the
+same exact prefix and remaining-byte meaning as the reference schedule. -/
+theorem Writer.run_view {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) :
+    (writer.run state rooms).1 = (emitSchedule (writer.remaining state) rooms).1 ∧
+    writer.remaining (writer.run state rooms).2 = (emitSchedule (writer.remaining state) rooms).2 := by
+  induction rooms generalizing state with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons room rooms ih =>
+    have step := correct.emit state room
+    have tail := ih (writer.emit state room).2
+    simp only [Writer.run, emitSchedule]
+    rw [tail.1, tail.2, step.1, step.2]
+    exact ⟨rfl, rfl⟩
+
+theorem Writer.run_conserves {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) :
+    (writer.run state rooms).1 ++ writer.remaining (writer.run state rooms).2 = writer.remaining state := by
+  rw [(Writer.run_view correct state rooms).1, (Writer.run_view correct state rooms).2]
+  exact emitSchedule_conserves _ _
+
+theorem Writer.run_exact {σ : Type} {writer : Writer σ} (correct : WriterObligations writer)
+    (state : σ) (rooms : List Nat) {input : WriteInput}
+    (admitted : Encoding input (writer.remaining state))
+    (finished : writer.remaining (writer.run state rooms).2 = []) :
+    Encoding input (writer.run state rooms).1 := by
+  have same := Writer.run_conserves correct state rooms
+  rw [finished, List.append_nil] at same
+  rw [same]
+  exact admitted
+
+example : referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] =
+    ([0x3f, 0xbd, 0x01], []) := by decide
+
+example : (referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [0xbd, 0x01] ∧
+    ¬(referenceWriter.run [0x3f, 0xbd, 0x01] [0, 1]).2 = [] := by decide
+
 example : emitSchedule [0x3f, 0xbd, 0x01] [0, 1, 0, 1, 1] = ([0x3f, 0xbd, 0x01], []) := by decide
 
 example : ¬ (emit [0x3f, 0xbd, 0x01] 1).1 = [0x3f, 0xbd] := by decide
@@ -2543,6 +2589,8 @@ example : feed floorLimits (.head .decoder) ([0xff] ++ List.replicate 9 0x80 ++ 
 #print axioms referenceReader_meets
 #print axioms emitSchedule_exact
 #print axioms referenceWriter_meets
+#print axioms Writer.run_view
+#print axioms Writer.run_exact
 #print axioms feed_accumulator
 #print axioms Section.feed_memory
 #print axioms Section.completed_retains
