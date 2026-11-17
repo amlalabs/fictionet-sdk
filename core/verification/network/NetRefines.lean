@@ -505,7 +505,7 @@ theorem gateway_reachable :
     NetworkSpec.outbound 2 (by decide) rfl rfl
 
 /-- An infinite actual execution sends a packet, delivers it at its gateway,
-and keeps polling every port at a clock bounded by six. Its model is fair. -/
+and keeps polling every port with its clock at the deadline. Its model is fair. -/
 theorem fair_gateway_execution :
     ∃ states : Nat → translated.Machine, ∃ calls : Nat → NetworkSpec.Call translated,
       ∃ outputs : Nat → NetworkSpec.VisibleObservation,
@@ -515,12 +515,12 @@ theorem fair_gateway_execution :
       NetworkSpec.Fair (NetworkSpec.trail NetworkSpec.exampleConfig (fun n => (calls n).action))
         (fun n => (calls n).action) ∧
       outputs 2 = .pulled (some NetworkSpec.outbound) ∧
-      (∀ n, (NetView.view (states n)).now ≤ 6) := by
+      (∀ n, (NetView.view (states n)).now ≤ 5) := by
   classical
   obtain ⟨packet, bytes⟩ := bytes_cover NetworkSpec.outbound (by decide)
   let calls : Nat → NetworkSpec.Call translated := fun n =>
     if n = 0 then .step 0 0 [packet]
-    else if n = 1 then .step 6 0 []
+    else if n = 1 then .step 5 0 []
     else .next (n % 3)
   have actions : (fun n => (calls n).action) = NetworkSpec.gatewayCalls := by
     funext n
@@ -556,7 +556,7 @@ theorem fair_gateway_execution :
     rw [expected] at answer
     exact answer.symm
   · intro n
-    change (translated.view (states n)).now ≤ 6
+    change (translated.view (states n)).now ≤ 5
     rw [(rep n).2.1, models]
     unfold NetworkSpec.gatewayStates
     split <;> try decide

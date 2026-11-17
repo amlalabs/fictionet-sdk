@@ -43,9 +43,9 @@ and every Lean package that requires it.
   route to a gateway port, nothing is pulled at a gateway (`run_no_gateway`,
   `no_route_to_gateway`). `NetworkProgress.lean`: with fair polling and
   release, every held packet is eventually disposed (`eventually_disposed`).
-  Fairness requires advancing past pending deadlines and reaching release
+  Fairness requires reaching pending deadlines and release
   times; an idle clock may stay fixed. `NetworkRefinement.gateway_fair`
-  supplies a run with a packet and a clock bounded by six.
+  supplies a run with a packet and a clock bounded by its deadline, five.
   `NetworkRefinement.lean`: an implementation that follows the model call by
   call (`Simulation`) meets all of `RequiredRefinement`
   (`RequiredRefinement.of_simulation`). The model itself does
@@ -75,7 +75,7 @@ and every Lean package that requires it.
   translated network makes every run of the model on a small configuration).
   `fair_gateway_execution` constructs an infinite actual execution that
   delivers to a configured gateway, keeps polling, and has a fair model
-  while its clock stays at six after the initial steps.
+  while its clock stays at the deadline after the initial steps.
   The pieces: `NetHeader.lean` (`destination` reads the destination the spec
   reads), `NetSorted.lean` (the halving search and insertion),
   `NetLookup.lean` and `NetLookupBuild.lean` (the route trees answer the
