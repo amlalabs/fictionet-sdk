@@ -60,3 +60,9 @@ package dnsEngineSpec where
 @[default_target] lean_lib DnsFullEncoding
 
 @[default_target] lean_lib DnsPacketization
+
+@[default_target] lean_lib DnsAnswerData
+
+@[default_target] lean_lib DnsAnswerWellformed
+
+@[default_target] lean_lib DnsPlatform
