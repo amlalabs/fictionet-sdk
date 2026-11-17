@@ -48,7 +48,8 @@ theorem step_open (c : Config) (data : Spec.DataModel)
       (opened data) := by
   simpa [opened, initial] using
     (Transition.opened (c := c) (initial data) 0 0 502 1025 .server
-      (by simp [initial]) listen)
+      (by simp [initial]) listen
+      (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive))
 
 theorem step_serial (c : Config) (data : Spec.DataModel)
     (serverOne : c.serverLimit = 1) :
@@ -108,7 +109,9 @@ def witnessData : Spec.DataModel :=
     fun _ _ => none, fun _ => none, fun _ => none, 1, false, []⟩
 
 def witnessTransport : TransportRequirements :=
-  { listeningPorts := [502]
+  { connectionLimit := 1
+    connectionPositive := by decide
+    listeningPorts := [502]
     servicePort := 502
     listens := by decide
     portRange := by decide

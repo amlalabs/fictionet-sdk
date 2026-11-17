@@ -41,52 +41,83 @@ theorem ready_reply_room {c : Config} {data : DataModel} {s : State}
     s.tcp.length < c.tcpLimit :=
   Reach.room_of_slot (Reach.inv_reach h) member notQueued
 
+/-- Only a provider-reserved open adds a connection row; every other step
+keeps or removes rows [TCP 4.2.1.1]. -/
+theorem connection_rows {c : Config} {s t : State} {i : Input} {o : Observation}
+    (h : Transition c s i o t) :
+    (∃ x, t.connections = s.connections ++ [x] ∧ x.isOpen = true ∧ ConnectionRoom c s) ∨
+      t.connections.Sublist s.connections := by
+  cases h
+  all_goals try exact Or.inr (List.Sublist.refl _)
+  case close => exact Or.inr (List.filter_sublist)
+  case unusableClose => exact Or.inr (List.filter_sublist)
+  case opened reserved => exact Or.inl ⟨_, rfl, rfl, reserved⟩
+  case tick delta =>
+    unfold tick
+    generalize s.pending = ps
+    have fold : ∀ (ps : List Pending) (base : State),
+        (ps.foldl (expireOne (s.now + delta)) base).connections = base.connections := by
+      intro ps
+      induction ps with
+      | nil => intro base; rfl
+      | cons p ps ih =>
+        intro base
+        rw [List.foldl_cons, ih]
+        unfold expireOne
+        repeat' first | rfl | split
+    rw [fold]
+    exact Or.inr (List.Sublist.refl _)
+  case response =>
+    unfold acceptResponse
+    dsimp only
+    repeat' first | exact Or.inr (List.Sublist.refl _) | (split <;> try dsimp only)
+  case drainTcp =>
+    cases hq : s.tcp with
+    | nil => simp [drainTcp, hq]
+    | cons out rest =>
+      cases out with
+      | request => simp [drainTcp, hq]
+      | response slot => cases slot <;> simp [drainTcp, hq]
+
+theorem connections_step {c : Config} {s t : State} {i : Input} {o : Observation}
+    (h : Transition c s i o t) (bound : s.connections.length ≤ c.transport.connectionLimit) :
+    t.connections.length ≤ c.transport.connectionLimit := by
+  rcases connection_rows h with ⟨x, he, _, hr⟩ | hs
+  · rw [he, List.length_append, List.length_singleton]
+    unfold ConnectionRoom at hr
+    omega
+  · exact hs.length_le.trans bound
+
+/-- Every provider-admitted history fits its configured engine rows;
+trusted configuration has no upper bound [TCP 4.2.1.1]. -/
+theorem connections_bounded {c : Config} {data : DataModel} {s : State}
+    (h : Steps c (initial data) s) : s.connections.length ≤ c.transport.connectionLimit := by
+  induction h with
+  | refl => exact Nat.zero_le _
+  | tail _ step ih => obtain ⟨_, _, hs⟩ := step; exact connections_step hs ih
+
+/-- An accepted provider notification consumes precisely the reserved
+engine row [TCP 4.2.1.1]. -/
+theorem opened_reservation {c : Config} {s t : State} {o : Observation}
+    {conn remote : Nat} {lp rp : Fin 65536} {role : Role}
+    (h : Transition c s (.opened conn remote lp rp role) o t) :
+    ConnectionRoom c s ∧ t.connections.length = s.connections.length + 1 := by
+  cases h with
+  | opened _ _ _ _ _ _ _ reserved => exact ⟨reserved, by simp⟩
+
 /-- No closed connection records survive any finite schedule. The local
 high-water summary prevents delayed events from addressing a reused handle
 [TCP 4.2.1.1-2]. -/
 theorem live_step {c : Config} {s t : State} {i : Input} {o : Observation}
     (h : Transition c s i o t) (live : ∀ x ∈ s.connections, x.isOpen = true) :
     ∀ x ∈ t.connections, x.isOpen = true := by
-  cases h
-  all_goals try exact live
-  case close => intro x hx; exact live x (List.mem_filter.mp hx).1
-  case unusableClose => intro x hx; exact live x (List.mem_filter.mp hx).1
-  case opened =>
-    intro x hx
-    rcases List.mem_append.mp hx with hx | hx
-    · exact live x hx
-    · rcases List.mem_singleton.mp hx with rfl
-      rfl
-  case tick delta =>
-    unfold tick
-    generalize s.pending = ps
-    have fold : ∀ (ps : List Pending) (base : State),
-        (∀ x ∈ base.connections, x.isOpen = true) →
-        ∀ x ∈ (ps.foldl (expireOne (s.now + delta)) base).connections, x.isOpen = true := by
-      intro ps
-      induction ps with
-      | nil => intro base hb; exact hb
-      | cons p ps ih =>
-        intro base hb
-        apply ih
-        unfold expireOne
-        split
-        · split
-          · split <;> exact hb
-          · exact hb
-        · exact hb
-    exact fold ps _ live
-  case response =>
-    unfold acceptResponse
-    dsimp only
-    repeat' first | exact live | (split <;> try dsimp only)
-  case drainTcp =>
-    cases hq : s.tcp with
-    | nil => simpa [drainTcp, hq] using live
-    | cons out rest =>
-      cases out with
-      | request => simpa [drainTcp, hq] using live
-      | response slot => cases slot <;> simpa [drainTcp, hq] using live
+  rcases connection_rows h with ⟨x, he, hx, _⟩ | hs
+  · rw [he]
+    intro row hrow
+    rcases List.mem_append.mp hrow with hrow | hrow
+    · exact live row hrow
+    · simpa only [List.mem_singleton.mp hrow] using hx
+  · exact fun x hx => live x (hs.subset hx)
 
 theorem live_bounded_history {c : Config} {data : DataModel} {s : State}
     (h : Steps c (initial data) s) : ∀ x ∈ s.connections, x.isOpen = true := by
@@ -163,7 +194,8 @@ def server (data : DataModel) : State :=
 
 theorem server_opened (c : Config) (data : DataModel) :
     Steps c (initial data) (server data) :=
-  .single ⟨_, _, .opened _ 0 0 502 1025 .server (by simp [initial]) c.transport.listens.1⟩
+  .single ⟨_, _, .opened _ 0 0 502 1025 .server (by simp [initial]) c.transport.listens.1
+    (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)⟩
 
 private theorem server_live (data : DataModel) : Open (server data) 0 .server := by
   simp [Open, server, initial]
@@ -326,11 +358,14 @@ theorem close_cycles (c : Config) (data : DataModel) :
     have hop : Transition c { initial data with nextConnection := n }
         (.opened n 0 502 1025 .server) .none openedState :=
       .opened _ n 0 502 1025 .server (Nat.le_refl _) c.transport.listens.1
+        (by simpa [ConnectionRoom, initial] using c.transport.connectionPositive)
     have hc : close openedState n = { initial data with nextConnection := n + 1 } := by
       simp [close, openedState, initial]
     exact (ih.tail ⟨_, _, hop⟩).tail ⟨_, _, hc ▸ Transition.close openedState n⟩
 
 #print axioms tcp_bounded
+#print axioms connections_bounded
+#print axioms opened_reservation
 #print axioms live_bounded_history
 
 end Spec.Capacity
