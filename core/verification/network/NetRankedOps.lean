@@ -51,11 +51,13 @@ theorem list_ext_get {T : Type} {u v : List (Option T)} (hl : u.length = v.lengt
   rwa [get_eq _ _ h1, get_eq _ _ h2] at this
 
 /-- The rows, the ids' rows and the keys agree: each row's id has that row,
-each id with a row is in it, and an id has a key exactly when it has a row. -/
+each id with a row is in it, and an id has a key exactly when it has a row.
+The store of rows is no longer than the number of ids. -/
 structure Links (r : heap.Ranked K) (n : Nat) : Prop where
   rows_len : r.rows.val.length = n
   keys_len : r.keys.val.length = n
   le : r.len.val ≤ r.order.val.length
+  cap : r.order.val.length ≤ n
   fwd : ∀ i, i < r.len.val → ordAt r i < n ∧ rowOf r (ordAt r i) = some i
   bwd : ∀ id i, rowOf r id = some i → i < r.len.val ∧ ordAt r i = id
   keyed : ∀ id, (keyOf r id).isSome = (rowOf r id).isSome
@@ -220,7 +222,8 @@ theorem exchange_post (r : heap.Ranked K) (n : Nat) (h : Links r n) (a b : Usize
       · subst h2; simp [Ne.symm h1, h1, show ordAt r b.val < r.rows.val.length by omega]
       · simp [Ne.symm h1, Ne.symm h2, h1, h2, rowOf]
   have hab : ordAt r a.val = ordAt r b.val → a.val = b.val := fun e => h.inj ha hb e
-  refine ⟨⟨by simp [swapped, hrl], h.keys_len, by simp [swapped]; omega, ?_, ?_, ?_⟩, hko, ?_⟩
+  refine ⟨⟨by simp [swapped, hrl], h.keys_len, by simp [swapped]; omega,
+    by have := h.cap; simpa [swapped] using this, ?_, ?_, ?_⟩, hko, ?_⟩
   · intro i hi
     have hi' : i < r.len.val := hi
     rw [hord]
@@ -713,6 +716,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
     simp only
     -- The new row `len` holds `id`.
     have core : ∀ (order' : alloc.vec.Vec Usize), r.len.val + 1 ≤ order'.val.length →
+        order'.val.length ≤ n →
         (∀ i, ((order'.val[i]?).map (·.val)).getD 0 = if i = r.len.val then id.val else ordAt r i) →
         ∀ (len1 : Usize), len1.val = r.len.val + 1 →
         (do let (at1, r1) ← heap.Ranked.up copy inst
@@ -720,7 +724,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
                 keys := r.keys.set id (some key) } r.len
             heap.Ranked.down copy inst r1 at1) ⦃ r' => RInv lt r' n ∧
           ∀ j, keyOf r' j = if j = id.val then some key else keyOf r j ⦄ := by
-      intro order' hol hord len1 hlen1
+      intro order' hol hcap hord len1 hlen1
       set r1 : heap.Ranked K := ⟨order', len1, r.rows.set id (some r.len),
         r.keys.set id (some key)⟩ with hr1
       have hk1 : ∀ j, keyOf r1 j = if j = id.val then some key else keyOf r j := hkey
@@ -731,7 +735,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
         rw [alloc.vec.Vec.set_val_eq]
         exact rowOf_set r id.val (some r.len) (by omega) j
       have hlinks : Links r1 n := by
-        refine ⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega, fun i hi => ?_,
+        refine ⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega, hcap, fun i hi => ?_,
           fun j i e => ?_, fun j => ?_⟩
         · have hi' : i < r.len.val + 1 := by rw [← hlen1]; exact hi
           rw [ho1', hrow1]
@@ -782,7 +786,8 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
       simp only at hp2b; subst hp2b
       step as ⟨len1, hlen1⟩
       simp only [alloc.vec.Vec.set_val_eq] at *
-      apply core (r.order.set r.len id) (by simp; omega) (fun i => ?_) len1 hlen1
+      apply core (r.order.set r.len id) (by simp; omega) (by have := hl.cap; simpa using this)
+        (fun i => ?_) len1 hlen1
       rw [alloc.vec.Vec.set_val_eq]
       exact ordAt_set r r.len.val id hlo' i
     · rename_i hge
@@ -792,7 +797,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
       obtain ⟨_z3, back2⟩ := p3
       simp only at hp3b; subst hp3b
       step as ⟨len1, hlen1⟩
-      apply core order1 (by rw [ho1]; simp; omega) (fun i => ?_) len1 hlen1
+      apply core order1 (by rw [ho1]; simp; omega) (by rw [ho1]; simp; omega) (fun i => ?_) len1 hlen1
       rw [ho1, List.getElem?_append]
       by_cases hi : i < r.order.val.length
       · rw [iteT hi]
@@ -810,7 +815,7 @@ theorem set_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K → 
     set r1 : heap.Ranked K := { r with keys := r.keys.set id (some key) } with hr1
     have hk1 : ∀ j, keyOf r1 j = if j = id.val then some key else keyOf r j := hkey
     have hlinks : Links r1 n := by
-      refine ⟨hrl, by simp [r1, hkl], hla, hl.fwd, hl.bwd, fun j => ?_⟩
+      refine ⟨hrl, by simp [r1, hkl], hla, hl.cap, hl.fwd, hl.bwd, fun j => ?_⟩
       show (keyOf r1 j).isSome = (rowOf r j).isSome
       rw [hk1]
       by_cases hj : j = id.val
@@ -889,7 +894,7 @@ theorem clear_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K �
             have := hl.inj (show i < r.len.val by omega) hat1 (by rw [e, hoat]); omega
           rw [iteF this]
         · rw [iteF hi, iteF hi]
-      refine ⟨⟨⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega, fun i hi => ?_,
+      refine ⟨⟨⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega, hl.cap, fun i hi => ?_,
         fun j i e => ?_, fun j => ?_⟩, ⟨by rw [ks_length], fun i hi => ?_, fun i hi => ?_,
         fun i hi hi0 => ?_⟩⟩, hk1⟩
       · have hi' : i < last.val := hi
@@ -944,7 +949,8 @@ theorem clear_spec (copy : core.marker.Copy K) (inst : heap.Before K) (lt : K �
         show (((r.order.set at1 moved).val[i]?).map (·.val)).getD 0 = _
         rw [alloc.vec.Vec.set_val_eq]; exact ordAt_set r at1.val moved (by omega) i
       have hlinks : Links r1 n := by
-        refine ⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega, fun i hi => ?_,
+        refine ⟨by simp [r1, hrl], by simp [r1, hkl], by simp [r1]; omega,
+          by have := hl.cap; simpa [r1] using this, fun i hi => ?_,
           fun j i e => ?_, fun j => ?_⟩
         · have hi' : i < last.val := hi
           rw [hord1, hrow1]

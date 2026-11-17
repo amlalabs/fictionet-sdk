@@ -166,13 +166,13 @@ theorem chosen_none {s : State} {port : Port} (no : ∀ h ∈ s.held, ready s po
   rw [chosen_eq, this]; rfl
 
 /-- Two held rows with one ordinal are one row. -/
-theorem same_row {l : List Held} (d : (l.map NetContainment.ordinal).Nodup) {a b : Held}
+theorem same_row {l : List Held} (d : (l.map (fun h => h.packet.ordinal)).Nodup) {a b : Held}
     (ma : a ∈ l) (mb : b ∈ l) (e : a.packet.ordinal = b.packet.ordinal) : a = b :=
   List.inj_on_of_nodup_map d ma mb e
 
 /-- A ready row no ready row is earlier than is the row chosen. -/
 theorem chosen_least {s : State} {port : Port} {h : Held}
-    (d : (s.held.map NetContainment.ordinal).Nodup) (m : h ∈ s.held) (rd : ready s port h = true)
+    (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (m : h ∈ s.held) (rd : ready s port h = true)
     (least : ∀ g ∈ s.held, ready s port g = true → earlier g h = false) :
     chosen s port = some h := by
   have some_due : ∀ g ∈ s.held.filter (ready s port), g.due.isSome := by
@@ -208,7 +208,7 @@ theorem next_none {s : State} {port : Port}
 
 /-- Taking a row out of rows with distinct ordinals leaves the others. -/
 theorem without_perm (l : List Held) (h : Held) (m : h ∈ l)
-    (d : (l.map NetContainment.ordinal).Nodup) :
+    (d : (l.map (fun h => h.packet.ordinal)).Nodup) :
     l.Perm (h :: l.filter (fun x => x.packet.ordinal != h.packet.ordinal)) := by
   induction l with
   | nil => simp at m
@@ -218,14 +218,14 @@ theorem without_perm (l : List Held) (h : Held) (m : h ∈ l)
     · have xh : x = h := by
         rcases List.mem_cons.1 m with q | q
         · exact q.symm
-        · exact absurd (List.mem_map.2 ⟨h, q, by simp [NetContainment.ordinal, e]⟩) d.1
+        · exact absurd (List.mem_map.2 ⟨h, q, by simp [e]⟩) d.1
       subst xh
       have keep : l.filter (fun y => y.packet.ordinal != x.packet.ordinal) = l := by
         rw [List.filter_eq_self]
         intro y my
         have : y.packet.ordinal ≠ x.packet.ordinal := by
           intro q
-          exact d.1 (List.mem_map.2 ⟨y, my, by simp [NetContainment.ordinal, q]⟩)
+          exact d.1 (List.mem_map.2 ⟨y, my, by simp [q]⟩)
         simp [this]
       simp [keep]
     · have m' : h ∈ l := by
@@ -255,19 +255,19 @@ theorem part_pulled (s : State) (h : Held) (p : Held → Bool) :
   funext x
   exact Bool.and_comm _ _
 
-theorem part_distinct {s : State} (d : (s.held.map NetContainment.ordinal).Nodup)
-    (p : Held → Bool) : ((s.held.filter p).map NetContainment.ordinal).Nodup :=
+theorem part_distinct {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup)
+    (p : Held → Bool) : ((s.held.filter p).map (fun h => h.packet.ordinal)).Nodup :=
   d.sublist (List.Sublist.map _ List.filter_sublist)
 
 /-- A part `h` is in loses `h`. -/
-theorem part_with {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem part_with {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (p : Held → Bool) (m : h ∈ s.held.filter p) :
     (s.held.filter p).Perm (h :: (pulled s h).held.filter p) := by
   rw [part_pulled]
   exact without_perm _ h m (part_distinct d p)
 
 /-- A part `h` is not in stays. -/
-theorem part_without {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem part_without {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (mh : h ∈ s.held) (p : Held → Bool) (no : p h = false) :
     (pulled s h).held.filter p = s.held.filter p := by
   rw [part_pulled]
@@ -277,35 +277,35 @@ theorem part_without {s : State} (d : (s.held.map NetContainment.ordinal).Nodup)
   rw [same_row d mx' mh e, no] at px
   cases px
 
-theorem dueOf_with {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held} {t : Nat}
+theorem dueOf_with {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held} {t : Nat}
     (m : h ∈ dueOf s t) :
     ((dueOf s t).map dueModel).Perm (dueModel h :: (dueOf (pulled s h) t).map dueModel) :=
   (part_with d _ m).map dueModel
 
-theorem dueOf_without {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem dueOf_without {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     {t : Nat} (mh : h ∈ s.held) (ne : h.target ≠ t) : dueOf (pulled s h) t = dueOf s t :=
   part_without d mh _ (by simp [ne])
 
-theorem heldOf_pulled {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem heldOf_pulled {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (mh : h ∈ s.held) (due : h.due.isSome) (f t : Nat) : heldOf (pulled s h) f t = heldOf s f t :=
   part_without d mh _ (by
     obtain ⟨x, e⟩ := Option.isSome_iff_exists.1 due
     simp [e])
 
-theorem occupancy_with {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem occupancy_with {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (mh : h ∈ s.held) : occupancy (pulled s h) h.target + 1 = occupancy s h.target := by
   have := (part_with d (fun x => x.target == h.target) (List.mem_filter.2 ⟨mh, by simp⟩)).length_eq
   unfold occupancy
   rw [this, List.length_cons]
 
-theorem occupancy_without {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem occupancy_without {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     {t : Nat} (mh : h ∈ s.held) (ne : h.target ≠ t) : occupancy (pulled s h) t = occupancy s t := by
   unfold occupancy
   rw [part_without d mh _ (by simp [ne])]
 
-theorem length_pulled {s : State} (d : (s.held.map NetContainment.ordinal).Nodup) {h : Held}
+theorem length_pulled {s : State} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) {h : Held}
     (mh : h ∈ s.held) : (pulled s h).held.length + 1 = s.held.length :=
-  NetContainment.filter_one s.held h mh d
+  NetReach.filter_one s.held h mh d
 
 end Spec
 
@@ -351,7 +351,7 @@ theorem none_ready {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {firs
 /-- An item of the link's heap that is due and that no item comes before is
 the row the spec chooses at the port. -/
 theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {first : Option U128}
-    (li : LaneInv s t l first) (d : (s.held.map NetContainment.ordinal).Nodup)
+    (li : LaneInv s t l first) (d : (s.held.map (fun h => h.packet.ordinal)).Nodup)
     {x : net.Due Packet} (mx : x ∈ contents l.rows.val l.scheduled.val)
     (least : ∀ y ∈ contents l.rows.val l.scheduled.val, dueLt y x = false)
     (due : x.due.val ≤ s.now) :
@@ -377,7 +377,7 @@ theorem root_chosen {s : NetworkSpec.State} {t : Nat} {l : net.Lane Packet} {fir
 
 /-- A link the pulled row is not for stands as before. -/
 theorem lane_off {s : NetworkSpec.State} {h : NetworkSpec.Held} {t : Nat} {l : net.Lane Packet}
-    {first : Option U128} (d : (s.held.map NetContainment.ordinal).Nodup) (mh : h ∈ s.held)
+    {first : Option U128} (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (mh : h ∈ s.held)
     (ne : h.target ≠ t) (li : LaneInv s t l first) : LaneInv (pulled s h) t l first :=
   ⟨li.heap, by rw [dueOf_without d mh ne]; exact li.rows,
     by rw [occupancy_without d mh ne]; exact li.held, li.first⟩
@@ -385,23 +385,21 @@ theorem lane_off {s : NetworkSpec.State} {h : NetworkSpec.Held} {t : Nat} {l : n
 /-- A pair's held rows stand as before: the pulled row had a due time. -/
 theorem hold_same {c : NetworkSpec.Config} {s : NetworkSpec.State} {h : NetworkSpec.Held}
     {k : net.timeline.Key} {hold : net.Hold Packet} {edge : Option U128}
-    (d : (s.held.map NetContainment.ordinal).Nodup) (mh : h ∈ s.held) (due : h.due.isSome)
+    (d : (s.held.map (fun h => h.packet.ordinal)).Nodup) (mh : h ∈ s.held) (due : h.due.isSome)
     (hi : HoldInv c s k hold edge) : HoldInv c (pulled s h) k hold edge :=
   ⟨hi.le, hi.next, by rw [heldOf_pulled d mh due]; exact hi.rows,
     by rw [heldOf_pulled d mh due]; exact hi.edge⟩
 
 /-! ## The pull -/
 
-theorem deliver_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem deliver_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Usize) :
     net.Network.deliver m port ⦃ x =>
       Inv c x.2 (NetworkSpec.next s port.val).1 ∧
       x.1.map bytesOf = (NetworkSpec.next s port.val).2.map (fun d => d.packet.bytes) ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ := by
-  -- The pull holds whether or not the configuration is valid: `valid` is not needed.
-  have _ := valid
   have g := NetReach.good r
-  have d := g.distinct
+  have d := NetReach.distinct r
   have hcfg := g.config
   have hll := inv.lanes_len
   unfold net.Network.deliver
@@ -537,7 +535,7 @@ theorem deliver_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network
               have e' := eh
               simp only [dueModel, dueRow, Prod.mk.injEq] at e'
               refine ⟨⟨inv.config, inv.room, ?_, inv.holds_len, hr, inv.edges, inv.now, inv.taken, ?_,
-                inv.drops, ?_, ?_, ?_, inv.marked⟩, ?_⟩
+                inv.drops, ?_, ?_, ?_, inv.marked, ?_, inv.hold_cap, inv.marked_cap⟩, ?_⟩
               · show (back _).val.length = c.links.length
                 rw [hback, alloc.vec.Vec.set_val_eq, List.length_set]
                 exact hll
@@ -574,17 +572,37 @@ theorem deliver_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network
                   exact lane_off d mh' (by rw [tg]; exact Ne.symm et) (inv.lanes t ht')
               · intro k mk hpk
                 exact hold_same d mh' hdu (inv.holds k mk hpk)
+              · intro t ht
+                have ht' : t < m.lanes.val.length := by
+                  rw [hback, alloc.vec.Vec.set_val_eq, List.length_set] at ht
+                  exact ht
+                have cap := inv.lane_cap t ht'
+                show ((back _).val[t]).rows.val.length ≤ roomOf c t
+                by_cases et : t = port.val
+                · subst et
+                  have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[port.val] =
+                      ({ rows := { slice := s1 }, scheduled := i2, held := i3 } : net.Lane Packet) := by
+                    simp [hback]
+                  rw [el]
+                  show s1.val.length ≤ _
+                  rw [len1, hlane]
+                  exact cap
+                · have el : (back { rows := { slice := s1 }, scheduled := i2, held := i3 }).val[t] =
+                      m.lanes.val[t] := by
+                    simp [hback, Ne.symm et]
+                  rw [el]
+                  exact cap
               · show some (bytesOf x.packet) = some h.packet.bytes
                 rw [e'.2.1]
 
 /-- The network's `Source::next` pulls at the port the machine is set to. -/
-theorem next_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem next_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) :
     (net.Network.Insts.Fictionet_coreSource Packet).next m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
       x.1.map bytesOf = (NetworkSpec.next s m.«at».val).2.map (fun d => d.packet.bytes) ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=
-  deliver_spec c valid m s inv r m.«at»
+  deliver_spec c m s inv r m.«at»
 
 #print axioms deliver_spec
 #print axioms next_spec

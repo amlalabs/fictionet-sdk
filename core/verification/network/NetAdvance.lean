@@ -138,6 +138,8 @@ theorem mid_pop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSp
     (L3 : l'.scheduled = (m.lanes.val[k.to.val]).scheduled)
     (L4 : l'.held.val + 1 = (m.lanes.val[k.to.val]).held.val)
     (H1 : m'.holds.val = m.holds.val.set k.pair.val h') (H2 : HoldMid u.held rest k h')
+    (H3 : h'.rows.val.length ≤ roomOf c k.to.val)
+    (C7 : m'.drops_due.val.length ≤ m.drops_due.val.length)
     (hd : net.Head) (cs nh : List net.Head)
     (C1 : (contents m.drops_due.val m.dropping.val).Perm (hd :: cs)) (C2 : hd.pair = k.pair)
     (C3 : Heap headLt m'.drops_due.val m'.dropping.val)
@@ -173,7 +175,7 @@ theorem mid_pop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSp
     subst e1
     exact hnot (List.mem_map.2 ⟨hd', q, by rw [C2, e']⟩)
   obtain ⟨cfg, lanes', firsts', holds', edges', dd, dr, at'', now', held', taken', del', drops'⟩ := m'
-  simp only at L1 H1 C3 C4 N1 n1 n2 n3 n4 F1 F2 F3 F4 F5 F6
+  simp only at L1 H1 C3 C4 C7 N1 n1 n2 n3 n4 F1 F2 F3 F4 F5 F6
   subst F1 F2 F3 F4 F5 F6
   refine ⟨mid.config, mid.room, ?_, ?_, mid.firsts, mid.edges, mid.now, mid.taken, mid.delivered,
     ⟨by show drops'.malformed.val = _; rw [n1]; exact d1,
@@ -182,7 +184,8 @@ theorem mid_pop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSp
      by show drops'.condition.val + rest.length = _; rw [List.length_cons] at d4; omega⟩,
     ?_, ?_, ?_, (List.pairwise_cons.1 mid.sorted).2,
     fun h hh => mid.keyed h (List.mem_cons_of_mem _ hh),
-    fun h hh => mid.ported h (List.mem_cons_of_mem _ hh), C3, ?_, ?_, ?_⟩
+    fun h hh => mid.ported h (List.mem_cons_of_mem _ hh), C3, ?_, ?_, ?_, ?_, ?_,
+    Nat.le_trans C7 mid.marked_cap⟩
   · show lanes'.val.length = _
     rw [L1, List.length_set]; exact mid.lanes_len
   · show holds'.val.length = _
@@ -259,6 +262,25 @@ theorem mid_pop {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSp
       · subst q
         exact absurd (key_of_pair keys hk' hk (e'.symm.trans C2)) e1
       · exact ⟨hd', C4.symm.subset (List.mem_append_right _ q), e'⟩
+  · intro tg htg
+    by_cases e1 : tg = k.to.val
+    · subst e1
+      have hg : lanes'.val[k.to.val]'htg = l' := get_set_eq L1 htg
+      show (lanes'.val[k.to.val]).rows.val.length ≤ _
+      rw [hg, L2]; exact mid.lane_cap k.to.val ht
+    · obtain ⟨h'', eq⟩ := get_set_ne L1 (Ne.symm e1) htg
+      show (lanes'.val[tg]).rows.val.length ≤ _
+      rw [eq]; exact mid.lane_cap tg h''
+  · intro k' hk' hp'
+    by_cases e1 : k' = k
+    · subst e1
+      have hg : holds'.val[k'.pair.val]'hp' = h' := get_set_eq H1 hp'
+      show (holds'.val[k'.pair.val]).rows.val.length ≤ _
+      rw [hg]; exact H3
+    · obtain ⟨o1, o2⟩ := other k' hk' e1
+      obtain ⟨h'', eq⟩ := get_set_ne H1 o2 hp'
+      show (holds'.val[k'.pair.val]).rows.val.length ≤ _
+      rw [eq]; exact mid.hold_cap k' hk' h''
 
 /-! ## `drop_marked` -/
 
@@ -433,7 +455,9 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
         (contents r.2.1.val r.2.2.val).Perm (nh ++ contents s1.val (m.dropping.val - 1)) ∧
         (pendAt rest k.from.val k.to.val = [] → nh = []) ∧
         (∀ y ys, pendAt rest k.from.val k.to.val = y :: ys →
-          ∃ o : U64, nh = [⟨o, k.pair⟩] ∧ o.val = y.packet.ordinal)) ?_ ?_
+          ∃ o : U64, nh = [⟨o, k.pair⟩] ∧ o.val = y.packet.ordinal) ∧
+        h'.rows.val.length = h1.rows.val.length ∧
+        r.2.1.val.length ≤ m.drops_due.val.length) ?_ ?_
       · rcases hfol with ⟨hq, hf⟩ | ⟨y, ys, hq, o, hf, ho⟩
         · subst hf
           show spec (Std.bind _ _) _
@@ -445,7 +469,8 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
           subst e8
           have e7' : h4 = ⟨h1.rows.set h1.next none, 0#usize, h1.next⟩ := by rw [e7]; simp
           subst e7'
-          refine ⟨⟨h1.rows.set h1.next none, 0#usize, 0#usize⟩, [], ?_, ?_, ?_, ?_, fun _ => rfl, ?_⟩
+          refine ⟨⟨h1.rows.set h1.next none, 0#usize, 0#usize⟩, [], ?_, ?_, ?_, ?_, fun _ => rfl, ?_,
+            ?_, ?_⟩
           · simp
           · refine ⟨Nat.zero_le _, ?_, .inl hnil, fun _ => rfl⟩
             show List.map (Option.map waitRow) (((h1.rows.set h1.next none).val.take 0).drop 0) = _
@@ -455,6 +480,10 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
           · show (contents s1.val i.val).Perm _
             rw [hi]; exact List.Perm.refl _
           · intro y ys q; rw [hq] at q; cases q
+          · show (h1.rows.set h1.next none).val.length = _
+            rw [hrset, List.length_set]
+          · show s1.val.length ≤ _
+            exact Nat.le_of_eq len1
         · subst hf
           show spec (Std.bind _ _) _
           step as ⟨h3, back2, e5, e6⟩
@@ -468,7 +497,8 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
             ({ slice := s1 } : alloc.vec.Vec (Option net.Head)) i ⟨o, k.pair⟩
             (by rw [hi]; exact heap1) hib as ⟨v5, p1, p2, p3⟩
           step as ⟨i3, hi3⟩
-          refine ⟨⟨h1.rows.set h1.next none, h1.len, i1⟩, [⟨o, k.pair⟩], ?_, ?_, ?_, ?_, ?_, ?_⟩
+          refine ⟨⟨h1.rows.set h1.next none, h1.len, i1⟩, [⟨o, k.pair⟩], ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+            ?_⟩
           · simp
           · refine ⟨?_, ?_, .inl hnil, fun q => ?_⟩
             · show h1.len.val ≤ (h1.rows.set h1.next none).val.length
@@ -490,8 +520,15 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
             rw [hq] at q
             cases q
             exact ⟨o, rfl, ho⟩
-      · rintro ⟨v3, v4, i2⟩ ⟨h', nh, B1, B2, B3, B4, B5, B6⟩
-        simp only at B1 B3 B4
+          · show (h1.rows.set h1.next none).val.length = _
+            rw [hrset, List.length_set]
+          · have hdl := mid.heads.le
+            show v5.val.length ≤ _
+            rw [p3]
+            show max s1.val.length (i.val + 1) ≤ _
+            omega
+      · rintro ⟨v3, v4, i2⟩ ⟨h', nh, B1, B2, B3, B4, B5, B6, B7, B8⟩
+        simp only at B1 B3 B4 B8
         show spec (Std.bind _ _) _
         obtain ⟨hpl, hto, _, _⟩ := mid.config.windows.keys.answer k hk
         have ht : k.to.val < m.lanes.val.length := by
@@ -525,6 +562,7 @@ theorem drop_marked_loop_spec (c : NetworkSpec.Config) :
         refine (spec_ok _).2 ⟨_, _, rfl, ?_, ?_, rfl, rfl, rfl⟩
         · refine mid_pop mid hk hxf hxt ht _
             ⟨(m.lanes.val[k.to.val]).rows, (m.lanes.val[k.to.val]).scheduled, i3⟩ h' ?_ rfl rfl ?_ B1 B2
+            (by have := mid.hold_cap k hk hp; rw [hhold] at this; rw [B7]; exact this) B8
             ⟨hord, k.pair⟩ _ nh perm1 rfl B3 B4 B5 B6 ?_ ⟨?_, ?_, ?_, ?_⟩ rfl rfl rfl rfl rfl rfl
           · simp
           · show i3.val + 1 = (m.lanes.val[k.to.val]).held.val

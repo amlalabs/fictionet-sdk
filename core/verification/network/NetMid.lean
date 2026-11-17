@@ -199,6 +199,10 @@ structure Mid (c : NetworkSpec.Config) (m : net.Network Packet) (u : NetworkSpec
       hd.ordinal.val = x.packet.ordinal
   heads_all : ∀ k ∈ m.config.windows.keys.val, pendAt pend k.from.val k.to.val ≠ [] →
     ∃ hd ∈ contents m.drops_due.val m.dropping.val, hd.pair = k.pair
+  lane_cap : ∀ t (ht : t < m.lanes.val.length), (m.lanes.val[t]).rows.val.length ≤ roomOf c t
+  hold_cap : ∀ k ∈ m.config.windows.keys.val, ∀ (hp : k.pair.val < m.holds.val.length),
+    (m.holds.val[k.pair.val]).rows.val.length ≤ roomOf c k.to.val
+  marked_cap : m.drops_due.val.length ≤ m.config.windows.pairs.val.length
 
 /-- Each pair's key in `edges` is the next start or stop of one of its
 windows after the model's clock, while it holds rows. -/
@@ -220,7 +224,7 @@ theorem mid_of_inv {c : NetworkSpec.Config} {m : net.Network Packet} {s : Networ
   have hc0 : contents m.drops_due.val m.dropping.val = [] := by rw [hd0]; rfl
   refine ⟨⟨inv.config, inv.room, inv.lanes_len, inv.holds_len, inv.firsts, inv.edges, inv.now,
     inv.taken, inv.delivered, ?_, by rw [inv.held]; rfl, ?_, ?_, List.Pairwise.nil, by simp, by simp,
-    ?_, ?_, ?_, ?_⟩, ?_⟩
+    ?_, ?_, ?_, ?_, inv.lane_cap, inv.hold_cap, inv.marked_cap⟩, ?_⟩
   · have := inv.drops
     rw [← this]
     exact ⟨rfl, rfl, rfl, rfl⟩
@@ -252,7 +256,8 @@ theorem inv_of_mid {c : NetworkSpec.Config} {m : net.Network Packet} {u : Networ
       cases hx
   obtain ⟨d1, d2, d3, d4⟩ := mid.drops
   refine ⟨mid.config, mid.room, mid.lanes_len, mid.holds_len, mid.firsts, mid.edges, mid.now,
-    mid.taken, mid.delivered, ?_, by rw [mid.held]; rfl, ?_, ?_, ?_, hd0⟩
+    mid.taken, mid.delivered, ?_, by rw [mid.held]; rfl, ?_, ?_, ⟨?_, hd0⟩, mid.lane_cap,
+    mid.hold_cap, mid.marked_cap⟩
   · exact counts_ext d1 d2 d3 (by rw [← d4]; rfl)
   · intro t ht
     have li := mid.lanes t ht
@@ -296,10 +301,11 @@ theorem Mid.head_lt {c : NetworkSpec.Config} {m : net.Network Packet} {u : Netwo
   obtain ⟨h, _⟩ := mid.config.windows.keys.answer k' hk'
   rw [← e, ← e']; exact h
 
-/-- While a pair has no head, the heap of heads has room for one more. -/
-theorem Mid.head_room {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSpec.State}
+/-- While a pair has no head, there are fewer heads than pairs. -/
+theorem Mid.head_slot {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSpec.State}
     {pend : List Held} (mid : Mid c m u pend) {k : Key} (hk : k ∈ m.config.windows.keys.val)
-    (hpe : pendAt pend k.from.val k.to.val = []) : m.dropping.val < Usize.max := by
+    (hpe : pendAt pend k.from.val k.to.val = []) :
+    m.dropping.val < m.config.windows.pairs.val.length := by
   obtain ⟨hlt, _⟩ := mid.config.windows.keys.answer k hk
   have nd : (k.pair.val :: (contents m.drops_due.val m.dropping.val).map (fun hd => hd.pair.val)).Nodup :=
     List.nodup_cons.2 ⟨mid.no_head hk hpe, mid.heads_one⟩
@@ -309,6 +315,13 @@ theorem Mid.head_room {c : NetworkSpec.Config} {m : net.Network Packet} {u : Net
     · rw [q]; exact hlt
     · exact mid.head_lt x q)
   rw [List.length_cons, List.length_map, contents_length mid.heads] at this
+  omega
+
+/-- While a pair has no head, the heap of heads has room for one more. -/
+theorem Mid.head_room {c : NetworkSpec.Config} {m : net.Network Packet} {u : NetworkSpec.State}
+    {pend : List Held} (mid : Mid c m u pend) {k : Key} (hk : k ∈ m.config.windows.keys.val)
+    (hpe : pendAt pend k.from.val k.to.val = []) : m.dropping.val < Usize.max := by
+  have := mid.head_slot hk hpe
   have := vec_len_le m.config.windows.pairs
   omega
 
@@ -319,7 +332,7 @@ theorem Mid.with_edges {c : NetworkSpec.Config} {m : net.Network Packet} {u : Ne
     Mid c { m with edges := r } u pend :=
   ⟨mid.config, mid.room, mid.lanes_len, mid.holds_len, mid.firsts, hr, mid.now, mid.taken,
     mid.delivered, mid.drops, mid.held, mid.lanes, mid.holds, mid.sorted, mid.keyed, mid.ported,
-    mid.heads,
-    mid.heads_one, mid.heads_sound, mid.heads_all⟩
+    mid.heads, mid.heads_one, mid.heads_sound, mid.heads_all, mid.lane_cap, mid.hold_cap,
+    mid.marked_cap⟩
 
 end NetMid

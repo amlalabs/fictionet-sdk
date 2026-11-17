@@ -71,6 +71,7 @@ def Released (m : net.Network Packet) (n pair target extra at' : Nat) (lane : ne
     m'.lanes.val = m.lanes.val.set target l' ∧
     l'.held = lane.held ∧
     l'.scheduled.val = lane.scheduled.val + ds.length ∧
+    l'.rows.val.length = max lane.rows.val.length (lane.scheduled.val + ds.length) ∧
     Heap dueLt l'.rows.val l'.scheduled.val ∧
     (contents l'.rows.val l'.scheduled.val).Perm (contents lane.rows.val lane.scheduled.val ++ ds) ∧
     ds.map dueRow = (freed hold.rows.val hold.len.val at').map (dueVal (tval m.now) extra) ∧
@@ -114,6 +115,7 @@ theorem schedule_at (m : net.Network Packet) (target : Usize) (row : net.Due Pac
         m'.lanes.val = m.lanes.val.set target.val l' ∧
         l'.held = lane.held ∧
         l'.scheduled.val = lane.scheduled.val + 1 ∧
+        l'.rows.val.length = max lane.rows.val.length (lane.scheduled.val + 1) ∧
         Heap dueLt l'.rows.val l'.scheduled.val ∧
         (contents l'.rows.val l'.scheduled.val).Perm
           (contents lane.rows.val lane.scheduled.val ++ [row]) ∧
@@ -173,7 +175,9 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
       have : at'.val < h.len.val := by scalar_tac
       omega
     · simp only [bind_ok, spec_ok]
-      refine ⟨lane, [], h, set_same hl, rfl, by simp, heap, List.Perm.of_eq (List.append_nil _).symm,
+      refine ⟨lane, [], h, set_same hl, rfl, by simp,
+        by have := heap.le; rw [List.length_nil, Nat.add_zero]; omega, heap,
+        List.Perm.of_eq (List.append_nil _).symm,
         ?_, firsts, fun _ _ => rfl, first, set_same hh, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl⟩
       rw [freed_done _ _ _ (by omega)]; rfl
@@ -224,8 +228,8 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
           (by rw [q1, hat1]; omega) hl hget
           (by rw [q1, q3, List.length_set]; exact hlen) (by rw [q1, hat1]; omega) heap
           (by rw [q1, hat1]; omega) firsts first base1)
-        rintro x ⟨l', ds, h', L1, L2, L3, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F⟩
-        refine ⟨l', ds, h', L1, L2, L3, L4, L5, ?_, L7, L8, L9, ?_, H2.trans q1, H3.trans q2, ?_, F⟩
+        rintro x ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F⟩
+        refine ⟨l', ds, h', L1, L2, L3, LR, L4, L5, ?_, L7, L8, L9, ?_, H2.trans q1, H3.trans q2, ?_, F⟩
         · rw [hfn]
           exact L6
         · rw [H1]
@@ -258,7 +262,7 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
           { m with holds := m.holds.set pair ⟨h1.rows.set at' none, h1.len, h1.next⟩ }
           target _ n lane hl hn
           heap (by omega) firsts
-          as ⟨m3, l1, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15, S16, S17, S18⟩
+          as ⟨m3, l1, S1, S2, S3, SR, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15, S16, S17, S18⟩
         step as ⟨at1, hat1⟩
         rw [← hat1] at base1 hfc
         apply WP.spec_mono (ih m3 at1 l1 (without h1 at') (by rw [q1, hat1]; omega)
@@ -267,14 +271,15 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
           (by rw [q1, q3, List.length_set]; exact hlen) (by rw [q1, hat1]; omega) S4
           (by rw [q1, hat1, S3]; omega) S6
           (by rw [S7 target.val, iteT rfl, Option.map_map]; rfl) base1)
-        rintro x ⟨l', ds, h', L1, L2, L3, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4,
+        rintro x ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4,
           F1, F2, F3, F4, F5, F6, F7, F8, F9, F10⟩
         refine ⟨l', { packet := w.packet, ordinal := w.ordinal, due := due } :: ds, h', ?_, L2.trans S2,
-          ?_, L4, ?_, ?_, L7, ?_, L9, ?_, H2.trans q1, H3.trans q2, ?_, F1.trans S8, F2.trans S10,
+          ?_, ?_, L4, ?_, ?_, L7, ?_, L9, ?_, H2.trans q1, H3.trans q2, ?_, F1.trans S8, F2.trans S10,
           F3.trans S11, F4.trans S12, F5.trans S13, F6.trans S14, F7.trans S15, F8.trans S16,
           F9.trans S17, F10.trans S18⟩
         · rw [L1, S1, List.set_set]
         · rw [L3, S3, List.length_cons]; omega
+        · rw [LR, SR, S3, List.length_cons]; omega
         · refine L5.trans ((S5.append_right ds).trans ?_)
           rw [List.append_assoc]; rfl
         · rw [hfc, List.map_cons, List.map_cons, L6, S14]
@@ -308,6 +313,7 @@ theorem release_spec (m : net.Network Packet) (pair : Usize) (extra : U64) (n : 
         m'.lanes.val = m.lanes.val.set (m.config.windows.pairs.val[pair.val]).to.val l' ∧
         l'.held = lane.held ∧
         l'.scheduled.val = lane.scheduled.val + ds.length ∧
+        l'.rows.val.length = max lane.rows.val.length (lane.scheduled.val + ds.length) ∧
         Heap dueLt l'.rows.val l'.scheduled.val ∧
         (contents l'.rows.val l'.scheduled.val).Perm (contents lane.rows.val lane.scheduled.val ++ ds) ∧
         ds.map dueRow = (freed hold.rows.val hold.len.val 0).map (dueVal (tval m.now) extra.val) ∧
@@ -328,7 +334,7 @@ theorem release_spec (m : net.Network Packet) (pair : Usize) (extra : U64) (n : 
 
     (by rw [h0]; exact room) firsts first (by simpa using base)
     as ⟨c, v, r, v1, r1, v2, i, i1, t, i2, i3, i4, c1, hx⟩
-  obtain ⟨l', ds, h', L1, L2, L3, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F1, F2, F3, F4, F5, F6, F7,
+  obtain ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4, F1, F2, F3, F4, F5, F6, F7,
     F8, F9, F10⟩ := hx
   simp only [ofParts] at L1 L7 L8 L9 H1 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10
   obtain ⟨hp, _⟩ := get_of_some hh
@@ -337,7 +343,7 @@ theorem release_spec (m : net.Network Packet) (pair : Usize) (extra : U64) (n : 
   step as ⟨h, back, e1, e2⟩
   rw [hv] at e1
   subst e1 e2
-  refine ⟨l', ds, ⟨h.rows, 0#usize, h.next⟩, L1, L2, L3, L4, L5, L6, L7, L8, L9, ?_, rfl, H3, H4, F1, F2,
+  refine ⟨l', ds, ⟨h.rows, 0#usize, h.next⟩, L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, ?_, rfl, H3, H4, F1, F2,
     F3, F4, F5, F6, F7, F8, F9, F10⟩
   rw [hs, H1, List.set_set]
 

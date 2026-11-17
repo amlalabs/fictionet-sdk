@@ -92,6 +92,8 @@ theorem schedule_spec (m : net.Network Packet) (target : Usize) (row : net.Due P
         m'.lanes.val = m.lanes.val.set target.val l' ∧
         l'.held = (m.lanes.val[target.val]).held ∧
         l'.scheduled.val = (m.lanes.val[target.val]).scheduled.val + 1 ∧
+        l'.rows.val.length = max (m.lanes.val[target.val]).rows.val.length
+          ((m.lanes.val[target.val]).scheduled.val + 1) ∧
         Heap dueLt l'.rows.val l'.scheduled.val ∧
         (contents l'.rows.val l'.scheduled.val).Perm
           (contents (m.lanes.val[target.val]).rows.val (m.lanes.val[target.val]).scheduled.val ++ [row]) ∧
@@ -118,7 +120,7 @@ theorem schedule_spec (m : net.Network Packet) (target : Usize) (row : net.Due P
   step with set_spec core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore u128Lt u128_order
     u128_pure m.firsts n firsts target first.due hn as ⟨r, hr, hkeys⟩
   subst hback
-  refine ⟨{ rows := v, scheduled := i, held := _ }, ?_, rfl, hi, ?_, ?_, hr, ?_⟩
+  refine ⟨{ rows := v, scheduled := i, held := _ }, ?_, rfl, hi, hlen, ?_, ?_, hr, ?_⟩
   · simp
   · simp only; rw [hi]; exact hheap
   · simp only; rw [hi]; exact hperm

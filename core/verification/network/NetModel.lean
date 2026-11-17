@@ -121,7 +121,13 @@ structure HoldInv (c : NetworkSpec.Config) (s : NetworkSpec.State) (k : net.time
     if heldOf s k.from.val k.to.val = [] then none
     else nextBoundary (pairOf c.windows k.from.val k.to.val) s.now
 
-/-- The machine `m` stands for the model state `s` of configuration `c`. -/
+/-- How many packets the link at port `t` holds, by configuration. -/
+def roomOf (c : NetworkSpec.Config) (t : Nat) : Nat := ((c.links[t]?).map (·.holds)).getD 0
+
+/-- The machine `m` stands for the model state `s` of configuration `c`.
+The last three fields are the memory bound: the stores that grow (a link's
+rows, a pair's rows, the pairs being dropped) never grow past what the
+configuration fixes. The two `Ranked` heaps are bounded by `RInv`. -/
 structure Inv (c : NetworkSpec.Config) (m : net.Network Packet) (s : NetworkSpec.State) : Prop where
   config : CInv m.config c
   room : ∀ l ∈ c.links, l.holds ≤ Usize.max
@@ -138,5 +144,10 @@ structure Inv (c : NetworkSpec.Config) (m : net.Network Packet) (s : NetworkSpec
   holds : ∀ k ∈ m.config.windows.keys.val, ∀ (hp : k.pair.val < m.holds.val.length),
     HoldInv c s k (m.holds.val[k.pair.val]) (keyOf m.edges k.pair.val)
   marked : Heap headLt m.drops_due.val 0 ∧ m.dropping.val = 0
+  lane_cap : ∀ t (ht : t < m.lanes.val.length),
+    (m.lanes.val[t]).rows.val.length ≤ roomOf c t
+  hold_cap : ∀ k ∈ m.config.windows.keys.val, ∀ (hp : k.pair.val < m.holds.val.length),
+    (m.holds.val[k.pair.val]).rows.val.length ≤ roomOf c k.to.val
+  marked_cap : m.drops_due.val.length ≤ m.config.windows.pairs.val.length
 
 end NetModel

@@ -93,11 +93,11 @@ theorem step_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Pa
   by_cases att : m.«at».val < c.links.length
   · have att1 : m1.«at».val < c.links.length := by rw [ha1]; exact att
     simp only [att, decide_true, ↓reduceIte]
-    apply WP.spec_bind (NetTake.take_spec c valid m1 _ inv1 r1 inputs notes1 att1)
+    apply WP.spec_bind (NetTake.take_spec c m1 _ inv1 r1 inputs notes1 att1)
     rintro ⟨m2, rest, notes2⟩ ⟨inv2, r2, hrest, ⟨ds2, hn2, hd2⟩, hc2, ha2⟩
     dsimp only at inv2 r2 hrest hn2 hd2 hc2 ha2 ⊢
     rw [ha1] at inv2 r2 hrest hd2
-    apply WP.spec_bind (NetWake.wake_spec c valid m2 _ inv2 r2)
+    apply WP.spec_bind (NetWake.wake_spec c m2 _ inv2 r2)
     intro w hw
     apply (spec_ok _).2
     rw [step_attached s (tval now) m.«at».val (inputs.map bytesOf) (by rw [cfg]; exact att)]
@@ -105,7 +105,7 @@ theorem step_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Pa
     · rw [hn2, hn1, List.append_assoc]
     · rw [List.map_append, List.map_append, hd1, hd2]
   · simp only [att, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
-    apply WP.spec_bind (NetWake.wake_spec c valid m1 _ inv1 r1)
+    apply WP.spec_bind (NetWake.wake_spec c m1 _ inv1 r1)
     intro w hw
     apply (spec_ok _).2
     rw [step_unattached s (tval now) m.«at».val (inputs.map bytesOf) (by rw [cfg]; exact att)]
@@ -174,7 +174,8 @@ def translated : NetworkSpec.Implementation where
 theorem inv_at {c : NetworkSpec.Config} {m : net.Network Packet} {s : NetworkSpec.State}
     (inv : Inv c m s) (port : Usize) : Inv c { m with «at» := port } s :=
   ⟨inv.config, inv.room, inv.lanes_len, inv.holds_len, inv.firsts, inv.edges, inv.now, inv.taken,
-    inv.delivered, inv.drops, inv.held, inv.lanes, inv.holds, inv.marked⟩
+    inv.delivered, inv.drops, inv.held, inv.lanes, inv.holds, inv.marked,
+    inv.lane_cap, inv.hold_cap, inv.marked_cap⟩
 
 /-- A port as a machine word is that port, or neither has a link: the links
 are counted by a machine word. -/
@@ -243,14 +244,14 @@ theorem stepCall_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Networ
   exact ⟨hacc, hd, hrest, hwake⟩
 
 /-- The adapter's pull call answers, with the spec's pull at that port. -/
-theorem nextCall_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem nextCall_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     nextCall m port ⦃ x =>
       Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
       x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) ⦄ := by
   unfold nextCall net.Network.impl.at
   simp only [bind_ok]
-  apply WP.spec_bind (NetDeliver.next_spec c valid _ s (inv_at inv (usizeSat port)) r)
+  apply WP.spec_bind (NetDeliver.next_spec c _ s (inv_at inv (usizeSat port)) r)
   rintro ⟨o, m2⟩ ⟨inv2, ho, hc, _⟩
   dsimp only at inv2 ho hc ⊢
   rw [next_sat inv r] at inv2 ho
@@ -280,12 +281,12 @@ theorem stepAt_late (m : net.Network Packet) (now port : Nat) (packets : List Pa
   simp only [stepAt, NetCreate.scalarOf, h, ↓reduceDIte]
 
 /-- A pull answers, with the spec's pull. -/
-theorem nextAt_spec (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem nextAt_spec (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : NetReach.Reach c s) (port : Nat) :
     ∃ x, nextAt m port = some x ∧
       Inv c x.1 (NetworkSpec.next s port).1 ∧ x.1.config = m.config ∧
       x.2.map bytesOf = (NetworkSpec.next s port).2.map (fun d => d.packet.bytes) :=
-  NetCreate.toOption_spec (nextCall_spec c valid m s inv r port)
+  NetCreate.toOption_spec (nextCall_spec c m s inv r port)
 
 /-- Every byte string a machine word can count is a packet. -/
 theorem bytes_cover (bytes : NetworkSpec.Bytes) (short : bytes.length < 2 ^ 32) :
@@ -309,7 +310,7 @@ def sim : NetworkSpec.Simulation translated where
   bytes_cover := bytes_cover
   creation := fun c valid small => NetCreate.creates c valid (NetCreate.small_room c small)
   created := fun c m valid made => NetCreate.created c valid m made
-  represents := fun c m model valid reach inv => NetView.view_represents c valid m model inv.1 reach
+  represents := fun c m model _ reach inv => NetView.view_represents c m model inv.1 reach
   step_answers := by
     intro c m model now source packets valid reach inv timely
     obtain ⟨x, hx, _⟩ := stepAt_spec c valid m model inv.1 reach now source packets timely
@@ -326,13 +327,13 @@ def sim : NetworkSpec.Simulation translated where
     · rw [stepAt_late m now source packets timely] at stepped
       cases stepped
   next_answers := by
-    intro c m model port valid reach inv
-    obtain ⟨x, hx, _⟩ := nextAt_spec c valid m model inv.1 reach port
+    intro c m model port _ reach inv
+    obtain ⟨x, hx, _⟩ := nextAt_spec c m model inv.1 reach port
     exact ⟨x, hx⟩
   next_follows := by
-    intro c m model port after output valid reach inv pulled
+    intro c m model port after output _ reach inv pulled
     change nextAt m port = some (after, output) at pulled
-    obtain ⟨x, hx, hinv, hc, hout⟩ := nextAt_spec c valid m model inv.1 reach port
+    obtain ⟨x, hx, hinv, hc, hout⟩ := nextAt_spec c m model inv.1 reach port
     rw [pulled] at hx
     cases hx
     exact ⟨⟨hinv, by rw [hc]; exact inv.2⟩, hout⟩
@@ -382,25 +383,15 @@ theorem no_gateway : ∀ c m history, c.Valid → NetworkSpec.Execution translat
   translated_refines.no_gateway
 
 /-- When no configured route's port is a gateway, nothing is ever pulled at a
-gateway port, whatever bytes are sent. -/
+gateway port, whatever bytes are sent. A world with no gateway port is the
+case where the premise holds with nothing to check, and what leaves such a
+world rests on the untranslated edge attaching only to gateway ports. -/
 theorem no_gateway_routes : ∀ c m history, c.Valid →
     NetworkSpec.Execution translated c m history → (∀ r ∈ c.routes, r.port ∉ c.gateways) →
     ∀ e ∈ history, ∀ bytes port, port ∈ c.gateways →
       e.action = .next port → e.output ≠ .pulled (some bytes) :=
   fun c m history valid exec none =>
     no_gateway c m history valid exec (NetworkSpec.no_route_to_gateway none)
-
-/-- A world with no gateway port: the case `c.gateways = []` of
-`no_gateway_routes`. No port of such a world is a gateway, so no pull is at
-one. That its packets never reach the real internet rests on the edge to the
-real internet, which is not translated and not part of this proof, attaching
-only to gateway ports. -/
-theorem no_gateway_ports : ∀ c m history, c.Valid →
-    NetworkSpec.Execution translated c m history → c.gateways = [] →
-    ∀ e ∈ history, ∀ bytes port, port ∈ c.gateways →
-      e.action = .next port → e.output ≠ .pulled (some bytes) :=
-  fun c m history valid exec none =>
-    no_gateway_routes c m history valid exec (fun _ _ gw => by rw [none] at gw; cases gw)
 
 /-- After any execution the machine's configuration, lookup trees and
 timelines included, is the value the setup calls built from the spec's
@@ -410,6 +401,37 @@ theorem config_fixed : ∀ c m history, c.Valid → NetworkSpec.Execution transl
   intro c m history valid exec
   obtain ⟨_, _, _, _, inv⟩ := sim.lift c m history valid exec
   exact inv.2
+
+/-- The machine's size is fixed by its configuration: after any execution, each link's rows are
+within the link's room, each pair's rows within the room of the link it goes to, and the pairs,
+the pairs being dropped and both heaps of keys within the number of links or of windows. -/
+theorem memory_bound : ∀ c m history, c.Valid → NetworkSpec.Execution translated c m history →
+    m.lanes.val.length = c.links.length ∧
+    (∀ t (ht : t < m.lanes.val.length), (m.lanes.val[t]).rows.val.length ≤ roomOf c t) ∧
+    m.holds.val.length ≤ c.windows.length ∧
+    (∀ p (hp : p < m.holds.val.length),
+      (m.holds.val[p]).rows.val.length ≤ roomOf c (NetView.targetOf m.config p)) ∧
+    m.drops_due.val.length ≤ c.windows.length ∧
+    m.firsts.order.val.length ≤ c.links.length ∧ m.firsts.rows.val.length = c.links.length ∧
+    m.firsts.keys.val.length = c.links.length ∧
+    m.edges.order.val.length ≤ c.windows.length ∧ m.edges.rows.val.length ≤ c.windows.length ∧
+    m.edges.keys.val.length ≤ c.windows.length := by
+  intro c m history valid exec
+  obtain ⟨_, _, _, _, inv, _⟩ := sim.lift c m history valid exec
+  have pairs : m.config.windows.pairs.val.length ≤ c.windows.length := inv.config.windows.pairs
+  have holds : m.holds.val.length ≤ c.windows.length := by rw [inv.holds_len]; exact pairs
+  refine ⟨inv.lanes_len, inv.lane_cap, holds, fun p hp => ?_, Nat.le_trans inv.marked_cap pairs,
+    inv.firsts.links.cap, inv.firsts.links.rows_len, inv.firsts.links.keys_len,
+    Nat.le_trans inv.edges.links.cap pairs, by rw [inv.edges.links.rows_len]; exact pairs,
+    by rw [inv.edges.links.keys_len]; exact pairs⟩
+  obtain ⟨k, mk, kp⟩ := inv.config.windows.keys.surj p (by rw [← inv.holds_len]; exact hp)
+  subst kp
+  obtain ⟨inPairs, goes, _⟩ := inv.config.windows.keys.answer k mk
+  have target : NetView.targetOf m.config k.pair.val = k.to.val := by
+    simp only [NetView.targetOf, List.getElem?_eq_getElem inPairs, Option.map_some,
+      Option.getD_some, goes]
+  rw [target]
+  exact inv.hold_cap k mk hp
 
 /-- After any execution the machine shows the configuration it was created
 with, and its clock is the latest time a step was called with. -/
@@ -432,5 +454,6 @@ theorem untrusted_cannot_move_trusted : ∀ c m1 history1 m2 history2, c.Valid �
 #print axioms step_spec
 #print axioms translated_refines
 #print axioms config_fixed
+#print axioms memory_bound
 
 end NetRefines

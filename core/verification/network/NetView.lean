@@ -199,12 +199,12 @@ theorem hold_rows {c : NetworkSpec.Config} {s : NetworkSpec.State} {k : net.time
   simp [waitModel, shownRow, ht, Option.isNone_iff_eq_none.mp hd]
 
 /-- The links' rows are the model's rows with a due time. -/
-theorem lanes_rows (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem lanes_rows (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : Reach c s) :
     (flatIdx laneRows 0 m.lanes.val).Perm
       ((s.held.filter (fun h => h.due.isSome)).map shownRow) := by
   have hcfg : s.config = c := (NetReach.good r).config
-  have hb := (NetReach.bounded valid r).1
+  have hb := (NetReach.bounded r).1
   rw [hcfg] at hb
   refine (flatIdx_perm laneRows (fun t => (dueOf s t).map shownRow) m.lanes.val 0
     (fun j hj => ?_)).trans ?_
@@ -315,7 +315,7 @@ theorem holds_rows (c : NetworkSpec.Config) (m : net.Network Packet) (s : Networ
 
 /-- What the machine shows is the model state: the same configuration (gateways as a set), clock
 and counters, and the same rows with multiplicity. -/
-theorem view_represents (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+theorem view_represents (c : NetworkSpec.Config) (m : net.Network Packet)
     (s : NetworkSpec.State) (inv : Inv c m s) (r : Reach c s) :
     (view m).config.Same s.config ∧ (view m).now = s.now ∧
     (view m).held.Perm (s.held.map (fun h => (h.packet.bytes, h.target, h.due))) ∧
@@ -325,7 +325,7 @@ theorem view_represents (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
     exact specConfig_same m.config c inv.config
   · show (flatIdx laneRows 0 m.lanes.val ++ flatIdx (holdRows m.config) 0 m.holds.val).Perm
       (s.held.map shownRow)
-    refine ((lanes_rows c valid m s inv r).append (holds_rows c m s inv r)).trans ?_
+    refine ((lanes_rows c m s inv r).append (holds_rows c m s inv r)).trans ?_
     rw [← List.map_append]
     apply List.Perm.map
     have hsplit := List.filter_append_perm (fun h : NetworkSpec.Held => h.due.isSome) s.held
@@ -335,6 +335,70 @@ theorem view_represents (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Netw
     intro h _
     cases h.due <;> rfl
 
+/-! ## The accessors -/
+
+/-- `config` answers the machine's configuration, the one it shows. -/
+theorem config_spec (m : net.Network Packet) :
+    net.Network.impl.config m ⦃ cfg => cfg = m.config ∧ specConfig cfg = (view m).config ⦄ := by
+  unfold net.Network.impl.config
+  simp only [spec_ok, true_and]
+  rfl
+
+/-- `now` answers the machine's clock, the one it shows. -/
+theorem now_spec (m : net.Network Packet) :
+    net.Network.impl.now m ⦃ t => t = m.now ∧ tval t = (view m).now ⦄ := by
+  unfold net.Network.impl.now
+  simp only [spec_ok, true_and]
+  rfl
+
+/-- `taken` answers the machine's count of packets taken, the one it shows. -/
+theorem taken_spec (m : net.Network Packet) :
+    net.Network.impl.taken m ⦃ n => n = m.taken ∧ n.val = (view m).taken ⦄ := by
+  unfold net.Network.impl.taken
+  simp only [spec_ok, true_and]
+  rfl
+
+/-- `delivered` answers the machine's count of packets delivered, the one it shows. -/
+theorem delivered_spec (m : net.Network Packet) :
+    net.Network.impl.delivered m ⦃ n => n = m.delivered ∧ n.val = (view m).delivered ⦄ := by
+  unfold net.Network.impl.delivered
+  simp only [spec_ok, true_and]
+  rfl
+
+/-- `drops` answers the machine's drop counts, the ones it shows. -/
+theorem drops_spec (m : net.Network Packet) :
+    net.Network.impl.drops m ⦃ d => d = m.drops ∧ countsOf d = (view m).drops ⦄ := by
+  unfold net.Network.impl.drops
+  simp only [spec_ok, true_and]
+  rfl
+
+/-- `held` answers the machine's count of packets held. On a machine that
+stands for a reachable model state, that is the number of rows it shows, and
+taken is delivered plus dropped plus held. -/
+theorem held_spec (m : net.Network Packet) :
+    net.Network.impl.held m ⦃ h => h = m.held ∧
+      ∀ (c : NetworkSpec.Config) (s : NetworkSpec.State), Inv c m s → Reach c s →
+        h.val = (view m).held.length ∧
+        (view m).taken = (view m).delivered + (view m).drops.total + h.val ⦄ := by
+  unfold net.Network.impl.held
+  simp only [spec_ok, true_and]
+  intro c s inv r
+  obtain ⟨_, _, hperm, htaken, hdel, hdrops⟩ := view_represents c m s inv r
+  have hlen : m.held.val = (view m).held.length := by
+    rw [hperm.length_eq, List.length_map]
+    exact inv.held
+  have hcount : NetworkSpec.Accounted s := (NetReach.good r).counted
+  unfold NetworkSpec.Accounted at hcount
+  refine ⟨hlen, ?_⟩
+  rw [htaken, hdel, hdrops, inv.held]
+  exact hcount
+
 #print axioms view_represents
+#print axioms config_spec
+#print axioms now_spec
+#print axioms taken_spec
+#print axioms delivered_spec
+#print axioms drops_spec
+#print axioms held_spec
 
 end NetView
