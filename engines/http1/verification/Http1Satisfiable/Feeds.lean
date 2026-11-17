@@ -236,9 +236,6 @@ theorem req_evShape {cfg : DecoderConfig} {input : Bytes} {conn : Http1Spec.Conn
   · obtain ⟨hb, hh⟩ := requestContentPrefix_facts hpre
     exact evShape_content hce hb hh (by rw [hst]; simp)
 
-theorem codecInput_content {side : Side} {d : Bytes} {i : Input}
-    (h : CodecInput side (.content d) i) : i = .content d := by cases h; rfl
-
 theorem codecInput_endBody {side : Side} {t : List Field} {i : Input}
     (h : CodecInput side (.endBody t) i) : i = .endBody t := by cases h; rfl
 

@@ -334,10 +334,6 @@ theorem afterRequest_cases (e : Exchange) : afterRequest e = .discard ∨ afterR
 
 theorem stopBody_server (s : State) : (stopBody s).server = s.server := by
   unfold stopBody; dsimp only; split <;> rfl
-theorem stopBody_read (s : State) : (stopBody s).read = s.read := by
-  unfold stopBody; dsimp only; split <;> rfl
-theorem stopBody_live (s : State) : (stopBody s).live = s.live := by
-  unfold stopBody; dsimp only; split <;> rfl
 
 theorem next_motive {P : ReadState → Prop} (srv stop c ca : Bool) (e' : Exchange)
     (h1 : P .discard) (h2 : P .ended) (h3 : srv = true → stop = false → P .head)
@@ -486,10 +482,6 @@ theorem done_not_blanks {server : Bool} {k : Nat} (h : Done server (Blanks k)) :
   · have : hd ∈ Blanks k := by rw [he]; simp
     simp [Blanks] at this
     exact headIn_ne_blank hhd this.2
-
-theorem blanks_inj {a b : Nat} (h : Blanks a = Blanks b) : a = b := by
-  have := congrArg List.length h
-  simpa [Blanks] using this
 
 theorem lowered_taken (w : Wire) (s : State) (i : Input) :
     (lowered w s i).taken = w.taken ++ [i] := rfl
