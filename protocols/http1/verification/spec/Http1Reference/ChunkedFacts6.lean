@@ -1,9 +1,12 @@
 import Http1Reference.ChunkedFacts5
 
 /-!
-# What each answer of `chunkedRun` means (RFC 9112 7.1, 7.1.2)
+# The answers of `trailerRun` and of the chunk reader (RFC 9112 7.1, 7.1.2)
 
-The proofs of the theorems stated in `Chunked.lean`.
+What each answer of `trailerRun` says of the trailer octets, for a server and for
+a client, and the cases of `chunkedRun` by what the chunks amount to: the content
+limit passed at a chunk-size line, the last-chunk line reached, the chunks
+unfinished, or the chunks broken.
 -/
 
 namespace Http1Spec.Ref.ChunkedFacts
@@ -27,6 +30,12 @@ def NoGoodS (ch : Choices) (t : Bytes) : Prop :=
 def NoFold (ch : Choices) (t : Bytes) : Prop :=
   ∀ sect ls rest, t = sect ++ bCR :: bLF :: rest → Lines ch sect ls → hasFoldB ls = false
 
+/-- Some further octets complete `t` to a section that decodes with obs-fold
+replaced. -/
+def Good (ch : Choices) (t : Bytes) : Prop :=
+  ∃ ext sect' ls' rest', t ++ ext = sect' ++ bCR :: bLF :: rest' ∧ Lines ch sect' ls' ∧
+    trailerLinesOk false ls' = true
+
 theorem fold_none_of_bad {ls : List Bytes} (hb : trailerLinesOk false ls = false) :
     parseFieldsFold ls = none := by
   have := parseFieldsFold_isSome ls
@@ -48,8 +57,8 @@ theorem strict_none_of_bad {ls : List Bytes} (hb : trailerLinesOk false ls = fal
 
 /-! ## The answers of `trailerRun` -/
 
-theorem trailerRun_content (lim : Option BodyLimits) (c t : Bytes) :
-    (trailerRun lim c t).content = c := by
+theorem trailerRun_content (server : Bool) (b : BodyLimits) (c t : Bytes) :
+    (trailerRun server b c t).content = c := by
   unfold trailerRun
   dsimp only
   repeat' split
@@ -59,34 +68,38 @@ section
 variable {ch : Choices} (h : StrictLines ch)
 include h
 
-theorem trailerRun_more {lim : Option BodyLimits} {c t c' : Bytes}
-    (hr : trailerRun lim c t = .more c') :
+theorem trailerRun_more {server : Bool} {b : BodyLimits} {c t c' : Bytes}
+    (hr : trailerRun server b c t = .more c') :
     c = c' ∧ ∃ sect ls tail, t = sect ++ tail ∧ Lines ch sect ls ∧ bLF ∉ tail ∧
       trailerLinesOk false ls = true ∧ trailerTailOk (!ls.isEmpty) tail = true := by
   rcases lines_cases ch _ t (Nat.le_refl _) with ⟨sect, ls, rest, rfl, hl⟩ |
     ⟨sect, ls, tail, rfl, hl, ht⟩ | ⟨sect, ls, q, r, rfl, hl, hq, hcr⟩
-  · cases lim with
-    | none =>
-      rw [tr_complete_none h hl] at hr
-      split at hr <;> cases hr
-    | some b =>
-      rw [tr_complete_some h hl] at hr
+  · cases server with
+    | false =>
+      rw [tr_complete_client h hl] at hr
+      split at hr
+      · split at hr <;> cases hr
+      · cases hr
+    | true =>
+      rw [tr_complete_server h hl] at hr
       split at hr
       · cases hr
       · split at hr
         · cases hr
         · split at hr <;> cases hr
-  · cases lim with
-    | none =>
-      rw [tr_unf_none h hl ht] at hr
+  · cases server with
+    | false =>
+      rw [tr_unf_client h hl ht] at hr
       split at hr
       · rename_i hok
-        cases hr
-        rw [Bool.and_eq_true] at hok
-        exact ⟨rfl, sect, ls, tail, rfl, hl, ht, hok.1, hok.2⟩
+        split at hr
+        · cases hr
+        · cases hr
+          rw [Bool.and_eq_true] at hok
+          exact ⟨rfl, sect, ls, tail, rfl, hl, ht, hok.1, hok.2⟩
       · cases hr
-    | some b =>
-      rw [tr_unf_some h hl ht] at hr
+    | true =>
+      rw [tr_unf_server h hl ht] at hr
       split at hr
       · cases hr
       · split at hr
@@ -95,35 +108,44 @@ theorem trailerRun_more {lim : Option BodyLimits} {c t c' : Bytes}
           rw [Bool.and_eq_true] at hok
           exact ⟨rfl, sect, ls, tail, rfl, hl, ht, hok.1, hok.2⟩
         · cases hr
-  · cases lim with
-    | none =>
-      rw [tr_bare_none h hl hq hcr] at hr
+  · cases server with
+    | false =>
+      rw [tr_bare_client h hl hq hcr] at hr
       cases hr
-    | some b =>
-      rw [tr_bare_some h hl hq hcr] at hr
+    | true =>
+      rw [tr_bare_server h hl hq hcr] at hr
       split at hr <;> cases hr
 
-theorem trailerRun_done {lim : Option BodyLimits} {c t c' rest : Bytes} {ts : List Field}
-    (hr : trailerRun lim c t = .done c' ts rest) :
+theorem trailerRun_done {server : Bool} {b : BodyLimits} {c t c' rest : Bytes} {ts : List Field}
+    (hr : trailerRun server b c t = .done c' ts rest) :
     c = c' ∧ ∃ sect ls, t = sect ++ bCR :: bLF :: rest ∧ Lines ch sect ls ∧
-      match lim with
-      | none => parseFieldsFold ls = some ts
-      | some b => hasFoldB ls = false ∧ tooLarge b sect = false ∧ parseFieldsStrict ls = some ts := by
+      tooLarge b sect = false ∧
+      match server with
+      | false => parseFieldsFold ls = some ts
+      | true => hasFoldB ls = false ∧ parseFieldsStrict ls = some ts := by
   rcases lines_cases ch _ t (Nat.le_refl _) with ⟨sect, ls, rest0, rfl, hl⟩ |
     ⟨sect, ls, tail, rfl, hl, ht⟩ | ⟨sect, ls, q, r, rfl, hl, hq, hcr⟩
-  · cases lim with
-    | none =>
-      rw [tr_complete_none h hl] at hr
+  · cases server with
+    | false =>
+      rw [tr_complete_client h hl] at hr
       cases hp : parseFieldsFold ls with
       | none =>
         rw [hp] at hr
         cases hr
       | some ts' =>
         rw [hp] at hr
-        cases hr
-        exact ⟨rfl, sect, ls, rfl, hl, hp⟩
-    | some b =>
-      rw [tr_complete_some h hl] at hr
+        by_cases hbig : tooLarge b sect = true
+        · have hr : (if tooLarge b sect = true then ChunkRun.broken c .trailerTooLarge
+              else .done c ts' rest0) = .done c' ts rest := hr
+          rw [ite_eq_left hbig] at hr
+          cases hr
+        · have hr : (if tooLarge b sect = true then ChunkRun.broken c .trailerTooLarge
+              else .done c ts' rest0) = .done c' ts rest := hr
+          rw [ite_eq_right hbig] at hr
+          cases hr
+          exact ⟨rfl, sect, ls, rfl, hl, by simpa using hbig, hp⟩
+    | true =>
+      rw [tr_complete_server h hl] at hr
       by_cases hf : hasFoldB ls = true
       · rw [ite_eq_left hf] at hr
         cases hr
@@ -139,57 +161,73 @@ theorem trailerRun_done {lim : Option BodyLimits} {c t c' rest : Bytes} {ts : Li
           | some ts' =>
             rw [hp] at hr
             cases hr
-            exact ⟨rfl, sect, ls, rfl, hl, by simpa using hf, by simpa using hbig, hp⟩
-  · cases lim with
-    | none =>
-      rw [tr_unf_none h hl ht] at hr
-      split at hr <;> cases hr
-    | some b =>
-      rw [tr_unf_some h hl ht] at hr
+            exact ⟨rfl, sect, ls, rfl, hl, by simpa using hbig, by simpa using hf, hp⟩
+  · cases server with
+    | false =>
+      rw [tr_unf_client h hl ht] at hr
+      split at hr
+      · split at hr <;> cases hr
+      · cases hr
+    | true =>
+      rw [tr_unf_server h hl ht] at hr
       split at hr
       · cases hr
       · split at hr <;> cases hr
-  · cases lim with
-    | none =>
-      rw [tr_bare_none h hl hq hcr] at hr
+  · cases server with
+    | false =>
+      rw [tr_bare_client h hl hq hcr] at hr
       cases hr
-    | some b =>
-      rw [tr_bare_some h hl hq hcr] at hr
+    | true =>
+      rw [tr_bare_server h hl hq hcr] at hr
       split at hr <;> cases hr
 
-theorem trailerRun_done_append {lim : Option BodyLimits} {c t c' rest : Bytes} {ts : List Field}
-    (hr : trailerRun lim c t = .done c' ts rest) (x : Bytes) :
-    trailerRun lim c (t ++ x) = .done c' ts (rest ++ x) := by
-  obtain ⟨hc, sect, ls, ht, hl, hm⟩ := trailerRun_done h hr
+theorem trailerRun_done_append {server : Bool} {b : BodyLimits} {c t c' rest : Bytes}
+    {ts : List Field} (hr : trailerRun server b c t = .done c' ts rest) (x : Bytes) :
+    trailerRun server b c (t ++ x) = .done c' ts (rest ++ x) := by
+  obtain ⟨hc, sect, ls, ht, hl, hbig, hm⟩ := trailerRun_done h hr
   subst hc ht
   have e : sect ++ bCR :: bLF :: rest ++ x = sect ++ bCR :: bLF :: (rest ++ x) := by simp
   rw [e]
-  cases lim with
-  | none =>
+  cases server with
+  | false =>
     have hm : parseFieldsFold ls = some ts := hm
-    rw [tr_complete_none h hl, hm]
-  | some b =>
-    obtain ⟨h1, h2, h3⟩ : hasFoldB ls = false ∧ tooLarge b sect = false ∧
-      parseFieldsStrict ls = some ts := hm
-    rw [tr_complete_some h hl, h1, h2, h3]
-    rfl
+    have := tr_complete_client h hl b c (rest ++ x)
+    rw [hm, hbig] at this
+    exact this
+  | true =>
+    obtain ⟨h1, h3⟩ : hasFoldB ls = false ∧ parseFieldsStrict ls = some ts := hm
+    have := tr_complete_server h hl b c (rest ++ x)
+    rw [h1, hbig, h3] at this
+    exact this
 
-/-- A client's broken trailer section. -/
-theorem trailerRun_broken_none {c t c' : Bytes} {e : RequestError}
-    (hr : trailerRun none c t = .broken c' e) :
-    c = c' ∧ e = .badChunked ∧ NoGood ch t ∧
-      ∀ x, trailerRun none c (t ++ x) = .broken c .badChunked := by
+/-- A client's broken trailer section: malformed for good, or over the limits and
+still completable. -/
+theorem trailerRun_broken_client {b : BodyLimits} {c t c' : Bytes} {e : RequestError}
+    (hr : trailerRun false b c t = .broken c' e) :
+    c = c' ∧
+      ((e = .badChunked ∧ NoGood ch t ∧
+          ∀ x, trailerRun false b c (t ++ x) = .broken c .badChunked) ∨
+       (e = .trailerTooLarge ∧ Good ch t)) := by
   rcases lines_cases ch _ t (Nat.le_refl _) with ⟨sect, ls, rest, rfl, hl⟩ |
     ⟨sect, ls, tail, rfl, hl, ht⟩ | ⟨sect, ls, q, r, rfl, hl, hq, hcr⟩
-  · rw [tr_complete_none h hl] at hr
+  · rw [tr_complete_client h hl] at hr
     cases hp : parseFieldsFold ls with
     | some ts =>
       rw [hp] at hr
-      cases hr
+      have hr : (if tooLarge b sect = true then ChunkRun.broken c .trailerTooLarge
+          else .done c ts rest) = .broken c' e := hr
+      by_cases hbig : tooLarge b sect = true
+      · rw [ite_eq_left hbig] at hr
+        cases hr
+        refine ⟨rfl, Or.inr ⟨rfl, [], sect, ls, rest, by simp, hl, ?_⟩⟩
+        rw [← parseFieldsFold_isSome, hp]
+        rfl
+      · rw [ite_eq_right hbig] at hr
+        cases hr
     | none =>
       rw [hp] at hr
       cases hr
-      refine ⟨rfl, rfl, ?_, ?_⟩
+      refine ⟨rfl, Or.inl ⟨rfl, ?_, ?_⟩⟩
       · intro ext sect' ls' rest' he hl'
         obtain ⟨_, hls, _⟩ := complete_unique h hl hl' (by simpa using he)
         subst hls
@@ -198,39 +236,53 @@ theorem trailerRun_broken_none {c t c' : Bytes} {e : RequestError}
         exact this.symm
       · intro x
         have e : sect ++ bCR :: bLF :: rest ++ x = sect ++ bCR :: bLF :: (rest ++ x) := by simp
-        rw [e, tr_complete_none h hl, hp]
-  · rw [tr_unf_none h hl ht] at hr
-    split at hr
-    · cases hr
-    · rename_i hok
+        have := tr_complete_client h hl b c (rest ++ x)
+        rw [hp] at this
+        rw [e]
+        exact this
+  · rw [tr_unf_client h hl ht] at hr
+    by_cases hok : (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) tail) = true
+    · rw [ite_eq_left hok] at hr
+      by_cases hbig : tooLarge b (unfPart sect tail) = true
+      · rw [ite_eq_left hbig] at hr
+        cases hr
+        rw [Bool.and_eq_true] at hok
+        obtain ⟨ext, sect', ls', he, hl', hok'⟩ := trailer_extend hl hok.1 hok.2
+        exact ⟨rfl, Or.inr ⟨rfl, ext, sect', ls', [], he, hl', hok'⟩⟩
+      · rw [ite_eq_right hbig] at hr
+        cases hr
+    · rw [ite_eq_right hok] at hr
       cases hr
       have hbad : ¬ (trailerLinesOk false ls = true ∧
           trailerTailOk (!ls.isEmpty) tail = true) :=
         fun ⟨h1, h2⟩ => hok (by rw [h1, h2]; rfl)
-      refine ⟨rfl, rfl, fun ext sect' ls' rest' he hl' => trailer_bad_complete h hl ht hbad hl' he,
-        ?_⟩
+      refine ⟨rfl, Or.inl ⟨rfl,
+        fun ext sect' ls' rest' he hl' => trailer_bad_complete h hl ht hbad hl' he, ?_⟩⟩
       intro x
-      rcases lines_cases ch _ (sect ++ tail ++ x) (Nat.le_refl _) with ⟨sect', ls', rest', he, hl'⟩ |
-        ⟨sect', ls', tail', he, hl', ht'⟩ | ⟨sect', ls', q, r, he, hl', hq, hcr⟩
-      · rw [he, tr_complete_none h hl',
-          fold_none_of_bad (trailer_bad_complete h hl ht hbad hl' he)]
+      rcases lines_cases ch _ (sect ++ tail ++ x) (Nat.le_refl _) with
+        ⟨sect', ls', rest', he, hl'⟩ | ⟨sect', ls', tail', he, hl', ht'⟩ |
+        ⟨sect', ls', q, r, he, hl', hq, hcr⟩
+      · have := tr_complete_client h hl' b c rest'
+        rw [fold_none_of_bad (trailer_bad_complete h hl ht hbad hl' he)] at this
+        rw [he]
+        exact this
       · have hb' := trailer_bad_unfinished h hl ht hbad hl' ht' he
-        rw [he, tr_unf_none h hl' ht', ite_eq_right (fun hok' => hb' (by
+        rw [he, tr_unf_client h hl' ht', ite_eq_right (fun hok' => hb' (by
           rw [Bool.and_eq_true] at hok'
           exact hok'))]
-      · rw [he, tr_bare_none h hl' hq hcr]
-  · rw [tr_bare_none h hl hq hcr] at hr
+      · rw [he, tr_bare_client h hl' hq hcr]
+  · rw [tr_bare_client h hl hq hcr] at hr
     cases hr
-    refine ⟨rfl, rfl, ?_, ?_⟩
+    refine ⟨rfl, Or.inl ⟨rfl, ?_, ?_⟩⟩
     · intro ext sect' ls' rest' he hl'
       exact (complete_not_bare h hl' hl hq hcr (r := r ++ ext) (by rw [← he]; simp)).elim
     · intro x
       have e : sect ++ (q ++ bLF :: r) ++ x = sect ++ (q ++ bLF :: (r ++ x)) := by simp
-      rw [e, tr_bare_none h hl hq hcr]
+      rw [e, tr_bare_client h hl hq hcr]
 
 /-- A server's broken trailer section. -/
-theorem trailerRun_broken_some {b : BodyLimits} {c t c' : Bytes} {e : RequestError}
-    (hr : trailerRun (some b) c t = .broken c' e) :
+theorem trailerRun_broken_server {b : BodyLimits} {c t c' : Bytes} {e : RequestError}
+    (hr : trailerRun true b c t = .broken c' e) :
     c = c' ∧
       ((e = .obsFold ∧ ∃ sect ls rest, t = sect ++ bCR :: bLF :: rest ∧ Lines ch sect ls ∧
           hasFoldB ls = true) ∨
@@ -239,7 +291,7 @@ theorem trailerRun_broken_some {b : BodyLimits} {c t c' : Bytes} {e : RequestErr
           ∀ part, PartOf ch t part → tooLarge b part = false)) := by
   rcases lines_cases ch _ t (Nat.le_refl _) with ⟨sect, ls, rest, rfl, hl⟩ |
     ⟨sect, ls, tail, rfl, hl, ht⟩ | ⟨sect, ls, q, r, rfl, hl, hq, hcr⟩
-  · rw [tr_complete_some h hl] at hr
+  · rw [tr_complete_server h hl] at hr
     by_cases hf : hasFoldB ls = true
     · rw [ite_eq_left hf] at hr
       cases hr
@@ -275,7 +327,7 @@ theorem trailerRun_broken_some {b : BodyLimits} {c t c' : Bytes} {e : RequestErr
   · have hnf : NoFold ch (sect ++ tail) := by
       intro sect' ls' rest' he hl'
       exact (complete_not_unfinished h hl' hl ht he.symm).elim
-    rw [tr_unf_some h hl ht] at hr
+    rw [tr_unf_server h hl ht] at hr
     by_cases hbig : tooLarge b (unfPart sect tail) = true
     · rw [ite_eq_left hbig] at hr
       cases hr
@@ -298,7 +350,7 @@ theorem trailerRun_broken_some {b : BodyLimits} {c t c' : Bytes} {e : RequestErr
   · have hnf : NoFold ch (sect ++ (q ++ bLF :: r)) := by
       intro sect' ls' rest' he hl'
       exact (complete_not_bare h hl' hl hq hcr he.symm).elim
-    rw [tr_bare_some h hl hq hcr] at hr
+    rw [tr_bare_server h hl hq hcr] at hr
     by_cases hbig : tooLarge b (sect ++ (q ++ bLF :: r)) = true
     · rw [ite_eq_left hbig] at hr
       cases hr
@@ -315,28 +367,22 @@ theorem trailerRun_broken_some {b : BodyLimits} {c t c' : Bytes} {e : RequestErr
 
 /-! ## The reader's answer, by what the chunks amount to -/
 
-theorem run_cases (lim : Option BodyLimits) (s : Bytes) :
-    (∃ b, lim = some b ∧ Trip ch b [] s) ∨
-    (fr lim [] s = fr none [] s ∧
+theorem run_cases (server : Bool) (b : BodyLimits) (s : Bytes) :
+    Trip ch b [] s ∨
+    (fr (some b) [] s = fr none [] s ∧
       ((∃ d t, Framed ch s d t ∧ Interface.ChunkContentPrefix ch s d ∧
-          fr none [] s = .trailer d t ∧ chunkedRun lim s = trailerRun lim d t) ∨
+          fr none [] s = .trailer d t ∧ chunkedRun server b s = trailerRun server b d t) ∨
        (∃ d, Interface.ChunkContentPrefix ch s d ∧
           (∃ ext d', Framed ch (s ++ ext) d' [bCR, bLF]) ∧
-          fr none [] s = .more d ∧ chunkedRun lim s = .more d) ∨
+          fr none [] s = .more d ∧ chunkedRun server b s = .more d) ∨
        (∃ d, Interface.ChunkContentPrefix ch s d ∧ fr none [] s = .broken d .badChunked ∧
-          chunkedRun lim s = .broken d .badChunked))) := by
-  have hq : (∃ b, lim = some b ∧ Trip ch b [] s) ∨ fr lim [] s = fr none [] s := by
-    cases lim with
-    | none => exact Or.inr rfl
-    | some b =>
-      rcases trip_or h b s.length s [] (Nat.le_refl _) with ht | he
-      · exact Or.inl ⟨b, rfl, ht⟩
-      · exact Or.inr he
-  rcases hq with ht | heq
+          chunkedRun server b s = .broken d .badChunked))) := by
+  rcases trip_or h b s.length s [] (Nat.le_refl _) with ht | heq
   · exact Or.inl ht
   · refine Or.inr ⟨heq, ?_⟩
     have ok := frame_ok h s.length s [] (Nat.le_refl _)
-    have hrun : chunkedRun lim s = (fr none [] s).fin lim := by rw [chunkedRun_frame, heq]
+    have hrun : chunkedRun server b s = (fr none [] s).fin server b := by
+      rw [chunkedRun_frame, heq]
     cases hF : fr none [] s with
     | trailer c' t =>
       rw [hF] at ok hrun
@@ -387,6 +433,18 @@ theorem broken_of_noGood {s d t : Bytes} (hfr : Framed ch s d t) (hng : NoGood c
   rw [fold_none_of_bad hbad] at h0
   cases h0
 
+theorem recv_of_good {s d t : Bytes} (hfr : Framed ch s d t) (hg : Good ch t) :
+    ∃ ext cb rest tlen, RecvChunked ch true (s ++ ext) cb rest tlen := by
+  obtain ⟨ext, sect', ls', rest', he, hl', hok'⟩ := hg
+  have hs : (parseFieldsFold ls').isSome = true := by
+    rw [parseFieldsFold_isSome]
+    exact hok'
+  obtain ⟨fs, hfs⟩ := Option.isSome_iff_exists.mp hs
+  have hfe := framed_append hfr ext
+  rw [he] at hfe
+  obtain ⟨cb, hrc, _, _⟩ := framed_recv hfe hl' (parseFieldsFold_sound ch h false ls' fs hfs)
+  exact ⟨ext, cb, rest', _, hrc⟩
+
 theorem brokenS_of_noGood {s d t : Bytes} (hfr : Framed ch s d t) (hng : NoGoodS ch t) :
     ChunkedBroken ch false s := by
   intro hx
@@ -405,340 +463,65 @@ theorem notFold {s d t : Bytes} (hfr : Framed ch s d t) (hnf : NoFold ch t) :
   rw [hnf sect ls rest he hl] at hfo
   cases hfo
 
-/-! ## The theorems -/
-
-theorem recvChunked_unique {f f' : Bool} {s rest rest' : Bytes} {cb cb' : ChunkedBody}
-    {tlen tlen' : Nat} (h1 : RecvChunked ch f s cb rest tlen)
-    (h2 : RecvChunked ch f' s cb' rest' tlen') :
-    cb.content = cb'.content ∧ rest = rest' ∧ tlen = tlen' := by
-  obtain ⟨sect, tl, hf, hl, _, hlen⟩ := recv_framed h h1
-  obtain ⟨sect', tl', hf', hl', _, hlen'⟩ := recv_framed h h2
-  obtain ⟨hd, ht⟩ := framed_unique h hf hf'
-  obtain ⟨hs, _, hr⟩ := complete_unique h hl hl' ht
-  exact ⟨hd, hr, by rw [← hlen, ← hlen', hs]⟩
-
-theorem chunkedRun_done_client (s c rest : Bytes) (ts : List Field)
-    (hr : chunkedRun none s = .done c ts rest) :
-    ∃ cb tlen, RecvChunked ch true s cb rest tlen ∧ cb.content = c ∧ cb.trailers = ts := by
-  rcases run_cases h none s with ⟨b, hb, _⟩ |
-    ⟨_, ⟨d, t, hfr, _, _, hrun⟩ | ⟨d, _, _, _, hrun⟩ | ⟨d, _, _, hrun⟩⟩
-  · cases hb
-  · rw [hrun] at hr
-    obtain ⟨hc, sect, ls, ht, hl, hm⟩ := trailerRun_done h hr
-    subst hc ht
-    have hm : parseFieldsFold ls = some ts := hm
-    obtain ⟨cb, hrc, h1, h2⟩ := framed_recv hfr hl (parseFieldsFold_sound ch h false ls ts hm)
-    exact ⟨cb, _, hrc, h1, h2⟩
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-
-theorem chunkedRun_done_server (b : BodyLimits) (s c rest : Bytes) (ts : List Field)
-    (hr : chunkedRun (some b) s = .done c ts rest) :
-    (∃ cb tlen tlines, RecvChunked ch false s cb rest tlen ∧ cb.content = c ∧ cb.trailers = ts ∧
-      tlen ≤ b.maxTrailer ∧ ChunkedTrailerLines ch s tlines ∧
-      parseFieldsStrict tlines = some ts ∧ ∀ l ∈ tlines, l.length ≤ b.maxFieldLine) ∧
-    ¬ ChunkedBroken ch false s ∧ ¬ TrailerFold ch s ∧
-      (ch.obsFold = .reject → ¬ TrailerTooLarge b ch s) := by
-  rcases run_cases h (some b) s with ⟨b', hb, parts, chunks, raw, size, exts, tail, _, _, _, _, _,
-      _, h1, _⟩ | ⟨_, ⟨d, t, hfr, _, _, hrun⟩ | ⟨d, _, _, _, hrun⟩ | ⟨d, _, _, hrun⟩⟩
-  · cases hb
-    rw [chunkedRun_frame, h1] at hr
-    cases hr
-  · rw [hrun] at hr
-    obtain ⟨hc, sect, ls, ht, hl, hm⟩ := trailerRun_done h hr
-    subst hc ht
-    obtain ⟨hfold, hbig, hstrict⟩ : hasFoldB ls = false ∧ tooLarge b sect = false ∧
-      parseFieldsStrict ls = some ts := hm
-    have hbig2 := hbig
-    unfold tooLarge at hbig2
-    rw [Bool.or_eq_false_iff] at hbig2
-    have hnoFLTL : ¬ FieldLineTooLong ch b.maxFieldLine sect := by
-      rw [← fieldLineTooLongB_iff ch h.lf h.cr, hbig2.2]
-      exact Bool.false_ne_true
-    have hlines : ∀ l ∈ ls, l.length ≤ b.maxFieldLine := by
-      intro l hlm
-      refine Nat.le_of_not_lt (fun hgt => hnoFLTL ?_)
-      have hpl := ((parseFieldsStrict_lines ls ts).mp hstrict).1 l hlm
-      have hcr : bCR ∉ l := by simpa using hpl.1
-      have hlast : ¬ l.getLast? = some bCR := by
-        intro e
-        obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.mp e
-        exact hcr (by simp)
-      obtain ⟨pre, post, hsplit⟩ := List.mem_iff_append.mp hlm
-      subst hsplit
-      obtain ⟨before, after, he, hb⟩ := lines_split pre hl
-      exact ⟨before, pre, l, after, l, he, hb, lines_mem_noLF hl l hlm,
-        by rw [ite_eq_right hlast]; exact (normCR_strict h).mpr ⟨hcr, rfl⟩, Or.inl hpl.2,
-        by rw [ite_eq_right hlast]; exact hgt⟩
-    obtain ⟨cb, hrc, h1, h2⟩ := framed_recv hfr hl
-      ((recvFieldSection_strict_iff ch h false ls ts).mpr hstrict)
-    refine ⟨⟨cb, _, ls, hrc, h1, h2, Nat.le_of_not_lt (of_decide_eq_false hbig2.1),
-      (ctl_framed h).mpr ⟨_, _, _, hfr, hl⟩, hstrict, hlines⟩, ?_, ?_, ?_⟩
-    · exact fun hb => hb ⟨[], cb, rest, _, by simpa using hrc⟩
-    · exact notFold h hfr (fun sect' ls' rest' he hl' => by
-        obtain ⟨_, hls, _⟩ := complete_unique h hl hl' he
-        subst hls
-        exact hfold)
-    · intro hfoldc htl
-      obtain ⟨d', t', hf', hcase⟩ := tooLarge_inv h hfoldc htl
-      obtain ⟨_, ht'⟩ := framed_unique h hfr hf'
-      subst ht'
-      rcases hcase with ⟨part, hp, hbg⟩ | ⟨sect', ls', rest', ts', he, hl', hs', hnot⟩
-      · rw [(partOf_complete h hl rest part).mp hp, hbig] at hbg
-        cases hbg
-      · obtain ⟨_, hls, _⟩ := complete_unique h hl hl' he
-        subst hls
-        exact hnot hlines
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-
-theorem chunkedRun_more (lim : Option BodyLimits) (s c : Bytes)
-    (hr : chunkedRun lim s = .more c) :
-    (¬ ∃ cb rest tlen, RecvChunked ch true s cb rest tlen) ∧
-    (∃ ext cb rest tlen, RecvChunked ch true (s ++ ext) cb rest tlen) ∧
-    Interface.ChunkContentPrefix ch s c := by
-  rcases run_cases h lim s with ⟨b, hb, parts, chunks, raw, size, exts, tail, _, _, _, _, _,
-      _, h1, _⟩ | ⟨_, ⟨d, t, hfr, hpre, hF, hrun⟩ | ⟨d, hpre, ⟨ext, d', hfe⟩, hF, hrun⟩ |
-      ⟨d, _, _, hrun⟩⟩
-  · subst hb
-    rw [chunkedRun_frame, h1] at hr
-    cases hr
-  · rw [hrun] at hr
-    obtain ⟨hc, sect, ls, tail, ht0, hl, ht, hok, htl⟩ := trailerRun_more h hr
-    subst hc ht0
-    refine ⟨?_, ?_, hpre⟩
-    · rintro ⟨cb, rest, tlen, hrc⟩
-      obtain ⟨sect', tl, hf', hl', _, _⟩ := recv_framed h hrc
-      obtain ⟨_, he⟩ := framed_unique h hfr hf'
-      exact complete_not_unfinished h hl' hl ht he.symm
-    · obtain ⟨ext, sect', ls', he, hl', hok'⟩ := trailer_extend hl hok htl
-      have hs : (parseFieldsFold ls').isSome = true := by
-        rw [parseFieldsFold_isSome]
-        exact hok'
-      obtain ⟨fs, hfs⟩ := Option.isSome_iff_exists.mp hs
-      have hfe := framed_append hfr ext
-      rw [he] at hfe
-      obtain ⟨cb, hrc, _, _⟩ := framed_recv (rest := []) hfe hl'
-        (parseFieldsFold_sound ch h false ls' fs hfs)
-      exact ⟨ext, cb, [], _, hrc⟩
-  · rw [hrun] at hr
-    cases hr
-    refine ⟨?_, ?_, hpre⟩
-    · rintro ⟨cb, rest, tlen, hrc⟩
-      obtain ⟨sect', tl, hf', _⟩ := recv_framed h hrc
-      exact no_framed h hF (fun _ _ e => by cases e) ⟨_, _, hf'⟩
-    · have hfe' : Framed ch (s ++ ext) d' ([] ++ bCR :: bLF :: []) := by simpa using hfe
-      obtain ⟨cb, hrc, _, _⟩ := framed_recv hfe' Lines.nil (nil_section ch true)
-      exact ⟨ext, cb, [], _, hrc⟩
-  · rw [hrun] at hr
-    cases hr
-
-theorem chunkedRun_broken_client (s c : Bytes) (e : RequestError)
-    (hr : chunkedRun none s = .broken c e) :
-    e = .badChunked ∧ ChunkedBroken ch true s ∧ Interface.ChunkContentPrefix ch s c := by
-  rcases run_cases h none s with ⟨b, hb, _⟩ |
-    ⟨_, ⟨d, t, hfr, hpre, _, hrun⟩ | ⟨d, _, _, _, hrun⟩ | ⟨d, hpre, hF, hrun⟩⟩
-  · cases hb
-  · rw [hrun] at hr
-    obtain ⟨hc, he, hng, _⟩ := trailerRun_broken_none h hr
-    subst hc he
-    exact ⟨rfl, broken_of_noGood h hfr hng, hpre⟩
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-    exact ⟨rfl, broken_of_fr h hF true, hpre⟩
-
-theorem chunkedRun_broken_server (hfold : ch.obsFold = .reject) (b : BodyLimits) (s c : Bytes)
-    (e : RequestError) (hr : chunkedRun (some b) s = .broken c e) :
-    ∃ seen, seen <+: s ∧ chunkedRun (some b) seen = .broken c e ∧
-    Interface.ChunkContentPrefix ch seen c ∧
-    ((e = .obsFold ∧ TrailerFold ch seen) ∨
-     (e = .trailerTooLarge ∧ TrailerTooLarge b ch seen ∧ ¬ TrailerFold ch seen) ∨
-     (e = .badChunked ∧ ChunkedBroken ch false seen ∧ ¬ TrailerFold ch seen ∧
-       ¬ TrailerTooLarge b ch seen) ∨
-     (e = .contentTooLarge ∧ ContentOver ch false b.maxContent seen ∧
-       ¬ ChunkedBroken ch false seen ∧ ¬ TrailerFold ch seen ∧ ¬ TrailerTooLarge b ch seen)) := by
-  have hr0 := hr
-  rcases run_cases h (some b) s with ⟨b', hb, parts, chunks, raw, size, exts, tail, hs, hp, hraw,
-      hpr, hz, hlim, h1, h2⟩ | ⟨_, ⟨d, t, hfr, hpre, hF, hrun⟩ | ⟨d, _, _, _, hrun⟩ |
-      ⟨d, hpre, hF, hrun⟩⟩
-  · cases hb
-    rw [chunkedRun_frame, h1] at hr
-    have hr : ChunkRun.broken ([] ++ concat (chunks.map (·.data))) .contentTooLarge =
-      .broken c e := hr
-    injection hr with hc he
-    subst hc he
-    have hseen : fr none [] (concat parts ++ (raw ++ [bCR, bLF])) =
-        .more ([] ++ concat (chunks.map (·.data))) := by
-      rw [fr_skip h hp, fr_short none _ hraw hpr hz rfl (Nat.zero_le _)]
-      simp
-    have hnone := no_framed h hseen (fun _ _ e => by cases e)
-    have hex : ∃ ext cb rest tlen,
-        RecvChunked ch false (concat parts ++ (raw ++ [bCR, bLF]) ++ ext) cb rest tlen := by
-      obtain ⟨ext, d, hfe⟩ := data_completes h (r := []) hraw hpr hz (Nat.zero_le _)
-      have hfp := framed_parts hp hfe
-      have hfp' : Framed ch (concat parts ++ (raw ++ [bCR, bLF]) ++ ext)
-          (concat (chunks.map (·.data)) ++ d) ([] ++ bCR :: bLF :: []) := by
-        simpa [List.append_assoc] using hfp
-      obtain ⟨cb, hrc, _, _⟩ := framed_recv hfp' Lines.nil (nil_section ch false)
-      exact ⟨ext, cb, [], _, hrc⟩
-    refine ⟨concat parts ++ (raw ++ [bCR, bLF]), ⟨tail, by rw [hs]; simp⟩, ?_, ?_,
-      Or.inr (Or.inr (Or.inr ⟨rfl, And.intro hex ?_, fun hb => hb hex, ?_, ?_⟩))⟩
-    · rw [chunkedRun_frame, h2]
-      rfl
-    · have := ccp_parts hp (Interface.ChunkContentPrefix.empty (ch := ch) (raw ++ [bCR, bLF]))
-      simpa using this
-    · intro ext cb rest tlen hrc
-      obtain ⟨sect, tl, hf', _⟩ := recv_framed h hrc
-      have a := framed_fr h hf' []
-      have e1 : concat parts ++ (raw ++ [bCR, bLF]) ++ ext =
-          concat parts ++ (raw ++ bCR :: bLF :: ext) := by simp
-      rw [e1, fr_skip h hp] at a
-      rcases data_cases ext size with hr2 | ⟨d, x, hr2, hd⟩ | ⟨d, x, y, r', hr2, hd⟩
-      · rw [fr_short none _ hraw hpr hz rfl hr2] at a
+/-- The content limit passed at a chunk-size line: what holds of the octets up to
+the end of that line (`seen`). They are not the start of a complete body yet,
+they can be completed, and every completion carries more content than the
+limit. -/
+theorem trip_facts {b : BodyLimits} {s : Bytes} (ht : Trip ch b [] s) :
+    ∃ seen C, seen <+: s ∧ fr (some b) [] s = .broken C .contentTooLarge ∧
+      fr (some b) [] seen = .broken C .contentTooLarge ∧
+      Interface.ChunkContentPrefix ch seen C ∧ Interface.ChunkContentPrefix ch s C ∧
+      (¬ ∃ d t, Framed ch seen d t) ∧
+      (∀ f, ∃ ext cb rest tlen, RecvChunked ch f (seen ++ ext) cb rest tlen) ∧
+      ∀ f ext cb rest tlen, RecvChunked ch f (seen ++ ext) cb rest tlen →
+        cb.content.length > b.maxContent := by
+  obtain ⟨parts, chunks, raw, size, exts, tail, hs, hp, hraw, hpr, hz, hlim, h1, h2⟩ := ht
+  have hseen : fr none [] (concat parts ++ (raw ++ [bCR, bLF])) =
+      .more ([] ++ concat (chunks.map (·.data))) := by
+    rw [fr_skip h hp, fr_short none _ hraw hpr hz rfl (Nat.zero_le _)]
+    simp
+  refine ⟨concat parts ++ (raw ++ [bCR, bLF]), [] ++ concat (chunks.map (·.data)),
+    ⟨tail, by rw [hs]; simp⟩, h1, h2, ?_, ?_, no_framed h hseen (fun _ _ e => by cases e), ?_, ?_⟩
+  · have := ccp_parts hp (Interface.ChunkContentPrefix.empty (ch := ch) (raw ++ [bCR, bLF]))
+    simpa using this
+  · have := ccp_parts hp
+      (Interface.ChunkContentPrefix.empty (ch := ch) (raw ++ bCR :: bLF :: tail))
+    rw [hs]
+    simpa using this
+  · intro f
+    obtain ⟨ext, d, hfe⟩ := data_completes h (r := []) hraw hpr hz (Nat.zero_le _)
+    have hfp := framed_parts hp hfe
+    have hfp' : Framed ch (concat parts ++ (raw ++ [bCR, bLF]) ++ ext)
+        (concat (chunks.map (·.data)) ++ d) ([] ++ bCR :: bLF :: []) := by
+      simpa [List.append_assoc] using hfp
+    obtain ⟨cb, hrc, _, _⟩ := framed_recv hfp' Lines.nil (nil_section ch f)
+    exact ⟨ext, cb, [], _, hrc⟩
+  · intro f ext cb rest tlen hrc
+    obtain ⟨sect, tl, hf', _⟩ := recv_framed h hrc
+    have a := framed_fr h hf' []
+    have e1 : concat parts ++ (raw ++ [bCR, bLF]) ++ ext =
+        concat parts ++ (raw ++ bCR :: bLF :: ext) := by simp
+    rw [e1, fr_skip h hp] at a
+    rcases data_cases ext size with hr2 | ⟨d, x, hr2, hd⟩ | ⟨d, x, y, r', hr2, hd⟩
+    · rw [fr_short none _ hraw hpr hz rfl hr2] at a
+      cases a
+    · subst hr2
+      rw [fr_cr none _ hraw hpr hz rfl hd] at a
+      split at a <;> cases a
+    · subst hr2
+      by_cases hxy : (x == bCR && y == bLF) = true
+      · obtain ⟨rfl, rfl⟩ : x = bCR ∧ y = bLF := by simpa using hxy
+        rw [fr_chunk none _ hraw hpr hz rfl hd] at a
+        have pre := fr_content none _ r' ([] ++ concat (chunks.map (·.data)) ++ d)
+          (Nat.le_refl _)
+        rw [a] at pre
+        have hle := pre.length_le
+        simp [Frame.content] at hle hlim
+        omega
+      · have hxy : (x == bCR && y == bLF) = false := by simpa using hxy
+        rw [fr_bad_end none _ hraw hpr hz rfl hd hxy] at a
         cases a
-      · subst hr2
-        rw [fr_cr none _ hraw hpr hz rfl hd] at a
-        split at a <;> cases a
-      · subst hr2
-        by_cases hxy : (x == bCR && y == bLF) = true
-        · obtain ⟨rfl, rfl⟩ : x = bCR ∧ y = bLF := by simpa using hxy
-          rw [fr_chunk none _ hraw hpr hz rfl hd] at a
-          have pre := fr_content none _ r' ([] ++ concat (chunks.map (·.data)) ++ d)
-            (Nat.le_refl _)
-          rw [a] at pre
-          have hle := pre.length_le
-          simp [Frame.content] at hle hlim
-          omega
-        · have hxy : (x == bCR && y == bLF) = false := by simpa using hxy
-          rw [fr_bad_end none _ hraw hpr hz rfl hd hxy] at a
-          cases a
-    · intro hf
-      obtain ⟨d, sect, ls, rest, hfr, _⟩ := trailerFold_inv h hf
-      exact hnone ⟨d, _, hfr⟩
-    · intro hx
-      obtain ⟨d, t, hfr, _⟩ := tooLarge_inv h hfold hx
-      exact hnone ⟨d, t, hfr⟩
-  · rw [hrun] at hr
-    obtain ⟨hc, hcase⟩ := trailerRun_broken_some h hr
-    subst hc
-    refine ⟨s, List.prefix_refl s, hr0, hpre, ?_⟩
-    rcases hcase with ⟨he, sect, ls, rest, ht, hl, hf⟩ | ⟨he, hnofold, part, hp, hbig⟩ |
-      ⟨he, hnofold, hng, hparts⟩
-    · subst he ht
-      exact Or.inl ⟨rfl, trailerFold_mk h hfr hl hf⟩
-    · subst he
-      exact Or.inr (Or.inl ⟨rfl, tooLarge_mk h hfr hp hbig, notFold h hfr hnofold⟩)
-    · subst he
-      refine Or.inr (Or.inr (Or.inl ⟨rfl, brokenS_of_noGood h hfr hng, notFold h hfr hnofold, ?_⟩))
-      intro htl
-      obtain ⟨d', t', hf', hc⟩ := tooLarge_inv h hfold htl
-      obtain ⟨_, ht'⟩ := framed_unique h hfr hf'
-      subst ht'
-      rcases hc with ⟨part, hp, hbg⟩ | ⟨sect', ls', rest', ts', he, hl', hs', _⟩
-      · rw [hparts part hp] at hbg
-        cases hbg
-      · have := hng [] sect' ls' rest' (by rw [he]; simp) hl'
-        rw [hs'] at this
-        cases this
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-    have hnone := no_framed h hF (fun _ _ e => by cases e)
-    refine ⟨s, List.prefix_refl s, hr0, hpre,
-      Or.inr (Or.inr (Or.inl ⟨rfl, broken_of_fr h hF false, ?_, ?_⟩))⟩
-    · intro hf
-      obtain ⟨d, sect, ls, rest, hfr, _⟩ := trailerFold_inv h hf
-      exact hnone ⟨d, _, hfr⟩
-    · intro hx
-      obtain ⟨d, t, hfr, _⟩ := tooLarge_inv h hfold hx
-      exact hnone ⟨d, t, hfr⟩
 
 end
-
-/-! ## More octets -/
-
-theorem run_trailer_append {lim : Option BodyLimits} {s d t : Bytes}
-    (hF : fr lim [] s = .trailer d t) (x : Bytes) :
-    chunkedRun lim (s ++ x) = trailerRun lim d (t ++ x) := by
-  have g := fr_append lim x s.length s [] (Nat.le_refl _)
-  rw [hF] at g
-  have g : fr lim [] (s ++ x) = Frame.trailer d (t ++ x) := g
-  rw [chunkedRun_frame, g]
-  rfl
-
-theorem chunkedRun_broken_append (s c more : Bytes) (e : RequestError)
-    (hr : chunkedRun none s = .broken c e) : chunkedRun none (s ++ more) = .broken c e := by
-  have h := strict_ok
-  rcases run_cases h none s with ⟨b, hb, _⟩ |
-    ⟨_, ⟨d, t, _, _, hF, hrun⟩ | ⟨d, _, _, _, hrun⟩ | ⟨d, _, hF, hrun⟩⟩
-  · cases hb
-  · rw [hrun] at hr
-    obtain ⟨hc, he, _, happ⟩ := trailerRun_broken_none h hr
-    subst hc he
-    rw [run_trailer_append hF]
-    exact happ more
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-    have g := fr_append none more s.length s [] (Nat.le_refl _)
-    rw [hF] at g
-    have g : fr none [] (s ++ more) = Frame.broken c .badChunked := g
-    rw [chunkedRun_frame, g]
-    rfl
-
-theorem chunkedRun_done_append (lim : Option BodyLimits) (s c rest more : Bytes)
-    (ts : List Field) (hr : chunkedRun lim s = .done c ts rest) :
-    chunkedRun lim (s ++ more) = .done c ts (rest ++ more) := by
-  have h := strict_ok
-  rcases run_cases h lim s with ⟨b, hb, parts, chunks, raw, size, exts, tail, _, _, _, _, _,
-      _, h1, _⟩ | ⟨heq, ⟨d, t, _, _, hF, hrun⟩ | ⟨d, _, _, _, hrun⟩ | ⟨d, _, _, hrun⟩⟩
-  · subst hb
-    rw [chunkedRun_frame, h1] at hr
-    cases hr
-  · rw [hrun] at hr
-    rw [run_trailer_append (heq.trans hF)]
-    exact trailerRun_done_append h hr more
-  · rw [hrun] at hr
-    cases hr
-  · rw [hrun] at hr
-    cases hr
-
-theorem fin_content (lim : Option BodyLimits) (F : Frame) : (F.fin lim).content = F.content := by
-  cases F with
-  | trailer c t => exact trailerRun_content lim c t
-  | more c => rfl
-  | broken c e => rfl
-
-theorem chunkedRun_more_append (lim : Option BodyLimits) (s c more : Bytes)
-    (hr : chunkedRun lim s = .more c) : c <+: (chunkedRun lim (s ++ more)).content := by
-  rw [chunkedRun_frame] at hr
-  rw [chunkedRun_frame, fin_content]
-  have g := fr_append lim more s.length s [] (Nat.le_refl _)
-  cases hF : fr lim [] s with
-  | trailer c' t =>
-    rw [hF] at g hr
-    have g : fr lim [] (s ++ more) = Frame.trailer c' (t ++ more) := g
-    have hc := trailerRun_content lim c' t
-    have hr : trailerRun lim c' t = .more c := hr
-    rw [hr] at hc
-    have hc : c = c' := hc
-    rw [g, hc]
-    exact List.prefix_refl _
-  | more c' =>
-    rw [hF] at g hr
-    have hr : ChunkRun.more c' = .more c := hr
-    cases hr
-    exact g
-  | broken c' e =>
-    rw [hF] at hr
-    cases hr
 
 end Http1Spec.Ref.ChunkedFacts

@@ -448,7 +448,19 @@ theorem rejected_unfinished_ok {cfg : DecoderConfig} (hS : StrictServer cfg.choi
           simp [rejected] at hr
     | complete a b c => exact absurd hsc (hu a b c)
     | inFields _ _ _ => rw [hsc] at hr; simp [rejected] at hr
-    | bareLF => rw [hsc] at hr; simp [rejected] at hr
+    | bareLF =>
+      rw [hsc] at hr
+      cases rejected_inj hr
+      have hw : wsBeforeColonB cfg.choices input = false := by
+        unfold wsBeforeColonB; rw [hsc]
+      have hnc : ¬ ∃ ext, headComplete cfg.choices (input ++ ext) := fun ⟨ext, s, f, r, h⟩ =>
+        (headOf_completable_iff cfg.choices hS.lf true input).mp ⟨ext, s, f, r, h⟩ hsc
+      have he : ErrAt cfg input conn .malformed := by
+        refine ⟨?_, fun h => hnc h.1, fun h => hnc h.2.1, fun h => hnc h.1⟩
+        rintro ⟨ext, rl, fs, ah, s, f, hsp, _⟩
+        exact hnc ⟨ext, s, f, ah, hsp.1⟩
+      exact reject_plain cfg input conn .malformed he (Or.inl rfl)
+        (noRequired_unfinished hS hpos hu conn ht hw hT) hs
 
 /-- An unfinished head that `requestOpen` rejects: the report is right. -/
 theorem rejected_unfinished_report {cfg : DecoderConfig} (hS : StrictServer cfg.choices)

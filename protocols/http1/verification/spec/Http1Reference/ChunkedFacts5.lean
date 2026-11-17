@@ -240,19 +240,20 @@ section
 variable {ch : Choices} (h : StrictLines ch)
 include h
 
-theorem tr_complete_none {sect : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
-    (c rest : Bytes) :
-    trailerRun none c (sect ++ bCR :: bLF :: rest) =
+theorem tr_complete_client {sect : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
+    (b : BodyLimits) (c rest : Bytes) :
+    trailerRun false b c (sect ++ bCR :: bLF :: rest) =
       match parseFieldsFold ls with
-      | some ts => .done c ts rest
+      | some ts => if tooLarge b sect then .broken c .trailerTooLarge else .done c ts rest
       | none => .broken c .badChunked := by
   unfold trailerRun
   rw [scan_complete h hl rest]
+  simp only [trailerPart, take_sect]
   rfl
 
-theorem tr_complete_some {sect : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
+theorem tr_complete_server {sect : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
     (b : BodyLimits) (c rest : Bytes) :
-    trailerRun (some b) c (sect ++ bCR :: bLF :: rest) =
+    trailerRun true b c (sect ++ bCR :: bLF :: rest) =
       if hasFoldB ls then .broken c .obsFold
       else if tooLarge b sect then .broken c .trailerTooLarge
       else
@@ -264,18 +265,20 @@ theorem tr_complete_some {sect : Bytes} {ls : List Bytes} (hl : Lines ch sect ls
   simp only [trailerPart, take_sect]
   rfl
 
-theorem tr_unf_none {sect tail : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
-    (ht : bLF ∉ tail) (c : Bytes) :
-    trailerRun none c (sect ++ tail) =
-      if (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) tail) = true then .more c
+theorem tr_unf_client {sect tail : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
+    (ht : bLF ∉ tail) (b : BodyLimits) (c : Bytes) :
+    trailerRun false b c (sect ++ tail) =
+      if (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) tail) = true then
+        if tooLarge b (unfPart sect tail) then .broken c .trailerTooLarge else .more c
       else .broken c .badChunked := by
   unfold trailerRun
   rw [scan_unfinished h hl ht]
-  rfl
+  simp only [part_unf]
+  cases (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) tail) <;> rfl
 
-theorem tr_unf_some {sect tail : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
+theorem tr_unf_server {sect tail : Bytes} {ls : List Bytes} (hl : Lines ch sect ls)
     (ht : bLF ∉ tail) (b : BodyLimits) (c : Bytes) :
-    trailerRun (some b) c (sect ++ tail) =
+    trailerRun true b c (sect ++ tail) =
       if tooLarge b (unfPart sect tail) then .broken c .trailerTooLarge
       else if (trailerLinesOk false ls && trailerTailOk (!ls.isEmpty) tail) = true then .more c
       else .broken c .badChunked := by
@@ -284,16 +287,16 @@ theorem tr_unf_some {sect tail : Bytes} {ls : List Bytes} (hl : Lines ch sect ls
   simp only [part_unf]
   rfl
 
-theorem tr_bare_none {sect q : Bytes} {ls : List Bytes} (hl : Lines ch sect ls) (hq : bLF ∉ q)
-    (hcr : q.getLast? ≠ some bCR) (r c : Bytes) :
-    trailerRun none c (sect ++ (q ++ bLF :: r)) = .broken c .badChunked := by
+theorem tr_bare_client {sect q : Bytes} {ls : List Bytes} (hl : Lines ch sect ls) (hq : bLF ∉ q)
+    (hcr : q.getLast? ≠ some bCR) (r : Bytes) (b : BodyLimits) (c : Bytes) :
+    trailerRun false b c (sect ++ (q ++ bLF :: r)) = .broken c .badChunked := by
   unfold trailerRun
   rw [scan_bare h hl hq hcr r]
   rfl
 
-theorem tr_bare_some {sect q : Bytes} {ls : List Bytes} (hl : Lines ch sect ls) (hq : bLF ∉ q)
+theorem tr_bare_server {sect q : Bytes} {ls : List Bytes} (hl : Lines ch sect ls) (hq : bLF ∉ q)
     (hcr : q.getLast? ≠ some bCR) (r : Bytes) (b : BodyLimits) (c : Bytes) :
-    trailerRun (some b) c (sect ++ (q ++ bLF :: r)) =
+    trailerRun true b c (sect ++ (q ++ bLF :: r)) =
       if tooLarge b (sect ++ (q ++ bLF :: r)) then .broken c .trailerTooLarge
       else .broken c .badChunked := by
   unfold trailerRun
