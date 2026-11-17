@@ -93,7 +93,8 @@ theorem actual_engine_output :
     ⟨_, _, engine_transition⟩
   intro o next h
   exact ServerAdmission.in_scope_inform_sends (pool := 0) (p := exampleServer.pools[0])
-    rfl (by decide) rfl (by decide) (by decide) h
+    rfl (by decide) rfl (by decide) (by decide)
+    (ServerAdmission.emitted_inform_has_reply rfl (by decide) engine_transition (by decide)) h
 
 private def wireReply : Dhcp.Message :=
   { request with

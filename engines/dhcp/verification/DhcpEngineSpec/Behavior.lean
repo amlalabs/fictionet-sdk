@@ -736,6 +736,15 @@ inductive ClientStep : ClientState → ClientEvent → ClientState → List (Cli
           ¬ (s.matches m ∧ (m.msgType = some .ack ∨ m.msgType = some .nak))) ∨
         (s.phase = .informing ∧ ¬ (s.matches m ∧ m.msgType = some .ack))) →
       ClientStep s (.recv m u now) s []
+  /-- Sections 3.7, 4.4.1 and 4.4.5: an ACK whose lease parameters
+  cannot describe a coherent lease cannot initialize or renew the
+  client. In particular, matching xid and hardware do not make an
+  inverted T1/T2 pair usable. Keep waiting for a usable response. -/
+  | unusableAck (s : ClientState) (m : Message) (u : Bool) (now : Nat) :
+      (s.phase = .requesting ∨ s.phase = .rebooting ∨ s.phase = .renewing ∨ s.phase = .rebinding) →
+      s.matches m → m.msgType = some .ack →
+      (¬ ∃ lease, LeaseFrom s.sentAt ((s.chosen.bind Message.serverId).getD 0) m lease) →
+      ClientStep s (.recv m u now) s []
   /-- INFORMING: a matching DHCPACK completes configuration (§4.4.3). -/
   | informAck (s : ClientState) (m : Message) (u : Bool) (now : Nat) :
       s.phase = .informing → s.matches m → m.msgType = some .ack →

@@ -13,7 +13,7 @@ package dhcpEngineSpec where
   roots := #[`DhcpEngineSpec.Satisfiable]
 
 @[default_target] lean_lib DhcpEngineSpecSemanticSatisfiable where
-  roots := #[`DhcpEngineSpec.SemanticSatisfiable]
+  roots := #[`DhcpEngineSpec.SemanticSatisfiable, `DhcpEngineSpec.InformCapacity]
 
 @[default_target] lean_lib DhcpEngineSpecServerRunSemantics where
   roots := #[`DhcpEngineSpec.ServerWire, `DhcpEngineSpec.ServerRunSemantics]
@@ -37,4 +37,6 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.SpecDone, `DhcpEngineSpec.DeclineFrame,
     `DhcpEngineSpec.TranslatedCodec, `DhcpEngineSpec.ClientSession,
     `DhcpEngineSpec.Work, `DhcpEngineSpec.AdapterPreservation,
-    `DhcpEngineSpec.WorkInputDomain]
+    `DhcpEngineSpec.WorkInputDomain,
+    `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
+    `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange]
