@@ -1,4 +1,8 @@
-import TimersSpec.TickRate
+module
+
+public import TimersSpec.TickRate
+
+@[expose] public section
 
 /-!
 # Backoff
