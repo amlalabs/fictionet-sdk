@@ -2188,6 +2188,25 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   | drainAnswer => exact ⟨_, _, .drainAnswer s⟩
   | drainIp => exact ⟨_, _, .drainIp s⟩
 
+/-- The largest octet string IP hands up or takes, and the largest size IP
+answers: the IPv4 Total Length, the IPv6 Payload Length and the UDP Length
+are 16-bit fields (RFC 791 3.1, RFC 8200 3, RFC 768 Fields; jumbograms are
+left out). -/
+def ipOctets : Nat := 65535
+
+/-- Every octet string the action's input carries is at most `limit` octets
+long. -/
+def Action.Carries (limit : Nat) : Action → Prop
+  | .ipStep (some (.datagram p)) => p.bytes.length ≤ limit ∧ p.options.length ≤ limit
+  | .ipStep (some (.icmp e)) =>
+      e.options.length ≤ limit ∧ e.originalHeader.length ≤ limit ∧ e.quoted.length ≤ limit
+  | .userStep (some (.send c)) => c.payload.length ≤ limit ∧ c.options.length ≤ limit
+  | _ => True
+
+/-- Every size GET_MAXSIZES answers is at most `limit`. -/
+def IpServices.Within (ip : IpServices) (limit : Nat) : Prop :=
+  ∀ l r t, (ip.maxSizes l r t).1 ≤ limit ∧ (ip.maxSizes l r t).2 ≤ limit
+
 /-- An implementation as the Rust API presents it.
 * `start`: `Udp::new`, on a host with these addresses and IP calls; `none`
   when it refuses the settings.
@@ -2196,18 +2215,25 @@ theorem transition_total (s : State) (a : Action) : ∃ o s', Transition s a o s
   `drainAnswer` and `drainIp` are the two `Source::next`s (answers, IP output).
 * `view`: the state this spec describes.
 * `admits`: the settings the implementation's storage holds (the Rust engine:
-  `receive_buffer / 8 + report_capacity ≤ M`). -/
+  `receive_buffer / 8 + report_capacity ≤ M`).
+* `hosts`: the IP services whose sizes the implementation's integers hold.
+* `takes`: the actions whose octet strings the implementation's buffers
+  hold. An implementation on a machine holds octet strings and sizes only up
+  to its word size, so it is asked about these; `Obligations.hostsIp` and
+  `Obligations.takesIp` keep both from leaving out anything IP can carry. -/
 structure Engine (σ : Type) where
   start : Config → List Address → IpServices → Option σ
   step : σ → Action → Observation × σ
   view : σ → State
   admits : Config → Prop
+  hosts : IpServices → Prop
+  takes : Action → Prop
 
-/-- The implementation states reachable from a start. -/
+/-- The implementation states reachable from a start by actions it takes. -/
 inductive Engine.Reachable {σ : Type} (e : Engine σ) : σ → Prop where
   | start {c : Config} {addresses : List Address} {ip : IpServices} {st : σ} :
       e.start c addresses ip = some st → e.Reachable st
-  | step {st : σ} (a : Action) : e.Reachable st → e.Reachable (e.step st a).2
+  | step {st : σ} (a : Action) : e.takes a → e.Reachable st → e.Reachable (e.step st a).2
 
 /-- Run actions in order: what each showed, and the state at the end. -/
 def Engine.run {σ : Type} (e : Engine σ) : σ → List Action → List Observation × σ
@@ -2218,39 +2244,51 @@ def Engine.run {σ : Type} (e : Engine σ) : σ → List Action → List Observa
 /-- What an implementation of the UDP engine must prove. The spec side owns
 this structure; provers do not edit it.
 * `startValid`, `startSome`: it starts exactly on the settings the spec admits
-  that its storage holds.
+  that its storage holds, on the hosts whose sizes it holds.
 * `admitsSome`, `admitsSmaller`: its storage holds some valid settings, and
   every valid setting with the same table size and no larger budgets.
+* `hostsIp`, `takesIp`: it holds every host whose sizes are within
+  `ipOctets`, and takes every action whose octet strings are: everything IP
+  can hand up, and every send IP could carry.
 * `start`: it starts in `Config.start`.
-* `refines`: from every reachable state, each step is a spec `Transition`,
-  showing the observation the spec shows. With `transition_total` the spec
-  never blocks an action; `BindResult` is the only choice. -/
+* `refines`: from every reachable state, each step it takes is a spec
+  `Transition`, showing the observation the spec shows. With
+  `transition_total` the spec never blocks an action; `BindResult` is the
+  only choice. -/
 structure Obligations {σ : Type} (impl : Engine σ) : Prop where
-  startValid : ∀ c addresses ip st, impl.start c addresses ip = some st → c.Valid ∧ impl.admits c
-  startSome : ∀ c addresses ip, c.Valid → impl.admits c → (impl.start c addresses ip).isSome = true
+  startValid : ∀ c addresses ip st, impl.start c addresses ip = some st →
+    c.Valid ∧ impl.admits c ∧ impl.hosts ip
+  startSome : ∀ c addresses ip, c.Valid → impl.admits c → impl.hosts ip →
+    (impl.start c addresses ip).isSome = true
   admitsSome : ∃ c, c.Valid ∧ impl.admits c
   admitsSmaller : ∀ c c', impl.admits c' → c.Valid → c.socketCapacity = c'.socketCapacity →
     c.receiveBuffer ≤ c'.receiveBuffer → c.reportCapacity ≤ c'.reportCapacity → impl.admits c
+  hostsIp : ∀ ip, ip.Within ipOctets → impl.hosts ip
+  takesIp : ∀ a, a.Carries ipOctets → impl.takes a
   start : ∀ c addresses ip st, impl.start c addresses ip = some st →
     impl.view st = c.start addresses ip
-  refines : ∀ st a, impl.Reachable st →
+  refines : ∀ st a, impl.Reachable st → impl.takes a →
     Transition (impl.view st) a (impl.step st a).1 (impl.view (impl.step st a).2)
 
-/-- From a reachable state, every list of actions is a spec `Run`, showing
-what the implementation showed. -/
+/-- From a reachable state, every list of actions the implementation takes
+is a spec `Run`, showing what the implementation showed. -/
 theorem Obligations.run_refines {σ : Type} {impl : Engine σ} (h : Obligations impl) :
-    ∀ («as» : List Action) (st : σ), impl.Reachable st →
+    ∀ («as» : List Action) (st : σ), impl.Reachable st → (∀ a ∈ «as», impl.takes a) →
       Run (impl.view st) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2)
-  | [], _, _ => .nil _
-  | a :: «as», st, hr => .cons (h.refines st a hr) (h.run_refines «as» _ (.step a hr))
+  | [], _, _, _ => .nil _
+  | a :: «as», st, hr, taken =>
+    .cons (h.refines st a hr (taken a (List.mem_cons_self ..)))
+      (h.run_refines «as» _ (.step a (taken a (List.mem_cons_self ..)) hr)
+        (fun x hx => taken x (List.mem_cons_of_mem _ hx)))
 
-/-- From a start, every list of actions is a spec `Run` from `Config.start`. -/
+/-- From a start, every list of actions the implementation takes is a spec
+`Run` from `Config.start`. -/
 theorem Obligations.start_run {σ : Type} {impl : Engine σ} (h : Obligations impl) {c : Config}
     {addresses : List Address} {ip : IpServices} {st : σ} (hs : impl.start c addresses ip = some st)
-    («as» : List Action) :
+    («as» : List Action) (taken : ∀ a ∈ «as», impl.takes a) :
     Run (c.start addresses ip) «as» (impl.run st «as»).1 (impl.view (impl.run st «as»).2) := by
   rw [← h.start c addresses ip st hs]
-  exact h.run_refines «as» st (.start hs)
+  exact h.run_refines «as» st (.start hs) taken
 
 /-- The obligations can be met together: an engine that runs the spec itself,
 taking any allowed transition, meets them. -/
@@ -2260,13 +2298,16 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
             step := fun s a => (Classical.choose (transition_total s a),
               Classical.choose (Classical.choose_spec (transition_total s a)))
             view := id
-            admits := fun _ => True }, ?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, ?_, ?_⟩
+            admits := fun _ => True
+            hosts := fun _ => True
+            takes := fun _ => True },
+    ?_, ?_, ?_, fun _ _ _ _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial, ?_, ?_⟩
   · intro c addresses ip st h
     dsimp only at h
     split at h
-    · rename_i hv; exact ⟨hv, trivial⟩
+    · rename_i hv; exact ⟨hv, trivial, trivial⟩
     · cases h
-  · intro c addresses ip hv _
+  · intro c addresses ip hv _ _
     simp [hv]
   · exact ⟨Config.mk 0 1 (PortRange.mk 49152 65535 (by decide) (by decide)) false false 65535,
       Nat.one_pos, trivial⟩
@@ -2275,7 +2316,7 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
     split at h
     · cases h; rfl
     · cases h
-  · intro st a _
+  · intro st a _ _
     exact Classical.choose_spec (Classical.choose_spec (transition_total st a))
 
 /-- The interface's IP facts on the example: a unicast datagram names its
