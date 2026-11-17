@@ -187,6 +187,54 @@ theorem tick_total (src : IssSource) (s : Engine) (elapsed : Nat)
   obtain ⟨next, run⟩ := timer_enabled s (s.tcb.now + elapsed) (Nat.le_add_right _ _)
   exact ⟨next, .tick s next elapsed batch run, timerAdvance_now run⟩
 
+/-- Every capacity-valid state has a real next transition. Pending output
+is returned first; otherwise a reception batch finishes, or a positive
+tick advances the clock. This is absence of a stuck public relation, not
+fair scheduling, eventual byte delivery, or the stack's Free property. -/
+theorem engine_progress (src : IssSource) (s : Engine) (fits : s.Fits) :
+    ∃ input observation next, EngineStep src s input observation next ∧ next ≠ s ∧
+      ((∃ output, observation = .ip (some output)) ∨
+        (∃ output, observation = .user (some output)) ∨
+        (input = .event .finishBatch ∧ s.tcb.batchPending = true ∧
+          next.tcb.batchPending = false) ∨
+        (input = .tick 1 ∧ next.tcb.now = s.tcb.now + 1)) := by
+  cases ip : s.ipQueue with
+  | cons output rest =>
+    obtain ⟨taken, shorter⟩ := nonempty_ip_progress src s output rest ip
+    refine ⟨.drainIp, .ip (some output), _, taken, ?_, .inl ⟨output, rfl⟩⟩
+    intro same
+    rw [same] at shorter
+    exact Nat.lt_irrefl _ shorter
+  | nil =>
+    cases user : s.userQueue with
+    | cons output rest =>
+      obtain ⟨taken, shorter⟩ := nonempty_user_progress src s output rest user
+      refine ⟨.drainUser, .user (some output), _, taken, ?_, .inr (.inl ⟨output, rfl⟩)⟩
+      intro same
+      rw [same] at shorter
+      exact Nat.lt_irrefl _ shorter
+    | nil =>
+      cases batch : s.tcb.batchPending with
+      | true =>
+        obtain ⟨next, taken, clear, _, changed⟩ := pendingBatch_progress src s fits batch
+        exact ⟨.event .finishBatch, .none, next, taken, changed,
+          .inr (.inr (.inl ⟨rfl, rfl, clear⟩))⟩
+      | false =>
+        obtain ⟨next, taken, time⟩ := tick_total src s 1 batch
+        refine ⟨.tick 1, .none, next, taken, ?_, .inr (.inr (.inr ⟨rfl, time⟩))⟩
+        intro same
+        rw [same] at time
+        exact Nat.ne_of_lt (Nat.lt_succ_self _) time
+
+/-- The public run invariant supplies the capacity premise at every point.
+The resulting transition changes state; an empty drain cannot witness it. -/
+theorem run_progress {src : IssSource} (r : Run src) (n : Nat) :
+    ∃ input observation next,
+      EngineStep src (r.state n) input observation next ∧ next ≠ r.state n := by
+  obtain ⟨input, observation, next, taken, changed, _⟩ :=
+    engine_progress src (r.state n) (run_fits r n)
+  exact ⟨input, observation, next, taken, changed⟩
+
 theorem timerWake_spec {s : Engine} {moment : Tick} (wake : timerWake s = some moment) :
     s.tcb.batchPending = false ∧
     ∃ deadline choice, nextDeadline s.tcb = some deadline ∧
@@ -281,6 +329,8 @@ theorem late_tick (src : IssSource) :
 #print axioms poll_at_time_effects
 #print axioms timerAdvance_outputs
 #print axioms tick_total
+#print axioms engine_progress
+#print axioms run_progress
 #print axioms timerWake_service
 #print axioms timerWake_blocked
 #print axioms timerWake_due
