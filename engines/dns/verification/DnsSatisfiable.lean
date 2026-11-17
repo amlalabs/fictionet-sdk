@@ -144,11 +144,9 @@ theorem modelDeliver_delivers (route : Route) (b : Bytes) :
   cases hd : Dns.decodeWith receiverProfile b with
   | ok m => exact ⟨rfl, hd, rfl⟩
   | error e =>
-    refine ⟨rfl, ⟨e, hd⟩, rfl, ?_, ?_, rfl⟩
+    refine ⟨rfl, ⟨e, hd⟩, rfl, rfl, ?_, ?_, rfl⟩
     · intro hc
-      refine ⟨by simp [hc], ?_⟩
-      intro qs hqs
-      simp [hqs]
+      simp [hc]
     · intro hc _
       simp [hc]
 
@@ -1253,7 +1251,7 @@ theorem deliver_cut (h : Obligations impl host) :
     rw [he] at hm
     cases hm
   | malformed r f =>
-    obtain ⟨rfl, _, hh, _, _, hopt⟩ := hd
+    obtain ⟨rfl, _, hh, _, _, _, hopt⟩ := hd
     refine ⟨f, rfl, ?_, ?_⟩
     · rw [hh]; decide
     · rw [hopt]; decide +kernel
