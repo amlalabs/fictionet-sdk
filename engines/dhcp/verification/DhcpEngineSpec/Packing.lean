@@ -18,12 +18,43 @@ theorem bad_fits : Fits message 576 := by
   refine ⟨⟨[(53, 1), (1, 1)], [], []⟩, ?_⟩
   decide
 
-theorem bad_config_sound {c : ServerConfig} (h : c.Sound) :
-    ({ c with explicitDefaults := [bad] } : ServerConfig).Sound := by
+/-- Freeze the former setup predicate: it checked option codes but not
+whether the configured value could obey that option's RFC rule. -/
+def FormerSound (c : ServerConfig) : Prop :=
+  2 ≤ c.outputCapacity ∧ 0 < c.offerMilliseconds ∧ c.addresses ≠ [] ∧
+  (∀ p ∈ c.pools, ∀ a ∈ p.addresses, a ≠ 0 ∧ onSubnet p a = true) ∧
+  (∀ p ∈ c.pools, Dhcp.durLe p.defaultLease p.maximumLease ∧
+    (∀ n, p.defaultLease = .seconds n → 0 < n) ∧
+    (∀ n, p.maximumLease = .seconds n → 0 < n)) ∧
+  (∀ entry ∈ c.clientLeaseDurations, ∀ n, entry.2 = .seconds n → 0 < n) ∧
+  (∀ entry ∈ c.interfacePools ++ c.relayPools, entry.2 < c.pools.length) ∧
+  (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
+    ∀ a ∈ entry.2, a ∈ c.addresses) ∧
+  (∀ i, i < c.pools.length → ∃ addresses, (i, addresses) ∈ c.reachableIdentifiers) ∧
+  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
+
+theorem former_bad_config_sound {c : ServerConfig} (h : FormerSound c) :
+    FormerSound ({ c with explicitDefaults := [bad] } : ServerConfig) := by
   rcases h with ⟨hc, ht, ha, hp, hl, hd, hi, hr, he, _⟩
   exact ⟨hc, ht, ha, hp, hl, hd, hi, hr, he, by
     change ∀ p ∈ [bad], configurationCode p.code = true
     decide⟩
+
+theorem bad_not_valid : ¬ bad.Valid := by
+  rintro ⟨kind, bytes, code, value⟩
+  have actual : Dhcp.kindOf bad.code = some .addr := rfl
+  rw [actual] at code
+  cases code
+  simp only [Dhcp.Kind.decode, Value.toWire, bad] at value
+  split at value <;> cases value
+
+/-- The corrected setup predicate rejects the former counterexample;
+the protocol's mask rule, encoding contract and receive rules are unchanged. -/
+theorem bad_config_rejected (c : ServerConfig) :
+    ¬ ({ c with explicitDefaults := [bad] } : ServerConfig).Sound := by
+  intro sound
+  have valid := sound.2.2.2.2.2.2.2.2.2.2 bad (by simp) (by decide)
+  exact bad_not_valid valid
 
 private theorem no_flag_mask (w : Dhcp.Message) :
     bad ∉ Interface.parametersOfWire w := by
@@ -87,9 +118,9 @@ private def config : ServerConfig := {
   classParameters := []
   subnetParameters := [] }
 
-private theorem config_sound : config.Sound := by
+private theorem former_config_sound : FormerSound config := by
   have hc : configurationCode 1 = true := by decide
-  simp [ServerConfig.Sound, config, pool, Dhcp.durLe, bad, hc]
+  simp [FormerSound, config, pool, Dhcp.durLe, bad, hc]
 
 private def request : Received := {
   message := {
@@ -151,24 +182,39 @@ private theorem reply_receive (r : Entropy) :
   · exact reply_allowed
   · exact (informRoute request.message reply request.directUnicastPossible dest rfl).mpr rfl
 
-/-- An actual enabled server run under a sound configuration produces a
-reply that no conforming wire message can mean. The ordinary INFORM
-requests a subnet mask; the configured parameter has the wrong value kind. -/
+/-- The former setup predicate allowed this actual server transition,
+whose reply has no conforming datagram. The current sound setup rejects
+the configuration; no message or encoder rule has been weakened. -/
 theorem required_reply_without_datagram (r : Entropy) :
-    ServerRun config r 0 [] [] [.receive request] [.consumed]
+    FormerSound config ∧ ServerTransition config r {} (.receive request) .consumed
       { outputs := [.send ⟨reply, dest⟩] } ∧
     ∀ wireRequest, ¬ ∃ o, Interface.ServerDatagram wireRequest reply dest o := by
-  refine ⟨?_, ?_⟩
-  · exact .append (.nil config_sound (by simp [DatabaseSound]))
-      (.receive (reply_receive r) rfl (by decide))
+  refine ⟨former_config_sound, ?_, ?_⟩
+  · exact .receive (reply_receive r) rfl (by decide)
   · intro wireRequest
     rintro ⟨o, w, s, hw, _⟩
     exact bad_not_means (by simp [reply]) w hw.1
 
+theorem valid_mask : (⟨1, .addr 0xffffff00⟩ : Parameter).Valid :=
+  ⟨.addr, [255, 255, 255, 0], rfl, by decide⟩
+
+theorem malformed_restored_mask_rejected (now : Nat) (committed : List Binding)
+    (unavailable : List Dhcp.IPv4) (binding : Binding)
+    (member : binding ∈ committed) (configured : bad ∈ binding.parameters) :
+    ¬ DatabaseSound now committed unavailable := by
+  intro sound
+  exact bad_not_valid (sound.2.2 binding member bad configured (by decide))
+
 #print axioms bad_fits
-#print axioms bad_config_sound
+#print axioms former_bad_config_sound
+#print axioms bad_not_valid
+#print axioms bad_config_rejected
 #print axioms fits_without_datagram
 #print axioms required_reply_without_datagram
 #print axioms conforming_request
+#print axioms valid_mask
+#print axioms malformed_restored_mask_rejected
+#print axioms Interface.valueOfWire_toWire
+#print axioms Interface.parametersOfWire_valid
 
 end DhcpEngineSpec.Packing

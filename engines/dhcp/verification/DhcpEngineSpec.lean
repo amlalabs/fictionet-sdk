@@ -174,6 +174,22 @@ inductive Value where
   | nodeType (n : NodeType)
   deriving DecidableEq, Repr
 
+/-- RFC 2132 sections 3 through 9: the corresponding protocol value.
+The option's code still determines whether this value is valid. -/
+def Value.toWire : Value → Dhcp.Value
+  | .addr a => .addr a
+  | .addrs addresses => .addrs addresses
+  | .addrPairs pairs => .addrPairs pairs
+  | .i32 n => .i32 n
+  | .u32 n => .u32 n
+  | .u16 n => .u16 n
+  | .u8 n => .u8 n
+  | .flag b => .flag b
+  | .text bytes => .text bytes
+  | .opaque bytes => .opaque bytes
+  | .u16s numbers => .u16s numbers
+  | .nodeType kind => .nodeType kind
+
 /-- RFC 2132 sections 3 through 9: a validated decoded option and its code. -/
 structure Parameter where
   code : UInt8
@@ -196,6 +212,12 @@ def catalogParameters (lookup : Nat → Option DhcpHostDefaults.Value) : List Pa
 def configurationCode (c : UInt8) : Bool :=
   c != 0 && c != 255 &&
   !(List.range 12 |>.map (fun n => UInt8.ofNat (50 + n))).contains c
+
+/-- A configured option obeys its actual RFC 2132 length and value rules,
+using the protocol decoder rather than a second table of engine rules.
+This imposes no limit on the number of trusted configuration entries. -/
+def Parameter.Valid (p : Parameter) : Prop :=
+  ∃ kind bytes, Dhcp.kindOf p.code = some kind ∧ kind.decode bytes = some p.value.toWire
 
 /-- RFC 2132 sections 2, 3.14 through 3.20, 8.1, 8.8, 8.11, 9.4 and 9.5:
 text has already had trailing NUL octets removed by the protocol layer. -/
@@ -1175,7 +1197,10 @@ def ServerConfig.Sound (c : ServerConfig) : Prop :=
   (∀ entry ∈ c.reachableIdentifiers, entry.2 ≠ [] ∧
     ∀ a ∈ entry.2, a ∈ c.addresses) ∧
   (∀ i, i < c.pools.length → ∃ «as», (i, «as») ∈ c.reachableIdentifiers) ∧
-  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true)
+  (∀ p ∈ c.explicitDefaults, configurationCode p.code = true) ∧
+  (∀ p ∈ c.explicitDefaults ++ c.clientParameters.flatMap (·.2) ++
+      c.classParameters.flatMap (·.2) ++ c.subnetParameters.flatMap (·.2),
+    configurationCode p.code = true → p.Valid)
 
 /-- RFC 2131 sections 4.1 and 4.3.1: lower-layer packet context. The actual
 receiving interface address determines a direct client's subnet. -/
@@ -1812,9 +1837,10 @@ Section 4.3.3 quarantine prevents new allocation; it need not revoke a
 different client's unexpired lease. Such a marked binding is restorable. -/
 def DatabaseSound (now : Nat) (committed : List Binding) (_unavailable : List IPv4) : Prop :=
   (committed.map (·.key)).Nodup ∧
-  ∀ b ∈ committed, b.active = true → reached now b.expires = false →
+  (∀ b ∈ committed, b.active = true → reached now b.expires = false →
     ∀ other ∈ committed, other.active = true →
-      reached now other.expires = false → other.address = b.address → other.key = b.key
+      reached now other.expires = false → other.address = b.address → other.key = b.key) ∧
+  (∀ b ∈ committed, ∀ p ∈ b.parameters, configurationCode p.code = true → p.Valid)
 
 /-- RFC 2131 sections 3 and 4: accepted executions start with an actual
 committed database, retain the clock epoch, and consume one entropy source. -/
@@ -2093,6 +2119,32 @@ def parametersOfWire (m : Dhcp.Message) : List Parameter :=
   (List.range 256).filterMap fun n =>
     let c := UInt8.ofNat n
     if configurationCode c then ((m.value c).bind valueOfWire).map (Parameter.mk c) else none
+
+theorem valueOfWire_toWire {wire : Dhcp.Value} {value : Value}
+    (parsed : valueOfWire wire = some value) : value.toWire = wire := by
+  cases wire <;> simp only [valueOfWire] at parsed <;> cases parsed <;> rfl
+
+/-- The new configuration validity condition is the same value rule
+already enforced on received parameters by the protocol projection. -/
+theorem parametersOfWire_valid {m : Dhcp.Message} {p : Parameter}
+    (member : p ∈ parametersOfWire m) : p.Valid := by
+  simp only [parametersOfWire, List.mem_filterMap] at member
+  obtain ⟨n, _, projected⟩ := member
+  split at projected
+  · obtain ⟨value, parsed, equal⟩ := Option.map_eq_some_iff.mp projected
+    obtain ⟨wire, decoded, projectedValue⟩ := Option.bind_eq_some_iff.mp parsed
+    cases equal
+    have inverse := valueOfWire_toWire projectedValue
+    unfold Dhcp.Message.value at decoded
+    cases bytes : m.opts (UInt8.ofNat n) with
+    | none => simp [bytes] at decoded
+    | some payload =>
+      cases kind : Dhcp.kindOf (UInt8.ofNat n) with
+      | none => simp [bytes, kind] at decoded
+      | some k =>
+        refine ⟨k, payload, kind, ?_⟩
+        simpa only [bytes, kind, inverse] using decoded
+  · cases projected
 
 /-- RFC 2131 Table 1: 'sname' and 'file' text, already cut at its NUL by
 the protocol; empty when the field holds options (RFC 2132 §9.3). -/
