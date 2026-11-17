@@ -39,6 +39,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
 | 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
+| 9293 §3.10.7.4; 5961 §7 | A challenge ACK is sent unless the ACK throttling mechanism withholds it; the segment is dropped either way | `ChallengeOk`, `LocalConfig.ackThrottle` |
 | 9293 §3.10.7.4 | A SYN before the window is trimmed off and does not reach the fourth check | `synInWindow`, `SyncedActionOk` |
 | 9293 §3.10.7.4 | When enabled, reject ACKs outside the mitigation range | `SyncedActionOk`, `LocalConfig.rfc5961Ack` |
 | 7323 §2.2 | Enable scaling only after bilateral offers | `AgreedOk`, `rcvShiftNow`, `sndShiftNow` |
@@ -1533,6 +1534,10 @@ structure LocalConfig where
   /-- MAX.SND.WND hard-coded "to a maximum permissible window value" in place
   of the largest window received (§3.10.7.4 fifth check). -/
   maxSndWndCap : Option Nat
+  /-- It implements the RFC 5961 §7 ACK throttling mechanism (SHOULD), so a
+  challenge ACK of the second or fourth check may be withheld
+  (`ChallengeOk`). -/
+  ackThrottle : Bool := false
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -2177,6 +2182,16 @@ def synInWindow (a : Agreed) (p : List Event) (x : Rx) : Bool :=
       | some r => inRange32 r.1 r.2 x.seg.header.seq
       | none => false
 
+/-- RFC 5961 §7 and RFC 9293 §3.10.7.4, second and fourth checks ("Note
+that RFC 5961 and Errata ID 4772 contain additional considerations for ACK
+throttling in an implementation"): a challenge ACK is sent, or, on a stack
+with the ACK throttling mechanism ("An implementation SHOULD include an ACK
+throttling mechanism"), withheld, and the segment is dropped either way.
+How many challenge ACKs go out in an interval is the engine's rule
+(`TcpSpec.challenge`); here a throttled challenge is the silent drop. -/
+def ChallengeOk (cfg : LocalConfig) (act : RxAction) : Prop :=
+  act = .replyAck ∨ (cfg.ackThrottle = true ∧ act = .dropSilent)
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through), from the second check on.
@@ -2217,9 +2232,9 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
   if f.rst = true then
     if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
       if rstInCurrentWindow 0 x.d.rcvWnd ((s.header.seq - x.d.rcvNxt).toNat : Int)
-      then act = .replyAck else act = .dropSilent
+      then ChallengeOk cfg act else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
-  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then act = .replyAck
+  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg act
   else if f.syn = true ∧ synInWindow a p x = true then
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
@@ -2271,6 +2286,10 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   through `SyncedActionOk`. With reset mitigation, an RST uses that
   definition's current-window validation independently of `inWindow`,
   including an exact RST at zero window (RFC 5961 section 3.2).
+  With the SYN mitigation, a SYN outside a passive SYN-RECEIVED gets the
+  challenge ACK "irrespective of the sequence number" (RFC 5961 section
+  4.2), so out of the window too its ACK is a challenge ACK, which the
+  throttle of section 7 may withhold (`ChallengeOk`).
   In TIME-WAIT a new <SYN> may reopen the
   connection (MAY-2).
 
@@ -2307,6 +2326,8 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
        else if x.d.inWindow = true then SyncedActionOk cfg a p x x.d.action
        else
          x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
+         (f.syn = true ∧ f.rst = false ∧ cfg.rfc5961Syn = true ∧
+           (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk cfg x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧ SyncedActionOk cfg a p x x.d.action))
 
 /-- The reply an arriving segment owes, if any: the ACK or reset its action

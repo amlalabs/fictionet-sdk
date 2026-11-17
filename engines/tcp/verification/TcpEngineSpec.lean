@@ -155,7 +155,10 @@ decoded arrivals and ICMP errors from IP; path-size notifications; and tick
 inputs advancing time in milliseconds. Dispatch and delivery are internal
 engine service events, subject to the duties in Conforms. EngineStep appends
 IP requests and application results to FIFO queues; drains remove their heads.
-TimerAdvance processes every elapsed deadline during a tick.
+The queues are bounded by the engine's capacities: an event whose result
+does not fit is not taken, and stays with the neighbor that offered it.
+TimerAdvance processes every elapsed deadline during a tick, except a
+deadline whose output has no place, which stays due.
 
 Segment, Header, Flags, TcpOption and SackBlock have the fields and numeric
 types of protocols/tcp/verification/spec/TcpProtoSpec.lean. The codec owns checksums,
@@ -2413,13 +2416,32 @@ inductive IpOutput where
   deriving DecidableEq
 
 /-- RFC 9293 section 3.9: one bound connection, with persistent FIFO output
-    queues. The host owns socket selection and connection names. -/
+    queues. The host owns socket selection and connection names. The
+    capacities are settings: how many IP requests and application results
+    the engine holds before it stops taking input, and the room it keeps
+    while a batch of arrivals is pending for what the arrival ending the
+    batch sends (`Engine.Fits`). -/
 structure Engine where
   pair : SocketPair
   tcb : Tcb
   ipQueue : List IpOutput := []
   userQueue : List Effect := []
   previousTimeWait : Option Tcb := none
+  ipCapacity : Nat := 256
+  userCapacity : Nat := 256
+  batchReserve : Nat := 16
+
+/-- The engine holds no more output than its capacities. Segments deferred
+    to the end of a batch of arrivals (RFC 9293 section 3.10.7.4, MUST-59)
+    are output it holds, and only the arrival ending the batch releases
+    them, so while a batch is pending the engine keeps `batchReserve` places
+    free for what that arrival sends. An input whose result does not fit is
+    not taken (`EngineStep`): it stays with the neighbor that offered it,
+    and to TCP an arrival left there is a segment not yet received. -/
+abbrev Engine.Fits (e : Engine) : Prop :=
+  e.ipQueue.length + e.tcb.deferredSegments.length +
+      (if e.tcb.batchPending then e.batchReserve else 0) ≤ e.ipCapacity ∧
+    e.userQueue.length ≤ e.userCapacity
 
 /-- RFC 9293 sections 3.9 and 3.10: enqueue every result exactly once.
     Congestion control and timestamps were processed before queueing.
@@ -2458,7 +2480,11 @@ def enqueue (before : Engine) (result : Tcb × List Effect) : Engine :=
 /-- RFC 9293 section 3.10.8: all elapsed deadlines are processed, in time
     order, before a tick returns. Each recursive step is an actual poll of
     the same transition function; no unconstrained post-state is admitted.
-    Rational deadlines are internal; external elapsed time is milliseconds. -/
+    Rational deadlines are internal; external elapsed time is milliseconds.
+    A timer whose output has no place under any allowed choice is not fired
+    (`blocked`): the clock still reaches the tick's time, the deadline stays
+    due, and the next tick with room fires it at that tick's start. A timer
+    is late only while the engine's own output queues are full. -/
 def nextDeadline (t : Tcb) : Option Rat :=
   (deadlines t).foldl (fun acc d => some (min (acc.getD d) d)) none
 
@@ -2472,7 +2498,14 @@ inductive TimerAdvance : Engine → Rat → Engine → Prop where
       (elapsed : max s.tcb.now deadline ≤ target)
       (choice : Allowed s.tcb c)
       (result : next = enqueue s (step s.tcb c (max s.tcb.now deadline) .poll))
+      (room : next.Fits)
       (rest : TimerAdvance next target last) : TimerAdvance s target last
+  | blocked (s : Engine) (target deadline : Rat)
+      (earliest : nextDeadline s.tcb = some deadline)
+      (elapsed : max s.tcb.now deadline ≤ target)
+      (full : ∀ c, Allowed s.tcb c →
+        ¬(enqueue s (step s.tcb c (max s.tcb.now deadline) .poll)).Fits) :
+      TimerAdvance s target { s with tcb := advance s.tcb target }
 
 /-- RFC 9293 sections 3.9 and 3.10: user and IP events use the existing
     clock. Dispatch and delivery are internal service events; the engine
@@ -2498,13 +2531,18 @@ def Event.freshIss (src : IssSource) (now : Rat) : Event → Prop
   | _ => True
 
 /-- RFC 9293 sections 3.9 and 3.10: the public sans-I/O transition relation.
-    A tick may contain arbitrarily many timer firings and never skips one.
+    A tick may contain arbitrarily many timer firings and skips one only
+    while its output has no place (`TimerAdvance.blocked`).
     Queued input batches must be serviced before ticks or other events,
-    as required by the batch premises. Output draining changes only its queue. -/
+    as required by the batch premises. An event is taken only when its
+    result fits the output capacities (`Engine.Fits`); otherwise there is
+    no transition and the event stays with whoever offered it. Output
+    draining changes only its queue. -/
 inductive EngineStep (src : IssSource) : Engine → Input → Observation → Engine → Prop where
   | event (s : Engine) (e : Event) (c : Choice)
       (choice : Allowed s.tcb c) (iss : e.freshIss (src.forPair s.pair) s.tcb.now)
-      (batch : s.tcb.batchPending = false ∨ ∃ a iss, e = .segment a iss) :
+      (batch : s.tcb.batchPending = false ∨ ∃ a iss, e = .segment a iss)
+      (room : (enqueue s (step s.tcb c s.tcb.now e)).Fits) :
       EngineStep src s (.event e) .none (enqueue s (step s.tcb c s.tcb.now e))
   | tick (s last : Engine) (milliseconds : Nat)
       (batch : s.tcb.batchPending = false)
@@ -3805,6 +3843,7 @@ example (source : IssSource) :
     ¬EngineStep source rfcBefore (.event .passiveOpen) .none rfcForged := by
   constructor
   · exact .event rfcBefore .passiveOpen {} (by simp [Allowed]) (by trivial) (Or.inl rfl)
+      (by decide +kernel)
   · intro forged
     cases forged
 
