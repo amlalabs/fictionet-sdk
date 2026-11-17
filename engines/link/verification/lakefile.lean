@@ -9,3 +9,13 @@ package linkEngineSpec where
 @[default_target] lean_lib LinkEngineSpec
 
 @[default_target] lean_lib Capacity
+
+@[default_target] lean_lib WorkCapacity
+
+@[default_target] lean_lib TimerCapacity
+
+@[default_target] lean_lib QueueCapacity
+
+@[default_target] lean_lib WireCapacity
+
+@[default_target] lean_lib ReceiveCapacity
