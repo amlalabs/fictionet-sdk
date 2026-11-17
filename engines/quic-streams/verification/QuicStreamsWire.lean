@@ -41,12 +41,12 @@ theorem wireFields_streamStep {s t : Stream} {a : Action} {out : List Effect}
     refine ⟨?_, w.sendError, w.receiveError, w.resetRequested⟩
     intro size h
     simp only [Option.some.injEq] at h
-    have := b.reserved
+    have := b.sendBound.2
     have := b.peerLimitBound
     omega
   case reset =>
     apply wireFields_resetSend w
-    · have := b.emittedBelow; have := b.reserved; have := b.peerLimitBound; omega
+    · have := b.emittedBelow; have := b.sendBound.2; have := b.peerLimitBound; omega
     · assumption
   case stop => exact ⟨w.finalSize, w.sendError, by assumption, w.resetRequested⟩
   case discard => exact ⟨w.finalSize, w.sendError, by assumption, w.resetRequested⟩
@@ -177,7 +177,7 @@ theorem wireFields_receiveFrame {c : Choice} {m n : Machine} {f : Frame}
         have sw := pw id s member
         have emittedBound : s.emitted < bound := by
           have sb := pb.streams id s member
-          have := sb.emittedBelow; have := sb.reserved; have := sb.peerLimitBound; omega
+          have := sb.emittedBelow; have := sb.sendBound.2; have := sb.peerLimitBound; omega
         split at h
         · simp only [Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, -⟩ := h
@@ -324,7 +324,7 @@ theorem wireFields_lose {m : Machine} (w : WireFieldsHeld m) (b : Bounded m) (f 
         · apply wireFields_replace w
           apply wireFields_resetSend
           · exact ⟨sw.finalSize, sw.sendError, sw.receiveError, sw.resetRequested⟩
-          · have := sb.emittedBelow; have := sb.reserved; have := sb.peerLimitBound
+          · have := sb.emittedBelow; have := sb.sendBound.2; have := sb.peerLimitBound
             dsimp only
             omega
           · cases chosen : s.resetRequested with
@@ -685,7 +685,7 @@ theorem lose_wire_shape (m : Machine) (f g : Frame)
       · simp at wire
 
 theorem stream_emitted_bound {s : Stream} (b : StreamBounded s) : s.emitted < bound := by
-  have := b.emittedBelow; have := b.reserved; have := b.peerLimitBound
+  have := b.emittedBelow; have := b.sendBound.2; have := b.peerLimitBound
   omega
 
 theorem resetFrame_wellFormed {s : Stream} (w : WireFields s) (emittedBound : s.emitted < bound)
@@ -711,7 +711,7 @@ theorem streamStep_wire_wellFormed {s t : Stream} {a : Action} {out : List Effec
   case reset =>
     apply resetFrame_wellFormed
     · apply wireFields_resetSend w
-      · have := b.emittedBelow; have := b.reserved; have := b.peerLimitBound; omega
+      · have := b.emittedBelow; have := b.sendBound.2; have := b.peerLimitBound; omega
       · assumption
     · change s.emitted < bound
       exact stream_emitted_bound (s := s) b
