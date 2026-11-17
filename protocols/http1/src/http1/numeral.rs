@@ -65,6 +65,20 @@ impl Numeral {
         self.most
     }
 
+    /// Whether digits were read and the value is past the limit: no later
+    /// digit changes the numeral.
+    #[inline]
+    pub(super) fn settled(&self) -> bool {
+        self.seen & self.over
+    }
+
+    /// Whether the value is zero, digits read or not: a zero sets it to zero
+    /// with a digit read, and later zeros leave it so.
+    #[inline]
+    pub(super) fn zeroable(&self) -> bool {
+        !self.over & (self.value == 0)
+    }
+
     /// Appends one digit of `base`.
     #[inline]
     pub(super) fn push(&mut self, digit: u64, base: u64) {
