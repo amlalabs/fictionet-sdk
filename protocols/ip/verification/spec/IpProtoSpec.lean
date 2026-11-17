@@ -566,7 +566,9 @@ def ipv4OptionErrors (pos : Nat) : RawOption → List Ipv4Error
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ (ptr - 5) % entry ≠ 0 then
           [.optionBadPointer (pos + 2)] else []) ++
         (if flagOk ∧ ptr ≥ 5 ∧ ptr ≤ len ∧ ptr + entry - 1 > len then
-          [.optionNoRoom (pos + 2)] else [])
+          [.optionNoRoom (pos + 2)] else []) ++
+        (if len < ptr ∧ byteAt d 1 / 16 = 15 then
+          [.optionBadFlag (pos + 3)] else [])
     else if t = 131 ∨ t = 137 ∨ t = 7 then
       if len < 3 then [.optionBadLength (pos + 1)]
       else

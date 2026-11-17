@@ -5,8 +5,8 @@ import IpEngineSpec
 Spec-only; this file imports no translation. It gives a plain Lean model of an
 IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). This does not cover the
-protocol host contracts omitted by those structures; `run_input_disagreement`
-exhibits their incompatible receive interpretations. It also does not meet
+protocol host contracts omitted by those structures. `run_input_rejected`
+checks the corrected shared route-option interpretation. It also does not meet
 the retained-state bound or mandatory ESP framing requirements:
 `IpSpec.Interface.no_discard_bound` rules out a discard bound for every engine
 satisfying the current obligations, and `shortEsp_sent` emits octets that
@@ -88,12 +88,23 @@ theorem frame_error_options (pos : Nat) (l : Bytes) (e : Ipv4Error)
 
 theorem option_errors_options (pos : Nat) (r : RawOption) (e : Ipv4Error)
     (h : e ∈ ipv4OptionErrors pos r) : v4HeaderLevel e = false := by
-  cases e <;> simp only [v4HeaderLevel, Bool.true_eq_false] <;>
-    (unfold ipv4OptionErrors at h
-     split at h
-     · simp at h
-     · simp only at h
-       split_ifs at h <;> simp_all)
+  cases r with
+  | single => simp [ipv4OptionErrors] at h
+  | tlv t len d =>
+    simp only [ipv4OptionErrors] at h
+    split at h
+    · split at h
+      · simp_all [v4HeaderLevel]
+      · simp only [List.mem_append] at h
+        rcases h with (((h | h) | h) | h) | h <;>
+          split at h <;> simp_all [v4HeaderLevel]
+    · split at h
+      · split at h
+        · simp_all [v4HeaderLevel]
+        · simp only [List.mem_append] at h
+          rcases h with ((h | h) | h) | h <;>
+            split at h <;> simp_all [v4HeaderLevel]
+      · split at h <;> simp_all [v4HeaderLevel]
 
 theorem interpretAll_error (items : List (Nat × RawOption)) (e : Ipv4Error)
     (h : interpretAll items = .error e) :
@@ -876,24 +887,18 @@ theorem run_public_take_refused (state : IpSpec.Config × IpSpec.Machine) :
     engine.submit state .takeReceived = none ∧
     engine.submit state .takeTransmitted = none := ⟨rfl, rfl⟩
 
-/-- All current obligation fields hold, yet the input operation delivers
-octets rejected by the codec. This is an actual call of the witness engine,
-not a selection of a transition that the engine might never take. -/
-theorem run_input_disagreement :
-    engine.input
+/-- Actual input calls cannot deliver the previously accepted malformed
+Record Route packet. The codec rejects the same packet. -/
+theorem run_input_rejected (after : IpSpec.Config × IpSpec.Machine)
+    (taken : engine.input
       (IpSpec.Interface.shortRecordRouteConfig,
         IpSpec.Interface.start IpSpec.Interface.shortRecordRouteConfig 0)
-      (.ipv4 IpSpec.Interface.shortRecordRoute false) =
-      some (IpSpec.Interface.shortRecordRouteConfig,
-        IpSpec.Interface.shortRecordRouteDelivered
-          (IpSpec.Interface.start IpSpec.Interface.shortRecordRouteConfig 0)) ∧
-    ∃ error, codec.decode4 IpSpec.Interface.shortRecordRoute = .error error := by
-  constructor
-  · change engine.step _ (.packet4 IpSpec.Interface.shortRecordRoute false) = _
-    have enabled := Exists.intro _ IpSpec.Interface.shortRecordRoute_received
-    rw [engine_step _ _ _ enabled,
-      IpSpec.Interface.shortRecordRoute_forced (Classical.choose_spec enabled)]
-  · exact IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations
+      (.ipv4 IpSpec.Interface.shortRecordRoute false) = some after) :
+    after.2.received = [] ∧
+      ∃ error, codec.decode4 IpSpec.Interface.shortRecordRoute = .error error := by
+  exact ⟨IpSpec.Interface.shortRecordRoute_not_delivered
+    (engine_step_sound _ _ _ taken).2,
+    IpSpec.Interface.shortRecordRoute_codec_rejected codec codec_obligations⟩
 
 abbrev s0 : IpSpec.Machine := IpSpec.Interface.start config 0
 
@@ -1019,7 +1024,7 @@ end IpSatisfiable
 
 #print axioms IpSatisfiable.ip_satisfiable
 #print axioms IpSatisfiable.Runs.run_public_take_refused
-#print axioms IpSatisfiable.Runs.run_input_disagreement
+#print axioms IpSatisfiable.Runs.run_input_rejected
 #print axioms IpSatisfiable.Runs.run_submit_ttl7
 #print axioms IpSatisfiable.spi_from_caller
 #print axioms IpSatisfiable.Runs.run_decode_minimal
