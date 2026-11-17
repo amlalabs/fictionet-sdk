@@ -3136,6 +3136,18 @@ example :
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   rfl
 
+/-- RFC 9293 section 3.10.7.4, first and fourth checks: a repeated SYN before
+    the window, whose text reaches into it, is acceptable, but its SYN is
+    trimmed off and never reaches the fourth check. The passive SYN-RECEIVED
+    connection stays; the rest has no ACK and is dropped (fifth check), as
+    `TcpProtoSpec.synInWindow` and `TcpProtoSpec.SyncedActionOk` require. -/
+example :
+    let t : Tcb := { state := .synReceived, passive := true, rcvNext := 100, rcvWindow := 10, maxRcvRight := 110 }
+    let p := message (seq := 99) (syn := true) (data := [7])
+    acceptable t p ∧ (receiveSynchronized t {} p).1.state = .synReceived ∧
+      (receiveSynchronized t {} p).2.1 = [] := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
 /-- RFC 7323 section 2.4 retains the earlier advertisement for segment
     acceptability. RFC 5961 section 3.2 and RFC 9293 section 3.10.7.4 use
     the current window for reset mitigation. Both specifications require

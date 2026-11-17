@@ -39,6 +39,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
 | 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
+| 9293 §3.10.7.4 | A SYN before the window is trimmed off and does not reach the fourth check | `synInWindow`, `SyncedActionOk` |
 | 9293 §3.10.7.4 | When enabled, reject ACKs outside the mitigation range | `SyncedActionOk`, `LocalConfig.rfc5961Ack` |
 | 7323 §2.2 | Enable scaling only after bilateral offers | `AgreedOk`, `rcvShiftNow`, `sndShiftNow` |
 | 7323 §2.2 | Ignore scaling offers outside synchronization | `peerSyns`, `AgreedOk` |
@@ -2163,6 +2164,19 @@ def cwrPending (a : Agreed) (tr : List Event) : Bool :=
 
 /-! ## Receiving rules -/
 
+/-- RFC 9293 §3.10.7.4, first and fourth checks: the SYN of an arriving
+segment occupies its first sequence position, and it reaches the fourth
+check only when that position is in the current receive window or in the
+unconsumed part of a window this side announced (RFC 7323 §2.4 rule 1,
+as `InWindowOk`). "If the SYN is not in the window, this step would not be
+reached": the first check trims it off with the old part of the segment. -/
+def synInWindow (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  inRange32 x.d.rcvNxt x.d.rcvWnd x.seg.header.seq ||
+    (sentAcks a p).any fun w =>
+      match remainingWindow x.d.rcvNxt w with
+      | some r => inRange32 r.1 r.2 x.seg.header.seq
+      | none => false
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through), from the second check on.
@@ -2178,8 +2192,13 @@ RCV.WND = 0 allowance lets through), from the second check on.
   passive OPEN the reset returns it to LISTEN.
 * Fourth check, SYN. SYN-RECEIVED after a passive OPEN: "return this
   connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
-  ACK and a drop; without: "If the SYN is in the window it is an error: send
-  a reset, ... enter the CLOSED state".
+  ACK and a drop, "irrespective of the sequence number"; without: "If the
+  SYN is in the window it is an error: send a reset, ... enter the CLOSED
+  state". The first check trims "any portions that lie outside the window
+  (including SYN and FIN)", and "if the SYN is not in the window, this step
+  would not be reached": a SYN whose own position lies before the window
+  (`synInWindow`), on a segment whose text or FIN reaches into it, is
+  trimmed off and the rest goes on to the fifth check.
 * Fifth check, ACK. "if the ACK bit is off, drop the segment and return".
   With the RFC 5961 ACK check: "All incoming segments whose ACK value doesn't
   satisfy the above condition [(SND.UNA - MAX.SND.WND) =< SEG.ACK =<
@@ -2200,10 +2219,9 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
       if rstInCurrentWindow 0 x.d.rcvWnd ((s.header.seq - x.d.rcvNxt).toNat : Int)
       then act = .replyAck else act = .dropSilent
     else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
-  else if f.syn = true then
-    if passiveRcvd = true then act = .toListen
-    else if cfg.rfc5961Syn = true then act = .replyAck
-    else act = .rstClose
+  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then act = .replyAck
+  else if f.syn = true ∧ synInWindow a p x = true then
+    act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else
     let ak := s.header.ack
@@ -2858,8 +2876,9 @@ example :
     Reset mitigation separately checks the current window, so the nonexact
     RST in that gap is silently dropped. Neither segment's text is processed. -/
 example (cfg : LocalConfig) :
+    let synAck := exSegment 1000 100 18
     let prior := [.received (exRx (exSegment 99 0 2) 0),
-      .sent (exTx (exSegment 1000 100 18))]
+      .sent (exTx { synAck with header := { synAck.header with window := 20 } })]
     let syn := { (exRx (exSegment 115 1001 2 [7]) 100) with
       d := { (exRx (exSegment 115 1001 2 [7]) 100).d with action := .toListen } }
     let rst := { (exRx (exSegment 115 0 4) 100) with
@@ -2871,6 +2890,31 @@ example (cfg : LocalConfig) :
       ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .process } } := by
   cbv
   decide
+
+/-- RFC 9293 section 3.10.7.4, first and fourth checks: in passive
+    SYN-RECEIVED a repeated SYN before the window, whose text reaches into
+    it, is acceptable, but its SYN is trimmed off and never reaches the
+    fourth check. The connection does not return to LISTEN; the rest has no
+    ACK and is dropped (fifth check). -/
+example (cfg : LocalConfig) :
+    let prior := [.received (exRx (exSegment 99 0 2) 0),
+      .sent (exTx (exSegment 1000 100 18))]
+    let syn := { (exRx (exSegment 99 0 2 [7]) 100) with
+      d := { (exRx (exSegment 99 0 2 [7]) 100).d with action := .dropSilent } }
+    InWindowOk { rcvNxt := 100, rcvWnd := 10, sentAcks := sentAcks exAgreed prior } syn.seg true ∧
+      synInWindow exAgreed prior syn = false ∧
+      ActionOk cfg exAgreed prior syn ∧
+      ¬ActionOk cfg exAgreed prior { syn with d := { syn.d with action := .toListen } } := by
+  refine ⟨?_, by decide +kernel, ?_, ?_⟩
+  · constructor
+    · intro _
+      left
+      decide +kernel
+    · intro _
+      rfl
+  · cbv
+  · cbv
+    decide
 
 #guard established exAgreed exOpen
 #guard !(sndState exAgreed [.sent (exTx (exSegment 1000 0 2))]).synAcked
