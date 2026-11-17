@@ -31,11 +31,16 @@ theorem stored_le (c c' : Connection) (hl : c'.localHigh = c.localHigh)
     (h : ∀ id, c.streams id = ({} : Stream) → c'.streams id = ({} : Stream)) :
     stored c' ≤ stored c := by
   unfold stored
-  rw [hl, hr, ← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
-  apply List.countP_mono_left
-  intro id _ kept
-  simp only [bne_iff_ne, ne_eq] at kept ⊢
-  exact fun erased => kept (h id erased)
+  rw [hl, hr]
+  apply List.Nodup.length_le_of_subset ((Records.keys_nodup _ _).filter _)
+  intro id member
+  obtain ⟨member, kept⟩ := List.mem_filter.mp member
+  have before : c.streams id ≠ ({} : Stream) := by
+    simp only [bne_iff_ne, ne_eq] at kept
+    exact fun erased => kept (h id erased)
+  apply List.mem_filter.mpr
+  refine ⟨Records.nondefault_mem_keys _ _ _ before (Records.mem_keys_le _ _ _ member), ?_⟩
+  simpa only [bne_iff_ne, ne_eq] using before
 
 theorem stored_eq (c c' : Connection) (hl : c'.localHigh = c.localHigh)
     (hr : c'.remoteHigh = c.remoteHigh) (h : c'.streams = c.streams) : stored c' = stored c := by
@@ -45,7 +50,7 @@ theorem stored_eq (c c' : Connection) (hl : c'.localHigh = c.localHigh)
 /-- RFC 9113 sections 5.4.1 and 8.5: the tunnels a closing report names are
     stored streams. -/
 theorem tunnels_le_stored (c : Connection) :
-    ((List.range (max c.localHigh c.remoteHigh + 1)).filter fun id =>
+    ((c.streams.keys (max c.localHigh c.remoteHigh)).filter fun id =>
       c.role == .server && (Lookup c id).tunnel && Active (Lookup c id).state).length ≤
       stored c := by
   unfold stored
@@ -264,7 +269,7 @@ theorem transportLost_stored (c : Connection) : stored (TransportLost c).2 ≤ s
   have idle : Active (Lookup c id).state = false := by
     simp only [Lookup, erased]
     split_ifs <;> rfl
-  simp [TransportLost, idle, erased]
+  simp [transportLost_stream, idle, erased]
 
 theorem transportLost_events (c : Connection) :
     (TransportLost c).1.events.length ≤ 1 + stored c := by
@@ -327,10 +332,7 @@ theorem bounded_sweep (t : State) (b : Bounded t) : Bounded (sweep t) := by
   refine ⟨?_, b.output, b.fragments, b.octets⟩
   refine (stored_le t.engine (sweep t).engine rfl rfl ?_).trans b.streams
   intro id erased
-  simp only [sweep]
-  split
-  · rfl
-  · exact erased
+  simp [sweep_stream, erased]
 
 theorem proposed_streamLimit (o : Options) (s : State) (i : Input) :
     (proposed o s i).streamLimit = s.streamLimit := by
@@ -435,7 +437,9 @@ theorem start_bounded (cfg : Config) (s : State) (started : cfg.start = some s) 
     injection started with hs
     subst hs
     refine ⟨⟨?_, ?_, ?_, ?_⟩, rfl, rfl, rfl⟩
-    · simp [stored, Initial]
+    · have empty : (∅ : Std.ExtTreeMap Nat Stream).keys = [] :=
+        Std.ExtTreeMap.keys_eq_nil_iff.mpr rfl
+      simp [stored, Initial, Records.keys, empty]
     · have := credit_le
         { engine := { Initial cfg.role cfg.ours with
             rtt := cfg.rttMilliseconds
@@ -549,7 +553,7 @@ def tight : State := {
     role := .server
     prefaceReceived := true
     remoteHigh := 1
-    streams := fun id => if id = 1 then { state := .opened } else {} }
+    streams := .arbitrary fun id => if id = 1 then { state := .opened } else {} }
   outputLimit := 1 }
 
 /-- RFC 9113 sections 4.2 and 6.3: a PRIORITY frame of the wrong length is a
