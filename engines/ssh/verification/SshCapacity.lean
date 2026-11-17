@@ -219,4 +219,54 @@ theorem process_resume (c : Config) (valid : c.Valid) :
 #print axioms receive_inbox_bound
 #print axioms process_resume
 
+/-! DEBUG does not enter the inbox. Its application notices therefore need
+admission independently of inbox room (RFC 4253 section 11.3). -/
+
+def debugPacket : Received :=
+  ⟨.debug true [] [], Ssh.encodeMsg (.debug true [] [])⟩
+
+def debugFlood (c : Config) : Nat → State
+  | 0 => identified c
+  | n + 1 => SshSpec.receive c (debugFlood c n) debugPacket
+
+theorem debugFlood_fields (c : Config) (n : Nat) :
+    (debugFlood c n).closed = false ∧
+    (debugFlood c n).peerIdentification = some c.identification ∧
+    (debugFlood c n).identificationSent = true ∧
+    (debugFlood c n).exchange = none ∧
+    (debugFlood c n).inbox = [] ∧
+    (debugFlood c n).notices.length = n := by
+  induction n with
+  | zero => simp [debugFlood, identified, initial]
+  | succ n ih =>
+    simpa [debugFlood, SshSpec.receive, debugPacket, ih.2.2.2.1] using ih
+
+/-- With only inbox admission, an arbitrary number of DEBUG packets can
+be consumed without the application draining a single notice. -/
+theorem debugFlood_run (c : Config) (valid : c.Valid) (n : Nat) :
+    Steps c (initial c) (debugFlood c n) := by
+  induction n with
+  | zero => exact identified_reachable c valid
+  | succ n ih =>
+    have fields := debugFlood_fields c n
+    have positive : 0 < c.inboxLimit := by
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h⟩ := valid
+      exact h
+    refine ih.tail ⟨.receive debugPacket, .none, ?_⟩
+    apply Transition.step _ _ _ valid
+    apply EngineStep.receive
+    · exact fields.1
+    · simp [fields.2.1]
+    · exact fields.2.2.1
+    · simpa [receiveRoom, fields.2.2.2.2.1] using positive
+
+theorem debug_notices_unbounded (c : Config) (valid : c.Valid) (bound : Nat) :
+    ∃ s, Steps c (initial c) s ∧ bound < s.notices.length ∧ s.inbox = [] := by
+  refine ⟨debugFlood c (bound + 1), debugFlood_run c valid _, ?_, ?_⟩
+  · rw [(debugFlood_fields c _).2.2.2.2.2]
+    omega
+  · exact (debugFlood_fields c _).2.2.2.2.1
+
+#print axioms debug_notices_unbounded
+
 end SshSpec.Capacity
