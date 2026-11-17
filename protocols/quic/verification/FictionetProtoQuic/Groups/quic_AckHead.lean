@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoQuic.Groups.quic_Error
-public import FictionetProtoQuic.Groups.quic_MAX_ACK_RANGES
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_Integer
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
@@ -291,27 +290,16 @@ def quic.AckHead.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.settle_field
             ok (core.result.Result.Ok false,
               { this with parts := (i3, (i4, (i6, p))) })
           | some found =>
-            let i7 ← lift (UScalar.cast .U64 quic.MAX_ACK_RANGES)
-            if found.value <= i7
-            then
-              let i8 ← lift (core.num.Usize.saturating_add this.at 1#usize)
-              ok (core.result.Result.Ok true,
-                {
-                  this
-                    with
-                    «at» := i8,
-                    base := this.used,
-                    seen := { this.seen with count := found },
-                    parts := (i3, (i4, (i6, p)))
-                })
-            else
-              ok (core.result.Result.Err quic.Error.Range,
-                {
-                  this
-                    with
-                    seen := { this.seen with count := found },
-                    parts := (i3, (i4, (i6, p)))
-                })
+            let i7 ← lift (core.num.Usize.saturating_add this.at 1#usize)
+            ok (core.result.Result.Ok true,
+              {
+                this
+                  with
+                  «at» := i7,
+                  base := this.used,
+                  seen := { this.seen with count := found },
+                  parts := (i3, (i4, (i6, p)))
+              })
         | core.result.Result.Err error =>
           ok (core.result.Result.Err error,
             { this with parts := (i3, (i4, (i6, p))) })
@@ -674,25 +662,21 @@ def
   let (largest, (delay, (count, (first_range, _)))) ←
     quic.AckHead.Insts.Fictionet_codecLayoutWritesPairVarIntPairVarIntPairVarIntPairVarIntTupleErrorSeenPartsPairVarIntPairVarIntPairVarIntPairVarIntTuple.values
       value
-  let i ← lift (UScalar.cast .U64 quic.MAX_ACK_RANGES)
-  if count.value <= i
+  if first_range.value <= largest.value
   then
-    if first_range.value <= largest.value
-    then
-      fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
-        quic.Error.Insts.CoreConvertFromFlaw
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-        quic.Error.Insts.CoreConvertFromFlaw
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
-        quic.Error.Insts.CoreConvertFromFlaw
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
-        (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
-        quic.Error.Insts.CoreConvertFromFlaw
-        quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw)))
-        (largest, (delay, (count, (first_range, ())))) bytes
-    else ok (core.result.Result.Err quic.Error.Range)
+    fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq.emitter
+      quic.Error.Insts.CoreConvertFromFlaw
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+      quic.Error.Insts.CoreConvertFromFlaw
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+      (fictionet_codec.PairWPair.Insts.Fictionet_codecLayoutEmitsAEPairSeq
+      quic.Error.Insts.CoreConvertFromFlaw
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw
+      (fictionet_codec.PairWTuple.Insts.Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter
+      quic.Error.Insts.CoreConvertFromFlaw
+      quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw)))
+      (largest, (delay, (count, (first_range, ())))) bytes
   else ok (core.result.Result.Err quic.Error.Range)
 
 /-- [fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckHead}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::AckHead, fictionet_proto_quic::quic::Error, fictionet_codec::layout::Record<fictionet_proto_quic::quic::AckHead, fictionet_proto_quic::quic::Error, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckHead}::CODEC::Seen, fictionet_proto_quic::quic::{fictionet_proto_quic::quic::AckHead}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>>>, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::AckHead}::parser]:
