@@ -13,3 +13,7 @@ package sshProofs where
 @[default_target] lean_lib SshCapacity
 
 @[default_target] lean_lib SshSatisfiable
+
+@[default_target] lean_lib SshMemory
+
+@[default_target] lean_lib SshProgress
