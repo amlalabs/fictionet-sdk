@@ -8,13 +8,13 @@ Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 
 Names below are in this module's `QuicSpec` namespace unless marked
 "protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
-or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/Spec.lean); "engine tls" names are in engines/tls/verification/Spec.lean.
+or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/TlsProtoSpec.lean); "engine tls" names are in engines/tls/verification/TlsEngineSpec.lean.
 TLS obligations are `TlsContract` and `TicketExecution`; the security of cryptographic sources is
 assumed, not proved.
 
 | RFC section | Mandatory obligation | Definition |
 | --- | --- | --- |
-| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | `Step.issue`; endpoint `QuicEndpointSpec.Crypto.idsUncorrelated` |
+| 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`). Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
 | 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
 | 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
 | 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations | `addPeerId`, `UsableDestination`, `QueueDuty` |
@@ -30,7 +30,7 @@ assumed, not proved.
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `AckDuty` |
 | 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush` |
 | 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `ProbeDuty`, `Step.probe`, `Step.flush` |
-| 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | `SendFrame`, `ExpansionBlocked`, `Step.flush` |
+| 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | Padding: `ExpansionBlocked`, `Step.flush`; challenge data never used before on any address: `SendFrame`. Unpredictable: assumed external contract on the data the sender chooses, not stated in Lean; entropy spec `pathChallengeData` (core/verification/entropy-spec/EntropySpec.lean) states the draw |
 | 9000 8.2.1 | Do not discard a valid PATH_CHALLENGE or PATH_RESPONSE because its datagram is small | `SmallInitial`, `MayDiscard`, `Step.receive` |
 | 9000 8.2.2 | Prompt single response with identical challenge bytes on the incoming path | `FrameStep.pathChallenge`, `SendFrame`, `sendFrameState`, `PathResponseDuty`, `PromptDuty` |
 | 9000 8.2.2 | Pad responses to twelve hundred bytes only within amplification allowance | `Step.flush`, `ExpansionBlocked` |
@@ -52,7 +52,7 @@ assumed, not proved.
 | 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason | `CloseFrame`, `Step.send` |
 | 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `CloseDuty` |
 | 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
-| 9000 10.3.2 | Tokens unguessable and unique per issued ID | `Local.resetTokenSource`, `Step.issue` |
+| 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
 | 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
 | 9000 12.3 | Start number spaces independently; strictly increase without reuse; exhaust silently | `initial`, `Reserve`, `recordSend`, `Step.exhaust` |
 | 9000 12.3 | Suppress duplicates only after authentication; never process an uncertain duplicate | `Fresh`, `Step.duplicate`, `Step.receive` |
@@ -1453,8 +1453,9 @@ CONNECTION_CLOSE and PADDING (section 14.1 padding for Initial datagrams).
 `address` is where the datagram goes: a PATH_RESPONSE "MUST be sent on the
 network path where the PATH_CHALLENGE frame was received" (section 8.2.2), and
 a PATH_CHALLENGE goes to an address under validation with data never used
-before ("MUST use unpredictable data in every PATH_CHALLENGE frame", section
-8.2.1). -/
+before. That the data is unpredictable ("MUST use unpredictable data in every
+PATH_CHALLENGE frame", section 8.2.1) is an assumed contract on where the
+sender takes it from, not stated here. -/
 def SendFrame (s : Machine) (space : Space) (address : Address) (frame : Frame) : Prop :=
   FrameAllowed s.role space frame ∧
   (Retiring s.phase → frame = .padding ∨ CloseFrame space s.closeError s.closeReason frame) ∧
@@ -3677,7 +3678,7 @@ gives the connection the bytes to send at each encryption level
 (`Event.write`), and the connection gives TLS the CRYPTO bytes it received, in
 stream order (`Effect.crypto`). Each of these byte streams is a sequence of
 TLS handshake messages (RFC 8446 sections 4 and 5.1). The TLS protocol spec
-(protocols/tls/verification/spec/Spec.lean) splits a stream into messages
+(protocols/tls/verification/spec/TlsProtoSpec.lean) splits a stream into messages
 (`Tls.StreamSplits`) and gives each message its meaning through its grammars.
 The rules below are stated on the run's own streams, at the steps that carry
 them. -/
@@ -3816,7 +3817,7 @@ structure TlsContract (run : Run) : Prop where
   server's Certificate with a certificate and its CertificateVerify, or after a
   ServerHello that accepts a pre-shared key (RFC 8446 section 2.2). TLS
   validates them: engine tls `certificateChecks` and `cvChecks`
-  (engines/tls/verification/Spec.lean). -/
+  (engines/tls/verification/TlsEngineSpec.lean). -/
   serverAuthenticated : (run.state 0).role = .client → ∀ n, Effect.established ∈ run.output n →
     (∃ j k m cert, j < n ∧ TlsDelivered run .handshake j k m ∧
         m.msgType = Tls.HsType.certificate ∧ Tls.certificateG.Parses m.body cert ∧
