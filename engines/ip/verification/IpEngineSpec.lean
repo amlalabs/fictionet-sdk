@@ -26,7 +26,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.2.1.3 | Support subnet masks; zero-network sources only for initialization, assigned ordinary sources, no broadcast/multicast sources or external loopback | `Config.mask4`, `sameNet4`, `validSource4`, `Sendable4`, `Config.Valid.local4` |
 | 1122 3.2.1.3 | Silently discard invalid sources and packets not destined for own addresses, valid broadcast or joined multicast | `Addressed4`, `Receive4.misaddressed` |
 | 1122 3.2.1.3, 3.4 | Supply the specific-destination address and original options with deliveries | `SpecDest`, `Dispatch4`, `delivery4`, `control4` |
-| 1122 3.2.1.5; 6864 4, 4.1-4.3 | ID is only reassembly identity; ignore atomic ID; never reuse non-atomic ID during lifetime, even for repeated data | `FreshId`, `remember`, `Receive4.whole`, `Config.Valid.mdl` |
+| 1122 3.2.1.5; 6864 4, 4.1-4.3 | ID is only reassembly identity; ignore atomic ID; never reuse non-atomic ID during lifetime, even for repeated data | `FreshId`, `remember`, `Receive4.whole`, `Config.Valid.mdl`, `Machine.tick` (releases an ID only after its lifetime), `identification_unique` |
 | 1122 3.2.1.6 | Let the transport select TOS | `Send.tos`, `Emits4`, `Fragments4` |
 | 1122 3.2.1.7 | No originated TTL zero; transport selects TTL and default is configurable | `Config.Valid.ttl`, `Send.hopLimit`, `Sendable4`, `Transition.setTtl`, `Transition.setTtlRefused` |
 | 1122 3.2.1.7 | Never discard a locally destined packet solely for TTL below two | `WellFormed4`, `Addressed4`, `Receive4` (TTL is not a receive premise) |
@@ -1217,10 +1217,14 @@ structure PathMtu where
 
 /-- An actual emitted packet is retained for validating subsequent PMTU
 errors (RFC 8201 5.2). Identification alone is insufficient; addresses and
-quoted transport octets are checked as well. -/
+quoted transport octets are checked as well. The packet is released at
+`expires`, two maximum datagram lifetimes after it was sent: the packet is gone
+from the internet after one (RFC 791 3.2, Time to Live; RFC 6864 1), and an
+ICMP error quoting it is itself a datagram that lives at most one more. -/
 structure SentPacket where
   ipv6 : Bool
   bytes : List UInt8
+  expires : Nat
 
 /-- A route cache entry (RFC 1122 3.3.1.2, 3.3.1.3): the next-hop gateway for a
 destination host. "Field (3), the TOS, SHOULD be included", and the cache is
@@ -1983,9 +1987,16 @@ def pmtuAgeDue (cfg : Config) (s : Machine) (now : Nat) (e : PathMtu) : Bool :=
       (s.now - base) / interval < (now - base) / interval
 
 /-- The clock moves to `now`. Every reassembly whose deadline has come is
-removed at once. -/
+removed at once. An Identification whose lifetime has passed is released: it
+no longer restricts a send (`FreshId` ignores it; RFC 6864 4.3 binds only
+"within one MDL"). A sent packet past `SentPacket.expires` is released too.
+Without this the two histories only grow, and once they fill the storage
+budget every later send and every Echo Reply (RFC 1122 3.2.2.6; RFC 4443 4.2)
+is refused for good. -/
 def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
   { s with now := now,
+           recent := s.recent.filter (fun e => decide (now < e.2)),
+           sent := s.sent.filter (fun p => decide (now < p.expires)),
            received := s.received ++ (s.pathMtu.filter (pmtuAgeDue cfg s now)).map (fun e =>
              .pathMtuProbeDue e.ipv6 e.source e.destination e.tos e.mtu),
            slots := s.slots.filter (fun e => !due cfg now e),
@@ -2888,13 +2899,13 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (route : NextHop cfg s false req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with transmitted := s.transmitted ++ [⟨hop, bytes⟩], recent := remember cfg s req bytes,
-                 routes := routes, sent := s.sent ++ [⟨false, bytes⟩] }
+                 routes := routes, sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩] }
   | send6 (s req bytes hop routes) (ok : Sendable6 cfg s req) (emits : Emits6 s req bytes)
       (route : NextHop cfg s true req.source req.destination req.tos hop routes) :
       Transition cfg s (.send req)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes,
-          sent := s.sent ++ [⟨true, bytes⟩] }
+          sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩] }
   | emitIcmp4 (s o rest payload bytes hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (emits : Emits4 s (o.request payload) bytes)
@@ -2905,7 +2916,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
           recent := remember cfg s (o.request payload) bytes, routes := routes
-          sent := s.sent ++ [⟨false, bytes⟩] }
+          sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩] }
   | emitIcmp4Fragments (s o rest payload packets id hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
       (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
@@ -2916,7 +2927,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v4 o.source o.destination 1 id, s.now + cfg.mdl)]
-          sent := s.sent ++ packets.map (fun p => ⟨false, p⟩) }
+          sent := s.sent ++ packets.map (fun p => ⟨false, p, s.now + 2 * cfg.mdl⟩) }
   | emitIcmp6 (s o rest payload bytes hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
       (encoded : IcmpEncoded o payload) (emits : Emits6 s (o.request payload) bytes)
@@ -2926,7 +2937,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.emitIcmp payload [bytes])
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], icmpTransmitted := rest
-          routes := routes, sent := s.sent ++ [⟨true, bytes⟩]
+          routes := routes, sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩]
           errorSendCredit := if o.error6 then s.errorSendCredit - 1000 else s.errorSendCredit }
   | emitIcmp6Fragments (s o rest payload packets id hop routes)
       (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = true)
@@ -2939,7 +2950,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩)
           icmpTransmitted := rest, routes := routes
           recent := s.recent ++ [(Key.v6 o.source o.destination id, s.now + max cfg.mdl 60000)]
-          sent := s.sent ++ packets.map (fun p => ⟨true, p⟩) }
+          sent := s.sent ++ packets.map (fun p => ⟨true, p, s.now + 2 * cfg.mdl⟩) }
   | emitIcmpNoRoute (s o rest payload packets)
       (head : s.icmpTransmitted = o :: rest)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
@@ -2952,7 +2963,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.probe req mtu)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
-          recent := remember cfg s req bytes, sent := s.sent ++ [⟨false, bytes⟩]
+          recent := remember cfg s req bytes, sent := s.sent ++ [⟨false, bytes, s.now + 2 * cfg.mdl⟩]
           pathMtu := s.putPath (probeEntry cfg s req mtu) }
   | probe6 (s req mtu bytes hop routes) (family : req.ipv6 = true)
       (allowed : ProbeSendable cfg s req mtu) (emits : Emits6 s req bytes)
@@ -2960,7 +2971,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       Transition cfg s (.probe req mtu)
         { s with
           transmitted := s.transmitted ++ [⟨hop, bytes⟩], routes := routes
-          sent := s.sent ++ [⟨true, bytes⟩], pathMtu := s.putPath (probeEntry cfg s req mtu) }
+          sent := s.sent ++ [⟨true, bytes, s.now + 2 * cfg.mdl⟩], pathMtu := s.putPath (probeEntry cfg s req mtu) }
   | probeRefused (s req mtu) (bad : ¬ ProbeSendable cfg s req mtu) :
       Transition cfg s (.probe req mtu) (s.emit (.refused req))
   | sendFragments4 (s req id packets hop routes) (family : req.ipv6 = false)
@@ -2972,7 +2983,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
-          sent := s.sent ++ packets.map (fun p => ⟨false, p⟩) }
+          sent := s.sent ++ packets.map (fun p => ⟨false, p, s.now + 2 * cfg.mdl⟩) }
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
@@ -2984,7 +2995,7 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
         { s with
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v6 req.source req.destination id, s.now + max cfg.mdl 60000)]
-          sent := s.sent ++ packets.map (fun p => ⟨true, p⟩) }
+          sent := s.sent ++ packets.map (fun p => ⟨true, p, s.now + 2 * cfg.mdl⟩) }
   | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
@@ -3673,6 +3684,171 @@ theorem reassembly_ends (cfg : Config) (valid : cfg.Valid) (σ : Nat → Machine
   apply expired_absent (fresh k) e
   exact Nat.le_trans hi0 (mono i0 k (Nat.le_trans (Nat.le_max_right _ _) hk))
 
+/-! ## Identification over a run (RFC 6864 4.3; RFC 8200 4.5)
+
+`recent` holds each Identification this host used for a fragmentable datagram
+with the time it becomes free. Receiving and ICMP processing never touch it.
+A tick releases only entries whose time has come. So an Identification stays
+taken from the send that used it until its lifetime is over, whatever the
+engine does in between, and no rule can send it again before then.
+-/
+
+@[simp] theorem emit_recent (s : Machine) (o : Output) : (s.emit o).recent = s.recent := rfl
+@[simp] theorem drop_recent (s : Machine) (r : Reason) (p : List UInt8) :
+    (s.drop r p).recent = s.recent := rfl
+@[simp] theorem report_recent (s : Machine) (a : Bool) (r : Report) :
+    (s.report a r).recent = s.recent := by
+  unfold Machine.report; split <;> rfl
+@[simp] theorem put_recent (s : Machine) (k : Key) (v : Option Reassembly) :
+    (s.put k v).recent = s.recent := rfl
+@[simp] theorem deliver_recent (s : Machine) (d : Delivery) :
+    (s.deliver d).recent = s.recent := rfl
+
+theorem dispatch4_recent {cfg h payload fr rp inv} {s s' : Machine}
+    (d : Dispatch4 cfg h payload fr rp inv s s') : s'.recent = s.recent := by
+  cases d <;> simp
+
+theorem dispatch6_recent {cfg p limit protocol position fragmented linkGroup} {s s' : Machine}
+    (d : Dispatch6 cfg p limit protocol position fragmented linkGroup s s') :
+    s'.recent = s.recent := by
+  cases d <;> simp
+
+theorem receive4_recent {cfg : Config} {s s' : Machine} {p : List UInt8} {b : Bool}
+    (h : Receive4 cfg s p b s') : s'.recent = s.recent := by
+  cases h with
+  | whole =>
+      rcases ‹_ = _ ∨ (_ ∧ _ = _)› with h1 | ⟨_, h1⟩
+      · subst h1; exact dispatch4_recent (by assumption)
+      · subst h1; exact (dispatch4_recent (by assumption)).trans (put_recent _ _ _)
+  | finish =>
+      rename_i dispatch
+      exact (dispatch4_recent dispatch).trans (put_recent _ _ _)
+  | _ => simp
+
+theorem receive6_recent {cfg : Config} {s s' : Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fragmented : Bool}
+    (h : Receive6 cfg s p limit nh position field first lm fragmented s') :
+    s'.recent = s.recent := by
+  induction h with
+  | upper => rename_i dispatch; exact dispatch6_recent dispatch
+  | atomic => rename_i ih; exact ih
+  | finish => rename_i ih; exact ih.trans (put_recent _ _ _)
+  | _ => simp
+
+theorem icmpDrain_recent {cfg : Config} {s s' : Machine}
+    (h : IcmpDrain cfg s s') : s'.recent = s.recent := by
+  induction h with
+  | done => rfl
+  | control => rename_i ih; exact ih
+  | error => rename_i ih; exact ih
+
+/-- A step releases an Identification only when its lifetime is over. -/
+theorem transition_recent {cfg : Config} {s s' : Machine} {m : Message}
+    (h : Transition cfg s m s') (e : Key × Nat) (he : e ∈ s.recent) (live : s'.now < e.2) :
+    e ∈ s'.recent := by
+  cases h with
+  | packet4 =>
+      rename_i r handled
+      rw [icmpDrain_recent handled, receive4_recent r]; exact he
+  | packet6 =>
+      rename_i r handled
+      rw [icmpDrain_recent handled, receive6_recent r]; exact he
+  | tick =>
+      rename_i later handled
+      have hn := (icmpDrain_keeps handled).1
+      simp only [Machine.tick] at hn
+      rw [hn] at live
+      rw [icmpDrain_recent handled]
+      simp only [Machine.tick, List.mem_filter, decide_eq_true_eq]
+      exact ⟨he, live⟩
+  | portUnreachable4 =>
+      rename_i handled
+      rw [icmpDrain_recent handled]; simpa [Machine.forgetDelivery] using he
+  | portUnreachable6 =>
+      rename_i handled
+      rw [icmpDrain_recent handled]; simpa [Machine.forgetDelivery] using he
+  | send4 => simp only [remember]; split <;> simp [he]
+  | emitIcmp4 => simp only [remember]; split <;> simp [he]
+  | probe4 => simp only [remember]; split <;> simp [he]
+  | emitIcmp4Fragments => exact List.mem_append_left _ he
+  | emitIcmp6Fragments => exact List.mem_append_left _ he
+  | sendFragments4 => exact List.mem_append_left _ he
+  | sendFragments6 => exact List.mem_append_left _ he
+  | _ => exact he
+
+/-- The engine reaches the second state from the first by its transitions. -/
+inductive Run (cfg : Config) (s : Machine) : Machine → Prop where
+  | refl : Run cfg s s
+  | step {mid after : Machine} (m : Message) (first : Run cfg s mid)
+      (next : Transition cfg mid m after) : Run cfg s after
+
+theorem run_recent {cfg : Config} {s s' : Machine} (run : Run cfg s s')
+    (e : Key × Nat) (he : e ∈ s.recent) (live : s'.now < e.2) : e ∈ s'.recent := by
+  induction run with
+  | refl => exact he
+  | step m first next ih =>
+      exact transition_recent next e
+        (ih (Nat.lt_of_le_of_lt (transition_now next) live)) live
+
+/-- A send of a fragmentable IPv4 datagram takes its Identification for one
+maximum datagram lifetime. -/
+theorem remember_taken (cfg : Config) (s : Machine) (req : Send) (bytes : List UInt8)
+    (fragmentable : v4DF bytes = false) :
+    (Key.v4 req.source req.destination req.protocol (v4Identification bytes), s.now + cfg.mdl) ∈
+      remember cfg s req bytes := by
+  simp [remember, fragmentable]
+
+/-- RFC 6864 4.3: "Sources emitting non-atomic datagrams MUST NOT repeat IPv4
+ID values within one MDL for a given source address/destination
+address/protocol tuple". RFC 8200 4.5: the Identification "must be different
+than that of any other fragmented packet sent recently with the same Source
+Address and Destination Address". Once an identity is taken, then through
+every run of the engine, until its lifetime is over, no whole datagram that
+may be fragmented and no set of fragments can be sent with it. Only an atomic
+IPv4 datagram (Don't Fragment set) may carry the same value, since its
+Identification means nothing (RFC 6864 4.1). -/
+theorem identification_unique {cfg : Config} {s s' : Machine} (run : Run cfg s s')
+    (k : Key) (free : Nat) (taken : (k, free) ∈ s.recent) (live : s'.now < free) :
+    (∀ req bytes, k = Key.v4 req.source req.destination req.protocol (v4Identification bytes) →
+      FreshId s' req bytes → v4DF bytes = true) ∧
+    (∀ req id packets, k = Key.v4 req.source req.destination req.protocol id →
+      ¬ Fragments4 cfg s' req id packets) ∧
+    (∀ req id packets, k = Key.v6 req.source req.destination id →
+      ¬ Fragments6 cfg s' req id packets) := by
+  have held := run_recent run (k, free) taken live
+  refine ⟨?_, ?_, ?_⟩
+  · intro req bytes key fresh
+    rcases fresh with atomic | unused
+    · exact atomic
+    · exact absurd (unused (k, free) held key) (Nat.not_le_of_lt live)
+  · intro req id packets key fragments
+    exact Nat.not_le_of_lt live (fragments.2.2.1 (k, free) held key)
+  · intro req id packets key fragments
+    exact Nat.not_le_of_lt live (fragments.2.2.2.2.1 (k, free) held key)
+
+/-! ## The ICMPv6 error rate limit (RFC 4443 2.4(f))
+
+"an IPv6 node MUST limit the rate of ICMPv6 error messages it originates". The
+bucket holds at most `errorBurst` whole errors, a tick adds `errorRate` per
+second and never more than the time that passed allows, and every ICMPv6 error
+the engine originates takes one whole token that must be there.
+-/
+
+theorem error6_spends_credit {cfg : Config} {s : Machine} {r : Report} {effect : IcmpEffect}
+    (h : ErrorAction cfg s r effect) (v6 : r.ipv6 = true) (originated : effect.outgoing ≠ []) :
+    1000 ≤ s.errorCredit ∧ effect.credit = some (s.errorCredit - 1000) := by
+  cases h with
+  | send source quote sourceValid enabled credit =>
+      exact ⟨credit v6, by simp [v6]⟩
+  | limited => exact absurd rfl originated
+  | disabled => exact absurd rfl originated
+  | noSource => exact absurd rfl originated
+
+theorem tick_credit (cfg : Config) (s : Machine) (now : Nat) :
+    (s.tick cfg now).errorCredit ≤ cfg.errorBurst * 1000 ∧
+    (s.tick cfg now).errorCredit ≤ s.errorCredit + (now - s.now) * cfg.errorRate :=
+  ⟨Nat.min_le_left _ _, Nat.min_le_right _ _⟩
+
 /-! ## RFC scenarios and rejection checks
 
 These are checks of the existing endpoint relation. The wire examples are
@@ -3918,6 +4094,17 @@ example : (holding.tick config 59999).slots = [(fragmentKey, pending)] ∧
   constructor
   · simp [Machine.tick, holding, before]
   · simp [Machine.tick, holding, after]
+
+/-- An Identification and a sent packet are held to the last millisecond of
+their lifetime and released on the tick that reaches it. -/
+example :
+    let busy : Machine :=
+      { start with recent := [(fragmentKey, 120000)], sent := [⟨true, [], 240000⟩] }
+    (busy.tick config 119999).recent = [(fragmentKey, 120000)] ∧
+    (busy.tick config 120000).recent = [] ∧
+    (busy.tick config 239999).sent.length = 1 ∧
+    (busy.tick config 240000).sent.length = 0 ∧
+    (busy.tick config 240000).storage = 0 := by decide +kernel
 
 example : Transition config holding (.tick 60000) (holding.tick config 60000) := by
   apply Transition.tick holding (holding.tick config 60000) 60000 (by decide)
@@ -4978,6 +5165,9 @@ end EcnExamples
 #print axioms EcnExamples.first_held
 #print axioms EcnExamples.last_delivered
 #print axioms EcnExamples.received_ce
+#print axioms transition_recent
+#print axioms identification_unique
+#print axioms error6_spends_credit
 
 end Interface
 
