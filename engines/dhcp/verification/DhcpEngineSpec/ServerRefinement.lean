@@ -85,31 +85,18 @@ theorem remoteInform_core_reply :
 
 theorem remoteInform_transition : ServerTransition exampleServer exampleEntropy sv0
     (.receive remoteReceived) .consumed sv0 := by
-  exact .receive (.inconsistentInform _ _ 0 _ rfl rfl rfl (.inr (by decide))) rfl (by decide)
+  exact .receive (.unknownSubnet _ _ (by decide) (Or.inr (Or.inr rfl))) rfl (by decide)
 
 theorem remoteInform_transition_unique {o : ServerObservation} {next : ServerState}
     (h : ServerTransition exampleServer exampleEntropy sv0 (.receive remoteReceived) o next) :
     o = .consumed ∧ next = sv0 := by
-  have hp : receivePool exampleServer remoteReceived = some 0 := by decide
-  have hs : onSubnet (exampleServer.pools[0]) remoteReceived.message.ciaddr = false := by decide
+  have hp : receivePool exampleServer remoteReceived = none := by decide
   cases h with
   | receive hr _ _ =>
     cases hr with
-    | inconsistentInform pool p _ hpool hget _ =>
-      rw [hp] at hpool
-      cases hpool
-      have : p = exampleServer.pools[0] := Option.some.inj hget.symm
-      subst p
-      exact ⟨rfl, rfl⟩
-    | inform pool p reply dest _ hpool hget _ hsubnet _ _ =>
-      rw [hp] at hpool
-      cases hpool
-      have : p = exampleServer.pools[0] := Option.some.inj hget.symm
-      subst p
-      rw [hs] at hsubnet
-      cases hsubnet
+    | unknownSubnet _ _ => exact ⟨rfl, rfl⟩
     | _ =>
-      all_goals (exfalso; try simp only [hp, Option.some.injEq] at *)
+      all_goals (exfalso; try simp only [hp] at *)
       all_goals (subst_vars; simp_all +decide [remoteReceived])
   | busyReceive _ hbusy => exact (hbusy rfl).elim
   | fullReceive _ hfull => exact (hfull (by decide)).elim
