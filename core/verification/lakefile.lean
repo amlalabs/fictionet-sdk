@@ -62,6 +62,16 @@ package coreProofs where
 
 @[default_target] lean_lib RttAdapter
 
+@[default_target] lean_lib QuicRttFacts
+
+@[default_target] lean_lib QuicRttProofs
+
+@[default_target] lean_lib QuicRttTimers
+
+@[default_target] lean_lib QuicRttAck
+
+@[default_target] lean_lib QuicRttAdapter
+
 @[default_target] lean_lib CreditProofs
 
 @[default_target] lean_lib ReceiveBufferFacts

@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.table_Table
+public import FictionetCore.Groups.rtt_quic_Number_Insts_Fictionet_coreTableMatchesU64_matches
+public import FictionetCore.Groups.rtt_quic_Above
+public import FictionetCore.Groups.table_Table_find_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,5 +41,63 @@ def table.Table.get
     | none => ok none
     | some p => let (_, value) := p
                 ok (some value)
+
+/-- [fictionet_core::rtt::quic::sample]:
+    Source: 'core/src/rtt/quic.rs' -/
+def rtt.quic.sample
+  {A : Std.Usize} {P : Std.Usize} {S : Std.Usize} (ack : rtt.quic.Ack A P S)
+  (eliciting : Bool) :
+  Result (Option Std.U64)
+  := do
+  if ack.received_at > ack.processed_at
+  then ok none
+  else
+    let o ←
+      table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+        ack.numbers ack.largest
+    let b := core.option.Option.is_none o
+    if b
+    then ok none
+    else
+      let o1 ←
+        table.Table.find rtt.quic.Above.Insts.Fictionet_coreTableMatchesU64
+          ack.numbers ack.largest
+      let b1 := core.option.Option.is_some o1
+      if b1
+      then ok none
+      else
+        let o2 ←
+          table.Table.find rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64
+            ack.previous ack.largest
+        let b2 := core.option.Option.is_some o2
+        if b2
+        then ok none
+        else
+          if eliciting
+          then
+            let o3 ←
+              table.Table.find
+                rtt.quic.Number.Insts.Fictionet_coreTableMatchesU64 ack.sent
+                ack.largest
+            match o3 with
+            | none => ok none
+            | some «at» =>
+              let o4 ← table.Table.get ack.sent «at»
+              match o4 with
+              | none => ok none
+              | some packet =>
+                if packet.path != ack.path
+                then ok none
+                else
+                  if ack.received_at < packet.sent_at
+                  then ok none
+                  else
+                    if (¬ ack.confirmed) && ack.delayed_for_keys
+                    then let i ← ack.received_at - packet.sent_at
+                         ok (some i)
+                    else
+                      let i ← ack.processed_at - packet.sent_at
+                      ok (some i)
+          else ok none
 
 end fictionet_core
