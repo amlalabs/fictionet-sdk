@@ -3,6 +3,7 @@ import SshSatisfiable.Conflict
 import SshSatisfiable.Runs
 import SshSatisfiable.Closing
 import SshSatisfiable.Schedule
+import SshSatisfiable.Responses
 
 /-! # SSH interfaces, retained global capacity and executable sessions
 
@@ -34,8 +35,15 @@ exit and retirement. `Session.session_contracts` combines the interfaces,
 the retained global bound, an infinite conforming schedule, every engine
 step of that schedule and actual execution of every mandatory work class.
 `Session.notices_delivered` observes data, EOF and retirement in order.
-The connection trace contracts `Ssh.ConnOk` and `Ssh.PartyLive` remain
-separate proof obligations; these interface theorems do not establish them.
+`Session.session_connection` proves the complete `Ssh.ConnOk` relation for
+that successful session, using its actual writer bytes. `session_trace`
+derives the protocol events from the same implementation schedule;
+`session_reader` and `session_delivery` connect its received packets to
+the reader and delivery adapter. `Responses` shows actual owed-and-met DH,
+NEWKEYS, service, authentication, global, open, channel request, close and
+exit-status responses. These facts concern the selected session.
+`Ssh.PartyLive` and protocol safety over all accepted implementation traces
+remain open; the selected session does not establish those contracts.
 
 `Conflict` is the conflict the example found in the former
 `Interface.SentWire`, kept as `legacy_write_conflict`, and the theorems

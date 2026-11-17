@@ -466,14 +466,13 @@ theorem goodLen_full {pkts : List Packet} (h : ∀ i (hi : i < pkts.length), (st
   simp only [List.append_nil, List.takeWhile_nil] at this
   rw [this]
 
-/-- The writer's packet bytes are the protocol's direction when the stamps
-are the epochs of some key exchange outputs. -/
-theorem packetBytes_ok {peer : Limits} {pkts : List Packet} {wire : Bytes}
-    (hw : Interface.SentWire toyPrims peer pkts wire) :
-    Interface.SentWire toyPrims peer pkts (packetBytes pkts) := by
-  obtain ⟨K, hep, hseq, hdir, hstamp⟩ := hw
-  refine ⟨K, hep, hseq, ?_, hstamp⟩
-  have hgood := stamps_good hep hdir hstamp
+/-- Stamps tied to the protocol epochs make the writer's packet bytes
+equal to the protocol's epoch-by-epoch encoding. -/
+theorem packetBytes_encode_of_stamps {pkts : List Packet} {K : List KexOutput}
+    (hgood : ∀ i (hi : i < pkts.length), ∃ s,
+      epochAt toyPrims .s2c K (epochIdxExcept [] (msgsOf pkts) i) = some s ∧
+      stampState pkts[i] = some s) :
+    packetBytes pkts = encode (epochAt toyPrims .s2c K) (msgsOf pkts) := by
   set ES := epochAt toyPrims .s2c K
   set msgs := msgsOf pkts
   have hml : msgs.length = pkts.length := by simp [msgs, msgsOf]
@@ -508,7 +507,16 @@ theorem packetBytes_ok {peer : Limits} {pkts : List Packet} {wire : Bytes}
     simp only [pieceW, List.getElem?_eq_getElem hi, hst, piece, hs, hpick,
       getD_rangeMap (show i < msgs.length by omega), encM, hU i hi rfl]
     rfl
-  rw [hbytes]
+  exact hbytes
+
+/-- The writer's packet bytes are the protocol's direction when the stamps
+are the epochs of some key exchange outputs. -/
+theorem packetBytes_ok {peer : Limits} {pkts : List Packet} {wire : Bytes}
+    (hw : Interface.SentWire toyPrims peer pkts wire) :
+    Interface.SentWire toyPrims peer pkts (packetBytes pkts) := by
+  obtain ⟨K, hep, hseq, hdir, hstamp⟩ := hw
+  refine ⟨K, hep, hseq, ?_, hstamp⟩
+  rw [packetBytes_encode_of_stamps (stamps_good hep hdir hstamp)]
   apply encode_ok
   intro i hi
   obtain ⟨_, _, _, _, _, _, h4, _⟩ := hdir
