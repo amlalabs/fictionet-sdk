@@ -7,6 +7,9 @@ public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_Bounds
+public import FictionetProtoHttp1.Groups.http1_lines_StartFlaw
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_words_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Scanner_cr_at
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_section_over
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_line_over
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_length
@@ -81,10 +84,10 @@ def http1.lines.Scanner.window
   then ok end1
   else ok (Slice.len bytes)
 
-/-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::scan]: loop 0:
+/-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::lines]: loop 0:
     Source: 'protocols/http1/src/http1/lines.rs' -/
 @[rust_loop]
-def http1.lines.Scanner.scan_loop
+def http1.lines.Scanner.lines_loop
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
   (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds)
   (found : http1.lines.Found) (going : Bool) :
@@ -99,59 +102,82 @@ def http1.lines.Scanner.scan_loop
     then
       let (found1, self1) ←
         http1.lines.Scanner.judge self bytes bounds «end»
-      http1.lines.Scanner.scan_loop self1 bytes rows bounds found1 false
+      http1.lines.Scanner.lines_loop self1 bytes rows bounds found1 false
     else
       let (found1, self1, rows1) ←
         http1.lines.Scanner.advance self bytes rows bounds «end»
       match found1 with
       | http1.lines.Found.More =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds
           http1.lines.Found.More true
       | http1.lines.Found.End _ =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds found1 false
       | http1.lines.Found.EndOver _ =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds found1 false
       | http1.lines.Found.BareLf =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds
           http1.lines.Found.BareLf false
       | http1.lines.Found.Start _ =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds found1 false
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds found1 false
       | http1.lines.Found.TooLarge =>
-        http1.lines.Scanner.scan_loop self1 bytes rows1 bounds
+        http1.lines.Scanner.lines_loop self1 bytes rows1 bounds
           http1.lines.Found.TooLarge false
   else ok (self, rows, found)
 partial_fixpoint
 
-/-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::scan]:
+/-- [fictionet_proto_http1::http1::lines::{fictionet_proto_http1::http1::lines::Scanner}::lines]:
     Source: 'protocols/http1/src/http1/lines.rs' -/
-def http1.lines.Scanner.scan
+def http1.lines.Scanner.lines
   {LINES : Std.Usize} (self : http1.lines.Scanner) (bytes : Slice Std.U8)
   (rows : Array http1.lines.Row LINES) (bounds : http1.lines.Bounds) :
   Result (http1.lines.Found × http1.lines.Scanner × (Array http1.lines.Row
     LINES))
   := do
   let (self1, rows1, found) ←
-    http1.lines.Scanner.scan_loop self bytes rows bounds http1.lines.Found.More
-      true
+    http1.lines.Scanner.lines_loop self bytes rows bounds
+      http1.lines.Found.More true
   match found with
   | http1.lines.Found.More => ok (http1.lines.Found.More, self1, rows1)
   | http1.lines.Found.End _ => ok (found, self1, rows1)
   | http1.lines.Found.EndOver _ => ok (found, self1, rows1)
   | http1.lines.Found.BareLf =>
     let «end» ← lift (core.num.Usize.wrapping_add self1.at 1#usize)
-    if self1.started
+    if (¬ self1.started) && bounds.words
     then
-      let b ← http1.lines.Scanner.section_over self1 bounds «end»
-      if b
-      then ok (http1.lines.Found.TooLarge, self1, rows1)
-      else
-        let i ← http1.lines.Scanner.length self1
-        let i1 ← http1.class.at bytes self1.line
-        let b1 ← http1.lines.Scanner.line_over self1 bounds i i1
-        if b1
+      let self2 ← http1.lines.Scanner.words self1 bytes self1.at
+      let i ← http1.lines.Scanner.cr_at self2
+      let o ←
+        http1.lines.Scanner.start_flaw self2 bytes bounds self2.line self2.at i
+      match o with
+      | none =>
+        if self2.started
+        then
+          let b ← http1.lines.Scanner.section_over self2 bounds «end»
+          if b
+          then ok (http1.lines.Found.TooLarge, self2, rows1)
+          else
+            let i1 ← http1.lines.Scanner.length self2
+            let i2 ← http1.class.at bytes self2.line
+            let b1 ← http1.lines.Scanner.line_over self2 bounds i1 i2
+            if b1
+            then ok (http1.lines.Found.TooLarge, self2, rows1)
+            else ok (http1.lines.Found.BareLf, self2, rows1)
+        else ok (http1.lines.Found.BareLf, self2, rows1)
+      | some flaw => ok (http1.lines.Found.Start flaw, self2, rows1)
+    else
+      if self1.started
+      then
+        let b ← http1.lines.Scanner.section_over self1 bounds «end»
+        if b
         then ok (http1.lines.Found.TooLarge, self1, rows1)
-        else ok (http1.lines.Found.BareLf, self1, rows1)
-    else ok (http1.lines.Found.BareLf, self1, rows1)
+        else
+          let i ← http1.lines.Scanner.length self1
+          let i1 ← http1.class.at bytes self1.line
+          let b1 ← http1.lines.Scanner.line_over self1 bounds i i1
+          if b1
+          then ok (http1.lines.Found.TooLarge, self1, rows1)
+          else ok (http1.lines.Found.BareLf, self1, rows1)
+      else ok (http1.lines.Found.BareLf, self1, rows1)
   | http1.lines.Found.Start _ => ok (found, self1, rows1)
   | http1.lines.Found.TooLarge => ok (http1.lines.Found.TooLarge, self1, rows1)
 

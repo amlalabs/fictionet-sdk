@@ -8,11 +8,13 @@
 
 use super::chunk_line::{ChunkLine, ChunkSize};
 use super::class::{at, keep, part, tail};
+use super::field::{Shape, field_line};
 use super::head::{
     After, Asked, BodyKind, Config, Extent, FramingError, Limits, RequestError, RequestHead,
-    ResponseHead, Section, Verdict, field_section, request_head, response_head, unfold,
+    ResponseHead, Verdict, field_section, request_head, response_head, unfold,
 };
 use super::lines::{Bounds, Found, Row, Scanner, StartFlaw, row};
+use fictionet_codec::ascii::{Token, leading_short};
 use fictionet_codec::parse::{Bytewise, Fed, Span};
 use fictionet_core::Source;
 
@@ -43,7 +45,9 @@ pub enum Event {
 /// What one `step` or `end` did.
 #[derive(Clone, Copy, Debug)]
 pub struct Step {
-    /// Octets of the segment taken.
+    /// Octets of the segment taken. With a stop of `After::Close` nothing
+    /// after the message is read, and this is how far the decoder had
+    /// looked, which can be past the octet that settled the outcome.
     pub consumed: usize,
     pub event: Option<Event>,
     /// Set once the message is over: what follows it. The decoder reads
@@ -102,6 +106,9 @@ pub struct Decoder<const HEAD: usize, const LINES: usize> {
     /// Content octets a server still takes for this request.
     budget: u64,
     after: After,
+    head_bounds: Bounds,
+    trailer_bounds: Bounds,
+    check: TrailerCheck,
     line: ChunkLine,
     request: RequestHead,
     response: ResponseHead,
@@ -162,6 +169,9 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             fields: 0,
             budget: 0,
             after: After::Close,
+            head_bounds: bounds(&config.limits, server, true),
+            trailer_bounds: bounds(&config.limits, server, false),
+            check: TrailerCheck::NEW,
             line: ChunkLine::new(0, false),
             request: RequestHead::EMPTY,
             response: ResponseHead::EMPTY,
@@ -253,44 +263,12 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         tail(segment, self.origin)
     }
 
-    fn bounds(&self, head: bool) -> Bounds {
-        let limits = &self.config.limits;
-        if !head {
-            return Bounds {
-                empties: 0,
-                words: false,
-                max_method: 0,
-                max_target: 0,
-                whole: false,
-                max_section: limits.max_trailer,
-                counts_end: false,
-                max_line: limits.max_field_line,
-            };
-        }
-        if self.server {
-            return Bounds {
-                empties: 1,
-                words: true,
-                max_method: limits.max_method,
-                max_target: limits.max_target,
-                whole: false,
-                max_section: limits.max_header,
-                counts_end: true,
-                max_line: limits.max_field_line,
-            };
-        }
-        // A client gives up on a response head that is not over after
-        // `max_header` octets in all.
-        Bounds {
-            empties: 0,
-            words: false,
-            max_method: 0,
-            max_target: 0,
-            whole: true,
-            max_section: limits.max_header,
-            counts_end: true,
-            max_line: usize::MAX,
-        }
+    /// Gives up on a response: the connection closes, and no event says
+    /// the message was malformed, since it was not shown to be (RFC 9112
+    /// 9.5; `ClientOutcome.abort`).
+    fn give_up(&mut self, out: &mut Step) {
+        out.stop = Some(After::Close);
+        self.state = State::Stopped(After::Close);
     }
 
     fn stop(&mut self, out: &mut Step, event: Event, after: After) {
@@ -303,6 +281,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     /// taken. In place while the section may still lie inside this
     /// segment; from the buffer once it does not. Gives what the scan found
     /// and how many octets of `rest` belong to the section so far.
+    #[inline]
     fn scan(&mut self, rest: &[u8], bounds: &Bounds) -> (Found, usize) {
         if !self.buffered {
             let found = self.scanner.scan(rest, &mut self.rows, bounds);
@@ -349,7 +328,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             Verdict::Rejected(match flaw {
                 StartFlaw::Method => RequestError::MethodTooLong,
                 StartFlaw::Target => RequestError::TargetTooLong,
-                StartFlaw::Tail => RequestError::BadRequestLine,
+                StartFlaw::Bad => RequestError::BadRequestLine,
             })
         } else {
             let bytes = if self.buffered {
@@ -466,12 +445,13 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     }
 
     /// In the head: finds its lines, then reads it.
+    #[inline]
     fn head(&mut self, segment: &[u8], out: &mut Step) -> bool {
         let rest = tail(segment, out.consumed);
         if rest.is_empty() {
             return false;
         }
-        let bounds = self.bounds(true);
+        let bounds = self.head_bounds;
         let was = self.buffered;
         let (found, taken) = self.scan(rest, &bounds);
         if !was {
@@ -497,31 +477,48 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         if rest.is_empty() {
             return false;
         }
-        let bounds = self.bounds(false);
+        let bounds = self.trailer_bounds;
         let was = self.buffered;
         let (found, taken) = self.scan(rest, &bounds);
         if !was {
             self.origin = out.consumed;
         }
         out.consumed = out.consumed.wrapping_add(taken);
+        let bytes = if self.buffered {
+            part(&self.buffer, 0, self.filled)
+        } else {
+            rest
+        };
+        let known = matches!(
+            found,
+            Found::More | Found::End(_) | Found::EndOver(_) | Found::TooLarge
+        );
+        let mut flaw = true;
+        if known {
+            flaw = trailer_flaw(&mut self.check, &self.scanner, &self.rows, bytes);
+        }
+        if flaw {
+            self.stop(
+                out,
+                Event::BrokenBody(RequestError::BadChunked),
+                After::Close,
+            );
+            return false;
+        }
         let length = match found {
-            Found::More => return false,
             Found::End(length) => length,
-            Found::TooLarge | Found::EndOver(_) => {
-                let error = if self.server {
-                    RequestError::TrailerTooLarge
-                } else {
-                    RequestError::BadChunked
-                };
-                self.stop(out, Event::BrokenBody(error), After::Close);
-                return false;
-            }
+            Found::More => return false,
             _ => {
-                self.stop(
-                    out,
-                    Event::BrokenBody(RequestError::BadChunked),
-                    After::Close,
-                );
+                // Over `max_trailer`, or a line over `max_field_line`.
+                if self.server {
+                    self.stop(
+                        out,
+                        Event::BrokenBody(RequestError::TrailerTooLarge),
+                        After::Close,
+                    );
+                } else {
+                    self.give_up(out);
+                }
                 return false;
             }
         };
@@ -550,9 +547,13 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             field_section(rest, &mut self.rows, count)
         };
         self.fields = count;
-        match trailer_error(&section, self.server) {
-            Some(error) => self.stop(out, Event::BrokenBody(error), After::Close),
-            None => self.stop(out, Event::EndBody, self.after),
+        // Every line is a field line or a continuation. A server rejects
+        // the obs-fold (RFC 9112 5.2; `hasTrailerObsFold`); a client has
+        // replaced it.
+        if section.continuation {
+            self.stop(out, Event::BrokenBody(RequestError::ObsFold), After::Close);
+        } else {
+            self.stop(out, Event::EndBody, self.after);
         }
         false
     }
@@ -579,6 +580,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
         match self.line.next() {
             Some(Ok(Fed::Last(ChunkSize::Exact(0)))) => {
                 self.scanner = Scanner::new(false);
+                self.check = TrailerCheck::NEW;
                 self.buffered = false;
                 self.filled = 0;
                 self.fields = 0;
@@ -591,13 +593,17 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
                 true
             }
             Some(Ok(_)) => {
-                // A chunk larger than the content still taken.
-                let error = if self.server {
-                    RequestError::ContentTooLarge
+                // A chunk larger than the content still taken (RFC 9110
+                // 15.5.14). A client takes any size it can count.
+                if self.server {
+                    self.stop(
+                        out,
+                        Event::BrokenBody(RequestError::ContentTooLarge),
+                        After::Close,
+                    );
                 } else {
-                    RequestError::BadChunked
-                };
-                self.stop(out, Event::BrokenBody(error), After::Close);
+                    self.give_up(out);
+                }
                 false
             }
             _ => {
@@ -742,6 +748,124 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     }
 }
 
+/// What the scanner holds a head, or a trailer section, of this side to.
+fn bounds(limits: &Limits, server: bool, head: bool) -> Bounds {
+    if !head {
+        return Bounds {
+            empties: 0,
+            words: false,
+            max_method: 0,
+            max_target: 0,
+            whole: false,
+            max_section: limits.max_trailer,
+            counts_end: false,
+            max_line: limits.max_field_line,
+        };
+    }
+    if server {
+        return Bounds {
+            empties: 1,
+            words: true,
+            max_method: limits.max_method,
+            max_target: limits.max_target,
+            whole: false,
+            max_section: limits.max_header,
+            counts_end: true,
+            max_line: limits.max_field_line,
+        };
+    }
+    // A client gives up on a response head that is not over after
+    // `max_header` octets in all.
+    Bounds {
+        empties: 0,
+        words: false,
+        max_method: 0,
+        max_target: 0,
+        whole: true,
+        max_section: limits.max_header,
+        counts_end: true,
+        max_line: usize::MAX,
+    }
+}
+
+/// How far the lines of a trailer section were checked as they came.
+#[derive(Clone, Copy, Debug)]
+struct TrailerCheck {
+    /// Finished lines checked.
+    rows: usize,
+    /// The unfinished line the two fields below are about.
+    line: usize,
+    /// How far its field name was read.
+    name_at: usize,
+    /// Its name and colon were read.
+    named: bool,
+}
+
+impl TrailerCheck {
+    const NEW: Self = Self {
+        rows: 0,
+        line: usize::MAX,
+        name_at: 0,
+        named: false,
+    };
+}
+
+/// Whether a finished trailer line can be part of a field section whose
+/// obs-folds are replaced: a field line, or after another line a
+/// continuation of value octets (the reference's `trailerLineOk`).
+fn trailer_line_ok(bytes: &[u8], rows: &[Row], index: usize) -> bool {
+    let mut line = row(rows, index);
+    match field_line(bytes, &mut line) {
+        Shape::Field => true,
+        Shape::Continuation => (index != 0) & line.clean,
+        _ => false,
+    }
+}
+
+/// Whether the octets read of a trailer section already rule out every
+/// chunked body (`ChunkedBroken`; the reference's `trailerLinesOk` and
+/// `trailerTailOk`): a finished line that is no field line or continuation,
+/// or an unfinished one that can become neither. Each octet is looked at
+/// once: `check` keeps how far the lines and the name of the unfinished line
+/// were read.
+fn trailer_flaw(check: &mut TrailerCheck, scanner: &Scanner, rows: &[Row], bytes: &[u8]) -> bool {
+    let mut flaw = false;
+    while !flaw & (check.rows < scanner.count) {
+        flaw = !trailer_line_ok(bytes, rows, check.rows);
+        check.rows = check.rows.wrapping_add(1);
+    }
+    if flaw {
+        return true;
+    }
+    let tail = scanner.tail();
+    if tail.flawed {
+        return true;
+    }
+    if tail.end == tail.start {
+        return false;
+    }
+    let first = at(bytes, tail.start);
+    if (first == b' ' as u16) | (first == b'\t' as u16) {
+        return scanner.count == 0;
+    }
+    if check.line != tail.start {
+        check.line = tail.start;
+        check.name_at = tail.start;
+        check.named = false;
+    }
+    if !check.named {
+        let name = leading_short::<Token>(part(bytes, check.name_at, tail.end));
+        check.name_at = check.name_at.wrapping_add(name);
+        if check.name_at < tail.end {
+            if (at(bytes, check.name_at) != b':' as u16) | (check.name_at == tail.start) {
+                return true;
+            }
+            check.named = true;
+        }
+    }
+    tail.pending & !check.named
+}
+
 /// Whether a line after the first starts with whitespace: an obs-fold
 /// (`Unfold`).
 fn folded(bytes: &[u8], rows: &[Row], count: usize) -> bool {
@@ -753,17 +877,4 @@ fn folded(bytes: &[u8], rows: &[Row], count: usize) -> bool {
         i = i.wrapping_add(1);
     }
     found
-}
-
-/// The error of a trailer section whose lines are not all field lines: for
-/// a server an obs-fold it rejects (RFC 9112 5.2; `hasTrailerObsFold`),
-/// otherwise a malformed chunked body (`ChunkedBroken`).
-fn trailer_error(section: &Section, server: bool) -> Option<RequestError> {
-    if server & section.fold & !section.bare_cr {
-        return Some(RequestError::ObsFold);
-    }
-    if section.bad | section.ws_colon | section.continuation {
-        return Some(RequestError::BadChunked);
-    }
-    None
 }

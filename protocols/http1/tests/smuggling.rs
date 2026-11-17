@@ -327,6 +327,18 @@ fn the_size_limits_are_enforced_on_an_unfinished_head() {
     // (`ErrorExactStatus`).
     let both = format!("GET / HTTP/1.1\r\nHost : a\r\n{fields}\r\n");
     assert_eq!(refused(both.as_bytes()), (WsBeforeColon, b"GET".to_vec()));
+    // A long second word is a target too long only after a method.
+    let endless = format!("G@T /{}", long(4 * LIMITS.max_target));
+    assert_eq!(refused(endless.as_bytes()), (BadRequestLine, Vec::new()));
+    let endless = format!("GET /\ra{}", long(4 * LIMITS.max_target));
+    assert_eq!(refused(endless.as_bytes()), (BadRequestLine, Vec::new()));
+    // What the words rule out comes before an LF with no CR after them.
+    let wire = format!("GET /{}\nHost: a\r\n\r\n", long(LIMITS.max_target));
+    assert_eq!(refused(wire.as_bytes()), (TargetTooLong, Vec::new()));
+    assert_eq!(
+        refused(b"GET / HTTP/1.1xxxx\nHost: a\r\n\r\n"),
+        (BadRequestLine, Vec::new())
+    );
     // A head just within every limit is read.
     let value = long(LIMITS.max_field_line - 3);
     let within = format!(
@@ -363,4 +375,61 @@ fn a_client_gives_up_on_a_response_head_past_its_limit() {
         matches!(seen[0], Seen::Response { status: 204, .. }),
         "{seen:?}"
     );
+}
+
+#[test]
+fn a_trailer_section_is_refused_at_the_octet_that_rules_it_out() {
+    use RequestError::*;
+    let head = "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n";
+    // None of these is followed by the end of its line, or of the section:
+    // a body that can no longer end is not waited on (RFC 9112 7.1.2).
+    let cases = [
+        ("Bad Trailer", BadChunked),
+        (":", BadChunked),
+        (" x", BadChunked),
+        ("A: b\r\nB\r", BadChunked),
+        ("A: b\0", BadChunked),
+        ("A: b\rc", BadChunked),
+        ("A: b\r\n\tc\r\nD ", BadChunked),
+    ];
+    for (trailers, error) in cases {
+        let wire = format!("{head}{trailers}");
+        let seen = same_at_every_cut(wire.as_bytes(), None, false);
+        assert_eq!(seen[1], Seen::Broken(error), "{trailers:?}: {seen:?}");
+        assert!(matches!(seen[2], Seen::Stop(After::Close, _)));
+    }
+    // One that can still end is waited on.
+    for trailers in ["A", "A:", "A: b\r", "A: b\r\n", "A: b\r\n c", "A: b\r\n\r"] {
+        let wire = format!("{head}{trailers}");
+        let seen = same_at_every_cut(wire.as_bytes(), None, false);
+        assert_eq!(seen.len(), 1, "{trailers:?}: {seen:?}");
+    }
+    // RFC 9110 5.4: a server answers a trailer section over its limit.
+    let wire = format!("{head}A: {}", "b".repeat(LIMITS.max_trailer));
+    let seen = same_at_every_cut(wire.as_bytes(), None, false);
+    assert_eq!(seen[1], Seen::Broken(TrailerTooLarge), "{seen:?}");
+}
+
+#[test]
+fn a_client_gives_up_on_a_body_it_cannot_hold_or_count() {
+    let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+    // Nothing shows these bodies malformed, so no event says they are: the
+    // client closes (RFC 9112 9.5).
+    for body in [
+        format!("3\r\nabc\r\n0\r\nA: {}", "b".repeat(LIMITS.max_trailer)),
+        "3\r\nabc\r\n10000000000000000\r\n".to_string(),
+    ] {
+        let wire = format!("{head}{body}");
+        let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+        assert_eq!(seen[1], Seen::Content(b"abc".to_vec()), "{seen:?}");
+        assert!(matches!(seen[2], Seen::Stop(After::Close, _)), "{seen:?}");
+        assert_eq!(seen.len(), 3);
+    }
+    let wire = "HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551616\r\n\r\n";
+    let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+    assert_eq!(seen[0], Seen::RejectedResponse(None));
+    // A coding that fails to decode is a different outcome.
+    let wire = format!("{head}3\r\nabcX");
+    let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), false);
+    assert_eq!(seen[2], Seen::Broken(RequestError::BadChunked), "{seen:?}");
 }
