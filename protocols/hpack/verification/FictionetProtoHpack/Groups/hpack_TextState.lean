@@ -19,8 +19,6 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_byte
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
-public import FictionetProtoHpack.Groups.Usize_Insts_CoreConvertTryFromU64TryFromIntError_try_from
-public import FictionetProtoHpack.Groups.core_slice_Slice_split_last
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Literal
 @[expose] public section
@@ -38,9 +36,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_hpack
 /-- [fictionet_proto_hpack::hpack::TextState]
@@ -253,55 +248,30 @@ def hpack.LiteralParser.finish_byte
     else ok (core.result.Result.Ok (), self)
   else ok (core.result.Result.Ok (), self)
 
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.LiteralParser.advance_byte.closure_2 := Unit
-
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}}::call_once]:
-    Source: 'protocols/hpack/src/hpack.rs' -/
-def
-  hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
-  (c : hpack.LiteralParser.advance_byte.closure_2)
-  (tupled_args : fictionet_proto_huffman.huffman.Error) :
-  Result hpack.Error
-  := do
-  ok hpack.Error.Huffman
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#2}}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def
-  hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError
-  : core.ops.function.FnOnce hpack.LiteralParser.advance_byte.closure_2
-  fictionet_proto_huffman.huffman.Error hpack.Error := {
-  call_once :=
-    hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
-}
-
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure_1 := Unit
 
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}::call_once]:
+/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}::call_once]:
     Source: 'protocols/hpack/src/hpack.rs' -/
 def
-  hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
-  (c : hpack.LiteralParser.advance_byte.closure_1) (tupled_args : Std.U8) :
-  Result Unit
+  hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+  (c : hpack.LiteralParser.advance_byte.closure_1)
+  (tupled_args : fictionet_proto_huffman.huffman.Error) :
+  Result hpack.Error
   := do
-  ok ()
+  ok hpack.Error.Huffman
 
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}]
+/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(fictionet_proto_huffman::huffman::Error,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure#1}}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
-  hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
-  : core.ops.function.FnOnce hpack.LiteralParser.advance_byte.closure_1 Std.U8
-  Unit := {
+  hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
+  : core.ops.function.FnOnce hpack.LiteralParser.advance_byte.closure_1
+  fictionet_proto_huffman.huffman.Error hpack.Error := {
   call_once :=
-    hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
+    hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}]
@@ -309,25 +279,24 @@ def
 @[reducible]
 def hpack.LiteralParser.advance_byte.closure := Unit
 
-/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}::call_once]:
+/-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}::call_once]:
     Source: 'protocols/hpack/src/hpack.rs' -/
 def
-  hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
-  (c : hpack.LiteralParser.advance_byte.closure)
-  (tupled_args : core.num.error.TryFromIntError) :
-  Result hpack.Error
+  hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
+  (c : hpack.LiteralParser.advance_byte.closure) (tupled_args : Std.U8) :
+  Result Unit
   := do
-  ok hpack.Error.TooLong
+  ok ()
 
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(core::num::error::TryFromIntError,), fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}]
+/-- Trait implementation: [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{impl core::ops::function::FnOnce<(u8,), ()> for fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte::{closure}}]
     Source: 'protocols/hpack/src/hpack.rs' -/
 @[reducible]
 def
-  hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-  : core.ops.function.FnOnce hpack.LiteralParser.advance_byte.closure
-  core.num.error.TryFromIntError hpack.Error := {
+  hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
+  : core.ops.function.FnOnce hpack.LiteralParser.advance_byte.closure Std.U8
+  Unit := {
   call_once :=
-    hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError.call_once
+    hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once
 }
 
 /-- [fictionet_proto_hpack::hpack::{fictionet_proto_hpack::hpack::LiteralParser}::advance_byte]: loop 0:
@@ -352,11 +321,11 @@ def hpack.LiteralParser.advance_byte_loop
       | some found =>
         let r ←
           core.result.Result.map
-            hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
+            hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple
             found ()
         let valid1 ←
           core.result.Result.map_err
-            hpack.LiteralParser.advance_byte.closure_2.Insts.CoreOpsFunctionFnOnceTupleErrorError
+            hpack.LiteralParser.advance_byte.closure_1.Insts.CoreOpsFunctionFnOnceTupleErrorError
             r ()
         hpack.LiteralParser.advance_byte_loop d1 valid1 reading
     else ok (d, valid)
@@ -410,16 +379,23 @@ def hpack.LiteralParser.advance_byte
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
           let i2 ← fictionet_codec.parse.Fed.found val
-          let r ←
-            Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from i2
-          let r1 ←
-            core.result.Result.map_err
-              hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleTryFromIntErrorError
-              r ()
-          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue val1 =>
-            let o2 ← lift (Usize.checked_add position val1)
+          let i3 ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+          if i2 > i3
+          then
+            ok (core.result.Result.Err hpack.Error.TooLong,
+              {
+                self
+                  with
+                  length := i1,
+                  state := hpack.TextState.Length,
+                  coded := b1,
+                  left := i2,
+                  position,
+                  start := position
+              })
+          else
+            let length1 ← lift (UScalar.cast .Usize i2)
+            let o2 ← lift (Usize.checked_add position length1)
             let b2 := core.option.Option.is_none o2
             if b2
             then
@@ -446,21 +422,6 @@ def hpack.LiteralParser.advance_byte
                     position,
                     start := position
                 }
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r2 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                Unit (core.convert.FromSame hpack.Error) residual
-            ok (r2,
-              {
-                self
-                  with
-                  length := i1,
-                  state := hpack.TextState.Length,
-                  coded := b1,
-                  left := i2,
-                  position,
-                  start := position
-              })
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -615,37 +576,43 @@ def hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.run
       if self.coded
       then ok (0#usize, self)
       else
-        let r ←
-          Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from self.left
-        match r with
-        | core.result.Result.Ok left =>
-          let i := Slice.len bytes
-          let i1 ← lift (core.cmp.impls.OrdUsize.min i left)
-          let i2 ←
+        let i ← lift (UScalar.cast .U64 core.num.Usize.MAX)
+        if self.left > i
+        then ok (0#usize, self)
+        else
+          let left ← lift (UScalar.cast .Usize self.left)
+          let i1 := Slice.len bytes
+          let i2 ← lift (core.cmp.impls.OrdUsize.min i1 left)
+          let i3 ←
             lift (core.num.Usize.saturating_sub core.num.Usize.MAX
               self.position)
-          let count ← lift (core.cmp.impls.OrdUsize.min i1 i2)
+          let count ← lift (core.cmp.impls.OrdUsize.min i2 i3)
           let o ←
             core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
               Std.U8) bytes { «end» := count }
           match o with
           | none => ok (0#usize, self)
           | some part =>
-            let o1 ← core.slice.Slice.split_last part
-            match o1 with
-            | none => ok (0#usize, self)
-            | some p =>
-              let (last, before) := p
-              let skipped := Slice.len before
-              let i3 ←
-                lift (core.num.Usize.saturating_add self.position skipped)
-              let i4 ← lift (UScalar.cast .U64 skipped)
-              let i5 ← lift (core.num.U64.saturating_sub self.left i4)
-              let self1 ←
-                hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
-                  { self with left := i5, position := i3 } last
-              ok (count, self1)
-        | core.result.Result.Err _ => ok (0#usize, self)
+            let b2 ← core.slice.Slice.is_empty part
+            if b2
+            then ok (0#usize, self)
+            else
+              let i4 := Slice.len part
+              let skipped ← i4 - 1#usize
+              let o1 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) part skipped
+              match o1 with
+              | none => ok (0#usize, self)
+              | some last =>
+                let i5 ←
+                  lift (core.num.Usize.saturating_add self.position skipped)
+                let i6 ← lift (UScalar.cast .U64 skipped)
+                let i7 ← lift (core.num.U64.saturating_sub self.left i6)
+                let self1 ←
+                  hpack.LiteralParser.Insts.Fictionet_codecParseBytewise.byte
+                    { self with left := i7, position := i5 } last
+                ok (count, self1)
 
 /-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Bytewise for fictionet_proto_hpack::hpack::LiteralParser}]
     Source: 'protocols/hpack/src/hpack.rs' -/

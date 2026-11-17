@@ -1,5 +1,7 @@
 import QpackProtoSpec
 
+set_option autoImplicit false
+
 /-! Work of the executable QPACK wire decoder, measured in list-cell
 visits and scalar operations. Fixed-width byte operations and arithmetic are
 one scalar operation; this is not a claim about the bit complexity of Lean
@@ -213,6 +215,72 @@ theorem feed_bound (lim : Limits) (state : State) (input : Bytes) (safe : Bounde
         rw [Nat.add_mul, Nat.one_mul]
         omega
 
+/-- The stronger form charges consumed octets, rather than a suffix that
+the source still owns. It composes across representation boundaries. -/
+theorem feed_consumed (lim : Limits) (state : State) (input : Bytes) (safe : Bounded lim state) :
+    feed lim state input ≤
+      (input.length - (Qpack.Streaming.feed lim state input).2.length) * (perByte lim + 1) + 1 := by
+  induction input generalizing state with
+  | nil => simp [feed, Qpack.Streaming.feed]
+  | cons byte rest ih =>
+      simp only [feed, Qpack.Streaming.feed]
+      split
+      · simp
+      · have next : Bounded lim (stepByte lim state byte) :=
+          ⟨stepByte_memory lim state byte safe.1, stepByte_accumulator lim state byte safe.2.1,
+            stepByte_numbers lim state byte safe.2.2⟩
+        have tail := ih (stepByte lim state byte) next
+        have head := step_bound lim state byte safe
+        have suffix := Qpack.Streaming.feed_length lim (stepByte lim state byte) rest
+        have count : (byte :: rest).length -
+            (Qpack.Streaming.feed lim (stepByte lim state byte) rest).2.length =
+            (rest.length - (Qpack.Streaming.feed lim (stepByte lim state byte) rest).2.length) + 1 := by
+          simp only [List.length_cons]; omega
+        rw [count, Nat.add_mul, Nat.one_mul]
+        omega
+
+def extent (lim : Limits) (required : Bool) (state : State) : Nat → Bytes → Nat
+  | 0, _ => 2
+  | _ + 1, [] => 2
+  | remaining + 1, byte :: rest =>
+      if terminal state || (required && (requiredCount state).isSome) then 2
+      else step state byte + 4 + extent lim required (stepByte lim state byte) remaining rest
+
+theorem extent_count (lim : Limits) (required : Bool) (state : State) (remaining : Nat) (input : Bytes) :
+    (feedExtent lim required state remaining input).2.2 ≤ remaining := by
+  induction remaining generalizing state input with
+  | zero => simp [feedExtent]
+  | succ remaining ih =>
+      cases input with
+      | nil => simp [feedExtent]
+      | cons byte rest =>
+          simp only [feedExtent]
+          split
+          · change 0 ≤ remaining + 1; omega
+          · change (feedExtent lim required (stepByte lim state byte) remaining rest).2.2 + 1 ≤ remaining + 1
+            exact Nat.succ_le_succ (ih (stepByte lim state byte) rest)
+
+theorem extent_bound (lim : Limits) (required : Bool) (state : State) (remaining : Nat) (input : Bytes)
+    (safe : Bounded lim state) :
+    extent lim required state remaining input ≤
+      (feedExtent lim required state remaining input).2.2 * (perByte lim + 4) + 2 := by
+  induction remaining generalizing state input with
+  | zero => simp [extent, feedExtent]
+  | succ remaining ih =>
+      cases input with
+      | nil => simp [extent, feedExtent]
+      | cons byte rest =>
+          simp only [extent, feedExtent]
+          split
+          · omega
+          · have next : Bounded lim (stepByte lim state byte) :=
+              ⟨stepByte_memory lim state byte safe.1, stepByte_accumulator lim state byte safe.2.1,
+                stepByte_numbers lim state byte safe.2.2⟩
+            have tail := ih (stepByte lim state byte) rest next
+            have head := step_bound lim state byte safe
+            rw [Nat.add_mul, Nat.one_mul]
+            omega
+
 /-- Exact evaluator output plus its work: the state transition is unchanged. -/
 def Transition (lim : Limits) (before : State) (input : Bytes)
     (after : State) (suffix : Bytes) (work : Nat) : Prop :=
@@ -248,85 +316,224 @@ theorem requiredFeed_bound (lim : Limits) (state : State) (input : Bytes) (safe 
         rw [Nat.add_mul, Nat.one_mul]
         omega
 
+theorem read_suffix {lim : Limits} {mode : Mode} {input suffix : Bytes} {value : Output}
+    (parsed : read lim mode input = .ok (value, suffix)) :
+    (Qpack.Streaming.feed lim (.head mode) input).2 = suffix := by
+  cases completed : finish (Qpack.Streaming.feed lim (.head mode) input).1 with
+  | error error => simp [Qpack.Streaming.read, observe, completed] at parsed
+  | ok output =>
+      have equal : (output, (Qpack.Streaming.feed lim (.head mode) input).2) = (value, suffix) := by
+        simpa only [Qpack.Streaming.read, observe, completed, Except.ok.injEq] using parsed
+      exact congrArg Prod.snd equal
+
+theorem read_suffix_length {lim : Limits} {mode : Mode} {input suffix : Bytes} {value : Output}
+    (parsed : read lim mode input = .ok (value, suffix)) : suffix.length ≤ input.length := by
+  have bounded := Qpack.Streaming.feed_length lim (.head mode) input
+  rw [read_suffix parsed] at bounded
+  exact bounded
+
+theorem read_progress {lim : Limits} {mode : Mode} {byte : UInt8} {rest suffix : Bytes} {value : Output}
+    (parsed : read lim mode (byte :: rest) = .ok (value, suffix)) : suffix.length < (byte :: rest).length := by
+  have source := read_suffix parsed
+  simp only [Qpack.Streaming.feed, terminal, Bool.false_eq_true, ↓reduceIte] at source
+  have bounded := Qpack.Streaming.feed_length lim (stepByte lim (.head mode) byte) rest
+  rw [source] at bounded
+  simp only [List.length_cons]
+  omega
+
+def representations (lim : Limits) : Nat → Bytes → Nat
+  | _, [] => 1
+  | 0, _ :: _ => 1
+  | fuel + 1, byte :: rest =>
+      20 + feed lim (.head .representation) (byte :: rest) +
+        match read lim .representation (byte :: rest) with
+        | .ok (.representation _, suffix) => representations lim fuel suffix
+        | _ => 0
+
+/-- The whole-input driver charges the prefix actually consumed by each
+representation. Successive suffixes telescope; caller fuel adds no work. -/
+theorem representations_bound (lim : Limits) (fuel : Nat) (input : Bytes) :
+    representations lim fuel input ≤ input.length * (perByte lim + 22) + 1 := by
+  induction fuel generalizing input with
+  | zero => cases input <;> simp [representations]
+  | succ fuel ih =>
+      cases input with
+      | nil => simp [representations]
+      | cons byte rest =>
+          have start : Bounded lim (.head .representation) := ⟨trivial, trivial, trivial⟩
+          simp only [representations]
+          split
+          · rename_i value suffix parsed
+            have progress := read_progress parsed
+            have source := read_suffix parsed
+            have head := feed_consumed lim (.head .representation) (byte :: rest) start
+            rw [source] at head
+            have tail := ih suffix
+            have scaled : (byte :: rest).length * (perByte lim + 22) =
+                ((byte :: rest).length - suffix.length) * (perByte lim + 1) +
+                  suffix.length * (perByte lim + 22) + 21 * ((byte :: rest).length - suffix.length) := by
+              calc
+                _ = (((byte :: rest).length - suffix.length) + suffix.length) * (perByte lim + 22) :=
+                  congrArg (fun n => n * (perByte lim + 22)) (by omega)
+                _ = _ := by
+                  simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one]
+                  omega
+            rw [scaled]
+            omega
+          · have head := feed_bound lim (.head .representation) (byte :: rest) start
+            simp only [List.length_cons]
+            simp only [List.length_cons] at head
+            rw [Nat.mul_add] at head ⊢
+            omega
+
+def sectionWork (lim : Limits) (input : Bytes) : Nat :=
+  20 + feed lim (.head .prefix) input +
+    match read lim .prefix input with
+    | .ok (.prefix _, suffix) => suffix.length + representations lim suffix.length suffix
+    | _ => 0
+
+theorem section_bound (lim : Limits) (input : Bytes) :
+    sectionWork lim input ≤ input.length * (perByte lim + 23) + 22 := by
+  have start : Bounded lim (.head .prefix) := ⟨trivial, trivial, trivial⟩
+  simp only [sectionWork]
+  split
+  · rename_i header suffix parsed
+    have source := read_suffix parsed
+    have length := read_suffix_length parsed
+    have head := feed_consumed lim (.head .prefix) input start
+    rw [source] at head
+    have tail := representations_bound lim suffix.length suffix
+    change 20 + feed lim (.head .prefix) input +
+      (suffix.length + representations lim suffix.length suffix) ≤ input.length * (perByte lim + 23) + 22
+    rw [← Nat.add_assoc]
+    have scaled : input.length * (perByte lim + 23) =
+        (input.length - suffix.length) * (perByte lim + 1) +
+          suffix.length * (perByte lim + 22) + suffix.length + 22 * (input.length - suffix.length) := by
+      calc
+        _ = ((input.length - suffix.length) + suffix.length) * (perByte lim + 23) :=
+          congrArg (fun n => n * (perByte lim + 23)) (by omega)
+        _ = _ := by
+          simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one]
+          omega
+    rw [scaled]
+    omega
+  · have head := feed_bound lim (.head .prefix) input start
+    rw [Nat.mul_add] at head ⊢
+    omega
+
+def SectionTransition (lim : Limits) (input : Bytes)
+    (output : Except Fail (Interface.Prefix × List Rep)) (work : Nat) : Prop :=
+  Qpack.Streaming.readSection lim input = output ∧ work = sectionWork lim input
+
+theorem section_transition_bound {lim : Limits} {input : Bytes}
+    {output : Except Fail (Interface.Prefix × List Rep)} {work : Nat}
+    (transition : SectionTransition lim input output work) :
+    work ≤ input.length * (perByte lim + 23) + 22 := by
+  rw [transition.2]
+  exact section_bound lim input
+
 namespace Section
 
 open Qpack.Streaming.Section
 
-def inputSize : Action → Nat
-  | .feed input | .requiredFeed input => input.length
+/-- Only consumed octets are charged. Extent-limited reading shares the
+untouched source suffix, even across repeated result transfers. -/
+def consumed (lim : Limits) (state : Qpack.Streaming.Section) : Action → Nat
+  | .feed input => (feedExtent lim false state.parser state.remaining input).2.2
+  | .requiredFeed input => (feedExtent lim true state.parser state.remaining input).2.2
   | .take | .endInput => 0
 
-/-- Six source-list passes pay for take/drop, both length reads, and the
-returned suffix append. The source is charged even when the result slot is
-already full; a caller cannot turn chunking into a prefix reparse. -/
 def call (lim : Limits) (state : Qpack.Streaming.Section) : Action → Nat
-  | .feed input => 6 * input.length + 20 + feed lim state.parser (input.take state.remaining)
-  | .requiredFeed input =>
-      6 * input.length + 20 + requiredFeed lim state.parser (input.take state.remaining)
+  | .feed input => 20 + extent lim false state.parser state.remaining input
+  | .requiredFeed input => 20 + extent lim true state.parser state.remaining input
   | .take | .endInput => 20
 
-theorem call_bound {lim : Limits} {extent : Nat} (state : Qpack.Streaming.Section)
-    (safe : Safe lim extent state) (action : Action) :
-    call lim state action ≤ inputSize action * (perByte lim + 8) + 22 := by
+theorem call_extent (lim : Limits) (state : Qpack.Streaming.Section) (action : Action) :
+    (Qpack.Streaming.Section.call lim state action).2.remaining + consumed lim state action = state.remaining := by
   cases action with
   | feed input =>
-      have work := feed_bound lim state.parser (input.take state.remaining) safe.2
-      have taken : (input.take state.remaining).length ≤ input.length := by
-        simp only [List.length_take]
-        exact Nat.min_le_right _ _
-      have monotone := Nat.mul_le_mul_right (perByte lim + 1) taken
-      have workBound := Nat.le_trans work (Nat.add_le_add_right monotone 1)
-      rw [Nat.mul_add] at workBound
-      simp only [Nat.mul_one] at workBound
-      simp only [call, inputSize]
-      rw [Nat.mul_add input.length (perByte lim) 8]
+      have := extent_count lim false state.parser state.remaining input
+      simp only [Qpack.Streaming.Section.call, Qpack.Streaming.Section.feed, consumed]
       omega
   | requiredFeed input =>
-      have work := requiredFeed_bound lim state.parser (input.take state.remaining) safe.2
-      have taken : (input.take state.remaining).length ≤ input.length := by
-        simp only [List.length_take]
-        exact Nat.min_le_right _ _
-      have monotone := Nat.mul_le_mul_right (perByte lim + 2) taken
-      have workBound := Nat.le_trans work (Nat.add_le_add_right monotone 2)
-      rw [Nat.mul_add] at workBound
-      simp only [call, inputSize]
-      rw [Nat.mul_add input.length (perByte lim) 8]
+      have := extent_count lim true state.parser state.remaining input
+      simp only [Qpack.Streaming.Section.call, Qpack.Streaming.Section.feedRequired, consumed]
       omega
-  | take => simp [call, inputSize]
-  | endInput => simp [call, inputSize]
+  | take =>
+      simp only [Qpack.Streaming.Section.call, consumed, Nat.add_zero]
+      unfold Qpack.Streaming.Section.take
+      split <;> rfl
+  | endInput => rfl
+
+theorem call_bound {lim : Limits} {sectionExtent : Nat} (state : Qpack.Streaming.Section)
+    (safe : Safe lim sectionExtent state) (action : Action) :
+    call lim state action ≤ consumed lim state action * (perByte lim + 4) + 22 := by
+  cases action with
+  | feed input =>
+      have work := extent_bound lim false state.parser state.remaining input safe.2
+      simp only [call, consumed]
+      omega
+  | requiredFeed input =>
+      have work := extent_bound lim true state.parser state.remaining input safe.2
+      simp only [call, consumed]
+      omega
+  | take => simp [call, consumed]
+  | endInput => simp [call, consumed]
 
 def run (lim : Limits) (state : Qpack.Streaming.Section) : List Action → Nat
   | [] => 0
   | action :: rest =>
       call lim state action + run lim (Qpack.Streaming.Section.call lim state action).2 rest
 
-theorem run_bound {lim : Limits} {extent : Nat} (state : Qpack.Streaming.Section)
-    (safe : Safe lim extent state) (actions : List Action) :
-    run lim state actions ≤ (actions.map inputSize).sum * (perByte lim + 8) + actions.length * 22 := by
+def spent (lim : Limits) (state : Qpack.Streaming.Section) : List Action → Nat
+  | [] => 0
+  | action :: rest =>
+      consumed lim state action + spent lim (Qpack.Streaming.Section.call lim state action).2 rest
+
+theorem spent_conserves (lim : Limits) (state : Qpack.Streaming.Section) (actions : List Action) :
+    (Qpack.Streaming.Section.run lim state actions).remaining + spent lim state actions = state.remaining := by
+  induction actions generalizing state with
+  | nil => simp [Qpack.Streaming.Section.run, spent]
+  | cons action rest ih =>
+      have head := call_extent lim state action
+      have tail := ih (Qpack.Streaming.Section.call lim state action).2
+      simp only [Qpack.Streaming.Section.run, spent]
+      omega
+
+theorem run_bound {lim : Limits} {sectionExtent : Nat} (state : Qpack.Streaming.Section)
+    (safe : Safe lim sectionExtent state) (actions : List Action) :
+    run lim state actions ≤ spent lim state actions * (perByte lim + 4) + actions.length * 22 := by
   induction actions generalizing state with
   | nil => simp [run]
   | cons action rest ih =>
       have head := call_bound state safe action
       have tail := ih _ (call_safe safe action)
-      simp only [run, List.map_cons, List.sum_cons, List.length_cons]
+      simp only [run, spent, List.length_cons]
       rw [Nat.add_mul, Nat.add_mul rest.length 1 22]
       omega
 
-/-- Arbitrary input, take, pause and end schedules remain input-linear.
-The existing `call_safe` theorem discharges the invariant at every step. -/
+/-- Arbitrary schedules cost at most a constant times the section's extent
+plus a constant per call. Re-presenting a retained suffix earns no new input
+credit; `spent_conserves` telescopes consumption through result transfers. -/
 theorem every_schedule (lim : Limits) (extent : Nat) (actions : List Action) :
-    run lim (start extent) actions ≤
-      (actions.map inputSize).sum * (perByte lim + 8) + actions.length * 22 :=
-  run_bound _ (start_safe lim extent) actions
+    run lim (start extent) actions ≤ extent * (perByte lim + 4) + actions.length * 22 := by
+  have work := run_bound _ (start_safe lim extent) actions
+  have conservation := spent_conserves lim (start extent) actions
+  have bounded : spent lim (start extent) actions ≤ extent := by
+    change (Qpack.Streaming.Section.run lim (start extent) actions).remaining +
+      spent lim (start extent) actions = extent at conservation
+    omega
+  have monotone := Nat.mul_le_mul_right (perByte lim + 4) bounded
+  omega
 
 def Transition (lim : Limits) (before : Qpack.Streaming.Section) (action : Action)
     (output : Observation) (after : Qpack.Streaming.Section) (work : Nat) : Prop :=
   Qpack.Streaming.Section.call lim before action = (output, after) ∧ work = call lim before action
 
-theorem transition_bound {lim : Limits} {extent : Nat} {before after : Qpack.Streaming.Section}
+theorem transition_bound {lim : Limits} {sectionExtent : Nat} {before after : Qpack.Streaming.Section}
     {action : Action} {output : Observation} {work : Nat}
-    (transition : Transition lim before action output after work) (safe : Safe lim extent before) :
-    work ≤ inputSize action * (perByte lim + 8) + 22 := by
+    (transition : Transition lim before action output after work) (safe : Safe lim sectionExtent before) :
+    work ≤ consumed lim before action * (perByte lim + 4) + 22 := by
   rw [transition.2]
   exact call_bound before safe action
 
@@ -334,3 +541,11 @@ end Section
 
 end Streaming
 end Qpack.Work
+
+#print axioms Qpack.Streaming.feedExtent_meaning
+#print axioms Qpack.Streaming.Section.feed_eq_reference
+#print axioms Qpack.Streaming.Section.feedRequired_eq_reference
+#print axioms Qpack.Work.Streaming.feed_consumed
+#print axioms Qpack.Work.Streaming.section_transition_bound
+#print axioms Qpack.Work.Streaming.Section.run_bound
+#print axioms Qpack.Work.Streaming.Section.spent_conserves

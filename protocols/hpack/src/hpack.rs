@@ -83,15 +83,32 @@ const STATIC_ROWS: [(u16, u16, u16, u16); 61] = [
 /// The static table (RFC 7541 Appendix A): the name and value at `index`,
 /// which counts from 1, if there is one.
 fn static_entry(index: u64) -> Option<(&'static [u8], &'static [u8])> {
-    let index = index.checked_sub(1)?;
-    let index = usize::try_from(index).ok()?;
-    let &(name_start, name_len, value_start, value_len) = STATIC_ROWS.get(index)?;
+    if index == 0 || index > STATIC_ROWS.len() as u64 {
+        return None;
+    }
+    let &(name_start, name_len, value_start, value_len) =
+        match STATIC_ROWS.get((index - 1) as usize) {
+            Some(row) => row,
+            None => return None,
+        };
     let name_start = usize::from(name_start);
-    let name_end = name_start.checked_add(usize::from(name_len))?;
+    let name_end = match name_start.checked_add(usize::from(name_len)) {
+        Some(end) => end,
+        None => return None,
+    };
     let value_start = usize::from(value_start);
-    let value_end = value_start.checked_add(usize::from(value_len))?;
-    let name = STATIC_BYTES.get(name_start..name_end)?;
-    let value = STATIC_BYTES.get(value_start..value_end)?;
+    let value_end = match value_start.checked_add(usize::from(value_len)) {
+        Some(end) => end,
+        None => return None,
+    };
+    let name = match STATIC_BYTES.get(name_start..name_end) {
+        Some(name) => name,
+        None => return None,
+    };
+    let value = match STATIC_BYTES.get(value_start..value_end) {
+        Some(value) => value,
+        None => return None,
+    };
     Some((name, value))
 }
 
@@ -138,7 +155,10 @@ impl Literal {
     /// Writes the wire span, including its existing Huffman coding.
     pub fn emitter<'a>(&self, input: &'a [u8]) -> Result<PutText<'a>, Error> {
         let bytes = self.value.of(input).ok_or(Error::Text)?;
-        let length = u64::try_from(bytes.len()).map_err(|_| Error::TooLong)?;
+        if bytes.len() as u128 > u64::MAX as u128 {
+            return Err(Error::TooLong);
+        }
+        let length = bytes.len() as u64;
         Ok(Seq::new(
             PutInteger::new(7, if self.huffman { 128 } else { 0 }, length)?,
             huffman::Body::Plain(PutBytes::new(bytes)),
@@ -193,7 +213,10 @@ impl LiteralParser {
                 if let Some(length) = self.length.next() {
                     self.left = length?.found();
                     self.start = self.position;
-                    let length = usize::try_from(self.left).map_err(|_| Error::TooLong)?;
+                    if self.left > usize::MAX as u64 {
+                        return Err(Error::TooLong);
+                    }
+                    let length = self.left as usize;
                     if self.start.checked_add(length).is_none() {
                         return Err(Error::TooLong);
                     }
@@ -267,9 +290,10 @@ impl Bytewise for LiteralParser {
         if self.full() || self.state != TextState::Body || self.coded {
             return 0;
         }
-        let Ok(left) = usize::try_from(self.left) else {
+        if self.left > usize::MAX as u64 {
             return 0;
-        };
+        }
+        let left = self.left as usize;
         let count = bytes
             .len()
             .min(left)
@@ -277,13 +301,17 @@ impl Bytewise for LiteralParser {
         let Some(part) = bytes.get(..count) else {
             return 0;
         };
-        let Some((last, before)) = part.split_last() else {
+        if part.is_empty() {
             return 0;
+        }
+        let skipped = part.len() - 1;
+        let last = match part.get(skipped) {
+            Some(last) => *last,
+            None => return 0,
         };
-        let skipped = before.len();
         self.position = self.position.saturating_add(skipped);
         self.left = self.left.saturating_sub(skipped as u64);
-        self.byte(*last);
+        self.byte(last);
         count
     }
 }
@@ -550,9 +578,11 @@ impl Bytewise for Representations {
         if self.full() || !matches!(self.state, State::Name | State::Value) || self.strings.coded {
             return 0;
         }
-        let Ok(left) = usize::try_from(self.strings.left.saturating_sub(1)) else {
+        let remaining = self.strings.left.saturating_sub(1);
+        if remaining > usize::MAX as u64 {
             return 0;
-        };
+        }
+        let left = remaining as usize;
         let available = bytes
             .len()
             .min(left)

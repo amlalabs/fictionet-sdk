@@ -1,6 +1,8 @@
 import CryptoObligations
 import CryptoSpec.Examples
 
+set_option autoImplicit false
+
 /-! # The RFC examples, through the translation
 
 The published examples of RFC 4231 (HMAC), RFC 5869 (HKDF), RFC 8448 (the

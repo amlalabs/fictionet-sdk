@@ -4,6 +4,8 @@ public import AddressesRoutes.Runs
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work of the list-backed route evaluator. Costs count list cells and
 scalar address operations (on the 32/128-bit address domains). The longest
 match recursion visits each row once. Erasure charges take, drop and append;

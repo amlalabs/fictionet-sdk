@@ -40,7 +40,8 @@ section
 variable (G : Generator)
 
 /-- Core's stream as a plain model: a state is the spec's stream, and a call
-returns only when what it reads fits in the keystream. -/
+returns bytes only when they fit. Rejection sampling searches the complete
+remaining words and explicitly refuses on exhaustion. -/
 def streamModel : StreamImplementation where
   Machine := Stream
   view := id

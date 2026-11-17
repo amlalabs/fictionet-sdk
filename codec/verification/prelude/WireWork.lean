@@ -4,6 +4,8 @@ public import WirePrelude
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work of shared wire primitives in list visits and scalar arithmetic
 operations. Integer widths are mathematical here. These counters do not
 assert that arbitrary-width multiplication/division costs one CPU instruction.

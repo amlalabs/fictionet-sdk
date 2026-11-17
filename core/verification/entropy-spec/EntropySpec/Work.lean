@@ -4,6 +4,8 @@ public import EntropySpec.ModelRuns
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work of the concrete stream API: list visits, scalar operations, and
 generator block calls. A configured generator's block call is an abstract
 operation here; this does not prove the runtime of a supplied callback.
@@ -35,6 +37,14 @@ theorem window_bound (position count : Nat) : window position count ≤ 71 * cou
     have := byteAt_bound (position + count)
     simp only [window]
     omega
+
+/-- A fitting fill never asks the abstract generator for a counter outside
+the Rust `u64` domain, including a fill ending exactly at stream exhaustion. -/
+theorem fill_counter_bridge (s : Stream) (count offset : Nat)
+    (fits : s.pos + count ≤ keystreamLength) (inside : offset < count) :
+    (s.pos + offset) / 64 < 2 ^ 64 := by
+  unfold keystreamLength at fits
+  omega
 
 def sampler (G : Generator) (s : Stream) (bound : Nat) : Nat :=
   600 * (FiniteSampler.draw G s bound).2 + 5

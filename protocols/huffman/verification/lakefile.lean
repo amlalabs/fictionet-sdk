@@ -12,4 +12,5 @@ package protoHuffman where
 
 @[default_target] lean_lib FictionetProtoHuffman
 @[default_target] lean_lib HuffmanFacts
+@[default_target] lean_lib HuffmanWork
 @[default_target] lean_lib HuffmanRefines

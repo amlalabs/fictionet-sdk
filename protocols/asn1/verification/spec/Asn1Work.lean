@@ -1,5 +1,7 @@
 import Asn1ProtoSpec
 
+set_option autoImplicit false
+
 /-!
 Work of DER header and TLV readers, in visited octets and scalar arithmetic
 operations. The counter follows the same branches as the executable readers.
