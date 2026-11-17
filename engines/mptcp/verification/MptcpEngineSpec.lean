@@ -1,5 +1,5 @@
 import MptcpProtoSpec.EngineWire
-import TcpEngineSpec
+import TcpEngineSpec.Refinement
 import MptcpEngineSpec.ProtocolRules
 
 /-!
@@ -1988,9 +1988,9 @@ SYN-RECEIVED it acknowledges our SYN (SND.UNA < SEG.ACK). It acknowledges
 nothing beyond SND.NXT. A duplicate ACK passes: TCP ignores the ACK and
 processes the rest of the segment. -/
 def ackAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Bool :=
-  (p.ack.map (TcpSpec.liftSeq t.sndUna)).any fun a =>
-    (!t.ackMitigation || decide (t.sndUna - (t.maxWindow : Int) ≤ a)) &&
-    (t.state != .synReceived || decide (t.sndUna < a)) && decide (a ≤ t.sndNext)
+  p.ack.any fun a =>
+    TcpProtoSpec.ackAction t.ackMitigation (t.state == .synReceived)
+      (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a == .process
 
 /-- RFC 8684 §3 ("standard TCP validity checks (e.g., ensuring the sequence
 number and acknowledgment number are within the window) MUST be undertaken
@@ -2109,18 +2109,8 @@ theorem receiveAccepted_taken (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : TcpS
   | none => simp [hq] at h
   | some a =>
     refine ⟨a, rfl, ?_⟩
-    simp only [hq, Option.map_some, Option.any_some, Bool.and_eq_true, Bool.or_eq_true,
-      Bool.not_eq_true', decide_eq_true_eq, bne_iff_ne, ne_eq] at h
-    obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    unfold TcpSpec.receiveAccepted
-    simp only [hq]
-    split
-    · next hm => exact absurd ⟨h1.resolve_left (by simp [hm.1]), h3⟩ hm.2
-    split
-    · next hs => exact absurd ⟨h2.resolve_left (not_not.mpr hs.1), h3⟩ hs.2
-    split
-    · next hn => exact absurd h3 (not_le.mpr hn)
-    · rfl
+    simp only [hq, Option.any_some, beq_iff_eq] at h
+    simp [TcpSpec.receiveAccepted, hq, h]
 
 /-- RFC 9293 §3.10.7.4 fifth step and RFC 5961 §5: on a refreshed state, an
 acknowledgment `ackAccepts` does not take drops the segment: TCP keeps the
@@ -2136,24 +2126,11 @@ theorem receiveAccepted_dropped (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : Tc
   cases hq : q.ack with
   | none => exact .inl rfl
   | some a =>
-    simp only [hq, Option.map_some, Option.any_some, Bool.and_eq_false_iff, Bool.or_eq_false_iff,
-      Bool.not_eq_false', decide_eq_false_iff_not, bne_eq_false_iff_eq, not_le, not_lt] at h
-    simp only
-    split
-    · exact .inr (.inl rfl)
-    next hm =>
-    split
-    · exact .inr (.inr rfl)
-    next hs =>
-    split
-    · exact .inr (.inl rfl)
-    next hn =>
-    exfalso
-    have h3 : TcpSpec.liftSeq t.sndUna a ≤ t.sndNext := not_lt.mp hn
-    rcases h with (h | h) | h
-    · exact hm ⟨h.1, fun hr => absurd hr.1 (not_le.mpr h.2)⟩
-    · exact hs ⟨h.1, fun hr => absurd hr.1 (not_lt.mpr h.2)⟩
-    · exact absurd h3 (not_le.mpr h)
+    rcases TcpSpec.ackAction_cases t.ackMitigation (t.state == .synReceived)
+      (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a with ha | ha | ha
+    · simp [hq, ha] at h
+    · exact .inr (.inl (by simp [hq, ha]))
+    · exact .inr (.inr (by simp [hq, ha]))
 
 /-- RFC 9293 §3.10.7.4 first to fourth steps: a segment without RST that
 passes the timestamp and sequence checks goes on to `receiveAccepted`, on
@@ -2345,10 +2322,8 @@ def HandshakeAckRejected (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
   | .synReceived =>
     TcpSpec.missingTimestamp t p = false ∧ TcpSpec.pawsReject t p = false ∧ p.rst = false ∧
     SynchronizedSeqAccepts t p ∧
-    (p.ack.map (TcpSpec.liftSeq t.sndUna)).any (fun a =>
-      (!t.ackMitigation ||
-        decide (t.sndUna - (t.maxWindow : Int) ≤ a ∧ a ≤ t.sndNext)) &&
-      !decide (t.sndUna < a ∧ a ≤ t.sndNext)) = true
+    p.ack.any (fun a => TcpProtoSpec.ackAction t.ackMitigation (t.state == .synReceived)
+      (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a == .replyRst) = true
   | _ => False
 
 /-- RFC 9293 §3.10.7.4 fifth step: in SYN-RECEIVED, on a refreshed state, an
@@ -2356,25 +2331,16 @@ ACK past the mitigation check and outside SND.UNA < SEG.ACK =< SND.NXT gets
 `<SEQ=SEG.ACK><CTL=RST>` and the segment is dropped. -/
 theorem receiveAccepted_reset (t u : TcpSpec.Tcb) (c : TcpSpec.Choice) (q : TcpSpec.Segment)
     (hu : Refreshed u t) (hst : t.state = .synReceived)
-    (h : (q.ack.map (TcpSpec.liftSeq t.sndUna)).any (fun a =>
-      (!t.ackMitigation ||
-        decide (t.sndUna - (t.maxWindow : Int) ≤ a ∧ a ≤ t.sndNext)) &&
-      !decide (t.sndUna < a ∧ a ≤ t.sndNext)) = true) :
+    (h : q.ack.any (fun a => TcpProtoSpec.ackAction t.ackMitigation (t.state == .synReceived)
+      (TcpSpec.wireSeq t.sndUna) (TcpSpec.wireSeq t.sndNext) t.maxWindow a == .replyRst) = true) :
     TcpSpec.receiveAccepted u c q = (u, TcpSpec.resetReply q, false) := by
   obtain ⟨ts, lp, e, rfl⟩ := hu
   unfold TcpSpec.receiveAccepted
   cases hq : q.ack with
   | none => simp [hq] at h
   | some a =>
-    simp only [hq, Option.map_some, Option.any_some, Bool.and_eq_true, Bool.or_eq_true,
-      Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not] at h
-    obtain ⟨h1, h2⟩ := h
-    simp only
-    split
-    · next hm => exact absurd (h1.resolve_left (by simp [hm.1])) hm.2
-    split
-    · rfl
-    · next hs => exact absurd ⟨hst, h2⟩ hs
+    simp only [hq, Option.any_some, beq_iff_eq] at h
+    simp [hq, h]
 
 /-- RFC 9293 §3.10.7.3 and §3.10.7.4: a segment whose handshake ACK TCP
 rejects (`HandshakeAckRejected`) is not accepted (`SegmentAccepts` fails). TCP
@@ -2415,10 +2381,9 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
       cases hq : p.ack with
       | none => simp [hq] at ha
       | some a =>
-        simp only [hq, Option.map_some, Option.any_some, Bool.and_eq_true, Bool.or_eq_true,
-          Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not, bne_iff_ne, ne_eq,
-          hst, not_true_eq_false, false_or] at ha hk
-        exact ha.2 ⟨hk.1.2, hk.2⟩
+        simp only [hq, Option.any_some, beq_iff_eq] at ha hk
+        rw [ha] at hk
+        cases hk
     · have hsync : TcpSpec.receiveSegment t c p iss ce = TcpSpec.receiveSynchronized t c p ce := by
         unfold TcpSpec.receiveSegment
         rw [ite_eq_right hre, hst]

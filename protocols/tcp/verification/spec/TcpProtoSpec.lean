@@ -2192,6 +2192,20 @@ How many challenge ACKs go out in an interval is the engine's rule
 def ChallengeOk (cfg : LocalConfig) (act : RxAction) : Prop :=
   act = .replyAck ∨ (cfg.ackThrottle = true ∧ act = .dropSilent)
 
+/-- RFC 9293 §3.10.7.4, fifth check: classify an ACK in sequence space.
+Each comparison uses its own wire endpoint. Lifting the ACK relative to
+SND.UNA before comparing it with SND.NXT changes the answer near the
+half-space boundary, even when the outstanding flight is small. -/
+def ackAction (mitigation synReceived : Bool) (una nxt : UInt32) (maxWindow : Nat)
+    (ack : UInt32) : RxAction :=
+  if mitigation = true ∧
+      ¬(le32 (una - UInt32.ofNat maxWindow) ack = true ∧ le32 ack nxt = true) then
+    .replyAck
+  else if synReceived = true then
+    if lt32 una ack = true ∧ le32 ack nxt = true then .process else .replyRst
+  else if lt32 nxt ack = true then .replyAck
+  else .process
+
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
 RCV.WND = 0 allowance lets through), from the second check on.
@@ -2239,15 +2253,8 @@ def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
   else if f.ack = false then act = .dropSilent
   else
-    let ak := s.header.ack
-    let m := cfg.maxSndWndCap.getD st.maxWnd
-    if cfg.rfc5961Ack = true ∧
-        ¬(le32 (st.una - UInt32.ofNat m) ak = true ∧ le32 ak st.nxt = true) then
-      act = .replyAck
-    else if phase a p = .synReceived then
-      if lt32 st.una ak = true ∧ le32 ak st.nxt = true then act = .process else act = .replyRst
-    else if lt32 st.nxt ak = true then act = .replyAck
-    else act = .process
+    act = ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt
+      (cfg.maxSndWndCap.getD st.maxWnd) s.header.ack
 
 /-- RFC 7323 §5.2 permits stricter RST acceptance using TSecr. This
 locally fixed policy depends only on timestamps actually sent and the
