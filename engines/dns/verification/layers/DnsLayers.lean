@@ -488,6 +488,71 @@ theorem lookup_outcome {cfg : Config} {s t : State} {l : Lookup} {o : Option Out
   | duplicateHandle _ hd => exact Or.inr (Or.inr (Or.inr ⟨rfl, rfl, hd⟩))
   | busyLookup => exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))
 
+/-! ## Adapter preservation
+
+These statements concern the output and state of the engine actually stepped
+by the adapter. Existence of a permitted but unchosen transition would not
+establish preservation. The implementation contract is explicit: these are
+composition theorems, not a claim that a Rust engine has met that contract.
+DNS defines no additional behavioral Extension hook.
+-/
+
+/-- A UDP adapter followed by a conforming engine stays in the DNS step
+relation and reaches another admitted, reachable state. -/
+theorem udp_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hs : impl.Reachable cfg st) (room : ServerRoom cfg (impl.view st))
+    {d : UdpSpec.Delivery} {i : Input} (hi : fromUdp cfg host d = some i) :
+    Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2) ∧
+      impl.Reachable cfg (impl.step st i).2 := by
+  have hb := (dns_accepts_datagram hc h.deliver (h.reachable hc hs) room hi).1
+  exact ⟨h.refines cfg hc st i hs hb, .step st i hs hb⟩
+
+/-- Every input chosen by the TCP adapter, including its capacity-aware
+frame reader, preserves the step relation for the actual engine result. -/
+theorem tcp_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hs : impl.Reachable cfg st) (key : Nat) (connection : Connection)
+    (pending : Option (Endpoint × Endpoint)) (waiting : Bytes) (effect : TcpSpec.Effect)
+    (hest : tcpSignal effect = .established →
+      Establishment cfg (impl.view st) connection ∧ CreditRoom cfg (impl.view st))
+    {i : Input} (hi : i ∈ fromTcp cfg host (impl.view st) key connection pending waiting
+      (tcpSignal effect)) :
+    Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2) ∧
+      impl.Reachable cfg (impl.step st i).2 := by
+  have hb := (dns_accepts_tcp hc h.read (h.reachable hc hs) key connection pending
+    waiting effect hest hi).1
+  exact ⟨h.refines cfg hc st i hs hb, .step st i hs hb⟩
+
+/-- Administrative and application inputs use the same engine relation;
+in particular provisioning cannot install arbitrary peer-supplied zones. -/
+theorem caller_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) {st : σ}
+    (hs : impl.Reachable cfg st) {i : Input} (hi : CallerInput i) :
+    Transition cfg (impl.view st) i (impl.step st i).1 (impl.view (impl.step st i).2) ∧
+      impl.Reachable cfg (impl.step st i).2 := by
+  have hb : InputBelow cfg (impl.view st) i := by
+    cases i <;> first | exact hi | trivial
+  exact ⟨h.refines cfg hc st i hs hb, .step st i hs hb⟩
+
+/-- The writer adapter preserves the engine's selected route and wire
+contract, and the destination adapter routes precisely those bytes. -/
+theorem writer_adapter_preserves {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) {cfg : Config} (hc : Admitted cfg) (hu : UnicastValid cfg)
+    {st : σ} (hs : impl.Reachable cfg st) {i : Input} (hb : InputBelow cfg (impl.view st) i)
+    {o : Output} (ho : (impl.step st i).1 = some o) {r : Route} {out : Bytes}
+    (hw : host.write o = some (r, out)) :
+    o.wire? = some r ∧ Writes o out ∧ ∃ d, destination o out = some d := by
+  have step := h.refines cfg hc st i hs hb
+  rw [ho] at step
+  exact ⟨(h.writeSound o (r, out) hw).1, (h.writeSound o (r, out) hw).2,
+    reachable_output_routed hc.1 hu (h.reachable hc hs) step out⟩
+
+#print axioms udp_adapter_preserves
+#print axioms tcp_adapter_preserves
+#print axioms caller_adapter_preserves
+#print axioms writer_adapter_preserves
+
 #print axioms reachable_output_routed
 #print axioms udp_takes_send
 #print axioms tcp_takes_call
