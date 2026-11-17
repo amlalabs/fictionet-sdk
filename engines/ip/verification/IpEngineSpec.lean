@@ -1134,10 +1134,6 @@ inductive Reason where
   | expired | redirect
   deriving DecidableEq
 
-structure Discard where
-  reason : Reason
-  packet : List UInt8
-
 inductive Output where
   /-- RFC 4302 section 3.4 and RFC 4303 section 3.4: a reassembled protected
   packet for the security service, not yet accepted upper-layer data. -/
@@ -1231,7 +1227,6 @@ structure Machine where
   /-- The link adapter has its own bucket so delayed queue draining cannot
   turn messages originated at different times into an unlimited wire burst. -/
   errorSendCredit : Nat
-  discards : List Discard
   ttl : Nat
   hopLimit : Nat
   /-- IPv4 identities sent with Don't Fragment clear, with the time each may
@@ -1263,8 +1258,9 @@ def Machine.deliver (s : Machine) (d : Delivery) : Machine :=
 def Machine.forgetDelivery (s : Machine) (d : Delivery) : Machine :=
   { s with delivered := s.delivered.erase d }
 
-def Machine.drop (s : Machine) (reason : Reason) (packet : List UInt8) : Machine :=
-  { s with discards := s.discards ++ [⟨reason, packet⟩] }
+/-- Discarding does not retain untrusted packet bytes. Statistics, if
+provided by the caller, need no per-packet history (RFC 1122 section 3.1). -/
+def Machine.drop (s : Machine) (_reason : Reason) (_packet : List UInt8) : Machine := s
 
 def Machine.report (s : Machine) (allowed : Bool) (r : Report) : Machine :=
   if allowed then { s with errors := s.errors ++ [r] } else s
@@ -1276,7 +1272,7 @@ def Available (cfg : Config) (s : Machine) (k : Key) : Prop :=
   s.lookup k ≠ none ∨ s.slots.length < cfg.slots
 
 def Initial (cfg : Config) (s : Machine) : Prop :=
-  cfg.Valid ∧ s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧ s.discards = [] ∧
+  cfg.Valid ∧ s.slots = [] ∧ s.received = [] ∧ s.transmitted = [] ∧
   s.ttl = cfg.defaultTtl ∧ s.hopLimit = cfg.defaultHopLimit ∧ s.recent = [] ∧
   s.pathMtu = [] ∧ s.routes = [] ∧ s.failed = []
   ∧ s.controls = [] ∧ s.errors = [] ∧ s.icmpTransmitted = [] ∧ s.sent = []
@@ -1870,8 +1866,7 @@ def Machine.tick (cfg : Config) (s : Machine) (now : Nat) : Machine :=
            errorCredit := min (cfg.errorBurst * 1000)
              (s.errorCredit + (now - s.now) * cfg.errorRate),
            errorSendCredit := min (cfg.errorBurst * 1000)
-             (s.errorSendCredit + (now - s.now) * cfg.errorRate),
-           discards := s.discards ++ (s.slots.filter (due cfg now)).map (fun _ => ⟨.expired, []⟩) }
+             (s.errorSendCredit + (now - s.now) * cfg.errorRate) }
 
 /-! ## Sending -/
 
@@ -2370,15 +2365,13 @@ structure IcmpEffect where
   routes : Option (List Route) := none
   failed : Option (List (Bool × List UInt8)) := none
   credit : Option Nat := none
-  discards : List Discard := []
 
 def IcmpEffect.apply (e : IcmpEffect) (s : Machine) : Machine :=
   { s with
     received := s.received ++ e.output,
     icmpTransmitted := s.icmpTransmitted ++ e.outgoing,
     pathMtu := e.paths.getD s.pathMtu, routes := e.routes.getD s.routes,
-    failed := e.failed.getD s.failed, errorCredit := e.credit.getD s.errorCredit,
-    discards := s.discards ++ e.discards }
+    failed := e.failed.getD s.failed, errorCredit := e.credit.getD s.errorCredit }
 
 def reportReceived (cfg : Config) (s : Machine) (c : Control) : IcmpEffect :=
   let q := errorQuote c
@@ -2432,7 +2425,7 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
   | echo4Group (code id sq data) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .echo code id sq data)
       (group : (broadcastTo4 cfg c.destination || multicast4 c.destination) = true) :
-      IcmpAction cfg s c { discards := [⟨.broadcastEcho, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | echo6 (code id sq data source) (family : c.ipv6 = true)
       (message : icmp6Message c.bytes = .echoRequest code id sq data)
       (sourceValid : EchoSource6 cfg c source)
@@ -2441,11 +2434,11 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
   | echo4NoDestination (code id sq data) (family : c.ipv6 = false)
       (message : icmp4Message c.bytes = .echo code id sq data)
       (invalid : singleHost4 cfg c.source = false) :
-      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | echo6NoDestination (code id sq data) (family : c.ipv6 = true)
       (message : icmp6Message c.bytes = .echoRequest code id sq data)
       (invalid : unspecified6 c.source = true ∨ loopback6 c.source = true) :
-      IcmpAction cfg s c { discards := [⟨.address, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | error4 (family : c.ipv6 = false)
       (kind : byteAt c.bytes 0 = 3 ∨ byteAt c.bytes 0 = 11 ∨ byteAt c.bytes 0 = 12) :
       IcmpAction cfg s c (reportReceived cfg s c)
@@ -2470,7 +2463,7 @@ inductive IcmpAction (cfg : Config) (s : Machine) (c : Control) : IcmpEffect →
       (bad : 3 < code.toNat ∨ quotedProtocol4 q = none ∨
         ¬ RedirectValid cfg s false c.source (destination4 q)
           (if code.toNat ≥ 2 then some (byteAt q 1) else none) (natBytes 4 gateway.toNat)) :
-      IcmpAction cfg s c { discards := [⟨.redirect, c.header ++ c.bytes⟩] }
+      IcmpAction cfg s c {}
   | user4 (family : c.ipv6 = false) (kind : byteAt c.bytes 0 = 0 ∨ byteAt c.bytes 0 = 14) :
       IcmpAction cfg s c { output := [.icmpUser c (.v4 (icmp4Message c.bytes))] }
   | user6 (family : c.ipv6 = true) (kind : byteAt c.bytes 0 = 129) :
@@ -3646,7 +3639,7 @@ theorem config_valid : config.Valid := by
 def start : Machine :=
   { now := 0, slots := [], received := [], delivered := [], transmitted := []
     controls := [], errors := [], icmpTransmitted := [], sent := []
-    errorCredit := 10000, errorSendCredit := 10000, discards := []
+    errorCredit := 10000, errorSendCredit := 10000
     ttl := 64, hopLimit := 64, recent := [], pathMtu := [], routes := [], failed := [] }
 
 example : Initial config start := by
@@ -3854,7 +3847,7 @@ def start (cfg : Config) (now : Nat) : Machine :=
   { now := now, slots := [], received := [], delivered := [], transmitted := []
     controls := [], errors := [], icmpTransmitted := [], sent := []
     errorCredit := cfg.errorBurst * 1000, errorSendCredit := cfg.errorBurst * 1000
-    discards := [], ttl := cfg.defaultTtl, hopLimit := cfg.defaultHopLimit
+    ttl := cfg.defaultTtl, hopLimit := cfg.defaultHopLimit
     recent := [], pathMtu := [], routes := [], failed := [] }
 
 theorem start_initial (cfg : Config) (valid : cfg.Valid) (now : Nat) :
@@ -4490,41 +4483,75 @@ theorem malformed6_forced {cfg : Config} {s after : Machine}
   have malformed : ¬ WellFormed6 [] := by simp [WellFormed6]
   cases taken <;> simp_all
 
-/-- With no drain between inputs, malformed packets force arbitrarily many
-retained discard records in every implementation of the current obligations.
-This is about actual reachable state, not an external execution history. -/
-theorem discards_unbounded {State : Type} {e : Engine State} (o : Obligations e)
+inductive MalformedInputs {State : Type} (e : Engine State) : Nat → State → State → Prop where
+  | zero (s) : MalformedInputs e 0 s s
+  | next (s middle after count)
+      (taken : e.input s (.ipv6 [] false) = some middle)
+      (rest : MalformedInputs e count middle after) : MalformedInputs e (count + 1) s after
+
+/-- Every length of the formerly allocating input schedule is a real sequence
+of successful calls, with exactly the starting projected machine at its end. -/
+theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations e)
+    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (count : Nat) :
+    ∃ after, MalformedInputs e count s after ∧ e.Reachable cfg after ∧
+      e.view after = e.view s := by
+  induction count generalizing s with
+  | zero => exact ⟨s, .zero s, reachable, rfl⟩
+  | succ count ih =>
+    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
+      ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩
+    have same := malformed6_forced (o.step_sound cfg s _ middle reachable taken)
+    obtain ⟨after, rest, reachableAfter, view⟩ := ih (.step s middle _ reachable taken)
+    exact ⟨after, .next s middle after count taken rest, reachableAfter, view.trans same⟩
+
+#print axioms malformed6_forced
+#print axioms malformed6_no_growth
+
+/-- A valid peer request passed up by the lower link codec. -/
+def peerArp : Arp :=
+  ⟨1, 2048, 6, 4, 1, [2, 0, 0, 0, 0, 1], [192, 0, 2, 1],
+    [0, 0, 0, 0, 0, 0], [192, 0, 2, 2]⟩
+
+theorem peerArp_valid : ValidArp peerArp := by unfold ValidArp; decide +kernel
+
+theorem peerArp_forced {cfg : Config} {s after : Machine}
+    (taken : Transition cfg s (.arp peerArp) after) :
+    after = s.emit (.arp peerArp) := by
+  cases taken
+  · rfl
+  · exact absurd peerArp_valid (by assumption)
+
+/-- Removing discarded bytes does not fix output admission: valid peer ARP
+inputs still force arbitrary retained output in every conforming engine. -/
+theorem received_unbounded {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) (valid : cfg.Valid) (count : Nat) :
-    ∃ s, e.Reachable cfg s ∧ (e.view s).discards.length = count := by
+    ∃ s, e.Reachable cfg s ∧ (e.view s).received.length = count := by
   induction count with
   | zero =>
     obtain ⟨s, created⟩ := o.initializes cfg 0 valid
     refine ⟨s, .initial 0 s valid created, ?_⟩
-    have empty := (o.initial cfg 0 s valid created).1.2.2.2.2.1
+    have empty := (o.initial cfg 0 s valid created).1.2.2.1
     simp [empty]
   | succ count ih =>
     obtain ⟨s, reachable, length⟩ := ih
-    have malformed : ¬ WellFormed6 [] := by simp [WellFormed6]
-    obtain ⟨after, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
-      ⟨_, .malformed6 _ [] false malformed⟩
-    have forced := malformed6_forced (o.step_sound cfg s _ after reachable taken)
+    obtain ⟨after, taken⟩ := o.step_progress cfg s (.arp peerArp) reachable
+      ⟨_, .arp _ _ peerArp_valid⟩
+    have forced := peerArp_forced (o.step_sound cfg s _ after reachable taken)
     refine ⟨after, .step s after _ reachable taken, ?_⟩
     rw [forced]
-    simp [Machine.drop, length]
+    simp [Machine.emit, length]
 
-/-- The existing progress and soundness duties contradict every finite
-bound on retained discard records, even for one valid host configuration. -/
-theorem no_discard_bound {State : Type} {e : Engine State} (o : Obligations e)
+theorem no_received_bound {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) (valid : cfg.Valid) :
-    ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).discards.length ≤ limit := by
+    ¬ ∃ limit, ∀ s, e.Reachable cfg s → (e.view s).received.length ≤ limit := by
   rintro ⟨limit, bounded⟩
-  obtain ⟨s, reachable, length⟩ := discards_unbounded o cfg valid (limit + 1)
+  obtain ⟨s, reachable, length⟩ := received_unbounded o cfg valid (limit + 1)
   have bound := bounded s reachable
   omega
 
-#print axioms malformed6_forced
-#print axioms discards_unbounded
-#print axioms no_discard_bound
+#print axioms peerArp_forced
+#print axioms received_unbounded
+#print axioms no_received_bound
 
 end Interface
 

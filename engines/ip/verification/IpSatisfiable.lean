@@ -7,9 +7,9 @@ IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). This does not cover the
 protocol host contracts omitted by those structures. `run_input_rejected`
 checks the corrected shared route-option interpretation. It also does not meet
-the retained-state bound:
-`IpSpec.Interface.no_discard_bound` rules out a discard bound for every engine
-satisfying the current obligations. The corrected security rule requires both
+the retained-state bound for admitted deliveries and outputs. Discarded packets
+are no longer retained; `malformed6_no_growth` checks arbitrary input sequences.
+The corrected security rule requires both
 ESP header and plaintext framing; `shortEsp_rejected` excludes the old packet:
 
 * the protocol spec's `FictionetSpec.Ip.Interface.Obligations` for a codec
@@ -982,6 +982,15 @@ abbrev s0 : IpSpec.Machine := IpSpec.Interface.start config 0
 theorem s0_reachable : engine.Reachable config (config, s0) :=
   .initial 0 _ config_valid (engine_new config config_valid 0)
 
+/-- For this witness the projection is the actual retained machine. An
+arbitrary number of malformed inputs leaves the complete state unchanged. -/
+theorem run_empty6_many (count : Nat) :
+    ∃ after, IpSpec.Interface.MalformedInputs engine count (config, s0) after ∧
+      after = (config, s0) := by
+  obtain ⟨after, inputs, reachable, same⟩ :=
+    IpSpec.Interface.malformed6_no_growth engine_obligations config s0_reachable count
+  exact ⟨after, inputs, Prod.ext (reachable_config reachable) same⟩
+
 /-- TTL zero has only the refusal (RFC 1122 3.2.1.7). -/
 theorem setTtl0_refused (s after : IpSpec.Machine)
     (h : IpSpec.Transition config s (.setTtl 0) after) :
@@ -1103,6 +1112,7 @@ end IpSatisfiable
 #print axioms IpSatisfiable.Runs.run_public_take_refused
 #print axioms IpSatisfiable.Runs.run_input_rejected
 #print axioms IpSatisfiable.Runs.run_submit_ttl7
+#print axioms IpSatisfiable.Runs.run_empty6_many
 #print axioms IpSatisfiable.spi_from_sa
 #print axioms IpSatisfiable.Runs.run_decode_minimal
 #print axioms IpSatisfiable.Runs.run_encode_minimal
