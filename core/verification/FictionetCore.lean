@@ -23,205 +23,6 @@ noncomputable section
 
 namespace fictionet_core
 
-/-- Trait declaration: [core::alloc::AllocatorClone]
-    Source: '/rustc/library/core/src/alloc/mod.rs'
-    Name pattern: [core::alloc::AllocatorClone]
-    Visibility: public -/
-@[rust_trait "core::alloc::AllocatorClone"
-  (parentClauses := ["cloneCloneInst"])]
-structure core.alloc.AllocatorClone (Self : Type _) where
-  cloneCloneInst : core.clone.Clone Self
-
-/-- [core::array::{impl core::hash::Hash for [T; N]}::hash]:
-    Source: '/rustc/library/core/src/array/mod.rs'
-    Name pattern: [core::array::{core::hash::Hash<[@T; @N]>}::hash]
-    Visibility: public -/
-@[rust_fun "core::array::{core::hash::Hash<[@T; @N]>}::hash"]
-axiom Array.Insts.CoreHashHash.hash
-  {T : Type _} {H : Type _} {N : Std.Usize} (hashHashInst : core.hash.Hash T)
-  (hashHasherInst : core.hash.Hasher H) :
-  Array T N → H → Result H
-
-/-- [core::cmp::Reverse]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Reverse]
-    Visibility: public -/
-@[reducible, rust_type "core::cmp::Reverse"]
-def core.cmp.Reverse (T : Type _) := T
-
-/-- [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::eq]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::eq"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq
-  {T : Type _} (PartialEqInst : core.cmp.PartialEq T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::PartialEq<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialEq<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpPartialEqReverse {T : Type _} (PartialEqInst
-  : core.cmp.PartialEq T T) : core.cmp.PartialEq (core.cmp.Reverse T)
-  (core.cmp.Reverse T) := {
-  eq := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse.eq PartialEqInst
-}
-
-/-- [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}::assert_fields_are_eq]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::Eq<core::cmp::Reverse<@T>>}::assert_fields_are_eq]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::Eq<core::cmp::Reverse<@T>>}::assert_fields_are_eq"]
-axiom core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
-  {T : Type _} (EqInst : core.cmp.Eq T) : core.cmp.Reverse T → Result Unit
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::Eq for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Eq<core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl "core::cmp::Eq<core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpEq {T : Type _} (EqInst : core.cmp.Eq T) :
-  core.cmp.Eq (core.cmp.Reverse T) := {
-  partialEqInst := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse
-    EqInst.partialEqInst
-  assert_fields_are_eq := core.cmp.Reverse.Insts.CoreCmpEq.assert_fields_are_eq
-    EqInst
-}
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::gt]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::gt]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::gt"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::lt]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::lt]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::lt"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Bool
-
-/-- [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}::partial_cmp]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::partial_cmp]
-    Visibility: public -/
-@[rust_fun
-  "core::cmp::{core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>}::partial_cmp"]
-axiom core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
-  {T : Type _} (PartialOrdInst : core.cmp.PartialOrd T T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result (Option Ordering)
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::PartialOrd<core::cmp::Reverse<T>> for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl
-  "core::cmp::PartialOrd<core::cmp::Reverse<@T>, core::cmp::Reverse<@T>>"]
-def core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse {T : Type _}
-  (PartialOrdInst : core.cmp.PartialOrd T T) : core.cmp.PartialOrd
-  (core.cmp.Reverse T) (core.cmp.Reverse T) := {
-  partialEqInst := core.cmp.Reverse.Insts.CoreCmpPartialEqReverse
-    PartialOrdInst.partialEqInst
-  partial_cmp := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.partial_cmp
-    PartialOrdInst
-  lt := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.lt PartialOrdInst
-  gt := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse.gt PartialOrdInst
-}
-
-/-- [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}::cmp]:
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp]
-    Visibility: public -/
-@[rust_fun "core::cmp::{core::cmp::Ord<core::cmp::Reverse<@T>>}::cmp"]
-axiom core.cmp.Reverse.Insts.CoreCmpOrd.cmp
-  {T : Type _} (OrdInst : core.cmp.Ord T) :
-  core.cmp.Reverse T → core.cmp.Reverse T → Result Ordering
-
-/-- Trait implementation: [core::cmp::{impl core::cmp::Ord for core::cmp::Reverse<T>}]
-    Source: '/rustc/library/core/src/cmp.rs'
-    Name pattern: [core::cmp::Ord<core::cmp::Reverse<@T>>] -/
-@[reducible, rust_trait_impl "core::cmp::Ord<core::cmp::Reverse<@T>>"]
-impl_def core.cmp.Reverse.Insts.CoreCmpOrd {T : Type _} (OrdInst : core.cmp.Ord
-  T) : core.cmp.Ord (core.cmp.Reverse T) := {
-  eqInst := core.cmp.Reverse.Insts.CoreCmpEq OrdInst.eqInst
-  partialOrdInst := core.cmp.Reverse.Insts.CoreCmpPartialOrdReverse
-    OrdInst.partialOrdInst
-  cmp := core.cmp.Reverse.Insts.CoreCmpOrd.cmp OrdInst
-  min := core.cmp.Ord.min.trait_default (core.cmp.Reverse.Insts.CoreCmpOrd
-    OrdInst)
-}
-
-/-- [core::fmt::{impl core::fmt::Display for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Display<!>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Display<!>}::fmt"]
-axiom Never.Insts.CoreFmtDisplay.fmt
-  :
-  Never → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Display for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Display<!>] -/
-@[reducible, rust_trait_impl "core::fmt::Display<!>"]
-def Never.Insts.CoreFmtDisplay : core.fmt.Display Never := {
-  fmt := Never.Insts.CoreFmtDisplay.fmt
-}
-
-/-- [core::fmt::{impl core::fmt::Debug for !}::fmt]:
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::{core::fmt::Debug<!>}::fmt]
-    Visibility: public -/
-@[rust_fun "core::fmt::{core::fmt::Debug<!>}::fmt"]
-axiom Never.Insts.CoreFmtDebug.fmt
-  :
-  Never → core.fmt.Formatter → Result ((core.result.Result Unit
-    core.fmt.Error) × core.fmt.Formatter)
-
-/-- Trait implementation: [core::fmt::{impl core::fmt::Debug for !}]
-    Source: '/rustc/library/core/src/fmt/mod.rs'
-    Name pattern: [core::fmt::Debug<!>] -/
-@[reducible, rust_trait_impl "core::fmt::Debug<!>"]
-def Never.Insts.CoreFmtDebug : core.fmt.Debug Never := {
-  fmt := Never.Insts.CoreFmtDebug.fmt
-}
-
-/-- Trait implementation: [core::error::{impl core::error::Error for !}]
-    Source: '/rustc/library/core/src/error.rs'
-    Name pattern: [core::error::Error<!>] -/
-@[reducible, rust_trait_impl "core::error::Error<!>"]
-def Never.Insts.CoreErrorError : core.error.Error Never := {
-  fmtDebugInst := Never.Insts.CoreFmtDebug
-  fmtDisplayInst := Never.Insts.CoreFmtDisplay
-}
-
-/-- [core::hash::impls::{impl core::hash::Hash for u8}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<u8>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<u8>}::hash"]
-axiom U8.Insts.CoreHashHash.hash
-  {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U8 → H → Result H
-
-/-- Trait implementation: [core::hash::impls::{impl core::hash::Hash for u8}]
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::Hash<u8>] -/
-@[reducible, rust_trait_impl "core::hash::Hash<u8>"]
-def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
-  hash := fun {H : Type} (HasherInst : core.hash.Hasher H) =>
-    U8.Insts.CoreHashHash.hash HasherInst
-}
-
 /-- [core::hash::impls::{impl core::hash::Hash for u64}::hash]:
     Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
     Name pattern: [core::hash::impls::{core::hash::Hash<u64>}::hash]
@@ -229,24 +30,6 @@ def U8.Insts.CoreHashHash : core.hash.Hash Std.U8 := {
 @[rust_fun "core::hash::impls::{core::hash::Hash<u64>}::hash"]
 axiom U64.Insts.CoreHashHash.hash
   {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U64 → H → Result H
-
-/-- [core::hash::impls::{impl core::hash::Hash for u128}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<u128>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<u128>}::hash"]
-axiom U128.Insts.CoreHashHash.hash
-  {H : Type _} (HasherInst : core.hash.Hasher H) : Std.U128 → H → Result H
-
-/-- [core::hash::impls::{impl core::hash::Hash for [T]}::hash]:
-    Source: '/rustc/library/core/src/hash/mod.rs'
-    Name pattern: [core::hash::impls::{core::hash::Hash<[@T]>}::hash]
-    Visibility: public -/
-@[rust_fun "core::hash::impls::{core::hash::Hash<[@T]>}::hash"]
-axiom Slice.Insts.CoreHashHash.hash
-  {T : Type _} {H : Type _} (HashInst : core.hash.Hash T) (HasherInst :
-  core.hash.Hasher H) :
-  Slice T → H → Result H
 
 /-- [core::marker::PhantomData]
     Source: '/rustc/library/core/src/marker.rs'
@@ -262,14 +45,6 @@ def core.marker.PhantomData (T : Type _) := Unit
 @[rust_fun "core::f64::{f64}::from_bits"]
 axiom core.f64.F64.from_bits : Std.U64 → Result F64
 
-/-- [core::num::{u64}::checked_shl]:
-    Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
-    Name pattern: [core::num::{u64}::checked_shl]
-    Visibility: public -/
-@[rust_fun "core::num::{u64}::checked_shl"]
-axiom core.num.U64.checked_shl
-  : Std.U64 → Std.U32 → Result (Option Std.U64)
-
 /-- [core::num::{u64}::wrapping_neg]:
     Source: '/rustc/library/core/src/num/uint_macros.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/num/mod.rs'
     Name pattern: [core::num::{u64}::wrapping_neg]
@@ -277,380 +52,6 @@ axiom core.num.U64.checked_shl
 @[rust_fun "core::num::{u64}::wrapping_neg"]
 def core.num.U64.wrapping_neg (self : Std.U64) : Result Std.U64 := do
   ok (core.num.U64.wrapping_sub 0#u64 self)
-
-/-- [core::option::{impl core::cmp::PartialEq<core::option::Option<T>> for core::option::Option<T>}::eq]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::cmp::PartialEq<core::option::Option<@T>, core::option::Option<@T>>}::eq"]
-axiom core.option.Option.Insts.CoreCmpPartialEqOption.eq
-  {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq T T) :
-  Option T → Option T → Result Bool
-
-/-- [core::option::{impl core::ops::try_trait::Try for core::option::Option<T>}::branch]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::Try<core::option::Option<@T>>}::branch"]
-axiom core.option.Option.Insts.CoreOpsTry_traitTry.branch
-  {T : Type _} :
-  Option T → Result (core.ops.control_flow.ControlFlow (Option Never) T)
-
-/-- [core::option::{impl core::ops::try_trait::FromResidual<core::option::Option<!>> for core::option::Option<T>}::from_residual]:
-    Source: '/rustc/library/core/src/option.rs'
-    Name pattern: [core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual]
-    Visibility: public -/
-@[rust_fun
-  "core::option::{core::ops::try_trait::FromResidual<core::option::Option<@T>, core::option::Option<!>>}::from_residual"]
-axiom
-  core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-  (T : Type _) : Option Never → Result (Option T)
-
-/-- [core::tuple::{impl core::cmp::Ord for (U, T)}::cmp]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::Ord<(@U, @T)>}::cmp"]
-axiom Pair.Insts.CoreCmpOrd.cmp
-  {U : Type _} {T : Type _} (cmpOrdInst : core.cmp.Ord U) (cmpOrdInst1 :
-  core.cmp.Ord T) :
-  (U × T) → (U × T) → Result Ordering
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::gt]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::gt"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.gt
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::lt]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::lt"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.lt
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}::partial_cmp]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::partial_cmp]
-    Visibility: public -/
-@[rust_fun
-  "core::tuple::{core::cmp::PartialOrd<(@U, @T), (@U, @T)>}::partial_cmp"]
-axiom Pair.Insts.CoreCmpPartialOrdPair.partial_cmp
-  {U : Type _} {T : Type _} (cmpPartialOrdInst : core.cmp.PartialOrd U U)
-  (cmpPartialOrdInst1 : core.cmp.PartialOrd T T) :
-  (U × T) → (U × T) → Result (Option Ordering)
-
-/-- [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}::eq]:
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq]
-    Visibility: public -/
-@[rust_fun "core::tuple::{core::cmp::PartialEq<(@U, @T), (@U, @T)>}::eq"]
-axiom Pair.Insts.CoreCmpPartialEqPair.eq
-  {U : Type _} {T : Type _} (cmpPartialEqInst : core.cmp.PartialEq U U)
-  (cmpPartialEqInst1 : core.cmp.PartialEq T T) :
-  (U × T) → (U × T) → Result Bool
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::PartialEq<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::PartialEq<(@U, @T), (@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialEq<(@U, @T), (@U, @T)>"]
-def Pair.Insts.CoreCmpPartialEqPair {U : Type _} {T : Type _} (cmpPartialEqInst
-  : core.cmp.PartialEq U U) (cmpPartialEqInst1 : core.cmp.PartialEq T T) :
-  core.cmp.PartialEq (U × T) (U × T) := {
-  eq := Pair.Insts.CoreCmpPartialEqPair.eq cmpPartialEqInst cmpPartialEqInst1
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::PartialOrd<(U, T)> for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::PartialOrd<(@U, @T), (@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::PartialOrd<(@U, @T), (@U, @T)>"]
-def Pair.Insts.CoreCmpPartialOrdPair {U : Type _} {T : Type _}
-  (cmpPartialOrdInst : core.cmp.PartialOrd U U) (cmpPartialOrdInst1 :
-  core.cmp.PartialOrd T T) : core.cmp.PartialOrd (U × T) (U × T) := {
-  partialEqInst := Pair.Insts.CoreCmpPartialEqPair
-    cmpPartialOrdInst.partialEqInst cmpPartialOrdInst1.partialEqInst
-  partial_cmp := Pair.Insts.CoreCmpPartialOrdPair.partial_cmp cmpPartialOrdInst
-    cmpPartialOrdInst1
-  lt := Pair.Insts.CoreCmpPartialOrdPair.lt cmpPartialOrdInst
-    cmpPartialOrdInst1
-  gt := Pair.Insts.CoreCmpPartialOrdPair.gt cmpPartialOrdInst
-    cmpPartialOrdInst1
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::Eq for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::Eq<(@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::Eq<(@U, @T)>"]
-impl_def Pair.Insts.CoreCmpEq {U : Type _} {T : Type _} (cmpEqInst :
-  core.cmp.Eq U) (cmpEqInst1 : core.cmp.Eq T) : core.cmp.Eq (U × T) := {
-  partialEqInst := Pair.Insts.CoreCmpPartialEqPair cmpEqInst.partialEqInst
-    cmpEqInst1.partialEqInst
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (Pair.Insts.CoreCmpEq cmpEqInst cmpEqInst1)
-}
-
-/-- Trait implementation: [core::tuple::{impl core::cmp::Ord for (U, T)}]
-    Source: '/rustc/library/core/src/tuple.rs'; this code is generated from a macro invocation in: '/rustc/library/core/src/tuple.rs'
-    Name pattern: [core::cmp::Ord<(@U, @T)>] -/
-@[reducible, rust_trait_impl "core::cmp::Ord<(@U, @T)>"]
-impl_def Pair.Insts.CoreCmpOrd {U : Type _} {T : Type _} (cmpOrdInst :
-  core.cmp.Ord U) (cmpOrdInst1 : core.cmp.Ord T) : core.cmp.Ord (U × T) := {
-  eqInst := Pair.Insts.CoreCmpEq cmpOrdInst.eqInst cmpOrdInst1.eqInst
-  partialOrdInst := Pair.Insts.CoreCmpPartialOrdPair cmpOrdInst.partialOrdInst
-    cmpOrdInst1.partialOrdInst
-  cmp := Pair.Insts.CoreCmpOrd.cmp cmpOrdInst cmpOrdInst1
-  min := core.cmp.Ord.min.trait_default (Pair.Insts.CoreCmpOrd cmpOrdInst
-    cmpOrdInst1)
-}
-
-/-- Trait implementation: [alloc::alloc::{impl core::alloc::AllocatorClone for alloc::alloc::Global}]
-    Source: '/rustc/library/alloc/src/alloc.rs'
-    Name pattern: [core::alloc::AllocatorClone<alloc::alloc::Global>] -/
-@[reducible, rust_trait_impl
-  "core::alloc::AllocatorClone<alloc::alloc::Global>"]
-def alloc.alloc.Global.Insts.CoreAllocAllocatorClone :
-  core.alloc.AllocatorClone alloc.alloc.Global := {
-  cloneCloneInst := core.clone.CloneGlobal
-}
-
-/-- [alloc::collections::binary_heap::BinaryHeap]
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::BinaryHeap]
-    Visibility: public -/
-@[rust_type "alloc::collections::binary_heap::BinaryHeap"]
-axiom alloc.collections.binary_heap.BinaryHeap (T : Type _) (A : Type _) : Type
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, alloc::alloc::Global>}::new]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, alloc::alloc::Global>}::new"]
-axiom alloc.collections.binary_heap.BinaryHeapTGlobal.new
-  (T : Type _) :
-  Result (alloc.collections.binary_heap.BinaryHeap T alloc.alloc.Global)
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::pop]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::pop]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::pop"]
-axiom alloc.collections.binary_heap.BinaryHeap.pop
-  {T : Type _} {A : Type _} (corecmpOrdInst : core.cmp.Ord T) :
-  alloc.collections.binary_heap.BinaryHeap T A → Result ((Option T) ×
-    (alloc.collections.binary_heap.BinaryHeap T A))
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::push]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::push]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::push"]
-axiom alloc.collections.binary_heap.BinaryHeap.push
-  {T : Type _} {A : Type _} (corecmpOrdInst : core.cmp.Ord T) :
-  alloc.collections.binary_heap.BinaryHeap T A → T → Result
-    (alloc.collections.binary_heap.BinaryHeap T A)
-
-/-- [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<T, A>}::peek]:
-    Source: '/rustc/library/alloc/src/collections/binary_heap/mod.rs'
-    Name pattern: [alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::peek]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::binary_heap::{alloc::collections::binary_heap::BinaryHeap<@T, @A>}::peek"]
-axiom alloc.collections.binary_heap.BinaryHeap.peek
-  {T : Type _} {A : Type _} :
-  alloc.collections.binary_heap.BinaryHeap T A → Result (Option T)
-
-/-- [alloc::collections::btree::map::BTreeMap]
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::BTreeMap]
-    Visibility: public -/
-@[rust_type "alloc::collections::btree::map::BTreeMap"]
-axiom alloc.collections.btree.map.BTreeMap (K : Type _) (V : Type _) (A :
-  Type _) : Type
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, alloc::alloc::Global>}::new]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, alloc::alloc::Global>}::new]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, alloc::alloc::Global>}::new"]
-axiom alloc.collections.btree.map.BTreeMapKVGlobal.new
-  (K : Type _) (V : Type _) :
-  Result (alloc.collections.btree.map.BTreeMap K V alloc.alloc.Global)
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::get]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::get]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::get"]
-axiom alloc.collections.btree.map.BTreeMap.get
-  {K : Type _} {V : Type _} {A : Type _} {Q : Type _}
-  (coreallocAllocatorCloneInst : core.alloc.AllocatorClone A)
-  (coreborrowBorrowInst : core.borrow.Borrow K Q) (corecmpOrdInst :
-  core.cmp.Ord K) (corecmpOrdInst1 : core.cmp.Ord Q) :
-  alloc.collections.btree.map.BTreeMap K V A → Q → Result (Option V)
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::insert]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::insert]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::insert"]
-axiom alloc.collections.btree.map.BTreeMap.insert
-  {K : Type _} {V : Type _} {A : Type _} (coreallocAllocatorCloneInst :
-  core.alloc.AllocatorClone A) (corecmpOrdInst : core.cmp.Ord K) :
-  alloc.collections.btree.map.BTreeMap K V A → K → V → Result ((Option V)
-    × (alloc.collections.btree.map.BTreeMap K V A))
-
-/-- [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<K, V, A>}::remove]:
-    Source: '/rustc/library/alloc/src/collections/btree/map.rs'
-    Name pattern: [alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::remove]
-    Visibility: public -/
-@[rust_fun
-  "alloc::collections::btree::map::{alloc::collections::btree::map::BTreeMap<@K, @V, @A>}::remove"]
-axiom alloc.collections.btree.map.BTreeMap.remove
-  {K : Type _} {V : Type _} {A : Type _} {Q : Type _}
-  (coreallocAllocatorCloneInst : core.alloc.AllocatorClone A)
-  (coreborrowBorrowInst : core.borrow.Borrow K Q) (corecmpOrdInst :
-  core.cmp.Ord K) (corecmpOrdInst1 : core.cmp.Ord Q) :
-  alloc.collections.btree.map.BTreeMap K V A → Q → Result ((Option V) ×
-    (alloc.collections.btree.map.BTreeMap K V A))
-
-/-- [rand_chacha::chacha::ChaCha20Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::ChaCha20Rng]
-    Visibility: public -/
-@[rust_type "rand_chacha::chacha::ChaCha20Rng"]
-axiom rand_chacha.chacha.ChaCha20Rng : Type
-
-/-- Trait declaration: [rand_core::seedable_rng::SeedableRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/seedable_rng.rs'
-    Name pattern: [rand_core::seedable_rng::SeedableRng]
-    Visibility: public -/
-@[rust_trait "rand_core::seedable_rng::SeedableRng"
-  (parentClauses := ["corecloneCloneInst", "coredefaultDefaultInst", "coreconvertAsRefSelf_SeedSliceU8Inst", "coreconvertAsMutSelf_SeedSliceU8Inst"])]
-structure rand_core.seedable_rng.SeedableRng (Self : Type _) (Self_Seed :
-  Type _) where
-  corecloneCloneInst : core.clone.Clone Self_Seed
-  coredefaultDefaultInst : core.default.Default Self_Seed
-  coreconvertAsRefSelf_SeedSliceU8Inst : core.convert.AsRef Self_Seed (Slice
-    Std.U8)
-  coreconvertAsMutSelf_SeedSliceU8Inst : core.convert.AsMut Self_Seed (Slice
-    Std.U8)
-  from_seed : Self_Seed → Result Self
-
-/-- [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}::from_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>}::from_seed]
-    Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>}::from_seed"]
-axiom
-  rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-  : Array Std.U8 32#usize → Result rand_chacha.chacha.ChaCha20Rng
-
-/-- Trait implementation: [rand_chacha::chacha::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for rand_chacha::chacha::ChaCha20Rng}]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>] -/
-@[reducible, rust_trait_impl
-  "rand_core::seedable_rng::SeedableRng<rand_chacha::chacha::ChaCha20Rng, [u8; 32]>"]
-def
-  rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832
-  : rand_core.seedable_rng.SeedableRng rand_chacha.chacha.ChaCha20Rng (Array
-  Std.U8 32#usize) := {
-  corecloneCloneInst := core.clone.CloneArray 32#usize core.clone.CloneU8
-  coredefaultDefaultInst := core.default.DefaultArray 32#usize
-    core.default.DefaultU8
-  coreconvertAsRefSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
-    Std.U8 32#usize
-  coreconvertAsMutSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsMutSlice
-    Std.U8 32#usize
-  from_seed :=
-    rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-}
-
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed]
-    Visibility: public -/
-@[rust_fun "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_seed"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_seed
-  : rand_chacha.chacha.ChaCha20Rng → Result (Array Std.U8 32#usize)
-
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream]
-    Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_stream"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_stream
-  : rand_chacha.chacha.ChaCha20Rng → Result Std.U64
-
-/-- [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]:
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'; this code is generated from a macro invocation in: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_chacha-0.10.0/src/chacha.rs'
-    Name pattern: [rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos]
-    Visibility: public -/
-@[rust_fun
-  "rand_chacha::chacha::{rand_chacha::chacha::ChaCha20Rng}::get_word_pos"]
-axiom rand_chacha.chacha.ChaCha20Rng.get_word_pos
-  : rand_chacha.chacha.ChaCha20Rng → Result Std.U128
-
-/-- Trait declaration: [rand_core::TryRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::TryRng]
-    Visibility: public -/
-@[rust_trait "rand_core::TryRng" (parentClauses := ["coreerrorErrorInst"])]
-structure rand_core.TryRng (Self : Type _) (Self_Error : Type _) where
-  coreerrorErrorInst : core.error.Error Self_Error
-  try_next_u32 : Self → Result ((core.result.Result Std.U32 Self_Error) ×
-    Self)
-  try_next_u64 : Self → Result ((core.result.Result Std.U64 Self_Error) ×
-    Self)
-  try_fill_bytes : Self → Slice Std.U8 → Result ((core.result.Result Unit
-    Self_Error) × Self × (Slice Std.U8))
-
-/-- Trait declaration: [rand_core::Rng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::Rng]
-    Visibility: public -/
-@[rust_trait "rand_core::Rng" (parentClauses := ["TryRngSelfNeverInst"])]
-structure rand_core.Rng (Self : Type _) where
-  TryRngSelfNeverInst : rand_core.TryRng Self Never
-  next_u32 : Self → Result (Std.U32 × Self)
-  next_u64 : Self → Result (Std.U64 × Self)
-  fill_bytes : Self → Slice Std.U8 → Result (Self × (Slice Std.U8))
-
-/-- Trait declaration: [rand_core::TryCryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::TryCryptoRng]
-    Visibility: public -/
-@[rust_trait "rand_core::TryCryptoRng" (parentClauses := ["TryRngInst"])]
-structure rand_core.TryCryptoRng (Self : Type _) (Self_Clause0_Error : Type _)
-  where
-  TryRngInst : rand_core.TryRng Self Self_Clause0_Error
-
-/-- Trait declaration: [rand_core::CryptoRng]
-    Source: '/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rand_core-0.10.1/src/lib.rs'
-    Name pattern: [rand_core::CryptoRng]
-    Visibility: public -/
-@[rust_trait "rand_core::CryptoRng"
-  (parentClauses := ["RngInst", "TryCryptoRngInst"])]
-structure rand_core.CryptoRng (Self : Type _) (Self_Clause1_Clause0_Error :
-  Type _) where
-  RngInst : rand_core.Rng Self
-  TryCryptoRngInst : rand_core.TryCryptoRng Self Self_Clause1_Clause0_Error
 
 /-- [fictionet_core::domain_names::fold_case]:
     Source: 'core/src/domain_names.rs'
@@ -716,213 +117,650 @@ def domain_names.label_valid (label : Slice Std.U8) : Result Bool := do
   else let i := Slice.len label
        ok (i <= 63#usize)
 
+/-- [fictionet_core::domain_names::Label]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.Label where
+  octets : Slice Std.U8
+
+/-- Trait declaration: [fictionet_core::domain_names::LabelBytes]
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+structure domain_names.LabelBytes (Self : Type _) where
+  bytes : Self → Result (Slice Std.U8)
+
+/-- [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}::bytes]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+  (self : domain_names.Label) : Result (Slice Std.U8) := do
+  ok self.octets
+
+/-- Trait implementation: [fictionet_core::domain_names::{impl fictionet_core::domain_names::LabelBytes for fictionet_core::domain_names::Label<'_0>}]
+    Source: 'core/src/domain_names.rs' -/
+@[reducible]
+def domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes :
+  domain_names.LabelBytes domain_names.Label := {
+  bytes := domain_names.Label.Insts.Fictionet_coreDomain_namesLabelBytes.bytes
+}
+
+/-- [fictionet_core::domain_names::name_valid]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.name_valid_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Bool)
+  := do
+  let i := Slice.len labels
+  if position < i
+  then
+    let t ← Slice.index_usize labels position
+    let label ← LabelBytesInst.bytes t
+    let b ← domain_names.label_valid label
+    if b
+    then
+      let length := Slice.len label
+      let i1 ← 255#usize - size
+      if length >= i1
+      then ok (done false)
+      else
+        let i2 ← length + 1#usize
+        let size1 ← size + i2
+        let position1 ← position + 1#usize
+        ok (cont (position1, size1))
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::name_valid]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.name_valid_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  (position : Std.Usize) (size : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun (position1, size1) => domain_names.name_valid_loop.body LabelBytesInst
+      labels position1 size1)
+    (position, size)
+
+/-- [fictionet_core::domain_names::name_valid]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[reducible]
+def domain_names.name_valid
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (labels : Slice L)
+  :
+  Result Bool
+  := do
+  domain_names.name_valid_loop LabelBytesInst labels 0#usize 1#usize
+
+/-- [fictionet_core::domain_names::same_name]: loop body 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def domain_names.same_name_loop.body
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len left
+  if position < i
+  then
+    let t ← Slice.index_usize left position
+    let s ← LabelBytesInst.bytes t
+    let t1 ← Slice.index_usize right position
+    let s1 ← LabelBytesInst.bytes t1
+    let b ← domain_names.case_equal s s1
+    if b
+    then let position1 ← position + 1#usize
+         ok (cont position1)
+    else ok (done false)
+  else ok (done true)
+
+/-- [fictionet_core::domain_names::same_name]: loop 0:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+@[rust_loop]
+def domain_names.same_name_loop
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) (position : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun position1 => domain_names.same_name_loop.body LabelBytesInst left
+      right position1)
+    position
+
+/-- [fictionet_core::domain_names::same_name]:
+    Source: 'core/src/domain_names.rs'
+    Visibility: public -/
+def domain_names.same_name
+  {L : Type _} (LabelBytesInst : domain_names.LabelBytes L) (left : Slice L)
+  (right : Slice L) :
+  Result Bool
+  := do
+  let i := Slice.len left
+  let i1 := Slice.len right
+  if i != i1
+  then ok false
+  else domain_names.same_name_loop LabelBytesInst left right 0#usize
+
+/-- Trait declaration: [fictionet_core::entropy::Generator]
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+structure entropy.Generator (Self : Type _) where
+  coremarkerCopyInst : core.marker.Copy Self
+  block : Self → Array Std.U8 32#usize → Std.U64 → Result (Array Std.U8
+    64#usize)
+
+/-- [fictionet_core::entropy::ChaCha20]
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[reducible]
+def entropy.ChaCha20 := Unit
+
+/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}::clone]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCloneClone.clone
+  (self : entropy.ChaCha20) : Result entropy.ChaCha20 := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCloneClone : core.clone.Clone entropy.ChaCha20
+  := {
+  clone := entropy.ChaCha20.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::marker::Copy for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreMarkerCopy : core.marker.Copy entropy.ChaCha20
+  := {
+  cloneInst := entropy.ChaCha20.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}::default]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreDefaultDefault.default
+  : Result entropy.ChaCha20 := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::default::Default for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreDefaultDefault : core.default.Default
+  entropy.ChaCha20 := {
+  default := entropy.ChaCha20.Insts.CoreDefaultDefault.default
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::marker::StructuralPartialEq for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq entropy.ChaCha20 := {
+}
+
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}::eq]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq
+  (self : entropy.ChaCha20) (other : entropy.ChaCha20) : Result Bool := do
+  ok true
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::ChaCha20> for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20 : core.cmp.PartialEq
+  entropy.ChaCha20 entropy.ChaCha20 := {
+  eq := entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20.eq
+}
+
+/-- [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}::assert_fields_are_eq]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : entropy.ChaCha20) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.CoreCmpEq : core.cmp.Eq entropy.ChaCha20 := {
+  partialEqInst := entropy.ChaCha20.Insts.CoreCmpPartialEqChaCha20
+  assert_fields_are_eq := entropy.ChaCha20.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_core::entropy::quarter_round]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.quarter_round
+  (s : Array Std.U32 16#usize) (a : Std.Usize) (b : Std.Usize) (c : Std.Usize)
+  (d : Std.Usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  let i ← Array.index_usize s a
+  let i1 ← Array.index_usize s b
+  let i2 ← lift (core.num.U32.wrapping_add i i1)
+  let s1 ← Array.update s a i2
+  let i3 ← Array.index_usize s1 d
+  let i4 ← Array.index_usize s1 a
+  let i5 ← lift (i3 ^^^ i4)
+  let i6 ← lift (core.num.U32.rotate_left i5 16#u32)
+  let s2 ← Array.update s1 d i6
+  let i7 ← Array.index_usize s2 c
+  let i8 ← Array.index_usize s2 d
+  let i9 ← lift (core.num.U32.wrapping_add i7 i8)
+  let s3 ← Array.update s2 c i9
+  let i10 ← Array.index_usize s3 b
+  let i11 ← Array.index_usize s3 c
+  let i12 ← lift (i10 ^^^ i11)
+  let i13 ← lift (core.num.U32.rotate_left i12 12#u32)
+  let s4 ← Array.update s3 b i13
+  let i14 ← Array.index_usize s4 a
+  let i15 ← Array.index_usize s4 b
+  let i16 ← lift (core.num.U32.wrapping_add i14 i15)
+  let s5 ← Array.update s4 a i16
+  let i17 ← Array.index_usize s5 d
+  let i18 ← Array.index_usize s5 a
+  let i19 ← lift (i17 ^^^ i18)
+  let i20 ← lift (core.num.U32.rotate_left i19 8#u32)
+  let s6 ← Array.update s5 d i20
+  let i21 ← Array.index_usize s6 c
+  let i22 ← Array.index_usize s6 d
+  let i23 ← lift (core.num.U32.wrapping_add i21 i22)
+  let s7 ← Array.update s6 c i23
+  let i24 ← Array.index_usize s7 b
+  let i25 ← Array.index_usize s7 c
+  let i26 ← lift (i24 ^^^ i25)
+  let i27 ← lift (core.num.U32.rotate_left i26 7#u32)
+  Array.update s7 b i27
+
+/-- [fictionet_core::entropy::double_round]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.double_round
+  (s : Array Std.U32 16#usize) : Result (Array Std.U32 16#usize) := do
+  let s1 ← entropy.quarter_round s 0#usize 4#usize 8#usize 12#usize
+  let s2 ← entropy.quarter_round s1 1#usize 5#usize 9#usize 13#usize
+  let s3 ← entropy.quarter_round s2 2#usize 6#usize 10#usize 14#usize
+  let s4 ← entropy.quarter_round s3 3#usize 7#usize 11#usize 15#usize
+  let s5 ← entropy.quarter_round s4 0#usize 5#usize 10#usize 15#usize
+  let s6 ← entropy.quarter_round s5 1#usize 6#usize 11#usize 12#usize
+  let s7 ← entropy.quarter_round s6 2#usize 7#usize 8#usize 13#usize
+  entropy.quarter_round s7 3#usize 4#usize 9#usize 14#usize
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
+  (seed : Array Std.U8 32#usize) (init : Array Std.U32 16#usize)
+  (i : Std.Usize) :
+  Result (ControlFlow ((Array Std.U32 16#usize) × Std.Usize) (Array Std.U32
+    16#usize))
+  := do
+  if i < 8#usize
+  then
+    let «at» ← 4#usize * i
+    let i1 ← Array.index_usize seed «at»
+    let i2 ← lift (UScalar.cast .U32 i1)
+    let i3 ← «at» + 1#usize
+    let i4 ← Array.index_usize seed i3
+    let i5 ← lift (UScalar.cast .U32 i4)
+    let i6 ← i5 <<< 8#i32
+    let i7 ← lift (i2 ||| i6)
+    let i8 ← «at» + 2#usize
+    let i9 ← Array.index_usize seed i8
+    let i10 ← lift (UScalar.cast .U32 i9)
+    let i11 ← i10 <<< 16#i32
+    let i12 ← lift (i7 ||| i11)
+    let i13 ← «at» + 3#usize
+    let i14 ← Array.index_usize seed i13
+    let i15 ← lift (UScalar.cast .U32 i14)
+    let i16 ← i15 <<< 24#i32
+    let i17 ← 4#usize + i
+    let i18 ← lift (i12 ||| i16)
+    let a ← Array.update init i17 i18
+    let i19 ← i + 1#usize
+    ok (cont (a, i19))
+  else ok (done init)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
+  (seed : Array Std.U8 32#usize) (init : Array Std.U32 16#usize)
+  (i : Std.Usize) :
+  Result (Array Std.U32 16#usize)
+  := do
+  loop
+    (fun (init1, i1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
+      seed init1 i1)
+    (init, i)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 1:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
+  (state : Array Std.U32 16#usize) (round : Std.I32) :
+  Result (ControlFlow ((Array Std.U32 16#usize) × Std.I32) (Array Std.U32
+    16#usize))
+  := do
+  if round < 10#i32
+  then
+    let state1 ← entropy.double_round state
+    let round1 ← round + 1#i32
+    ok (cont (state1, round1))
+  else ok (done state)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 1:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1
+  (state : Array Std.U32 16#usize) (round : Std.I32) :
+  Result (Array Std.U32 16#usize)
+  := do
+  loop
+    (fun (state1, round1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
+      state1 round1)
+    (state, round)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop body 2:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
+  (init : Array Std.U32 16#usize) (state : Array Std.U32 16#usize)
+  (out : Array Std.U8 64#usize) (i : Std.Usize) :
+  Result (ControlFlow ((Array Std.U8 64#usize) × Std.Usize) (Array Std.U8
+    64#usize))
+  := do
+  if i < 16#usize
+  then
+    let i1 ← Array.index_usize state i
+    let i2 ← Array.index_usize init i
+    let word ← lift (core.num.U32.wrapping_add i1 i2)
+    let «at» ← 4#usize * i
+    let i3 ← lift (UScalar.cast .U8 word)
+    let out1 ← Array.update out «at» i3
+    let i4 ← word >>> 8#i32
+    let i5 ← «at» + 1#usize
+    let i6 ← lift (UScalar.cast .U8 i4)
+    let out2 ← Array.update out1 i5 i6
+    let i7 ← word >>> 16#i32
+    let i8 ← «at» + 2#usize
+    let i9 ← lift (UScalar.cast .U8 i7)
+    let out3 ← Array.update out2 i8 i9
+    let i10 ← word >>> 24#i32
+    let i11 ← «at» + 3#usize
+    let i12 ← lift (UScalar.cast .U8 i10)
+    let a ← Array.update out3 i11 i12
+    let i13 ← i + 1#usize
+    ok (cont (a, i13))
+  else ok (done out)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]: loop 2:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2
+  (init : Array Std.U32 16#usize) (state : Array Std.U32 16#usize)
+  (out : Array Std.U8 64#usize) (i : Std.Usize) :
+  Result (Array Std.U8 64#usize)
+  := do
+  loop
+    (fun (out1, i1) =>
+      entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
+      init state out1 i1)
+    (out, i)
+
+/-- [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}::block]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
+  (self : entropy.ChaCha20) (seed : Array Std.U8 32#usize) (counter : Std.U64)
+  :
+  Result (Array Std.U8 64#usize)
+  := do
+  let init := Array.repeat 16#usize 0#u32
+  let init1 ← Array.update init 0#usize 1634760805#u32
+  let init2 ← Array.update init1 1#usize 857760878#u32
+  let init3 ← Array.update init2 2#usize 2036477234#u32
+  let a ← Array.update init3 3#usize 1797285236#u32
+  let init4 ←
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0 seed a
+      0#usize
+  let i ← lift (UScalar.cast .U32 counter)
+  let init5 ← Array.update init4 12#usize i
+  let i1 ← counter >>> 32#i32
+  let i2 ← lift (UScalar.cast .U32 i1)
+  let init6 ← Array.update init5 13#usize i2
+  let state ←
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1 init6
+      0#i32
+  let out := Array.repeat 64#usize 0#u8
+  entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2 init6 state
+    out 0#usize
+
+/-- Trait implementation: [fictionet_core::entropy::{impl fictionet_core::entropy::Generator for fictionet_core::entropy::ChaCha20}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator : entropy.Generator
+  entropy.ChaCha20 := {
+  coremarkerCopyInst := entropy.ChaCha20.Insts.CoreMarkerCopy
+  block := entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
+}
+
 /-- [fictionet_core::entropy::Stream]
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-structure entropy.Stream (R : Type _) where
-  rng : R
-  bytes : Array Std.U8 64#usize
-  «at» : Std.Usize
+structure entropy.Stream (G : Type _) where
+  generator : G
+  seed : Array Std.U8 32#usize
+  counter : Std.U64
+  block : Array Std.U8 64#usize
+  used : Std.Usize
 
-/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}::clone]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::with_generator]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.CoreCloneClone.clone
-  {R : Type _} (corecloneCloneInst : core.clone.Clone R)
-  (self : entropy.Stream R) :
-  Result (entropy.Stream R)
-  := do
-  let t ← corecloneCloneInst.clone self.rng
-  let a ← core.array.CloneArray.clone core.clone.CloneU8 self.bytes
-  let i ← lift (core.clone.impls.CloneUsize.clone self.at)
-  ok { rng := t, bytes := a, «at» := i }
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreCloneClone {R : Type _} (corecloneCloneInst :
-  core.clone.Clone R) : core.clone.Clone (entropy.Stream R) := {
-  clone := entropy.Stream.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}::from_seed]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-  {R : Type _} (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize))
+def entropy.Stream.with_generator
+  {G : Type _} (GeneratorInst : entropy.Generator G) (generator : G)
   (seed : Array Std.U8 32#usize) :
-  Result (entropy.Stream R)
+  Result (entropy.Stream G)
   := do
-  let t ← rand_coreseedable_rngSeedableRngRArrayU832Inst.from_seed seed
-  let a := Array.repeat 64#usize 0#u8
-  ok { rng := t, bytes := a, «at» := 64#usize }
+  let block ← GeneratorInst.block generator seed 0#u64
+  ok { generator, seed, counter := 0#u64, block, used := 0#usize }
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::new]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<fictionet_core::entropy::ChaCha20>}::new]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.StreamChaCha20Rng.new
-  {T0 : Type _} (coreconvertIntoT0ArrayU832Inst : core.convert.Into T0 (Array
-  Std.U8 32#usize)) (seed : T0) :
-  Result (entropy.Stream rand_chacha.chacha.ChaCha20Rng)
+def entropy.StreamChaCha20.new
+  (seed : Array Std.U8 32#usize) :
+  Result (entropy.Stream entropy.ChaCha20)
   := do
-  let a ← coreconvertIntoT0ArrayU832Inst.into seed
-  entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-    rand_chacha.chacha.ChaCha20Rng.Insts.Rand_coreSeedable_rngSeedableRngArrayU832
-    a
+  entropy.Stream.with_generator
+    entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator () seed
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop body 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::next_byte]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.next_byte
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U8 × (entropy.Stream G))
+  := do
+  massert ((¬ (self.used >= 64#usize)) || (self.counter < core.num.U64.MAX))
+  let (i, a, i1) ←
+    if self.used >= 64#usize
+    then
+      do
+      let i2 ← self.counter + 1#u64
+      let a1 ← GeneratorInst.block self.generator self.seed i2
+      ok (i2, a1, 0#usize)
+    else ok (self.counter, self.block, self.used)
+  let byte ← Array.index_usize a i1
+  let i2 ← i1 + 1#usize
+  ok (byte, { self with counter := i, block := a, used := i2 })
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.fill_loop.body
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (out : Slice Std.U8) (written : Std.Usize) :
-  Result (ControlFlow ((entropy.Stream R) × (Slice Std.U8) × Std.Usize)
-    ((entropy.Stream R) × (Slice Std.U8)))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (out : Slice Std.U8) (i : Std.Usize) :
+  Result (ControlFlow ((entropy.Stream G) × (Slice Std.U8) × Std.Usize)
+    ((entropy.Stream G) × (Slice Std.U8)))
   := do
-  let i := Slice.len out
-  if written < i
+  let i1 := Slice.len out
+  if i < i1
   then
-    let s ← lift (Array.to_slice self.bytes)
-    let i1 := Slice.len s
-    let (t, a, i2) ←
-      if self.at = i1
-      then
-        do
-        let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.bytes)
-        let (t1, s2) ← rand_coreRngInst.fill_bytes self.rng s1
-        let a1 := to_slice_mut_back s2
-        ok (t1, a1, 0#usize)
-      else ok (self.rng, self.bytes, self.at)
-    let i3 := Slice.len out
-    let i4 ← i3 - written
-    let s1 ← lift (Array.to_slice a)
-    let i5 := Slice.len s1
-    let i6 ← i5 - i2
-    let n ← lift (core.cmp.impls.OrdUsize.min i4 i6)
-    let «end» ← written + n
-    let (s2, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-        { start := written, «end» }
-    let i7 ← i2 + n
-    let s3 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) a
-        { start := i2, «end» := i7 }
-    let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
-    let out1 := index_mut_back s4
-    ok (cont ({ rng := t, bytes := a, «at» := i7 }, out1, «end»))
+    let (i2, self1) ← entropy.Stream.next_byte GeneratorInst self
+    let s ← Slice.update out i i2
+    let i3 ← i + 1#usize
+    ok (cont (self1, s, i3))
   else ok (done (self, out))
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]: loop 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.fill_loop
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (out : Slice Std.U8) (written : Std.Usize) :
-  Result ((entropy.Stream R) × (Slice Std.U8))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (out : Slice Std.U8) (i : Std.Usize) :
+  Result ((entropy.Stream G) × (Slice Std.U8))
   := do
   loop
-    (fun (self1, out1, written1) => entropy.Stream.fill_loop.body
-      rand_coreRngInst self1 out1 written1)
-    (self, out, written)
+    (fun (self1, out1, i1) => entropy.Stream.fill_loop.body GeneratorInst self1
+      out1 i1)
+    (self, out, i)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fill]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fill]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[reducible]
 def entropy.Stream.fill
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (out : Slice Std.U8) :
-  Result ((entropy.Stream R) × (Slice Std.U8))
+  Result ((entropy.Stream G) × (Slice Std.U8))
   := do
-  entropy.Stream.fill_loop rand_coreRngInst self out 0#usize
+  entropy.Stream.fill_loop GeneratorInst self out 0#usize
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_u64]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_u32]:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+def entropy.Stream.random_u32
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U32 × (entropy.Stream G))
+  := do
+  let (i, self1) ← entropy.Stream.next_byte GeneratorInst self
+  let b0 ← lift (UScalar.cast .U32 i)
+  let (i1, self2) ← entropy.Stream.next_byte GeneratorInst self1
+  let b1 ← lift (UScalar.cast .U32 i1)
+  let (i2, self3) ← entropy.Stream.next_byte GeneratorInst self2
+  let b2 ← lift (UScalar.cast .U32 i2)
+  let (i3, self4) ← entropy.Stream.next_byte GeneratorInst self3
+  let b3 ← lift (UScalar.cast .U32 i3)
+  let i4 ← b1 * 256#u32
+  let i5 ← b0 + i4
+  let i6 ← b2 * 65536#u32
+  let i7 ← i5 + i6
+  let i8 ← b3 * 16777216#u32
+  let i9 ← i7 + i8
+  ok (i9, self4)
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_u64]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_u64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result (Std.U64 × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (Std.U64 × (entropy.Stream G))
   := do
-  let bytes := Array.repeat 8#usize 0#u8
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
-  let bytes1 := to_slice_mut_back s1
-  let i ← lift (core.num.U64.from_le_bytes bytes1)
-  ok (i, self1)
+  let (i, self1) ← entropy.Stream.random_u32 GeneratorInst self
+  let low ← lift (UScalar.cast .U64 i)
+  let (i1, self2) ← entropy.Stream.random_u32 GeneratorInst self1
+  let high ← lift (UScalar.cast .U64 i1)
+  let i2 ← high * 4294967296#u64
+  let i3 ← low + i2
+  ok (i3, self2)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_f64]:
+/-- [fictionet_core::entropy::unit_bits]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.unit_bits (word : Std.U64) : Result Std.U64 := do
+  let value ← word >>> 11#i32
+  if value = 0#u64
+  then ok 0#u64
+  else
+    let zeros ← lift (core.num.U64.leading_zeros value)
+    let i ← lift (UScalar.cast .U64 zeros)
+    let exponent ← 1033#u64 - i
+    let i1 ← zeros - 11#u32
+    let i2 ← value <<< i1
+    let fraction ← lift (i2 &&& 4503599627370495#u64)
+    let i3 ← exponent <<< 52#i32
+    ok (i3 ||| fraction)
+
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_f64]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_f64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result (F64 × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (F64 × (entropy.Stream G))
   := do
-  let (i, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
-  let value ← i >>> 11#i32
-  let i1 ← lift (core.num.U64.leading_zeros value)
-  let o ← core.num.U64.checked_shl value i1
-  let (self2, bits) ←
-    match o with
-    | none => ok (self1, 0#u64)
-    | some normalized =>
-      do
-      let i2 ←
-        if value != 0#u64
-        then
-          do
-          let i3 ← lift (core.num.U64.leading_zeros value)
-          let i4 ← lift (core.convert.num.FromU64U32.from i3)
-          let exponent ← lift (core.num.U64.saturating_sub 1033#u64 i4)
-          let i5 ← exponent <<< 52#i32
-          let i6 ← core.num.U64.MAX >>> 1#i32
-          let i7 ← lift (normalized &&& i6)
-          let i8 ← i7 >>> 11#i32
-          ok (i5 ||| i8)
-        else ok 0#u64
-      ok (self1, i2)
-  let fl ← core.f64.F64.from_bits bits
-  ok (fl, self2)
+  let (i, self1) ← entropy.Stream.random_u64 GeneratorInst self
+  let i1 ← entropy.unit_bits i
+  let fl ← core.f64.F64.from_bits i1
+  ok (fl, self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop body 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop_body]
 def entropy.Stream.random_below_loop.body
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (threshold : Std.U64)
-  (self : entropy.Stream R) :
-  Result (ControlFlow (entropy.Stream R) ((entropy.Stream R) × Std.U64))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (threshold : Std.U64)
+  (self : entropy.Stream G) :
+  Result (ControlFlow (entropy.Stream G) ((entropy.Stream G) × Std.U64))
   := do
-  let (value, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
+  let (value, self1) ← entropy.Stream.random_u64 GeneratorInst self
   if value >= threshold
   then ok (done (self1, value))
   else ok (cont self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]: loop 0:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]: loop 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 @[rust_loop]
 def entropy.Stream.random_below_loop
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (threshold : Std.U64) :
-  Result ((entropy.Stream R) × Std.U64)
+  Result ((entropy.Stream G) × Std.U64)
   := do
   loop
-    (fun self1 => entropy.Stream.random_below_loop.body rand_coreRngInst
-      threshold self1)
+    (fun self1 => entropy.Stream.random_below_loop.body GeneratorInst threshold
+      self1)
     self
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::random_below]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::random_below]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.random_below
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
   (bound : Std.U64) :
-  Result (Std.U64 × (entropy.Stream R))
+  Result (Std.U64 × (entropy.Stream G))
   := do
   if bound = 0#u64
   then ok (0#u64, self)
@@ -930,182 +768,120 @@ def entropy.Stream.random_below
     let i ← core.num.U64.wrapping_neg bound
     let threshold ← i % bound
     let (self1, value) ←
-      entropy.Stream.random_below_loop rand_coreRngInst self threshold
+      entropy.Stream.random_below_loop GeneratorInst self threshold
     let i1 ← value % bound
     ok (i1, self1)
 
-/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<R>}::fork]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::fork]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
 def entropy.Stream.fork
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R)
-  (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize))
-  (self : entropy.Stream R) :
-  Result ((entropy.Stream R) × (entropy.Stream R))
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result ((entropy.Stream G) × (entropy.Stream G))
   := do
   let seed := Array.repeat 32#usize 0#u8
   let (s, to_slice_mut_back) ← lift (Array.to_slice_mut seed)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
+  let (self1, s1) ← entropy.Stream.fill GeneratorInst self s
   let seed1 := to_slice_mut_back s1
-  let s2 ←
-    entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-      rand_coreseedable_rngSeedableRngRArrayU832Inst seed1
+  let s2 ← entropy.Stream.with_generator GeneratorInst self1.generator seed1
   ok (s2, self1)
 
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_fill_bytes]:
+/-- [fictionet_core::entropy::{fictionet_core::entropy::Stream<G>}::position]:
+    Source: 'core/src/entropy.rs' -/
+def entropy.Stream.position
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result Std.U128
+  := do
+  let i ← lift (UScalar.cast .U128 self.counter)
+  let i1 ← i * 64#u128
+  let i2 ← lift (UScalar.cast .U128 self.used)
+  i1 + i2
+
+/-- [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}::clone]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R)
-  (bytes : Slice Std.U8) :
-  Result ((core.result.Result Unit Never) × (entropy.Stream R) × (Slice
-    Std.U8))
+def entropy.Stream.Insts.CoreCloneClone.clone
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  :
+  Result (entropy.Stream G)
   := do
-  let (self1, bytes1) ← entropy.Stream.fill rand_coreRngInst self bytes
-  ok (core.result.Result.Ok (), self1, bytes1)
+  ok self
 
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u64]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result ((core.result.Result Std.U64 Never) × (entropy.Stream R))
-  := do
-  let (i, self1) ← entropy.Stream.random_u64 rand_coreRngInst self
-  ok (core.result.Result.Ok i, self1)
-
-/-- [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}::try_next_u32]:
-    Source: 'core/src/entropy.rs'
-    Visibility: public -/
-def entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
-  {R : Type _} (rand_coreRngInst : rand_core.Rng R) (self : entropy.Stream R) :
-  Result ((core.result.Result Std.U32 Never) × (entropy.Stream R))
-  := do
-  let bytes := Array.repeat 4#usize 0#u8
-  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut bytes)
-  let (self1, s1) ← entropy.Stream.fill rand_coreRngInst self s
-  let bytes1 := to_slice_mut_back s1
-  let i ← lift (core.num.U32.from_le_bytes bytes1)
-  ok (core.result.Result.Ok i, self1)
-
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryRng<!> for fictionet_core::entropy::Stream<R>}]
+/-- Trait implementation: [fictionet_core::entropy::{impl core::clone::Clone for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
 @[reducible]
-def entropy.Stream.Insts.Rand_coreTryRngNever {R : Type _} (rand_coreRngInst :
-  rand_core.Rng R) : rand_core.TryRng (entropy.Stream R) Never := {
-  coreerrorErrorInst := Never.Insts.CoreErrorError
-  try_next_u32 := entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u32
-    rand_coreRngInst
-  try_next_u64 := entropy.Stream.Insts.Rand_coreTryRngNever.try_next_u64
-    rand_coreRngInst
-  try_fill_bytes := entropy.Stream.Insts.Rand_coreTryRngNever.try_fill_bytes
-    rand_coreRngInst
+def entropy.Stream.Insts.CoreCloneClone {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.clone.Clone (entropy.Stream G) := {
+  clone := entropy.Stream.Insts.CoreCloneClone.clone GeneratorInst
 }
 
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::TryCryptoRng<!> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.Rand_coreTryCryptoRngNever {R : Type _}
-  {Clause1_Clause1_Clause0_Error : Type _} (rand_coreRngInst : rand_core.Rng R)
-  (rand_coreCryptoRngInst : rand_core.CryptoRng R
-  Clause1_Clause1_Clause0_Error) : rand_core.TryCryptoRng (entropy.Stream R)
-  Never := {
-  TryRngInst := entropy.Stream.Insts.Rand_coreTryRngNever rand_coreRngInst
-}
-
-/-- Trait implementation: [fictionet_core::entropy::{impl rand_core::seedable_rng::SeedableRng<[u8; 32usize]> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832 {R : Type _}
-  (rand_coreseedable_rngSeedableRngRArrayU832Inst :
-  rand_core.seedable_rng.SeedableRng R (Array Std.U8 32#usize)) :
-  rand_core.seedable_rng.SeedableRng (entropy.Stream R) (Array Std.U8 32#usize)
-  := {
-  corecloneCloneInst := core.clone.CloneArray 32#usize core.clone.CloneU8
-  coredefaultDefaultInst := core.default.DefaultArray 32#usize
-    core.default.DefaultU8
-  coreconvertAsRefSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsRefSlice
-    Std.U8 32#usize
-  coreconvertAsMutSelf_SeedSliceU8Inst := Array.Insts.CoreConvertAsMutSlice
-    Std.U8 32#usize
-  from_seed :=
-    entropy.Stream.Insts.Rand_coreSeedable_rngSeedableRngArrayU832.from_seed
-    rand_coreseedable_rngSeedableRngRArrayU832Inst
-}
-
-/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}::eq]:
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop body 0:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
-  {R : Type _} (corecmpPartialEqInst : core.cmp.PartialEq R R)
-  (self : entropy.Stream R) (other : entropy.Stream R) :
+@[rust_loop_body]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if i < 32#usize
+  then
+    let i1 ← Array.index_usize self.seed i
+    let i2 ← Array.index_usize other.seed i
+    if i1 != i2
+    then ok (done false)
+    else let i3 ← i + 1#usize
+         ok (cont i3)
+  else
+    let i1 ← entropy.Stream.position GeneratorInst self
+    let i2 ← entropy.Stream.position GeneratorInst other
+    ok (done (i1 = i2))
+
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]: loop 0:
+    Source: 'core/src/entropy.rs'
+    Visibility: public -/
+@[rust_loop]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) (i : Std.Usize) :
   Result Bool
   := do
-  let b ← corecmpPartialEqInst.eq self.rng other.rng
-  if b
-  then
-    let s ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) self.bytes
-        { start := self.at }
-    let s1 ←
-      core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) other.bytes
-        { start := other.at }
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s s1
-  else ok false
+  loop
+    (fun i1 => entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop.body
+      GeneratorInst self other i1)
+    i
 
-/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<R>> for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-def entropy.Stream.Insts.CoreCmpPartialEqStream {R : Type _}
-  (corecmpPartialEqInst : core.cmp.PartialEq R R) : core.cmp.PartialEq
-  (entropy.Stream R) (entropy.Stream R) := {
-  eq := entropy.Stream.Insts.CoreCmpPartialEqStream.eq corecmpPartialEqInst
-}
-
-/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<R>}]
-    Source: 'core/src/entropy.rs' -/
-@[reducible]
-impl_def entropy.Stream.Insts.CoreCmpEq {R : Type _} (corecmpEqInst :
-  core.cmp.Eq R) : core.cmp.Eq (entropy.Stream R) := {
-  partialEqInst := entropy.Stream.Insts.CoreCmpPartialEqStream
-    corecmpEqInst.partialEqInst
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    (entropy.Stream.Insts.CoreCmpEq corecmpEqInst)
-}
-
-/-- [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}::hash]:
+/-- [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}::eq]:
     Source: 'core/src/entropy.rs'
     Visibility: public -/
-def entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash
-  {H : Type _} (corehashHasherInst : core.hash.Hasher H)
-  (self : entropy.Stream rand_chacha.chacha.ChaCha20Rng) (state : H) :
-  Result H
+@[reducible]
+def entropy.Stream.Insts.CoreCmpPartialEqStream.eq
+  {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)
+  (other : entropy.Stream G) :
+  Result Bool
   := do
-  let a ← rand_chacha.chacha.ChaCha20Rng.get_seed self.rng
-  let state1 ←
-    Array.Insts.CoreHashHash.hash U8.Insts.CoreHashHash corehashHasherInst a
-      state
-  let i ← rand_chacha.chacha.ChaCha20Rng.get_stream self.rng
-  let state2 ← U64.Insts.CoreHashHash.hash corehashHasherInst i state1
-  let i1 ← rand_chacha.chacha.ChaCha20Rng.get_word_pos self.rng
-  let state3 ← U128.Insts.CoreHashHash.hash corehashHasherInst i1 state2
-  let s ←
-    core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) self.bytes
-      { start := self.at }
-  Slice.Insts.CoreHashHash.hash U8.Insts.CoreHashHash corehashHasherInst s
-    state3
+  entropy.Stream.Insts.CoreCmpPartialEqStream.eq_loop GeneratorInst self other
+    0#usize
 
-/-- Trait implementation: [fictionet_core::entropy::{impl core::hash::Hash for fictionet_core::entropy::Stream<rand_chacha::chacha::ChaCha20Rng>}]
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::PartialEq<fictionet_core::entropy::Stream<G>> for fictionet_core::entropy::Stream<G>}]
     Source: 'core/src/entropy.rs' -/
 @[reducible]
-def entropy.StreamChaCha20Rng.Insts.CoreHashHash : core.hash.Hash
-  (entropy.Stream rand_chacha.chacha.ChaCha20Rng) := {
-  hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
-    entropy.StreamChaCha20Rng.Insts.CoreHashHash.hash corehashHasherInst
+def entropy.Stream.Insts.CoreCmpPartialEqStream {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.cmp.PartialEq (entropy.Stream G) (entropy.Stream
+  G) := {
+  eq := entropy.Stream.Insts.CoreCmpPartialEqStream.eq GeneratorInst
+}
+
+/-- Trait implementation: [fictionet_core::entropy::{impl core::cmp::Eq for fictionet_core::entropy::Stream<G>}]
+    Source: 'core/src/entropy.rs' -/
+@[reducible]
+impl_def entropy.Stream.Insts.CoreCmpEq {G : Type _} (GeneratorInst :
+  entropy.Generator G) : core.cmp.Eq (entropy.Stream G) := {
+  partialEqInst := entropy.Stream.Insts.CoreCmpPartialEqStream GeneratorInst
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    (entropy.Stream.Insts.CoreCmpEq GeneratorInst)
 }
 
 /-- Trait declaration: [fictionet_core::heap::Before]
@@ -1694,11 +1470,9 @@ def Time.Insts.CoreCmpPartialOrdTime.partial_cmp
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialOrd<fictionet_core::Time> for fictionet_core::Time}]
     Source: 'core/src/lib.rs' -/
 @[reducible]
-impl_def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
+def Time.Insts.CoreCmpPartialOrdTime : core.cmp.PartialOrd Time Time := {
   partialEqInst := Time.Insts.CoreCmpPartialEqTime
   partial_cmp := Time.Insts.CoreCmpPartialOrdTime.partial_cmp
-  lt := core.cmp.PartialOrd.lt.trait_default Time.Insts.CoreCmpPartialOrdTime
-  gt := core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
 }
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::Ord for fictionet_core::Time}]
@@ -6227,575 +6001,452 @@ def table.Table.remove
     let a := index_mut_back o2
     ok (o1, { rows := a })
 
-/-- Trait declaration: [fictionet_core::timers::Timers]
+/-- [fictionet_core::timers::TimerTable]
     Source: 'core/src/timers.rs'
     Visibility: public -/
-structure timers.Timers (Self : Type _) (K : Type _) where
-  set : Self → K → Time → Result Self
-  cancel : Self → K → Result Self
-  pop_due : Self → Time → Result ((Option K) × Self)
-  next_deadline : Self → Result ((Option Time) × Self)
-
-/-- [fictionet_core::timers::TimerHeap]
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-structure timers.TimerHeap (K : Type _) where
-  pending : alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global
-  heap : alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time ×
-    K)) alloc.alloc.Global
-
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}::default]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.CoreDefaultDefault.default
-  (K : Type _) : Result (timers.TimerHeap K) := do
-  let bm ← alloc.collections.btree.map.BTreeMapKVGlobal.new K Time
-  let bh ←
-    alloc.collections.binary_heap.BinaryHeapTGlobal.new (core.cmp.Reverse (Time
-      × K))
-  ok { pending := bm, heap := bh }
-
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerHeap.Insts.CoreDefaultDefault (K : Type _) :
-  core.default.Default (timers.TimerHeap K) := {
-  default := timers.TimerHeap.Insts.CoreDefaultDefault.default K
-}
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop body 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop_body]
-def timers.TimerHeap.discard_stale_loop.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
-  Result (ControlFlow (timers.TimerHeap K)
-    ((alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global) ×
-    (alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time × K))
-    alloc.alloc.Global)))
-  := do
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self.heap
-  match o with
-  | none => ok (done (self.pending, self.heap))
-  | some r =>
-    let (deadline, key) := r
-    let o1 ←
-      alloc.collections.btree.map.BTreeMap.get
-        alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-        (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst
-        self.pending key
-    let b ←
-      core.option.Option.Insts.CoreCmpPartialEqOption.eq
-        (core.cmp.PartialEqShared Time.Insts.CoreCmpPartialEqTime) o1 (some
-        deadline)
-    if b
-    then ok (done (self.pending, self.heap))
-    else
-      let (_, bh) ←
-        alloc.collections.binary_heap.BinaryHeap.pop
-          (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-          Time.Insts.CoreCmpOrd corecmpOrdInst)) self.heap
-      ok (cont { self with heap := bh })
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]: loop 0:
-    Source: 'core/src/timers.rs' -/
-@[rust_loop]
-def timers.TimerHeap.discard_stale_loop
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerHeap K) :
-  Result ((alloc.collections.btree.map.BTreeMap K Time alloc.alloc.Global) ×
-    (alloc.collections.binary_heap.BinaryHeap (core.cmp.Reverse (Time × K))
-    alloc.alloc.Global))
-  := do
-  loop
-    (fun self1 => timers.TimerHeap.discard_stale_loop.body corecmpOrdInst
-      self1)
-    self
-
-/-- [fictionet_core::timers::{fictionet_core::timers::TimerHeap<K>}::discard_stale]:
-    Source: 'core/src/timers.rs' -/
-def timers.TimerHeap.discard_stale
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) :
-  Result (timers.TimerHeap K)
-  := do
-  let (bm, bh) ← timers.TimerHeap.discard_stale_loop corecmpOrdInst self
-  ok { pending := bm, heap := bh }
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimersTimerHeapK.next_deadline.closure (K : Type _) := Unit
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}::call_once]:
-    Source: 'core/src/timers.rs' -/
-def
-  timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime.call_once
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (c : timers.TimersTimerHeapK.next_deadline.closure K)
-  (tupled_args : core.cmp.Reverse (Time × K)) :
-  Result Time
-  := do
-  let (deadline, _) := tupled_args
-  ok deadline
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{impl core::ops::function::FnOnce<(&'_0 core::cmp::Reverse<(fictionet_core::Time, K)>,), fictionet_core::Time> for fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline::{closure}<'_0, K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def
-  timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) : core.ops.function.FnOnce
-  (timers.TimersTimerHeapK.next_deadline.closure K) (core.cmp.Reverse (Time ×
-  K)) Time := {
-  call_once :=
-    timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime.call_once
-    corecmpOrdInst corecloneCloneInst
-}
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::next_deadline]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) :
-  Result ((Option Time) × (timers.TimerHeap K))
-  := do
-  let self1 ←
-    timers.TimerHeap.discard_stale corecmpOrdInst corecloneCloneInst self
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self1.heap
-  let o1 ←
-    core.option.Option.map
-      (timers.TimersTimerHeapK.next_deadline.closure.Insts.CoreOpsFunctionFnOnceTupleShared0ReversePairTimeKTime
-      corecmpOrdInst corecloneCloneInst) o ()
-  ok (o1, self1)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::pop_due]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (now : Time) :
-  Result ((Option K) × (timers.TimerHeap K))
-  := do
-  let self1 ←
-    timers.TimerHeap.discard_stale corecmpOrdInst corecloneCloneInst self
-  let o ← alloc.collections.binary_heap.BinaryHeap.peek self1.heap
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (deadline, _) := val
-    let b ←
-      core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
-        deadline now
-    if b
-    then ok (none, self1)
-    else
-      let (o1, bh) ←
-        alloc.collections.binary_heap.BinaryHeap.pop
-          (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-          Time.Insts.CoreCmpOrd corecmpOrdInst)) self1.heap
-      let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let (_, key) := val1
-        let (_, bm) ←
-          alloc.collections.btree.map.BTreeMap.remove
-            alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-            (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst
-            self1.pending key
-        ok (some key, { pending := bm, heap := bh })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let o2 ←
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            K residual
-        ok (o2, { self1 with heap := bh })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let o1 ←
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        K residual
-    ok (o1, self1)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (key : K) :
-  Result (timers.TimerHeap K)
-  := do
-  let (_, bm) ←
-    alloc.collections.btree.map.BTreeMap.remove
-      alloc.alloc.Global.Insts.CoreAllocAllocatorClone
-      (core.borrow.Borrow.Blanket K) corecmpOrdInst corecmpOrdInst self.pending
-      key
-  ok { self with pending := bm }
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}::set]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst :
-  core.clone.Clone K) (self : timers.TimerHeap K) (key : K) (deadline : Time) :
-  Result (timers.TimerHeap K)
-  := do
-  let t ← corecloneCloneInst.clone key
-  let (_, bm) ←
-    alloc.collections.btree.map.BTreeMap.insert
-      alloc.alloc.Global.Insts.CoreAllocAllocatorClone corecmpOrdInst
-      self.pending t deadline
-  let bh ←
-    alloc.collections.binary_heap.BinaryHeap.push
-      (core.cmp.Reverse.Insts.CoreCmpOrd (Pair.Insts.CoreCmpOrd
-      Time.Insts.CoreCmpOrd corecmpOrdInst)) self.heap (deadline, key)
-  ok { pending := bm, heap := bh }
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerHeap<K>}]
-    Source: 'core/src/timers.rs' -/
-@[reducible]
-def timers.TimerHeap.Insts.Fictionet_coreTimersTimers {K : Type _}
-  (corecmpOrdInst : core.cmp.Ord K) (corecloneCloneInst : core.clone.Clone K) :
-  timers.Timers (timers.TimerHeap K) K := {
-  set := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.set corecmpOrdInst
-    corecloneCloneInst
-  cancel := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.cancel
-    corecmpOrdInst corecloneCloneInst
-  pop_due := timers.TimerHeap.Insts.Fictionet_coreTimersTimers.pop_due
-    corecmpOrdInst corecloneCloneInst
-  next_deadline :=
-    timers.TimerHeap.Insts.Fictionet_coreTimersTimers.next_deadline
-    corecmpOrdInst corecloneCloneInst
-}
-
-/-- [fictionet_core::timers::TimerList]
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-structure timers.TimerList (K : Type _) where
-  entries : alloc.vec.Vec (Option (Time × K))
+structure timers.TimerTable (K : Type _) (N : Std.Usize) where
+  slots : Array (Option (K × Time)) N
   len : Std.Usize
 
-/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}::default]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.CoreDefaultDefault.default
-  (K : Type _) : Result (timers.TimerList K) := do
-  ok { entries := (alloc.vec.Vec.new (Option (Time × K))), len := 0#usize }
-
-/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerList<K>}]
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}]
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerList.Insts.CoreDefaultDefault (K : Type _) :
-  core.default.Default (timers.TimerList K) := {
-  default := timers.TimerList.Insts.CoreDefaultDefault.default K
+def timers.TimerTable.new.closure (K : Type _) (N : Std.Usize) := Unit
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_mut]:
+    Source: 'core/src/timers.rs' -/
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
+  (tupled_args : Std.Usize) :
+  Result ((Option (K × Time)) × (timers.TimerTable.new.closure K N))
+  := do
+  ok (none, c)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}::call_once]:
+    Source: 'core/src/timers.rs' -/
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
+  {K : Type _} {N : Std.Usize} (c : timers.TimerTable.new.closure K N)
+  (i : Std.Usize) :
+  Result (Option (K × Time))
+  := do
+  let (o, _) ←
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+      c i
+  ok o
+
+/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnOnce<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
+  (K : Type _) (N : Std.Usize) : core.ops.function.FnOnce
+  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
+  call_once :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime.call_once
 }
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::next_deadline]:
+/-- Trait implementation: [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{impl core::ops::function::FnMut<(usize,), core::option::Option<(K, fictionet_core::Time)>> for fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new::{closure}<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def
+  timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
+  (K : Type _) (N : Std.Usize) : core.ops.function.FnMut
+  (timers.TimerTable.new.closure K N) Std.Usize (Option (K × Time)) := {
+  FnOnceInst :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionPairKTime
+    K N
+  call_mut :=
+    timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime.call_mut
+}
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::new]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K) :
-  Result ((Option Time) × (timers.TimerList K))
+def timers.TimerTable.new
+  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
+  let a ←
+    core.array.from_fn N
+      (timers.TimerTable.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionPairKTime
+      K N) ()
+  ok { slots := a, len := 0#usize }
+
+/-- [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}::default]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.Insts.CoreDefaultDefault.default
+  (K : Type _) (N : Std.Usize) : Result (timers.TimerTable K N) := do
+  timers.TimerTable.new K N
+
+/-- Trait implementation: [fictionet_core::timers::{impl core::default::Default for fictionet_core::timers::TimerTable<K, N>}]
+    Source: 'core/src/timers.rs' -/
+@[reducible]
+def timers.TimerTable.Insts.CoreDefaultDefault (K : Type _) (N : Std.Usize) :
+  core.default.Default (timers.TimerTable K N) := {
+  default := timers.TimerTable.Insts.CoreDefaultDefault.default K N
+}
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::len]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.impl.len
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result Std.Usize
+  := do
+  ok self.len
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::is_empty]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.is_empty
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result Bool
+  := do
+  ok (self.len = 0#usize)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::next_deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.next_deadline
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) :
+  Result (Option Time)
   := do
   if self.len = 0#usize
-  then ok (none, self)
+  then ok none
   else
     let i ← self.len - 1#usize
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries i
+    let o ← Array.index_usize self.slots i
     match o with
-    | none => ok (none, self)
-    | some p => let (deadline, _) := p
-                ok (some deadline, self)
+    | none => ok none
+    | some p => let (_, deadline) := p
+                ok (some deadline)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::pop_due]:
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::pop_due]:
     Source: 'core/src/timers.rs'
     Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (now : Time) :
-  Result ((Option K) × (timers.TimerList K))
+def timers.TimerTable.pop_due
+  {K : Type _} {N : Std.Usize} (self : timers.TimerTable K N) (now : Time) :
+  Result ((Option (K × Time)) × (timers.TimerTable K N))
   := do
   if self.len = 0#usize
   then ok (none, self)
   else
-    let position ← self.len - 1#usize
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none =>
-      let (o1, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-          (Time × K))) self.entries position
+    let last ← self.len - 1#usize
+    let o ← Array.index_usize self.slots last
+    let due ←
+      match o with
+      | none => ok false
+      | some p => let (_, deadline) := p
+                  ok (deadline <= now)
+    if due
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots last
       let (o2, o3) := core.option.Option.take o1
-      match o2 with
-      | none =>
-        let v := index_mut_back o3
-        ok (none, { entries := v, len := position })
+      let a := index_mut_back o3
+      ok (o2, { slots := a, len := last })
+    else ok (none, self)
+
+/-- [fictionet_core::timers::fires_before]:
+    Source: 'core/src/timers.rs' -/
+def timers.fires_before
+  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (deadline : Time)
+  (other : K) (other_deadline : Time) :
+  Result Bool
+  := do
+  if deadline < other_deadline
+  then ok true
+  else
+    if deadline > other_deadline
+    then ok false
+    else
+      let o ← corecmpOrdInst.cmp key other
+      match o with
+      | Ordering.lt => ok true
+      | Ordering.eq => ok false
+      | Ordering.gt => ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.place_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
+  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize)
+    ((timers.TimerTable K N) × Std.Usize))
+  := do
+  if «at» > 0#usize
+  then
+    let previous ← «at» - 1#usize
+    let o ← Array.index_usize self.slots previous
+    let first ←
+      match o with
+      | none => ok false
       | some p =>
-        let (_, key) := p
-        let v := index_mut_back o3
-        ok (some key, { entries := v, len := position })
-    | some p =>
-      let (deadline, _) := p
-      let b ←
-        core.cmp.PartialOrd.gt.trait_default Time.Insts.CoreCmpPartialOrdTime
-          deadline now
-      if b
-      then ok (none, self)
-      else
-        let (o1, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            (Option (Time × K))) self.entries position
-        let (o2, o3) := core.option.Option.take o1
-        match o2 with
-        | none =>
-          let v := index_mut_back o3
-          ok (none, { entries := v, len := position })
-        | some p1 =>
-          let (_, key) := p1
-          let v := index_mut_back o3
-          ok (some key, { entries := v, len := position })
+        let (other, other_deadline) := p
+        timers.fires_before corecmpOrdInst other other_deadline key deadline
+    if first
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots previous
+      let (moved, o2) := core.option.Option.take o1
+      massert («at» < N)
+      let a := index_mut_back o2
+      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
+      let a1 := index_mut_back1 o3
+      let a2 ← Array.update a1 «at» moved
+      ok (cont ({ self with slots := a2 }, previous))
+    else ok (done (self, «at»))
+  else ok (done (self, «at»))
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
-  {K : Type _} (i : Std.Usize) (v : alloc.vec.Vec (Option (Time × K)))
-  (position : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
-    (alloc.vec.Vec (Option (Time × K))))
-  := do
-  if position < i
-  then
-    let next ← position + 1#usize
-    let (o, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v next
-    let (entry, o1) := core.option.Option.take o
-    let v1 := index_mut_back o1
-    let (_, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v1 position
-    let v2 := index_mut_back1 entry
-    ok (cont (v2, next))
-  else ok (done v)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
-  {K : Type _} (v : alloc.vec.Vec (Option (Time × K))) (i : Std.Usize)
-  (position : Std.Usize) :
-  Result (alloc.vec.Vec (Option (Time × K)))
+def timers.TimerTable.place_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time)
+  («at» : Std.Usize) :
+  Result ((timers.TimerTable K N) × Std.Usize)
   := do
   loop
-    (fun (v1, position1) =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0.body
-      i v1 position1)
-    (v, position)
+    (fun (self1, at1) => timers.TimerTable.place_loop.body corecmpOrdInst key
+      deadline self1 at1)
+    (self, «at»)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop body 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (position : Std.Usize) :
-  Result (ControlFlow Std.Usize ((alloc.vec.Vec (Option (Time × K))) ×
-    Std.Usize))
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::place]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.place
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
+  :
+  Result (timers.TimerTable K N)
   := do
-  if position < self.len
-  then
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none => let position1 ← position + 1#usize
-              ok (cont position1)
-    | some p =>
-      let (_, other) := p
-      let b ←
-        core.cmp.impls.PartialEqShared.eq corecmpOrdInst.eqInst.partialEqInst
-          other key
-      if b
-      then
-        let i ← self.len - 1#usize
-        let (_, index_mut_back) ←
-          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-            (Option (Time × K))) self.entries position
-        let v := index_mut_back none
-        let v1 ←
-          timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0_loop0
-            v i position
-        ok (done (v1, i))
-      else let position1 ← position + 1#usize
-           ok (cont position1)
-  else ok (done (self.entries, self.len))
+  let (self1, «at») ←
+    timers.TimerTable.place_loop corecmpOrdInst self key deadline hole
+  massert («at» < N)
+  let (o, index_mut_back) ← Array.index_mut_usize self1.slots «at»
+  let a := index_mut_back o
+  let a1 ← Array.update a «at» (some (key, deadline))
+  ok { self1 with slots := a1 }
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]: loop 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.advance_hole_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K) (key : K)
+  (deadline : Time) (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (ControlFlow ((timers.TimerTable K N) × Std.Usize) ((Array (Option (K
+    × Time)) N) × Std.Usize × Std.Usize))
+  := do
+  let i ← «at» + 1#usize
+  if i < self.len
+  then
+    let o ← Array.index_usize self.slots i
+    let later ←
+      match o with
+      | none => ok false
+      | some p =>
+        let (other, other_deadline) := p
+        timers.fires_before corecmpOrdInst key deadline other other_deadline
+    if later
+    then
+      let (o1, index_mut_back) ← Array.index_mut_usize self.slots i
+      let (moved, o2) := core.option.Option.take o1
+      massert («at» < N)
+      let a := index_mut_back o2
+      let (o3, index_mut_back1) ← Array.index_mut_usize a «at»
+      let a1 := index_mut_back1 o3
+      let a2 ← Array.update a1 «at» moved
+      ok (cont ({ self with slots := a2 }, i))
+    else ok (done (self.slots, self.len, «at»))
+  else ok (done (self.slots, self.len, «at»))
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (position : Std.Usize) :
-  Result ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
+def timers.TimerTable.advance_hole_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time)
+  («at» : Std.Usize) :
+  Result ((Array (Option (K × Time)) N) × Std.Usize × Std.Usize)
   := do
   loop
-    (fun position1 =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0.body
-      corecmpOrdInst self key position1)
-    position
+    (fun (self1, at1) => timers.TimerTable.advance_hole_loop.body
+      corecmpOrdInst key deadline self1 at1)
+    (self, «at»)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::cancel]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) :
-  Result (timers.TimerList K)
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::advance_hole]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.advance_hole
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (hole : Std.Usize) (key : K) (deadline : Time)
+  :
+  Result (Std.Usize × (timers.TimerTable K N))
   := do
-  let (v, i) ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel_loop0
-      corecmpOrdInst self key 0#usize
-  ok { entries := v, len := i }
+  let (a, i, «at») ←
+    timers.TimerTable.advance_hole_loop corecmpOrdInst self key deadline hole
+  ok («at», { slots := a, len := i })
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::same]:
+    Source: 'core/src/timers.rs' -/
+def timers.same
+  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (key : K) (other : K) :
+  Result Bool
+  := do
+  let o ← corecmpOrdInst.cmp key other
+  match o with
+  | Ordering.lt => ok false
+  | Ordering.eq => ok true
+  | Ordering.gt => ok false
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop body 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) (position : Std.Usize) :
-  Result (ControlFlow Std.Usize ((alloc.vec.Vec (Option (Time × K))) ×
-    Std.Usize × Std.Usize))
+def timers.TimerTable.position_loop.body
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
   := do
-  if position < self.len
+  if «at» < self.len
   then
-    let o ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option (Time
-        × K))) self.entries position
-    match o with
-    | none => let position1 ← position + 1#usize
-              ok (cont position1)
-    | some p =>
-      let (other_deadline, other_key) := p
-      let b ←
-        core.cmp.PartialOrd.lt.trait_default Time.Insts.CoreCmpPartialOrdTime
-          other_deadline deadline
-      if b
-      then ok (done (self.entries, self.len, position))
-      else
-        let b1 ← Time.Insts.CoreCmpPartialEqTime.eq other_deadline deadline
-        if b1
-        then
-          let b2 ← corecmpOrdInst.partialOrdInst.lt other_key key
-          if b2
-          then ok (done (self.entries, self.len, position))
-          else let position1 ← position + 1#usize
-               ok (cont position1)
-        else let position1 ← position + 1#usize
-             ok (cont position1)
-  else ok (done (self.entries, self.len, position))
+    let o ← Array.index_usize self.slots «at»
+    let found ←
+      match o with
+      | none => ok false
+      | some p => let (other, _) := p
+                  timers.same corecmpOrdInst key other
+    if found
+    then ok (done (some «at»))
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done none)
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 0:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]: loop 0:
+    Source: 'core/src/timers.rs' -/
 @[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) (position : Std.Usize) :
-  Result ((alloc.vec.Vec (Option (Time × K))) × Std.Usize × Std.Usize)
+def timers.TimerTable.position_loop
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) («at» : Std.Usize) :
+  Result (Option Std.Usize)
   := do
   loop
-    (fun position1 =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0.body
-      corecmpOrdInst self key deadline position1)
-    position
+    (fun at1 => timers.TimerTable.position_loop.body corecmpOrdInst self key
+      at1)
+    «at»
 
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop body 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body
-  {K : Type _} (position : Std.Usize) (v : alloc.vec.Vec (Option (Time × K)))
-  («end» : Std.Usize) :
-  Result (ControlFlow ((alloc.vec.Vec (Option (Time × K))) × Std.Usize)
-    (alloc.vec.Vec (Option (Time × K))))
-  := do
-  if position < «end»
-  then
-    let previous ← «end» - 1#usize
-    let (o, index_mut_back) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v previous
-    let (entry, o1) := core.option.Option.take o
-    let v1 := index_mut_back o1
-    let (_, index_mut_back1) ←
-      alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        (Time × K))) v1 «end»
-    let v2 := index_mut_back1 entry
-    ok (cont (v2, previous))
-  else ok (done v)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]: loop 1:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-@[rust_loop]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1
-  {K : Type _} (v : alloc.vec.Vec (Option (Time × K))) (position : Std.Usize)
-  («end» : Std.Usize) :
-  Result (alloc.vec.Vec (Option (Time × K)))
-  := do
-  loop
-    (fun (v1, end1) =>
-      timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1.body position
-      v1 end1)
-    (v, «end»)
-
-/-- [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}::set]:
-    Source: 'core/src/timers.rs'
-    Visibility: public -/
-def timers.TimerList.Insts.Fictionet_coreTimersTimers.set
-  {K : Type _} (corecmpOrdInst : core.cmp.Ord K) (self : timers.TimerList K)
-  (key : K) (deadline : Time) :
-  Result (timers.TimerList K)
-  := do
-  let self1 ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel corecmpOrdInst
-      self key
-  let (v, «end», position) ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop0 corecmpOrdInst
-      self1 key deadline 0#usize
-  let i := alloc.vec.Vec.len v
-  let v1 ← if «end» = i
-             then alloc.vec.Vec.push v none
-             else ok v
-  let v2 ←
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.set_loop1 v1 position
-      «end»
-  let (_, index_mut_back) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (Option
-      (Time × K))) v2 position
-  let i1 ← «end» + 1#usize
-  let v3 := index_mut_back (some (deadline, key))
-  ok { entries := v3, len := i1 }
-
-/-- Trait implementation: [fictionet_core::timers::{impl fictionet_core::timers::Timers<K> for fictionet_core::timers::TimerList<K>}]
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::position]:
     Source: 'core/src/timers.rs' -/
 @[reducible]
-def timers.TimerList.Insts.Fictionet_coreTimersTimers {K : Type _}
-  (corecmpOrdInst : core.cmp.Ord K) : timers.Timers (timers.TimerList K) K := {
-  set := timers.TimerList.Insts.Fictionet_coreTimersTimers.set corecmpOrdInst
-  cancel := timers.TimerList.Insts.Fictionet_coreTimersTimers.cancel
-    corecmpOrdInst
-  pop_due := timers.TimerList.Insts.Fictionet_coreTimersTimers.pop_due
-    corecmpOrdInst
-  next_deadline :=
-    timers.TimerList.Insts.Fictionet_coreTimersTimers.next_deadline
-    corecmpOrdInst
-}
+def timers.TimerTable.position
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (Option Std.Usize)
+  := do
+  timers.TimerTable.position_loop corecmpOrdInst self key 0#usize
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::arm]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.arm
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) (deadline : Time) :
+  Result ((core.result.Result Unit K) × (timers.TimerTable K N))
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none =>
+    if self.len >= N
+    then ok (core.result.Result.Err key, self)
+    else
+      let i ← self.len + 1#usize
+      let self1 ←
+        timers.TimerTable.place corecmpOrdInst { self with len := i } 
+          self.len key deadline
+      ok (core.result.Result.Ok (), self1)
+  | some «at» =>
+    let (hole, self1) ←
+      timers.TimerTable.advance_hole corecmpOrdInst self «at» key deadline
+    let self2 ←
+      timers.TimerTable.place corecmpOrdInst self1 hole key deadline
+    ok (core.result.Result.Ok (), self2)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop body 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop_body]
+def timers.TimerTable.remove_loop.body
+  {K : Type _} {N : Std.Usize} (last : Std.Usize)
+  (a : Array (Option (K × Time)) N) (hole : Std.Usize) :
+  Result (ControlFlow ((Array (Option (K × Time)) N) × Std.Usize) (Array
+    (Option (K × Time)) N))
+  := do
+  if hole < last
+  then
+    let next ← hole + 1#usize
+    let (o, index_mut_back) ← Array.index_mut_usize a next
+    let (moved, o1) := core.option.Option.take o
+    massert (hole < N)
+    let a1 := index_mut_back o1
+    let (o2, index_mut_back1) ← Array.index_mut_usize a1 hole
+    let a2 := index_mut_back1 o2
+    let a3 ← Array.update a2 hole moved
+    ok (cont (a3, next))
+  else ok (done a)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]: loop 0:
+    Source: 'core/src/timers.rs' -/
+@[rust_loop]
+def timers.TimerTable.remove_loop
+  {K : Type _} {N : Std.Usize} (a : Array (Option (K × Time)) N)
+  (last : Std.Usize) (hole : Std.Usize) :
+  Result (Array (Option (K × Time)) N)
+  := do
+  loop
+    (fun (a1, hole1) => timers.TimerTable.remove_loop.body last a1 hole1)
+    (a, hole)
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::remove]:
+    Source: 'core/src/timers.rs' -/
+def timers.TimerTable.remove
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) («at» : Std.Usize) :
+  Result (timers.TimerTable K N)
+  := do
+  let last ← self.len - 1#usize
+  let a ← timers.TimerTable.remove_loop self.slots last «at»
+  massert (last < N)
+  let (o, index_mut_back) ← Array.index_mut_usize a last
+  let a1 := index_mut_back o
+  let a2 ← Array.update a1 last none
+  ok { slots := a2, len := last }
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::cancel]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.cancel
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (timers.TimerTable K N)
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none => ok self
+  | some «at» => timers.TimerTable.remove corecmpOrdInst self «at»
+
+/-- [fictionet_core::timers::{fictionet_core::timers::TimerTable<K, N>}::deadline]:
+    Source: 'core/src/timers.rs'
+    Visibility: public -/
+def timers.TimerTable.deadline
+  {K : Type _} {N : Std.Usize} (corecmpOrdInst : core.cmp.Ord K)
+  (self : timers.TimerTable K N) (key : K) :
+  Result (Option Time)
+  := do
+  let o ← timers.TimerTable.position corecmpOrdInst self key
+  match o with
+  | none => ok none
+  | some «at» =>
+    let o1 ← Array.index_usize self.slots «at»
+    match o1 with
+    | none => ok none
+    | some p => let (_, deadline) := p
+                ok (some deadline)
 
 end fictionet_core
