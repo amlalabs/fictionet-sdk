@@ -1,3 +1,5 @@
+import WirePrelude
+
 /-!
 # IPv4, IPv6, ICMP and ICMPv6: the wire format and its rules
 
@@ -54,7 +56,7 @@ not a claim that an implementation has proved it.
 | 1122 3.3.3, 3.4 | Let transports control DF and query receive/send limits; never send beyond the limit without local fragmentation | `IpSpec.Send.dontFragment`, `IpSpec.Transition.maxSizes`, `IpSpec.maxSizes`, `IpSpec.Sendable4` |
 | 1122 3.3.5 | Source-route forwarding obeys gateway TTL and option rules, with a switch defaulting off for nonlocal forwarding | `Ipv4IncompleteRouteAllowed`, `Ipv4ForwardedOptions`, `Ipv4SourceRouteContext` |
 | 1122 3.3.6 | Recognize legal broadcasts; link-broadcast sends have IP broadcast or multicast destinations | `Ipv4HostConfig.directedBroadcast`, `Ipv4DestinedForHost`, `Ipv4HostMaySend` |
-| 792 message formats | Checksum includes the complete message, odd data zero padded; preserve ID/sequence/data and ignore received unused fields | `words16`, `Icmp4HasError`, `icmp4Meaning`, `Icmp4Encodes` |
+| 792 message formats | Checksum includes the complete message, odd data zero padded; preserve ID/sequence/data and ignore received unused fields | `Wire.words16`, `Icmp4HasError`, `icmp4Meaning`, `Icmp4Encodes` |
 | 792 error formats | Quote the original header and at least the first eight data octets; unused sender fields are zero; use the correct type/code and pointer | `Icmp4Quote`, `Icmp4Encodes`, `Icmp4ErrorFor` |
 | 1191 4 | DF/oversize errors include next-hop MTU and zero high unused half | `Ipv4DfDiscardReport`, `Icmp4ErrorFor`, `Icmp4Encodes` |
 | 1812 5.2.2, 5.2.7.1 | Only permitted header-length errors may generate reports; use defined unreachable codes | `V4BadIhlReportable`, `Ipv4Error.AllowedReport`, `Icmp4Cause.unreachableCode` |
@@ -276,32 +278,22 @@ def overwrite (b : Bytes) (off : Nat) (v : Bytes) : Bytes :=
 RFC 791 section 3.1 (Header Checksum), RFC 792 (every message: "the 16-bit ones's
 complement of the one's complement sum of the ICMP message starting with the ICMP
 Type ... If the total length is odd, the received data is padded with one octet of
-zeros"), RFC 4443 section 2.3, RFC 8200 section 8.1. -/
+zeros"), RFC 4443 section 2.3, RFC 8200 section 8.1. The words, the one's
+complement sum and the checksum a sender writes (computed with the checksum
+field set to zero) are the wire prelude's `Wire.words16`, `Wire.onesSum` and
+`Wire.internetChecksum`. -/
 
-/-- One's complement addition of two 16-bit values (end-around carry). -/
-def add1c (a c : Nat) : Nat := if a + c ≥ 65536 then a + c - 65535 else a + c
-
-/-- The octets as 16-bit words; an odd final octet is padded with a zero octet. -/
-def words16 : Bytes → List Nat
-  | [] => []
-  | [x] => [x.toNat * 256]
-  | x :: y :: r => (x.toNat * 256 + y.toNat) :: words16 r
-
-/-- One's complement sum of all 16-bit words. -/
-def onesSum (b : Bytes) : Nat := (words16 b).foldl add1c 0
-
-/-- The checksum a sender writes: the 16-bit one's complement of the one's
-complement sum, computed with the checksum field set to zero. -/
-def internetChecksum (b : Bytes) : Nat := 65535 - onesSum b
+/-- The same octets as the prelude's bytes. -/
+def toWire (b : Bytes) : Wire.Bytes := b.map (fun x => ⟨x.toBitVec⟩)
 
 /-- A received checksum verifies when the one's complement sum over the covered
 octets, checksum field included, is all ones. -/
-def ChecksumVerifies (b : Bytes) : Prop := onesSum b = 65535
+def ChecksumVerifies (b : Bytes) : Prop := Wire.onesSum (toWire b) = 65535
 
 /-- `b` with the 16-bit checksum field at `off` set to the value a sender writes. -/
 def withChecksum (b : Bytes) (off : Nat) : Bytes :=
   let z := overwrite b off [0, 0]
-  overwrite z off (natBytes 2 (internetChecksum z))
+  overwrite z off (natBytes 2 (Wire.internetChecksum (toWire z)))
 
 /-- What a receiver may do instead of, or besides, discarding: send nothing, or
 send an ICMP / ICMPv6 Parameter Problem with this code and pointer. -/
@@ -482,7 +474,6 @@ def frameIpv4Options (pos : Nat) : Bytes → OptionFraming
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 /-- The decoded options (RFC 791 3.1, "Specific Option Definitions"). -/
@@ -2321,7 +2312,6 @@ def findJumboPayload (pos : Nat) : Bytes → Option (Nat × Nat)
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 def v6JumboField (b : Bytes) : Option (Nat × Nat) :=
@@ -2572,7 +2562,6 @@ def walkOptions (cfg : Ipv6Config) (hopByHop : Bool) (headerStart basePayloadLen
 termination_by l => l.length
 decreasing_by
   all_goals simp_wf
-  all_goals (try simp [List.length_drop])
   all_goals omega
 
 /-! ## IPv6 extension headers (RFC 8200 4.3-4.7) -/
@@ -3743,7 +3732,7 @@ hex FFFF (RFC 8200 8.1). -/
 def Ipv6UdpDefaultSendChecksum (p : Ipv6Packet) : Prop :=
   ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
     be16 p.body 4 = (if p.body.length > 65535 then 0 else p.body.length) ∧
-    let sum := internetChecksum (ph ++ overwrite p.body 6 [0, 0])
+    let sum := Wire.internetChecksum (toWire (ph ++ overwrite p.body 6 [0, 0]))
     be16 p.body 6 = (if sum = 0 then 65535 else sum)
 
 /-- RFC 2675 section 5.1: advertise 65535 when the directly attached MTU
