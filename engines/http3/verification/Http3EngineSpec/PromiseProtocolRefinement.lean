@@ -12,7 +12,9 @@ def LivePushDeferredClear (c : Config) (state : Connection) : Prop :=
 inductive PromiseProtocolEffect (c : Config) (state : Connection) (parent push : Nat)
     (connection : Http3Spec.ConnState) (message : Http3Spec.MsgState)
     (wire : Http3Spec.RawFrame) (fields : List FieldLine) (recover : Bool) : Connection → Prop where
-  | ignored (allowed : Http3Spec.Allowed
+  | ignored (discarded : DiscardedPush state push)
+      (next : (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)).next.1 = connection)
+      (allowed : Http3Spec.Allowed
       (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)) .ok) :
       PromiseProtocolEffect c state parent push connection message wire fields recover state
   | duplicate (allowed : Http3Spec.Allowed
@@ -21,11 +23,21 @@ inductive PromiseProtocolEffect (c : Config) (state : Connection) (parent push :
   | malformed (allowed : Http3Spec.Allowed
       (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)) (.streamError .messageError)) :
       PromiseProtocolEffect c state parent push connection message wire fields recover (cancelStream c state parent .message)
-  | delivered (allowed : Http3Spec.Allowed
+  | delivered
+      (next : (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)).next.1 =
+        promiseRecorded connection push fields recover)
+      (usable : promiseUsable c state push fields recover = true)
+      (active : ((state.pushes push).getD { firstSeen := state.now }).cancelled = false)
+      (allowed : Http3Spec.Allowed
       (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)) .ok) :
       PromiseProtocolEffect c state parent push connection message wire fields recover
         (promiseDelivery c state parent push fields recover)
-  | refused (allowed : Http3Spec.Allowed
+  | refused
+      (next : (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)).next.1 =
+        promiseRecorded connection push fields recover)
+      (refused : promiseUsable c state push fields recover = false ∨
+        ((state.pushes push).getD { firstSeen := state.now }).cancelled = true)
+      (allowed : Http3Spec.Allowed
       (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)) .ok)
       (cancellation : Http3Spec.ClientMayCancelPush (promiseRecorded connection push fields recover) push)
       (binding : ∀ id, ((state.pushes push).getD { firstSeen := state.now }).stream = some id →
@@ -55,6 +67,7 @@ theorem promise_protocol_effect {c : Config} {state next : Connection} {parent p
     PromiseProtocolEffect c state parent push connection message wire fields recover next := by
   have extras := promise_no_push_errors connection message push block fields recover bounded history
   have noConnection := promise_no_required_connection connection message push block fields recover bounded granted notTunnel
+  have next := congrArg Prod.fst (promise_full_next connection message wire push block fields recover bounded parsed notTunnel)
   have ok (clean : (promiseVerdict connection message push block fields recover).must = []) :
       Http3Spec.Allowed (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)) .ok :=
     promise_full_allowed connection message wire push block fields recover bounded parsed notTunnel .ok
@@ -66,7 +79,7 @@ theorem promise_protocol_effect {c : Config} {state next : Connection} {parent p
     promise_full_allowed connection message wire push block fields recover bounded parsed notTunnel _
       (Or.inr (Or.inr ⟨_, rfl⟩)) ⟨Or.inl error, noConnection, extras.1⟩
   cases selected with
-  | ignored _ clean _ => exact .ignored (ok clean)
+  | ignored discarded clean same => exact .ignored discarded (next.trans same) (ok clean)
   | duplicate error =>
     apply PromiseProtocolEffect.duplicate
     apply promise_full_allowed connection message wire push block fields recover bounded parsed notTunnel _
@@ -74,9 +87,9 @@ theorem promise_protocol_effect {c : Config} {state next : Connection} {parent p
     exact Or.inl (List.mem_append_right _ error)
   | oversized error => exact .malformed (bad (List.mem_append_right _ error))
   | malformed error => exact .malformed (bad error)
-  | delivered clean _ _ _ => exact .delivered (ok clean)
-  | refused clean _ _ =>
-    refine .refused (ok clean) (promise_recorded_cancel connection push fields recover (role.trans client) bounded granted)
+  | delivered clean same usable active => exact .delivered (next.trans same) usable active (ok clean)
+  | refused clean same refused =>
+    refine .refused (next.trans same) refused (ok clean) (promise_recorded_cancel connection push fields recover (role.trans client) bounded granted)
       ?_ Http3Spec.client_push_stop_code
     intro id linked
     cases found : state.pushes push with
