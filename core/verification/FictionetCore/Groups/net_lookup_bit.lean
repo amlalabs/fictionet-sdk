@@ -46,23 +46,9 @@ def net.lookup.grow_loop.body
   if «at» < i
   then
     let side ← net.lookup.bit aligned «at»
-    let n ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
-        net.lookup.Node) nodes node
-    let child ← Array.index_usize n.next side
-    if child = 0#usize
-    then
-      let fresh := alloc.vec.Vec.len nodes
-      let nodes1 ← alloc.vec.Vec.push nodes net.lookup.LEAF
-      let (n1, index_mut_back) ←
-        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-          net.lookup.Node) nodes1 node
-      let a ← Array.update n1.next side fresh
-      let at1 ← «at» + 1#u32
-      let v := index_mut_back { n1 with next := a }
-      ok (cont (v, fresh, at1))
-    else let at1 ← «at» + 1#u32
-         ok (cont (nodes, child, at1))
+    let (node1, nodes1) ← net.lookup.child nodes node side
+    let at1 ← «at» + 1#u32
+    ok (cont (nodes1, node1, at1))
   else ok (done (nodes, node))
 
 /-- [fictionet_core::net::lookup::grow]: loop 0:

@@ -68,6 +68,17 @@ fn bit(aligned: u128, at: u32) -> usize {
     ((aligned >> (127 - at)) & 1) as usize
 }
 
+fn child(nodes: &mut Vec<Node>, node: usize, side: usize) -> usize {
+    let child = nodes[node].next[side];
+    if child != 0 {
+        return child;
+    }
+    let fresh = nodes.len();
+    nodes.push(LEAF);
+    nodes[node].next[side] = fresh;
+    fresh
+}
+
 /// Adds the path of the first `length` bits of `aligned` to the tree in
 /// `nodes`, and gives its last node `port` if no route ended there yet.
 fn grow(nodes: &mut Vec<Node>, aligned: u128, length: u8, port: usize) {
@@ -75,15 +86,7 @@ fn grow(nodes: &mut Vec<Node>, aligned: u128, length: u8, port: usize) {
     let mut at = 0;
     while at < length as u32 {
         let side = bit(aligned, at);
-        let child = nodes[node].next[side];
-        if child == 0 {
-            let fresh = nodes.len();
-            nodes.push(LEAF);
-            nodes[node].next[side] = fresh;
-            node = fresh;
-        } else {
-            node = child;
-        }
+        node = child(nodes, node, side);
         at += 1;
     }
     match nodes[node].port {
