@@ -10,3 +10,4 @@ package protoHttp3Spec where
 
 @[default_target] lean_lib Http3ProtoSpec
 @[default_target] lean_lib Http3Streaming
+@[default_target] lean_lib Http3Payload
