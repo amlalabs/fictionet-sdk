@@ -25,6 +25,17 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{impl core::ops::function::FnOnce<(fictionet_proto_ssh::ssh::Error,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{closure#3}<'a, '_1>}::call_once]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
+def
+  ssh_connection.Request.CODEC.LayoutARequestRequestErrorReaderWriterError.emitter.closure_3.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once
+  (c :
+  ssh_connection.Request.CODEC.LayoutARequestRequestErrorReaderWriterError.emitter.closure_3)
+  (tupled_args : ssh.Error) :
+  Result ssh.Error
+  := do
+  ok (core.convert.FromSame.from tupled_args)
+
 /-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{impl core::ops::function::FnOnce<(fictionet_proto_ssh::ssh::Error,), fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_connection::Request, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Reader, fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Request}::CODEC::Writer<'a>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_connection::Request}::emitter::{closure#3}<'a, '_1>}]
     Source: 'protocols/ssh/src/ssh/connection.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
 @[reducible]
