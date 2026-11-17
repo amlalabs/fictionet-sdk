@@ -11,6 +11,7 @@ package modbusEngineSpec where
 
 @[default_target] lean_lib ModbusEngineSpec where
   roots := #[`ModbusEngineSpec, `ModbusEngineSpec.Reach, `ModbusEngineSpec.Capacity,
+    `ModbusEngineSpec.Bounds,
     `ModbusEngineSpec.Satisfiable]
 
 @[default_target] lean_lib FictionetEngineModbus
