@@ -24,6 +24,11 @@ open fictionet_codec CodecInputProofs Library Wire
 
 namespace CodecMeaning
 
+/-- A byte emitter starts with the entire borrowed slice remaining. -/
+theorem putBytes_new (bytes : Slice U8) : emit.PutBytes.new bytes = ok ⟨bytes⟩ := rfl
+
+#print axioms putBytes_new
+
 section Framework
 
 variable {S : Type} (I : emit.Emit S)
