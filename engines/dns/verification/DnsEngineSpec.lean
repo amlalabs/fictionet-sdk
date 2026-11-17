@@ -1124,11 +1124,14 @@ def serverOutput (cfg : Config) (r : Route) (q : Message) (p : AnswerPlan)
     (zs : List Zone) : Output :=
   .respond r (.query q) (responseMessage cfg q p) (responseBudget cfg r q) (availableAddresses zs)
 
-/-- Mandatory error precedence is determined by parsed content. EDNS errors
-are handled even for an unsupported opcode. Normal queries must contain one
-question; transfer queries use their own operation, not ordinary QUERY data. -/
+/-- Mandatory error precedence is determined by parsed content. RFC 9619
+section 4's malformed standard question count precedes version negotiation.
+EDNS errors are handled even for an unsupported opcode. Normal queries
+must contain one question; transfer queries use their own operation, not
+ordinary QUERY data. -/
 def immediateError (m : Message) : Option Nat :=
   if Dns.optCount m.additional > 1 then some 1
+  else if m.header.opcode.val = 0 ∧ 1 < m.question.length then some 1
   else if m.opt?.any (fun o => o.version.val != 0) then some 16
   else if m.header.opcode.val != 0 then some 4
   else if m.question.length != 1 then some 1
