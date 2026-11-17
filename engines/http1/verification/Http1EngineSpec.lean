@@ -278,6 +278,14 @@ structure QueueLimits where
 instance : Inhabited QueueLimits where
   default := ⟨64, 128, 128, by decide, by decide, by decide⟩
 
+/-- RFC 9110 5.6.7, 6.6.1: a UTC service returns a semantically valid date,
+not arbitrary rendered bytes. The old byte-valued service could supply an
+unrenderable Date, leaving a mandatory generated error without a sender
+context. Actual UTC accuracy remains the clock provider's responsibility. -/
+structure ClockReading where
+  date : Http1Spec.HttpDate
+  valid : date.Valid
+
 /-- RFC 9112 9.5: idle timeout existence and duration are unrestricted.
 RFC 9110 10.1.1: waiting for 100 has a finite deadline, including zero. -/
 structure Config where
@@ -288,7 +296,15 @@ structure Config where
   extensionStatusKnown : Nat → Bool := fun _ => false
   /-- RFC 9110 6.6.1: real UTC service supplied by the owner. none means
   the origin lacks a clock, not permission to suppress an available Date. -/
-  dateAt : Nat → Option Bytes := fun _ => none
+  dateAt : Nat → Option ClockReading := fun _ => none
+
+/-- RFC 9110 5.6.7, 6.6.1: generated dates use IMF-fixdate, and a server
+without a clock generates none. Rendering occurs here rather than trusting
+an unchecked service string. -/
+def Config.dateFields (cfg : Config) (now : Nat) : List Field :=
+  match cfg.dateAt now with
+  | some utc => [⟨bytes "Date", utc.date.renderImf⟩]
+  | none => []
 
 /-- RFC 9112 2.2-8: diagnoses from the protocol codec, not application
 choices. redirect includes the correctly encoded target, not an arbitrary
@@ -329,8 +345,9 @@ inductive Work where
   | waiting | running | finished
   deriving DecidableEq, Repr
 
-/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: the request is retained until a
-final response starts; completed content is retained for recovery. -/
+/-- RFC 9112 9.2, 9.3, RFC 9110 10.1.1: retain the request head until a
+final response starts. Content passes through the output queues; replayable
+content belongs to the owner's source, not to connection history. -/
 structure Exchange where
   number : Nat
   request : Request
@@ -823,8 +840,8 @@ def beginRequest (cfg : Config) (s : State) (r : Request) (kind : BodyKind)
     write := if emptyBody kind then .ready else .body w }) [.writeRequest r kind]
 
 /-- RFC 9110 9.2.2: a replay uses the same operation. The owner retains a
-replayable original content source; request.content in recovery is only the
-prefix sent on the failed connection, not permission to truncate the replay. -/
+replayable original content source; recovery retains its head, not a copy of
+content already passed to the transport. -/
 def ReplayHead (previous : Exchange) (r : Request) : Prop :=
   r.method = previous.request.method ∧ r.target = previous.request.target ∧
   r.headers = previous.request.headers ∧ r.codings = previous.request.codings ∧
@@ -847,9 +864,7 @@ without needing an additional application finish command. In particular,
 closure cannot wait for such a command after the response is complete. -/
 def sendContent (s : State) (w : Sending) (data : Bytes) : State :=
   let count := w.count + data.length
-  let next := emit (active {
-    (if s.server then s else update s w.exchange.number (fun e =>
-      { e with request := { e.request with content := e.request.content ++ data } })) with
+  let next := emit (active { s with
     write := .body { w with count, waiting := none } }) [.data data]
   match w.kind with
   | .length n => if count = n then finishSending next { w with count } [] else next
@@ -965,7 +980,7 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       s.read = .body rd → CanTakeData rd.kind rd.count data.length →
       Move cfg facts s (.content data)
         (emit (active { (update s rd.exchange.number (fun e =>
-          { e with continueDue := false, request := { e.request with content := e.request.content ++ data } }))
+          { e with continueDue := false }))
           with read := .body { rd with count := rd.count + data.length } })
           [] (if rd.discardContent then [] else [.content rd.exchange.number data]))
   | receiveEnd (s : State) (rd : Receiving) (trailers : List Field) :
@@ -1210,12 +1225,9 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
         (let location := match reason with
            | .redirect uri => [Http1Spec.Field.mk (bytes "Location") uri]
            | _ => []
-         let date := match cfg.dateAt s.now with
-           | some utc => [Http1Spec.Field.mk (bytes "Date") utc]
-           | none => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
-           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ date
+           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ cfg.dateFields s.now
            content := [], codings := some [], trailers := [] }
          startResponse s e rest r
            (if e.request.method == bytes "HEAD" then .none else .length 0))
@@ -1894,9 +1906,10 @@ def RequestCtxOk (cfg : Config) (sf : SendFacts) (s : State) (wait : Bool)
 context a response is encoded in is the request it answers, this connection's
 clock, the application's facts and `SendFacts`; every field is fixed.
 
-* The clock: `clockNow` renders to `cfg.dateAt s.now`, the reading the engine
-  puts in its own error responses (`Move.sendError`), so `dateAt` gives IMF
-  dates (RFC 9110 5.6.7, 6.6.1).
+* The clock: `clockNow` is exactly the validated UTC reading returned by
+  `cfg.dateAt s.now`. Generated error responses render that same date as IMF
+  (RFC 9110 5.6.7, 6.6.1). The old byte equality could be unsatisfiable for a
+  malformed clock string; no sender context can render such a string.
 * `getLength`: an engine error response would be the same empty response to a
   GET, so 0; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
 * `honorsRequest`: the application's `upgradeHonors` for this request (RFC 9110
@@ -1907,7 +1920,7 @@ def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s 
   ctx.method = e.request.method ∧ ctx.requestVersion = e.request.version ∧
   ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
   ctx.hasClock = (cfg.dateAt s.now).isSome ∧
-  ctx.clockNow.map Http1Spec.HttpDate.renderImf = cfg.dateAt s.now ∧
+  ctx.clockNow = (cfg.dateAt s.now).map (·.date) ∧
   ctx.getLength = (if e.error.isSome then some 0 else sf.getLength e.request) ∧
   ctx.persistent = true ∧ ctx.listBased = sf.listBased ∧
   ctx.trailerAllowed = sf.trailerAllowed ∧ ctx.connectionSpecific = sf.connectionSpecific ∧
@@ -2100,12 +2113,22 @@ caller. Local application pressure is `busy`; a lower or internal port is
 RFC 9112 9.5; invalid local messages have no wire effect (RFC 9112 2-7). -/
 inductive Submission (σ : Type) where
   | accepted (state : σ) (observation : Observation)
-  | busy | blocked | invalid | closed
+  | busy (returned : Input)
+  | blocked (returned : Input)
+  | invalid (returned : Input)
+  | closed (returned : Input)
 
 /-- RFC 9112 9.5: only an accepted call transfers its input. -/
 def Submission.isAccepted {σ : Type} : Submission σ → Bool
   | .accepted _ _ => true
   | _ => false
+
+/-- RFC 9112 9.5: a refused call returns the exact offered value. Merely
+tagging a call busy did not specify what happened to its owned input.
+For a Source port this is the item left below; a value API returns it. -/
+def Submission.returned {σ : Type} : Submission σ → Option Input
+  | .accepted _ _ => none
+  | .busy input | .blocked input | .invalid input | .closed input => some input
 
 /-- RFC 9112 2-7: the existing sender requirement, before resource admission.
 It remains tied to every newly queued write and its actual encoder state. -/
@@ -2126,6 +2149,13 @@ stand in for the previously missing resource admission decision. -/
 def Admissible (cfg : Config) (facts : ApplicationFacts) (s : State) (i : Input) : Prop :=
   ∃ o t, Admitted cfg facts s i o t
 
+/-- Admission and encoding must describe the same permitted effect. RFC 9112
+9.5 does not require choosing an unencodable alternative merely because that
+alternative uses fewer descriptors. -/
+def WritableAdmission {ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts)
+    (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) : Prop :=
+  ∃ o t, Admitted cfg facts s i o t ∧ WritesPossible cfg facts sf enc writing s i t
+
 /-- RFC 9112 9.5: local submissions receive busy; lower input stays below.
 The old single refusal result obscured this ownership distinction. -/
 def applicationInput : Input → Bool
@@ -2140,12 +2170,16 @@ def RefusalOk {σ ε : Type} (cfg : Config) (facts : ApplicationFacts) (sf : Sen
     (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) (s : State) (i : Input) :
     Submission σ → Prop
   | .accepted _ _ => True
-  | .busy => applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
-      ¬ Admissible cfg facts s i
-  | .blocked => applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
-      ¬ Admissible cfg facts s i
-  | .invalid => ¬ Viable cfg facts sf enc writing s i
-  | .closed => s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
+  | .busy returned => returned = i ∧ applicationInput i = true ∧ (∃ o t, Transition cfg facts s i o t) ∧
+      (¬ Admissible cfg facts s i ∨
+        (Viable cfg facts sf enc writing s i ∧
+          ¬ WritableAdmission cfg facts sf enc writing s i))
+  | .blocked returned => returned = i ∧ applicationInput i = false ∧ (∃ o t, Transition cfg facts s i o t) ∧
+      (¬ Admissible cfg facts s i ∨
+        (Viable cfg facts sf enc writing s i ∧
+          ¬ WritableAdmission cfg facts sf enc writing s i))
+  | .invalid returned => returned = i ∧ ¬ Viable cfg facts sf enc writing s i
+  | .closed returned => returned = i ∧ s.live = false ∧ i ≠ .drainUser ∧ i ≠ .drainTransport
 
 /-- An engine implementation over its own state `σ`, writing through an encoder
 with state `ε`: construction on an established connection (RFC 9112 9.1), one
