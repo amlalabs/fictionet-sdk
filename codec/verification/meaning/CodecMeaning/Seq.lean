@@ -25,6 +25,12 @@ open fictionet_codec CodecInputProofs Wire
 
 namespace CodecMeaning
 
+/-- A sequence starts with its two parts and no pending completion. -/
+theorem seq_new {A B : Type} (first : A) (second : B) :
+    parse.Seq.new first second = ok ⟨first, second, false, false, false⟩ := rfl
+
+#print axioms seq_new
+
 section Verdicts
 
 variable {α β ε φ : Type}
