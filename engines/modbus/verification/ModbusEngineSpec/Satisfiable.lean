@@ -936,6 +936,43 @@ theorem obligations_satisfiable (c : Config) :
       ∀ role conn, ∃ read, e.Driver c role conn read :=
   ⟨_, engine c, satisfiable c, driver_exists c (engine c)⟩
 
+/-- Every ADU fed from the wire takes a spec transition. Malformed PDUs
+remain in scope; only their MBAP framing is well formed [TCP 3.1.2,
+4.4.2.2; APP 4.4, 4.5, 7]. -/
+theorem feed_transitions {σ : Type} {c : Config} {e : Engine σ}
+    (h : EngineObligations c e) (role : Role) (conn : Nat) (adus : List Modbus.Adu)
+    (s : σ) (hs : e.Reachable c s) (hw : ∀ a ∈ adus, a.WellFormed)
+    (hr : e.FeedRoom c role conn s adus) :
+    Capacity.Steps c (e.view s) (e.view (e.feed role conn s adus)) := by
+  induction adus generalizing s with
+  | nil => exact .refl
+  | cons a rest ih =>
+    have en := e.inbound_enabled h role conn s a (hw a List.mem_cons_self) hr.1
+    exact (Relation.ReflTransGen.single ⟨_, _, h.step s _ hs en⟩).trans
+      (ih _ (.step _ _ hs en) (fun a ha => hw a (List.mem_cons_of_mem _ ha)) hr.2)
+
+/-- Every admitted read refines a finite sequence of engine transitions,
+with no decoder premise left to the caller [TCP 4.4.2.2]. -/
+theorem read_transitions {σ : Type} {c : Config} {e : Engine σ}
+    (h : EngineObligations c e) {role : Role} {conn : Nat} {s s' : σ}
+    {b b' : RecvBuffer} {more : Bytes} (hs : e.Reachable c s)
+    (hr : e.Read c role conn s b more s' b') :
+    Capacity.Steps c (e.view s) (e.view s') := by
+  cases hr with
+  | stopped => exact .refl
+  | blocked => exact .refl
+  | needMore _ _ adus _ _ admitted _ hrd =>
+    exact feed_transitions h role conn adus s hs (Modbus.Interface.readStream_bytes hrd).1 admitted
+  | error _ _ adus _ _ i _ admitted room hrd hi =>
+    have hw : ∀ a ∈ adus, a.WellFormed := fun a ha =>
+      Modbus.Interface.readStream_wellFormed (by rw [hrd]; exact ha)
+    have hf := feed_transitions h role conn adus s hs hw admitted
+    cases i with
+    | none => exact hf
+    | some x =>
+      exact hf.tail ⟨_, _, h.step _ _ (e.feed_reachable h role conn adus s hs hw admitted)
+        (hi.enabled c _ room x rfl)⟩
+
 /-- The same witness meets the interface, progress, capacity and closing
 rules together. Every reachable state obeys the capacity invariant and
 retains only open connection rows; closing performs the spec's cleanup
@@ -945,10 +982,19 @@ theorem complete_satisfiable (c : Config) :
       (∀ role conn, ∃ read, e.Driver c role conn read) ∧
       (∀ x, e.Reachable c x → Inv c (e.view x) ∧
         (e.view x).tcp.length ≤ c.tcpLimit ∧
+        (e.view x).connections.length ≤ c.transport.connectionLimit ∧
         ∀ row ∈ (e.view x).connections, row.isOpen = true) ∧
+      (∀ role conn x y b b' more, e.Reachable c x →
+        e.Read c role conn x b more y b' →
+          e.Reachable c y ∧ Capacity.Steps c (e.view x) (e.view y)) ∧
+      (∀ x conn remote lp rp role, e.Reachable c x →
+        Enabled c (e.view x) (.opened conn remote lp rp role) →
+          ConnectionRoom c (e.view x) ∧
+          (e.view (e.step x (.opened conn remote lp rp role)).2).connections.length =
+            (e.view x).connections.length + 1) ∧
       (∀ x conn, e.Reachable c x →
         e.view (e.step x (.close conn)).2 = Spec.close (e.view x) conn) := by
-  refine ⟨_, engine c, satisfiable c, driver_exists c (engine c), ?_, ?_⟩
+  refine ⟨_, engine c, satisfiable c, driver_exists c (engine c), ?_, ?_, ?_, ?_⟩
   · intro x hx
     have steps : ∃ data, Capacity.Steps c (initial data) x.1 := by
       induction hx with
@@ -957,7 +1003,12 @@ theorem complete_satisfiable (c : Config) :
         obtain ⟨data, hs⟩ := ih
         exact ⟨data, hs.tail ⟨i, _, pick_spec hi⟩⟩
     obtain ⟨data, hs⟩ := steps
-    exact ⟨(reach_good hx).1, Capacity.tcp_bounded hs, Capacity.live_bounded_history hs⟩
+    exact ⟨(reach_good hx).1, Capacity.tcp_bounded hs, Capacity.connections_bounded hs,
+      Capacity.live_bounded_history hs⟩
+  · intro role conn x y b b' more hx hr
+    exact ⟨hr.reachable (satisfiable c) hx, read_transitions (satisfiable c) hx hr⟩
+  · intro x conn remote lp rp role hx hi
+    exact Capacity.opened_reservation ((satisfiable c).step x _ hx hi)
   · intro x conn _
     have close_unique : ∀ o t, Transition c x.1 (.close conn) o t →
         t = Spec.close x.1 conn := by
@@ -974,6 +1025,8 @@ theorem complete_satisfiable (c : Config) :
 #print axioms driver_backpressure
 #print axioms satisfiable
 #print axioms obligations_satisfiable
+#print axioms feed_transitions
+#print axioms read_transitions
 #print axioms complete_satisfiable
 
 
@@ -1139,6 +1192,57 @@ theorem srv_open_only : ∀ o t, Transition cfg (initial dev) (.opened 0 0 502 1
 
 theorem srv_live : Open srvOpened 0 .server := by simp [Open, srvOpened, initial]
 
+/-- The provider fills both reserved rows, cannot report a third accepted
+open, then reports a close and admits a replacement using the released
+row. These are steps of the witness from its start [TCP 4.2.1.1]. -/
+theorem run_provider_admission :
+    let x1 := ((engine cfg).step ((engine cfg).start dev) (.opened 0 0 502 1025 .server)).2
+    let x2 := ((engine cfg).step x1 (.opened 1 1 502 1025 .server)).2
+    let x3 := ((engine cfg).step x2 (.close 0)).2
+    let x4 := ((engine cfg).step x3 (.opened 2 2 502 1025 .server)).2
+    ((engine cfg).view x2).connections.length = 2 ∧
+      ¬Enabled cfg ((engine cfg).view x2) (.opened 2 2 502 1025 .server) ∧
+      (((engine cfg).view x3).connections.map Connection.id) = [1] ∧
+      (((engine cfg).view x4).connections.map Connection.id) = [1, 2] := by
+  intro x1 x2 x3 x4
+  let s2 : State :=
+    { srvOpened with
+      nextConnection := 2
+      connections := srvOpened.connections ++ [⟨1, 1, 502, 1025, .server, true⟩] }
+  let s3 := Spec.close s2 0
+  let s4 : State :=
+    { s3 with
+      nextConnection := 3
+      connections := s3.connections ++ [⟨2, 2, 502, 1025, .server, true⟩] }
+  have e1 : x1 = (srvOpened, refresh cfg [] srvOpened) := step_of srv_open srv_open_only
+  have t2 : Transition cfg srvOpened (.opened 1 1 502 1025 .server) .none s2 :=
+    .opened _ _ _ _ _ _ (by simp [srvOpened, initial]) (by simp [cfg, cfgTransport])
+      (by simp [ConnectionRoom, srvOpened, initial, cfg, cfgTransport])
+  have e2 : x2 = (s2, refresh cfg x1.2 s2) := by
+    show ((engine cfg).step x1 _).2 = _
+    rw [e1]
+    exact step_of t2 (by intro o t ht; cases ht; rfl)
+  have e3 : x3 = (s3, refresh cfg x2.2 s3) := by
+    show ((engine cfg).step x2 _).2 = _
+    rw [e2]
+    exact step_of (.close s2 0) (by intro o t ht; cases ht; rfl)
+  have t4 : Transition cfg s3 (.opened 2 2 502 1025 .server) .none s4 :=
+    .opened _ _ _ _ _ _ (by simp [s3, s2, Spec.close]) (by simp [cfg, cfgTransport])
+      (by simp [ConnectionRoom, s3, s2, Spec.close, srvOpened, initial, cfg, cfgTransport])
+  have e4 : x4 = (s4, refresh cfg x3.2 s4) := by
+    show ((engine cfg).step x3 _).2 = _
+    rw [e3]
+    exact step_of t4 (by intro o t ht; cases ht; rfl)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [e2]; rfl
+  · rw [e2]
+    rintro ⟨o, t, ht⟩
+    cases ht with
+    | opened _ _ _ _ _ _ _ reserved =>
+      simp [ConnectionRoom, s2, srvOpened, initial, cfg, cfgTransport, engine] at reserved
+  · rw [e3]; rfl
+  · rw [e4]; rfl
+
 theorem srv_ask : Transition cfg srvOpened srvAsk .none srvReady :=
   .serialOnly _ 0 0 0xFF 7 srv_live (by simp) (by simp [srvOpened, initial, cfg])
     (by simp [TcpRoom, held, srvOpened, initial, cfg])
@@ -1230,6 +1334,42 @@ theorem run_driver (read : State × List Work → RecvBuffer → Bytes →
   show (((engine cfg).step x1 ((engine cfg).inbound .server 0 x1 srvAdu)).2).1.slots = _
   rw [ask, e1, step_of srv_ask srv_ask_only]
   exact srvReady_slots
+
+/-- A real wire request with an overflowing address span is admitted and
+becomes the required exception reply, rather than escaping the transition
+obligation [APP 4.4, 4.5, 7; TCP 4.4.2.2]. -/
+theorem run_static_address :
+    let x1 := ((engine cfg).step ((engine cfg).start dev) (.opened 0 0 502 1025 .server)).2
+    let a : Modbus.Adu := ⟨0, 0, 0xFF, [1, 0xFF, 0xFF, 0, 2]⟩
+    let x2 := (engine cfg).feed .server 0 x1 [a]
+    ((engine cfg).view x2).slots = [⟨0, 0, 0, 0xFF, .ready (.exception 129 2)⟩] := by
+  intro x1 a x2
+  have e1 : x1 = (srvOpened, refresh cfg [] srvOpened) := step_of srv_open srv_open_only
+  let rejected : Input := .indication 0
+    ⟨0, 0, 0xFF, .rejected ⟨1, by decide⟩ .addressOutOfRange [.coils 65535 2]⟩
+  have room : TcpRoom cfg srvOpened := by simp [TcpRoom, held, cfg, srvOpened, initial]
+  have allowed : FunctionAllowed cfg srvOpened 1 .addressOutOfRange := by
+    simp [FunctionAllowed, cfg, srvOpened, initial]
+  have tr : Transition cfg srvOpened rejected .none (refuse srvOpened 0 0 0xFF 1 2) :=
+    .rejected _ _ _ _ _ _ _ _ srv_live (by simp [cfg, srvOpened, initial]) allowed
+      (by simp [SyntaxRefusal, ProbeOk, RangeExists]) room
+  have unique : ∀ o t, Transition cfg srvOpened rejected o t →
+      t = refuse srvOpened 0 0 0xFF 1 2 := by
+    intro o t ht
+    dsimp only [rejected] at ht
+    cases ht with
+    | wrongProtocol _ _ _ bad => exact absurd rfl bad
+    | closedIndication _ _ closed => exact absurd srv_live closed
+    | busyRejected =>
+      have full := ‹cfg.serverLimit ≤ srvOpened.slots.length›
+      simp [cfg, srvOpened, initial] at full
+    | rejectedUnsupported _ _ _ _ _ _ _ _ bad => exact absurd allowed bad
+    | rejected =>
+      have refusal := ‹SyntaxRefusal srvOpened.data .addressOutOfRange [.coils 65535 2] _›
+      rw [refusal.1]
+  change (((engine cfg).step x1 rejected).2).1.slots = _
+  rw [e1, step_of tr unique]
+  rfl
 
 /-! ### A failing request is answered (progress, fourth clause) -/
 
@@ -1746,6 +1886,8 @@ theorem driver_progress (c : Config) (data : DataModel)
 #print axioms fair_driver
 #print axioms driver_progress
 #print axioms run_reply
+#print axioms run_provider_admission
+#print axioms run_static_address
 #print axioms run_driver
 #print axioms run_error
 #print axioms run_send_retry
