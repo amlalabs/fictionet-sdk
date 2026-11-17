@@ -5477,6 +5477,18 @@ def FrameInput (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (h : Http2.Frame
   | .error v => input = violationInput h v ∧ ctx' = ctx
   | .ok f => ∃ decoded, input = .receive f decoded ∧ Layers.DecoderReports L ctx s f decoded ctx'
 
+/-- RFC 9113 sections 3.4, 4.1 and 4.2: a consumed prefix owns only octets
+    actually supplied by the transport. A complete frame consumes its payload;
+    rejection from its header consumes only that header. The former count
+    included the advertised payload even when those octets had not arrived. -/
+def ReadWire (limit magic : Nat) (bs : Bytes) (h : Http2.FrameHeader)
+    (d : Except Http2.Violation Frame) (used : Nat) : Prop :=
+  used ≤ bs.length ∧
+    ((∃ p, used = magic + 9 + h.length ∧
+        Http2.Interface.ReadAllowed limit (bs.drop magic) (.frame h p d (bs.drop used))) ∨
+      ∃ v, used = magic + 9 ∧ d = .error v ∧
+        Http2.Interface.ReadAllowed limit (bs.drop magic) (.early h v))
+
 /-- The notices a step queued: the events after the ones kept from before
 (`drainEvent` removes the first). -/
 def newNotices (before after : State) (input : Input) : List Notice :=
@@ -5548,9 +5560,11 @@ def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Pr
   proof).
 * `read s bs`: the next input the received octets `bs` give, and the number
   of octets it used: on a server, the client magic in front of the first
-  frame, then the frame's 9 header octets and its length (which may be more
-  than `bs` holds when the frame was rejected from its header); `none` while
-  it waits for more octets.
+  frame, then the frame's 9 header octets and its payload when complete.
+  Early rejection consumes only the header; an invalid magic consumes at
+  most its 24 octets and at most the input supplied. The old counts consumed
+  absent octets and could not be used for transport ownership transfer.
+  `none` means that the reader waits for more octets.
 * `poll s`: what to do next on the transport: nothing (`idle`), write the
   octets of the transmission at the head of the wire queue (`octets`), or
   close the transport (`close`).
@@ -5641,7 +5655,8 @@ every state reachable from a configuration.
 * `step`: every call is a `Submission`, including the accepted or busy
   result (the receiver's choices are the implementation's).
 * `magic`: a server that expects the client magic and receives octets that
-  cannot start with it reads a connection PROTOCOL_ERROR (§3.4).
+  cannot start with it reads a connection PROTOCOL_ERROR (§3.4). Its consumed
+  count is bounded by both the available input and the magic length.
 * `readMore`: `read` waits only while the octets do not hold the client magic
   the server expects (`magicLength`) followed by a complete frame (§3.4,
   §4.1).
@@ -5649,8 +5664,9 @@ every state reachable from a configuration.
   expected client magic, as the frame codec may read it under the receive
   limit (`ReceiveLimits`, §4.2, §6.5.3): complete, or rejected from its header
   alone (`Http2.Interface.headerViolations`); turned into an input by
-  `FrameInput`. The count `read` gives is the magic, the frame's 9 header
-  octets and its length. The decoding context after the step is the one
+  `FrameInput`. `ReadWire` bounds consumption by available input: the expected
+  magic and nine header octets, plus the payload only on a complete frame.
+  The decoding context after the step is the one
   `FrameInput` leaves, with the table size changes of the notices the step
   queued (§4.3.1).
 * `decoder`: any other step changes the decoding context only by the table
@@ -5671,19 +5687,19 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
   step : ∀ cfg s input, e.Reachable cfg s →
     Submission (e.view s) input (e.step s input).1 (e.view (e.step s input).2)
+  /- RFC 9113 section 3.4: the former count of 24 consumed absent input
+     after a single wrong octet. Rejection consumes only available octets. -/
   magic : ∀ cfg s bs, e.Reachable cfg s → MagicRejected (e.view s) bs = true →
-    e.read s bs = some (.decoderError .protocolError, Http2.clientMagic.length)
+    e.read s bs = some (.decoderError .protocolError, min bs.length Http2.clientMagic.length)
   readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none →
     MagicRejected (e.view s) bs = false ∧
       Http2.splitFrame (bs.drop (magicLength (e.view s))) = none
+  /- RFC 9113 sections 4.1 and 4.2: the former early-rejection count included
+     an unreceived payload. ReadWire separates header and full-frame counts. -/
   read : ∀ cfg s bs input n, e.Reachable cfg s → MagicRejected (e.view s) bs = false →
     e.read s bs = some (input, n) →
-    ∃ h d ctx, n = magicLength (e.view s) + 9 + h.length ∧
-      ((∃ p, Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
-          (bs.drop (magicLength (e.view s))) (.frame h p d (bs.drop n))) ∨
-        ∃ v, d = .error v ∧
-          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
-            (bs.drop (magicLength (e.view s))) (.early h v)) ∧
+    ∃ h d ctx, ReadWire (ReceiveLimits (e.view s).engine).maxFrameSize
+        (magicLength (e.view s)) bs h d n ∧
       FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx ∧
       e.decoder (e.step s input).2 =
         (newNotices (e.view s) (e.view (e.step s input).2) input).foldl Layers.decoderAfter ctx

@@ -45,7 +45,7 @@ this table does not claim that those comments are proved predicates.
 | TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
 | TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
-| TCP 4.1, 4.3.2; APP 7 | Stop consuming TCP input when output is full; retain every required reply | `Config.tcpLimit`, `TcpRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.Engine.Driver` |
+| TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.Engine.Driver` |
 | TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
@@ -86,7 +86,11 @@ function/MEI syntax, byte counts, ASCII encoding, and per-message validity. It
 delivers admitted complete ADUs once, in stream order, including already buffered
 ADUs without requiring another network arrival [TCP 3.1.2]. When output is full,
 the driver stops reading and leaves the unconsumed suffix in TCP. It checks room
-again after each ADU, including coalesced input [TCP 4.1, 4.3.2]. Server slot
+again after each ADU, including coalesced input [TCP 4.1, 4.3.2]. Admitted work
+holds one output place: a server transaction until its reply is handed to TCP
+management, a client transaction until it completes, an idle stream operation
+until its next page is requested. New requests therefore cannot take the room
+an admitted reply, retry or continuation needs [TCP 4.4.1.1, 4.4.2.5]. Server slot
 exhaustion still requires exception 06 [APP 7; TCP 4.4.2.2]; TCP backpressure
 delays admission rather than discarding a request or replacing its reply.
 A `decoded` request has passed
@@ -551,8 +555,9 @@ structure Config where
   clientLimit : Nat
   serverLimit : Nat
   limits : 1 ≤ clientLimit ∧ clientLimit ≤ 16 ∧ 1 ≤ serverLimit ∧ serverLimit ≤ 16
-  /-- Engine output capacity; TCP flow control stalls reads rather than
-  refusing an entitled reply [TCP 4.1, 4.3.2; APP 7]. -/
+  /-- Engine output capacity, shared by the places admitted work holds
+  (`held`); TCP flow control stalls reads rather than refusing an entitled
+  reply [TCP 4.1, 4.3.2; APP 7]. -/
   tcpLimit : Nat
   tcpPositive : 0 < tcpLimit
   timeoutMs : Nat
@@ -670,10 +675,29 @@ structure State where
 def initial (data : DataModel) : State :=
   ⟨0, 0, 0, [], [], [], [], data, fun _ => false, [], [], []⟩
 
-/-- One mandatory ADU can be retained before consuming input. This is
+/-- A queued output that holds a place of its own: a busy reply, which has
+no transaction to hold one for it [TCP 4.4.2.2]. Requests and slot replies
+use the place their transaction holds. -/
+def TcpOutput.unheld : TcpOutput → Bool
+  | .response none _ _ => true
+  | _ => false
+
+/-- Places in the output queue that admitted work holds. A server transaction
+holds one from allocation until its reply is handed to TCP management
+[TCP 4.4.2.2, 4.4.2.5]. A client transaction holds one for its request and any
+retry until it completes [TCP 4.4.1.1-2]. An idle stream operation holds one
+for its next page [APP 6.21]. A queued busy reply holds its own. In every
+reachable state the queued ADUs fit in these places. -/
+def held (s : State) : Nat :=
+  (s.tcp.filter TcpOutput.unheld).length + s.slots.length + s.pending.length +
+    (s.streams.filter (fun st => !st.pending)).length
+
+/-- Admission of new work: a place is free beyond those already held. This is
 engine admission through TCP flow control [TCP 4.1, 4.3.2], not a Modbus
-exception or permission to drop an accepted request [APP 7; TCP 4.4.2.2]. -/
-def TcpRoom (c : Config) (s : State) : Prop := s.tcp.length < c.tcpLimit
+exception or permission to drop an accepted request [APP 7; TCP 4.4.2.2].
+Because admitted work holds its place, new input never takes the room a
+ready reply, a retry or a stream continuation needs [TCP 4.4.1.1, 4.4.2.5]. -/
+def TcpRoom (c : Config) (s : State) : Prop := held s < c.tcpLimit
 
 /-- Role and liveness of an actual registered connection [TCP 4.2.1.1]. -/
 def Open (s : State) (conn : Nat) (role : Role) : Prop :=
@@ -892,10 +916,11 @@ def retryPending (s : State) (p : Pending) (tid : Fin 65536) : State :=
     tcp := s.tcp ++ [requestOutput s p'] }
 
 /-- Complete transition rules. Admission uses `TcpRoom` [TCP 4.1, 4.3.2]
-for every server input and every newly queued ADU. Trusted client demands
+for every server input and every new client transaction. Trusted client demands
 receive the API refusal `noTransaction` when transactions or output are full
-[TCP 4.4.1.2]; accepted work waits for output room and keeps its required
-response [APP 7; TCP 4.4.2.5]. All unchanged fields are retained explicitly
+[TCP 4.4.1.2]. Queuing a ready reply, a retry or a stream continuation uses
+the place its admitted work already holds, so it needs only queue room
+[APP 7; TCP 4.4.1.1, 4.4.2.5]. All unchanged fields are retained explicitly
 by record update; no transition can replace the rest of the state arbitrarily.
 [TCP 4.4.1 figures 11-13; 4.4.2 figures 15-17]. -/
 inductive Transition (c : Config) : State → Input → Observation → State → Prop where
@@ -958,7 +983,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   retaining the destination and access code [APP 6.21]. -/
   | continueStream (s st tid) (member : st ∈ s.streams) (idle : st.pending = false)
       (live : Open s st.connection .client)
-      (room : s.pending.length < c.clientLimit ∧ TcpRoom c s)
+      (room : s.pending.length < c.clientLimit ∧ s.tcp.length < c.tcpLimit)
       (fresh : FreeTid s st.connection tid) :
       Transition c s (.continueStream st.key tid) .none
         (submit c { s with streams := s.streams.map (fun x =>           if x.key = st.key then { x with pending := true } else x) }
@@ -968,7 +993,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   retransmission. The identifier is an allowed choice [TCP 4.4.1.1-2]. -/
   | retry (s p tid) (member : p ∈ s.pending) (ready : p.phase = .retryReady)
       (live : Open s p.connection .client) (free : FreeTid s p.connection tid (some p.key))
-      (room : TcpRoom c s) :
+      (room : s.tcp.length < c.tcpLimit) :
       Transition c s (.retry p.key tid) .none
         (retryPending s p tid)
   /-- Response timer starts at Send OK, using the engine clock [TCP 4.4.1.1]. -/
@@ -1115,7 +1140,7 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   | queueResponse (s slot r) (member : slot ∈ s.slots) (ready : slot.phase = .ready r)
       (live : Open s slot.connection .server)
       (notQueued : ¬∃ conn a, TcpOutput.response (some slot.key) conn a ∈ s.tcp)
-      (room : TcpRoom c s) :
+      (room : s.tcp.length < c.tcpLimit) :
       Transition c s (.queueResponse slot.key) .none
         { s with tcp := s.tcp ++ [responseOutput (some slot.key) slot.connection slot.tid slot.unit r] }
   /-- Explicit device activity can change inputs, mappings and configuration;
@@ -1963,12 +1988,22 @@ def Engine.feed (e : Engine σ) (role : Role) (conn : Nat) : σ → List Modbus.
   | s, [] => s
   | s, a :: rest => e.feed role conn (e.step s (e.inbound role conn s a)).2 rest
 
+/-- Room to read one more ADU on a connection. A request can start a server
+transaction or queue a reply, so a server connection reads only when
+`TcpRoom` admits new work. A response queues nothing and releases its
+transaction; a client connection reads while the output queue has room
+[TCP 4.1, 4.3.2, 4.4.1.3]. -/
+def ReadRoom (c : Config) (role : Role) (s : State) : Prop :=
+  match role with
+  | .server => TcpRoom c s
+  | .client => s.tcp.length < c.tcpLimit
+
 /-- Admission is checked again after each ADU, including coalesced ADUs.
 No batch can read past output capacity [TCP 3.1.2, 4.1, 4.3.2]. -/
 def Engine.FeedRoom (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
     σ → List Modbus.Adu → Prop
   | _, [] => True
-  | s, a :: rest => TcpRoom c (e.view s) ∧
+  | s, a :: rest => ReadRoom c role (e.view s) ∧
       e.FeedRoom c role conn (e.step s (e.inbound role conn s a)).2 rest
 
 /-- The engine after an optional last input. -/
@@ -1982,17 +2017,17 @@ and stopped reads consume no bytes [TCP 3.1.2, 4.1, 4.3.2]. -/
 inductive Engine.Read (c : Config) (e : Engine σ) (role : Role) (conn : Nat) :
     σ → RecvBuffer → Bytes → σ → RecvBuffer → Prop where
   | stopped (s : σ) : e.Read c role conn s .stopped [] s .stopped
-  | blocked (s : σ) (buf : RecvBuffer) (full : ¬TcpRoom c (e.view s)) :
+  | blocked (s : σ) (buf : RecvBuffer) (full : ¬ReadRoom c role (e.view s)) :
       e.Read c role conn s buf [] s buf
   | needMore (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (rest : Bytes)
-      (room : TcpRoom c (e.view s)) (admitted : e.FeedRoom c role conn s adus)
-      (tailRoom : rest = [] ∨ TcpRoom c (e.view (e.feed role conn s adus)))
+      (room : ReadRoom c role (e.view s)) (admitted : e.FeedRoom c role conn s adus)
+      (tailRoom : rest = [] ∨ ReadRoom c role (e.view (e.feed role conn s adus)))
       (h : readStream (buf ++ more) = (adus, .needMore rest)) :
       e.Read c role conn s (.bytes buf) more (e.feed role conn s adus) (.bytes rest)
   | error (s : σ) (buf more : Bytes) (adus : List Modbus.Adu) (fe : Modbus.FrameError)
       (hd : Header) (i : Option Input)
-      (room : TcpRoom c (e.view s)) (admitted : e.FeedRoom c role conn s adus)
-      (errorRoom : TcpRoom c (e.view (e.feed role conn s adus)))
+      (room : ReadRoom c role (e.view s)) (admitted : e.FeedRoom c role conn s adus)
+      (errorRoom : ReadRoom c role (e.view (e.feed role conn s adus)))
       (h : readStream (buf ++ more) = (adus, .error fe hd)) (hi : FrameErrorInput conn hd role i) :
       e.Read c role conn s (.bytes buf) more (e.stepOpt (e.feed role conn s adus) i) .stopped
 
@@ -2005,7 +2040,7 @@ def Engine.Driver (c : Config) (e : Engine σ) (role : Role) (conn : Nat)
   ∀ s buf more, let result := read s buf more
     ∃ taken, more = taken ++ result.2.2 ∧
       e.Read c role conn s buf taken result.1 result.2.1 ∧
-      (result.2.2 = [] ∨ ¬TcpRoom c (e.view result.1) ∨ result.2.1 = .stopped)
+      (result.2.2 = [] ∨ ¬ReadRoom c role (e.view result.1) ∨ result.2.1 = .stopped)
 
 /-- What an engine implementation proves. The spec side owns this
 structure; provers never edit it. -/
@@ -2120,7 +2155,7 @@ def AddressErrorsFail : Prop :=
 /-- With output room [TCP 4.3.2], the driver feeds the permitted frame-error
 input [TCP 3.1.2, 4.4.2.2]. -/
 theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Option Input}
-    (hi : FrameErrorInput conn hd role i) (c : Config) (s : State) (room : TcpRoom c s) :
+    (hi : FrameErrorInput conn hd role i) (c : Config) (s : State) (room : ReadRoom c role s) :
     ∀ x, i = some x → Enabled c s x := by
   intro x hx
   cases hi with
