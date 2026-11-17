@@ -190,7 +190,7 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? =
     put_put := fun _ _ _ => rfl }
   all_goals dsimp only [function, code]
   all_goals first
-    | exact u8_reads ModbusHeader.byteStart rfl
+    | exact u8_reads ModbusHeader.byteStart u8_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
     | exact ⟨.nothing, by simp [uintReads]⟩
     | (intro e; cases e <;> simp [uintFlaw,

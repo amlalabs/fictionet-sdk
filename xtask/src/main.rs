@@ -12,6 +12,8 @@ use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod split;
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -30,33 +32,53 @@ fn run() -> io::Result<()> {
         .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
     match command.as_ref().and_then(|s| s.to_str()) {
         None | Some("--help" | "-h") => help(),
-        Some("aeneas") => {
+        Some(name @ "aeneas") => {
             let mut check = false;
             let mut force = false;
+            let mut remote = false;
+            let mut forwarded = vec![OsString::from(name)];
             let mut chosen = Vec::new();
             for argument in arguments {
                 match argument.to_str() {
+                    Some("--remote") if !remote => remote = true,
                     Some("--check") if !check => check = true,
                     Some("--force") if !force => force = true,
                     Some("--help" | "-h") => return help(),
-                    _ => chosen.push(argument),
+                    _ => chosen.push(argument.clone()),
+                }
+                if argument != "--remote" {
+                    forwarded.push(argument);
                 }
             }
             let crates = chosen_translations(root, chosen)?;
-            translate(root, &target()?, check, force, &crates)
+            if remote {
+                run_remotely(root, &target()?, &forwarded)
+            } else {
+                translate(root, &target()?, check, force, &crates)
+            }
         }
-        Some("verify") => {
+        Some(name @ "verify") => {
             let mut force = false;
+            let mut remote = false;
+            let mut forwarded = vec![OsString::from(name)];
             let mut chosen = Vec::new();
             for argument in arguments {
                 match argument.to_str() {
+                    Some("--remote") if !remote => remote = true,
                     Some("--force") if !force => force = true,
                     Some("--help" | "-h") => return help(),
-                    _ => chosen.push(argument),
+                    _ => chosen.push(argument.clone()),
+                }
+                if argument != "--remote" {
+                    forwarded.push(argument);
                 }
             }
             let crates = chosen_translations(root, chosen)?;
-            verify(root, &target()?, force, &crates)
+            if remote {
+                run_remotely(root, &target()?, &forwarded)
+            } else {
+                verify(root, &target()?, force, &crates)
+            }
         }
         _ => Err(Error::other(
             "expected aeneas or verify; use --help for usage",
@@ -103,6 +125,10 @@ fn help() -> io::Result<()> {
         Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
         each once, or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
+        Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
+        Existing umbrella imports keep working; proofs can import individual groups.\n\
+        Groups follow dependencies in source order, stopping near 128 declarations\n\
+        and keeping a function with its loops. Small crates keep function groups.\n\
         --check  Regenerate beside the build output and fail on differences.\n\
         --force  Run Charon and Aeneas for every crate, even an unchanged one.\n\
         Charon is skipped, and the LLBC it last wrote used, when that file is unchanged\n\
@@ -143,8 +169,166 @@ fn help() -> io::Result<()> {
         --force  Run Charon, Aeneas and every lake build regardless (Lake still\n\
         reuses its own up-to-date output).\n\
         LAKE defaults to $HOME/.elan/bin/lake. Every build runs in fictionet-build.slice\n\
-        under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/."
+        under 16 GB, its log tail in $CARGO_TARGET_DIR/lake-logs/.\n\
+        \n\
+        --remote (aeneas or verify)  Run the same command in a fresh E2B sandbox instead,\n\
+        on this checkout as it is: every file git does not ignore, committed or not.\n\
+        That tree is committed, without history, and pushed to\n\
+        refs/heads/ship/<branch>-<commit> of the private build repository (git remote\n\
+        `build`), which is deleted again when the run ends; the branch itself is never\n\
+        pushed, and a tree holding a .env file is refused. The sandbox fetches it with\n\
+        the read-only deploy key $HOME/.ssh/fictionet-build-deploy, runs xtask there with\n\
+        the output streamed here, and fails when it fails. What it changed in the tree\n\
+        (translations aeneas wrote) is applied here as a patch. Every run starts cold\n\
+        and shares nothing with other runs, so any number can run at once. The sandbox\n\
+        holds the toolchain above at the same paths (xtask/remote/image.mjs), and the\n\
+        run is refused when the translators or the Aeneas Lean library here differ\n\
+        from the image's. Needs node; the E2B API key is read from E2B_API_KEY or\n\
+        $HOME/.config/fictionet/e2b-api-key."
     )
+}
+
+/// The remote the build repository is reached by, from the SDK checkout.
+const BUILD_REMOTE: &str = "build";
+
+/// A branch whose code must never leave this machine.
+const PRIVATE_BRANCH: &str = "private/modal-sidecar";
+
+/// Runs git in the workspace and returns its output without the final
+/// newline, or an error naming the command, with what git printed to stderr,
+/// if it fails. On success that is dropped: a push to GitHub prints a
+/// pull request link there.
+fn git(root: &Path, arguments: &[&str], index: Option<&Path>) -> io::Result<String> {
+    let mut command = Command::new("git");
+    command.current_dir(root).args(arguments);
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
+    let output = command.output()?;
+    if !output.status.success() {
+        return Err(Error::other(format!(
+            "git {} failed: {}\n{}",
+            arguments.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim_end()
+        )));
+    }
+    let mut text = String::from_utf8(output.stdout).map_err(Error::other)?;
+    text.truncate(text.trim_end_matches('\n').len());
+    Ok(text)
+}
+
+/// The checkout as `--remote` sends it: a commit without parents whose tree
+/// is every file git does not ignore, as it is on disk, with the branch it
+/// was taken from. The checkout's own index is left alone.
+fn shipped(root: &Path, target: &Path) -> io::Result<(String, String)> {
+    let branch = git(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], None)
+        .map_err(|_| Error::other("--remote sends the checked-out branch; HEAD is detached"))?;
+    if branch == PRIVATE_BRANCH {
+        return Err(Error::other(format!("{PRIVATE_BRANCH} is never sent")));
+    }
+    let index = target.join(format!("remote-index-{}", std::process::id()));
+    let tree = git(root, &["read-tree", "HEAD"], Some(&index))
+        .and_then(|_| git(root, &["add", "--all"], Some(&index)))
+        .and_then(|_| git(root, &["write-tree"], Some(&index)));
+    match fs::remove_file(&index) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let tree = tree?;
+    let files = git(root, &["ls-tree", "-r", "-z", "--name-only", &tree], None)?;
+    if let Some(secret) = files.split('\0').find(|path| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        name == ".env" || name.starts_with(".env.")
+    }) {
+        return Err(Error::other(format!("{secret} is never sent")));
+    }
+    let head = git(root, &["rev-parse", "HEAD"], None)?;
+    let message = format!("{branch} at {head}, with the checkout's changes");
+    let commit = git(root, &["commit-tree", &tree, "-m", &message], None)?;
+    Ok((branch, commit))
+}
+
+/// `aeneas` or `verify` with `arguments` (the subcommand first, without
+/// `--remote`), run in an E2B sandbox by `xtask/remote/run.mjs` on the
+/// checkout as `shipped` takes it. What the run changed in the tree comes
+/// back as a patch and is applied here, whether it passed or not, as a local
+/// run would have left it.
+fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Result<()> {
+    let (branch, commit) = shipped(root, target)?;
+    let client = root.join("xtask/remote");
+    if !client.join("node_modules").is_dir() {
+        let status = Command::new("npm")
+            .args(["ci", "--no-audit", "--no-fund", "--prefix"])
+            .arg(&client)
+            .status()?;
+        if !status.success() {
+            return Err(Error::other(format!(
+                "npm ci in xtask/remote failed: {status}"
+            )));
+        }
+    }
+    let home = env::var_os("HOME").ok_or_else(|| Error::other("HOME is not set"))?;
+    let key = Path::new(&home).join(".ssh/fictionet-build-deploy");
+    let patch = target.join(format!("remote-{}.patch", std::process::id()));
+    // A reference of its own, so runs at once from one branch never meet.
+    let reference = format!("refs/heads/ship/{branch}-{commit}");
+    git(
+        root,
+        &[
+            "push",
+            "--quiet",
+            BUILD_REMOTE,
+            &format!("{commit}:{reference}"),
+        ],
+        None,
+    )?;
+    let status = Command::new("node")
+        .arg(client.join("run.mjs"))
+        .arg(&reference)
+        .arg(&commit)
+        .arg(&key)
+        .arg(&patch)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .status();
+    let deleted = git(
+        root,
+        &["push", "--quiet", "--delete", BUILD_REMOTE, &reference],
+        None,
+    );
+    let status = status?;
+    deleted?;
+    let changed = match fs::metadata(&patch) {
+        Ok(metadata) => metadata.len() > 0,
+        Err(error) if error.kind() == ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    };
+    let applied = if changed {
+        let path = patch
+            .to_str()
+            .ok_or_else(|| Error::other("CARGO_TARGET_DIR is not UTF-8"))?;
+        git(
+            root,
+            &["apply", "--binary", "--stat", "--apply", path],
+            None,
+        )
+        .map(|stat| {
+            let _ = writeln!(io::stdout().lock(), "remote: applied here\n{stat}");
+        })
+    } else {
+        Ok(())
+    };
+    match fs::remove_file(&patch) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    applied?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(Error::other(format!("the remote run failed: {status}")))
+    }
 }
 
 /// Runs an executable in fictionet-build.slice under a memory cap, beside
@@ -652,29 +836,54 @@ fn translate_in(
     }
 }
 
-/// Writes the crate's module to its checked-in copy, or with `check`
-/// compares the two.
+/// Splits the raw module, then writes or checks the umbrella and every group.
+/// The translation cache keeps raw output, so a cached run also gets the
+/// current grouping without rerunning Aeneas.
 fn deliver(
     root: &Path,
     translation: &Translation,
     generated: Vec<u8>,
     check: bool,
 ) -> io::Result<()> {
-    let checked_in = root
-        .join(&translation.folder)
-        .join("verification")
-        .join(module(&translation.name));
-    if check {
-        if generated != fs::read(&checked_in)? {
-            return Err(Error::other(format!(
-                "{} differs; run cargo xtask aeneas",
-                checked_in.display()
-            )));
+    let folder = root.join(&translation.folder).join("verification");
+    let module = module(&translation.name);
+    let module = module.trim_end_matches(".lean");
+    let source = std::str::from_utf8(&generated).map_err(Error::other)?;
+    let files = split::split(source, module)?;
+    for (relative, contents) in &files {
+        let path = folder.join(relative);
+        let old = optional(fs::read(&path))?;
+        if old.as_deref() != Some(contents.as_bytes()) {
+            if check {
+                return Err(Error::other(format!(
+                    "{} differs; run cargo xtask aeneas",
+                    path.display()
+                )));
+            }
+            fs::create_dir_all(
+                path.parent()
+                    .ok_or_else(|| Error::other("translation has no parent"))?,
+            )?;
+            fs::write(path, contents)?;
         }
-        Ok(())
-    } else {
-        fs::write(checked_in, generated)
     }
+    let groups = folder.join(module).join("Groups");
+    if groups.exists() {
+        for entry in fs::read_dir(&groups)? {
+            let path = entry?.path();
+            let relative = path.strip_prefix(&folder).map_err(Error::other)?;
+            if !files.contains_key(&relative.to_string_lossy().into_owned()) {
+                if check {
+                    return Err(Error::other(format!(
+                        "{} is stale; run cargo xtask aeneas",
+                        path.display()
+                    )));
+                }
+                fs::remove_file(path)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The items of a crate that no translation includes. They only format or
@@ -1626,6 +1835,38 @@ mod tests {
     fn write(path: &Path, contents: &str) -> io::Result<()> {
         fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
         fs::write(path, contents)
+    }
+
+    #[test]
+    fn translation_delivery_checks_groups_and_removes_stale_modules() -> io::Result<()> {
+        let root = scratch("translation-groups")?;
+        let translation = Translation {
+            name: "proto-a".to_owned(),
+            folder: PathBuf::from("protocols/a"),
+            uses: Vec::new(),
+        };
+        let source = b"module\npublic import Aeneas\n@[expose] public section\nnamespace fictionet_proto_a\n/-- A function. -/\ndef f : Nat := 1\nend fictionet_proto_a\n".to_vec();
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(!root.join("protocols/a").exists());
+        deliver(&root, &translation, source.clone(), false)?;
+        deliver(&root, &translation, source.clone(), true)?;
+        let folder = root.join("protocols/a/verification/FictionetProtoA/Groups");
+        let group = folder.join("f.lean");
+        let modified = fs::metadata(&group)?.modified()?;
+        deliver(&root, &translation, source.clone(), false)?;
+        assert_eq!(modified, fs::metadata(&group)?.modified()?);
+        fs::write(&group, "changed")?;
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert_eq!(fs::read_to_string(&group)?, "changed");
+        deliver(&root, &translation, source.clone(), false)?;
+        let stale = folder.join("Removed.lean");
+        fs::write(&stale, "module\n")?;
+        assert!(deliver(&root, &translation, source.clone(), true).is_err());
+        assert!(stale.exists());
+        deliver(&root, &translation, source.clone(), false)?;
+        assert!(!stale.exists());
+        deliver(&root, &translation, source, true)?;
+        fs::remove_dir_all(root)
     }
 
     #[test]

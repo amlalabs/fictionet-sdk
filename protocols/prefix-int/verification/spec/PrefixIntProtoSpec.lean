@@ -496,4 +496,123 @@ example (o : Outcome) (L : Limits) (hL : L.maxOctets = 3)
   have := hw.2
   simp [hL] at this
 
+/-! ## Interface
+
+The integer codec as the HPACK and QPACK layers use it. Below it is a run of
+octets; above it is the representation that holds the integer.
+
+The reader is the Rust `Integer`: built for a prefix size and limits, it takes
+one octet at a time until it has decided (`full`), then reports. The writer is
+the Rust `PutInteger`: built for a prefix size, the enclosing representation's
+flag bits in place above the prefix, and a value, it writes the
+representation. The Rust integers are `u64` and `usize`, so the obligations
+hold for values and limits up to the bounds the implementation names. -/
+
+namespace Interface
+
+/-- The reader (Rust `Integer`): `start N L` is `Integer::with_limits N
+L.maxValue L.maxOctets`, `byte` takes one octet, `full` says the integer or
+the error is decided, and `result` is what `next` reports, `needMore` while
+nothing is decided. -/
+structure Reader (σ : Type) where
+  start : PrefixSize → Limits → σ
+  byte : σ → UInt8 → σ
+  full : σ → Bool
+  result : σ → Outcome
+
+/-- The reader fed `input` one octet at a time, stopping once it is full: its
+state and the number of octets it took (Rust `Bytewise::run`). -/
+def Reader.feed {σ : Type} (r : Reader σ) : σ → List UInt8 → σ × Nat
+  | s, [] => (s, 0)
+  | s, b :: bs =>
+    if r.full s then (s, 0)
+    else
+      let t := r.feed (r.byte s b) bs
+      (t.1, t.2 + 1)
+
+/-- Feeding two runs in turn is feeding their concatenation: the obligations
+below, stated for one run, cover input that arrives in pieces. -/
+theorem Reader.feed_append {σ : Type} (r : Reader σ) :
+    ∀ (s : σ) (a b : List UInt8),
+      r.feed s (a ++ b) = ((r.feed (r.feed s a).1 b).1, (r.feed s a).2 + (r.feed (r.feed s a).1 b).2)
+  | s, [], b => by simp [Reader.feed]
+  | s, x :: a, b => by
+    by_cases hf : r.full s = true
+    · cases b with
+      | nil => simp [Reader.feed, hf]
+      | cons y b => simp [Reader.feed, hf]
+    · have ih := Reader.feed_append r (r.byte s x) a b
+      simp only [List.cons_append, Reader.feed, hf, Bool.false_eq_true, ↓reduceIte] at ih ⊢
+      rw [ih]
+      simp only [Prod.mk.injEq, true_and]
+      omega
+
+/-- RFC 7541 Section 5.1 and Section 7.4, for the reader. For every prefix size
+and limits within the implementation's bounds and every input: what the reader
+reports after taking octets until it is full is the outcome `DecoderMust`
+requires, and it took exactly the octets of the representation it reports.
+It is full exactly when it reports something other than `needMore`. -/
+structure ReaderObligations {σ : Type} (r : Reader σ) (valueBound octetBound : Nat) : Prop where
+  decode : ∀ N L input, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
+    DecoderMust N L input (r.result (r.feed (r.start N L) input).1)
+  used : ∀ N L input v used, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
+    r.result (r.feed (r.start N L) input).1 = .value v used →
+    (r.feed (r.start N L) input).2 = used
+  full : ∀ N L input, L.maxValue ≤ valueBound → L.maxOctets ≤ octetBound →
+    (r.full (r.feed (r.start N L) input).1 = true ↔
+      r.result (r.feed (r.start N L) input).1 ≠ .needMore)
+
+/-- The writer (Rust `PutInteger`): `encode N flags v` is `PutInteger::new N
+flags v` emitted to the end, or `none` for its `Flags` error; `flags` are the
+enclosing representation's bits in place above the prefix. `size N v` is
+`PutInteger::size N v`, the length the caller reserves. -/
+structure Writer where
+  encode : PrefixSize → UInt8 → Nat → Option (List UInt8)
+  size : PrefixSize → Nat → Nat
+
+/-- RFC 7541 Section 5.1, for the writer: flag bits that overlap the prefix are
+refused; otherwise it writes a representation `EncoderMay` allows for the
+value with those flag bits above the prefix, of the length `size` gave. -/
+structure WriterObligations (w : Writer) (valueBound : Nat) : Prop where
+  flags : ∀ N flags v, flags.toNat % 2 ^ N.n ≠ 0 → w.encode N flags v = none
+  encode : ∀ N flags v, flags.toNat % 2 ^ N.n = 0 → v ≤ valueBound →
+    ∃ out, w.encode N flags v = some out ∧ EncoderMay N (flags.toNat / 2 ^ N.n) v out
+  size : ∀ N flags v out, w.encode N flags v = some out → out.length = w.size N v
+
+private theorem rfcEncode_length (N : PrefixSize) (f g v : Nat) :
+    (rfcEncode N f v).length = (rfcEncode N g v).length := by
+  unfold rfcEncode
+  by_cases hv : v < N.maxPrefix <;> simp [hv]
+
+/-- The RFC's encoding pseudocode, as a writer. -/
+def rfcWriter : Writer where
+  encode N flags v := if flags.toNat % 2 ^ N.n = 0 then some (rfcEncode N (flags.toNat / 2 ^ N.n) v) else none
+  size N v := (rfcEncode N 0 v).length
+
+/-- The writer obligations can be met: the RFC's pseudocode meets them for every
+value. -/
+theorem rfcWriter_obligations (valueBound : Nat) : WriterObligations rfcWriter valueBound where
+  flags N flags v h := by simp [rfcWriter, h]
+  encode N flags v h _ := by
+    refine ⟨_, by simp [rfcWriter, h], (rfcEncode_allowed N _ v ?_).1⟩
+    unfold FlagsFit
+    have hf : flags.toNat < 2 ^ 8 := flags.toNat_lt
+    have h8 : 2 ^ 8 = 2 ^ N.n * 2 ^ (8 - N.n) := by
+      rw [← Nat.pow_add]; congr 1; have := N.le_eight; omega
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), Nat.mul_comm, ← h8]
+    exact hf
+  size N flags v out h := by
+    by_cases hz : flags.toNat % 2 ^ N.n = 0
+    · simp only [rfcWriter, hz, ↓reduceIte, Option.some.injEq] at h
+      rw [← h]; exact rfcEncode_length N _ 0 v
+    · simp [rfcWriter, hz] at h
+
+/-- What an integer codec must prove, for the Rust bounds `valueBound`
+(`u64::MAX`) and `octetBound` (`usize::MAX`). -/
+structure Obligations {σ : Type} (r : Reader σ) (w : Writer) (valueBound octetBound : Nat) : Prop where
+  reader : ReaderObligations r valueBound octetBound
+  writer : WriterObligations w valueBound
+
+end Interface
+
 end PrefixInt
