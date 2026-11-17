@@ -25,6 +25,7 @@ public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_DataRule
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_Piece
+public import FictionetProtoDns.Groups.dns_message_rdata_layout
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_coreSourceResultFedEventError_next
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoDns.Groups.dns_message_DataRule_advance_byte
@@ -57,168 +58,64 @@ def dns_message.DataRule.new
   (start : Std.Usize) :
   Result (core.result.Result dns_message.DataRule dns_message.Error)
   := do
-  match kind with
-  | 2#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 3#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 4#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 5#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 7#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 8#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 9#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 12#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 6#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 2#u8 20#u8
-        ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 14#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 0#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 0#u8 2#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 15#uscalar =>
-    let i ← lift (core.convert.num.FromUsizeU8.from 2#u8)
-    let o ← lift (Usize.checked_add start i)
-    let r ← core.option.Option.ok_or o dns_message.Error.Length
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let ns ← dns_message.NameScan.new val
-      ok (core.result.Result.Ok (dns_message.DataRule.Names 2#u8 1#u8 0#u8 ns))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        dns_message.DataRule (core.convert.FromSame dns_message.Error) residual
-  | 13#uscalar =>
+  let strings ←
+    match kind with
+    | 13#uscalar => ok true
+    | 16#uscalar => ok true
+    | _ => ok false
+  if strings
+  then
     ok (core.result.Result.Ok (dns_message.DataRule.Characters 0#u8 0#usize
       (kind = 13#u16)))
-  | 16#uscalar =>
-    ok (core.result.Result.Ok (dns_message.DataRule.Characters 0#u8 0#usize
-      (kind = 13#u16)))
-  | 1#uscalar =>
+  else
     if «class» = 1#u16
     then
-      if length != 4#usize
+      let wrong ←
+        match kind with
+        | 1#uscalar => ok (length != 4#usize)
+        | 28#uscalar => ok (length != 16#usize)
+        | 11#uscalar => ok (length < 5#usize)
+        | _ => ok false
+      if wrong
       then ok (core.result.Result.Err dns_message.Error.Rdata)
-      else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-    else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-  | 28#uscalar =>
-    if «class» = 1#u16
-    then
-      if length != 16#usize
-      then ok (core.result.Result.Err dns_message.Error.Rdata)
-      else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-    else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-  | 11#uscalar =>
-    if «class» = 1#u16
-    then
-      if length < 5#usize
-      then ok (core.result.Result.Err dns_message.Error.Rdata)
-      else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-    else ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-  | _ => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
+      else
+        let o ← dns_message.rdata_layout kind
+        match o with
+        | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
+        | some layout =>
+          let (skip, left, tail) := layout
+          let i ← lift (core.convert.num.FromUsizeU8.from skip)
+          let o1 ← lift (Usize.checked_add start i)
+          let r ← core.option.Option.ok_or o1 dns_message.Error.Length
+          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+          match cf with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let ns ← dns_message.NameScan.new val
+            ok (core.result.Result.Ok (dns_message.DataRule.Names skip left
+              tail ns))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              dns_message.DataRule (core.convert.FromSame dns_message.Error)
+              residual
+    else
+      let o ← dns_message.rdata_layout kind
+      match o with
+      | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
+      | some layout =>
+        let (skip, left, tail) := layout
+        let i ← lift (core.convert.num.FromUsizeU8.from skip)
+        let o1 ← lift (Usize.checked_add start i)
+        let r ← core.option.Option.ok_or o1 dns_message.Error.Length
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let ns ← dns_message.NameScan.new val
+          ok (core.result.Result.Ok (dns_message.DataRule.Names skip left tail
+            ns))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            dns_message.DataRule (core.convert.FromSame dns_message.Error)
+            residual
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::ReadMessage}::advance_byte]:
     Source: 'protocols/dns/src/dns/message.rs' -/

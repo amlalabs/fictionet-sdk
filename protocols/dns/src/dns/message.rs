@@ -632,10 +632,7 @@ impl Emit for WriteName<'_> {
             };
             match span {
                 Some(span) => {
-                    let (take, complete) = match span.of(self.bytes) {
-                        Some(part) => copy_part(part, self.at, out, written),
-                        None => (0, true),
-                    };
+                    let (take, complete) = copy_span(self.bytes, span, self.at, out, written);
                     self.at += take;
                     written += take;
                     if !complete {
@@ -1417,6 +1414,14 @@ impl Piece {
             Self::Record(part) => Some(copy_part(&part, at, out, written)),
             Self::Bytes(span) => Some(copy_part(span.of(bytes)?, at, out, written)),
         }
+    }
+}
+
+// The part of the span from `at` on that fits in `out` after `written`.
+fn copy_span(bytes: &[u8], span: Span, at: usize, out: &mut [u8], written: usize) -> (usize, bool) {
+    match span.of(bytes) {
+        Some(part) => copy_part(part, at, out, written),
+        None => (0, true),
     }
 }
 

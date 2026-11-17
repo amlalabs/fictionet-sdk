@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Stage
-public import FictionetProtoDns.Groups.dns_message_Pieces
-public import FictionetProtoDns.Groups.dns_message_Pieces_next_loop0
+public import FictionetProtoDns.Groups.dns_message_Part
+public import FictionetProtoDns.Groups.dns_message_Pieces_entry
 public import FictionetProtoDns.Groups.dns_message_DataRule_new
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
 @[expose] public section
@@ -34,31 +35,37 @@ namespace fictionet_proto_dns
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[rust_loop]
 def dns_message.Pieces.check_loop
-  (bytes : Slice Std.U8) (self : dns_message.Pieces)
-  (questions : Slice dns_message.Question) (answers : Slice dns_message.Record)
-  (authorities : Slice dns_message.Record)
-  (additionals : Slice dns_message.Record)
+  (self : dns_message.Pieces) (questions : Slice dns_message.Question)
+  (answers : Slice dns_message.Record) (authorities : Slice dns_message.Record)
+  (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
+  (chains : dns_message.Chains)
   (valid : core.result.Result Unit dns_message.Error)
-  (parser : dns_message.ReadMessage) (last : Bool) :
+  (parser : dns_message.ReadMessage) (last : Bool) (running : Bool) :
   Result ((core.result.Result Unit dns_message.Error) ×
     dns_message.ReadMessage × Bool)
   := do
-  let (o, self1) ←
-    dns_message.Pieces.next self questions answers authorities additionals
-      bytes
-  match o with
-  | none => ok (valid, parser, last)
-  | some piece =>
-    let b ← core.result.Result.is_ok valid
-    if b
-    then
-      let (valid1, parser1, last1) ←
-        dns_message.Piece.check piece parser last bytes
-      dns_message.Pieces.check_loop bytes self1 questions answers authorities
-        additionals valid1 parser1 last1
-    else
-      dns_message.Pieces.check_loop bytes self1 questions answers authorities
-        additionals valid parser last
+  if running
+  then
+    let (r, self1) ←
+      dns_message.Pieces.next self questions answers authorities additionals
+        bytes chains
+    match r with
+    | core.result.Result.Ok o =>
+      match o with
+      | none =>
+        dns_message.Pieces.check_loop self1 questions answers authorities
+          additionals bytes chains valid parser last false
+      | some piece =>
+        let (valid1, parser1, last1) ←
+          dns_message.Piece.check piece parser last bytes
+        let running1 ← core.result.Result.is_ok valid1
+        dns_message.Pieces.check_loop self1 questions answers authorities
+          additionals bytes chains valid1 parser1 last1 running1
+    | core.result.Result.Err error =>
+      dns_message.Pieces.check_loop self1 questions answers authorities
+        additionals bytes chains (core.result.Result.Err error) parser last
+        false
+  else ok (valid, parser, last)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::check]:
@@ -66,13 +73,14 @@ partial_fixpoint
 def dns_message.Pieces.check
   (self : dns_message.Pieces) (questions : Slice dns_message.Question)
   (answers : Slice dns_message.Record) (authorities : Slice dns_message.Record)
-  (additionals : Slice dns_message.Record) (bytes : Slice Std.U8) :
+  (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
+  (chains : dns_message.Chains) :
   Result (core.result.Result Unit dns_message.Error)
   := do
   let parser ← dns_message.Message.parser
   let (valid, parser1, last) ←
-    dns_message.Pieces.check_loop bytes self questions answers authorities
-      additionals (core.result.Result.Ok ()) parser false
+    dns_message.Pieces.check_loop self questions answers authorities
+      additionals bytes chains (core.result.Result.Ok ()) parser false true
   let cf ← core.result.Result.Insts.CoreOpsTry.branch valid
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>

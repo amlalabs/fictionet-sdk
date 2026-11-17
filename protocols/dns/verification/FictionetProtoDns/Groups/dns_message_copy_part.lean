@@ -2,14 +2,11 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
+public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
-public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
-public import FictionetProtoDns.Groups.dns_message_Question
-public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetProtoDns.Groups.dns_message_Pieces
-public import FictionetProtoDns.Groups.dns_message_Piece
-public import FictionetProtoDns.Groups.dns_message_Pieces_next_loop0
+public import FictionetProtoDns.Groups.dns_message_Cursor
+public import FictionetProtoDns.Groups.dns_message_Chains
+public import FictionetProtoDns.Groups.dns_message_Chains_impl_last
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,106 +61,81 @@ def dns_message.copy_part
   let i4 := Slice.len bytes
   ok ((take, «end» >= i4), out1)
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Piece}::copy]:
+/-- [fictionet_proto_dns::dns_message::copy_span]:
     Source: 'protocols/dns/src/dns/message.rs' -/
-def dns_message.Piece.copy
-  (self : dns_message.Piece) (bytes : Slice Std.U8) («at» : Std.Usize)
-  (out : Slice Std.U8) (written : Std.Usize) :
-  Result ((Option (Std.Usize × Bool)) × (Slice Std.U8))
+def dns_message.copy_span
+  (bytes : Slice Std.U8) (span : fictionet_codec.parse.Span)
+  («at» : Std.Usize) (out : Slice Std.U8) (written : Std.Usize) :
+  Result ((Std.Usize × Bool) × (Slice Std.U8))
   := do
-  match self with
-  | dns_message.Piece.Header part =>
-    let s ← lift (Array.to_slice part)
-    let (p, out1) ← dns_message.copy_part s «at» out written
-    ok (some p, out1)
-  | dns_message.Piece.Question part =>
-    let s ← lift (Array.to_slice part)
-    let (p, out1) ← dns_message.copy_part s «at» out written
-    ok (some p, out1)
-  | dns_message.Piece.Record part =>
-    let s ← lift (Array.to_slice part)
-    let (p, out1) ← dns_message.copy_part s «at» out written
-    ok (some p, out1)
-  | dns_message.Piece.Bytes span =>
-    let o ← fictionet_codec.parse.Span.of span bytes
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (p, out1) ← dns_message.copy_part val «at» out written
-      ok (some p, out1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let o1 ←
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-          (Std.Usize × Bool) residual
-      ok (o1, out)
+  let o ← fictionet_codec.parse.Span.of span bytes
+  match o with
+  | none => ok ((0#usize, true), out)
+  | some part => dns_message.copy_part part «at» out written
 
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}::emit]: loop 0:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}::emit]: loop 0:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 @[rust_loop]
-def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
-  (s : Slice dns_message.Question) (s1 : Slice dns_message.Record)
-  (s2 : Slice dns_message.Record) (s3 : Slice dns_message.Record)
-  (s4 : Slice Std.U8) (p : dns_message.Pieces) (o : Option dns_message.Piece)
-  (i : Std.Usize) (out : Slice Std.U8) (written : Std.Usize) (running : Bool)
-  (done1 : Bool) :
-  Result (dns_message.Pieces × (Option dns_message.Piece) × Std.Usize ×
-    (Slice Std.U8) × Std.Usize × Bool)
+def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop
+  (s : Slice Std.U8) (c : dns_message.Chains) (c1 : dns_message.Cursor)
+  (o : Option fictionet_codec.parse.Span) (i : Std.Usize) (out : Slice Std.U8)
+  (written : Std.Usize) (running : Bool) (done1 : Bool) :
+  Result (dns_message.Cursor × (Option fictionet_codec.parse.Span) ×
+    Std.Usize × (Slice Std.U8) × Std.Usize × Bool)
   := do
   if running
   then
     let (o1, o2) := core.option.Option.take o
-    let (p1, i1, piece) ←
+    let (c2, o3, i1, span) ←
       match o1 with
       | none =>
         do
-        let (piece1, p2) ← dns_message.Pieces.next p s s1 s2 s3 s4
-        ok (p2, 0#usize, piece1)
-      | some _ => ok (p, i, o1)
-    match piece with
+        let (r, c3) ← dns_message.Cursor.next c1 s c
+        let o4 ←
+          match r with
+          | core.result.Result.Ok span1 => ok span1
+          | core.result.Result.Err _ => ok none
+        ok (c3, o2, 0#usize, o4)
+      | some _ => ok (c1, o2, i, o1)
+    match span with
     | none =>
-      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1 s2
-        s3 s4 p1 o2 i1 out written false true
-    | some piece1 =>
-      let (copied, out1) ← dns_message.Piece.copy piece1 s4 i1 out written
-      match copied with
-      | none =>
-        dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-          s2 s3 s4 p1 o2 i1 out1 written false true
-      | some p2 =>
-        let (take, complete) := p2
-        let i2 ← lift (core.num.Usize.saturating_add i1 take)
-        let written1 ← lift (core.num.Usize.saturating_add written take)
-        if complete
-        then
-          dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-            s2 s3 s4 p1 o2 i2 out1 written1 running done1
-        else
-          dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-            s2 s3 s4 p1 piece i2 out1 written1 false done1
-  else ok (p, o, i, out, written, done1)
+      dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2 o3
+        i1 out written false true
+    | some span1 =>
+      let ((take, complete), out1) ←
+        dns_message.copy_span s span1 i1 out written
+      let i2 ← i1 + take
+      let written1 ← written + take
+      if complete
+      then
+        dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2 o3
+          i2 out1 written1 running done1
+      else
+        dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop s c c2
+          span i2 out1 written1 false done1
+  else ok (c1, o, i, out, written, done1)
 partial_fixpoint
 
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}::emit]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}::emit]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
-def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
-  (self : dns_message.WriteMessage) (out : Slice Std.U8) :
-  Result ((Std.Usize × Bool) × dns_message.WriteMessage × (Slice Std.U8))
+def dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit
+  (self : dns_message.WriteName) (out : Slice Std.U8) :
+  Result ((Std.Usize × Bool) × dns_message.WriteName × (Slice Std.U8))
   := do
-  let (p, o, i, out1, written, done1) ←
-    dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
-      self.questions self.answers self.authorities self.additionals self.bytes
-      self.pieces self.current self.at out 0#usize true false
-  ok ((written, done1), { self with pieces := p, current := o, «at» := i },
+  let (c, o, i, out1, written, done1) ←
+    dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit_loop self.bytes
+      self.chains self.cursor self.current self.at out 0#usize true false
+  ok ((written, done1), { self with cursor := c, current := o, «at» := i },
     out1)
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
-def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit :
-  fictionet_codec.emit.Emit dns_message.WriteMessage := {
-  emit := dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
+def dns_message.WriteName.Insts.Fictionet_codecEmitEmit :
+  fictionet_codec.emit.Emit dns_message.WriteName := {
+  emit := dns_message.WriteName.Insts.Fictionet_codecEmitEmit.emit
 }
 
 end fictionet_proto_dns
