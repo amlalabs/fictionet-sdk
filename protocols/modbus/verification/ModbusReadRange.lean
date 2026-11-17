@@ -66,9 +66,9 @@ theorem range_covered : (RF).COVERED = ok 0#u64 := by
 
 theorem range_parts : (RF).parts = ok
     ((ModbusHeader.wordStart, (ModbusHeader.wordStart, ())) : Parts) := by
-  simp [modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser,
-    parse.Uint.new, ModbusHeader.wordStart]
+  simp only [modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.parts,
+    int16_be_parser, bind_ok]
+  rfl
 
 theorem full_at_eq (i : Nat) (f : Field error.Flaw Seen Parts) (hf : fields[i]? = some f)
     (pt : Parts) (a : Usize) (ha : a.val = i) :
@@ -230,11 +230,7 @@ theorem range_reads (s : layout.Record modbus.ReadRange error.Flaw Seen Parts)
 theorem range_start : ∃ s, (RL).parser = ok s := by
   refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
     (ModbusHeader.wordStart, ModbusHeader.wordStart, ()), none⟩, ?_⟩
-  show layout.Record.new RF = _
-  unfold layout.Record.new
-  rw [range_parts, bind_ok]
-  erw [range_shape.nothing]
-  simp only [bind_ok]
+  exact record_new RF _ _ range_parts range_shape.nothing
 
 theorem range_emitter (v : modbus.ReadRange) (bytes : Slice U8) :
     EmitsAs (RL).emitEmitInst ((RL).emitter v bytes)
