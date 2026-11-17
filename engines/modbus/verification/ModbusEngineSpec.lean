@@ -394,9 +394,13 @@ def Executes (c : Capabilities) (m : DataModel) (q : Request)
   | .readFifoQueue a => ∃ vs, m.fifoQueues a = some vs ∧ r = .readFifoQueue vs
   | .readDeviceIdentification code oid =>
       ∃ dr, DevIdExecutes m code oid dr ∧ r = .readDeviceIdentification dr
+  /- An externally defined reply is still a Modbus PDU of at most 253 bytes:
+  after the function code (and MEI type 13) at most 251 or 252 data bytes
+  [APP 4.1, 6.19]. A longer reply has no encoding for any request
+  (`Modbus.RoundTrip.other_253`). -/
   | .canopenGeneralReference _ =>
-      c.extension m q m' r ∧ ∃ d, r = .canopenGeneralReference d
-  | .other fc _ => c.extension m q m' r ∧ ∃ d, r = .other fc d
+      c.extension m q m' r ∧ ∃ d, r = .canopenGeneralReference d ∧ d.length ≤ 251
+  | .other fc _ => c.extension m q m' r ∧ ∃ d, r = .other fc d ∧ d.length ≤ 252
 
 /-! ## Codec rejections and response correlation [APP 7; TCP 4.4.1.3] -/
 
@@ -915,14 +919,16 @@ def GoodResponse (q : Request) : Response → Prop
 /-- A page continues its stream operation [APP 6.21;
 `Modbus.Client.receive`]: no object is returned twice, a continuation
 names an object not yet returned, and a complete stream holds the three
-mandatory basic objects. Object identifiers are one byte. Every indivisible
+mandatory basic objects. Object identifiers, the Next Object Id included,
+are one byte, so the next page's request can be sent. Every indivisible
 object fits a response: seven fixed bytes and two object header bytes leave
 244 data bytes in the 253-byte PDU [APP 4.1, 6.21]. -/
 def PageOk (st : StreamSession) (dr : DevIdResponse) : Prop :=
   let ids := (st.after dr).map Prod.fst
   ids.Nodup ∧ (∀ i ∈ ids, i < 256) ∧
   (∀ o ∈ st.after dr, o.2.length ≤ 244) ∧
-  if dr.moreFollows then dr.nextObjectId ∉ ids else ∀ i ∈ [0, 1, 2], i ∈ ids
+  if dr.moreFollows then dr.nextObjectId ∉ ids ∧ dr.nextObjectId < 256
+  else ∀ i ∈ [0, 1, 2], i ∈ ids
 
 /-- A matched page is read in the context of its stream operation, not
 only of its own transaction [APP 6.21]. -/

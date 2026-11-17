@@ -16,7 +16,8 @@ package modbusEngineSpec where
     `ModbusEngineSpec.PeerMemory,
     `ModbusEngineSpec.Adapters,
     `ModbusEngineSpec.Work,
-    `ModbusEngineSpec.Satisfiable]
+    `ModbusEngineSpec.Satisfiable,
+    `ModbusEngineSpec.Outbound]
 
 @[default_target] lean_lib FictionetEngineModbus
 

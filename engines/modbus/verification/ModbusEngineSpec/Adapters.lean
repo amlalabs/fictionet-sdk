@@ -14,6 +14,7 @@ claim preservation by an unidentified external PLC/HMI adapter.
 namespace Spec.Adapters
 
 open Spec.Interface Spec.Capacity
+open scoped Modbus
 
 inductive Execution (c : Config) : State → List Input → State → Prop where
   | nil (s) : Execution c s [] s
@@ -119,12 +120,14 @@ theorem read_framing_work {buf more : Bytes}
 
 /-- External function semantics supplies only the payload and data model.
 The engine retains the original slot, connection, TID and unit metadata.
-All remaining success guards are checked at this boundary. -/
+All remaining success guards are checked at this boundary, including that
+the reply fits a PDU [APP 4.1]. -/
 theorem other_extension_preserves {c : Config} {s : State} {slot : Slot}
     {fc : Nat} {request reply : Bytes} {m : DataModel}
     (waiting : Waiting s slot (.other fc request))
     (stateOk : s.wrongStateFor fc = false)
     (hook : c.caps.extension s.data (.other fc request) m (.other fc reply))
+    (fits : reply.length ≤ 252)
     (model : m.WellFormed c.caps.supportsIdentification) :
     Transition c s (.success slot.key m (.other fc reply)) .none
       (finish s slot m (.normal (.other fc reply))) := by
@@ -132,7 +135,7 @@ theorem other_extension_preserves {c : Config} {s : State} {slot : Slot}
   · trivial
   · trivial
   · exact stateOk
-  · exact ⟨trivial, hook, reply, rfl⟩
+  · exact ⟨trivial, hook, reply, rfl, fits⟩
   · exact model
 
 theorem canopen_extension_preserves {c : Config} {s : State} {slot : Slot}
@@ -141,6 +144,7 @@ theorem canopen_extension_preserves {c : Config} {s : State} {slot : Slot}
     (stateOk : s.wrongStateFor 43 = false)
     (hook : c.caps.extension s.data (.canopenGeneralReference request) m
       (.canopenGeneralReference reply))
+    (fits : reply.length ≤ 251)
     (model : m.WellFormed c.caps.supportsIdentification) :
     Transition c s (.success slot.key m (.canopenGeneralReference reply)) .none
       (finish s slot m (.normal (.canopenGeneralReference reply))) := by
@@ -149,8 +153,53 @@ theorem canopen_extension_preserves {c : Config} {s : State} {slot : Slot}
   · trivial
   · trivial
   · exact stateOk
-  · exact ⟨trivial, hook, reply, rfl⟩
+  · exact ⟨trivial, hook, reply, rfl, fits⟩
   · exact model
+
+/-- How the adapter admits a private function's reply when its hook returns
+[APP 4.1, 7 code 04]: a reply that fits a PDU completes the transaction; a
+reply too long for any PDU is an unrecoverable device failure, answered
+with exception 04, before the transaction's slot is released. -/
+def admitOther (key : Nat) (m : DataModel) (fc : Nat) (reply : Bytes) : Input :=
+  if reply.length ≤ 252 then .success key m (.other fc reply) else .failure key m
+
+/-- The same for CANopen General Reference (43/13) [APP 4.1, 6.19, 7]. -/
+def admitCanopen (key : Nat) (m : DataModel) (reply : Bytes) : Input :=
+  if reply.length ≤ 251 then .success key m (.canopenGeneralReference reply) else .failure key m
+
+/-- Every hook result the trusted configuration permits is admitted inside
+the engine relation: the success rule when it fits, the failure rule (04)
+otherwise. The hook needs no length guarantee of its own. -/
+theorem other_extension_admitted {c : Config} {s : State} {slot : Slot}
+    {fc : Nat} {request reply : Bytes} {m : DataModel}
+    (waiting : Waiting s slot (.other fc request))
+    (stateOk : s.wrongStateFor fc = false)
+    (hook : c.caps.extension s.data (.other fc request) m (.other fc reply))
+    (model : m.WellFormed c.caps.supportsIdentification) :
+    Transition c s (admitOther slot.key m fc reply) .none
+      (if reply.length ≤ 252 then finish s slot m (.normal (.other fc reply))
+        else finish s slot m (.exception (fc + 128) 4)) := by
+  unfold admitOther
+  split
+  · exact other_extension_preserves waiting stateOk hook ‹_› model
+  · exact Transition.failure s slot (.other fc request) m waiting trivial trivial stateOk
+      trivial model
+
+theorem canopen_extension_admitted {c : Config} {s : State} {slot : Slot}
+    {request reply : Bytes} {m : DataModel}
+    (waiting : Waiting s slot (.canopenGeneralReference request))
+    (stateOk : s.wrongStateFor 43 = false)
+    (hook : c.caps.extension s.data (.canopenGeneralReference request) m
+      (.canopenGeneralReference reply))
+    (model : m.WellFormed c.caps.supportsIdentification) :
+    Transition c s (admitCanopen slot.key m reply) .none
+      (if reply.length ≤ 251 then finish s slot m (.normal (.canopenGeneralReference reply))
+        else finish s slot m (.exception (43 + 128) 4)) := by
+  unfold admitCanopen
+  split
+  · exact canopen_extension_preserves waiting stateOk hook ‹_› model
+  · exact Transition.failure s slot (.canopenGeneralReference request) m waiting trivial trivial
+      stateOk trivial model
 
 /-- Installing an extension cannot change a public function's execution
 semantics. This covers all public constructors, rather than assuming a
@@ -179,6 +228,8 @@ theorem witness_read_preserves {c : Config} {role : Role} {conn : Nat}
 #print axioms read_framing_work
 #print axioms other_extension_preserves
 #print axioms canopen_extension_preserves
+#print axioms other_extension_admitted
+#print axioms canopen_extension_admitted
 #print axioms public_execution_unchanged
 #print axioms witness_read_preserves
 
