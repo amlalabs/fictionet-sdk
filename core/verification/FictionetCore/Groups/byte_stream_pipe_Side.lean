@@ -3,10 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_service_Failure
 public import FictionetCore.Groups.byte_stream_service_Lease
-public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetCore.Groups.byte_stream_pipe_Way_charged
-public import FictionetCore.Groups.byte_stream_pipe_Way_promise
-public import FictionetCore.Groups.byte_stream_pipe_Way_drop_pending_loop_body
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

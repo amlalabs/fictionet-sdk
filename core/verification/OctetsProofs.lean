@@ -1,6 +1,6 @@
 module
 
-public import FictionetCore.Groups.piece_Piece
+public import FictionetCore
 
 @[expose] public section
 
@@ -17,6 +17,22 @@ def BufferView {B : Type} (inst : core.convert.AsRef B (Slice U8))
 
 theorem piece_buffer_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
     (p : piece.Piece B) : piece.Piece.buffer inst p = ok p.bytes := rfl
+
+def length {B : Type} : byte_stream.octets.Octets B → Usize
+  | .Range p => core.num.Usize.saturating_sub p.end p.start
+  | .Short s => s.len
+
+theorem piece_len_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (p : piece.Piece B) :
+    piece.Piece.len inst p = ok (core.num.Usize.saturating_sub p.end p.start) := rfl
+
+theorem short_len_spec (s : byte_stream.octets.Short) :
+    byte_stream.octets.Short.impl.len s = ok s.len := rfl
+
+theorem len_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (s : byte_stream.octets.Octets B) :
+    byte_stream.octets.Octets.len inst s = ok (length s) := by
+  cases s <;> simp [byte_stream.octets.Octets.len, length, piece_len_spec, short_len_spec]
 
 /-- Backing length is independent of a range's current start and end. -/
 def backing {B : Type} (view : B → Slice U8) : byte_stream.octets.Octets B → Nat
