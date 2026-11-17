@@ -3,7 +3,7 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::layout::Int;
-use fictionet_codec::parse::{Be, Borrowed, Seq, Span, byte_at, last_byte};
+use fictionet_codec::parse::{Be, Borrowed, Seq, Span, byte_at, last_byte, rest};
 use fictionet_codec::{Fed, Layout, layout};
 use fictionet_core::{Piece, SM, Source, Time};
 
@@ -310,6 +310,169 @@ pub fn read_mei_request(data: &[u8]) -> Result<MeiRequest, MeiRequestError> {
     Err(MeiRequestError::ReservedMeiType)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum DiagnosticCounter {
+    BusMessage,
+    BusCommunicationError,
+    BusExceptionError,
+    ServerMessage,
+    ServerNoResponse,
+    ServerNak,
+    ServerBusy,
+    BusCharacterOverrun,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DiagnosticSubfunction {
+    ReturnQueryData,
+    RestartCommunications,
+    ReturnDiagnosticRegister,
+    ChangeAsciiInputDelimiter,
+    ForceListenOnly,
+    ClearCountersAndDiagnosticRegister,
+    Counter(DiagnosticCounter),
+    ClearOverrunCounterAndFlag,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DiagnosticRequest {
+    ReturnQueryData(Span),
+    RestartCommunications { clear_log: bool },
+    ReturnDiagnosticRegister,
+    ChangeAsciiInputDelimiter { character: u8 },
+    ForceListenOnly,
+    ClearCountersAndDiagnosticRegister,
+    Counter(DiagnosticCounter),
+    ClearOverrunCounterAndFlag,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DiagnosticRequestError {
+    PduTooLong,
+    LengthMismatch,
+    ReservedSubfunction,
+    IllegalDiagnosticData(DiagnosticSubfunction),
+}
+
+fn diagnostic_subfunction(code: u16) -> Option<DiagnosticSubfunction> {
+    match code {
+        0 => Some(DiagnosticSubfunction::ReturnQueryData),
+        1 => Some(DiagnosticSubfunction::RestartCommunications),
+        2 => Some(DiagnosticSubfunction::ReturnDiagnosticRegister),
+        3 => Some(DiagnosticSubfunction::ChangeAsciiInputDelimiter),
+        4 => Some(DiagnosticSubfunction::ForceListenOnly),
+        10 => Some(DiagnosticSubfunction::ClearCountersAndDiagnosticRegister),
+        11 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::BusMessage,
+        )),
+        12 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::BusCommunicationError,
+        )),
+        13 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::BusExceptionError,
+        )),
+        14 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::ServerMessage,
+        )),
+        15 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::ServerNoResponse,
+        )),
+        16 => Some(DiagnosticSubfunction::Counter(DiagnosticCounter::ServerNak)),
+        17 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::ServerBusy,
+        )),
+        18 => Some(DiagnosticSubfunction::Counter(
+            DiagnosticCounter::BusCharacterOverrun,
+        )),
+        20 => Some(DiagnosticSubfunction::ClearOverrunCounterAndFlag),
+        _ => None,
+    }
+}
+
+fn diagnostic_data(
+    sub: DiagnosticSubfunction,
+    data: &[u8],
+    end: usize,
+) -> Result<DiagnosticRequest, DiagnosticRequestError> {
+    if let DiagnosticSubfunction::ReturnQueryData = sub {
+        if data.len() % 2 == 0 {
+            return Ok(DiagnosticRequest::ReturnQueryData(Span { start: 2, end }));
+        }
+        return Err(DiagnosticRequestError::IllegalDiagnosticData(sub));
+    }
+    if data.len() != 2 {
+        return Err(DiagnosticRequestError::IllegalDiagnosticData(sub));
+    }
+    let first = match byte_at(data, 0) {
+        Some(first) => first,
+        None => return Err(DiagnosticRequestError::IllegalDiagnosticData(sub)),
+    };
+    let second = match byte_at(data, 1) {
+        Some(second) => second,
+        None => return Err(DiagnosticRequestError::IllegalDiagnosticData(sub)),
+    };
+    match sub {
+        DiagnosticSubfunction::RestartCommunications => {
+            if first == 0 && second == 0 {
+                Ok(DiagnosticRequest::RestartCommunications { clear_log: false })
+            } else if first == 0xFF && second == 0 {
+                Ok(DiagnosticRequest::RestartCommunications { clear_log: true })
+            } else {
+                Err(DiagnosticRequestError::IllegalDiagnosticData(sub))
+            }
+        }
+        DiagnosticSubfunction::ChangeAsciiInputDelimiter => {
+            if second == 0 {
+                Ok(DiagnosticRequest::ChangeAsciiInputDelimiter { character: first })
+            } else {
+                Err(DiagnosticRequestError::IllegalDiagnosticData(sub))
+            }
+        }
+        _ => {
+            if first != 0 || second != 0 {
+                return Err(DiagnosticRequestError::IllegalDiagnosticData(sub));
+            }
+            match sub {
+                DiagnosticSubfunction::ReturnDiagnosticRegister => {
+                    Ok(DiagnosticRequest::ReturnDiagnosticRegister)
+                }
+                DiagnosticSubfunction::ForceListenOnly => Ok(DiagnosticRequest::ForceListenOnly),
+                DiagnosticSubfunction::ClearCountersAndDiagnosticRegister => {
+                    Ok(DiagnosticRequest::ClearCountersAndDiagnosticRegister)
+                }
+                DiagnosticSubfunction::Counter(counter) => Ok(DiagnosticRequest::Counter(counter)),
+                DiagnosticSubfunction::ClearOverrunCounterAndFlag => {
+                    Ok(DiagnosticRequest::ClearOverrunCounterAndFlag)
+                }
+                _ => Err(DiagnosticRequestError::IllegalDiagnosticData(sub)),
+            }
+        }
+    }
+}
+
+/// Decode data after the diagnostics function byte. Query payload spans are
+/// relative to this data slice.
+pub fn read_diagnostic_request(data: &[u8]) -> Result<DiagnosticRequest, DiagnosticRequestError> {
+    if data.len() > MAX_PDU - 1 {
+        return Err(DiagnosticRequestError::PduTooLong);
+    }
+    if data.len() < 2 {
+        return Err(DiagnosticRequestError::LengthMismatch);
+    }
+    let mut parser = Int::<u16, Be>::parser();
+    let mut input = Piece::new(Borrowed(data));
+    parser.step(Time(0), &mut input);
+    let code = match parser.next() {
+        Some(Ok(Fed::Last(code))) => code,
+        _ => return Err(DiagnosticRequestError::LengthMismatch),
+    };
+    let sub = match diagnostic_subfunction(code) {
+        Some(sub) => sub,
+        None => return Err(DiagnosticRequestError::ReservedSubfunction),
+    };
+    diagnostic_data(sub, rest(data, 2), data.len())
+}
+
 layout! {
     /// Data after the function byte in a primary-table read request.
     pub struct ReadRange {
@@ -528,6 +691,59 @@ pub fn read_response(
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+
+    #[test]
+    fn diagnostic_requests_check_subfunctions_and_data() {
+        for (code, data) in [
+            (0_u16, &[][..]),
+            (0, &[0xAB, 0xCD][..]),
+            (1, &[0, 0][..]),
+            (1, &[0xFF, 0][..]),
+            (2, &[0, 0][..]),
+            (3, &[0x2C, 0][..]),
+            (4, &[0, 0][..]),
+            (10, &[0, 0][..]),
+            (11, &[0, 0][..]),
+            (12, &[0, 0][..]),
+            (13, &[0, 0][..]),
+            (14, &[0, 0][..]),
+            (15, &[0, 0][..]),
+            (16, &[0, 0][..]),
+            (17, &[0, 0][..]),
+            (18, &[0, 0][..]),
+            (20, &[0, 0][..]),
+        ] {
+            let mut body = code.to_be_bytes().to_vec();
+            body.extend_from_slice(data);
+            assert!(read_diagnostic_request(&body).is_ok());
+        }
+        for code in [5_u16, 9, 19, 21, u16::MAX] {
+            let body = code.to_be_bytes();
+            assert!(matches!(
+                read_diagnostic_request(&body),
+                Err(DiagnosticRequestError::ReservedSubfunction)
+            ));
+        }
+        for body in [
+            &[0, 0, 0xAB][..],
+            &[0, 1, 0, 1][..],
+            &[0, 2, 1, 0][..],
+            &[0, 3, 1, 1][..],
+        ] {
+            assert!(matches!(
+                read_diagnostic_request(body),
+                Err(DiagnosticRequestError::IllegalDiagnosticData(_))
+            ));
+        }
+        assert!(matches!(
+            read_diagnostic_request(&[0]),
+            Err(DiagnosticRequestError::LengthMismatch)
+        ));
+        assert!(matches!(
+            read_diagnostic_request(&[0; 253]),
+            Err(DiagnosticRequestError::PduTooLong)
+        ));
+    }
 
     #[test]
     fn mei_requests_keep_canopen_data_and_check_device_id_codes() {

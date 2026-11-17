@@ -2441,6 +2441,541 @@ def modbus.read_mei_request
                     modbus.MeiRequestError.IllegalReadDevIdCode)
         else ok (core.result.Result.Err modbus.MeiRequestError.ReservedMeiType)
 
+/-- [fictionet_proto_modbus::modbus::DiagnosticCounter]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.DiagnosticCounter where
+| BusMessage : modbus.DiagnosticCounter
+| BusCommunicationError : modbus.DiagnosticCounter
+| BusExceptionError : modbus.DiagnosticCounter
+| ServerMessage : modbus.DiagnosticCounter
+| ServerNoResponse : modbus.DiagnosticCounter
+| ServerNak : modbus.DiagnosticCounter
+| ServerBusy : modbus.DiagnosticCounter
+| BusCharacterOverrun : modbus.DiagnosticCounter
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticCounter}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DiagnosticCounter.Insts.CoreCloneClone.clone
+  (self : modbus.DiagnosticCounter) : Result modbus.DiagnosticCounter := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticCounter}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticCounter.Insts.CoreCloneClone : core.clone.Clone
+  modbus.DiagnosticCounter := {
+  clone := modbus.DiagnosticCounter.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticCounter}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticCounter.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.DiagnosticCounter := {
+  cloneInst := modbus.DiagnosticCounter.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::DiagnosticSubfunction]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.DiagnosticSubfunction where
+| ReturnQueryData : modbus.DiagnosticSubfunction
+| RestartCommunications : modbus.DiagnosticSubfunction
+| ReturnDiagnosticRegister : modbus.DiagnosticSubfunction
+| ChangeAsciiInputDelimiter : modbus.DiagnosticSubfunction
+| ForceListenOnly : modbus.DiagnosticSubfunction
+| ClearCountersAndDiagnosticRegister : modbus.DiagnosticSubfunction
+| Counter : modbus.DiagnosticCounter → modbus.DiagnosticSubfunction
+| ClearOverrunCounterAndFlag : modbus.DiagnosticSubfunction
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticSubfunction}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone
+  (self : modbus.DiagnosticSubfunction) :
+  Result modbus.DiagnosticSubfunction
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticSubfunction}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticSubfunction.Insts.CoreCloneClone : core.clone.Clone
+  modbus.DiagnosticSubfunction := {
+  clone := modbus.DiagnosticSubfunction.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticSubfunction}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticSubfunction.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.DiagnosticSubfunction := {
+  cloneInst := modbus.DiagnosticSubfunction.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::DiagnosticRequest]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.DiagnosticRequest where
+| ReturnQueryData : fictionet_codec.parse.Span → modbus.DiagnosticRequest
+| RestartCommunications : Bool → modbus.DiagnosticRequest
+| ReturnDiagnosticRegister : modbus.DiagnosticRequest
+| ChangeAsciiInputDelimiter : Std.U8 → modbus.DiagnosticRequest
+| ForceListenOnly : modbus.DiagnosticRequest
+| ClearCountersAndDiagnosticRegister : modbus.DiagnosticRequest
+| Counter : modbus.DiagnosticCounter → modbus.DiagnosticRequest
+| ClearOverrunCounterAndFlag : modbus.DiagnosticRequest
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticRequest}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DiagnosticRequest.Insts.CoreCloneClone.clone
+  (self : modbus.DiagnosticRequest) : Result modbus.DiagnosticRequest := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticRequest.Insts.CoreCloneClone : core.clone.Clone
+  modbus.DiagnosticRequest := {
+  clone := modbus.DiagnosticRequest.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticRequest.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.DiagnosticRequest := {
+  cloneInst := modbus.DiagnosticRequest.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::DiagnosticRequestError]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.DiagnosticRequestError where
+| PduTooLong : modbus.DiagnosticRequestError
+| LengthMismatch : modbus.DiagnosticRequestError
+| ReservedSubfunction : modbus.DiagnosticRequestError
+| IllegalDiagnosticData :
+  modbus.DiagnosticSubfunction →
+  modbus.DiagnosticRequestError
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticRequestError}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DiagnosticRequestError.Insts.CoreCloneClone.clone
+  (self : modbus.DiagnosticRequestError) :
+  Result modbus.DiagnosticRequestError
+  := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DiagnosticRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticRequestError.Insts.CoreCloneClone : core.clone.Clone
+  modbus.DiagnosticRequestError := {
+  clone := modbus.DiagnosticRequestError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DiagnosticRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DiagnosticRequestError.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.DiagnosticRequestError := {
+  cloneInst := modbus.DiagnosticRequestError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::diagnostic_subfunction]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.diagnostic_subfunction
+  (code : Std.U16) : Result (Option modbus.DiagnosticSubfunction) := do
+  match code with
+  | 0#uscalar => ok (some modbus.DiagnosticSubfunction.ReturnQueryData)
+  | 1#uscalar => ok (some modbus.DiagnosticSubfunction.RestartCommunications)
+  | 2#uscalar =>
+    ok (some modbus.DiagnosticSubfunction.ReturnDiagnosticRegister)
+  | 3#uscalar =>
+    ok (some modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter)
+  | 4#uscalar => ok (some modbus.DiagnosticSubfunction.ForceListenOnly)
+  | 10#uscalar =>
+    ok (some modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister)
+  | 11#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.BusMessage))
+  | 12#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.BusCommunicationError))
+  | 13#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.BusExceptionError))
+  | 14#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.ServerMessage))
+  | 15#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.ServerNoResponse))
+  | 16#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.ServerNak))
+  | 17#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.ServerBusy))
+  | 18#uscalar =>
+    ok (some (modbus.DiagnosticSubfunction.Counter
+      modbus.DiagnosticCounter.BusCharacterOverrun))
+  | 20#uscalar =>
+    ok (some modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag)
+  | _ => ok none
+
+/-- [fictionet_proto_modbus::modbus::diagnostic_data]:
+    Source: 'protocols/modbus/src/modbus.rs' -/
+def modbus.diagnostic_data
+  (sub : modbus.DiagnosticSubfunction) (data : Slice Std.U8)
+  («end» : Std.Usize) :
+  Result (core.result.Result modbus.DiagnosticRequest
+    modbus.DiagnosticRequestError)
+  := do
+  match sub with
+  | modbus.DiagnosticSubfunction.ReturnQueryData =>
+    let i := Slice.len data
+    let i1 ← i % 2#usize
+    if i1 = 0#usize
+    then
+      ok (core.result.Result.Ok (modbus.DiagnosticRequest.ReturnQueryData
+        { start := 2#usize, «end» }))
+    else
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ReturnQueryData))
+  | modbus.DiagnosticSubfunction.RestartCommunications =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.RestartCommunications))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.RestartCommunications))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.RestartCommunications))
+        | some second =>
+          if first = 0#u8
+          then
+            if second = 0#u8
+            then
+              ok (core.result.Result.Ok
+                (modbus.DiagnosticRequest.RestartCommunications false))
+            else
+              if first = 255#u8
+              then
+                if second = 0#u8
+                then
+                  ok (core.result.Result.Ok
+                    (modbus.DiagnosticRequest.RestartCommunications true))
+                else
+                  ok (core.result.Result.Err
+                    (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                    modbus.DiagnosticSubfunction.RestartCommunications))
+              else
+                ok (core.result.Result.Err
+                  (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                  modbus.DiagnosticSubfunction.RestartCommunications))
+          else
+            if first = 255#u8
+            then
+              if second = 0#u8
+              then
+                ok (core.result.Result.Ok
+                  (modbus.DiagnosticRequest.RestartCommunications true))
+              else
+                ok (core.result.Result.Err
+                  (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                  modbus.DiagnosticSubfunction.RestartCommunications))
+            else
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                modbus.DiagnosticSubfunction.RestartCommunications))
+  | modbus.DiagnosticSubfunction.ReturnDiagnosticRegister =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ReturnDiagnosticRegister))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.ReturnDiagnosticRegister))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.ReturnDiagnosticRegister))
+        | some second =>
+          if first != 0#u8
+          then
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData
+              modbus.DiagnosticSubfunction.ReturnDiagnosticRegister))
+          else
+            if second != 0#u8
+            then
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                modbus.DiagnosticSubfunction.ReturnDiagnosticRegister))
+            else
+              ok (core.result.Result.Ok
+                modbus.DiagnosticRequest.ReturnDiagnosticRegister)
+  | modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter))
+        | some second =>
+          if second = 0#u8
+          then
+            ok (core.result.Result.Ok
+              (modbus.DiagnosticRequest.ChangeAsciiInputDelimiter first))
+          else
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData
+              modbus.DiagnosticSubfunction.ChangeAsciiInputDelimiter))
+  | modbus.DiagnosticSubfunction.ForceListenOnly =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ForceListenOnly))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.ForceListenOnly))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.ForceListenOnly))
+        | some second =>
+          if first != 0#u8
+          then
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData
+              modbus.DiagnosticSubfunction.ForceListenOnly))
+          else
+            if second != 0#u8
+            then
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                modbus.DiagnosticSubfunction.ForceListenOnly))
+            else
+              ok (core.result.Result.Ok
+                modbus.DiagnosticRequest.ForceListenOnly)
+  | modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister))
+        | some second =>
+          if first != 0#u8
+          then
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData
+              modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister))
+          else
+            if second != 0#u8
+            then
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                modbus.DiagnosticSubfunction.ClearCountersAndDiagnosticRegister))
+            else
+              ok (core.result.Result.Ok
+                modbus.DiagnosticRequest.ClearCountersAndDiagnosticRegister)
+  | modbus.DiagnosticSubfunction.Counter counter =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData sub))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData sub))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData sub))
+        | some second =>
+          if first != 0#u8
+          then
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData sub))
+          else
+            if second != 0#u8
+            then
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData sub))
+            else
+              ok (core.result.Result.Ok (modbus.DiagnosticRequest.Counter
+                counter))
+  | modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag =>
+    let i := Slice.len data
+    if i != 2#usize
+    then
+      ok (core.result.Result.Err
+        (modbus.DiagnosticRequestError.IllegalDiagnosticData
+        modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag))
+    else
+      let o ← fictionet_codec.parse.byte_at data 0#usize
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          (modbus.DiagnosticRequestError.IllegalDiagnosticData
+          modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag))
+      | some first =>
+        let o1 ← fictionet_codec.parse.byte_at data 1#usize
+        match o1 with
+        | none =>
+          ok (core.result.Result.Err
+            (modbus.DiagnosticRequestError.IllegalDiagnosticData
+            modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag))
+        | some second =>
+          if first != 0#u8
+          then
+            ok (core.result.Result.Err
+              (modbus.DiagnosticRequestError.IllegalDiagnosticData
+              modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag))
+          else
+            if second != 0#u8
+            then
+              ok (core.result.Result.Err
+                (modbus.DiagnosticRequestError.IllegalDiagnosticData
+                modbus.DiagnosticSubfunction.ClearOverrunCounterAndFlag))
+            else
+              ok (core.result.Result.Ok
+                modbus.DiagnosticRequest.ClearOverrunCounterAndFlag)
+
+/-- [fictionet_proto_modbus::modbus::read_diagnostic_request]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.read_diagnostic_request
+  (data : Slice Std.U8) :
+  Result (core.result.Result modbus.DiagnosticRequest
+    modbus.DiagnosticRequestError)
+  := do
+  let i := Slice.len data
+  let i1 ← modbus.MAX_PDU - 1#usize
+  if i > i1
+  then ok (core.result.Result.Err modbus.DiagnosticRequestError.PduTooLong)
+  else
+    let i2 := Slice.len data
+    if i2 < 2#usize
+    then
+      ok (core.result.Result.Err modbus.DiagnosticRequestError.LengthMismatch)
+    else
+      let parser ←
+        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+      let input ←
+        fictionet_core.piece.Piece.new
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
+      let (_, parser1, _) ←
+        fictionet_codec.parse.Uint.Insts.Fictionet_coreSMU8.step
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
+          fictionet_codec.U16.Insts.Fictionet_codecParseNumber
+          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser
+          0#u64 input
+      let (o, _) ←
+        fictionet_codec.parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next
+          parser1
+      match o with
+      | none =>
+        ok (core.result.Result.Err
+          modbus.DiagnosticRequestError.LengthMismatch)
+      | some r =>
+        match r with
+        | core.result.Result.Ok f =>
+          match f with
+          | fictionet_codec.parse.Fed.More _ =>
+            ok (core.result.Result.Err
+              modbus.DiagnosticRequestError.LengthMismatch)
+          | fictionet_codec.parse.Fed.Last code =>
+            let o1 ← modbus.diagnostic_subfunction code
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err
+                modbus.DiagnosticRequestError.ReservedSubfunction)
+            | some sub =>
+              let s ← fictionet_codec.parse.rest data 2#usize
+              let i3 := Slice.len data
+              modbus.diagnostic_data sub s i3
+        | core.result.Result.Err _ =>
+          ok (core.result.Result.Err
+            modbus.DiagnosticRequestError.LengthMismatch)
+
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRange}::CODEC::At]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
