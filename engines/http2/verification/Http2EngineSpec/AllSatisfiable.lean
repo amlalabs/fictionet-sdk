@@ -28,6 +28,7 @@ structure AllObligations : Prop where
         content := fun other => if other = id then [] else s.view.content other }
   deliveryAndRetirement : Runs.RetirementRun
   terminalRetirement : Runs.TerminalRetirementRun
+  bufferedDelivery : Runs.ClosedBodyRetirementRun
 
 theorem all_obligations : AllObligations where
   engine := model_obligations
@@ -38,6 +39,7 @@ theorem all_obligations : AllObligations where
   retirement := model_obligations.retire
   deliveryAndRetirement := Runs.retires_delivered_stream
   terminalRetirement := Runs.terminal_block_retires
+  bufferedDelivery := Runs.completed_content_survives_close
 
 namespace Runs
 

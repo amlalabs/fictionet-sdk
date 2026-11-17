@@ -190,6 +190,69 @@ theorem failed_transport_retires_content :
     (model.step bodyFailedQuiet (.retire 1)).2.view.content 1 = [] := by
   decide +kernel
 
+/-- Both wire directions finish before the application reads the buffered
+    content. A normal transport close does not turn that content into an error. -/
+noncomputable def closedBodyAwaiting : Model :=
+  model.run bodyBuffered [
+    .receive (.data 1 true none []) none, .sendHeaders 1 true responseFields,
+    .receive (.goaway 0 .noError []) none, .drainEvent, .finish,
+    .drainWire, .drainWire, .drainWire]
+
+/-- The former terminal branch admitted cleanup without checking delivery or
+    failure, once output and field work had drained. -/
+def formerClosedReady (s : State) (id : Nat) : Bool :=
+  0 < id && id ≤ (if Local s.engine id then s.engine.localHigh else s.engine.remoteHigh) &&
+    (s.engine.streams id).state != .idle && s.engine.transportClosed &&
+    s.wire.isEmpty && s.events.isEmpty && s.processFields.isEmpty &&
+    s.fragments.isEmpty && s.engine.block.isNone
+
+noncomputable def formerClosedBodyState : State :=
+  { closedBodyAwaiting.view with
+    engine := Put closedBodyAwaiting.view.engine 1 {}
+    content := fun id => if id = 1 then [] else closedBodyAwaiting.view.content id }
+
+theorem former_closed_body_drop :
+    closedBodyAwaiting.view.engine.failure = none ∧
+    (closedBodyAwaiting.view.engine.streams 1).failed = false ∧
+    formerClosedReady closedBodyAwaiting.view 1 = true ∧
+    closedBodyAwaiting.view.content 1 = [1, 2, 3] ∧
+    formerClosedBodyState.content 1 = [] := by
+  decide +kernel
+
+/-- Every permitted implementation must retain the content when retirement is
+    premature; no receiver choice can silently turn it into an empty buffer. -/
+theorem fixed_retire_rejects_data_loss :
+    ¬ Http2Spec.Interface.Step closedBodyAwaiting.view (.retire 1) formerClosedBodyState := by
+  intro ⟨options, step⟩
+  have kept := retirement_waits options closedBodyAwaiting.view 1 (by decide +kernel)
+  have same := congrArg (fun state => state.content 1) (step.symm.trans kept)
+  have received : closedBodyAwaiting.view.content 1 = [1, 2, 3] := by decide +kernel
+  have dropped : formerClosedBodyState.content 1 = [] := by simp [formerClosedBodyState]
+  rw [dropped, received] at same
+  cases same
+
+noncomputable def closedBodyDelivered : Model :=
+  (model.step closedBodyAwaiting (.deliver 1 3)).2
+
+noncomputable def closedBodyNotified : Model :=
+  model.run closedBodyDelivered [.endStream 1, .closed 1, .drainEvent, .drainEvent, .drainEvent]
+
+/-- Completed content remains readable after a healthy transport close. Only
+    after delivery and the end/closed notices drain does retirement remove it. -/
+def ClosedBodyRetirementRun : Prop :=
+    closedBodyAwaiting.view.engine.transportClosed = true ∧
+    retirable closedBodyAwaiting.view 1 = false ∧
+    (model.step closedBodyAwaiting (.retire 1)).2.view.content 1 = [1, 2, 3] ∧
+    model.event closedBodyDelivered = some ⟨.data 1 3, none, [1, 2, 3]⟩ ∧
+    retirable closedBodyNotified.view 1 = true ∧
+    (model.step closedBodyNotified (.retire 1)).1 = true ∧
+    (model.step closedBodyNotified (.retire 1)).2.view.engine.streams 1 = ({} : Stream) ∧
+    (model.step closedBodyNotified (.retire 1)).2.view.content 1 = []
+
+theorem completed_content_survives_close : ClosedBodyRetirementRun := by
+  unfold ClosedBodyRetirementRun
+  decide +kernel
+
 /-- A peer GOAWAY is followed by a late, incomplete field block on the
     completed request. A local finish may close the connection at this point. -/
 noncomputable def closedBlockStarted : Model :=
@@ -345,6 +408,9 @@ theorem retired_stream_processes_fields :
 #print axioms retirement_rejects_former_state
 #print axioms reset_stream_retires_after_race
 #print axioms failed_transport_retires_content
+#print axioms former_closed_body_drop
+#print axioms fixed_retire_rejects_data_loss
+#print axioms completed_content_survives_close
 #print axioms former_finish_retains_block
 #print axioms fixed_finish_rejects_former
 #print axioms terminal_block_retires
