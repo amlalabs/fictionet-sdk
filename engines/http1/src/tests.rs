@@ -1288,6 +1288,48 @@ fn a_server_checks_the_retained_upgrade_offer() {
     }
 }
 
+/// A 205 cannot promise nonempty fixed-length content (RFC 9110 15.3.6).
+/// Refusal leaves the pending exchange available for a valid empty 205.
+#[test]
+fn a_205_refuses_nonzero_fixed_length_before_starting_the_response() {
+    let mut pair = Pair::new(1);
+    pair.ask("GET", "/reset", &pairs(&[("Host", "h")]), &Body::None);
+    pair.settle();
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(vec![b"x".to_vec()]),
+        BodyKind::Length(1),
+    ));
+    pair.settle();
+    assert_eq!(pair.server.seen.last(), Some(&Seen::Refused("invalid")));
+    assert!(
+        !pair
+            .client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { .. }))
+    );
+    pair.server.commands.0.push_back(response(
+        205,
+        &Vec::new(),
+        &Body::Fixed(Vec::new()),
+        BodyKind::Length(0),
+    ));
+    pair.settle();
+    assert!(
+        pair.client
+            .seen
+            .iter()
+            .any(|event| matches!(event, Seen::Response { status: 205, .. }))
+    );
+    assert!(pair.client.seen.contains(&Seen::End {
+        number: 0,
+        trailers: Vec::new()
+    }));
+    assert!(content_of(&pair.client.seen, 0).is_empty());
+}
+
 /// RFC 9110 9.3.6: a 2xx to CONNECT makes the connection a tunnel, and
 /// the octets after the head go to its next owner unread.
 #[test]
