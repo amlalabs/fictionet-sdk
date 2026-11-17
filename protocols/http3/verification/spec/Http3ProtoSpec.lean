@@ -1388,9 +1388,12 @@ def Frame.dataLen : Frame → Nat
 
 /-! ## Interface: the codec as the engine uses it
 
-Below the codec are the octets of QUIC streams (RFC 9000 Section 2). Above
-it is the HTTP/3 engine (`Http3EngineSpec`), whose adapter calls the codec
-and the QPACK codec (`Qpack.Interface`). A codec is five calls (`Codec`).
+Below the codec are ordered stream octets. The network binding uses QUIC
+(RFC 9000 Section 2). Above it is the HTTP/3 engine (`Http3EngineSpec`).
+`Codec` gives five whole-input mathematical meanings. The runtime parser
+interface is `Streaming.VarintReader` and `Streaming.FrameReader` in the
+`Http3Streaming` module.
+It does not require retaining an entire frame or its accumulated DATA.
 
 * Receive. A peer's unidirectional stream starts with its type, and a push
   stream then has its push ID, each one variable-length integer
@@ -1404,12 +1407,14 @@ and the QPACK codec (`Qpack.Interface`). A codec is five calls (`Codec`).
   unidirectional stream this endpoint opens as `EncodesUniHeader` allows.
   Each write returns octets whenever some encoding exists.
 
-`CodecObligations`, at the end, is what a codec implementation proves. -/
+`CodecObligations` constrains the whole-input view. The incremental interfaces
+have concrete state, result transfer, source suffix, and chunking obligations.
+Their completed runs recover these same whole-input meanings. -/
 
 namespace Interface
 
-/-- A codec's calls. Rust: `ReadStreamHeader`, `ReadFrame` and the frame
-and stream header writers the engine's adapter calls. -/
+/-- Whole-input meanings. A streaming implementation uses a ghost completed
+trace to expose this view, not a runtime whole-frame buffer. -/
 structure Codec where
   /-- Read one variable-length integer: a stream type or a push ID. -/
   readVarint : Bytes → Option (Nat × Bytes)
@@ -1488,7 +1493,8 @@ example : (decodeVarint [0x01, 0x00]).bind (fun p => decodeVarint p.2) = some (0
 
 /-! ### Obligations -/
 
-/-- What a codec implementation proves. -/
+/-- What the whole-input codec view proves. Runtime streaming also discharges
+its concrete incremental obligations and completion bridges. -/
 structure CodecObligations (c : Codec) : Prop where
   /-- Variable-length integers are read as RFC 9000 Section 16 states. -/
   readVarint : ∀ b, c.readVarint b = decodeVarint b
