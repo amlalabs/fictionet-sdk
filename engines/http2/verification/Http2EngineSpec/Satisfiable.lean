@@ -1567,7 +1567,8 @@ structure Model where
   limits : Limits
 
 noncomputable def Model.read (mo : Model) (bs : Bytes) : Option (Input × Nat) :=
-  if MagicRejected mo.view bs then some (.decoderError .protocolError, Http2.clientMagic.length)
+  if MagicRejected mo.view bs then
+    some (.decoderError .protocolError, min bs.length Http2.clientMagic.length)
   else match Http2.splitFrame (bs.drop (magicLength mo.view)) with
     | none => none
     | some (h, p, _) =>
@@ -1625,6 +1626,29 @@ theorem parseHeader_rest (xs : Bytes) (h : Http2.FrameHeader) (rest : Bytes)
     obtain ⟨-, rfl⟩ := hp
     rfl
   · cases hp
+
+theorem parseHeader_length (xs : Bytes) (h : Http2.FrameHeader) (rest : Bytes)
+    (hp : Http2.parseHeader xs = some (h, rest)) : 9 ≤ xs.length := by
+  unfold Http2.parseHeader at hp
+  split at hp
+  · simp
+  · cases hp
+
+theorem splitFrame_length (xs : Bytes) (h : Http2.FrameHeader) (p r : Bytes)
+    (hs : Http2.splitFrame xs = some (h, p, r)) : 9 + h.length ≤ xs.length := by
+  unfold Http2.splitFrame at hs
+  split at hs
+  · cases hs
+  · rename_i h' rest hp
+    have h9 := parseHeader_length xs _ rest hp
+    have hr := parseHeader_rest xs _ rest hp
+    split at hs
+    · rename_i hl
+      simp only [Option.some.injEq, Prod.mk.injEq] at hs
+      obtain ⟨rfl, -, -⟩ := hs
+      rw [hr, List.length_drop] at hl
+      omega
+    · cases hs
 
 theorem splitFrame_rest (xs : Bytes) (h : Http2.FrameHeader) (p r : Bytes)
     (hs : Http2.splitFrame xs = some (h, p, r)) : r = xs.drop (9 + h.length) := by
@@ -1767,7 +1791,10 @@ theorem model_obligations : Obligations model where
       refine ⟨h, decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p,
         match decodeAt (ReceiveLimits s.view.engine).maxFrameSize h p with
         | .ok f => (decodeResult s.limits s.dec s.view f).2
-        | .error _ => s.dec, hn.symm, Or.inl ⟨p, ?_, decodeAt_allowed _ h p⟩, ?_, ?_⟩
+        | .error _ => s.dec, ⟨?_, Or.inl ⟨p, hn.symm, ?_, decodeAt_allowed _ h p⟩⟩, ?_, ?_⟩
+      · have := splitFrame_length _ h p rest hsplit
+        rw [List.length_drop] at this
+        omega
       · rw [hsplit, ← hn, hrest, List.drop_drop, Nat.add_assoc]
       · rw [← hl]
         revert hin
@@ -1843,10 +1870,10 @@ waits (RFC 9113 §3.4, §4.1). -/
 theorem server_waits_for_preface : model.read server0 (clientPreface.take 10) = none := by
   decide +kernel
 
-/-- `magic`: an HTTP/1.1 request line is an invalid connection preface, read as a
+connection PROTOCOL_ERROR that consumes the 16 octets supplied (RFC 9113 §3.4). -
 connection PROTOCOL_ERROR (RFC 9113 §3.4). -/
 theorem server_rejects_http1 :
-    model.read server0 (ascii "GET / HTTP/1.1\r\n") = some (.decoderError .protocolError, 24) := by
+    model.read server0 (ascii "GET / HTTP/1.1\r\n") = some (.decoderError .protocolError, 16) := by
   decide +kernel
 
 

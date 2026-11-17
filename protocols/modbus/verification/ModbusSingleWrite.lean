@@ -63,7 +63,7 @@ theorem read_single_write_reads (function : modbus.SingleWriteFunction) (sl : Sl
       rw [hp, bind_ok]
       have hr := ModbusReadRange.range_reads s hs
       have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
       obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser RL).pull_from hr.lawful
         .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
       have hstep : layout.Record.Insts.Fictionet_coreSMU8.step RF
