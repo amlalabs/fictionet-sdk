@@ -1509,7 +1509,7 @@ def promiseFields (c : Config) (s : Connection) (parent push : Nat)
     old.map (fun f => (f.«name», f.value)) ≠ raw.map (fun f => (f.«name», f.value)) then connectionError s .general
   else if ∃ maximum, (settingsValues c.localSettings).fields = some maximum ∧ maximum < fieldSize raw then
     cancelStream c s parent .message
-  else if ¬ RequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
+  else if ¬ ReceivingRequestFields fs c.http.mandatoryAuthority then cancelStream c s parent .message
   else
     let usable := decide (PushRequest c fs ∧
       (∀ maximum, (settingsValues c.localSettings).fields = some maximum → fieldSize raw ≤ maximum) ∧
@@ -3050,9 +3050,15 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (ready : SectionCompleteReady s id (completedPeerSection head limits bytes)) :
       CoreStep c s (.sectionComplete id (completedPeerSection head limits bytes) duplicates excess repair)
         (receiveSectionComplete c s id (completedPeerSection head limits bytes) duplicates excess repair)
-  | sectionTooLarge (s : Connection) (id minimum : Nat)
-      (ready : SectionTooLargeReady c s id minimum) :
-      CoreStep c s (.sectionTooLarge id minimum) (receiveSectionTooLarge c s id)
+  /-- Refusal is justified by an actually parsed representation prefix.
+  These source octets are ghost evidence and are not retained. RFC 9114
+  sections 4.2.2 and 10.5.1; RFC 9204 sections 4.5 and 7.3. -/
+  | sectionTooLarge (s : Connection) (id : Nat) (limits : Qpack.Limits)
+      (bytes : Bytes) (lines : List Rep) (lengthBound : VarInt bytes.length)
+      (parsed : Qpack.Interface.readReps limits bytes = .ok lines)
+      (ready : SectionTooLargeReady c s id (lines.map representationMinimum).sum) :
+      CoreStep c s (.sectionTooLarge id (lines.map representationMinimum).sum)
+        (receiveSectionTooLarge c s id)
   | dataChunk (s : Connection) (id : Nat) (bytes : Bytes) (lengthBound : VarInt bytes.length)
       (source : ∃ row, s.streams id = some row ∧ FramedSource row) (ready : DataReady s id) :
       CoreStep c s (.dataChunk id bytes) (receiveFrame c s id (.data bytes) false false false)

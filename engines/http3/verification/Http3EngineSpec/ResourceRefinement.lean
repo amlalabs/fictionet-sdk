@@ -29,9 +29,7 @@ theorem oversized_fields_protocol (connection : Http3Spec.ConnState)
       (Http3Spec.messageFrame connection kind message reject stream raw (protocolFields fields)).may := by
   unfold Http3Spec.messageFrame
   rcases type with type | type
-  all_goals
-    repeat' split
-    all_goals simp_all [Http3Spec.errIf, protocol_field_size, List.mem_append]
+  all_goals simp_all [Http3Spec.errIf, protocol_field_size, List.mem_append]
 
 #print axioms protocol_field_size
 #print axioms oversized_fields_protocol

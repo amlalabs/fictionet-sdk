@@ -94,6 +94,9 @@ def SectionPiecesParsed : Event → Prop
       Qpack.Interface.readPrefix limits bytes = .ok (pfx, [])
   | .sectionComplete _ sec _ _ _ => ∃ limits bytes,
       Qpack.Interface.readReps limits bytes = .ok sec.lines
+  | .sectionTooLarge _ minimum => ∃ limits bytes lines,
+      VarInt bytes.length ∧ Qpack.Interface.readReps limits bytes = .ok lines ∧
+      minimum = (lines.map representationMinimum).sum
   | _ => True
 
 theorem core_section_pieces_parsed {c : Config} {before after : Connection} {event : Event}
@@ -112,6 +115,8 @@ theorem core_section_pieces_parsed {c : Config} {before after : Connection} {eve
     cases result : Qpack.Interface.readReps limits bytes with
     | error fault => simp [result, Except.toOption] at decoded
     | ok lines => rfl
+  case sectionTooLarge stream limits bytes lines bounded parsed ready =>
+    exact ⟨limits, bytes, lines, bounded, parsed, rfl⟩
 
 theorem step_section_pieces_parsed {c : Config} {before after : Connection} {event : Event}
     (step : Step c before event after) : SectionPiecesParsed event := by
