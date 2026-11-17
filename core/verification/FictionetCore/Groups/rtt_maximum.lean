@@ -32,7 +32,8 @@ def rtt.maximum (a : Std.U128) (b : Std.U128) : Result Std.U128 := do
   else ok a
 
 /-- [fictionet_core::rtt::quic::{fictionet_core::rtt::quic::Quic}::base_pto]:
-    Source: 'core/src/rtt/quic.rs' -/
+    Source: 'core/src/rtt/quic.rs'
+    Visibility: public -/
 def rtt.quic.Quic.base_pto
   (self : rtt.quic.Quic) (cfg : rtt.quic.Config) (space : rtt.quic.Space)
   (confirmed : Bool) (cap : Std.U64) :

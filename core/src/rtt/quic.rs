@@ -310,7 +310,8 @@ impl Quic {
         before
     }
 
-    fn base_pto(&self, cfg: &Config, space: Space, confirmed: bool, cap: u64) -> u128 {
+    /// The unbacked period for recovery observers and persistent-congestion rules.
+    pub fn base_pto(&self, cfg: &Config, space: Space, confirmed: bool, cap: u64) -> u128 {
         let base =
             self.smoothed as u128 + maximum(4 * self.variation as u128, cfg.granularity as u128);
         let application = matches!(space, Space::Application);
