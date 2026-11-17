@@ -27,19 +27,16 @@ theorem header_spec (sl : Slice U8) :
           CodecMeaning.Parts.uintStart U8 1#usize,
           CodecMeaning.Parts.uintStart U16 2#usize, ()), none⟩, ?_⟩
       show layout.Record.new _ = _
-      unfold layout.Record.new
-      rw [LinkArpHeader.header_parts, bind_ok]
-      erw [LinkArpHeader.header_shape.nothing]
-      simp only [bind_ok]
+      exact record_new _ _ _ LinkArpHeader.header_parts LinkArpHeader.header_shape.nothing
     have hs' : arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.parser = ok s := hs
     rw [hs', bind_ok]
     have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
         ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-      simp [fictionet_core.piece.Piece.new, parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref]
+      exact piece_new _ sl sl (borrowed_as_ref sl)
     rw [hp, bind_ok]
     have hr := LinkArpHeader.header_reads s hs
     have hfifo := piece_fifo (fun s : Slice U8 => s)
-      parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun _ => rfl)
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
     obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HeaderLayout).pull_from hr.lawful
       .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
     have hstep : layout.Record.Insts.Fictionet_coreSMU8.step
