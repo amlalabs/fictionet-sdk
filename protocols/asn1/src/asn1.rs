@@ -288,17 +288,21 @@ impl GetHeader {
                 {
                     return Err(Error::Indefinite);
                 }
-                if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
-                    return Err(Error::TooLong);
-                }
-                self.phase = 3;
-                Ok(Some(Header {
-                    tag: self.tag,
-                    length,
-                }))
+                self.finish_header(length)
             }
             _ => Ok(None),
         }
+    }
+
+    fn finish_header(&mut self, length: Length) -> Result<Option<Header>, Error> {
+        if matches!(length, Length::Definite(n) if n > MAX_INPUT) {
+            return Err(Error::TooLong);
+        }
+        self.phase = 3;
+        Ok(Some(Header {
+            tag: self.tag,
+            length,
+        }))
     }
 }
 impl fictionet_codec::parse::Bytewise for GetHeader {
@@ -331,6 +335,23 @@ impl Source<Result<Fed<Header>, Error>> for GetHeader {
         self.out.take()
     }
 }
+
+fn class_label(class: Class) -> &'static str {
+    match class {
+        Class::Universal => "universal",
+        Class::Application => "application",
+        Class::ContextSpecific => "context_specific",
+        Class::Private => "private",
+    }
+}
+
+fn length_value(length: Length) -> ViewValue<'static> {
+    match length {
+        Length::Definite(n) => ViewValue::Number(n as u128),
+        Length::Indefinite => ViewValue::Word("indefinite"),
+    }
+}
+
 impl Parse for GetHeader {
     type Out = Header;
     type Error = Error;
@@ -349,12 +370,7 @@ impl Parse for GetHeader {
         view.field(
             Name::Is("class"),
             place.at,
-            ViewValue::Word(match found.tag.class {
-                Class::Universal => "universal",
-                Class::Application => "application",
-                Class::ContextSpecific => "context_specific",
-                Class::Private => "private",
-            }),
+            ViewValue::Word(class_label(found.tag.class)),
         );
         view.field(
             Name::Is("constructed"),
@@ -366,14 +382,7 @@ impl Parse for GetHeader {
             place.at,
             ViewValue::Number(u128::from(found.tag.number)),
         );
-        view.field(
-            Name::Is("length"),
-            place.at,
-            match found.length {
-                Length::Definite(n) => ViewValue::Number(n as u128),
-                Length::Indefinite => ViewValue::Word("indefinite"),
-            },
-        );
+        view.field(Name::Is("length"), place.at, length_value(found.length));
         view.close();
     }
 }
