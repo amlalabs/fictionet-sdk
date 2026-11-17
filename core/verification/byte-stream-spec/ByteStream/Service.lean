@@ -1266,4 +1266,3 @@ theorem Obligations.history {i : Implementation} (h : Obligations i) {cfg : Conf
 #print axioms Obligations.history
 
 end ByteStream.Service
-
