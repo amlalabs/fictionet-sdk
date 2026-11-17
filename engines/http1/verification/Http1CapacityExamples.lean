@@ -188,8 +188,9 @@ private theorem client_can_send (cfg : Config) (facts : ApplicationFacts) :
 theorem local_pressure_is_busy {σ ε : Type} (facts : ApplicationFacts)
     (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
     Interface.RefusalOk smallConfig facts sf enc writing (clientHead smallConfig)
-      (.app (.request request .none false)) (Interface.Submission.busy : Interface.Submission σ) := by
-  refine ⟨rfl, ?_, ?_⟩
+      (.app (.request request .none false))
+      (Interface.Submission.busy (.app (.request request .none false)) : Interface.Submission σ) := by
+  refine ⟨rfl, rfl, ?_, ?_⟩
   · exact ⟨_, _, .move _ _ _ rfl (.clientRequest _ _ _ _ (client_can_send _ _))⟩
   · rintro ⟨o, t, ht, hf⟩
     cases ht with
@@ -209,8 +210,9 @@ theorem outlets_admitted (cfg : Config) (facts : ApplicationFacts) (s : State)
 theorem legal_pipeline_is_blocked {σ ε : Type} (facts : ApplicationFacts)
     (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
     Interface.RefusalOk smallConfig facts sf enc writing (pipeline 1)
-      (.requestHead request .none) (Interface.Submission.blocked : Interface.Submission σ) := by
-  refine ⟨rfl, ⟨_, _, pipeline_step smallConfig facts 1⟩, ?_⟩
+      (.requestHead request .none)
+      (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
+  refine ⟨rfl, rfl, ⟨_, _, pipeline_step smallConfig facts 1⟩, ?_⟩
   exact pipeline_full smallConfig facts 1 (by decide)
 
 /-- An empty receiver cannot use pressure as a reason to refuse its first
@@ -218,13 +220,41 @@ legal head. This rejects a provider that reports blocked unconditionally. -/
 theorem first_head_cannot_be_blocked {σ ε : Type} (facts : ApplicationFacts)
     (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
     ¬ Interface.RefusalOk smallConfig facts sf enc writing (pipeline 0)
-      (.requestHead request .none) (Interface.Submission.blocked : Interface.Submission σ) := by
-  rintro ⟨_, _, hn⟩
+      (.requestHead request .none)
+      (Interface.Submission.blocked (.requestHead request .none) : Interface.Submission σ) := by
+  rintro ⟨_, _, _, hn⟩
   exact hn ⟨_, _, pipeline_admitted smallConfig facts 0 (by decide) (by decide)⟩
 
 /-- Pressure cannot turn a rejected pull into an accepted call. -/
-theorem blocked_does_not_take {σ : Type} :
-    (Interface.Submission.blocked : Interface.Submission σ).isAccepted = false := rfl
+theorem blocked_does_not_take {σ : Type} (input : Input) :
+    (Interface.Submission.blocked input : Interface.Submission σ).isAccepted = false := rfl
+
+/-- The identity of every refused input is part of the contract, rather
+than an assumption about an unobserved value held by the caller. -/
+theorem refused_input_is_returned {σ ε : Type} (cfg : Config) (facts : ApplicationFacts)
+    (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε)
+    (s : State) (input : Input) (answer : Interface.Submission σ)
+    (h : Interface.RefusalOk cfg facts sf enc writing s input answer)
+    (hn : answer.isAccepted = false) : answer.returned = some input := by
+  cases answer <;> simp_all [Interface.Submission.isAccepted, Interface.Submission.returned,
+    Interface.RefusalOk]
+
+theorem wrong_busy_return_rejected {σ ε : Type} (facts : ApplicationFacts)
+    (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε) :
+    ¬ Interface.RefusalOk smallConfig facts sf enc writing (clientHead smallConfig)
+      (.app (.request request .none false))
+      (Interface.Submission.busy .drive : Interface.Submission σ) := by
+  intro h
+  cases h.1
+
+theorem wrong_content_return_rejected {σ ε : Type} (cfg : Config) (facts : ApplicationFacts)
+    (sf : Interface.SendFacts) (enc : Http1Spec.Interface.Encoder ε) (writing : Option ε)
+    (s : State) :
+    ¬ Interface.RefusalOk cfg facts sf enc writing s (.content (bytes "abc"))
+      (Interface.Submission.blocked (.content (bytes "xyz")) : Interface.Submission σ) := by
+  intro h
+  have he := Input.content.inj h.1
+  exact (by decide : bytes "xyz" ≠ bytes "abc") he
 
 #print axioms pipeline_fits_iff
 #print axioms pipeline_admitted
@@ -236,6 +266,9 @@ theorem blocked_does_not_take {σ : Type} :
 #print axioms first_head_cannot_be_blocked
 #print axioms local_pressure_is_busy
 #print axioms outlets_admitted
+#print axioms refused_input_is_returned
+#print axioms wrong_busy_return_rejected
+#print axioms wrong_content_return_rejected
 
 /-! RFC 9110 5.6.7, 6.6.1: clock configuration cannot make a mandatory
 generated response use a malformed Date or suppress an available clock. -/
