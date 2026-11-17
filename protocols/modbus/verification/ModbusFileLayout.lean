@@ -253,7 +253,7 @@ theorem laws_spec (i : Nat) (f : Field error.Flaw Seen Parts)
     | exact u8_reads ModbusHeader.byteStart u8_parser
     | exact u16_be_reads ModbusHeader.wordStart int16_be_parser
     | (intro l v n rest h; simp only [uintReads] at h; split_ifs at h)
-    | exact ⟨.nothing, by simp [uintReads]⟩
+    | exact Or.inl ⟨.nothing, by simp [uintReads]⟩
     | (intro v b; exact u8_shifted v b)
     | (intro v b; exact int16_shifted parse.Be.Insts.Fictionet_codecParseEndian v b)
     | (intro e; simp only [into_from, uint_flaw_from, bind_ok]; exact from_same _ _)
@@ -285,29 +285,42 @@ theorem shape : Shape FW fields value Refusals.flaw nothing where
   value := value_spec
   long := rfl
 
-theorem parser_spec : ∃ s, (FL).parser = ok s := by
-  refine ⟨⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
-    (ModbusHeader.byteStart, ModbusHeader.wordStart, ModbusHeader.wordStart,
-      ModbusHeader.wordStart, ()), none⟩, ?_⟩
-  exact record_new FF _ _ parts_spec shape.nothing
+theorem parser_spec : ∃ s, (FL).parser = ok s := shape.new_total
 
 def start : layout.Record modbus.FileReadSub error.Flaw Seen Parts :=
   ⟨0#usize, 0#usize, 0#usize, 0#usize, nothing,
     (ModbusHeader.byteStart, ModbusHeader.wordStart, ModbusHeader.wordStart,
       ModbusHeader.wordStart, ()), none⟩
 
-theorem parser_start : (FL).parser = ok start :=
-  record_new FF _ _ parts_spec shape.nothing
+/-- Construction settles nothing: the first field, the reference type,
+waits for its byte. -/
+theorem parser_start : (FL).parser = ok start := by
+  obtain ⟨pt, hpt, hstart⟩ := shape.parts
+  rw [parts_spec, Result.ok.injEq] at hpt
+  subst hpt
+  obtain ⟨f, hf⟩ : ∃ f, fields[0]? = some f := ⟨_, rfl⟩
+  have ho : Open fields start 0 f [] :=
+    ⟨hf, rfl, rfl, fun j g hg _ => hstart j g hg, by
+      simp only [start]
+      rw [hstart 0 f hf]
+      simp [Parser.feed, CodecInputProofs.feed], rfl⟩
+  obtain ⟨d, hd, _⟩ := shape.done
+  have hf' : f = reference := by simpa [fields] using hf.symm
+  subst hf'
+  have hw : reference.parser.full (reference.get start.parts) = false := by
+    simp only [start]; rw [hstart 0 reference hf]
+    rfl
+  have hs := shape.settle_waits start 0 reference [] ho rfl
+    (shape.waits_next start 0 reference [] ho hw)
+  show layout.Record.new FF = _
+  rw [record_new FF _ _ parts_spec shape.nothing]
+  exact settle_pending_of FF d start start hd (Or.inl hs)
 
+/-- Reset settles the parts' constructors again, as construction does. -/
 theorem parser_reset (s : layout.Record modbus.FileReadSub error.Flaw Seen Parts) :
     layout.Record.Insts.Fictionet_codecParseParse.reset FW s = ok start := by
-  unfold layout.Record.Insts.Fictionet_codecParseParse.reset
-  have hn : (FW).FieldsInst.NOTHING = ok (nothing : Seen) := nothing_spec
-  have hr : (FW).FieldsInst.PartsInst.reset s.parts =
-      ok ((ModbusHeader.byteStart, ModbusHeader.wordStart, ModbusHeader.wordStart,
-        ModbusHeader.wordStart, ()) : Parts) := parts_reset_spec s.parts
-  rw [hn, bind_ok, hr, bind_ok]
-  rfl
+  rw [record_reset FW s _ nothing (parts_reset_spec s.parts) parts_spec nothing_spec]
+  exact parser_start
 
 theorem parser_reads (s : layout.Record modbus.FileReadSub error.Flaw Seen Parts)
     (hs : (FL).parser = ok s) :
