@@ -48,6 +48,8 @@ public import FictionetCore.Groups.domain_names_ServerName_Insts_Fictionet_coreD
 public import FictionetCore.Groups.domain_names_sni_payload_valid
 public import FictionetCore.Groups.domain_names_hex
 public import FictionetCore.Groups.domain_names_reg_name_character
+public import FictionetCore.Groups.domain_names_certificate_label_match
+public import FictionetCore.Groups.domain_names_PresentedIdentifiers
 public import FictionetCore.Groups.entropy_Generator
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_quarter_round

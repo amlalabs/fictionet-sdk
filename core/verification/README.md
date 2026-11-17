@@ -87,6 +87,10 @@ and every Lean package that requires it.
 - `DomainNameUri.lean`: registered-name syntax, complete percent triplets and
   case-only registered-name comparison. `DomainNameUriFacts.lean` states the
   specification's scanner recurrence without importing translated code.
+- `DomainNameMatch.lean`: certificate DNS-ID matching under the whole-leftmost
+  wildcard policy and Common Name fallback gated by identifier presence.
+  `DomainNameMatchFacts.lean` proves the label-by-label matcher equals the
+  spec's `dnsIdMatch` without importing translated code.
 - `Timers.lean`: one theorem per translated function of `core/src/timers.rs`
   and `timers_refines`: the translated `TimerTable` meets
   `TimersSpec.RequiredRefinementAtEveryCapacity` (the spec package in
