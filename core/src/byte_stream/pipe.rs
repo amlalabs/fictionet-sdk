@@ -193,6 +193,11 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
             return Some(Event::Closed);
         }
         if !self.failed {
+            let own = &mut self.ways[out];
+            if own.sealed & !own.finished & own.writes.is_empty() {
+                own.finished = true;
+                return Some(Event::WriteFinished);
+            }
             let w = &mut self.ways[inn];
             if let Some(span) = w.writes.pop() {
                 return Some(Event::Data { span });
@@ -200,11 +205,6 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
             if w.sealed & !w.ended {
                 w.ended = true;
                 return Some(Event::Ended(ReceiveEnd::Normal));
-            }
-            let w = &mut self.ways[out];
-            if w.sealed & !w.finished & w.writes.is_empty() {
-                w.finished = true;
-                return Some(Event::WriteFinished);
             }
         }
         None
@@ -572,6 +572,29 @@ mod tests {
         assert!(p.holds(true));
         assert!(matches!(p.give(true), Some(Event::Data { .. })));
         assert!(p.room(false));
+    }
+
+    #[test]
+    fn send_completion_is_not_starved_by_receive_traffic() {
+        for end in [false, true] {
+            let mut p = Pipe::new(8, 4, 8).unwrap();
+            write(&mut p, end, &[1; 4]);
+            assert!(p.take(end, Command::FinishWrite).is_ok());
+            assert!(matches!(p.give(!end), Some(Event::Data { .. })));
+            write(&mut p, !end, &[2; 4]);
+
+            // The completed send half is independent of peer traffic.
+            assert!(matches!(p.give(end), Some(Event::WriteFinished)));
+            for _ in 0..64 {
+                let Some(Event::Data { span }) = p.give(end) else {
+                    panic!("the receive half remains open");
+                };
+                assert_eq!(span.bytes(), &[2; 4]);
+                write(&mut p, !end, &[2; 4]);
+            }
+            assert!(matches!(p.give(end), Some(Event::Data { .. })));
+            assert!(p.give(end).is_none());
+        }
     }
 
     #[test]
