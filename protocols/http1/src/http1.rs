@@ -1,9 +1,13 @@
 //! HTTP/1 syntax and framing, RFC 9110 and RFC 9112.
 //! A message reader retains numbers and positions, including across inputs.
 
+mod chunk_line;
 mod emit;
+mod numeral;
 mod syntax;
+pub use chunk_line::{ChunkLine, ChunkLineError, ChunkSize};
 pub use emit::{HEAD_END, LAST_CHUNK, PutChunk, PutField, PutRequestLine, PutStatusLine};
+pub use numeral::{Amount, Numeral};
 
 use fictionet_codec::ascii::{hex_value, is_tchar, is_uri_reg_name_char};
 use fictionet_codec::parse::Span;

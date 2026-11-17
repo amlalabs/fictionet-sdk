@@ -110,11 +110,11 @@ def heap.pop_loop.body
   (rows : Slice (Option T)) («at» : Std.Usize) :
   Result (ControlFlow ((Slice (Option T)) × Std.Usize) (Slice (Option T)))
   := do
-  let i ← 2#usize * «at»
-  let i1 ← i + 1#usize
-  if i1 < rest
+  let i ← rest / 2#usize
+  if «at» < i
   then
-    let i2 ← i + 1#usize
+    let i1 ← 2#usize * «at»
+    let i2 ← i1 + 1#usize
     let child ← heap.smaller BeforeInst rows rest i2
     let b ← heap.earlier BeforeInst rows child «at»
     if b
