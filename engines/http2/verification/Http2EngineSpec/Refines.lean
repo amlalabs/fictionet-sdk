@@ -754,3 +754,132 @@ theorem good_sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n : Nat
   · simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hcond
     exact ⟨g.1.put id _ (lookup_live_valid g.1 id hcond.1.2 hcond.2), g.2.1, g.2.2⟩
   · exact g
+
+/-! ## Typed receive validation -/
+
+/-- The former direct input path could answer an empty PING with an empty
+    PING acknowledgment, which RFC 9113 section 6.7 forbids. -/
+def pingState : State := { engine := { role := .server, prefaceReceived := true } }
+
+theorem former_ping_reply :
+    (receive {} pingState (.ping false []) none).1.wire = [.frame 0 (.pingAck 0)] := by
+  decide +kernel
+
+theorem former_ping_not_decodable :
+    Http2.decodeFrame (Http2.Frame.ping true []).header (Http2.Frame.ping true []).payload = none := by
+  decide +kernel
+
+theorem empty_ping_rejected :
+    (receiveChecked {} pingState (.ping false []) none).2.failure = some .frameSizeError := by
+  decide +kernel
+
+theorem empty_settings_ack_rejected :
+    (receiveChecked {} pingState (.settings true [⟨1, 0⟩]) none).2.failure =
+      some .frameSizeError := by
+  decide +kernel
+
+theorem noncanonical_stream_rejected :
+    (receiveChecked {} pingState (.priority (MaxWindow + 1) ⟨false, 0, 0⟩) none).2.failure =
+      some .protocolError := by
+  decide +kernel
+
+/-- A typed frame the protocol codec can decode, within the configured
+    receive limit, retains every engine transition and receiver choice. -/
+theorem receive_checked_accepts (ch : Choice) (s : State) (f : Frame)
+    (decoded : Option (List Field)) (width : f.header.inRange = true)
+    (allowed : Http2.Interface.DecodeAllowed (ReceiveLimits s.engine).maxFrameSize
+      f.header f.payload (.ok f)) :
+    receiveChecked ch s f decoded = receive ch s f decoded := by
+  rcases allowed with ⟨length, frame⟩
+  simp only [receiveChecked, width, length, frame, decide_true, Bool.true_and, ↓reduceIte]
+
+/-- Every frame codec result accepted by an engine read remains an allowed
+    codec read, with exactly the engine's actual consumed prefix and its
+    HPACK result. Both complete and early rejected frames are retained. -/
+theorem read_refines_protocol {σ : Type} {e : Engine σ} (ob : Obligations e)
+    (cfg : Config) (s : σ) (bs : Bytes) (input : Input) (used : Nat)
+    (reachable : e.Reachable cfg s) (magic : MagicRejected (e.view s) bs = false)
+    (read : e.read s bs = some (input, used)) :
+    used ≤ bs.length ∧ ∃ h d ctx,
+      ((∃ p, used = magicLength (e.view s) + 9 + h.length ∧
+          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
+            (bs.drop (magicLength (e.view s))) (.frame h p d (bs.drop used))) ∨
+       ∃ v, used = magicLength (e.view s) + 9 ∧ d = .error v ∧
+          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
+            (bs.drop (magicLength (e.view s))) (.early h v)) ∧
+      FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx := by
+  obtain ⟨h, d, ctx, wire, frame, -⟩ := ob.read cfg s bs input used reachable magic read
+  exact ⟨wire.1, h, d, ctx, wire.2, frame⟩
+
+/-- The engine handles both codec rejection scopes. A stream frame-size
+    rejection on DATA or PRIORITY keeps its stream scope; all other codec
+    rejections are connection errors, as RFC 9113 section 5.4.1 permits. -/
+theorem codec_rejection_has_transition (s : State) (h : Http2.FrameHeader)
+    (v : Http2.Violation) : ∃ t, Step s (violationInput h v) t :=
+  ⟨advance {} s (violationInput h v), {}, rfl⟩
+
+/-- The frame codec's completeness and soundness obligations together mean
+    it writes the specified encoding of every canonical frame in range. -/
+theorem codec_writes_frame (codec : Http2.Interface.Codec)
+    (ob : Http2.Interface.Obligations codec) (f : Frame)
+    (width : f.header.inRange = true)
+    (canonical : Http2.decodeFrame f.header f.payload = some f) :
+    codec.write f = some (Http2.encode f) := by
+  have available := ob.writeComplete f width canonical
+  cases write : codec.write f with
+  | none => simp [write] at available
+  | some bs => simp [ob.writeSound f bs write]
+
+theorem invalid_decoder_code_rejected :
+    (baseAdvance {} pingState (.decoderError (.unknown (2 ^ 32)))).engine.failure =
+      some .internalError := by
+  decide +kernel
+
+#print axioms receive_checked_accepts
+#print axioms read_refines_protocol
+#print axioms codec_rejection_has_transition
+#print axioms codec_writes_frame
+
+/-- Reading a network integer cannot introduce a value wider than its
+    supplied octets. -/
+theorem beNat_width (bs : Bytes) : Http2.beNat bs < 256 ^ bs.length := by
+  simpa only [Http2.beNat, List.length_map] using
+    Wire.beNat_lt (bs.map fun b => ⟨b.toBitVec⟩)
+
+/-- Every setting the protocol parser delivers has a 16-bit identifier and
+    a 32-bit value, including unknown extension settings. -/
+theorem decoded_settings_widths (bs : Bytes) :
+    ∀ p ∈ Http2.decodeSettings bs, p.id < 2 ^ 16 ∧ p.value < 2 ^ 32 := by
+  match bs with
+  | a :: b :: c :: d :: e :: f :: rest =>
+    intro p member
+    simp only [Http2.decodeSettings, List.mem_cons] at member
+    rcases member with rfl | member
+    · exact ⟨by simpa using beNat_width [a, b],
+        by simpa using beNat_width [c, d, e, f]⟩
+    · exact decoded_settings_widths rest p member
+  | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] =>
+    intro p member
+    cases member
+
+/-- A canonical typed SETTINGS frame carries only fields the decoder could
+    have read. This fact bounds table-size notices independently of whether
+    a setting is recognized or changes the currently active table size. -/
+theorem canonical_settings_widths (ack : Bool) (params : List Setting)
+    (canonical : Http2.decodeFrame (Http2.Frame.settings ack params).header
+      (Http2.Frame.settings ack params).payload = some (.settings ack params)) :
+    ∀ p ∈ params, p.id < 2 ^ 16 ∧ p.value < 2 ^ 32 := by
+  unfold Http2.decodeFrame at canonical
+  split at canonical
+  · have body := Option.some.inj canonical
+    have fields := congrArg (fun f : Frame => match f with
+      | .settings _ ps => ps
+      | _ => []) body
+    simp only [Http2.decodeBody, Http2.Frame.header, Http2.Frame.frameType,
+      Http2.FrameType.toNat, Http2.FrameType.ofNat] at fields
+    rw [← fields]
+    exact decoded_settings_widths _
+  · cases canonical
+
+#print axioms decoded_settings_widths
+#print axioms canonical_settings_widths
