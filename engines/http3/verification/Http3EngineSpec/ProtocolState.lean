@@ -307,6 +307,9 @@ structure ConnState where
   /-- Received push message progress, including clean completion before the promise
   arrives (§4.6, §4.1.2). -/
   receivedPushes : List PushReception := []
+  /-- Completed pushes the client has consumed and discarded. Later promises
+  for these IDs are ignored (section 7.2.5); QPACK is still processed. -/
+  discardedPushIds : List Nat := []
   /-- The identifier in the last GOAWAY received (§5.2). Since a GOAWAY may never carry
   a larger identifier than an earlier one, this is the smallest received. -/
   lastGoaway : Option Nat := none
@@ -317,6 +320,22 @@ structure ConnState where
   0-RTT data (§7.2.4.2). -/
   zeroRttAccepted : Option (List Setting) := none
   deriving Repr
+
+/-- Section 7.2.5 allows a client to discard a consumed push. Completion
+comes from a recorded receive transition, not a new wire assertion. -/
+def CanDiscardPush (c : ConnState) (id : Nat) : Prop :=
+  c.role = .client ∧ ∃ received ∈ c.receivedPushes,
+    received.id = id ∧ received.ended = true
+
+def discardPush (c : ConnState) (id : Nat) : ConnState :=
+  { c with
+    discardedPushIds := id :: c.discardedPushIds.filter (fun old => old != id)
+    receivedPushes := c.receivedPushes.filter (fun received => received.id != id) }
+
+/-- This local lifecycle action consumes retained response progress.
+The raw promise history remains available for connection rules. -/
+def DiscardPushTransition (before : ConnState) (id : Nat) (after : ConnState) : Prop :=
+  CanDiscardPush before id ∧ after = discardPush before id
 
 /-- Whether a request or push is at or above the identifier of a GOAWAY `g` (§5.2):
 "Requests or pushes with the indicated identifier or greater are rejected (Section
@@ -632,6 +651,9 @@ private abbrev messageFrameCore (c : ConnState) (k : MsgKind) (m : MsgState) (re
   let (pushMust, pushMay, c') : List Err × List Err × ConnState :=
     match k, pc.frame with
     | .response, some (.pushPromise v _) =>
+      if c.role == .client && c.discardedPushIds.contains v then
+        (errIf (beyondMaxPushId c.maxPushId v) (.conn .idError), [], c)
+      else
       let earlier := c.promised.find? (fun p => p.1 == v)
       let (requestMust, requestMay, _) := headerSection .request {} semanticFields c.schemes.mandatoryAuthority
       let recorded := match earlier with
@@ -649,9 +671,10 @@ private abbrev messageFrameCore (c : ConnState) (k : MsgKind) (m : MsgState) (re
   let deferred : List (Nat × List Err × List Err) :=
     match k, pc.frame with
     | .response, some (.pushPromise pid _) =>
-      (c.receivedPushes.filter (fun p => p.id == pid)).map (fun p =>
-        let (must, may) := deferredPushCheck c'.promised p
-        (pid, must, may))
+      if c.role == .client && c.discardedPushIds.contains pid then []
+      else (c.receivedPushes.filter (fun p => p.id == pid)).map (fun p =>
+          let (must, may) := deferredPushCheck c'.promised p
+          (pid, must, may))
     | _, _ => []
   { must := pc.must ++ controlOnly ++ promiseErr ++ seqMust ++ pushMust
     may := pc.may ++ seqMay ++ pushMay ++ sizeErr
