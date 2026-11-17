@@ -42,3 +42,5 @@ package tlsSpec where
 @[default_target] lean_lib TlsApplication
 
 @[default_target] lean_lib TlsEgress
+
+@[default_target] lean_lib TlsHandshakeFraming
