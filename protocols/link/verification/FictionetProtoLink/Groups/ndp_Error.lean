@@ -40,58 +40,30 @@ inductive ndp.Error where
 | Reserved : ndp.Error
 | Span : ndp.Error
 
-/-- [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Error}::clone]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Error.Insts.CoreCloneClone.clone
-  (self : ndp.Error) : Result ndp.Error := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::clone::Clone for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreCloneClone : core.clone.Clone ndp.Error := {
-  clone := ndp.Error.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::Copy for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreMarkerCopy : core.marker.Copy ndp.Error := {
-  cloneInst := ndp.Error.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::marker::StructuralPartialEq for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq ndp.Error := {
-}
-
-/-- [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}::eq]:
-    Source: 'protocols/link/src/ndp.rs'
-    Visibility: public -/
-def ndp.Error.Insts.CoreCmpPartialEqError.eq
-  (self : ndp.Error) (other : ndp.Error) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::PartialEq<fictionet_proto_link::ndp::Error> for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-def ndp.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq ndp.Error
-  ndp.Error := {
-  eq := ndp.Error.Insts.CoreCmpPartialEqError.eq
-}
-
-/-- Trait implementation: [fictionet_proto_link::ndp::{impl core::cmp::Eq for fictionet_proto_link::ndp::Error}]
-    Source: 'protocols/link/src/ndp.rs' -/
-@[reducible]
-impl_def ndp.Error.Insts.CoreCmpEq : core.cmp.Eq ndp.Error := {
-  partialEqInst := ndp.Error.Insts.CoreCmpPartialEqError
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    ndp.Error.Insts.CoreCmpEq
-}
+/-- [fictionet_proto_link::ndp::fixed::read]:
+    Source: 'protocols/link/src/ndp/fixed.rs' -/
+def ndp.fixed.read
+  {P : Type _} {Clause0_Out : Type _}
+  (fictionet_codecparseParsePClause0_OutFlawInst : fictionet_codec.parse.Parse
+  P Clause0_Out fictionet_codec.error.Flaw) (fictionet_codecparseBytewiseInst :
+  fictionet_codec.parse.Bytewise P) (parser : P) (byte : Std.U8) :
+  Result ((core.result.Result (Option Clause0_Out) ndp.Error) × P)
+  := do
+  let parser1 ← fictionet_codecparseBytewiseInst.byte parser byte
+  let (o, parser2) ←
+    fictionet_codecparseParsePClause0_OutFlawInst.fictionet_coreSourceSelfResultFedSelf_ErrorInst.next
+      parser1
+  match o with
+  | none => ok (core.result.Result.Ok none, parser2)
+  | some r =>
+    match r with
+    | core.result.Result.Ok f =>
+      match f with
+      | fictionet_codec.parse.Fed.More _ =>
+        ok (core.result.Result.Err ndp.Error.Cut, parser2)
+      | fictionet_codec.parse.Fed.Last value =>
+        ok (core.result.Result.Ok (some value), parser2)
+    | core.result.Result.Err _ =>
+      ok (core.result.Result.Err ndp.Error.Cut, parser2)
 
 end fictionet_proto_link

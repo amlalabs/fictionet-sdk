@@ -34,3 +34,19 @@ package linkProofs where
 @[default_target] lean_lib LinkNdFacts
 
 @[default_target] lean_lib LinkNdOptions
+
+@[default_target] lean_lib LinkNdFixed
+
+@[default_target] lean_lib LinkNdDerived
+
+@[default_target] lean_lib LinkNdSolicitation
+
+@[default_target] lean_lib LinkNdValidate
+
+@[default_target] lean_lib LinkNdAddressFacts
+
+@[default_target] lean_lib LinkNdAdvertisement
+
+@[default_target] lean_lib LinkNdNeighbor
+
+@[default_target] lean_lib LinkNdRedirect
