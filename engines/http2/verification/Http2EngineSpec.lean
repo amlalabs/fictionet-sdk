@@ -23,7 +23,7 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 
 | RFC section | Requirement | Definition |
 | --- | --- | --- |
-| §3.4 | Initial SETTINGS is sent first; reject other initial frames and acknowledge the peer's SETTINGS after the preface. | `Start`, `Interface.initial`, `FrameError`, `ApplySettings` |
+| §3.4 | Initial SETTINGS is sent first; reject other initial frames and acknowledge the peer's SETTINGS after the preface. | `Start`, `Interface.initial`, `FrameError`, `ApplySettings`, `Interface.MagicRejected` |
 | §4.3 | Field blocks are contiguous and completely decompressed, including discarded blocks. | `Assemble`, `Interface.received`, `Interface.baseAdvance`, `Interface.State.processFields` |
 | §4.3 | Undecodable field blocks terminate the connection with COMPRESSION_ERROR. | `Interface.baseAdvance`, `Fail` |
 | §4.3.1 | Ordered settings reductions update compression contexts before the next block; missing required updates cause COMPRESSION_ERROR. | `Interface.baseAdvance`, `Interface.received`, `Fail`, `Layers.applyTableSizes`, `Layers.decoderAfter`, `Layers.encoderAfter`, `Layers.DecoderReports`, `Layers.EncoderWrites` |
@@ -122,8 +122,11 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 
 The public engine is `Interface.State`, `Interface.Input`,
 `Interface.advance` and `Interface.Step` at the end of this file.
-`Interface.Obligations`, last in the file, states in Lean what an
-implementation of the engine proves.
+`Interface.Engine` is the API an implementation offers: its configuration,
+inputs, and outputs (the transport octets, the application's notices, the
+completed field blocks and the settings timer). `Interface.Obligations`, the
+last structure in the file, states in Lean what an implementation of the
+engine proves; the theorems after it follow from it.
 Inputs are decoded protocol `Http2.Frame` values with the HPACK-decoded
 `Hpack.Field` list at the end of each field block; application header
 sections, DATA, push requests, resets, PING, SETTINGS and window grants;
@@ -5268,18 +5271,24 @@ direction (RFC 9113 §4.3; RFC 7541 §2.2), and uses the representation codec
 (`Hpack.Interface`) inside them.
 
 The driver around it:
-* on a server, reads the client magic first with `prefaceRead` (§3.4);
 * hands the received octets to `read` and steps the input it gives, until
-  `read` asks for more octets (§5.2.2, `Layers.PromptReads`); after each
-  input it drops the number of octets `read` gave, the whole frame, and when
-  that is more than it holds (a frame rejected from its header, §4.2), it also
-  drops the rest of the frame as it arrives;
-* while the wire queue is not empty, writes the octets `write` gives for its
-  head to the transport, then steps `drainWire`; on a client, the first
-  octets are the client magic (`opening`, §3.4);
-* steps the application's inputs, the timer and the transport events.
+  `read` asks for more octets (§5.2.2, `Layers.PromptReads`). After each
+  input it drops the number of octets `read` gave: on a server, the client
+  magic in front of the first frame (§3.4), then the whole frame. When that is
+  more than it holds (a frame rejected from its header, §4.2), it also drops
+  the rest of the frame as it arrives;
+* calls `poll` and does what it gives: `octets` are written to the transport
+  and `close` closes it, each followed by a `drainWire` step; `idle` means the
+  wire queue is empty. On a client, the first octets are the client magic and
+  then the SETTINGS frame (§3.4);
+* hands each notice `event` gives to the application, then steps
+  `drainEvent`; likewise each block `fields` gives, then `drainFields`;
+* steps `tick` with the milliseconds that pass, and `settingsTimeout` when
+  `timer` gives `some 0` (§6.5.3);
+* steps the application's inputs and the transport events.
 
-`Obligations`, last in this file, is what such an implementation proves. -/
+`Obligations`, the last structure in this file, is what such an
+implementation proves. The theorems after it are consequences of it. -/
 
 namespace Http2Spec.Interface
 
@@ -5304,16 +5313,102 @@ def Config.start (cfg : Config) : Option State :=
     cfg.settingsProcessingMilliseconds cfg.reservedStreamLimit cfg.queuedOutputLimit
     cfg.outstandingSettingsLimit cfg.fieldBlockLimit
 
-/-- §3.4: a server reads the client magic before any frame. All of it starts
-the octets: it is consumed. A proper prefix of it: wait for more. Anything
-else: connection PROTOCOL_ERROR. -/
-def prefaceRead (bs : Bytes) : Option (Option Input × Bytes) :=
-  if Http2.clientMagic.isPrefixOf bs then some (none, bs.drop Http2.clientMagic.length)
-  else if bs.isPrefixOf Http2.clientMagic then none
-  else some (some (.decoderError .protocolError), [])
+/-- §3.4: a server expects the client magic in front of the peer's first frame:
+while no SETTINGS frame has come and the connection is open. Any other first
+frame fails the connection (`Advance`), so an open server past its first frame
+has read the magic. -/
+def expectsMagic (s : State) : Bool :=
+  s.engine.role == .server && !s.engine.prefaceReceived && s.engine.failure.isNone &&
+    !s.engine.transportClosed
 
-/-- §3.4: the octets a client writes before its first frame. -/
-def opening (role : Role) : Bytes := if role == .client then Http2.clientMagic else []
+/-- §3.4: the octets of client magic in front of the next frame: all 24 while a
+server expects it, none otherwise. -/
+def magicLength (s : State) : Nat := if expectsMagic s then Http2.clientMagic.length else 0
+
+/-- §3.4: the received octets cannot start with the client magic the server
+expects. That is an invalid connection preface: a connection PROTOCOL_ERROR. -/
+def MagicRejected (s : State) (bs : Bytes) : Bool :=
+  expectsMagic s && !bs.isPrefixOf Http2.clientMagic && !Http2.clientMagic.isPrefixOf bs
+
+/-- §3.4: the octets a client writes in front of its first transmission (the
+SETTINGS frame `initial` queued): the client magic, until the first
+`drainWire`. -/
+def opening (s : State) : Bytes :=
+  if s.engine.role == .client && !s.prefaceDrained then Http2.clientMagic else []
+
+/-- §6.5.3: the milliseconds until the oldest unacknowledged SETTINGS frame is
+overdue (0 once it is), while the connection is open. `none` when no SETTINGS
+frame waits for its acknowledgment or the connection is closed. -/
+def settingsTimer (c : Connection) : Option Nat :=
+  if c.transportClosed || c.failure.isSome then none
+  else c.settingsSentAt.head?.map (fun sent => sent + c.rtt + c.settingsDelay - c.now)
+
+/-- §6.5.3: the timer gives `some 0` exactly when the connection is open and
+the oldest unacknowledged SETTINGS frame was sent at least the round trip plus
+the processing allowance ago. -/
+theorem settingsTimer_due (c : Connection) :
+    settingsTimer c = some 0 ↔ c.failure.isNone = true ∧ c.transportClosed = false ∧
+      c.settingsSentAt.head?.any (fun sent => sent + c.rtt + c.settingsDelay ≤ c.now) = true := by
+  unfold settingsTimer
+  by_cases hc : (c.transportClosed || c.failure.isSome) = true
+  · simp only [hc, ↓reduceIte]
+    simp only [Bool.or_eq_true] at hc
+    constructor
+    · intro h
+      cases h
+    · rintro ⟨h1, h2, -⟩
+      rcases hc with hc | hc
+      · rw [hc] at h2
+        cases h2
+      · cases hf : c.failure <;> simp_all
+  · simp only [Bool.not_eq_true] at hc
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    rw [Bool.or_eq_false_iff] at hc
+    obtain ⟨h1, h2⟩ := hc
+    have hn : c.failure.isNone = true := by cases hf : c.failure <;> simp_all
+    simp only [hn, h1, true_and]
+    cases c.settingsSentAt.head? with
+    | none => simp
+    | some sent =>
+      simp only [Option.map_some, Option.any_some, Option.some.injEq, decide_eq_true_eq]
+      omega
+
+/-- §6.5.3: when the timer gives `some 0`, a `settingsTimeout` step fails the
+connection with SETTINGS_TIMEOUT. -/
+theorem settingsTimer_fails (ch : Choice) (c : Connection) (h : settingsTimer c = some 0) :
+    Advance ch c .settingsTimeout = Fail c .settingsTimeout := by
+  obtain ⟨hf, ht, hh⟩ := (settingsTimer_due c).1 h
+  have hf' : c.failure = none := Option.isNone_iff_eq_none.1 hf
+  unfold Advance
+  simp [hf', ht, hh]
+
+/-- §6.5.3: after `tick d` steps the clock by the `d` the timer gave, the timer
+gives `some 0`. -/
+theorem settingsTimer_tick (c : Connection) (d : Nat) (h : settingsTimer c = some d) :
+    settingsTimer { c with now := c.now + d } = some 0 := by
+  unfold settingsTimer at h ⊢
+  dsimp only
+  split at h
+  · cases h
+  · rename_i hc
+    simp only [Bool.not_eq_true] at hc
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    cases hh : c.settingsSentAt.head? with
+    | none =>
+      rw [hh] at h
+      cases h
+    | some sent =>
+      rw [hh] at h
+      simp only [Option.map_some, Option.some.injEq] at h ⊢
+      omega
+
+/-- What `poll` gives the driver to do on the transport (Rust: the result of
+polling for the next transmission). -/
+inductive Outgoing where
+  | idle
+  | octets (bs : Bytes)
+  | close
+  deriving DecidableEq, Repr
 
 /-- §4.2, §5.4.1, §6.3: the input for a frame the codec rejected. A stream error
 on DATA or PRIORITY (the only stream errors the codec reports are frame size
@@ -5372,28 +5467,53 @@ encoding context after it. A frame is its encoding. A field section is one
 field block the HPACK encoder writes in context `ctx` (`Layers.EncoderWrites`),
 split into frames (`BlockFrames`, with its padding and priority rules) each
 within the peer's SETTINGS_MAX_FRAME_SIZE and valid to send
-(`FrameHeader.sendValid`). Closing the transport writes nothing. -/
+(`FrameHeader.sendValid`). Closing the transport is no octets: `Pending` gives
+it as `close`. -/
 def TransmissionOctets (s : State) (ctx : Hpack.Ctx) (t : Transmission) (bs : Bytes)
     (ctx' : Hpack.Ctx) : Prop :=
   match t with
   | .frame f => bs = Http2.encode f ∧ ctx' = ctx
-  | .closeTransport => bs = [] ∧ ctx' = ctx
+  | .closeTransport => False
   | .headers .. | .pushPromise .. =>
     ∃ hs block fs, Layers.EncoderWrites ctx t hs block ctx' ∧ BlockFrames t block fs ∧
       (∀ f ∈ fs, f.header.sendValid s.engine.peerSettings.maxFrameSize = true) ∧
       bs = fs.flatMap Http2.encode
 
+/-- §3.4, §4.1, §6.8: what `poll` gives for the wire queue, and the encoding
+context after the `drainWire` that follows it. An empty queue is `idle`, and
+the drain leaves the context (RFC 7541 §2.2, §3.2: the peer's decoding context
+changes only by the field blocks it receives). Closing the transport is
+`close`. Any other transmission is its octets (`TransmissionOctets`), after
+the client magic while that is owed (`opening`). -/
+def Pending (s : State) (ctx : Hpack.Ctx) (o : Outgoing) (ctx' : Hpack.Ctx) : Prop :=
+  match s.wire with
+  | [] => o = .idle ∧ ctx' = ctx
+  | .closeTransport :: _ => o = .close ∧ ctx' = ctx
+  | t :: _ => ∃ bs, o = .octets (opening s ++ bs) ∧ TransmissionOctets s ctx t bs ctx'
+
 /-- The engine (Rust: the HTTP/2 engine type `σ`):
 * `start`: the constructor; `none` for a configuration `initial` refuses.
 * `step`: handle one input (the engine accepts every input; `advance` is
   total).
-* `view`: the spec state the implementation's state stands for.
-* `decoder`, `encoder`: the HPACK contexts the engine keeps.
+* `view`: the spec state the implementation's state stands for. It is the
+  proof's abstraction function, not part of the Rust API; every output the
+  driver needs has its own field below.
+* `decoder`, `encoder`: the HPACK contexts the engine keeps (also for the
+  proof).
 * `read s bs`: the next input the received octets `bs` give, and the number
-  of octets of the frame it came from (9 plus its length, which may be more
+  of octets it used: on a server, the client magic in front of the first
+  frame, then the frame's 9 header octets and its length (which may be more
   than `bs` holds when the frame was rejected from its header); `none` while
   it waits for more octets.
-* `write s`: the octets of the transmission at the head of the wire queue. -/
+* `poll s`: what to do next on the transport: nothing (`idle`), write the
+  octets of the transmission at the head of the wire queue (`octets`), or
+  close the transport (`close`).
+* `event s`: the next notice for the application (the event with its fields
+  or content octets, §8.1, §8.2.3), `none` when there is none.
+* `fields s`: the frames of the next completed field block the engine has
+  processed (§4.3), `none` when there is none.
+* `timer s`: the milliseconds until `settingsTimeout` is due (§6.5.3), `none`
+  when no timer runs. -/
 structure Engine (σ : Type) where
   start : Config → Option σ
   step : σ → Input → σ
@@ -5401,7 +5521,10 @@ structure Engine (σ : Type) where
   decoder : σ → Hpack.Ctx
   encoder : σ → Hpack.Ctx
   read : σ → Bytes → Option (Input × Nat)
-  write : σ → Bytes
+  poll : σ → Outgoing
+  event : σ → Option Notice
+  fields : σ → Option (List Frame)
+  timer : σ → Option Nat
 
 /-- The states an engine reaches from a configuration. -/
 inductive Engine.Reachable {σ : Type} (e : Engine σ) (cfg : Config) : σ → Prop
@@ -5419,13 +5542,27 @@ inductive Steps : State → List Input → State → Prop
   | cons (s t u : State) (i : Input) (is : List Input) : Step s i t → Steps t is u →
       Steps s (i :: is) u
 
-/-- §3.4: a server that reads the client magic is left with the octets after
-it. -/
-example : prefaceRead (Http2.clientMagic ++ [0, 0]) = some (none, [0, 0]) := by decide +kernel
-/-- §3.4: a partial client magic waits for more octets. -/
-example : prefaceRead [0x50, 0x52, 0x49] = none := by decide +kernel
-/-- §3.4: an HTTP/1.1 request line is an invalid preface. -/
-example : prefaceRead (ascii "GET / HTTP/1.1") = some (some (.decoderError .protocolError), []) := by
+/-- §3.4: a new server expects the 24 octets of client magic; a client and a
+server past the peer's SETTINGS frame expect none. -/
+example : magicLength { engine := { role := .server } } = 24 ∧
+    magicLength { engine := { role := .client } } = 0 ∧
+    magicLength { engine := { role := .server, prefaceReceived := true } } = 0 := by decide +kernel
+/-- §3.4: the client magic followed by a frame, and a partial client magic, are
+not rejected; an HTTP/1.1 request line is an invalid preface. -/
+example : MagicRejected { engine := { role := .server } } (Http2.clientMagic ++ [0, 0]) = false ∧
+    MagicRejected { engine := { role := .server } } [0x50, 0x52, 0x49] = false ∧
+    MagicRejected { engine := { role := .server } } (ascii "GET / HTTP/1.1") = true := by
+  decide +kernel
+/-- §3.4: a client owes the magic until its first transmission is drained; a
+server never does. -/
+example : opening { engine := { role := .client } } = Http2.clientMagic ∧
+    opening { engine := { role := .client }, prefaceDrained := true } = [] ∧
+    opening { engine := { role := .server } } = [] := by decide +kernel
+/-- §6.5.3: a SETTINGS frame sent at 0 ms, with a 100 ms round trip and 5,000
+ms to process, is due in 1,100 ms at 4,000 ms, and overdue at 6,000 ms. -/
+example : settingsTimer { role := .client, settingsSentAt := [0], now := 4000 } = some 1100 ∧
+    settingsTimer { role := .client, settingsSentAt := [0], now := 6000 } = some 0 ∧
+    settingsTimer { role := .client, settingsSentAt := [], now := 6000 } = none := by
   decide +kernel
 /-- §6.3: the codec's stream error for a four-octet PRIORITY frame on stream 3
 is the engine's frame size error for that stream. -/
@@ -5457,37 +5594,49 @@ every state reachable from a configuration.
   (RFC 9113 §4.3.1, RFC 7541 §2.3.2).
 * `step`: every step is a `Step` (the receiver's choices are the
   implementation's).
-* `readMore`: `read` waits only while no complete frame is buffered (§4.1).
-* `read`: an input `read` gives comes from one frame off the front of the
-  octets, as the frame codec may read it under the receive limit
-  (`ReceiveLimits`, §4.2, §6.5.3): complete, or rejected from its header alone
-  (`Http2.Interface.headerViolations`); turned into an input by `FrameInput`.
-  The count `read` gives is the frame's 9 header octets plus its length. The
-  decoding context after the step is the one `FrameInput` leaves, with the
-  table size changes of the notices the step queued (§4.3.1).
+* `magic`: a server that expects the client magic and receives octets that
+  cannot start with it reads a connection PROTOCOL_ERROR (§3.4).
+* `readMore`: `read` waits only while the octets do not hold the client magic
+  the server expects (`magicLength`) followed by a complete frame (§3.4,
+  §4.1).
+* `read`: any other input `read` gives comes from one frame right after the
+  expected client magic, as the frame codec may read it under the receive
+  limit (`ReceiveLimits`, §4.2, §6.5.3): complete, or rejected from its header
+  alone (`Http2.Interface.headerViolations`); turned into an input by
+  `FrameInput`. The count `read` gives is the magic, the frame's 9 header
+  octets and its length. The decoding context after the step is the one
+  `FrameInput` leaves, with the table size changes of the notices the step
+  queued (§4.3.1).
 * `decoder`: any other step changes the decoding context only by the table
   size changes of the notices it queued.
-* `write`: the octets for the head of the wire queue are `TransmissionOctets`,
-  and the encoding context after `drainWire` is the one it leaves.
-* `idleDrain`: `drainWire` on an empty wire queue leaves the encoding context
-  as it was (RFC 7541 §2.2, §3.2: the peer's decoding context changes only by
-  the field blocks it receives).
+* `poll`: what `poll` gives is `Pending` for the wire queue: `idle` when it is
+  empty, `close` for closing the transport, otherwise the octets of its head
+  (after the client magic a client owes), and the encoding context after
+  `drainWire` is the one `Pending` leaves.
 * `encoder`: any other step changes the encoding context only by the table
-  size changes of the notices it queued. -/
+  size changes of the notices it queued.
+* `event`: the next notice is the head of the notice queue (§8.1, §8.2.3).
+* `fields`: the next completed field block is the head of that queue (§4.3).
+* `timer`: the timer is `settingsTimer` of the connection (§6.5.3). -/
 structure Obligations {σ : Type} (e : Engine σ) : Prop where
   start : ∀ cfg, (e.start cfg).map e.view = cfg.start
   contexts : ∀ cfg s, e.start cfg = some s →
     e.decoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize ∧
     e.encoder s = Hpack.Ctx.initial Http2.defaultHeaderTableSize
   step : ∀ cfg s input, e.Reachable cfg s → Step (e.view s) input (e.view (e.step s input))
-  readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none → Http2.splitFrame bs = none
-  read : ∀ cfg s bs input n, e.Reachable cfg s → e.read s bs = some (input, n) →
-    ∃ h d ctx, n = 9 + h.length ∧
-      ((∃ p, Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
-          (.frame h p d (bs.drop n))) ∨
+  magic : ∀ cfg s bs, e.Reachable cfg s → MagicRejected (e.view s) bs = true →
+    e.read s bs = some (.decoderError .protocolError, Http2.clientMagic.length)
+  readMore : ∀ cfg s bs, e.Reachable cfg s → e.read s bs = none →
+    MagicRejected (e.view s) bs = false ∧
+      Http2.splitFrame (bs.drop (magicLength (e.view s))) = none
+  read : ∀ cfg s bs input n, e.Reachable cfg s → MagicRejected (e.view s) bs = false →
+    e.read s bs = some (input, n) →
+    ∃ h d ctx, n = magicLength (e.view s) + 9 + h.length ∧
+      ((∃ p, Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
+          (bs.drop (magicLength (e.view s))) (.frame h p d (bs.drop n))) ∨
         ∃ v, d = .error v ∧
-          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize bs
-            (.early h v)) ∧
+          Http2.Interface.ReadAllowed (ReceiveLimits (e.view s).engine).maxFrameSize
+            (bs.drop (magicLength (e.view s))) (.early h v)) ∧
       FrameInput cfg.hpack (e.decoder s) (e.view s) h d input ctx ∧
       e.decoder (e.step s input) =
         (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter ctx
@@ -5495,14 +5644,15 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
     e.decoder (e.step s input) =
       (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.decoderAfter
         (e.decoder s)
-  write : ∀ cfg s t more, e.Reachable cfg s → (e.view s).wire = t :: more →
-    TransmissionOctets (e.view s) (e.encoder s) t (e.write s) (e.encoder (e.step s .drainWire))
-  idleDrain : ∀ cfg s, e.Reachable cfg s → (e.view s).wire = [] →
-    e.encoder (e.step s .drainWire) = e.encoder s
+  poll : ∀ cfg s, e.Reachable cfg s →
+    Pending (e.view s) (e.encoder s) (e.poll s) (e.encoder (e.step s .drainWire))
   encoder : ∀ cfg s input, e.Reachable cfg s → input ≠ .drainWire →
     e.encoder (e.step s input) =
       (newNotices (e.view s) (e.view (e.step s input)) input).foldl Layers.encoderAfter
         (e.encoder s)
+  event : ∀ cfg s, e.Reachable cfg s → e.event s = (e.view s).events.head?
+  fields : ∀ cfg s, e.Reachable cfg s → e.fields s = (e.view s).processFields.head?
+  timer : ∀ cfg s, e.Reachable cfg s → e.timer s = settingsTimer (e.view s).engine
 
 /-- Every run of an engine that meets the obligations, from a reachable state,
 is a run of the spec: its views are joined by `Step`s. -/
@@ -5523,22 +5673,51 @@ theorem Obligations.start_steps {σ : Type} {e : Engine σ} (h : Obligations e) 
   rw [hs] at hst
   exact ⟨e.view s, hst.symm, h.run_steps cfg s inputs (.start s hs)⟩
 
-/-- §3.2 to §3.4: the opening octets and then what `write` gives at the start
-are the connection preface `Layers.PrefaceOctets` requires: the client magic
-for a client, then the SETTINGS frame `initial` queued. -/
+/-- `poll` is `idle` exactly when the wire queue is empty, so the driver can
+tell that nothing is left to write without the spec state. -/
+theorem Obligations.poll_idle {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (hs : e.Reachable cfg s) : e.poll s = .idle ↔ (e.view s).wire = [] := by
+  have hp := h.poll cfg s hs
+  rcases hw : (e.view s).wire with _ | ⟨t, more⟩
+  · simp only [Pending, hw] at hp
+    simp [hp.1]
+  · cases t <;> simp only [Pending, hw] at hp
+    all_goals first
+      | (obtain ⟨bs, hpo, -⟩ := hp; simp [hpo])
+      | simp [hp.1]
+
+/-- §6.8: `poll` is `close` exactly when the head of the wire queue closes the
+transport, so the driver can tell closing from having nothing to write. -/
+theorem Obligations.poll_close {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
+    (s : σ) (hs : e.Reachable cfg s) :
+    e.poll s = .close ↔ (e.view s).wire.head? = some .closeTransport := by
+  have hp := h.poll cfg s hs
+  rcases hw : (e.view s).wire with _ | ⟨t, more⟩
+  · simp only [Pending, hw] at hp
+    simp [hp.1]
+  · cases t <;> simp only [Pending, hw] at hp
+    all_goals first
+      | (obtain ⟨bs, hpo, -⟩ := hp; simp [hpo])
+      | simp [hp.1]
+
+/-- §3.2 to §3.4: what `poll` gives at the start is the connection preface
+`Layers.PrefaceOctets` requires: the client magic for a client, then the
+SETTINGS frame `initial` queued. -/
 theorem Obligations.opening_preface {σ : Type} {e : Engine σ} (h : Obligations e) (cfg : Config)
     (s : σ) (hs : e.start cfg = some s) :
-    Layers.PrefaceOctets (e.view s) (opening (e.view s).engine.role ++ e.write s) := by
+    ∃ bs, e.poll s = .octets bs ∧ Layers.PrefaceOctets (e.view s) bs := by
   have hst := h.start cfg
   rw [hs] at hst
+  have hp := h.poll cfg s (.start s hs)
   simp only [Option.map_some, Config.start, initial] at hst
   split at hst
   · simp only [Option.some.injEq] at hst
-    have hw := h.write cfg s _ [] (.start s hs) (by rw [hst])
-    simp only [TransmissionOctets] at hw
-    refine ⟨_, [], by rw [hst]; rfl, ?_⟩
-    rw [hw.1, List.append_nil]
-    rfl
+    rw [hst] at hp ⊢
+    simp only [Pending, TransmissionOctets] at hp
+    obtain ⟨bs, hpo, hbs, -⟩ := hp
+    refine ⟨_, hpo, _, [], rfl, ?_⟩
+    rw [hbs, List.append_nil]
+    simp [opening]
   · cases hst
 
 end Http2Spec.Interface
