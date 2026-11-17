@@ -53,7 +53,8 @@ def bound : Dhcp.ClientState := {
   lastDst := 0xffffffff
   broadcastTried := true
   clientId := exampleClient.clientId
-  noReuse := cBound.forbiddenRemembered }
+  -- The run has no DHCPNAK (`cBound.rebootRejected` is false): no address is rejected.
+  noReuse := [] }
 
 def renewing : Dhcp.ClientState :=
   { bound with
