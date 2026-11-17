@@ -1,177 +1,213 @@
-use alloc::collections::{BTreeMap, BinaryHeap};
-use alloc::vec::Vec;
-use core::cmp::Reverse;
+//! Deadlines by key, in a fixed number of slots.
+
+use core::cmp::Ordering;
 
 use crate::Time;
 
-/// Deadlines indexed by key, with at most one pending deadline per key.
+/// At most `N` pending deadlines, at most one per key. Nothing grows: arming
+/// a key that has no deadline in a full table is refused and hands the key
+/// back. A key that has a deadline can always be rearmed.
 ///
-/// Setting replaces the key's previous deadline. Cancelling removes it.
-/// A key cannot be returned after cancellation or at a replaced deadline,
-/// unless a later set schedules it there again. Each set permits at most
-/// one return. Returns are ordered by deadline, then by ascending key
-/// according to `Ord`. Keys must obey the usual `Ord` and `Clone` laws.
-/// The clock may move in either direction; only the supplied time matters.
-pub trait Timers<K> {
-    /// Set or replace the deadline for `key`.
-    fn set(&mut self, key: K, deadline: Time);
-
-    /// Remove any pending deadline for `key`.
-    fn cancel(&mut self, key: &K);
-
-    /// Remove the earliest key if its deadline is at or before `now`.
-    /// Return `None` exactly when no pending deadline is due.
-    fn pop_due(&mut self, now: Time) -> Option<K>;
-
-    /// Return the earliest pending deadline, or `None` when empty.
-    fn next_deadline(&mut self) -> Option<Time>;
-}
-
-/// A binary heap with lazy deletion and a map of current deadlines.
-///
-/// Setting and cancelling take logarithmic time. Queries discard stale
-/// heap entries only as they reach the root; they never scan the heap.
-/// Space is proportional to sets not yet removed from the heap, including
-/// stale entries. Keys are cloned when set.
-pub struct TimerHeap<K> {
-    pending: BTreeMap<K, Time>,
-    heap: BinaryHeap<Reverse<(Time, K)>>,
-}
-
-impl<K> Default for TimerHeap<K> {
-    fn default() -> Self {
-        Self {
-            pending: BTreeMap::new(),
-            heap: BinaryHeap::new(),
-        }
-    }
-}
-
-impl<K: Ord + Clone> TimerHeap<K> {
-    fn discard_stale(&mut self) {
-        while let Some(Reverse((deadline, key))) = self.heap.peek() {
-            if self.pending.get(key) == Some(deadline) {
-                break;
-            }
-            self.heap.pop();
-        }
-    }
-}
-
-impl<K: Ord + Clone> Timers<K> for TimerHeap<K> {
-    fn set(&mut self, key: K, deadline: Time) {
-        self.pending.insert(key.clone(), deadline);
-        self.heap.push(Reverse((deadline, key)));
-    }
-
-    fn cancel(&mut self, key: &K) {
-        self.pending.remove(key);
-    }
-
-    fn pop_due(&mut self, now: Time) -> Option<K> {
-        self.discard_stale();
-        let Reverse((deadline, _)) = self.heap.peek()?;
-        if *deadline > now {
-            return None;
-        }
-        let Reverse((_, key)) = self.heap.pop()?;
-        self.pending.remove(&key);
-        Some(key)
-    }
-
-    fn next_deadline(&mut self) -> Option<Time> {
-        self.discard_stale();
-        self.heap.peek().map(|Reverse((deadline, _))| *deadline)
-    }
-}
-
-/// A list sorted by descending deadline and key, with no stale entries.
-/// Setting and cancelling take linear time; queries take constant time.
-/// Vacant slots are reused after cancellation or removal.
-pub struct TimerList<K> {
-    entries: Vec<Option<(Time, K)>>,
+/// Due timers come out by deadline, and timers with the same deadline by
+/// ascending key under `Ord`, so a run never depends on the order timers
+/// were armed in. The clock may move either way between calls; only the time
+/// given matters. The earliest deadline is read and taken in constant time.
+/// Arming and cancelling look for the key in one pass over the pending
+/// timers. Arming then moves only the timers between the key's old and new
+/// places (for a new key, the timers that fire before it); cancelling moves
+/// the timers that fire before the cancelled one.
+pub struct TimerTable<K, const N: usize> {
+    /// Slots `0..len` hold the pending timers, the last to fire first, so the
+    /// next to fire is in slot `len - 1`. The other slots are vacant.
+    slots: [Option<(K, Time)>; N],
     len: usize,
 }
 
-impl<K> Default for TimerList<K> {
+impl<K, const N: usize> Default for TimerTable<K, N> {
     fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            len: 0,
-        }
+        Self::new()
     }
 }
 
-impl<K: Ord> Timers<K> for TimerList<K> {
-    fn set(&mut self, key: K, deadline: Time) {
-        self.cancel(&key);
-        let mut position = 0;
-        while position < self.len {
-            if let Some((other_deadline, other_key)) = &self.entries[position]
-                && (*other_deadline < deadline || (*other_deadline == deadline && *other_key < key))
-            {
+impl<K, const N: usize> TimerTable<K, N> {
+    /// A table with no pending timers.
+    pub fn new() -> Self {
+        Self {
+            slots: core::array::from_fn(|_| None),
+            len: 0,
+        }
+    }
+
+    /// The count of pending timers.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether no timer is pending.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The earliest pending deadline.
+    pub fn next_deadline(&self) -> Option<Time> {
+        if self.len == 0 {
+            return None;
+        }
+        match &self.slots[self.len - 1] {
+            Some((_, deadline)) => Some(*deadline),
+            None => None,
+        }
+    }
+
+    /// Takes out the next timer to fire, with its deadline, when that
+    /// deadline is at or before `now`.
+    pub fn pop_due(&mut self, now: Time) -> Option<(K, Time)> {
+        if self.len == 0 {
+            return None;
+        }
+        let last = self.len - 1;
+        let due = match &self.slots[last] {
+            Some((_, deadline)) => deadline.0 <= now.0,
+            None => false,
+        };
+        if !due {
+            return None;
+        }
+        self.len = last;
+        self.slots[last].take()
+    }
+}
+
+impl<K: Ord, const N: usize> TimerTable<K, N> {
+    /// Sets the deadline of `key`, replacing the one it had. Hands `key`
+    /// back, changing nothing, when it has no deadline and the table is full.
+    pub fn arm(&mut self, key: K, deadline: Time) -> Result<(), K> {
+        let hole = match self.position(&key) {
+            Some(at) => self.advance_hole(at, &key, deadline),
+            None => {
+                if self.len >= N {
+                    return Err(key);
+                }
+                let hole = self.len;
+                self.len += 1;
+                hole
+            }
+        };
+        self.place(hole, key, deadline);
+        Ok(())
+    }
+
+    /// Removes the deadline of `key`, if it has one.
+    pub fn cancel(&mut self, key: &K) {
+        if let Some(at) = self.position(key) {
+            self.remove(at);
+        }
+    }
+
+    /// The deadline of `key`.
+    pub fn deadline(&self, key: &K) -> Option<Time> {
+        let at = match self.position(key) {
+            Some(at) => at,
+            None => return None,
+        };
+        match &self.slots[at] {
+            Some((_, deadline)) => Some(*deadline),
+            None => None,
+        }
+    }
+
+    /// The slot holding `key`'s timer.
+    fn position(&self, key: &K) -> Option<usize> {
+        let mut at = 0;
+        while at < self.len {
+            let found = match &self.slots[at] {
+                Some((other, _)) => same(key, other),
+                None => false,
+            };
+            if found {
+                return Some(at);
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// Removes the timer in slot `at`, which is below `len`, and moves the
+    /// timers after it down one slot.
+    fn remove(&mut self, at: usize) {
+        let last = self.len - 1;
+        let mut hole = at;
+        while hole < last {
+            let next = hole + 1;
+            let moved = self.slots[next].take();
+            self.slots[hole] = moved;
+            hole = next;
+        }
+        self.slots[last] = None;
+        self.len = last;
+    }
+
+    /// Moves the hole at slot `hole`, below `len`, toward the next to fire
+    /// past every timer that the timer of `key` at `deadline` fires before:
+    /// those timers move down one slot. Returns where the hole ends.
+    fn advance_hole(&mut self, hole: usize, key: &K, deadline: Time) -> usize {
+        let mut at = hole;
+        while at + 1 < self.len {
+            let next = at + 1;
+            let later = match &self.slots[next] {
+                Some((other, other_deadline)) => {
+                    fires_before(key, deadline, other, *other_deadline)
+                }
+                None => false,
+            };
+            if !later {
                 break;
             }
-            position += 1;
+            let moved = self.slots[next].take();
+            self.slots[at] = moved;
+            at = next;
         }
-        if self.len == self.entries.len() {
-            self.entries.push(None);
-        }
-        let mut end = self.len;
-        while position < end {
-            let previous = end - 1;
-            let entry = self.entries[previous].take();
-            self.entries[end] = entry;
-            end = previous;
-        }
-        self.entries[position] = Some((deadline, key));
-        self.len += 1;
+        at
     }
 
-    fn cancel(&mut self, key: &K) {
-        let mut position = 0;
-        while position < self.len {
-            if let Some((_, other)) = &self.entries[position]
-                && other == key
-            {
-                self.len -= 1;
-                self.entries[position] = None;
-                while position < self.len {
-                    let next = position + 1;
-                    let entry = self.entries[next].take();
-                    self.entries[position] = entry;
-                    position = next;
+    /// Puts the timer of `key` at `deadline` in the hole at slot `hole`,
+    /// after moving the hole toward the last to fire past every timer that
+    /// fires before it: those timers move up one slot.
+    fn place(&mut self, hole: usize, key: K, deadline: Time) {
+        let mut at = hole;
+        while at > 0 {
+            let previous = at - 1;
+            let first = match &self.slots[previous] {
+                Some((other, other_deadline)) => {
+                    fires_before(other, *other_deadline, &key, deadline)
                 }
-                return;
+                None => false,
+            };
+            if !first {
+                break;
             }
-            position += 1;
+            let moved = self.slots[previous].take();
+            self.slots[at] = moved;
+            at = previous;
         }
+        self.slots[at] = Some((key, deadline));
     }
+}
 
-    fn pop_due(&mut self, now: Time) -> Option<K> {
-        if self.len == 0 {
-            return None;
-        }
-        let position = self.len - 1;
-        if let Some((deadline, _)) = &self.entries[position]
-            && *deadline > now
-        {
-            return None;
-        }
-        self.len = position;
-        match self.entries[position].take() {
-            Some((_, key)) => Some(key),
-            None => None,
-        }
-    }
+/// Whether `key` and `other` are the same key under `Ord`.
+fn same<K: Ord>(key: &K, other: &K) -> bool {
+    matches!(key.cmp(other), Ordering::Equal)
+}
 
-    fn next_deadline(&mut self) -> Option<Time> {
-        if self.len == 0 {
-            return None;
-        }
-        match &self.entries[self.len - 1] {
-            Some((deadline, _)) => Some(*deadline),
-            None => None,
-        }
+/// Whether the timer of `key` at `deadline` fires before the timer of
+/// `other` at `other_deadline`: the earlier deadline first, then the smaller
+/// key.
+fn fires_before<K: Ord>(key: &K, deadline: Time, other: &K, other_deadline: Time) -> bool {
+    if deadline.0 < other_deadline.0 {
+        return true;
     }
+    if deadline.0 > other_deadline.0 {
+        return false;
+    }
+    matches!(key.cmp(other), Ordering::Less)
 }
