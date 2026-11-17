@@ -9,6 +9,13 @@ noncomputable def headersVerdict (c : Config) (state : Connection) (id : Nat) (r
   Http3Spec.step (promiseSnapshot c state) (receivingStream c id row (receivingMeaning row interim))
     (.decodedFrame ⟨Http3Spec.FrameType.headers, payload⟩ raw recover)
 
+theorem checked_stream_next (connection : Http3Spec.ConnState) (stream : Http3Spec.StreamState)
+    (event : Http3Spec.Event) :
+    (Http3Spec.checkedStreamStep connection stream event).next.2 =
+      (Http3Spec.streamStep connection stream event).next.2 := by
+  unfold Http3Spec.checkedStreamStep Http3Spec.checkPushResult
+  split <;> rfl
+
 inductive HeadersProtocolRefines (c : Config) (state : Connection) (id : Nat) (row : Stream)
     (interim : Bool) (payload : Bytes) (raw : List FieldLine) (recover : Bool) : Connection → Prop where
   | sequence (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover)
@@ -17,20 +24,40 @@ inductive HeadersProtocolRefines (c : Config) (state : Connection) (id : Nat) (r
   | malformed (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover)
       (.streamError .messageError)) :
       HeadersProtocolRefines c state id row interim payload raw recover (cancelStream c state id .message)
-  | request (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
+  | request (direction : ¬ ReceivingResponse c row) (initial : row.receiving.phase = .initial)
+      (next : (headersVerdict c state id row interim payload raw recover).next.2 =
+        receivingStream c id row (receivingMeaning
+          (requestHeaderRow row (if recover then repairFields (normalize raw) else normalize raw)) false))
+      (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
       HeadersProtocolRefines c state id row interim payload raw recover
         (requestHeaderOutput state id row (if recover then repairFields (normalize raw) else normalize raw))
   | informational (status : Nat)
+      (direction : ReceivingResponse c row) (initial : row.receiving.phase = .initial)
+      (parsed : Http3Spec.statusOf (protocolFields
+        (if recover then repairFields (normalize raw) else normalize raw)) = some status)
+      (small : status < 200)
+      (next : (headersVerdict c state id row interim payload raw recover).next.2 =
+        receivingStream c id row (receivingMeaning row true))
       (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
       HeadersProtocolRefines c state id row interim payload raw recover
         (emit state [] [.informational id status
           (applicationFields (if recover then repairFields (normalize raw) else normalize raw))])
   | response (status : Nat)
+      (direction : ReceivingResponse c row) (initial : row.receiving.phase = .initial)
+      (parsed : Http3Spec.statusOf (protocolFields
+        (if recover then repairFields (normalize raw) else normalize raw)) = some status)
+      (final : 200 ≤ status)
+      (next : (headersVerdict c state id row interim payload raw recover).next.2 =
+        receivingStream c id row (receivingMeaning
+          (responseHeaderRow row (if recover then repairFields (normalize raw) else normalize raw) status) false))
       (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
       HeadersProtocolRefines c state id row interim payload raw recover
         (responseHeaderOutput c state id row
           (if recover then repairFields (normalize raw) else normalize raw) status)
-  | trailers (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
+  | trailers (body : row.receiving.phase = .body)
+      (next : (headersVerdict c state id row interim payload raw recover).next.2 =
+        receivingStream c id row (receivingMeaning (trailerHeaderRow row) interim))
+      (allowed : Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) .ok) :
       HeadersProtocolRefines c state id row interim payload raw recover
         (emit (putStream state id (trailerHeaderRow row)) []
           [.trailers id (applicationFields (if recover then repairFields (normalize raw) else normalize raw))])
@@ -72,6 +99,11 @@ theorem headers_protocol_refines (c : Config) (state : Connection) (id : Nat) (r
       (.decodedFrame ⟨Http3Spec.FrameType.headers, payload⟩ raw recover) trivial, refresh]
   obtain ⟨required, permitted, noPush, rejected, next⟩ :=
     headers_stream_summary c state id row interim payload raw recover message
+  have successor (changed : Stream) (nextInterim : Bool)
+      (meaning : (headerRules c row interim fields payload.length).2.2 = receivingMeaning changed nextInterim) :
+      (headersVerdict c state id row interim payload raw recover).next.2 =
+        receivingStream c id row (receivingMeaning changed nextInterim) := by
+    rw [expansion, checked_stream_next, next, meaning]
   have bad (error : Http3Spec.msgErr ∈ (headerRules c row interim fields payload.length).1 ++
       (headerRules c row interim fields payload.length).2.1) :
       Http3Spec.Allowed (headersVerdict c state id row interim payload raw recover) (.streamError .messageError) := by
@@ -131,7 +163,8 @@ theorem headers_protocol_refines (c : Config) (state : Connection) (id : Nat) (r
         apply bad
         simpa only [rules] using error
       | request direction clean meaning =>
-        apply HeadersProtocolRefines.request
+        apply HeadersProtocolRefines.request direction initial
+          (successor _ false (rules.symm ▸ meaning))
         apply good (rules.symm ▸ clean) (requestHeaderRow row fields) false (rules.symm ▸ meaning)
         · exact preserved id _ (by simp [requestHeaderOutput, emit, putStream, fields])
         · rfl
@@ -140,13 +173,16 @@ theorem headers_protocol_refines (c : Config) (state : Connection) (id : Nat) (r
         · intro push pushed
           exact False.elim (direction (Or.inr ⟨push, pushed⟩))
       | informational status direction parsed small clean meaning =>
-        apply HeadersProtocolRefines.informational status
+        apply HeadersProtocolRefines.informational status direction initial parsed small
+          (successor row true
+            ((rules.symm ▸ meaning).trans (checked_initial_meaning checked initial notTunnel true).symm))
         apply good (rules.symm ▸ clean) row true
           ((rules.symm ▸ meaning).trans (checked_initial_meaning checked initial notTunnel true).symm)
           checked declaration live rfl
         exact method
       | response status direction parsed final clean meaning =>
-        apply HeadersProtocolRefines.response status
+        apply HeadersProtocolRefines.response status direction initial parsed final
+          (successor _ false (rules.symm ▸ meaning))
         apply good (rules.symm ▸ clean) (responseHeaderRow row fields status) false (rules.symm ▸ meaning)
         · exact preserved id _ (by simp [responseHeaderOutput, emit, putStream, fields])
         · rfl
@@ -167,7 +203,7 @@ theorem headers_protocol_refines (c : Config) (state : Connection) (id : Nat) (r
         apply bad
         simpa only [rules] using error
       | trailers body clean meaning =>
-        apply HeadersProtocolRefines.trailers
+        apply HeadersProtocolRefines.trailers body (successor _ interim (rules.symm ▸ meaning))
         apply good (rules.symm ▸ clean) (trailerHeaderRow row) interim (rules.symm ▸ meaning)
         · exact preserved id _ (by simp [emit, putStream])
         · exact declaration
@@ -197,6 +233,7 @@ theorem run_headers_protocol_refines {c : Config} (configuration : ConfigValid c
   · exact within
 
 #print axioms headers_protocol_refines
+#print axioms checked_stream_next
 #print axioms run_headers_protocol_refines
 
 end Http3Engine.Refinement

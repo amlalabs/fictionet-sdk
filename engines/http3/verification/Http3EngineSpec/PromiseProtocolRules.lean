@@ -92,9 +92,23 @@ theorem promise_full_allowed (connection : Http3Spec.ConnState) (message : Http3
   · exact Http3Spec.checked_stream_connection _ _ _ _ localAllowed
   · exact Http3Spec.checked_stream_stream_error _ _ _ _ localAllowed
 
+theorem promise_full_next (connection : Http3Spec.ConnState) (message : Http3Spec.MsgState)
+    (wire : Http3Spec.RawFrame) (push : Nat) (block : Bytes) (fields : List FieldLine) (recover : Bool)
+    (bounded : VarInt push)
+    (parsed : Http3Spec.checkPayload wire = { frame := some (.pushPromise push block) })
+    (notTunnel : message.tunnel = false) :
+    (Http3Spec.step connection (.response message) (.decodedFrame wire fields recover)).next =
+      (promiseVerdict connection message push block fields recover).next := by
+  rw [Http3Spec.step_checked_stream _ _ (.decodedFrame wire fields recover) trivial]
+  simp only [Http3Spec.refreshStream, Http3Spec.checkedStreamStep, Http3Spec.streamStep,
+    actual_promise_verdict connection message wire push block fields recover bounded parsed,
+    Http3Spec.checkPushResult,
+    (promise_protocol_errors connection message push block fields recover bounded notTunnel).2.2]
+
 #print axioms actual_promise_verdict
 #print axioms promise_no_required_connection
 #print axioms promise_recorded_cancel
 #print axioms promise_full_allowed
+#print axioms promise_full_next
 
 end Http3Engine.Refinement
