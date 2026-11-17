@@ -29,3 +29,11 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Agreement]
 @[default_target] lean_lib Http2Refines where
   roots := #[`Http2EngineSpec.Refines]
+@[default_target] lean_lib Http2Resources where
+  roots := #[`Http2EngineSpec.Resources]
+@[default_target] lean_lib Http2Backpressure where
+  roots := #[`Http2EngineSpec.Backpressure]
+@[default_target] lean_lib Http2Histories where
+  roots := #[`Http2EngineSpec.Histories]
+@[default_target] lean_lib Http2SettingsMemory where
+  roots := #[`Http2EngineSpec.SettingsMemory]

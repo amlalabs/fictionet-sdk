@@ -281,11 +281,12 @@ theorem reachable_drain_then_tick {σ : Type} (e : Engine σ) (h : Obligations e
   rw [engineStepper_run] at r
   exact r
 
-/-- Input that fits is accepted: a local call is refused only when its
-    complete result would exceed the output or stored-stream budget. -/
-theorem fitting_accepted (o : Options) (s : State) (i : Input)
+/-- Storage and protocol readiness jointly permit a local submission.
+    A storage-only promise was false for flow-starved DATA. -/
+theorem ready_fitting_accepted (o : Options) (s : State) (i : Input)
+    (ready : localReady o s i = true)
     (fit : fits s (proposed o s i) = true) : admitted o s i = true := by
-  simp [admitted, fit]
+  simp [admitted, ready, fit]
 
 /-- Inputs that are not local calls are never refused: received frames,
     reader errors, the clock, timers, transport loss, drains and retirement. -/
@@ -295,8 +296,9 @@ theorem other_accepted (o : Options) (s : State) (i : Input)
 
 /-- A drained live connection that is within its budgets accepts a PING: one
     descriptor, no new stream record, no field fragment. -/
-theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
+theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
     (drained : outputWork s = 0) (room : 1 ≤ s.outputLimit)
+    (byteRoom : 8 ≤ s.outputByteLimit)
     (within : fits s s = true) (eight : bytes.length = 8)
     (live : s.engine.failure = none) (open_ : s.engine.transportClosed = false) :
     admitted o s (.ping bytes) = true ∧
@@ -325,18 +327,49 @@ theorem drained_ping_accepted (o : Options) (s : State) (bytes : Bytes)
       emittedError, replaceError, CarriesFields]
   have fit : fits s (proposed o s (.ping bytes)) = true := by
     simp only [proposed, Input.peerDriven, Bool.false_and, Bool.false_eq_true, ↓reduceIte, result]
-    simp only [fits, Bool.and_eq_true, decide_eq_true_eq] at within
-    simp only [fits, outputWork, same, empty.2.1, empty.2.2, List.length_cons, List.length_nil,
+    have descriptor := fits_descriptors s s within
+    have resources := fits_resources s s within
+    simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at descriptor
+    simp only [fits, Bool.and_eq_true]
+    constructor
+    · simp only [descriptorsFit, outputWork, same, empty.2.1, empty.2.2, List.length_cons, List.length_nil,
       Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨⟨⟨by omega, within.1.1.2⟩, ?_⟩, ?_⟩
-    · split
-      · simp
-      · exact within.1.2
-    · split
-      · simp
-      · exact within.2
-  refine ⟨fitting_accepted o s _ fit, ?_⟩
-  simp only [advance, fitting_accepted o s _ fit, ↓reduceIte, proposed, Input.peerDriven,
+      refine ⟨⟨⟨by omega, descriptor.1.1.2⟩, ?_⟩, ?_⟩
+      · split
+        · simp
+        · exact descriptor.1.2
+      · split
+        · simp
+        · exact descriptor.2
+    · simp only [resourceFits, Bool.and_eq_true, decide_eq_true_eq] at resources ⊢
+      constructor
+      · simpa [queuedBytes, transmissionBytes, Http2.Frame.payload, empty.2.1, empty.2.2,
+          eight] using byteRoom
+      · have smaller := contentBytes_le s
+          { s with
+            engine := (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2
+            wire := [.frame (.ping false bytes)]
+            fragments := if (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.block.isNone ||
+              false || false then [] else s.fragments
+            content := fun id =>
+              if (Lookup (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2 id).failed
+              then [] else s.content id }
+          (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
+          (by simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow])
+          (by intro id; dsimp only; split <;> simp)
+        have sameWindow :
+            (HandleFrame {} s.engine .send 0 (.ping (pingKey bytes))).2.recvWindow =
+              s.engine.recvWindow := by
+          simp [HandleFrame, Ignored, FrameError, AcceptFrame, MaxWindow]
+        unfold receiveReservation at resources ⊢
+        simp only [sameWindow]
+        omega
+  have ready : localReady o s (.ping bytes) = true := by
+    simp [localReady, baseAdvance, eight, kernel, enqueue, HandleFrame, Ignored,
+      FrameError, AcceptFrame, MaxWindow, transmission, live, open_, CarriesFields]
+  have accepted := ready_fitting_accepted o s _ ready fit
+  refine ⟨accepted, ?_⟩
+  simp only [advance, accepted, ↓reduceIte, proposed, Input.peerDriven,
     Bool.false_and, Bool.false_eq_true, result, sweep_wire]
 
 /-- A budget of one descriptor is accepted by the constructor, but a graceful
@@ -354,11 +387,11 @@ theorem one_descriptor_never_finishes :
         [.frame (.goaway 0 .noError []), .closeTransport] := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-#print axioms drained_ping_accepted
+#print axioms drained_ping_with_byte_room
 #print axioms one_descriptor_never_finishes
 #print axioms drain_then_tick
 #print axioms reachable_drain_then_tick
-#print axioms fitting_accepted
+#print axioms ready_fitting_accepted
 #print axioms other_accepted
 
 end Http2Spec.Interface.Progress
