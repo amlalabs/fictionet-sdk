@@ -2247,6 +2247,200 @@ def modbus.read_fifo_request
         | core.result.Result.Err _ =>
           ok (core.result.Result.Err modbus.FifoRequestError.LengthMismatch)
 
+/-- [fictionet_proto_modbus::modbus::DeviceIdCode]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.DeviceIdCode where
+| Basic : modbus.DeviceIdCode
+| Regular : modbus.DeviceIdCode
+| Extended : modbus.DeviceIdCode
+| Specific : modbus.DeviceIdCode
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DeviceIdCode}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DeviceIdCode.Insts.CoreCloneClone.clone
+  (self : modbus.DeviceIdCode) : Result modbus.DeviceIdCode := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::DeviceIdCode}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DeviceIdCode.Insts.CoreCloneClone : core.clone.Clone
+  modbus.DeviceIdCode := {
+  clone := modbus.DeviceIdCode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::DeviceIdCode}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DeviceIdCode.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.DeviceIdCode := {
+  cloneInst := modbus.DeviceIdCode.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::StructuralPartialEq for fictionet_proto_modbus::modbus::DeviceIdCode}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DeviceIdCode.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq modbus.DeviceIdCode := {
+}
+
+/-- [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdCode> for fictionet_proto_modbus::modbus::DeviceIdCode}::eq]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq
+  (self : modbus.DeviceIdCode) (other : modbus.DeviceIdCode) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::PartialEq<fictionet_proto_modbus::modbus::DeviceIdCode> for fictionet_proto_modbus::modbus::DeviceIdCode}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode : core.cmp.PartialEq
+  modbus.DeviceIdCode modbus.DeviceIdCode := {
+  eq := modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode.eq
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::cmp::Eq for fictionet_proto_modbus::modbus::DeviceIdCode}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+impl_def modbus.DeviceIdCode.Insts.CoreCmpEq : core.cmp.Eq modbus.DeviceIdCode
+  := {
+  partialEqInst := modbus.DeviceIdCode.Insts.CoreCmpPartialEqDeviceIdCode
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    modbus.DeviceIdCode.Insts.CoreCmpEq
+}
+
+/-- [fictionet_proto_modbus::modbus::MeiRequest]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.MeiRequest where
+| Canopen : fictionet_codec.parse.Span → modbus.MeiRequest
+| DeviceId : modbus.DeviceIdCode → Std.U8 → modbus.MeiRequest
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequest}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.MeiRequest.Insts.CoreCloneClone.clone
+  (self : modbus.MeiRequest) : Result modbus.MeiRequest := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.MeiRequest.Insts.CoreCloneClone : core.clone.Clone modbus.MeiRequest
+  := {
+  clone := modbus.MeiRequest.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MeiRequest}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.MeiRequest.Insts.CoreMarkerCopy : core.marker.Copy modbus.MeiRequest
+  := {
+  cloneInst := modbus.MeiRequest.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::MeiRequestError]
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive modbus.MeiRequestError where
+| PduTooLong : modbus.MeiRequestError
+| LengthMismatch : modbus.MeiRequestError
+| DevIdLengthMismatch : modbus.MeiRequestError
+| IllegalReadDevIdCode : modbus.MeiRequestError
+| ReservedMeiType : modbus.MeiRequestError
+
+/-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequestError}::clone]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.MeiRequestError.Insts.CoreCloneClone.clone
+  (self : modbus.MeiRequestError) : Result modbus.MeiRequestError := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::MeiRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.MeiRequestError.Insts.CoreCloneClone : core.clone.Clone
+  modbus.MeiRequestError := {
+  clone := modbus.MeiRequestError.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_modbus::modbus::{impl core::marker::Copy for fictionet_proto_modbus::modbus::MeiRequestError}]
+    Source: 'protocols/modbus/src/modbus.rs' -/
+@[reducible]
+def modbus.MeiRequestError.Insts.CoreMarkerCopy : core.marker.Copy
+  modbus.MeiRequestError := {
+  cloneInst := modbus.MeiRequestError.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_modbus::modbus::read_mei_request]:
+    Source: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def modbus.read_mei_request
+  (data : Slice Std.U8) :
+  Result (core.result.Result modbus.MeiRequest modbus.MeiRequestError)
+  := do
+  let i := Slice.len data
+  let i1 ← modbus.MAX_PDU - 1#usize
+  if i > i1
+  then ok (core.result.Result.Err modbus.MeiRequestError.PduTooLong)
+  else
+    let o ← fictionet_codec.parse.byte_at data 0#usize
+    match o with
+    | none => ok (core.result.Result.Err modbus.MeiRequestError.LengthMismatch)
+    | some mei =>
+      if mei = 13#u8
+      then
+        let i2 := Slice.len data
+        ok (core.result.Result.Ok (modbus.MeiRequest.Canopen
+          { start := 1#usize, «end» := i2 }))
+      else
+        if mei = 14#u8
+        then
+          let i2 := Slice.len data
+          if i2 != 3#usize
+          then
+            ok (core.result.Result.Err
+              modbus.MeiRequestError.DevIdLengthMismatch)
+          else
+            let o1 ← fictionet_codec.parse.byte_at data 1#usize
+            match o1 with
+            | none =>
+              ok (core.result.Result.Err
+                modbus.MeiRequestError.DevIdLengthMismatch)
+            | some code =>
+              let o2 ← fictionet_codec.parse.byte_at data 2#usize
+              match o2 with
+              | none =>
+                ok (core.result.Result.Err
+                  modbus.MeiRequestError.DevIdLengthMismatch)
+              | some object_id =>
+                match code with
+                | 1#uscalar =>
+                  ok (core.result.Result.Ok (modbus.MeiRequest.DeviceId
+                    modbus.DeviceIdCode.Basic object_id))
+                | 2#uscalar =>
+                  ok (core.result.Result.Ok (modbus.MeiRequest.DeviceId
+                    modbus.DeviceIdCode.Regular object_id))
+                | 3#uscalar =>
+                  ok (core.result.Result.Ok (modbus.MeiRequest.DeviceId
+                    modbus.DeviceIdCode.Extended object_id))
+                | 4#uscalar =>
+                  ok (core.result.Result.Ok (modbus.MeiRequest.DeviceId
+                    modbus.DeviceIdCode.Specific object_id))
+                | _ =>
+                  ok (core.result.Result.Err
+                    modbus.MeiRequestError.IllegalReadDevIdCode)
+        else ok (core.result.Result.Err modbus.MeiRequestError.ReservedMeiType)
+
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::ReadRange}::CODEC::At]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[discriminant isize]
