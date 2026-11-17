@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_host_ReadPositive
 @[expose] public section

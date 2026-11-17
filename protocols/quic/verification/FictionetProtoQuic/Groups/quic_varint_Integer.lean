@@ -9,6 +9,8 @@ public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 @[expose] public section

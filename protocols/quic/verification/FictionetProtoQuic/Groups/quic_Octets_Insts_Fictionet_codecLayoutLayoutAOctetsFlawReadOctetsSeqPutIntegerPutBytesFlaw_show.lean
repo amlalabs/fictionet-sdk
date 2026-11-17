@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoTcp.Groups.tcp_TcpOption
-public import FictionetProtoTcp.Groups.tcp_OptionParser
-public import FictionetProtoTcp.Groups.tcp_TcpOption_show
+public import FictionetCodec.Groups.view_Name
+public import FictionetProtoQuic.Groups.quic_Octets
+public import FictionetProtoQuic.Groups.quic_Octets_wire_size
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,16 +24,18 @@ set_option maxRecDepth 8192
 /- You can remove the following line by using the CLI option `-all-computable`: -/
 noncomputable section
 
-namespace fictionet_proto_tcp
-/-- [fictionet_proto_tcp::tcp::{impl fictionet_codec::parse::Parse<fictionet_proto_tcp::tcp::TcpOption, fictionet_proto_tcp::tcp::Error> for fictionet_proto_tcp::tcp::OptionParser}::show]:
-    Source: 'protocols/tcp/src/tcp.rs'
+namespace fictionet_proto_quic
+/-- [fictionet_proto_quic::quic::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_quic::quic::Octets, fictionet_codec::error::Flaw, fictionet_proto_quic::quic::ReadOctets, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_codec::emit::PutBytes<'a>>, fictionet_codec::error::Flaw> for fictionet_proto_quic::quic::Octets}::show]:
+    Source: 'protocols/quic/src/quic.rs'
     Visibility: public -/
-def tcp.OptionParser.Insts.Fictionet_codecParseParseTcpOptionError.show
+def
+  quic.Octets.Insts.Fictionet_codecLayoutLayoutAOctetsFlawReadOctetsSeqPutIntegerPutBytesFlaw.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
-  (self : tcp.OptionParser) (found : tcp.TcpOption)
-  (place : fictionet_codec.view.Place) (view : V) :
+  (value : quic.Octets) («name» : fictionet_codec.view.Name)
+  («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
   Result V
   := do
-  tcp.TcpOption.show fictionet_codecviewViewInst found place view
+  quic.Octets.show_fields fictionet_codecviewViewInst value «name» «at»
+    bytes view
 
-end fictionet_proto_tcp
+end fictionet_proto_quic

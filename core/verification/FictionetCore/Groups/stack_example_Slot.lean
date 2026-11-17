@@ -7,6 +7,9 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Holds
+public import FictionetCore.Groups.Room
+public import FictionetCore.Groups.Wake
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -130,6 +133,80 @@ def stack.example.Slot.Insts.Fictionet_coreSourceDownU8 : Source
   next := stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
   ready := Source.ready.default (stack.Down Std.U8)
   skip := Source.skip.default (stack.Down Std.U8)
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::room]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreRoomUpU8.room
+  (self : stack.example.Slot) : Result Bool := do
+  ok (core.option.Option.is_none self.up)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreRoomUpU8 : Room stack.example.Slot
+  (stack.Up Std.U8) := {
+  room := stack.example.Slot.Insts.Fictionet_coreRoomUpU8.room
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::room]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreRoomDownU8.room
+  (self : stack.example.Slot) : Result Bool := do
+  ok (core.option.Option.is_none self.down)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreRoomDownU8 : Room stack.example.Slot
+  (stack.Down Std.U8) := {
+  room := stack.example.Slot.Insts.Fictionet_coreRoomDownU8.room
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::holds]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreHoldsUpU8.holds
+  (self : stack.example.Slot) : Result Bool := do
+  ok (core.option.Option.is_some self.up)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreHoldsUpU8 : Holds stack.example.Slot
+  (stack.Up Std.U8) := {
+  holds := stack.example.Slot.Insts.Fictionet_coreHoldsUpU8.holds
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::holds]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreHoldsDownU8.holds
+  (self : stack.example.Slot) : Result Bool := do
+  ok (core.option.Option.is_some self.down)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreHoldsDownU8 : Holds
+  stack.example.Slot (stack.Down Std.U8) := {
+  holds := stack.example.Slot.Insts.Fictionet_coreHoldsDownU8.holds
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Wake for fictionet_core::stack::example::Slot}::wake]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreWake.wake
+  (self : stack.example.Slot) : Result (Option Time) := do
+  ok none
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Wake for fictionet_core::stack::example::Slot}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Slot.Insts.Fictionet_coreWake : Wake stack.example.Slot := {
+  wake := stack.example.Slot.Insts.Fictionet_coreWake.wake
 }
 
 end fictionet_core

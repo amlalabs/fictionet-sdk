@@ -15,8 +15,11 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetProtoIp.Groups.core_option_Option_and_then
 public import FictionetProtoIp.Groups.ip_Error
 @[expose] public section

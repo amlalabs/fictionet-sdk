@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoPrefixInt.Groups.prefix_int_Error
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_coreSourceResultFedU64Error_next

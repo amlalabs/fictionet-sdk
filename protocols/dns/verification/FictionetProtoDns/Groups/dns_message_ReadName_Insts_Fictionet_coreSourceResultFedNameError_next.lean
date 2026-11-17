@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_NameScan

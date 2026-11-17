@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.parse_Borrowed
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_SingleWriteFunction
 public import FictionetProtoModbus.Groups.modbus_SingleWriteRequest

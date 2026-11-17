@@ -12,7 +12,10 @@ public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_example_Clear_Insts_Fictionet_coreStackAdapterU8U8U8U8_up
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
+public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_Convert_Insts_Fictionet_coreStackAdapter_down
 @[expose] public section
@@ -77,23 +80,53 @@ def stack.example.below
     Std.U8) (core.convert.FromSame Std.U8))
     stack.example.Evens.Insts.Fictionet_coreSMUpU8
     stack.example.Evens.Insts.Fictionet_coreSourceUpU8
+    stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
     stack.example.Evens.Insts.Fictionet_coreSMDownU8
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+    stack.example.Evens.Insts.Fictionet_coreWake
     stack.example.Slot.Insts.Fictionet_coreSMUpU8
-    stack.example.Slot.Insts.Fictionet_coreSourceDownU8)
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreWake)
     (stack.Stack.Insts.Fictionet_coreSourceUp stack.example.Evens
     (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
     stack.example.Slot.Insts.Fictionet_coreSourceUpU8)
+    (stack.Stack.Insts.Fictionet_coreHoldsUp stack.example.Evens (stack.Convert
+    Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreHoldsUpU8)
     (stack.Stack.Insts.Fictionet_coreSMDown
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
     Std.U8) (core.convert.FromSame Std.U8))
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
     stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreWake
     stack.example.Evens.Insts.Fictionet_coreSMDownU8
-    stack.example.Evens.Insts.Fictionet_coreSourceUpU8)
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8
+    stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreWake)
+    (stack.Stack.Insts.Fictionet_coreRoomDown stack.example.Evens
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreRoomDownU8)
+    (stack.Stack.Insts.Fictionet_coreWake
+    (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
+    Std.U8) (core.convert.FromSame Std.U8))
+    stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+    stack.example.Evens.Insts.Fictionet_coreWake
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreWake)
     stack.example.Slot.Insts.Fictionet_coreSMUpU8
-    stack.example.Slot.Insts.Fictionet_coreSourceDownU8 SourceSUpU8Inst layers
-    now inputs
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreWake SourceSUpU8Inst layers now
+    inputs
 
 /-- [fictionet_core::stack::example::above]:
     Source: 'core/src/stack/example.rs' -/
@@ -110,18 +143,42 @@ def stack.example.above
     stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
     stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreWake
     (stack.Stack.Insts.Fictionet_coreSMDown
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
     Std.U8) (core.convert.FromSame Std.U8))
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
     stack.example.Slot.Insts.Fictionet_coreSMUpU8
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreWake
     stack.example.Evens.Insts.Fictionet_coreSMDownU8
-    stack.example.Evens.Insts.Fictionet_coreSourceUpU8)
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+    stack.example.Evens.Insts.Fictionet_coreSourceUpU8
+    stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreWake)
+    (stack.Stack.Insts.Fictionet_coreRoomDown stack.example.Evens
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreRoomDownU8)
     (stack.Stack.Insts.Fictionet_coreSourceUp stack.example.Evens
     (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
-    stack.example.Slot.Insts.Fictionet_coreSourceUpU8) SourceSDownU8Inst layers
-    now inputs
+    stack.example.Slot.Insts.Fictionet_coreSourceUpU8)
+    (stack.Stack.Insts.Fictionet_coreHoldsUp stack.example.Evens (stack.Convert
+    Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Slot.Insts.Fictionet_coreHoldsUpU8)
+    (stack.Stack.Insts.Fictionet_coreWake
+    (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
+    Std.U8) (core.convert.FromSame Std.U8))
+    stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
+    stack.example.Evens.Insts.Fictionet_coreRoomDownU8
+    stack.example.Evens.Insts.Fictionet_coreWake
+    stack.example.Slot.Insts.Fictionet_coreRoomUpU8
+    stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
+    stack.example.Slot.Insts.Fictionet_coreWake) SourceSDownU8Inst layers now
+    inputs
 
 end fictionet_core

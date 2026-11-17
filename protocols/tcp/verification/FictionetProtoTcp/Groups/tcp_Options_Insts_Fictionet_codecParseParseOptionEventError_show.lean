@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
-public import FictionetProtoTcp.Groups.tcp_OptionEvent
-public import FictionetProtoTcp.Groups.tcp_Options
+public import FictionetProtoTcp.Groups.tcp_TcpOption
 public import FictionetProtoTcp.Groups.tcp_TcpOption_show
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

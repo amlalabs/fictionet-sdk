@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.piece_Piece
+public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_Borrowed

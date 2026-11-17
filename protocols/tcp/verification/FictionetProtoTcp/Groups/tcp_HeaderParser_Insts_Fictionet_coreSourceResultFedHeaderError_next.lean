@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
+public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoTcp.Groups.tcp_Error
 public import FictionetProtoTcp.Groups.tcp_Header
 public import FictionetProtoTcp.Groups.tcp_TcpOption

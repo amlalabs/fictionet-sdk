@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetEngineUdp.Groups.Outgoing
 public import FictionetEngineUdp.Groups.Udp
 @[expose] public section

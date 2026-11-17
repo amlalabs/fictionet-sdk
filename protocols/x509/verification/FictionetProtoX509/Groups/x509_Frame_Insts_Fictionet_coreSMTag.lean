@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Time
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoX509.Groups.x509_Frame
 public import FictionetProtoX509.Groups.x509_Frame_select_closure

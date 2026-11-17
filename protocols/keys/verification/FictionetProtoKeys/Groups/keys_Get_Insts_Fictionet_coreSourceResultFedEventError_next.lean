@@ -5,6 +5,8 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Fed_is_last
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoKeys.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual

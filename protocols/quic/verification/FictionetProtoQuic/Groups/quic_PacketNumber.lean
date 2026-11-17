@@ -9,6 +9,8 @@ public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Value
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.core_num_U32_saturating_mul
 public import FictionetProtoQuic.Groups.quic_Error

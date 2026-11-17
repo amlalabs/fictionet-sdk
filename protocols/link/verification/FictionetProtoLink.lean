@@ -18,6 +18,8 @@ public import FictionetProtoLink.Groups.ethernet_PAD
 public import FictionetProtoLink.Groups.ethernet_Encoding
 public import FictionetProtoLink.Groups.ethernet_frame_width
 public import FictionetProtoLink.Groups.ethernet_client_type
+public import FictionetProtoLink.Groups.ethernet_minimum_padding
+public import FictionetProtoLink.Groups.ethernet_outer_type
 public import FictionetProtoLink.Groups.ndp_fixed_Solicitation
 public import FictionetProtoLink.Groups.ndp_fixed_Advertisement
 public import FictionetProtoLink.Groups.ndp_fixed_Neighbor
@@ -33,6 +35,7 @@ public import FictionetProtoLink.Groups.ndp_kind_ROUTER_SOLICITATION
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_ALL_NODES
 public import FictionetProtoLink.Groups.ndp_ALL_ROUTERS
+public import FictionetProtoLink.Groups.ndp_MAX_MESSAGE
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_PREFIX_INFORMATION
