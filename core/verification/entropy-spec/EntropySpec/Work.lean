@@ -4,6 +4,8 @@ public import EntropySpec.ModelRuns
 
 @[expose] public section
 
+set_option autoImplicit false
+
 /-! Work of the concrete stream API: list visits, scalar operations, and
 generator block calls. A configured generator's block call is an abstract
 operation here; this does not prove the runtime of a supplied callback.
