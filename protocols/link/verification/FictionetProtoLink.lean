@@ -18,6 +18,8 @@ public import FictionetProtoLink.Groups.ethernet_PAD
 public import FictionetProtoLink.Groups.ethernet_Encoding
 public import FictionetProtoLink.Groups.ethernet_frame_width
 public import FictionetProtoLink.Groups.ethernet_client_type
+public import FictionetProtoLink.Groups.ethernet_minimum_padding
+public import FictionetProtoLink.Groups.ethernet_outer_type
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_ALL_NODES
 public import FictionetProtoLink.Groups.ndp_ALL_ROUTERS
