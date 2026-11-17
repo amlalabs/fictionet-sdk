@@ -178,13 +178,16 @@ noncomputable def modelWrite (o : Output) : Option (Route × Bytes) := by
     | some r => if h : ∃ out, Writes o out then some (r, h.choose) else none
     | none => none
 
-noncomputable def modelHost : Host := ⟨modelCodec, modelDeliver, modelRead, modelWrite⟩
+noncomputable def modelHost : Host :=
+  ⟨modelCodec, fun zs => @decide (Provisioned zs) (Classical.propDecidable _),
+    modelDeliver, modelRead, modelWrite⟩
 
 /-- Every field of the engine spec's obligations, met at once by the model
 engine and host. -/
 theorem model_obligations : Obligations modelEngine modelHost := by
   classical
-  refine ⟨modelCodec_obligations, ?_, ?_, modelDeliver_delivers, ?_, ?_, ?_⟩
+  refine ⟨modelCodec_obligations, ?_, ?_, ?_, modelDeliver_delivers, ?_, ?_, ?_⟩
+  · intro zs; exact decide_eq_true_iff
   · intro cfg hc
     exact ⟨hc.1, rfl⟩
   · intro cfg hc st i hr hi
@@ -693,6 +696,60 @@ def serverResponse : Output :=
 def serverInputs : List Input :=
   [.replaceZones [zone], .message serverRoute wwwQuery wwwQueryBytes.length, .tick 0, .drain]
 
+/-- Each configured record has an actual sender encoding. This context
+contains all four records; the zone itself has no section-count bound. -/
+def zoneWireMessage : Message :=
+  ⟨⟨0, true, 0, false, false, false, false, 0, 0⟩, [], zone.records, [], []⟩
+
+def zoneWireBytes : Bytes :=
+  [0, 0, 128, 0, 0, 0, 0, 4, 0, 0, 0, 0] ++
+  [2, 101, 120, 0, 0, 6, 0, 1, 0, 0, 14, 16, 0, 34,
+   2, 110, 115, 2, 101, 120, 0, 2, 110, 115, 2, 101, 120, 0,
+   0, 0, 0, 1, 0, 0, 28, 32, 0, 0, 3, 132, 0, 18, 117, 0, 0, 0, 1, 44] ++
+  [2, 101, 120, 0, 0, 2, 0, 1, 0, 0, 14, 16, 0, 7,
+   2, 110, 115, 2, 101, 120, 0] ++
+  [2, 110, 115, 2, 101, 120, 0, 0, 1, 0, 1, 0, 0, 14, 16, 0, 4, 192, 0, 2, 53] ++
+  [3, 119, 119, 119, 2, 101, 120, 0, 0, 1, 0, 1, 0, 0, 1, 44, 0, 4, 192, 0, 2, 80]
+
+theorem zoneWire_encodes : Dns.Encodes zoneWireMessage zoneWireBytes := by
+  refine ⟨⟨zoneWireMessage, sender_decodes_to (by decide +kernel), rfl⟩,
+    by decide +kernel, ?_⟩
+  simp +decide [Dns.SenderRules, zoneWireMessage, Dns.Message.records,
+    Dns.Message.additionalRRs, zone, soaRecord, nsRecord, nsAddress, wwwAddress]
+
+theorem zone_provisioned : Provisioned [zone] := by
+  intro z hz r hr
+  simp only [List.mem_singleton] at hz
+  subst hz
+  refine ⟨?_, zoneWireMessage, zoneWireBytes, zoneWire_encodes,
+    by simpa [zoneWireMessage, Dns.Message.records, Dns.Message.additionalRRs] using hr⟩
+  simp only [zone, List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl | rfl
+  · exact ⟨[2, 110, 115, 2, 101, 120, 0, 2, 110, 115, 2, 101, 120, 0,
+      0, 0, 0, 1, 0, 0, 28, 32, 0, 0, 3, 132, 0, 18, 117, 0, 0, 0, 1, 44],
+      [], 0, 34, by decide +kernel⟩
+  · exact ⟨[2, 110, 115, 2, 101, 120, 0], [], 0, 7, by decide +kernel⟩
+  · exact ⟨[192, 0, 2, 53], [], 0, 4, by decide +kernel⟩
+  · exact ⟨[192, 0, 2, 80], [], 0, 4, by decide +kernel⟩
+
+def mismatchedZone : Zone :=
+  { zone with records := [soaRecord, nsRecord, nsAddress, { wwwAddress with type := 28 }] }
+
+/-- Zone-content validation alone misses the TYPE/RDATA mismatch; the
+codec boundary rejects it before replaceZones is admitted. -/
+theorem mismatchedZone_rejected : ¬ Provisioned [mismatchedZone] := by
+  intro h
+  exact Dns.RR.aaaa_not_a _ _ _
+    (h mismatchedZone (by simp) { wwwAddress with type := 28 } (by simp [mismatchedZone]))
+
+theorem provision_api {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) :
+    host.provision [zone] = true ∧ host.provision [mismatchedZone] = false := by
+  refine ⟨(h.provision _).mpr zone_provisioned, ?_⟩
+  cases he : host.provision [mismatchedZone] with
+  | false => rfl
+  | true => exact (mismatchedZone_rejected ((h.provision _).mp he)).elim
+
 section Server
 
 variable {σ : Type} {impl : Engine σ} {host : Host}
@@ -704,7 +761,7 @@ theorem serverRun (h : Obligations impl host) :
     (impl.run (impl.start modelConfig) serverInputs).1 = [none, none, none, some serverResponse] := by
   have hc := modelConfig_admitted
   have a0 := At.start h hc
-  obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .replaceZones [zone]) trivial
+  obtain ⟨o1, T1, hT1, a1⟩ := a0.next h hc (i := .replaceZones [zone]) zone_provisioned
     (fun _ _ ht => replaceZones_inv zones_valid ht)
   subst hT1
   have hl : listener.addr ∈ modelConfig.unicastAddresses := by decide
@@ -740,8 +797,8 @@ response is its own packetization and goes out untruncated
 theorem truncation_whole {q m : Message} {budget : Nat} {b : Bytes}
     (hr : Dns.ResponseTo q m) (htc : m.header.tc = false)
     (he : Dns.Encodes m b) (hlen : b.length ≤ budget) :
-    Dns.Truncation budget q m b m b := by
-  refine ⟨hr, htc, he, hr, he, hlen, fun _ => rfl, ?_, ?_, ?_, ?_⟩
+    Dns.Truncation budget q m (some b) m b := by
+  refine ⟨hr, htc, he, hr, he, hlen, fun _ _ _ => rfl, ?_, ?_, ?_, ?_⟩
   · intro h
     rw [htc] at h
     cases h
@@ -758,7 +815,7 @@ theorem responseWire_whole {q m : Message} {budget : Nat} {held : List RR} {b : 
     (hp : Packetized held m m) (hr : Dns.ResponseTo q m) (htc : m.header.tc = false)
     (he : Dns.Encodes m b) (hlen : b.length ≤ budget) :
     ResponseWire (.query q) m budget held b :=
-  ⟨m, b, m, hp, truncation_whole hr htc he hlen⟩
+  ⟨m, some b, m, hp, truncation_whole hr htc he hlen⟩
 
 theorem sameRR_refl (r : RR) : Dns.SameRR r r := ⟨⟨rfl, rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 
@@ -2728,6 +2785,213 @@ theorem protocol_rules :
     ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel⟩⟩
 
+/-! ## Logical responses larger than a section count -/
+
+def addressRecord (hi lo : UInt8) : RR :=
+  ⟨[], 1, 1, 60, .a (Dns.bits 32 (Dns.beNat [192, 0, hi, lo]))⟩
+
+def addressMessage (hi lo : UInt8) : Message :=
+  ⟨⟨0, true, 0, false, false, false, false, 0, 0⟩, [], [addressRecord hi lo], [], []⟩
+
+def addressBytes (hi lo : UInt8) : Bytes :=
+  [0, 0, 128, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+   0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, hi, lo]
+
+set_option maxRecDepth 4096 in
+theorem addressMessage_encodes (hi lo : UInt8) :
+    Dns.Encodes (addressMessage hi lo) (addressBytes hi lo) := by
+  have hn : Dns.decodeName (addressBytes hi lo) [] 27 12 = .ok ([], 13, [(12, [])]) := by
+    simp [Dns.decodeName, Dns.readLabels, addressBytes, Dns.octet, Dns.Name.wireLength,
+      Dns.suffixEntries, bind, Except.bind, pure, Except.pure]
+  have hd : Dns.decodeRecord (addressBytes hi lo) false [] 12 =
+      .ok (.rr (addressRecord hi lo), 27, [(12, [])]) := by
+    simp [Dns.decodeRecord, addressBytes, Dns.decodeName, Dns.readLabels,
+      Dns.Name.wireLength, Dns.suffixEntries, Dns.octet, Dns.be16, Dns.be32, Dns.slice,
+      Dns.beNat, Dns.decodeRData, Dns.rdataFormat, Dns.RRType.a, Dns.RRClass.inet,
+      Dns.expectEnd, addressRecord, Dns.RRType.opt, Dns.bits,
+      bind, Except.bind, pure, Except.pure]
+  simp only [addressBytes] at hn hd
+  refine ⟨⟨addressMessage hi lo, ?_, rfl⟩, ?_, ?_⟩
+  · simp [Dns.decode, Dns.decodeWith, Dns.decodeQuestions, Dns.decodeRecords, hd,
+      Dns.plainRRs, Dns.optCount, Dns.decodeHeader, Dns.be16, Dns.slice, Dns.beNat,
+      Dns.octet, addressBytes, addressMessage, Dns.bits, bind, Except.bind, pure, Except.pure]
+  · simp only [Dns.Message.literalSpelling, addressMessage, Dns.questionSpellings,
+      List.map_cons, List.map_nil, List.cons_append, List.nil_append]
+    simp [Dns.recordSpellings, hd, hn, addressBytes, addressRecord, Dns.Name.literalSpelling,
+      Dns.RData.literalSpelling, Dns.octet]
+  · simp +decide [Dns.SenderRules, addressMessage, addressRecord, Dns.Message.records,
+      Dns.Message.additionalRRs, Dns.Message.rcode, Dns.Message.opt?]
+
+theorem addressRecord_valid (hi lo : UInt8) : (addressRecord hi lo).WireValid :=
+  ⟨⟨[192, 0, hi, lo], [], 0, 4, by
+      change ((addressRecord hi lo).rdata == (addressRecord hi lo).rdata) = true
+      simp⟩,
+    addressMessage hi lo, addressBytes hi lo, addressMessage_encodes hi lo,
+    by simp [addressMessage, Dns.Message.records, Dns.Message.additionalRRs]⟩
+
+@[irreducible] def addressRecords (size : Nat) : List RR :=
+  (List.finRange size).map fun n => addressRecord (n.val / 256).toUInt8 n.val.toUInt8
+
+theorem addressRecords_length (size : Nat) : (addressRecords size).length = size := by
+  simp only [addressRecords, List.length_map, List.length_finRange]
+
+theorem addressRecords_mem {size : Nat} {r : RR} :
+    r ∈ addressRecords size ↔
+      ∃ n : Fin size, addressRecord (n.val / 256).toUInt8 n.val.toUInt8 = r := by
+  simp only [addressRecords, List.mem_map, List.mem_finRange, true_and]
+
+def manyAddresses : List RR := addressRecords (2 ^ 16)
+
+theorem manyAddresses_length : manyAddresses.length = 65536 := by
+  exact addressRecords_length _
+
+theorem addressRecord_index_injective {size : Nat} (hs : size ≤ 2 ^ 16) {a b : Fin size}
+    (h : Dns.SameRR (addressRecord (a.val / 256).toUInt8 a.val.toUInt8)
+      (addressRecord (b.val / 256).toUInt8 b.val.toUInt8)) : a = b := by
+  have he := h.2
+  simp only [addressRecord, Dns.RData.canon, Dns.RData.a.injEq, Dns.bits, Fin.mk.injEq,
+    Dns.beNat, List.foldl_cons, List.foldl_nil, Nat.toUInt8, UInt8.toNat_ofNat'] at he
+  apply Fin.ext
+  have ha := a.isLt
+  have hb := b.isLt
+  omega
+
+theorem addressRecords_distinct (size : Nat) (hs : size ≤ 2 ^ 16) :
+    (addressRecords size).Pairwise (fun a b => ¬ Dns.SameRR a b) := by
+  simp only [addressRecords, List.pairwise_map]
+  exact (List.pairwise_lt_finRange _).imp fun hlt hsame =>
+    (Fin.ne_of_lt hlt) (addressRecord_index_injective hs hsame)
+
+theorem manyAddresses_distinct : manyAddresses.Pairwise (fun a b => ¬ Dns.SameRR a b) :=
+  addressRecords_distinct _ (Nat.le_refl _)
+
+def manyQuery : Message :=
+  ⟨⟨0, false, 0, false, false, false, false, 0, 0⟩, [⟨[], 1, 1⟩], [], [], []⟩
+
+def manyFull : Message :=
+  ⟨⟨0, true, 0, false, false, false, false, 0, 0⟩, manyQuery.question, manyAddresses, [], []⟩
+
+def manySent : Message :=
+  ⟨⟨0, true, 0, false, true, false, false, 0, 0⟩, manyQuery.question, [], [], []⟩
+
+def manySentBytes : Bytes :=
+  [0, 0, 130, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1]
+
+theorem manyFull_response : Dns.ResponseTo manyQuery manyFull := by
+  have fields : ∀ r ∈ manyAddresses, r.type.val = 1 ∧ r.rclass.val = 1 ∧ r.ttlRaw.val = 60 := by
+    intro r hr
+    obtain ⟨n, rfl⟩ := addressRecords_mem.mp hr
+    exact ⟨rfl, rfl, rfl⟩
+  have records : manyFull.records = manyAddresses := by
+    simp [manyFull, Dns.Message.records, Dns.Message.additionalRRs]
+  refine ⟨rfl, rfl, rfl, rfl, fun _ => rfl, ?_, ?_, ?_⟩
+  · intro o ho; cases ho
+  · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro a ha b hb _
+      rw [records] at ha hb
+      apply Fin.ext
+      rw [(fields a ha).2.2, (fields b hb).2.2]
+    · rw [records]; exact manyAddresses_distinct
+    all_goals simp [manyFull, Dns.Message.additionalRRs]
+  · refine ⟨rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro r hr; rw [records] at hr; rw [(fields r hr).2.2]; decide
+    · intro r hr; rw [records] at hr; simp [Dns.RRType.isQueryOnly, (fields r hr).1]
+    · intro r hr ht; rw [records] at hr; rw [(fields r hr).1] at ht; cases ht
+    · intro r hr; cases hr
+    · intro r hr
+      simp only [manyFull, List.append_nil] at hr
+      rw [(fields r hr).2.1]; decide
+    · intro o ho; cases ho
+    · intro pre x post he
+      simp [manyFull] at he
+
+theorem manySent_response : Dns.ResponseTo manyQuery manySent :=
+  bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide)
+
+theorem manySent_encodes : Dns.Encodes manySent manySentBytes :=
+  ⟨⟨manySent, sender_decodes_to (by decide +kernel), rfl⟩,
+    by decide +kernel, manySent_response.2.2.2.2.2.2.2⟩
+
+/-- A required RRSet with 65,536 distinct A records is truncated before
+wire counts are encoded. The same seventeen-octet response works on UDP
+and in a TCP frame, without a full-message encoding witness. -/
+theorem many_truncation (limit : Nat) (hl : 17 ≤ limit) :
+    Dns.Truncation limit manyQuery manyFull none manySent manySentBytes := by
+  have overflow : ¬ Dns.CountsFit manyFull := by
+    intro h
+    have hc := h.2.1
+    change manyAddresses.length < 2 ^ 16 at hc
+    rw [manyAddresses_length] at hc
+    omega
+  refine ⟨manyFull_response, rfl, ⟨overflow, ?_, ?_⟩,
+    manySent_response, manySent_encodes, hl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro r hr
+    simp only [manyFull, Dns.Message.records, Dns.Message.additionalRRs,
+      List.filterMap_nil, List.append_nil] at hr
+    obtain ⟨n, rfl⟩ := addressRecords_mem.mp hr
+    exact addressRecord_valid _ _
+  · intro q hq
+    simp only [manyFull, manyQuery, List.mem_singleton] at hq
+    subst hq
+    decide
+  · intro b hb; cases hb
+  · intro _
+    exact Or.inl (by simpa [Dns.RequiredPart, manyFull] using overflow)
+  · exact ⟨rfl, List.Sublist.refl _, List.nil_sublist _, List.Sublist.refl _, List.Sublist.refl _⟩
+  · constructor
+    · intro _
+      let r := addressRecord 0 0
+      have hr : r ∈ manyFull.answer := by
+        change r ∈ manyAddresses
+        exact addressRecords_mem.mpr ⟨(0 : Fin (2 ^ 16)), rfl⟩
+      exact ⟨r, by simpa [Dns.Message.records, manyFull, Dns.Message.additionalRRs] using hr,
+        Or.inl hr, by simp [manySent, Dns.Message.records, Dns.Message.additionalRRs]⟩
+    · intro _; rfl
+  · intro r _ _
+    exact Or.inl (by simp [manySent, Dns.Message.records, Dns.Message.additionalRRs])
+
+theorem manyFull_not_encodable (b : Bytes) : ¬ Dns.Encodes manyFull b := by
+  intro h
+  have hc := Dns.encodes_answer_count h
+  change manyAddresses.length < 2 ^ 16 at hc
+  rw [manyAddresses_length] at hc
+  omega
+
+theorem manyFull_packetized : Packetized [] manyFull manyFull := by
+  refine ⟨rfl, rfl, ?_, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro r hr; exact ⟨r, hr, sameRR_refl r⟩
+  · intro r hr; exact ⟨r, hr, rfl, rfl, rfl, rfl⟩
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+  · intro r hr n six ht a ha; cases ha
+  · intro r hr
+    refine ⟨r, hr, (sameRR_refl r).1, rfl, ?_⟩
+    intro y hy _
+    change r ∈ manyAddresses at hr
+    change y ∈ manyAddresses at hy
+    obtain ⟨a, rfl⟩ := addressRecords_mem.mp hr
+    obtain ⟨b, rfl⟩ := addressRecords_mem.mp hy
+    exact Nat.le_refl _
+  · intro r hr; cases hr
+  · intro r hr; cases hr
+
+theorem many_writes :
+    Writes (.respond serverRoute (.query manyQuery) manyFull 512 []) manySentBytes ∧
+    Writes (.respond (.tcp 1) (.query manyQuery) manyFull Dns.tcpMessageLimit [])
+      (Dns.tcpFrame manySentBytes) :=
+  ⟨⟨manyFull, none, manySent, manyFull_packetized, many_truncation 512 (by decide)⟩,
+    ⟨manySentBytes, ⟨manyFull, none, manySent, manyFull_packetized,
+      many_truncation Dns.tcpMessageLimit (by decide)⟩, rfl⟩⟩
+
+/-- Completeness now forces a host to send both responses, despite the
+absence of any encoding of the full logical response. -/
+theorem many_host_writes {σ : Type} {impl : Engine σ} {host : Host}
+    (h : Obligations impl host) :
+    (host.write (.respond serverRoute (.query manyQuery) manyFull 512 [])).isSome ∧
+    (host.write (.respond (.tcp 1) (.query manyQuery) manyFull Dns.tcpMessageLimit [])).isSome :=
+  ⟨h.writeComplete _ ⟨_, many_writes.1⟩, h.writeComplete _ ⟨_, many_writes.2⟩⟩
+
 /-! ## Axioms
 
 Each final theorem depends on `propext`, `Classical.choice` and
@@ -2760,4 +3024,12 @@ Each final theorem depends on `propext`, `Classical.choice` and
 #print axioms malformedRun
 #print axioms protocol_rules
 #print axioms model_witness
+#print axioms provision_api
+#print axioms Dns.RR.aaaa_not_a
+#print axioms Dns.encodes_answer_count
+#print axioms manyFull_not_encodable
+#print axioms many_truncation
+#print axioms many_writes
+#print axioms many_host_writes
+#print axioms Obligations.provision_record
 end DnsEngine.Satisfiable
