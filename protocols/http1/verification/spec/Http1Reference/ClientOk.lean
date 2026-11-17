@@ -64,27 +64,9 @@ theorem respFraming_agree (ch : Choices) (h : StrictClient ch) (method input : B
   have ha := ClientFacts.recvFieldSection_agree ch h.toStrictLines fls fs fs' f1 f2
   exact ⟨e1, e2, ClientFacts.framingF_agree ch method sl.code ha⟩
 
-/-- FALSE AS STATED (`responseOpen_ok_false` below): a client that gave up on an
-unfinished head longer than `cfg.limits.maxHeader` reports `rejectedResponse none`
-and closes, and no `seen` with that report is covered when the stream has ended
-(`conn ≠ .open`): `abort` needs an open connection or a complete response.
-`responseOpen_ok_readTo` is the repaired statement, proved.
-
-Each report is right. One that waits: for its octets, while the connection is
-open. One that ends the response: for its octets, however the stream then ends.
-One that stops and closes: for the octets read when it stopped (`seen`),
-however the stream then ends; and it is the report on those octets. -/
-theorem responseOpen_ok (cfg : DecoderConfig) (h : StrictClient cfg.choices) (method : Bytes)
-    (requestFields : List Field) (p : Bytes) :
-    match (responseOpen cfg method p).stop with
-    | none => ResponseReportOk cfg method requestFields p .open (responseOpen cfg method p)
-    | some .close => ∃ seen, seen <+: p ∧ responseOpen cfg method seen = responseOpen cfg method p ∧
-        ∀ conn, ResponseReportOk cfg method requestFields seen conn (responseOpen cfg method p)
-    | some _ => ∀ conn, ResponseReportOk cfg method requestFields p conn
-        (responseOpen cfg method p) := by
-  sorry
-
-/-- `responseOpen_ok` repaired, in the form `ReadTo` asks for. A report that
+/-- Each report is right, in the form `ReadTo` asks for. One that waits: for its
+octets, while the connection is open. One that ends the response: for its
+octets, however the stream then ends. A report that
 stops and closes is right for its octets however the stream then ends; or, when
 the client gave up on an unfinished head, for the octets before the last one
 read, with the connection open. -/
@@ -99,57 +81,6 @@ theorem responseOpen_ok_readTo (cfg : DecoderConfig) (h : StrictClient cfg.choic
     | some _ => ∀ conn, ResponseReportOk cfg method requestFields p conn
         (responseOpen cfg method p) :=
   ClientFacts.responseOpen_ok_readTo cfg h.profile method requestFields p
-
-/-- A client configuration that holds no head octets at all. -/
-def giveUpConfig : DecoderConfig where
-  limits := ⟨0, 0, 0, 0, 0⟩
-  choices := ⟨false, .reject, 0, 0, false, .reject, .replaceWithSP, .reject, .reject, .reject,
-    .reject, false, false, 0⟩
-  understood := fun _ => true
-  defs := ⟨fun _ => false, fun _ => false, fun _ _ _ _ => True, fun _ => false⟩
-  knownStatus := fun _ => true
-  fieldLimit := ⟨0, fun _ => false, none⟩
-
-theorem giveUpConfig_strict : StrictClient giveUpConfig.choices where
-  lf := rfl
-  cr := rfl
-  ws := rfl
-  nul := rfl
-  ctl := rfl
-  lenient := rfl
-  fold := rfl
-  clte := rfl
-  repeated := rfl
-  invalidTe := rfl
-  noRequestLines := rfl
-
-/-- `responseOpen_ok` is false: with `maxHeader = 0` and the one octet `A` read,
-the client gives up, and that report is not allowed once the stream has ended. -/
-theorem responseOpen_ok_false :
-    ¬ ∀ (cfg : DecoderConfig) (_ : StrictClient cfg.choices) (method : Bytes)
-      (requestFields : List Field) (p : Bytes),
-      match (responseOpen cfg method p).stop with
-      | none => ResponseReportOk cfg method requestFields p .open (responseOpen cfg method p)
-      | some .close => ∃ seen, seen <+: p ∧
-          responseOpen cfg method seen = responseOpen cfg method p ∧
-          ∀ conn, ResponseReportOk cfg method requestFields seen conn (responseOpen cfg method p)
-      | some _ => ∀ conn, ResponseReportOk cfg method requestFields p conn
-          (responseOpen cfg method p) := by
-  intro H
-  have h := H giveUpConfig giveUpConfig_strict [] [] [0x41]
-  have e : responseOpen giveUpConfig [] [0x41] = ⟨[.rejectedResponse none], some .close⟩ := rfl
-  rw [e] at h
-  obtain ⟨seen, ⟨t, ht⟩, -, hall⟩ := h
-  have hnc : ∀ start fls ah,
-      headOf giveUpConfig.choices false seen ≠ .complete start fls ah := by
-    intro start fls ah hh
-    have h2 := headOf_complete_append giveUpConfig.choices false seen t start fls ah hh
-    rw [ht] at h2
-    have h3 : headOf giveUpConfig.choices false [0x41] = .inStart [0x41] := rfl
-    rw [h3] at h2
-    cases h2
-  exact ClientFacts.giveUp_not_ok giveUpConfig giveUpConfig_strict.profile [] [] seen hnc .closed
-    (by simp) (hall .closed)
 
 /-- The report at the end of the stream is right. -/
 theorem responseEnd_ok (cfg : DecoderConfig) (h : StrictClient cfg.choices) (method : Bytes)
