@@ -1452,11 +1452,16 @@ def recordOffer (c : ServerConfig) (s : ServerState) (request reply : Message)
       s.offers.filter (fun o => o.key != clientKey request), checks := s.checks.filter (fun x => clientKey x.request != clientKey request), outputs := s.outputs ++ [.send ⟨reply, dest⟩] }
 
 /-- RFC 2131 sections 3.1 and 4.3.2: commit persists before ACK; local
-database duration may be longer than the advertised lease to tolerate drift. -/
+database duration may be longer than the advertised lease to tolerate drift.
+Sections 4.3.1 and 4.3.4 retain previous initialization parameters for possible
+reuse, not an unlimited history after their address is assigned elsewhere.
+Retain a previous record until its address or client key is reassigned. The
+former key-only replacement accumulated an inactive record for every new
+client of one address. Availability excludes removing another live lease. -/
 def commitBinding (s : ServerState) (request reply : Message) (pool : Nat)
     (committedDuration : Duration) (dest : Dest) : ServerState :=
   let b : Binding := { key := clientKey request, address := reply.yiaddr, pool, committedAt := s.now, expires := deadline s.now committedDuration, active := true, parameters := reply.parameters }
-  let bindings := b :: s.bindings.filter (fun old => old.key != b.key)
+  let bindings := b :: s.bindings.filter (fun old => old.key != b.key && old.address != b.address)
   { s with bindings, entropyIndex := s.entropyIndex + 1, offers := s.offers.filter (fun o => o.key != b.key), checks := s.checks.filter (fun o => clientKey o.request != b.key), storage := .queued, afterStored := [.send ⟨reply, dest⟩], outputs := s.outputs ++ [.persist bindings s.unavailable] }
 
 /-- RFC 2131 sections 3.1 and 4.3.3: conflicts quarantine the address and
