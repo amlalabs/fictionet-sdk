@@ -173,6 +173,112 @@ structure Rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.
   reportCapacity : a.reportCapacity = s.config.report_capacity.val
   reportsWithin : ∀ b ∈ a.bound, UdpSpec.reports a b ≤ a.reportCapacity
 
+/-- Canonical binding enumeration preserves every part of the relation. -/
+theorem Rel.ordered (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) : Rel bytes s { a with bound := UdpSpec.orderedBindings a.bound } := by
+  obtain ⟨⟨hb, hd, hi⟩, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip,
+    hdrop, hrc, hrw⟩ := h
+  refine ⟨⟨?_, hd, ?_⟩, (UdpSpec.orderedBindings_perm a.bound).nodup_iff.mpr hn,
+    hr, ?_, hc, hbuf, hf, ?_, hlo, hhi, hrep, hch, ha, hip, hdrop, hrc, ?_⟩
+  · intro b; simpa using hb b
+  · intro b hm; exact hi b (by simpa using hm)
+  · intro b hm; exact hu b (by simpa using hm)
+  · intro b hm; exact hw b (by simpa using hm)
+  · intro b hm; exact hrw b (by simpa using hm)
+
+/-- With the host fixed and bindings canonically ordered, one runtime
+state represents exactly one specification state. -/
+theorem Rel.unique (bytes : B → List UdpSpec.Octet) {s : Udp P B N M}
+    {a b : UdpSpec.State} (ha : Rel bytes s a) (hb : Rel bytes s b)
+    (addresses : a.addresses = b.addresses) (services : a.ip = b.ip)
+    (oa : UdpSpec.orderedBindings a.bound = a.bound)
+    (ob : UdpSpec.orderedBindings b.bound = b.bound) : a = b := by
+  have members : ∀ k, k ∈ a.bound ↔ k ∈ b.bound := by
+    intro k
+    constructor
+    · intro hk
+      obtain ⟨raw, rfl⟩ := ha.bound.2.2 k hk
+      exact (hb.bound.1 raw).mp ((ha.bound.1 raw).mpr hk)
+    · intro hk
+      obtain ⟨raw, rfl⟩ := hb.bound.2.2 k hk
+      exact (ha.bound.1 raw).mp ((hb.bound.1 raw).mpr hk)
+  have bound : a.bound = b.bound := by
+    rw [← oa, ← ob]
+    exact UdpSpec.orderedBindings_eq_of_perm
+      ((List.perm_ext_iff_of_nodup ha.nodup hb.nodup).mpr members)
+  have inbox : a.inbox = b.inbox := by
+    funext k
+    by_cases hk : k ∈ a.bound
+    · obtain ⟨raw, hr⟩ := ha.bound.2.2 k hk
+      obtain ⟨i, hi, he⟩ := (ha.bound.1 raw).mpr (by rw [hr]; exact hk)
+      have hrowa := ha.rows _ (List.getElem_mem hi)
+      have hrowb := hb.rows _ (List.getElem_mem hi)
+      cases row : s.bindings.rows.val[i] with
+      | none => simp [row, TableProofs.keyOf] at he
+      | some entry =>
+        rcases entry with ⟨key, q⟩
+        have key_eq : key = raw := by simpa [row, TableProofs.keyOf] using he
+        have meaning : binding key = k := key_eq ▸ hr
+        rw [row] at hrowa hrowb
+        obtain ⟨xs, hxs, hxa, -, -, -⟩ := hrowa
+        obtain ⟨ys, hys, hya, -, -, -⟩ := hrowb
+        have same := QueueProofs.holds_unique q.deliveries xs ys hxs hys
+        rw [← meaning, ← hxa, ← hya, same]
+    · rw [ha.unbound k hk, hb.unbound k (fun hm => hk ((members k).mpr hm))]
+  have capacity := ha.capacity.trans hb.capacity.symm
+  have buffer := ha.buffer.trans hb.buffer.symm
+  have reportCapacity := ha.reportCapacity.trans hb.reportCapacity.symm
+  have low : a.ephemeralPorts.low = b.ephemeralPorts.low :=
+    Fin.eq_of_val_eq (ha.low.trans hb.low.symm)
+  have high : a.ephemeralPorts.high = b.ephemeralPorts.high :=
+    Fin.eq_of_val_eq (ha.high.trans hb.high.symm)
+  have range : a.ephemeralPorts = b.ephemeralPorts := by
+    cases ea : a.ephemeralPorts
+    cases eb : b.ephemeralPorts
+    simp only [ea, eb] at low high
+    simp only [UdpSpec.PortRange.mk.injEq]
+    exact ⟨low, high⟩
+  have report := ha.report.trans hb.report.symm
+  have checksum := ha.checksum.trans hb.checksum.symm
+  have answer := ha.answer.symm.trans hb.answer
+  have pending := ha.ip.1.symm.trans hb.ip.1
+  have waiting := ha.ip.2.1.symm.trans hb.ip.2.1
+  have turn : a.ipTurn = b.ipTurn := by
+    have ht := ha.ip.2.2.symm.trans hb.ip.2.2
+    cases hta : a.ipTurn <;> cases htb : b.ipTurn <;>
+      first | rfl | simp [hta, htb] at ht
+  have drops : a.drops = b.drops := funext (fun r => (ha.drops r).symm.trans (hb.drops r))
+  cases a
+  cases b
+  simp_all
+
+#print axioms Rel.unique
+
+/-- The unique canonical projection of a runtime state on a fixed host.
+The fallback only makes the projection total on malformed runtime states;
+every state related by the refinement contracts uses the first branch. -/
+noncomputable def fixedView (bytes : B → List UdpSpec.Octet)
+    (addresses : List UdpSpec.Address) (services : UdpSpec.IpServices)
+    (s : Udp P B N M) : UdpSpec.State := by
+  classical
+  exact if h : ∃ a, Rel bytes s a ∧ a.addresses = addresses ∧ a.ip = services ∧
+      UdpSpec.orderedBindings a.bound = a.bound then Classical.choose h
+  else UdpSpec.initial addresses services s.config.receive_buffer.val s.config.report_capacity.val
+    ⟨1024, 65535, by decide, by decide⟩ s.config.report_unreachable s.config.require_checksum N.val
+
+/-- The fixed projection agrees exactly with every canonical related state. -/
+theorem fixedView_eq (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
+    (a : UdpSpec.State) (h : Rel bytes s a)
+    (ordered : UdpSpec.orderedBindings a.bound = a.bound) :
+    fixedView bytes a.addresses a.ip s = a := by
+  have exists_ : ∃ b, Rel bytes s b ∧ b.addresses = a.addresses ∧ b.ip = a.ip ∧
+      UdpSpec.orderedBindings b.bound = b.bound := ⟨a, h, rfl, rfl, ordered⟩
+  rw [fixedView, dite_eq_left exists_]
+  obtain ⟨rel, addresses, services, canonical⟩ := Classical.choose_spec exists_
+  exact rel.unique bytes h addresses services canonical ordered
+
+#print axioms fixedView_eq
+
 /-! ## Counting a drop -/
 
 theorem index_spec (r : DropReason) :
@@ -1276,7 +1382,9 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           · unfold UdpSpec.BindResult
             simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
             exact Or.inl ⟨port q', heph, hfree, by simp [hf']; rfl⟩
-          · exact h.insert bytes ⟨address, q'⟩ hfree q hq jj hv t ht (.Bound address p (.Ok ⟨address, q'⟩))
+          · simpa [UdpSpec.bind, answerOf] using
+              (h.insert bytes ⟨address, q'⟩ hfree q hq jj hv t ht
+                (.Bound address p (.Ok ⟨address, q'⟩))).ordered bytes
       · apply err
         unfold UdpSpec.BindResult
         simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
@@ -1314,7 +1422,11 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             rw [← hfull] at h'; rw [hv] at h'; cases h'
           refine ⟨{ s with bindings := t, answer := some (.Bound address p (.Ok ⟨address, p⟩)) },
             .ok (binding ⟨address, p⟩), by simp, ?_,
-            h.insert bytes ⟨address, p⟩ hcf q hq jj hv t ht (.Bound address p (.Ok ⟨address, p⟩)), rfl⟩
+            ?_, rfl⟩
+          swap
+          · simpa [UdpSpec.bind, answerOf] using
+              (h.insert bytes ⟨address, p⟩ hcf q hq jj hv t ht
+                (.Bound address p (.Ok ⟨address, p⟩))).ordered bytes
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_false_eq_true]
           simp [binding] at hcf ⊢
