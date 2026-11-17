@@ -221,8 +221,8 @@ theorem send_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     ∃ s' o addrs, Udp.send ipI asRef s c = ok s' ∧ s'.pending = some (.Send o) ∧
       UdpBridge.addrsOf x (addr c.destination) = some addrs ∧
       Udp.Encodes { addrs, checksumOff := !c.checksum }
-        ⟨c.binding.port.val, c.destination_port.val, (bytes c.payload).map UdpBridge.toU⟩
-        ((outgoing bytes o).bytes.map UdpBridge.toU) := by
+        ⟨c.binding.port.val, c.destination_port.val, (bytes c.payload).map UdpSpec.toU⟩
+        ((outgoing bytes o).bytes.map UdpSpec.toU) := by
   obtain ⟨s', hs', hrel, -⟩ := send_refines bytes ipI asRef hasRef s a h hip c room
   obtain ⟨addrs, ha, henc⟩ := UdpBridge.send_encodes a hs (sendOf bytes c) x hres
   have hp := hrel.ip.1

@@ -1,8 +1,75 @@
-use fictionet_core::domain_names::case_equal;
+use fictionet_core::domain_names::{
+    Label, absolute_host_name, case_equal, host_name, name_valid, preferred_name, same_name,
+    sni_host_name, uncompressed,
+};
 use std::hint::black_box;
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
+    if mode.starts_with("encode-") {
+        let normal = [
+            Label { octets: b"WWW" },
+            Label { octets: b"Example" },
+            Label { octets: b"Com" },
+        ];
+        let many: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        let labels: &[Label<'_>] = match mode.as_str() {
+            "encode-normal" => &normal,
+            "encode-maximal" => &many[..127],
+            "encode-hostile" => &many,
+            _ => panic!("choose encode-normal, encode-maximal or encode-hostile"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(uncompressed(black_box(labels)));
+        }
+        println!("1000000 encodings of {} labels", labels.len());
+        return;
+    }
+    if mode.starts_with("text-") {
+        let mut hostile = [b'a'; 253];
+        for position in [63, 127, 191] {
+            hostile[position] = b'.';
+        }
+        hostile[252] = 255;
+        let bytes: &[u8] = match mode.as_str() {
+            "text-normal" => b"WWW.Example.Com",
+            "text-hostile" => &hostile,
+            "text-address" => {
+                b"000000000000000000000000000000000000000000000000000000000000000.0.0.1"
+            }
+            _ => panic!("choose text-normal, text-hostile or text-address"),
+        };
+        for _ in 0..1_000_000 {
+            black_box(preferred_name(black_box(bytes)));
+            black_box(host_name(black_box(bytes)));
+            black_box(absolute_host_name(black_box(bytes)));
+            black_box(sni_host_name(black_box(bytes)));
+        }
+        println!(
+            "1000000 sets of four syntax checks of {} octets",
+            bytes.len()
+        );
+        return;
+    }
+    if mode.starts_with("name-") {
+        let normal = [Label { octets: b"WWW" }, Label { octets: b"Example" }];
+        let lower = [Label { octets: b"www" }, Label { octets: b"example" }];
+        let hostile: [Label<'_>; 128] = core::array::from_fn(|_| Label { octets: b"a" });
+        let (left, right): (&[Label<'_>], &[Label<'_>]) = match mode.as_str() {
+            "name-normal" => (&normal, &lower),
+            "name-hostile" => (&hostile, &hostile),
+            _ => panic!("choose name-normal or name-hostile"),
+        };
+        for _ in 0..10_000_000 {
+            black_box(name_valid(black_box(left)));
+            black_box(same_name(black_box(left), black_box(right)));
+        }
+        println!(
+            "10000000 validations and comparisons of {} labels",
+            left.len()
+        );
+        return;
+    }
     let mut left = [b'a'; 253];
     let mut right = [b'A'; 253];
     let (left, right): (&[u8], &[u8]) = match mode.as_str() {
