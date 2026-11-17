@@ -16,3 +16,5 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Retirement]
 @[default_target] lean_lib Http2Progress where
   roots := #[`Http2EngineSpec.Progress]
+@[default_target] lean_lib Http2Memory where
+  roots := #[`Http2EngineSpec.Memory]
