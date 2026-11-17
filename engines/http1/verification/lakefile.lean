@@ -12,3 +12,9 @@ package httpEngineProofs where
 @[default_target] lean_lib Http1CapacityExamples
 
 @[default_target] lean_lib Http1Satisfiable
+
+@[default_target] lean_lib Http1ByteStream
+
+@[default_target] lean_lib Http1ByteStreamFacts
+
+@[default_target] lean_lib Http1ByteStreamExamples
