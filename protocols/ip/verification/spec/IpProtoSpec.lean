@@ -4637,4 +4637,96 @@ example : ahPredict6 (ahRouting6 (List.replicate 16 2) ++
 
 end RfcExamples
 
+/-! ## Implementation interface
+
+These functions are the stateless Rust codec boundary. A receive call consumes
+one complete link payload, including any link padding, or one complete ICMP
+body. It returns the existing semantic value or an existing error. No caller
+must establish packet validity. IPv6 recognition policy is explicit configuration;
+ICMPv6 takes the source and final destination used in its pseudo-header.
+
+Senders return `none` exactly when no representation satisfying the existing
+wire relation exists. IPv4 encoding fills the checksum rather than requiring
+the caller to predict it. Fragmentation takes an MTU and preserves the existing
+source fragmentation rules. Reassembly, routing and security association state
+are engine responsibilities, not hidden state in a codec.
+-/
+
+namespace Interface
+
+structure Codec where
+  decode4 : Bytes → Except Ipv4Error Ipv4Datagram
+  encode4 : Ipv4Datagram → Option Bytes
+  decode6 : Ipv6Config → Bytes → Except Ipv6Error Ipv6Packet
+  encode6 : Ipv6Config → Ipv6Packet → Option Bytes
+  decodeIcmp4 : Bytes → Except Icmp4Error Icmp4Message
+  encodeIcmp4 : Icmp4Message → Option Bytes
+  decodeIcmp6 : BitVec 128 → BitVec 128 → Bytes → Except Icmp6Error Icmp6Message
+  encodeIcmp6 : BitVec 128 → BitVec 128 → Icmp6Message → Option Bytes
+  fragment4 : Nat → Ipv4Datagram → Option (List Ipv4Datagram)
+  fragment6 : Ipv6Config → Nat → BitVec 32 → Bytes → Option (List Bytes)
+  decodeAh : Bool → Bytes → Option AhPacket
+  encodeAh : Bool → AhPacket → Option Bytes
+  decodeEsp : Bytes → Option EspPacket
+  encodeEsp : EspPacket → Option Bytes
+  decodePlaintext : Bytes → Option EspPlaintext
+  encodePlaintext : Bool → Nat → Nat → Bool → EspPlaintext → Option Bytes
+
+/-- The ICMP sender produces the existing wire relation and cannot refuse a
+representable message. In particular, Source Quench remains unrepresentable. -/
+def Icmp4EncoderContract (encode : Icmp4Message → Option Bytes) : Prop :=
+  (∀ x b, encode x = some b → Icmp4Encodes x b) ∧
+  (∀ x, (∃ b, Icmp4Encodes x b) → ∃ b, encode x = some b)
+
+def Icmp6EncoderContract
+    (encode : BitVec 128 → BitVec 128 → Icmp6Message → Option Bytes) : Prop :=
+  (∀ s d x b, encode s d x = some b → Icmp6Encodes s d x b) ∧
+  (∀ s d x, (∃ b, Icmp6Encodes s d x b) → ∃ b, encode s d x = some b)
+
+/-- Every returned ICMP encoding decodes back to the exact semantic message,
+including its entire quotation. The decoder may not silently lose an error. -/
+theorem icmp4_roundtrip (c : Codec) (receiver : Icmp4ReceiverContract c.decodeIcmp4)
+    (sender : Icmp4EncoderContract c.encodeIcmp4) {x b}
+    (encoded : c.encodeIcmp4 x = some b) : c.decodeIcmp4 b = .ok x := by
+  obtain ⟨noErrors, meaning, _⟩ := sender.1 x b encoded
+  obtain ⟨decoded, accepted⟩ := receiver.accepts_valid b noErrors
+  have same := (receiver.accepts_with_meaning b decoded accepted).symm.trans meaning
+  cases Option.some.inj same
+  exact accepted
+
+theorem icmp6_roundtrip (c : Codec) (receiver : Icmp6ReceiverContract c.decodeIcmp6)
+    (sender : Icmp6EncoderContract c.encodeIcmp6) {s d x b}
+    (encoded : c.encodeIcmp6 s d x = some b) : c.decodeIcmp6 s d b = .ok x := by
+  obtain ⟨noErrors, meaning, _⟩ := sender.1 s d x b encoded
+  obtain ⟨decoded, accepted⟩ := receiver.accepts_valid s d b noErrors
+  have same := (receiver.accepts_with_meaning s d b decoded accepted).symm.trans meaning
+  cases Option.some.inj same
+  exact accepted
+
+/-- The spec owns these obligations. Each field must be proved for the actual
+codec implementation, with conversion of Rust values only at the boundary. -/
+structure Obligations (c : Codec) : Prop where
+  receive4 : Ipv4ReceiverContract c.decode4
+  send4 : Ipv4EncoderContract c.encode4
+  receive6 : ∀ cfg, Ipv6ReceiverContract cfg (c.decode6 cfg)
+  send6 : ∀ cfg, Ipv6EncoderContract cfg (c.encode6 cfg)
+  receiveIcmp4 : Icmp4ReceiverContract c.decodeIcmp4
+  sendIcmp4 : Icmp4EncoderContract c.encodeIcmp4
+  receiveIcmp6 : Icmp6ReceiverContract c.decodeIcmp6
+  sendIcmp6 : Icmp6EncoderContract c.encodeIcmp6
+  fragment4_sound : ∀ mtu packet fragments, c.fragment4 mtu packet = some fragments →
+    Ipv4Fragmentation mtu packet fragments
+  fragment4_complete : ∀ mtu packet, (∃ fragments, Ipv4Fragmentation mtu packet fragments) →
+    ∃ fragments, c.fragment4 mtu packet = some fragments
+  fragment6 : ∀ cfg, Ipv6FragmenterContract cfg (c.fragment6 cfg)
+  securityHeaders : IpsecHeaderContract c.decodeAh c.encodeAh c.decodeEsp c.encodeEsp
+  plaintext_decode : ∀ b, c.decodePlaintext b = espPlaintextMeaning b
+  plaintext_encode : ∀ v iv block padding p b,
+    c.encodePlaintext v iv block padding p = some b → EspPlaintextEncodes v iv block padding p b
+  plaintext_complete : ∀ v iv block padding p,
+    (∃ b, EspPlaintextEncodes v iv block padding p b) →
+    ∃ b, c.encodePlaintext v iv block padding p = some b
+
+end Interface
+
 end FictionetSpec.Ip
