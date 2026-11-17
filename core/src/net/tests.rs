@@ -175,7 +175,7 @@ fn a_configuration_of_any_size_makes_a_network() {
     for _ in 0..ports {
         config.attach(Link {
             delay: 0,
-            holds: u64::MAX,
+            holds: usize::MAX,
         });
     }
     for last in 0..=255u8 {
