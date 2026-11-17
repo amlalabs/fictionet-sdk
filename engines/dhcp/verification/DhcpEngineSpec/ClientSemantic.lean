@@ -37,4 +37,39 @@ theorem former_selection_rejected (htype : UInt8) (hw : Dhcp.Bytes)
 #print axioms former_selection_seconds
 #print axioms former_selection_rejected
 
+/-- RFC 2131 Table 5 permits zero when the process duration cannot be
+represented in the sixteen-bit seconds field. -/
+theorem overflow_seconds_zero (s : ClientState)
+    (overflow : 65535 < (s.now - s.startedAt) / 1000) :
+    elapsedSeconds s = 0 := by
+  simp [elapsedSeconds, Nat.not_le_of_lt overflow]
+
+/-- Saturation invented an elapsed value different from the true
+duration. Keep its first overflow case as a concrete counterexample. -/
+def formerElapsedSeconds (s : ClientState) : UInt16 :=
+  UInt16.ofNat (min ((s.now - s.startedAt) / 1000) 65535)
+
+theorem former_overflow_seconds :
+    formerElapsedSeconds { now := 65536000 } = 65535 ∧
+    elapsedSeconds { now := 65536000 } = 0 := by
+  decide
+
+theorem former_overflow_rejected (htype : UInt8) (hw : Dhcp.Bytes)
+    (known : Option Dhcp.IPv4) (s t : Dhcp.ClientState) (e : Dhcp.ClientEvent)
+    (addr server : Dhcp.IPv4) (m : Dhcp.Message) (b : Dhcp.Bytes) (d : Dhcp.Dest)
+    (clock : t.processStartedAt = 0) (time : e.time = 65536)
+    (seconds : m.secs = 65535) :
+    ¬ Dhcp.ClientStepOk htype hw known s e t
+      [(.requestRenewing addr server, m, b, d)] := by
+  intro ok
+  have elapsed := (ok.2.2.2 (.requestRenewing addr server, m, b, d)
+    (List.mem_singleton_self _)).2.2.2.2.2.2
+  simp only [clock, time, seconds, Nat.sub_zero] at elapsed
+  change (65535 : UInt16) = 0 ∨ 65535 = 65536 at elapsed
+  rcases elapsed with h | h <;> contradiction
+
+#print axioms overflow_seconds_zero
+#print axioms former_overflow_seconds
+#print axioms former_overflow_rejected
+
 end DhcpEngineSpec.ClientSemantic
