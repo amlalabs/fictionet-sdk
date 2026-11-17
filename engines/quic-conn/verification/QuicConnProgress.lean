@@ -29,7 +29,9 @@ buffering CRYPTO data only after the handshake (RFC 9000 section 7.5,
 connection that had stopped buffering would have no outcome.
 -/
 
-namespace QuicSpec
+namespace QuicConnSpec
+
+open QuicSpec
 
 /-- The states a connection can be in: any state reached from a valid start by
 any transitions, whatever the peer, TLS, the application and recovery do. -/
@@ -236,7 +238,9 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
     by_cases zero : s.peerId = []
     · exact .inr ⟨_, .idZero zero⟩
     · by_cases limit : ActivePeerCount (addPeerId s seq retire cid token) ≤ s.config.activeIdLimit
-      · exact .inl ⟨_, _, .newConnectionId zero limit⟩
+      · by_cases backlog : RetireBacklog (addPeerId s seq retire cid token) ≤ 2 * s.config.activeIdLimit
+        · exact .inl ⟨_, _, .newConnectionId zero limit backlog⟩
+        · exact .inr ⟨_, .retireBacklog (Nat.lt_of_not_le backlog)⟩
       · exact .inr ⟨_, .idLimit (Nat.lt_of_not_le limit)⟩
   | retireConnectionId seq =>
     by_cases zero : s.localId = []
@@ -414,9 +418,10 @@ theorem retry_total (s : Machine) (peer token : List UInt8) (retained : s.phase 
     ∃ out t, Step s (.retry peer token) out t := by
   classical
   by_cases taken : s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
-      s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId
-  · obtain ⟨client, phase, first, before, nonempty, cid, distinct⟩ := taken
-    exact ⟨_, _, .retry client phase first before nonempty cid distinct⟩
+      s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
+      token.length ≤ s.config.maxUdpPayload
+  · obtain ⟨client, phase, first, before, nonempty, cid, distinct, fits⟩ := taken
+    exact ⟨_, _, .retry client phase first before nonempty cid distinct fits⟩
   · exact ⟨_, _, .noRetry retained taken⟩
 
 /-- An ICMP report about any address, payload size and quoted packet is taken
@@ -471,4 +476,4 @@ theorem reachable_clock {s : Machine} (r : Reachable s) (retained : s.phase ≠ 
 #print axioms reachable_progress
 #print axioms reachable_clock
 
-end QuicSpec
+end QuicConnSpec

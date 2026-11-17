@@ -8,7 +8,7 @@ Connection obligations from RFC 9000, RFC 9001, RFC 9002, RFC 9368 and RFC 9369.
 
 ## MUST and MUST NOT coverage
 
-Names below are in this module's `QuicSpec` namespace unless marked
+Names below are in this module's `QuicConnSpec` namespace unless marked
 "protocol" (`QuicSpec` in protocols/quic/verification/spec/QuicProtoSpec.lean)
 or "endpoint" (engines/quic-endpoint/verification/QuicEndpointEngineSpec.lean). Names starting with `Tls.` are in the TLS protocol spec (protocols/tls/verification/spec/TlsProtoSpec.lean); "engine tls" names are in engines/tls/verification/TlsEngineSpec.lean.
 TLS obligations are `TlsContract` and `TicketExecution`; the security of cryptographic sources is
@@ -19,7 +19,7 @@ assumed, not proved.
 | 9000 5.1 | Never issue a connection ID twice; issued IDs carry nothing an observer can correlate | Never twice: `Step.issue` (`unique`). Uncorrelated: assumed external contract on the ID supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.connectionId`, whose contract is assumed there too |
 | 9000 5.1.1 | Increment issued sequence; retain routing until retirement; respect peer active limit | `Step.issue`, `AcceptsDestination`, `SendFrame` |
 | 9000 5.1.1 | Excess active peer IDs closes with CONNECTION_ID_LIMIT_ERROR | `FrameFail.idLimit`, `FrameStep.newConnectionId` |
-| 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations | `addPeerId`, `UsableDestination`, `QueueDuty` |
+| 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations; limit their backlog to twice the active ID limit | `addPeerId`, `UsableDestination`, `QueueDuty`, `FrameStep.newConnectionId`, `FrameFail.retireBacklog`, `Step.retire` |
 | 9000 5.2 | Failed provisional Initial processing either rolls back or closes | `Step.discardPacket`, `Step.badPacket` |
 | 9000 5.2.1; 9369 4.1 | Discard wrong-version packets with the negotiated original-Initial exception | `PacketVersionAllowed`, `Routable` |
 | 9000 6.2; 9368 2.1, 4 | Ignore VN after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `Step.versionAbandon`, `Restart` |
@@ -75,9 +75,10 @@ assumed, not proved.
 | 9000 14.2, 14.2.1 | Validate ICMP quote and tuple; ignore subminimum MTU and ICMP increases; stop on unusable route | `BoundaryContract`, `Step.mtu`, `Step.routeMtu`, `Step.minimumMtuFailed` |
 | 9000 17.1 | Encode full number before ACK, then sufficient range; recover against largest plus one | `NumberEncoding`, `Expected`, `DecodeNumber` |
 | 9000 17.2.2 | Server Initial token empty; client discards or closes on token-bearing server Initial | `Step.send`, `ClientToken`, `MayDiscard`, `PacketError.token` |
-| 9000 17.2.5.2, 17.2.5.3 | Only first Retry before authenticated traffic; preserve source ID, handshake and packet numbers; update Initial keys | `Step.retry`, `Restart` |
+| 9000 17.2.5.2, 17.2.5.3; 14.1 | Only first Retry before authenticated traffic; token fits receive datagram limit; preserve source ID, handshake and packet numbers; update Initial keys | `Step.retry`, `Step.noRetry`, `Restart` |
 | 9000 17.4 | Disabled spin ignores incoming values; administrative and random disabling belongs to wire sender | `Packet`, `Step.send`; protocol `SpinPolicyOk`, `SpinUseAllowed`, `SpinBitOk` |
 | 9000 18.2 | No client server-only parameters; active ID limit at least two; validate bounds and preferred address IDs | `ParameterValues`, `LocalValid`, `Step.badParameters` |
+| 9000 16, 19.3--19.16 | Every numeric frame field and vector length fits its wire varint | `WellFormedFrame`, `PacketError.encoding` |
 | 9000 19.3.1 | Reject ACK arithmetic underflow | `AckTailValid`, `WellFormedFrame`, `PacketError.encoding` |
 | 9000 19.6 | Reject CRYPTO extent overflow | `WellFormedFrame`, `PacketError.encoding`, `FrameFail.cryptoLimit` |
 | 9000 19.7 | Clients never send NEW_TOKEN; reject empty tokens and server reception | `FrameAllowed`, `SendFrame`, `FrameFail.emptyToken` |
@@ -264,10 +265,12 @@ disabled: incoming values are ignored and the protocol sender chooses random
 outgoing values (RFC 9000 section 17.4).
 -/
 
-namespace QuicSpec
+namespace QuicConnSpec
+
+open QuicSpec
 
 /-- RFC 9000 section 7: the role of the other endpoint. -/
-def Role.peer : Role → Role
+def _root_.QuicSpec.Role.peer : Role → Role
   | .client => .server
   | .server => .client
 
@@ -727,8 +730,10 @@ a CRYPTO frame ends at or below 2^62-1 (19.6). -/
 def WellFormedFrame : Frame → Prop
   | .ack largest delay first ranges ecn => first ≤ largest ∧
       AckTailValid (largest - first) ranges ∧ AckRanges (AckIntervals largest first ranges) ∧
-      delay < 2^62 ∧ ∀ counts, ecn = some counts →
-        counts.ect0 < 2^62 ∧ counts.ect1 < 2^62 ∧ counts.ce < 2^62
+      delay < 2^62 ∧ (∀ counts, ecn = some counts →
+        counts.ect0 < 2^62 ∧ counts.ect1 < 2^62 ∧ counts.ce < 2^62) ∧
+      largest < 2^62 ∧ ranges.length < 2^62 ∧
+      ∀ range ∈ ranges, range.gap < 2^62 ∧ range.len < 2^62
   | .crypto offset data => offset + data.length < 2^62
   | .newToken token => token.length < 2^62
   | .newConnectionId sequence retire cid token => sequence < 2^62 ∧ retire ≤ sequence ∧
@@ -738,6 +743,15 @@ def WellFormedFrame : Frame → Prop
   | .connectionCloseQuic error frameType reason => error < 2^62 ∧
       frameType < 2^62 ∧ reason.length < 2^62
   | .connectionCloseApp code reason => code < 2^62 ∧ reason.length < 2^62
+  -- RFC 9000 sections 16 and 19.4--19.14: every numeric field must fit
+  -- its varint. Semantic stream-count errors belong to the stream engine.
+  | .resetStream id error size => id < 2^62 ∧ error < 2^62 ∧ size < 2^62
+  | .stopSending id error => id < 2^62 ∧ error < 2^62
+  | .stream id offset data _ => id < 2^62 ∧ offset + data.length < 2^62
+  | .maxData maximum | .dataBlocked maximum => maximum < 2^62
+  | .maxStreamData id maximum | .streamDataBlocked id maximum =>
+      id < 2^62 ∧ maximum < 2^62
+  | .maxStreams _ maximum | .streamsBlocked _ maximum => maximum < 2^62
   | .unknown _ => False
   | _ => True
 
@@ -1486,22 +1500,23 @@ def SendPermit (s : Machine) (address : Address) (bytes : Nat) (frames : List Fr
     (frames.any Eliciting = true ∧ 0 < s.probeBudget) ∨ s.recoveryCredit = true)
 
 /-- RFC 9000 sections 5.1.2 and 13.3; RFC 9001 section 4.1.2: an acknowledged
-frame's information is delivered and no longer queued. -/
+frame's information is delivered and no longer queued. Retransmitted copies
+can be acknowledged independently, so completion records are stored once. -/
 def acknowledgeFrame (s : Machine) (space : Space) : Frame → Machine
   | .crypto offset data =>
       { s with sendAcked := setAt s.sendAcked space (fun n =>
           if offset ≤ n ∧ n < offset + data.length then true else s.sendAcked space n) }
-  | .handshakeDone => { s with donePending := false, controlAcked := .handshakeDone :: s.controlAcked }
+  | .handshakeDone => { s with donePending := false, controlAcked := s.controlAcked.insert .handshakeDone }
   | .retireConnectionId sequence =>
       { s with retireQueue := setAt s.retireQueue sequence false,
                retireInFlight := setAt s.retireInFlight sequence false,
-               controlAcked := .retireConnectionId sequence :: s.controlAcked }
+               controlAcked := s.controlAcked.insert (.retireConnectionId sequence) }
   | .newConnectionId sequence retire cid token =>
       { s with localQueue := setAt s.localQueue sequence false,
-               controlAcked := .newConnectionId sequence retire cid token :: s.controlAcked }
+               controlAcked := s.controlAcked.insert (.newConnectionId sequence retire cid token) }
   | .newToken token =>
       { s with tokenQueue := s.tokenQueue.filter (· != token),
-               controlAcked := .newToken token :: s.controlAcked }
+               controlAcked := s.controlAcked.insert (.newToken token) }
   | _ => s
 
 /-- RFC 9000 section 13.3: each frame in an acknowledged packet contributes its
@@ -1951,7 +1966,8 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   | newToken (client : s.role = .client) (nonempty : token ≠ []) :
       FrameStep s p (.newToken token) [.token token] s
   | newConnectionId (nonzero : s.peerId ≠ [])
-      (limit : ActivePeerCount (addPeerId s seq retire cid token) ≤ s.config.activeIdLimit) :
+      (limit : ActivePeerCount (addPeerId s seq retire cid token) ≤ s.config.activeIdLimit)
+      (backlog : RetireBacklog (addPeerId s seq retire cid token) ≤ 2 * s.config.activeIdLimit) :
       FrameStep s p (.newConnectionId seq retire cid token) [] (addPeerId s seq retire cid token)
   | retireConnectionId (nonzero : s.localId ≠ []) (issued : seq < s.localSentBound) :
       FrameStep s p (.retireConnectionId seq)
@@ -2524,10 +2540,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- different from the Destination Connection ID of the client's Initial ("A
   -- client MUST discard a Retry packet that contains a Source Connection ID
   -- field that is identical"); the client takes the new connection ID and
-  -- token, keeps its packet numbers and derives new Initial keys.
+  -- token, keeps its packet numbers and derives new Initial keys. The token
+  -- alone must fit the locally supported UDP payload (section 14.1); the
+  -- endpoint additionally checks the complete Retry packet and integrity tag.
   | retry (client : s.role = .client) (phase : s.phase = .handshaking)
       (first : s.retryId = none) (beforeServer : s.authenticated = false)
-      (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId) :
+      (nonemptyToken : token ≠ []) (cid : peer.length ≤ 20) (distinct : peer ≠ s.originalId)
+      (tokenFits : token.length ≤ s.config.maxUdpPayload) :
       Step s (.retry peer token) [.recoveryDiscard .initial]
         { s with
           peerId := peer, initialId := peer, retryId := some peer, token := token,
@@ -2540,7 +2559,8 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- discarded.
   | noRetry (retained : s.phase ≠ .closed)
       (ignored : ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.retryId = none ∧
-        s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId)) :
+        s.authenticated = false ∧ token ≠ [] ∧ peer.length ≤ 20 ∧ peer ≠ s.originalId ∧
+        token.length ≤ s.config.maxUdpPayload)) :
       Step s (.retry peer token) [] s
   -- RFC 9000 sections 8.2.4 and 9.3.2: path validation for an address may be
   -- abandoned (a timer of three PTOs is RECOMMENDED); the endpoint "MUST revert
@@ -2589,7 +2609,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
                  localIssued := s.localIssued + 1 }
   -- RFC 9000 section 5.1.2: retiring a peer connection ID; another stays active.
   | retire (live : Live s.phase) (nonzero : s.peerId ≠ []) (active : ActivePeer s seq = true)
-      (other : ∃ seq', seq' ≠ seq ∧ ActivePeer s seq' = true) :
+      (other : ∃ seq', seq' ≠ seq ∧ ActivePeer s seq' = true)
+      (room : RetireBacklog
+        { s with
+          peerRetired := setAt s.peerRetired seq true,
+          retireQueue := setAt s.retireQueue seq true } ≤ 2 * s.config.activeIdLimit) :
       Step s (.retire seq) []
         { s with peerRetired := setAt s.peerRetired seq true,
                  retireQueue := setAt s.retireQueue seq true }
@@ -5145,4 +5169,4 @@ example : ¬ (∀ n, Step (bufferedRun.state n) (bufferedRun.event n)
     (versionExampleStart .client) at bad
   cases bad
 
-end QuicSpec
+end QuicConnSpec
