@@ -32,6 +32,7 @@ def rules.Http1.room_below
   (self : Http1 B H HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  ok true
+  let b := core.option.Option.is_none self.segment
+  ok ((¬ self.handed) && b)
 
 end fictionet_engine_http1

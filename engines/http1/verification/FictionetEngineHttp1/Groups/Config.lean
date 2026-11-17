@@ -30,6 +30,8 @@ structure Config where
   user_octets : Std.Usize
   transport_octets : Std.Usize
   piece : Std.Usize
+  stream_segment : Std.Usize
+  stream_backing : Std.Usize
   failed_pipeline : Bool
 
 /-- [fictionet_engine_http1::{impl core::clone::Clone for fictionet_engine_http1::Config}::clone]:

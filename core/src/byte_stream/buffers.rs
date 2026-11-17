@@ -53,6 +53,11 @@ impl<B: AsRef<[u8]>, const SLOTS: usize> Buffers<B, SLOTS> {
         self.charged
     }
 
+    /// The largest range the neighboring producer may offer.
+    pub fn segment_limit(&self) -> usize {
+        self.segment
+    }
+
     /// Accepts a whole range or returns it unchanged. The exact size check
     /// can admit a short range even when `room` cannot promise the largest
     /// permitted next range. Empty ranges consume no descriptor.

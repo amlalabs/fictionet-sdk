@@ -14,6 +14,7 @@ public import FictionetEngineHttp1.Groups.Sending
 public import FictionetEngineHttp1.Groups.Wire
 public import FictionetEngineHttp1.Groups.Below
 public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.rules_READ_WRITES
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,15 +48,17 @@ def Http1.new
   (config : Config) (server : Bool) :
   Result (Option (Http1 B H HEAD LINES PENDING USER WIRE))
   := do
-  if ((PENDING < 1#usize) || (USER < 6#usize)) || (WIRE < rules.RULE_WRITES)
+  let i ← rules.RULE_WRITES + rules.READ_WRITES
+  if ((PENDING < 1#usize) || (USER < 6#usize)) || (WIRE < i)
   then ok none
   else
-    let i ← USER - 5#usize
-    if i < PENDING
+    let i1 ← USER - 5#usize
+    if i1 < PENDING
     then ok none
     else
-      if ((config.user_octets < 1#usize) || (config.piece < 1#usize)) ||
-        (config.transport_octets < config.piece)
+      if (((config.stream_segment < 1#usize) || (config.user_octets < 1#usize))
+        || (config.piece < 1#usize)) || (config.transport_octets <
+        config.piece)
       then ok none
       else
         let decoder ←
@@ -115,9 +118,6 @@ def Http1.new
               head_at := 0#usize,
               below := Below.Open,
               settled := false,
-              release := none,
-              grant := none,
-              demanded := false,
               overrun := false
             })
 

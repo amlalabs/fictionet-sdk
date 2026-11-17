@@ -48,7 +48,7 @@ pub use fictionet_proto_http1::http1::{
 };
 
 pub use fictionet_core::byte_stream::service::{
-    Command as StreamCommand, Event as StreamEvent, Lease, Octets, ReceiveEnd, SHORT, Short,
+    Command as StreamCommand, Event as StreamEvent, Octets, ReceiveEnd, SHORT, Short,
 };
 pub use fields::Head;
 
@@ -73,6 +73,10 @@ pub struct Config {
     /// The most octets one `Command::Content` carries. A command is pulled
     /// only when the transport queue has this much octet room.
     pub piece: usize,
+    /// Largest owned range on either stream port, agreed with the provider.
+    pub stream_segment: usize,
+    /// Largest backing buffer retained by an incoming range.
+    pub stream_backing: usize,
     /// This connection replaces one whose pipeline failed: no second
     /// request before the first final response (RFC 9112 9.3.2;
     /// `Recovery.failedPipeline`).
@@ -345,9 +349,8 @@ enum Wire<B> {
     Close,
 }
 
-/// The segment the engine holds a lease on.
+/// The incoming segment owned by the engine.
 struct Held<B> {
-    lease: Lease,
     bytes: Octets<B>,
     /// Octets of it the reader has taken.
     at: usize,
@@ -438,9 +441,6 @@ pub struct Http1<
     below: Below,
     /// The end of the stream has been acted on.
     settled: bool,
-    release: Option<Lease>,
-    grant: Option<(Lease, usize)>,
-    demanded: bool,
     overrun: bool,
 }
 
@@ -455,17 +455,20 @@ impl<
 > Http1<B, H, HEAD, LINES, PENDING, USER, WIRE>
 {
     /// A connection just established (`initial`). There is none unless the
-    /// decoder fits its limits and the queues have the room the spec's
-    /// `QueueLimits` asks for: one exchange, `PENDING + 5` events, room for
-    /// the writes one command can cause, and one content piece.
+    /// decoder fits its limits and the queues have room for one exchange,
+    /// `PENDING + 5` events, one command's writes plus the input response
+    /// reservation, and one content piece.
     pub fn new(config: Config, server: bool) -> Option<Self> {
-        if (PENDING < 1) | (USER < 6) | (WIRE < rules::RULE_WRITES) {
+        if (PENDING < 1) | (USER < 6) | (WIRE < rules::RULE_WRITES + rules::READ_WRITES) {
             return None;
         }
         if USER - 5 < PENDING {
             return None;
         }
-        if (config.user_octets < 1) | (config.piece < 1) | (config.transport_octets < config.piece)
+        if (config.stream_segment < 1)
+            | (config.user_octets < 1)
+            | (config.piece < 1)
+            | (config.transport_octets < config.piece)
         {
             return None;
         }
@@ -519,9 +522,6 @@ impl<
             head_at: 0,
             below: Below::Open,
             settled: false,
-            release: None,
-            grant: None,
-            demanded: false,
             overrun: false,
         })
     }
@@ -583,16 +583,15 @@ impl<
         self.overrun
     }
 
-    /// After `Event::HandedOff`: the lease and the octets already received
-    /// for the next protocol, once. The next owner releases the lease.
-    pub fn rest(&mut self) -> Option<(Lease, Octets<B>)> {
+    /// After `Event::HandedOff`: transfers the unread owned range once.
+    pub fn rest(&mut self) -> Option<Octets<B>> {
         if !self.handed {
             return None;
         }
         match self.segment.take() {
             Some(held) => {
                 let end = held.bytes.len();
-                Some((held.lease, held.bytes.part(held.at, end)))
+                Some(held.bytes.part(held.at, end))
             }
             None => None,
         }
@@ -608,9 +607,8 @@ impl<
     }
 }
 
-/// From below: the stream's events. Each has a place of its own (the held
-/// segment, the grant, the end), so all are taken; the engine holds back
-/// the stream by not releasing the segment it holds.
+/// From below: pull only when the held segment slot is free. The provider
+/// retains subsequent ranges while parsing or application output is blocked.
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     H: Head,
@@ -624,8 +622,12 @@ impl<
     fn step<I: Source<Up<StreamEvent<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         self.time(now);
         let mut did = false;
-        while let Some(Up(event)) = inputs.next() {
+        while self.room_below() {
+            let Some(Up(event)) = inputs.next() else {
+                break;
+            };
             self.take_below(event);
+            self.settle();
             did = true;
         }
         if self.settle() {
@@ -708,7 +710,7 @@ impl<
 }
 
 /// Downward: what the stream is asked to do (`drainTransport`, as octets).
-/// A release first, then the queued writes in order, each under a grant.
+/// Queued writes and controls in order, transferring one owner per pull.
 impl<
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     H: Head,

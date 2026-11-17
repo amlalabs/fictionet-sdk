@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.byte_stream_service_Lease
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
 public import FictionetCore.Groups.table_Table_get
@@ -102,10 +101,7 @@ def rules.Http1.selects_offered_loop
   (i9 : Std.Usize) (i10 : Std.Usize) (o3 : Option Std.U64) (b8 : Bool)
   (b9 : Bool) (o4 : Option (Held B)) (o5 : Option fictionet_codec.parse.Span)
   (b10 : Bool) (b11 : Bool) (i11 : Std.Usize) (b12 : Below) (b13 : Bool)
-  (o6 : Option fictionet_core.byte_stream.service.Lease)
-  (o7 : Option (fictionet_core.byte_stream.service.Lease × Std.Usize))
-  (b14 : Bool) (b15 : Bool) (count : Std.Usize) (all : Bool) (i12 : Std.Usize)
-  :
+  (b14 : Bool) (count : Std.Usize) (all : Bool) (i12 : Std.Usize) :
   Result Bool
   := do
   if all && (i12 < count)
@@ -154,16 +150,13 @@ def rules.Http1.selects_offered_loop
           head_at := i11,
           below := b12,
           settled := b13,
-          release := o6,
-          grant := o7,
-          demanded := b14,
-          overrun := b15
+          overrun := b14
         } i12
     let i13 ← i12 + 1#usize
     rules.Http1.selects_offered_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst c b d e r
       w t i i1 i2 b1 i3 i4 i5 b2 o b3 b4 b5 b6 b7 o1 i6 i7 q o2 i8 q1 i9 i10 o3
-      b8 b9 o4 o5 b10 b11 i11 b12 b13 o6 o7 b14 b15 count all1 i13
+      b8 b9 o4 o5 b10 b11 i11 b12 b13 b14 count all1 i13
   else ok all
 partial_fixpoint
 
@@ -189,7 +182,7 @@ def rules.Http1.selects_offered
     self.pending_handoff self.now self.last_activity self.wire self.front
     self.wire_octets self.user self.user_octets self.parked self.abandoned
     self.last_complete_closed self.pipelined self.segment self.carry
-    self.started self.again self.head_at self.below self.settled self.release
-    self.grant self.demanded self.overrun count true 0#usize
+    self.started self.again self.head_at self.below self.settled self.overrun
+    count true 0#usize
 
 end fictionet_engine_http1
