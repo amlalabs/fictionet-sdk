@@ -136,10 +136,10 @@ def unreachable (original : Option IpSpec.Delivery) (packet : Bytes) : List Move
 def ip (original : Option IpSpec.Delivery) (a : IpSpec.Message) (os : List IpSpec.Output)
     (fs : List IpSpec.Frame) : List Move :=
   (match a with
-    | .packet4 b false => [takeOne .networkToIp (.wire b)]
+    | .packet4 b .unicast => [takeOne .networkToIp (.wire b)]
     | .send s => [takeOne .udpToIp (.send s)]
     | .releaseDelivery d => release d
-    | .portUnreachable4 p false => unreachable original p
+    | .portUnreachable4 p .unicast => unreachable original p
     | .tick _ | .emitIcmp _ _ => []
     | _ => [.check False]) ++ os.flatMap toUdp ++ [.give .serverWire (fs.map (fun f => .wire f.bytes))]
 

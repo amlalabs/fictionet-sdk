@@ -125,7 +125,7 @@ structure Leg (src dst : UInt32) (srcPort dstPort : UInt16) where
 def Leg.calls (l : Leg src dst sp dp) (ep : Side) (port : Nat) (forward : Bool) : List Call :=
   let data := l.input.arrival.segment.data
   [.network ⟨.next port, .pulled (some (IpSpec.datagram4 l.packet))⟩, .receiveFrame ep l.frame,
-    .ip ep (.packet4 l.packet false) [.deliver l.delivery], .tcp ep (.receive l.input l.choice),
+    .ip ep (.packet4 l.packet .unicast) [.deliver l.delivery], .tcp ep (.receive l.input l.choice),
     .tcp ep (.read (some (l.connection, .data data))),
     .stream forward (.data data.length) (.data l.lease (data.map Http1Spec.Shared.octet))]
 
