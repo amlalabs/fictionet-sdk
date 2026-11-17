@@ -68,25 +68,6 @@ theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩
     (Nat.pos_of_ne_zero hn) hb hs⟩
 
-theorem option_reserved_spec (kind : U8) (pos : Usize) (byte : U8) :
-    ndp.option_reserved kind pos byte = ok
-      (if kind.val = Link.Nd.optPrefixInfo then
-        if pos.val = 3 then decide (byte.val % 64 = 0)
-        else if 12 ≤ pos.val ∧ pos.val < 16 then decide (byte.val = 0) else true
-       else if kind.val = Link.Nd.optRedirectedHeader then
-        if 2 ≤ pos.val ∧ pos.val < 8 then decide (byte.val = 0) else true
-       else if kind.val = Link.Nd.optMtu then
-        if 2 ≤ pos.val ∧ pos.val < 4 then decide (byte.val = 0) else true
-       else true) := by
-  have hb : byte.val &&& 63 = byte.val % 64 := by
-    change byte.val &&& (2 ^ 6 - 1) = byte.val % 64
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-  unfold ndp.option_reserved
-  split <;>
-    simp_all [Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader, Link.Nd.optMtu,
-      UScalar.eq_equiv, uscalar_mk_val, lift, bind_ok, UScalar.val_and] <;>
-    split_ifs <;> (try simp_all) <;> omega
-
 theorem ignore_open (label : fictionet_codec.view.Name) (span : fictionet_codec.parse.Span) :
     ndp.Ignore.Insts.Fictionet_codecViewView.open () label span = ok () := rfl
 
@@ -102,6 +83,5 @@ theorem ignore_close : ndp.Ignore.Insts.Fictionet_codecViewView.close () = ok ()
 #print axioms receive_option_spec
 #print axioms unused_option_retained
 #print axioms rejected_length_unusable
-#print axioms option_reserved_spec
 
 end LinkNdOptions

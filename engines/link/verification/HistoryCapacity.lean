@@ -56,6 +56,11 @@ theorem fold_histories {α : Type} (f : State → α → State)
   | nil => rfl
   | cons x xs ih => exact (ih _).trans (frame _ _)
 
+@[simp] theorem failArp_histories (s : State) (destination : Bytes) :
+    histories (failArp s destination) = histories s := by
+  unfold failArp
+  exact fold_histories _ (fun acc q => emit_histories acc (.unresolved4 q)) _ _
+
 @[simp] theorem failNeighbor_histories (s : State) (a : Ip6) :
     histories (failNeighbor s a) = histories s := by
   simp only [failNeighbor, removeNeighbor_histories]
@@ -154,6 +159,14 @@ theorem fold_unique {α : Type} (f : State → α → State)
           split <;> simp
     · split_ifs <;> simp
 
+theorem ite_histories (b : Bool) (t e : State)
+    (h : List (Bytes × Nat) × List (Ip6 × Nat) × List (Ip6 × Nat))
+    (yes : histories t = h) (no : histories e = h) :
+    histories (if b then t else e) = h := by
+  cases b
+  · exact no
+  · exact yes
+
 @[simp] theorem receiveRa_histories (s : State) (ip : IpFields) (m : NdMessage) (hop : Option Nat)
     (managed other : Bool) (lifetime : Nat) (reachable retrans : Option Nat)
     (authenticated : Bool) (c : Choices) :
@@ -163,9 +176,12 @@ theorem fold_unique {α : Type} (f : State → α → State)
   simp only [emit_histories]
   rw [fold_histories _ (fun acc o => raOption_histories acc o authenticated (Link.Nd.isMulticast ip.dst) c)]
   split
-  · simp only [learn_histories]
-    simp only [histories, removeRouter]
-    split_ifs <;> first | rfl | (split <;> rfl)
+  · refine ite_histories _ _ _ _ ?_ ?_
+    · simp only [learn_histories]
+      simp only [histories, removeRouter]
+      split_ifs <;> first | rfl | (split <;> rfl)
+    · simp only [histories, removeRouter]
+      split_ifs <;> first | rfl | (split <;> rfl)
   · split
     · simp only [putNeighbor_histories]
       simp only [histories, removeRouter]
@@ -189,6 +205,8 @@ theorem fold_unique {α : Type} (f : State → α → State)
 @[simp] theorem receiveArp_histories (s : State) (p : ArpPacket) :
     histories (receiveArp s p) = histories s := by
   unfold receiveArp
+  split
+  · rfl
   split
   · rfl
   · dsimp only
@@ -477,7 +495,7 @@ theorem effects_unique (s : State) (a : Action) (c : Choices) (old : Unique s) :
   · exact unique_frame (failNeighbor_histories _ _) old
   · exact unique_frame (collectNeighbor_histories _ _) old
   · exact old
-  · exact old
+  · exact unique_frame (failArp_histories _ _) old
   · exact reinitialize_unique _ _ old
   · exact linkAddressChanged_unique _ _ _ old
   · split <;> exact old

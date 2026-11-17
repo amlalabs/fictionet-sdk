@@ -37,9 +37,10 @@ theorem reset_spec {R : Type} (inst : ndp.ReceiverView R) (s : ndp.Message R) :
       sum := sum, total := 0#usize, header := .RouterSolicitation,
       fixed := .Start, header_done := false, option := .Mtu 0#u32,
       option_have := 0#usize, option_size := 0#usize, option_start := 0#usize,
+      option_fields := .Ignore,
       out := none, done := false, ended := false }, ?_, ?_⟩
   · simp only [ndp.Message.Insts.Fictionet_codecParseParseEventError.reset, call, bind_ok]
-  · exact ⟨rfl, rfl, valid, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, valid, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Ending preserves the state on refusal and marks both completion flags
 only after the complete header and option stream pass validation. -/
