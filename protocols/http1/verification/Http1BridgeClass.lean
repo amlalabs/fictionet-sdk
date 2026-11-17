@@ -348,6 +348,62 @@ theorem cast16_inj {a b : U8} (h : (UScalar.cast .U16 a : U16) = UScalar.cast .U
   apply UScalar.eq_of_val_eq
   rw [← cast16_val a, ← cast16_val b, h]
 
+/-- What `class::at` gives, as a number of sixteen bits. -/
+def at16 (l : List U8) (i : Nat) : U16 :=
+  match l[i]? with
+  | some b => UScalar.cast .U16 b
+  | none => 256#u16
+
+/-- `class::at` as an equation. -/
+theorem at_eq (bytes : Slice U8) (i : Usize) :
+    http1.class.at bytes i = ok (at16 bytes.val i.val) := by
+  unfold http1.class.at at16
+  rw [get_usize]
+  simp only [bind_ok]
+  cases bytes.val[i.val]? <;> rfl
+
+theorem at16_lt (l : List U8) (i : Nat) (h : i < l.length) :
+    at16 l i = UScalar.cast .U16 (l[i]'h) := by
+  simp [at16, List.getElem?_eq_getElem h]
+
+theorem at16_ge (l : List U8) (i : Nat) (h : l.length ≤ i) : at16 l i = 256#u16 := by
+  simp [at16, List.getElem?_eq_none h]
+
+theorem at16_drop (l : List U8) (i k : Nat) : at16 l (i + k) = at16 (l.drop i) k := by
+  simp [at16, List.getElem?_drop]
+
+theorem at16_cons_zero (x : U8) (t : List U8) : at16 (x :: t) 0 = UScalar.cast .U16 x := rfl
+
+theorem at16_cons_succ (x : U8) (t : List U8) (k : Nat) : at16 (x :: t) (k + 1) = at16 t k := by
+  simp [at16]
+
+theorem at16_nil (k : Nat) : at16 [] k = 256#u16 := by simp [at16]
+
+theorem cast16_le (b : U8) : ¬ ((UScalar.cast .U16 b : U16) > 255#u16) := by
+  intro h
+  have hv : (255#u16 : U16).val < (UScalar.cast .U16 b : U16).val := h
+  have hb := Wire.val_lt b
+  rw [cast16_val] at hv
+  simp at hv
+  omega
+
+theorem cast16_lt (b : U8) : (UScalar.cast .U16 b : U16) < 256#u16 := by
+  change (UScalar.cast .U16 b : U16).val < (256#u16 : U16).val
+  have hb := Wire.val_lt b
+  rw [cast16_val]
+  simp
+  omega
+
+theorem cast16_eq_iff (a b : U8) :
+    ((UScalar.cast .U16 a : U16) = UScalar.cast .U16 b) ↔ a = b :=
+  ⟨cast16_inj, fun h => by rw [h]⟩
+
+theorem cast16_ne_256 (b : U8) : (UScalar.cast .U16 b : U16) ≠ 256#u16 := by
+  intro h
+  have := cast16_lt b
+  rw [h] at this
+  exact absurd this (by decide)
+
 /-! ## Writes -/
 
 theorem set_opt_some {α : Type} (l : List α) (i : Nat) (x : α) :
