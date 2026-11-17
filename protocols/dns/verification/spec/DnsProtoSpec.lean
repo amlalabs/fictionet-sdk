@@ -15,10 +15,10 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 2.3.4, 3.1 | Labels at most 63 octets, names at most 255, zero root, ordinary label tag zero | `Label.Valid`, `Name.Valid`, `readLabels`, `decodeName` |
 | 1035 3.2.1, 4.1.3 | TTL bounds cache lifetime; zero TTL is transaction-only | `RR.ttl`, `CacheCurrent`, `CacheUpdate`, `CacheServes` |
 | 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
-| 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes` |
+| 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes`; provisioning boundary `RR.RDataValid`, `RR.WireValid` |
 | 1035 4.1.1 | Send zero reserved Z bits and defined response codes | `SenderRules`, `QuerySenderRules` |
 | 1035 4.1.1 | Copy transaction ID, OPCODE and RD; report QR, AA, RA, TC and errors according to their meanings | `ResponseTo`, `RecursionResponseRules`, `FormErrReply`, `NotImpResponse`, `Truncation` |
-| 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections | `decodeHeader`, `decodeWith` |
+| 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections; truncate logical sections before encoding overflowing counts | `decodeHeader`, `decodeWith`, `CountsFit`, `FullEncoding`, `Truncation` |
 | 1035 4.1.4 | Decode pointers only to prior name occurrences; count compressed wire length in RDLENGTH | `readLabels`, `decodeName`, `decodeRecord`, `Encodes` |
 | 1035 4.2, 4.2.1 | AXFR and zone refresh use TCP | `AxfrQueryTransportOk`, `AxfrTransportOk` |
 | 1035 4.2.1 | Server port 53; legacy UDP at most 512 octets; truncate longer replies | `serverPort`, `QueryAddressing`, `UdpRequestFits`, `UdpTruncation` |
@@ -1228,6 +1228,32 @@ def Encodes (m : Message) (b : Bytes) : Prop :=
   (∃ actual, decode b = .ok actual ∧ actual.canon = m.canon) ∧
   m.literalSpelling b = true ∧ SenderRules m
 
+/-- Provisioning checks TYPE/CLASS/RDATA agreement and embedded layouts
+with the sender's actual RDATA decoder (RFC 1035 sections 3.3, 3.4 and
+4.1.3; RFC 3596 section 2). -/
+def RR.RDataValid (r : RR) : Prop :=
+  ∃ b tbl s e, (match decodeRData b false tbl (rdataFormat r.type.val r.rclass.val) s e with
+    | .ok (d, _) => d == r.rdata
+    | .error _ => false) = true
+
+/-- The record has a checked RDATA layout and an actual sender encoding,
+including owner and embedded names. The surrounding message is an encoding
+context, not a bound on zone size. Compression may use prior names in that
+context (RFC 1035 section 4.1.4). -/
+def RR.WireValid (r : RR) : Prop :=
+  r.RDataValid ∧ ∃ m b, Encodes m b ∧ r ∈ m.records
+
+/-- A four-octet IPv4 value cannot be provisioned as an IN/AAAA record
+(RFC 3596 sections 2.1 and 2.2). This holds for every encoding context. -/
+theorem RR.aaaa_not_a (name : Name) (ttl : Fin (2 ^ 32)) (addr : Fin (2 ^ 32)) :
+    ¬ RR.WireValid ⟨name, 28, 1, ttl, .a addr⟩ := by
+  rintro ⟨⟨b, tbl, s, e, h⟩, _⟩
+  change (match decodeRData b false tbl .aaaa s e with
+    | .ok (d, _) => d == .a addr
+    | .error _ => false) = true at h
+  cases he : expectEnd (s + 16) e <;>
+    simp [decodeRData, he, bind, Except.bind, pure, Except.pure] at h
+
 /-! ## RRSets (RFC 2181 section 5) -/
 
 /-- SIG (24, RFC 2535 4.1) and RRSIG (46, RFC 4034 3.1) carry the TYPE they
@@ -1766,12 +1792,112 @@ noncomputable def RequiredPart (q full : Message) : Message :=
                 | .opt _ => true
                 | .rr _ => false) }
 
+/-- RFC 1035 section 4.1.1: each section count occupies sixteen bits.
+This bounds a wire message, not the logical response selected from a zone. -/
+def CountsFit (m : Message) : Prop :=
+  m.question.length < 2 ^ 16 ∧ m.answer.length < 2 ^ 16 ∧
+  m.authority.length < 2 ^ 16 ∧ m.additional.length < 2 ^ 16
+
+private theorem decodeRecords_count {msg : Bytes} {opq : Bool} :
+    ∀ n {tbl : Table} {pos : Nat} {rs : List AdditionalRecord} {p : Nat} {t : Table},
+    decodeRecords msg opq n tbl pos = .ok (rs, p, t) → rs.length = n
+  | 0, _, _, _, _, _, h => by cases h; rfl
+  | n + 1, tbl, pos, rs, p, t, h => by
+    simp only [decodeRecords, bind, Except.bind] at h
+    split at h
+    · cases h
+    rename_i v hd
+    obtain ⟨r, p1, t1⟩ := v
+    split at h
+    · cases h
+    rename_i v hr
+    obtain ⟨rest, p2, t2⟩ := v
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, _, _⟩ := h
+    exact congrArg Nat.succ (decodeRecords_count n hr)
+
+private theorem plainRRs_count : ∀ {rs : List AdditionalRecord} {rrs : List RR},
+    plainRRs rs = .ok rrs → rrs.length = rs.length
+  | [], _, h => by cases h; rfl
+  | .opt _ :: _, _, h => by cases h
+  | .rr r :: rs, _, h => by
+    simp only [plainRRs, bind, Except.bind] at h
+    split at h
+    · cases h
+    rename_i rest hr
+    cases h
+    exact congrArg Nat.succ (plainRRs_count hr)
+
+private theorem be16_bound (msg : Bytes) (i : Nat) : be16 msg i < 2 ^ 16 := by
+  have hl : (slice msg i 2).length ≤ 2 := List.length_take_le _ _
+  unfold be16
+  generalize slice msg i 2 = bs at *
+  rcases bs with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+  · decide
+  · simp only [beNat, List.foldl_cons, List.foldl_nil]
+    have ha : a.toNat < 256 := a.toNat_lt_size
+    omega
+  · simp only [beNat, List.foldl_cons, List.foldl_nil]
+    have ha : a.toNat < 256 := a.toNat_lt_size
+    have hb : b.toNat < 256 := b.toNat_lt_size
+    omega
+  · simp at hl
+
+/-- Every actual answer count fits ANCOUNT, independently of compression.
+A logical answer list of 65,536 records therefore has no full encoding
+(RFC 1035 section 4.1.1). -/
+theorem encodes_answer_count {m : Message} {b : Bytes} (h : Encodes m b) :
+    m.answer.length < 2 ^ 16 := by
+  obtain ⟨⟨actual, hd, hc⟩, _, _⟩ := h
+  have heq : actual.answer.length = m.answer.length := by
+    have := congrArg (fun m : Message => m.answer.length) hc
+    simpa [Message.canon] using this
+  suffices actual.answer.length = be16 b 6 by rw [← heq, this]; exact be16_bound b 6
+  simp only [decode, decodeWith, bind, Except.bind, pure, Except.pure] at hd
+  split at hd
+  · cases hd
+  split at hd
+  · cases hd
+  rename_i v hq
+  obtain ⟨qs, p1, t1⟩ := v
+  split at hd
+  · cases hd
+  rename_i v ha
+  obtain ⟨an, p2, t2⟩ := v
+  split at hd
+  · cases hd
+  rename_i rrs hp
+  have hn := (plainRRs_count hp).trans (decodeRecords_count _ ha)
+  repeat' split at hd
+  all_goals first | (cases hd; exact hn) | (cases hd)
+
+/-- The encoder's full-size witness before truncation. With representable
+counts it chooses an actual encoding, retaining its compression freedom.
+When a logical section overflows its count, there is no full wire message:
+the individual records and names must still be valid, and truncation works
+directly on those logical sections (RFC 1035 sections 4.1.1 and 4.2.1,
+RFC 2181 sections 5.1 and 9). -/
+def FullEncoding (m : Message) : Option Bytes → Prop
+  | some b => Encodes m b
+  | none => ¬ CountsFit m ∧ (∀ r ∈ m.records, r.WireValid) ∧
+      ∀ q ∈ m.question, q.qname.Valid
+
+/-- Required data cannot be sent whole when either a section count cannot
+represent it or a permitted encoding exceeds the channel's byte budget.
+Optional section overflow alone cannot justify TC (RFC 2181 section 9). -/
+def Exceeds (limit : Nat) (m : Message) : Prop :=
+  ¬ CountsFit m ∨ ∃ b, Encodes m b ∧ limit < b.length
+
 /-- A response sent on a channel that carries messages of at most `limit`
 octets, stated against the full response `full` the responder built for
-query `q` (with TC clear) and its chosen encoding `fb`; `sent` is what goes
+query `q` (with TC clear) and its chosen full-size witness `fb`; `sent` is what goes
 out, encoded as `rb`. The channel is UDP (`UdpTruncation`, limit
 `udpResponseLimit q`) or TCP (`TcpTruncation`, limit `tcpMessageLimit`).
 Required authority is derived by `AuthorityRequired`.
+`fb = some b` chooses a full encoding; `fb = none` is permitted only when
+a logical section count overflows, with valid records and question names
+(`FullEncoding`). Required count overflow is a reason to truncate just as
+an oversized encoding is (`Exceeds`); no full wire message is needed first.
 * RFC 1035 4.2.1, RFC 6891 7: `rb` fits the limit; with OPT in the query,
   `sent` still holds the header, the question section and an OPT record
   ("This MUST also occur when a truncated response ... is returned"), which
@@ -1792,16 +1918,16 @@ Required authority is derived by `AuthorityRequired`.
   `sent` whole or not at all. The one choice: "Where TC is set, the partial
   RRSet that would not completely fit may be left in the response", for a
   needed RRSet. -/
-def Truncation (limit : Nat) (q full : Message) (fb : Bytes)
+def Truncation (limit : Nat) (q full : Message) (fb : Option Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
-  ResponseTo q full ∧ full.header.tc = false ∧ Encodes full fb ∧
+  ResponseTo q full ∧ full.header.tc = false ∧ FullEncoding full fb ∧
   ResponseTo q sent ∧ Encodes sent rb ∧ rb.length ≤ limit ∧
-  (fb.length ≤ limit → sent = full) ∧
+  (∀ b, fb = some b → b.length ≤ limit → sent = full) ∧
   -- RFC 1035 4.1.4 permits avoiding compression. The size witness uses
   -- an actual permitted encoding of required data, not the size of
   -- unrelated optional records or an unconstrained supplied number.
   (sent.header.tc = true →
-    ∃ neededBytes, Encodes (RequiredPart q full) neededBytes ∧ limit < neededBytes.length) ∧
+    Exceeds limit (RequiredPart q full)) ∧
   Truncates full sent ∧
   (sent.header.tc = true ↔
     ∃ r ∈ full.records, NeededInResponse q full r ∧ r ∉ sent.records) ∧
@@ -1812,7 +1938,7 @@ def Truncation (limit : Nat) (q full : Message) (fb : Bytes)
 /-- RFC 2181 section 9: omission of derived required data forces TC.
 In particular a caller cannot elect to drop a referral NS or negative SOA
 with TC clear by supplying a different requirement predicate. -/
-theorem truncation_required_tc {limit : Nat} {q full sent : Message} {fb rb : Bytes}
+theorem truncation_required_tc {limit : Nat} {q full sent : Message} {fb : Option Bytes} {rb : Bytes}
     (h : Truncation limit q full fb sent rb) (r : RR)
     (hr : r ∈ full.records) (needed : NeededInResponse q full r) (missing : r ∉ sent.records) :
     sent.header.tc = true := by
@@ -1820,7 +1946,7 @@ theorem truncation_required_tc {limit : Nat} {q full sent : Message} {fb rb : By
   exact tc.mpr ⟨r, hr, needed, missing⟩
 
 /-- A UDP response (RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5, 7). -/
-def UdpTruncation (q full : Message) (fb : Bytes) (sent : Message)
+def UdpTruncation (q full : Message) (fb : Option Bytes) (sent : Message)
     (rb : Bytes) : Prop :=
   Truncation (udpResponseLimit q) q full fb sent rb
 
@@ -1829,7 +1955,7 @@ required authority data. This specialization cannot make them optional by
 supplying a constantly false requirement predicate. It applies to the full
 referral produced by the engine, before section truncation, including a
 referral after an authoritative CNAME. It does not force AA clear. -/
-def ReferralTruncation (limit : Nat) (q full : Message) (fb : Bytes)
+def ReferralTruncation (limit : Nat) (q full : Message) (fb : Option Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
   full.rcode = Rcode.noError ∧
   (∃ ns ∈ full.authority, ns.type.val = RRType.ns ∧ AuthorityRequired q full ns) ∧
@@ -1837,7 +1963,7 @@ def ReferralTruncation (limit : Nat) (q full : Message) (fb : Bytes)
 
 /-- RFC 2308 sections 2 and 3: a negative response's SOA is required,
 on UDP and TCP alike. A NOERROR positive answer is not a negative answer. -/
-def NegativeTruncation (limit : Nat) (q full : Message) (fb : Bytes)
+def NegativeTruncation (limit : Nat) (q full : Message) (fb : Option Bytes)
     (sent : Message) (rb : Bytes) : Prop :=
   (∃ soa ∈ full.authority, soa.type.val = RRType.soa ∧ AuthorityRequired q full soa) ∧
   Truncation limit q full fb sent rb
@@ -2964,7 +3090,7 @@ written on the connection, the framed encoding of `sent`. A response whose
 encoding fits the length field goes out whole, and then TC is clear (RFC
 1035 4.1.1: TC means "truncated due to length greater than that permitted on
 the transmission channel"). -/
-def TcpTruncation (q full : Message) (fb : Bytes) (sent : Message)
+def TcpTruncation (q full : Message) (fb : Option Bytes) (sent : Message)
     (s : Bytes) : Prop :=
   ∃ rb, Truncation tcpMessageLimit q full fb sent rb ∧ s = tcpFrame rb
 
@@ -3234,7 +3360,7 @@ example : additionalTarget ⟨[], 33, 1, 60, .fields [0, 0, 0, 0, 0, 80] [[]] []
 
 /-- A mixed CNAME/referral with its NS omitted and TC clear is forbidden,
 for every channel limit and every pair of encoder byte strings. -/
-example (limit : Nat) (fb rb : Bytes) :
+example (limit : Nat) (fb : Option Bytes) (rb : Bytes) :
     ¬ Truncation limit sampleQuery (sampleFull [sampleAlias] [sampleNs] 0 true) fb
       (sampleFull [sampleAlias] [] 0 true) rb := by
   intro h
@@ -3251,7 +3377,7 @@ example (limit : Nat) (fb rb : Bytes) :
 
 /-- The same rejection applies to a negative response that silently drops
 its required SOA. An external authority predicate cannot bypass this rule. -/
-example (limit : Nat) (fb rb : Bytes) :
+example (limit : Nat) (fb : Option Bytes) (rb : Bytes) :
     ¬ Truncation limit sampleQuery (sampleFull [] [sampleSoa] 3 true) fb
       (sampleFull [] [] 3 true) rb := by
   intro h
@@ -3709,7 +3835,7 @@ theorem encodes_valid {m : Message} {b : Bytes} (h : Encodes m b) : Valid b := b
 
 /-- A UDP response written under `Truncation` at a limit no larger than the
 query's fits the query's UDP limit (RFC 1035 4.2.1, RFC 6891 6.2.3-6.2.5). -/
-theorem truncation_udpFits {limit : Nat} {q full sent : Message} {fb rb : Bytes}
+theorem truncation_udpFits {limit : Nat} {q full sent : Message} {fb : Option Bytes} {rb : Bytes}
     (h : Truncation limit q full fb sent rb) (hl : limit ≤ udpResponseLimit q) :
     UdpResponseFits q rb := by
   obtain ⟨_, _, _, _, _, fits, _⟩ := h
@@ -3717,7 +3843,7 @@ theorem truncation_udpFits {limit : Nat} {q full sent : Message} {fb rb : Bytes}
 
 /-- A TCP response written under `Truncation` at the TCP limit and framed
 is a `TcpTruncation` (RFC 1035 4.2.2, RFC 7766 8). -/
-theorem truncation_tcp {q full sent : Message} {fb rb : Bytes}
+theorem truncation_tcp {q full sent : Message} {fb : Option Bytes} {rb : Bytes}
     (h : Truncation tcpMessageLimit q full fb sent rb) :
     TcpTruncation q full fb sent (tcpFrame rb) :=
   ⟨rb, h, rfl⟩
