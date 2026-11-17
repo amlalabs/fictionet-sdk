@@ -10,9 +10,11 @@ import TimersSpec.Obligations
 # Timers and retransmission schedules
 
 One home for the timer table every engine keeps its deadlines in, and for the
-retransmission delays of DHCP, DNS and Neighbor Discovery. The engine
-specifications import these definitions; the table's implementation
-(`fictionet_core`'s timers) proves `TimersSpec.RequiredRefinement`.
+retransmission delays of DHCP, DNS and Neighbor Discovery. Engine
+specifications can import these definitions. Implementations must prove
+`RequiredRefinement` for the generic key API or `RequiredRowRefinement`
+for the public row API. The latter covers out-of-range machine indices
+as well as valid rows.
 
 TCP's RTO (RFC 6298) and QUIC's RTT estimate, loss delay and PTO (RFC 9002)
 come from an RTT estimate and live with it in the shared RTT specification
@@ -36,9 +38,8 @@ the definition takes it as a parameter. The timer table's names are in
 | Engine rule (no RFC) | A valid table is determined by its capacity and deadlines | rule | `ext_of_valid` |
 | Engine rule (no RFC) | The caller sets the capacity; deadlines are any `u64` tick count, told apart exactly | rule | `RequiredRefinement` (`new_refines`, `ticks_injective`, `ticks_range`), `RequiredRefinementAtEveryCapacity` |
 | RFC 6298 5.1; RFC 9293 3.8.1 | "if the timer is not running": a timer's state is readable | rule | `deadline` |
-| RFC 9002 6.2.1 | With PTOs in several spaces, the timer is the earliest | MUST | `nextDeadline` (the QUIC engine arms one key per space) |
 | RFC 9002 6.2.2.1, A.8 | A timer set in the past fires at once ("it is executed immediately") | rule | `popDue` |
-| RFC 2131 4.1 | A retransmission strategy that incorporates a randomized exponential backoff (delays at or above a growing exponential until a level above every first delay; some delay depends on the draws; a delay may depend on earlier ones) | MUST | `RetransmissionStrategy`, `RandomizedExponentialBackoff`, `AboveEnvelope`, `RandomizedExponentialBackoff.outgrows_first` |
+| RFC 2131 4.1 | Randomized exponential backoff; this implementation profile chooses growth at least 3/2, an initial envelope at least half every initial delay, and a saturation level at least twice every initial delay | MUST with named implementation choices | `RetransmissionStrategy`, `GrowthProfileOk`, `RandomizedExponentialBackoff`, `RandomizedExponentialBackoff.eventually_double_first` |
 | RFC 2131 4.1 | A first delay suited to the internetwork (4 s on a 10 Mb/s Ethernet), doubled up to 64 s, each randomized by -1 s to +1 s | SHOULD (choice) | `Dhcp.retransmitDelay`, `Dhcp.retransmitStrategy`, `Dhcp.ethernetFirstDelayMs`, `Dhcp.retransmitStrategy_randomized` |
 | RFC 2131 4.4.5 | RENEWING and REBINDING wait half the remaining time, at least 60 s | SHOULD | `Dhcp.renewWait` |
 | RFC 2131 4.4.1 | A random wait of 1 to 10 s at startup before DHCPDISCOVER | SHOULD (choice) | `Dhcp.StartupDelayOk`, `Dhcp.startupDelay`, `Dhcp.startupDelay_ok` |
@@ -52,20 +53,24 @@ the definition takes it as a parameter. The timer table's names are in
 | RFC 7559 2.1 | On non-multicast links, continue even after an RA that gives a default route | MUST | `Nd.rsMustContinue`, `Nd.RsContinuesOk` |
 | RFC 7559 2.1 | On multicast-capable links, stop once an RA gives a default route | SHOULD | `Nd.rsContinues`, `Nd.rsContinues_ok` |
 | RFC 7559 3 | A configuration option, if provided, enables RS retransmission by default | MUST | `Nd.rsRetransmitEnabledDefault`, the `enabled` argument of `Nd.RsContinuesOk` |
-| RFC 4861 6.3.7 | After a valid RA with a non-zero Router Lifetime, desist from further solicitations until the next starting event (hosts without RFC 7559 retransmission) | MUST | `Nd.rsMustDesist`, `Nd.RsContinuesOk`, `Nd.rsContinues` |
+| RFC 4861 6.3.7 | After sending an RS and then receiving a valid RA with a non-zero Router Lifetime, desist until the next starting event (hosts without RFC 7559 retransmission) | MUST | `Nd.RaSeen`, `Nd.rsMustDesist`, `Nd.RsContinuesOk`, `Nd.rsContinues` |
 | RFC 4861 6.3.7 | Up to MAX_RTR_SOLICITATIONS Router Solicitations, at least RTR_SOLICITATION_INTERVAL apart (hosts without RFC 7559 retransmission) | SHOULD | `Nd.RsLimited` |
 | RFC 4861 6.3.2 | ReachableTime uniformly between 0.5 and 1.5 BaseReachableTime | rule | `Nd.ReachableTimeOk`, `Nd.reachableTimeSample`, `Nd.reachableTimeSample_ok` |
-| RFC 4861 6.3.7, RFC 4862 5.4.2 | Random delay of 0 to MAX_RTR_SOLICITATION_DELAY before the first solicitation | SHOULD | `Nd.FirstSolicitDelayOk` |
+| RFC 4861 6.3.7 | Random delay of 0 to MAX_RTR_SOLICITATION_DELAY before the first RS | SHOULD | `Nd.FirstSolicitDelayOk` |
+| RFC 4862 5.4.2 | Delay solicited-node multicast join/MLD report before the first interface message or for an address configured by multicast RA | SHOULD | `Nd.DadJoinDelayOk` |
+| RFC 4861 6.2.6 | Random RA response delay up to MAX_RA_DELAY_TIME; all multicast RAs at least MIN_DELAY_BETWEEN_RAS apart; unsolicited sends respect MinRtrAdvInterval | MUST | `Nd.RaResponseDelayOk`, `Nd.RaMulticastScheduleOk`, `Nd.raResponseAt` |
+| RFC 4861 7.2.6 | At most MAX_NEIGHBOR_ADVERTISEMENT unsolicited NAs per address, spaced by the numeric RetransTimer in seconds (the section's literal units) | MAY, MUST spacing | `Nd.UnsolicitedNaScheduleOk`, `Nd.maxNeighborAdvertisement` |
 | RFC 4861 7.2.2, 7.3.3 | Neighbor Solicitations at most one per neighbor per RetransTimer | MUST | `Nd.NsRateLimited`, `Nd.Spaced` |
 | RFC 4861 7.2.2 | While awaiting a response, retransmit Neighbor Solicitations approximately every RetransTimer | SHOULD (choice of slack) | `Nd.NsRetransmitOk`, `Nd.SpacedWithin` |
 | RFC 4861 7.3.3 | On the first packet to a STALE entry, enter DELAY with a timer of DELAY_FIRST_PROBE_TIME | rule | `Nd.delayExpiresAt`, `Nd.delayFirstProbeTime` |
-| RFC 4861 7.3.3 | On entering PROBE (when the DELAY timer expires) send a probe, then retransmit every RetransTimer, at most MAX_UNICAST_SOLICIT in all | rule | `Nd.ProbeScheduleOk`, `Nd.EvenlySpaced` |
-| RFC 4861 7.3.3 | No response RetransTimer after the last probe: retransmissions cease | rule | `Nd.probeFailsAt` |
-| RFC 4862 5.4.2 | DAD solicitations separated by exactly RetransTimer | rule | `Nd.DadSpaced`, `Nd.EvenlySpaced` |
+| RFC 4861 7.3.3 | A failed PROBE episode sends on entry and every RetransTimer, exactly MAX_UNICAST_SOLICIT in all | rule | `Nd.ProbeScheduleOk`, `Nd.EvenlySpaced` |
+| RFC 4861 7.3.3 | No response RetransTimer after the final required probe: retransmissions cease | rule | `Nd.ProbeFailureOk`, `Nd.probeFailsAt` |
+| RFC 4862 5.4, 5.4.2 | Counted DAD probes exactly RetransTimer apart; completion follows the response window after the last required probe | rule | `Nd.DadSpaced`, `Nd.DadCompletionOk` |
 | RFC 4861 10 | RETRANS_TIMER, MAX_MULTICAST_SOLICIT, MAX_UNICAST_SOLICIT, MAX_RTR_SOLICITATION_DELAY, RTR_SOLICITATION_INTERVAL, MAX_RTR_SOLICITATIONS, REACHABLE_TIME, DELAY_FIRST_PROBE_TIME | constants | `Nd.retransTimer` and the rest of `TimersSpec.Nd` |
 | RFC 1035 4.2.1 | Minimum retransmission interval 2 to 5 s | SHOULD | `Dns.MinIntervalOk` |
 | RFC 1035 7.2 | No history: expect 5 to 10 s; timeout 50 to 100 percent above the prediction | SHOULD | `Dns.NoHistoryRttOk`, `Dns.TimeoutOk` |
-| RFC 1123 6.1.3.3 (5) | Retry interval constrained by exponential backoff (at or above a growing exponential until a level above the first interval; jitter below the upper bound allowed) with positive lower and upper bounds; default at least 5 s; any limit above twice the MSL plus service delay | SHOULD | `Dns.BackoffOk`, `Dns.BackoffOk.outgrows_first`, `AboveEnvelope`, `Dns.DefaultIntervalOk`, `Dns.UpperBoundOk`, `tcpMsl` |
+| RFC 1123 6.1.3.3 (5) | Exponential retry intervals with the same named growth/span profile and positive bounds; default at least 5 s; any limit above twice the MSL plus service delay | SHOULD | `Dns.BackoffOk`, `GrowthProfileOk`, `Dns.BackoffOk.eventually_double_first`, `Dns.DefaultIntervalOk`, `Dns.UpperBoundOk`, `tcpMsl` |
+| RFC 1123 6.1.3.3 (1), (2) | Finite work and retry limits; exhaustion without a response returns a soft error and ends retries; several means at least two retransmissions in this profile | MUST with retry-count choice | `Dns.RequestLimits`, `Dns.RetryExhaustionOk` |
 
 Rules near these that stay elsewhere:
 
@@ -74,9 +79,10 @@ Rules near these that stay elsewhere:
 | RFC 6298 2 to 4 | SRTT, RTTVAR, RTO, its bounds, Karn's rule | `RttSpec.Tcp` (`measure`, `observe`, `bound`, `Sample.Eligible`) in `core/verification/rtt-spec` |
 | RFC 6298 5, 5.1 to 5.7 | No retransmission before the RTO elapses; when the retransmission timer starts, restarts and stops; doubling on expiry; the 3 s SYN rule | `RttSpec.Tcp.timer`, `RttSpec.Tcp.mayRetransmit`, `RttSpec.Tcp.expire`, `RttSpec.Tcp.beginData`; the deadline is kept under one key in this table |
 | RFC 9002 5 | RTT samples, min_rtt, smoothed_rtt, rttvar | `RttSpec.Quic` (`sample`, `update`, `adjusted`) |
-| RFC 9002 6.1.2, 6.2 | Loss delay, PTO period and backoff; which spaces arm a PTO | `RttSpec.Quic.pto`, `RttSpec.Quic.arm`, `RttSpec.Quic.eligibleTimer`, `RttSpec.Quic.expire`; each space's deadline is kept under its own key in this table |
+| RFC 9002 6.1.2, 6.2 | Loss delay, PTO period/backoff, eligibility and earliest eligible absolute deadline, with loss-timer priority | `RttSpec.Quic.pto`, `RttSpec.Quic.arm`, `RttSpec.Quic.eligibleTimer`, `RttSpec.Quic.expire`; the caller arms only its selected deadline in this table |
 | RFC 2131 4.1 | xid choice | DHCP engine |
-| RFC 1123 6.1.3.3 (1), (2) | Finite resources per request; give up with a soft error | DNS engine |
+| RFC 1123 6.1.3.3 (1), (2) | Charge finite work and deliver soft errors | `DnsEngine.Config.workLimit`, `eligibleServers`, `advance`, `ServiceOne`; engine `retryLimitPositive` admits one total transmission and must be strengthened to connect to `Dns.RequestLimits.severalRetries` |
+| RFC 4861 6.2.6 | Apply router RA sender scheduling | Router engine has no implementation in this host-only link stack; timing obligations are stated here, not claimed proved by `LinkEngine` |
 | RFC 4861 7.2.2, 7.3.3 | Resolution failure after MAX_MULTICAST_SOLICIT and its ICMP errors; deleting the entry after a failed probe; leaving DELAY or PROBE on reachability confirmation | link engine |
 
 ## INTERFACE
@@ -92,19 +98,24 @@ order is by deadline, then by the key order `cmp`, which must satisfy
 `Std.TransCmp` and `Std.LawfulEqCmp` (Rust's `Ord` laws). Times are the
 world clock's `u64` ticks (`tickLimit`). The capacity is the caller's: an
 implementation holding `capacity` timers proves
-`TimersSpec.RequiredRefinement cmp capacity`. `fictionet_core`'s table is
-sized by a type parameter `N` and keyed by the rows `0..N` of an `N`-row
-`core::Table`; it proves `TimersSpec.RequiredRefinementAtEveryCapacity`
-(keys `Fin N` in ascending order, every size below `capacityLimit`). An
-engine keeps each entry in a row and arms the row's timer, so its equal
-deadlines fire in row order. Reading the earliest deadline is meant to be
+`TimersSpec.RequiredRefinement cmp capacity`. The generic family obligation
+keeps its key domain independent of capacity. Row-index implementations
+instead prove `RequiredRowRefinement rows capacity inputLimit`: every machine
+index is covered, invalid rows return `outOfRange row`, a valid absent row
+at capacity returns `full row`, and both preserve the state. Row count and
+timer capacity are independent, making valid-row exhaustion reachable.
+Invalid cancel leaves the state unchanged and invalid deadline returns none,
+as follows from the view's row bound. A core row table may supply the row
+numbers; cancellation before row reuse is the caller's duty. The contract
+does not claim that a row allocation proof has already been supplied.
+Reading the earliest deadline is meant to be
 cheap, but cost is measured, not proved.
 
 **Schedules.** Durations are ticks; a `TickRate` turns RFC milliseconds and
 seconds into ticks. Choices the RFCs leave open are parameters: the draws of
 `Dhcp.retransmitDelay`, `Dhcp.startupDelay`, `rtFirst`, `rtNext` and `Nd.reachableTimeSample`,
 the bounds of the `Dns` predicates, the slack of `Nd.NsRetransmitOk`, and the
-growth factor and level of an exponential backoff. Each engine specification states which
+growth factor and level subject to the named `GrowthProfileOk` choices. Each engine specification states which
 values its engine uses and when, and its own obligations cover them.
 Randomness is a draw passed in by the caller, from its own entropy stream.
 
