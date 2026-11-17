@@ -5,7 +5,6 @@ public import FictionetCodec
 public import FictionetCore
 public import FictionetProtoHuffman.Groups.huffman_Error
 public import FictionetProtoHuffman.Groups.huffman_Decode
-public import FictionetProtoHuffman.Groups.huffman_Decode_drain_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,9 +32,16 @@ def huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
   (self : huffman.Decode) :
   Result ((Option (core.result.Result Std.U8 huffman.Error)) × huffman.Decode)
   := do
-  let self1 ← huffman.Decode.drain self
-  let (out, o) := core.option.Option.take self1.out
-  let self2 ← huffman.Decode.drain { self1 with out := o }
-  ok (out, self2)
+  if self.count != 0#u8
+  then
+    let i ← self.count - 1#u8
+    ok (some (core.result.Result.Ok self.first),
+      { self with first := self.second, count := i })
+  else
+    if self.error
+    then
+      ok (some (core.result.Result.Err huffman.Error.Code),
+        { self with error := false })
+    else ok (none, self)
 
 end fictionet_proto_huffman

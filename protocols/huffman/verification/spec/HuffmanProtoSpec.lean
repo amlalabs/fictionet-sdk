@@ -1031,30 +1031,72 @@ structure Codec where
 /-- What a Huffman codec must prove (RFC 7541 Section 5.2): the decoder accepts
 exactly the data that decodes and returns its octets, and each error it
 reports applies; the encoder writes the one encoding Section 5.2 allows; and
-`encodedLen` is the length of that encoding. -/
-structure Obligations (c : Codec) : Prop where
+`encodedLen` is the length of that encoding.
+
+The encoder fields hold for every input of at most `octetBound` octets, a
+bound the implementation states (as the prefix-integer obligations state
+theirs). RFC 7541 sets no length limit, but an encoder writes its output
+into memory and a writer reports its length as a machine number. The former
+form quantified over every octet string, which no such implementation meets:
+`former_unbounded` shows its `encodedLen` must exceed every bound, since each
+copy of octet 10 costs 30 bits (Appendix B). No RFC rule changes: within the
+bound the encoding and its length are exactly those of Section 5.2. The
+decoder fields keep every input, since a decoder takes its input one octet at
+a time. -/
+structure Obligations (c : Codec) (octetBound : Nat) : Prop where
   decode : ∀ data s, c.decode data = .ok s ↔ HuffmanDecodesTo data s
   decodeError : ∀ data e, c.decode data = .error e →
     ∃ he, e.Reports he ∧ HuffmanErrorApplies data he
-  encode : HuffmanEncoderCorrect c.encode
-  encodedLen : ∀ s, c.encodedLen s = (c.encode s).length
+  encode : ∀ s, s.length ≤ octetBound → HuffmanEncodes s (c.encode s)
+  encodedLen : ∀ s, s.length ≤ octetBound → c.encodedLen s = (c.encode s).length
 
 /-- An encoder that meets the obligations writes the codes of the octets padded
 to the next octet boundary, so `encodedLen` is the code length in bits
 rounded up to octets. -/
-theorem Obligations.encodedLen_bits {c : Codec} (h : Obligations c) (s : List Byte) :
+theorem Obligations.encodedLen_bits {c : Codec} {b : Nat} (h : Obligations c b) (s : List Byte)
+    (hs : s.length ≤ b) :
     c.encodedLen s * 8 = (huffBits s).length + padLen (huffBits s).length := by
   have heos : (symBits eos).length = 30 := by decide +kernel
-  have hb := congrArg List.length (h.encode s)
+  have hb := congrArg List.length (h.encode s hs)
   rw [length_octetsBits, List.length_append, List.length_take, heos] at hb
   have hp : padLen (huffBits s).length < 8 := by unfold padLen; omega
-  rw [h.encodedLen]
+  rw [h.encodedLen s hs]
   omega
 
 /-- What the encoder writes, the decoder reads back. -/
-theorem Obligations.decode_encode {c : Codec} (h : Obligations c) (s : List Byte) :
-    c.decode (c.encode s) = .ok s :=
-  (h.decode _ _).2 ((huffmanDecodesTo_iff_encodes _ _).2 (h.encode s))
+theorem Obligations.decode_encode {c : Codec} {b : Nat} (h : Obligations c b) (s : List Byte)
+    (hs : s.length ≤ b) : c.decode (c.encode s) = .ok s :=
+  (h.decode _ _).2 ((huffmanDecodesTo_iff_encodes _ _).2 (h.encode s hs))
+
+/-! ### Why the encoder fields carry a bound -/
+
+/-- Octet 10 has a 30-bit code (Appendix B). -/
+theorem octet10_bits : (symBits (octetSym 10)).length = 30 := by decide +kernel
+
+theorem replicate10_bits (n : Nat) : (huffBits (List.replicate n 10)).length = 30 * n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [List.replicate_succ, huffBits, List.map_cons, symsBits, List.flatMap_cons,
+      List.length_append] at ih ⊢
+    rw [octet10_bits, ih]
+    omega
+
+/-- The former obligations, for every octet string. -/
+structure FormerEncoderObligations (c : Codec) : Prop where
+  encode : HuffmanEncoderCorrect c.encode
+  encodedLen : ∀ s, c.encodedLen s = (c.encode s).length
+
+/-- Under the former form, `encodedLen` exceeds every bound: no length a
+machine number can hold meets it for every input. -/
+theorem former_unbounded (c : Codec) (h : FormerEncoderObligations c) (bound : Nat) :
+    ∃ s, bound < c.encodedLen s := by
+  refine ⟨List.replicate (bound + 1) 10, ?_⟩
+  have heos : (symBits eos).length = 30 := by decide +kernel
+  have hb := congrArg List.length (h.encode (List.replicate (bound + 1) 10))
+  rw [length_octetsBits, List.length_append, List.length_take, heos, replicate10_bits] at hb
+  rw [h.encodedLen]
+  omega
 
 end Interface
 

@@ -27,9 +27,5 @@ namespace fictionet_proto_huffman
     Source: 'protocols/huffman/src/huffman.rs' -/
 structure huffman.Huffman where
   codes : Array Std.U32 257#usize
-  first : Array Std.U32 31#usize
-  count : Array Std.U16 31#usize
-  start : Array Std.U16 31#usize
-  symbols : Array Std.U16 257#usize
 
 end fictionet_proto_huffman
