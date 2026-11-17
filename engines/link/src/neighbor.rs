@@ -16,7 +16,8 @@ pub struct Neighbor {
     pub due: u128,
     pub probes: u8,
     pub source: [u8; 16],
-    pub last_used: u128,
+    /// When this host last sent through the row; `None` until it does.
+    pub last_used: Option<u128>,
     pub confirmed_at: u128,
 }
 
@@ -90,7 +91,7 @@ impl<B, const N: usize, const Q: usize> Neighbors<B, N, Q> {
                     due: u128::from(now),
                     probes: 0,
                     source: [0; 16],
-                    last_used: 0,
+                    last_used: None,
                     confirmed_at: 0,
                 };
                 let at = match self.rows.insert(address, entry) {

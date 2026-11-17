@@ -7,10 +7,12 @@ IP implementation and proves that it meets every field of the two current
 obligation structures at once (`ip_satisfiable`). Through
 `IpSpec.Interface.Obligations.identification` the model also keeps every used
 Identification taken for its lifetime (`engine_identification`; RFC 6864 4.3),
-and what it accepts as addressed to it meets the protocol's host address
-contracts (`IpSpec.Interface.addressed4_destined`, `addressed6_destined`). The
-protocol's reassembly, ICMP responder and rate-limit contracts are not joined
-to the engine by a theorem yet. `run_input_rejected`
+and it accepts as addressed to it exactly what the protocol's host
+contracts accept (`IpSpec.Interface.hostDelivery4_accept`,
+`hostDelivery4_discard`, `hostDelivery6`). The
+protocol's reassembly, ICMP responder and rate-limit contracts are joined to
+the engine in `IpReassembly4`, `IpReassembly6`, `IpIcmpResponder` and
+`IpRateLimit`. `run_input_rejected`
 checks the corrected shared route-option interpretation. `reachable_storage`
 meets the retained-state bound for all admitted deliveries and outputs.
 Discarded packets are not retained; `malformed6_no_growth` checks arbitrary
