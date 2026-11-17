@@ -33,4 +33,4 @@ package dhcpEngineSpec where
     `DhcpEngineSpec.ClientUniversal, `DhcpEngineSpec.BindingPersistence,
     `DhcpEngineSpec.DeclineFrame, `DhcpEngineSpec.ClientSession,
     `DhcpEngineSpec.ClientReacquire, `DhcpEngineSpec.ClientProgress,
-    `DhcpEngineSpec.ClientInvalidAck]
+    `DhcpEngineSpec.ClientInvalidAck, `DhcpEngineSpec.DurationRange]

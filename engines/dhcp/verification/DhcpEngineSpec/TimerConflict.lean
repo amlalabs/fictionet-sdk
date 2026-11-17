@@ -200,7 +200,7 @@ theorem engine_timer_conflict
 reserve both mandatory requests and expiry after binding. -/
 theorem former_setup_rejected : ¬ config.Sound := by
   intro sound
-  have small := sound.2.2.2.2.2.2.2.2.2.2.2
+  have small := sound.2.2.2.2.2.2.2.2.2.2.2.1
   change 6 ≤ 4 at small
   omega
 

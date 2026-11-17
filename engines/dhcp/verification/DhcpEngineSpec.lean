@@ -145,6 +145,12 @@ NetBIOS node types, message types and strict deadline order (`ltT`) are
 the protocol's. -/
 open Dhcp (Bytes IPv4 Duration NodeType MessageType durLe ltT)
 
+/-- RFC 2131 section 3.3 and RFC 2132 section 9.2: finite wire durations
+fit below the four-octet infinity sentinel, which has its own constructor. -/
+def wireDuration : Duration → Bool
+  | .seconds n => n < 4294967295
+  | .infinity => true
+
 /-- RFC 2131 section 3.3: `none` denotes an infinite local deadline. -/
 def deadline (origin : Nat) : Duration → Option Nat
   | .seconds n => some (origin + 1000 * n)
@@ -388,7 +394,7 @@ def ClientConfig.Sound (c : ClientConfig) : Prop :=
   c.transactionIdentifiers ≠ .reuse ∧
   (∀ id, c.clientId = some id → 2 ≤ id.length) ∧
   (∀ p ∈ c.defaults, configurationCode p.code = true) ∧ 0 < c.offerCapacity ∧
-  6 ≤ c.outputCapacity
+  6 ≤ c.outputCapacity ∧ c.requestedLease.all wireDuration = true
 
 /-- RFC 2131 section 4.4 and Figure 5; checking is represented separately. -/
 inductive Phase where
