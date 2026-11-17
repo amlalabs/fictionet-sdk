@@ -223,28 +223,35 @@ impl Address {
                 self.dots = self.dots.saturating_add(1);
                 self.clear();
             }
-            _ if byte.is_ascii_hexdigit() => {
-                if self.colons == 1 && self.groups == 0 {
-                    return Err(Error::Host);
-                }
-                self.plain = if self.digits == 0 {
-                    byte.is_ascii_digit()
-                } else {
-                    self.plain && self.decimal != 0 && byte.is_ascii_digit()
-                };
-                self.decimal = self
-                    .decimal
-                    .saturating_mul(10)
-                    .saturating_add(u16::from(byte.wrapping_sub(b'0')));
-                self.digits = self.digits.saturating_add(1);
-                if self.digits > 4 {
-                    return Err(Error::Host);
-                }
-                self.colons = 0;
-            }
+            _ if byte.is_ascii_hexdigit() => self.digit(byte)?,
             _ => return Err(Error::Host),
         }
         Ok(())
+    }
+
+    fn digit(&mut self, byte: u8) -> Result<(), Error> {
+        self.plain = self.plain_digit(byte)?;
+        self.decimal = self
+            .decimal
+            .saturating_mul(10)
+            .saturating_add(u16::from(byte.wrapping_sub(b'0')));
+        self.digits = self.digits.saturating_add(1);
+        if self.digits > 4 {
+            return Err(Error::Host);
+        }
+        self.colons = 0;
+        Ok(())
+    }
+
+    fn plain_digit(&self, byte: u8) -> Result<bool, Error> {
+        if self.colons == 1 && self.groups == 0 {
+            return Err(Error::Host);
+        }
+        Ok(if self.digits == 0 {
+            byte.is_ascii_digit()
+        } else {
+            self.plain && self.decimal != 0 && byte.is_ascii_digit()
+        })
     }
 
     const fn new() -> Self {
@@ -341,6 +348,10 @@ impl Authority {
         {
             return Err(Error::Host);
         }
+        self.finish_byte()
+    }
+
+    fn finish_byte(&mut self) -> Result<(), Error> {
         self.count = match self.count.checked_add(1) {
             Some(count) => count,
             None => return Err(Error::Host),
