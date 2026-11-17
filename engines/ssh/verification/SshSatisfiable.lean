@@ -1,6 +1,7 @@
 import SshSatisfiable.Engine
 import SshSatisfiable.Conflict
 import SshSatisfiable.Runs
+import SshSatisfiable.Closing
 
 /-! # The SSH specs can all hold at once
 
@@ -21,6 +22,10 @@ its bytes, the writer writes the server's identification and KEXINIT, the
 codec frames and opens a packet, and the engine runs a key exchange from
 the start to its NEWKEYS, accepting each input with the spec's unique
 transition.
+
+`SshSpec.Satisfiable.satisfiable_with_closing` additionally conjoins capacity admission
+with an infinite fair closing schedule and proves that this same engine
+takes every step, delivering and removing the close notification.
 
 `Conflict` is the conflict the example found in the former
 `Interface.SentWire`, kept as `legacy_write_conflict`, and the theorems
