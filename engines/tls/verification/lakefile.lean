@@ -7,7 +7,7 @@ require protoX509Spec from "../../../protocols/x509/verification/spec"
 require asn1Spec from "../../../protocols/asn1/verification/spec"
 
 package tlsSpec where
-  packagesDir := "/home/souvik/tools/aeneas-xcrate/backends/lean/.lake/packages"
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib TlsEngineSpec

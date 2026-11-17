@@ -1,35 +1,31 @@
-import NetSetup
-import NetRanked
-import NetContainment
+module
 
-/-! # The translated network as an implementation of the spec
+public import NetModel
 
-`translated` is the spec's `Implementation` built from the Aeneas
-translation of `core/src/net.rs` and `core/src/net/setup.rs`. The adapter
-only converts: a spec configuration is built with the translated setup calls
-(`attach`, `route`, `mark_gateway`, `add_window`) and handed to
-`Network::new`; a step picks the port with the translated `at` and calls the
-translated `step` with the packets as a list source and the drop notes
-collected in order; a pull picks the port and calls the translated `Source`
-instance of the network. `view` reads the translated machine's own fields:
-its configuration, its clock, the rows of its link heaps and of its held
-pairs, and its counters.
+@[expose] public section
 
-Packets are lists of bytes, so every byte string is a packet
-(`bytes_cover`). A packet longer than `Usize.max` cannot be read as a Rust
-slice; a step given one fails rather than answering.
+/-! # Creating a machine
 
-A configuration too large for a `Vec` on the platform (`Room`) is refused at
-creation: Aeneas knows only `Usize.max ≥ U32.max`, and `Config.Valid` does
-not bound list lengths. Within `Room`, every valid configuration is created
-(`initialization_in_room`), and any created machine stands for the spec's
-initial state (`created_represents`), which is what the trace lift needs.
+`create` builds a spec configuration with the translated setup calls
+(`attach`, `route`, `mark_gateway`, `add_window`) and hands it to the
+translated `Network::new`. The adapter only converts: natural numbers to
+machine integers, the spec's records to the translation's.
+
+The loader uses sufficient size bounds (`Room`) before building the
+configuration: Aeneas knows only `Usize.max ≥ U32.max`, and `Config.Valid`
+does not bound list lengths. These bounds are conservative; failing them
+does not imply that the configuration's actual trees or timelines would
+overflow. They are not limits in the Rust setup API or `Network::new`.
+Every valid configuration within the bounds is created (`creates`), the
+spec's portable floor satisfies them (`small_room`), and a created machine
+stands for the spec's initial state (`created`). `new_inv` needs no such
+bounds on a configuration already built by the setup calls.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow WP
-open fictionet_core NetBasic NetSetup NetLookupBuild NetTimelineBuild NetTimeline
+open fictionet_core NetBasic NetSetup NetLookupBuild NetTimelineBuild NetTimeline NetModel
 
-namespace NetImpl
+namespace NetCreate
 
 /-! ## `Network::new` -/
 
@@ -59,17 +55,24 @@ theorem new_loop1_unfold (config : net.setup.Config) (holds : alloc.vec.Vec (net
   funext r
   rcases r with x | x <;> rfl
 
-/-- An empty link. -/
-def Lane.Empty (l : net.Lane P) : Prop := l.scheduled.val = 0 ∧ l.held.val = 0
+/-- An empty link: no rows, nothing scheduled, nothing held. -/
+def EmptyLane (l : net.Lane P) : Prop := l.rows.val = [] ∧ l.scheduled.val = 0 ∧ l.held.val = 0
 
-/-- A pair holding nothing. -/
-def Hold.Empty (h : net.Hold P) : Prop := h.len.val = 0 ∧ h.next.val = 0
+/-- A pair holding nothing: no rows. -/
+def EmptyHold (h : net.Hold P) : Prop := h.rows.val = [] ∧ h.len.val = 0 ∧ h.next.val = 0
 
+/-- A `Ranked` as `Ranked::new` gives it: the ids `0..n`, none with a key. -/
+def Fresh {K : Type} (r : heap.Ranked K) (n : Nat) : Prop :=
+  r.len.val = 0 ∧ r.order.val = [] ∧ r.rows.val = List.replicate n none ∧
+    r.keys.val = List.replicate n none
+
+/-- The first loop of `new` pushes one empty link per port. Measure: the
+ports still without a link. -/
 theorem new_loop0_spec (config : net.setup.Config) (c : NetworkSpec.Config) (h : CInv config c) :
     ∀ (n : Nat) (lanes : alloc.vec.Vec (net.Lane P)), c.links.length - lanes.val.length = n →
-      lanes.val.length ≤ c.links.length → (∀ l ∈ lanes.val, Lane.Empty l) →
+      lanes.val.length ≤ c.links.length → (∀ l ∈ lanes.val, EmptyLane l) →
       net.Network.new_loop0 config lanes ⦃ r =>
-        r.val.length = c.links.length ∧ ∀ l ∈ r.val, Lane.Empty l ⦄ := by
+        r.val.length = c.links.length ∧ ∀ l ∈ r.val, EmptyLane l ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -97,17 +100,19 @@ theorem new_loop0_spec (config : net.setup.Config) (c : NetworkSpec.Config) (h :
       rw [hl1, List.mem_append, List.mem_singleton] at hl
       rcases hl with hl | hl
       · exact he l hl
-      · subst hl; simp [Lane.Empty]
+      · subst hl; simp [EmptyLane]
     · rename_i hge
       have : ¬ lanes.val.length < k.val := by scalar_tac
       omega
 
+/-- The second loop of `new` pushes one empty hold per pair. Measure: the
+pairs still without a hold. -/
 theorem new_loop1_spec (config : net.setup.Config) :
     ∀ (n : Nat) (holds : alloc.vec.Vec (net.Hold P)),
       config.windows.pairs.val.length - holds.val.length = n →
-      holds.val.length ≤ config.windows.pairs.val.length → (∀ x ∈ holds.val, Hold.Empty x) →
+      holds.val.length ≤ config.windows.pairs.val.length → (∀ x ∈ holds.val, EmptyHold x) →
       net.Network.new_loop1 config holds ⦃ r =>
-        r.val.length = config.windows.pairs.val.length ∧ ∀ x ∈ r.val, Hold.Empty x ⦄ := by
+        r.val.length = config.windows.pairs.val.length ∧ ∀ x ∈ r.val, EmptyHold x ⦄ := by
   intro n
   induction n with
   | zero =>
@@ -135,17 +140,21 @@ theorem new_loop1_spec (config : net.setup.Config) :
       rw [hh1, List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | hx
       · exact he x hx
-      · subst hx; simp [Hold.Empty]
+      · subst hx; simp [EmptyHold]
     · rename_i hge
       have : ¬ holds.val.length < k.val := by scalar_tac
       omega
 
-/-- `Network::new` holds nothing, at time zero, with every count zero. -/
-theorem network_new_spec (config : net.setup.Config) (c : NetworkSpec.Config) (h : CInv config c) :
-    net.Network.new P config ⦃ n => n.config = config ∧ n.lanes.val.length = c.links.length ∧
-      (∀ l ∈ n.lanes.val, Lane.Empty l) ∧
-      n.holds.val.length = config.windows.pairs.val.length ∧ (∀ x ∈ n.holds.val, Hold.Empty x) ∧
-      n.now.val = 0 ∧ n.held.val = 0 ∧ n.taken.val = 0 ∧ n.delivered.val = 0 ∧
+/-- `Network::new` keeps the configuration and holds nothing: an empty link
+per port, an empty hold per pair, no key in either `Ranked`, no marked
+drops, at time zero with every count zero. -/
+theorem new_spec (config : net.setup.Config) (c : NetworkSpec.Config) (h : CInv config c) :
+    net.Network.new P config ⦃ n => n.config = config ∧
+      n.lanes.val.length = c.links.length ∧ (∀ l ∈ n.lanes.val, EmptyLane l) ∧
+      n.holds.val.length = config.windows.pairs.val.length ∧ (∀ x ∈ n.holds.val, EmptyHold x) ∧
+      Fresh n.firsts c.links.length ∧ Fresh n.edges config.windows.pairs.val.length ∧
+      n.drops_due.val = [] ∧ n.dropping.val = 0 ∧ n.at.val = 0 ∧ tval n.now = 0 ∧
+      n.held.val = 0 ∧ n.taken.val = 0 ∧ n.delivered.val = 0 ∧
       n.drops = ⟨0#u64, 0#u64, 0#u64, 0#u64⟩ ⦄ := by
   unfold net.Network.new
   step with new_loop0_spec config c h _ (alloc.vec.Vec.new (net.Lane P)) rfl (by simp) (by simp)
@@ -153,25 +162,52 @@ theorem network_new_spec (config : net.setup.Config) (c : NetworkSpec.Config) (h
   step with new_loop1_spec config _ (alloc.vec.Vec.new (net.Hold P)) rfl (by simp) (by simp)
     as ⟨holds, hh, hhe⟩
   step with ports_spec config c h as ⟨k, hk⟩
-  step with NetRanked.new_spec _ _ k as ⟨firsts, _⟩
+  step with NetRanked.new_spec _ _ k as ⟨firsts, hf1, hf2, hf3, hf4⟩
   step with pairs_spec config as ⟨k1, hk1⟩
-  step with NetRanked.new_spec _ _ k1 as ⟨edges, _⟩
-  exact ⟨hl, hle, hh, hhe, rfl, rfl, rfl, rfl⟩
+  step with NetRanked.new_spec _ _ k1 as ⟨edges, he1, he2, he3, he4⟩
+  rw [hk] at hf3 hf4
+  rw [hk1] at he3 he4
+  exact ⟨hl, hle, hh, hhe, ⟨hf1, hf2, hf3, hf4⟩, ⟨he1, he2, he3, he4⟩, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl⟩
 
 end New
+
+/-! ## A new machine's parts -/
+
+/-- No rows make a heap. -/
+theorem heap_nil {T : Type} (lt : T → T → Bool) : NetHeap.Heap lt ([] : List (Option T)) 0 := by
+  refine ⟨Nat.le_refl _, fun i hi => absurd hi (Nat.not_lt_zero i), fun i _ => ?_,
+    fun i hi => absurd hi (Nat.not_lt_zero i)⟩
+  simp [NetHeap.get]
+
+/-- A fresh `Ranked` gives no id a key. -/
+theorem fresh_key {K : Type} {r : heap.Ranked K} {n : Nat} (h : Fresh r n) (id : Nat) :
+    NetRanked.keyOf r id = none := by
+  obtain ⟨_, _, _, hk⟩ := h
+  simp only [NetRanked.keyOf, hk, List.getElem?_replicate]
+  split <;> rfl
+
+/-- A fresh `Ranked` is a `Ranked` over its ids, in any order. -/
+theorem fresh_rinv {K : Type} (lt : K → K → Bool) {r : heap.Ranked K} {n : Nat} (h : Fresh r n) :
+    NetRanked.RInv lt r n := by
+  have hkey := fresh_key h
+  obtain ⟨hl, ho, hr, hk⟩ := h
+  have hrow : ∀ id, NetRanked.rowOf r id = none := by
+    intro id
+    simp only [NetRanked.rowOf, hr, List.getElem?_replicate]
+    split <;> rfl
+  refine ⟨⟨by rw [hr, List.length_replicate], by rw [hk, List.length_replicate], by rw [hl]; omega,
+    by rw [ho]; exact Nat.zero_le _, fun i hi => by omega, fun id i e => ?_, fun id => by rw [hkey, hrow]; rfl⟩, ?_⟩
+  · rw [hrow] at e; cases e
+  · have hks : NetRanked.ks r = [] := by simp [NetRanked.ks, hl]
+    rw [hks, hl]
+    exact heap_nil lt
 
 /-! ## Building a configuration -/
 
 /-- A natural number as a machine integer, when it fits. -/
 def scalarOf (ty : UScalarTy) (n : Nat) : Option (UScalar ty) :=
   if h : n < 2 ^ ty.numBits then some (UScalar.ofNatCore n h) else none
-
-theorem scalarOf_val {ty : UScalarTy} {n : Nat} {x : UScalar ty} (e : scalarOf ty n = some x) :
-    x.val = n := by
-  unfold scalarOf at e
-  split at e
-  · cases e; rfl
-  · cases e
 
 theorem scalarOf_fits {ty : UScalarTy} {n : Nat} (h : n < 2 ^ ty.numBits) :
     ∃ x, scalarOf ty n = some x ∧ x.val = n := by
@@ -184,20 +220,12 @@ theorem lt_usize {n : Nat} (h : n ≤ Usize.max) : n < 2 ^ UScalarTy.Usize.numBi
   have := Nat.two_pow_pos UScalarTy.Usize.numBits
   omega
 
-/-- A port as a machine integer. A port too large for one is never
-attached, and becomes the largest machine integer, which is not attached
-either (`Room` keeps the links below it). -/
-def usizeSat (n : Nat) : Usize :=
-  if h : n < 2 ^ UScalarTy.Usize.numBits then UScalar.ofNatCore n h
-  else UScalar.ofNatCore (2 ^ UScalarTy.Usize.numBits - 1)
-    (by have := Nat.two_pow_pos UScalarTy.Usize.numBits; omega)
-
 def need {α : Type} : Option α → Result α
   | some a => ok a
   | none => fail .panic
 
 def linkOf (l : NetworkSpec.Link) : Option net.setup.Link :=
-  match scalarOf .U64 l.delay, scalarOf .U64 l.holds with
+  match scalarOf .U64 l.delay, scalarOf .Usize l.holds with
   | some d, some h => some ⟨d, h⟩
   | _, _ => none
 
@@ -260,10 +288,11 @@ def build (c : NetworkSpec.Config) : Result net.setup.Config := do
   let cfg ← gatewayAll cfg c.gateways
   windowAll cfg c.windows
 
-/-- A configuration whose lists fit the `Vec`s that hold them. -/
+/-- Sufficient bounds for loading configuration into machine words. Route
+and timeline storage estimates can exceed their actual sizes. -/
 def Room (c : NetworkSpec.Config) : Prop :=
   c.links.length ≤ Usize.max ∧ 1 + 128 * c.routes.length ≤ Usize.max ∧
-    2 * c.windows.length + 1 < Usize.max
+    2 * c.windows.length + 1 < Usize.max ∧ ∀ l ∈ c.links, l.holds ≤ Usize.max
 
 instance (c : NetworkSpec.Config) : Decidable (Room c) := by unfold Room; infer_instance
 
@@ -271,18 +300,19 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
     ∀ (ls : List NetworkSpec.Link) (cfg : net.setup.Config), CInv cfg c0 →
       c0.links.length + ls.length ≤ Usize.max →
       (∀ l ∈ ls, l.delay < NetworkSpec.Limit ∧ l.holds < NetworkSpec.Limit) →
+      (∀ l ∈ ls, l.holds ≤ Usize.max) →
       attachAll cfg ls ⦃ r => CInv r { c0 with links := c0.links ++ ls } ⦄ := by
   intro ls
   induction ls generalizing c0 with
   | nil =>
-    intro cfg h _ _
+    intro cfg h _ _ _
     simp only [attachAll, spec_ok, List.append_nil]
     exact h
   | cons l ls ih =>
-    intro cfg h hroom hv
-    obtain ⟨hd, hh⟩ := hv l (by simp)
+    intro cfg h hroom hv hfit
+    obtain ⟨hd, _⟩ := hv l (by simp)
     obtain ⟨d, hd', hdv⟩ := scalarOf_fits (ty := .U64) (n := l.delay) (by simpa [NetworkSpec.Limit] using hd)
-    obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .U64) (n := l.holds) (by simpa [NetworkSpec.Limit] using hh)
+    obtain ⟨k, hk', hkv⟩ := scalarOf_fits (ty := .Usize) (n := l.holds) (lt_usize (hfit l (by simp)))
     simp only [attachAll, linkOf, hd', hk', need, bind_ok]
     have hlen : cfg.links.val.length < Usize.max := by
       rw [links_length h]; simp at hroom; omega
@@ -291,7 +321,7 @@ theorem attachAll_spec (c0 : NetworkSpec.Config) :
       cases l; simp [specLink, hdv, hkv]
     rw [hlink] at h1
     apply WP.spec_mono (ih _ cfg1 h1 (by simp at hroom ⊢; omega)
-      (fun x hx => hv x (List.mem_cons_of_mem _ hx)))
+      (fun x hx => hv x (List.mem_cons_of_mem _ hx)) (fun x hx => hfit x (List.mem_cons_of_mem _ hx)))
     intro r hr
     simpa using hr
 
@@ -437,10 +467,10 @@ theorem windowAll_spec (c0 : NetworkSpec.Config) :
 theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     build c ⦃ cfg => CInv cfg c ⦄ := by
   obtain ⟨vl, vr, vg, vw⟩ := valid
-  obtain ⟨rl, rr, rw⟩ := room
+  obtain ⟨rl, rr, rw, rh⟩ := room
   unfold build
   step with NetSetup.new_spec as ⟨cfg0, h0⟩
-  step with attachAll_spec empty c.links cfg0 h0 (by simpa [empty] using rl) vl as ⟨cfg1, h1⟩
+  step with attachAll_spec empty c.links cfg0 h0 (by simpa [empty] using rl) vl rh as ⟨cfg1, h1⟩
   step with routeAll_spec _ c.routes cfg1 h1 (by simpa [empty] using rr) (by simpa [empty] using rl)
     (by simpa [empty] using vr) as ⟨cfg2, h2⟩
   step with gatewayAll_spec _ c.gateways cfg2 h2 (by simpa [empty] using rl)
@@ -455,27 +485,7 @@ theorem build_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
   rw [hs] at st
   exact st
 
-/-! ## The implementation -/
-
-/-- A packet: its bytes. -/
-abbrev Packet := List U8
-
-/-- A packet read as a Rust slice. One longer than `Usize.max` cannot be. -/
-def asRef : core.convert.AsRef Packet (Slice U8) where
-  as_ref p := if h : p.length ≤ Usize.max then ok (Slice.from p h) else fail .maximumSizeExceeded
-
-/-- A step's packets, handed over in order. -/
-def listSource : Source (List Packet) Packet where
-  next l := match l with
-    | [] => ok (none, [])
-    | x :: xs => ok (some x, xs)
-  ready := Source.ready.default Packet
-  skip := Source.skip.default Packet
-
-/-- A step's drop notes, collected in order. -/
-def collect : core.ops.function.FnMut (List (net.Dropped Packet)) (net.Dropped Packet) Unit where
-  FnOnceInst := ⟨fun _ _ => ok ()⟩
-  call_mut notes d := ok ((), notes ++ [d])
+/-! ## Creating -/
 
 /-- A call's answer, if it answered. -/
 def toOption {α : Type} (r : Result α) : Option α :=
@@ -496,200 +506,91 @@ theorem toOption_spec {α : Type} {r : Result α} {p : α → Prop} (h : r ⦃ x
   | vis i k => exact absurd h (by simp [spec_vis])
   | div => exact absurd h (by simp [spec_div])
 
-def reasonOf : net.Reason → NetworkSpec.DropReason
-  | .Malformed => .malformed
-  | .Unrouted => .unrouted
-  | .Full => .full
-  | .Condition => .condition
-
-def countsOf (c : net.Counts) : NetworkSpec.Counts :=
-  ⟨c.malformed.val, c.unrouted.val, c.full.val, c.condition.val⟩
-
-/-- The translated configuration, read back as the spec's. -/
-def specConfig (cfg : net.setup.Config) : NetworkSpec.Config :=
-  ⟨cfg.links.val.map specLink, cfg.routing.added.val.map specRoute,
-    (List.range cfg.gateways.val.length).filter (fun p => (cfg.gateways.val[p]?).getD false),
-    cfg.windows.added.val.map specWindow⟩
-
-/-- The port a pair's packets go to. -/
-def targetOf (cfg : net.setup.Config) (pair : Nat) : Nat :=
-  ((cfg.windows.pairs.val[pair]?).map (fun p => p.to.val)).getD 0
-
-/-- The packets in a link's heap: bytes, port and due time. -/
-def laneRows (port : Nat) (l : net.Lane Packet) : List (NetworkSpec.Bytes × Nat × Option Nat) :=
-  ((l.rows.val.take l.scheduled.val).filterMap id).map
-    (fun d => (NetHeader.specBytes d.packet, port, some d.due.val))
-
-/-- The packets a pair holds, with no due time. -/
-def holdRows (cfg : net.setup.Config) (pair : Nat) (h : net.Hold Packet) :
-    List (NetworkSpec.Bytes × Nat × Option Nat) :=
-  (((h.rows.val.take h.len.val).drop h.next.val).filterMap id).map
-    (fun w => (NetHeader.specBytes w.packet, targetOf cfg pair, none))
-
-/-- `f i x ++ f (i + 1) y ++ ...` over a list. -/
-def flatIdx {α β : Type} (f : Nat → α → List β) : Nat → List α → List β
-  | _, [] => []
-  | i, x :: xs => f i x ++ flatIdx f (i + 1) xs
-
-/-- What the machine shows: its own configuration, clock, rows and counters. -/
-def view (n : net.Network Packet) : NetworkSpec.VisibleState :=
-  ⟨specConfig n.config, n.now.val,
-    flatIdx laneRows 0 n.lanes.val ++ flatIdx (holdRows n.config) 0 n.holds.val,
-    n.taken.val, n.delivered.val, countsOf n.drops⟩
-
-/-- What a step returns: whether the port has a link and the wake, the
-packets it did not take, and the notes of those it dropped. -/
-abbrev StepResult := (Bool × Option U128) × List Packet × List (net.Dropped Packet)
-
-def stepResult (r : StepResult) : NetworkSpec.VisibleStep :=
-  ⟨r.1.1, r.2.2.map (fun d => (NetHeader.specBytes d.packet, reasonOf d.reason)),
-    r.2.1.map NetHeader.specBytes, r.1.2.map (·.val)⟩
-
 /-- Creating: the configuration, if it has room, built and handed to
 `Network::new`. -/
 def create (c : NetworkSpec.Config) : Option (net.Network Packet) :=
   if Room c then toOption (do let cfg ← build c; net.Network.new Packet cfg) else none
 
-/-- A step: the port picked with `at`, then `step` at that time. A time past
-64 bits is not a timely call and gets no answer. -/
-def stepAt (m : net.Network Packet) (now : Nat) (port : Nat) (packets : List Packet) :
-    Option (net.Network Packet × StepResult) :=
-  match scalarOf .U64 now with
-  | none => none
-  | some t => toOption (do
-      let (m1, _) ← net.Network.impl.at m (usizeSat port)
-      let (out, m2, rest, notes) ← net.Network.step asRef listSource collect m1 t packets []
-      ok (m2, (out, rest, notes)))
+/-- A machine as `Network::new` gives it stands for the initial state,
+whatever configuration the setup calls built. -/
+theorem new_inv (c : NetworkSpec.Config) (cfg : net.setup.Config) (h : CInv cfg c) :
+    net.Network.new Packet cfg ⦃ n => Inv c n (NetworkSpec.initial c) ∧ n.config = cfg ⦄ := by
+  apply WP.spec_mono (new_spec (P := Packet) cfg c h)
+  rintro n ⟨hcfg, hl, hle, hh, hhe, hf, he, hd, hdr, _, hnow, hheld, htaken, hdel, hdrops⟩
+  refine ⟨?_, hcfg⟩
+  subst hcfg
+  have hroom : ∀ l ∈ c.links, l.holds ≤ Usize.max := by
+    intro l hmem
+    rw [← h.links] at hmem
+    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hmem
+    show x.holds.val ≤ Usize.max
+    scalar_tac
+  refine ⟨h, hroom, hl, hh, fresh_rinv _ hf, fresh_rinv _ he, hnow, htaken, hdel, ?_, hheld,
+    fun t ht => ?_, fun k _ hp => ?_, ⟨?_, hdr⟩, fun t ht => ?_, fun k _ hp => ?_, ?_⟩
+  · rw [hdrops]; rfl
+  · obtain ⟨e1, e2, e3⟩ := hle _ (List.getElem_mem ht)
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [e1, e2]; exact heap_nil _
+    · rw [e1, e2]; simp [NetHeap.contents, dueOf, NetworkSpec.initial]
+    · rw [e3]; simp [NetworkSpec.occupancy, NetworkSpec.initial]
+    · rw [fresh_key hf, e1]; simp [NetHeap.get]
+  · obtain ⟨e1, e2, e3⟩ := hhe _ (List.getElem_mem hp)
+    refine ⟨?_, e3, ?_, ?_⟩
+    · rw [e2]; omega
+    · rw [e1]; simp [heldOf, NetworkSpec.initial]
+    · rw [fresh_key he]; simp [heldOf, NetworkSpec.initial]
+  · rw [hd]; exact heap_nil _
+  · rw [(hle _ (List.getElem_mem ht)).1]; exact Nat.zero_le _
+  · rw [(hhe _ (List.getElem_mem hp)).1]; exact Nat.zero_le _
+  · rw [hd]; exact Nat.zero_le _
 
-/-- A pull: the port picked with `at`, then the network's `Source::next`. -/
-def nextAt (m : net.Network Packet) (port : Nat) : Option (net.Network Packet × Option Packet) :=
-  toOption (do
-    let (m1, _) ← net.Network.impl.at m (usizeSat port)
-    let (o, m2) ← (net.Network.Insts.Fictionet_coreSource Packet).next m1
-    ok (m2, o))
-
-/-- The translated network as the spec's implementation. -/
-def translated : NetworkSpec.Implementation where
-  Machine := net.Network Packet
-  PacketBytes := Packet
-  StepResult := StepResult
-  NextResult := Option Packet
-  create := create
-  step := stepAt
-  next := nextAt
-  view := view
-  bytes := NetHeader.specBytes
-  stepResult := stepResult
-  nextResult o := o.map NetHeader.specBytes
-
-/-! ## Obligations met so far -/
-
-/-- `RequiredRefinement.bytes_cover`: every byte string is a packet, so an
-execution's agent may send any bytes at all. -/
-theorem bytes_cover : ∀ bytes : NetworkSpec.Bytes, ∃ packet : translated.PacketBytes,
-    translated.bytes packet = bytes := by
-  intro bytes
-  refine ⟨bytes.map (fun u => (⟨u.toBitVec⟩ : U8)), ?_⟩
-  show NetHeader.specBytes _ = bytes
-  simp only [NetHeader.specBytes, List.map_map]
-  conv_rhs => rw [← List.map_id bytes]
-  apply List.map_congr_left
-  intro u _
-  rfl
-
-theorem flatIdx_nil {α β : Type} (f : Nat → α → List β) (hf : ∀ i x, f i x = []) :
-    ∀ (l : List α) (i : Nat), flatIdx f i l = [] := by
-  intro l
-  induction l with
-  | nil => intro i; rfl
-  | cons x xs ih => intro i; simp [flatIdx, hf, ih]
-
-theorem specConfig_same (cfg : net.setup.Config) (c : NetworkSpec.Config) (h : CInv cfg c) :
-    (specConfig cfg).Same c := by
-  refine ⟨h.links, h.routes, h.windows.added, fun p => ?_⟩
-  rw [h.gateways p]
-  simp only [specConfig, List.mem_filter, List.mem_range]
-  constructor
-  · rintro ⟨hp, hg⟩
-    refine ⟨hp, ?_⟩
-    rw [List.getElem?_eq_getElem hp] at hg
-    simpa using hg
-  · rintro ⟨hp, hg⟩
-    refine ⟨hp, ?_⟩
-    rw [List.getElem?_eq_getElem hp]
-    simpa using hg
-
-/-- The machine `create` makes from a valid configuration with room stands
-for the spec's initial state. -/
+/-- Building then `Network::new` answers, with a machine that stands for the
+initial state and holds the configuration built. -/
 theorem create_spec (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) :
     (do let cfg ← build c; net.Network.new Packet cfg) ⦃ n =>
-      NetworkSpec.Represents translated n (NetworkSpec.initial c) ⦄ := by
-  step with build_spec c valid room as ⟨cfg, h⟩
-  step with network_new_spec (P := Packet) cfg c h as ⟨n, hcfg, _, hl, _, hh, hnow, _, htaken, hdel, hdrops⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · show (specConfig n.config).Same c
-    rw [hcfg]; exact specConfig_same cfg c h
-  · show n.now.val = 0
-    exact hnow
-  · show (flatIdx laneRows 0 n.lanes.val ++ flatIdx (holdRows n.config) 0 n.holds.val).Perm _
-    have h1 : ∀ (l : List (net.Lane Packet)), (∀ x ∈ l, Lane.Empty x) →
-        ∀ i, flatIdx laneRows i l = [] := by
-      intro l
-      induction l with
-      | nil => intro _ i; rfl
-      | cons x xs ih =>
-        intro he i
-        have hx := (he x (by simp)).1
-        simp [flatIdx, laneRows, hx, ih (fun y hy => he y (by simp [hy]))]
-    have h2 : ∀ (l : List (net.Hold Packet)), (∀ x ∈ l, Hold.Empty x) →
-        ∀ i, flatIdx (holdRows n.config) i l = [] := by
-      intro l
-      induction l with
-      | nil => intro _ i; rfl
-      | cons x xs ih =>
-        intro he i
-        have hx := (he x (by simp)).1
-        simp [flatIdx, holdRows, hx, ih (fun y hy => he y (by simp [hy]))]
-    rw [h1 _ hl 0, h2 _ hh 0]
-    simp [NetworkSpec.initial]
-  · show n.taken.val = 0
-    exact htaken
-  · show n.delivered.val = 0
-    exact hdel
-  · show countsOf n.drops = {}
-    rw [hdrops]
-    rfl
+      Inv c n (NetworkSpec.initial c) ∧ build c = ok n.config ⦄ := by
+  obtain ⟨cfg, hb, h⟩ := toOption_spec (build_spec c valid room)
+  have hb' := toOption_eq hb
+  rw [hb']
+  simp only [bind_ok]
+  apply WP.spec_mono (new_inv c cfg h)
+  rintro n ⟨hinv, hcfg⟩
+  exact ⟨hinv, by rw [hcfg]⟩
 
-/-- The `Represents` half of `RequiredRefinement.initialization`: any machine
-`create` gives stands for the spec's initial state. This is what
-`NetContainment.trace_lift_of_refinement` needs from creation. -/
-theorem created_represents : ∀ c s, c.Valid → translated.create c = some s →
-    NetworkSpec.Represents translated s (NetworkSpec.initial c) := by
-  intro c s valid made
-  change create c = some s at made
+/-- A machine `create` gives stands for the initial state, and its configuration is the one built. -/
+theorem created (c : NetworkSpec.Config) (valid : c.Valid) (m : net.Network Packet)
+    (made : create c = some m) :
+    Inv c m (NetworkSpec.initial c) ∧ build c = ok m.config := by
   unfold create at made
   split at made
   · rename_i room
     have h := create_spec c valid room
     rw [toOption_eq made] at h
-    exact (spec_ok (p := fun n => NetworkSpec.Represents translated n (NetworkSpec.initial c)) (s : net.Network Packet)).1 h
+    exact (spec_ok (p := fun n => Inv c n (NetworkSpec.initial c) ∧ build c = ok n.config) m).1 h
   · cases made
 
-/-- `RequiredRefinement.initialization` for every valid configuration that
-fits the platform's `Vec`s. -/
-theorem initialization_in_room : ∀ c, c.Valid → Room c →
-    ∃ s, translated.create c = some s ∧ NetworkSpec.Represents translated s (NetworkSpec.initial c) := by
-  intro c valid room
-  obtain ⟨n, hn, hr⟩ := toOption_spec (create_spec c valid room)
-  refine ⟨n, ?_, hr⟩
-  show create c = some n
+/-- A valid configuration with room is created. -/
+theorem creates (c : NetworkSpec.Config) (valid : c.Valid) (room : Room c) : ∃ m, create c = some m := by
+  obtain ⟨n, hn, _⟩ := toOption_spec (create_spec c valid room)
+  refine ⟨n, ?_⟩
   simp only [create, room, ite_true]
   exact hn
 
-#print axioms network_new_spec
-#print axioms build_spec
-#print axioms bytes_cover
-#print axioms created_represents
-#print axioms initialization_in_room
+/-- A configuration every 32-bit machine can index has room. -/
+theorem small_room (c : NetworkSpec.Config) (small : c.Small) : Room c := by
+  obtain ⟨sl, sr, sw, sh⟩ := small
+  have hb : 4294967295 ≤ Usize.max := by scalar_tac
+  refine ⟨by omega, by omega, by omega, fun l hl => ?_⟩
+  have := sh l hl
+  omega
 
-end NetImpl
+#print axioms new_loop0_spec
+#print axioms new_loop1_spec
+#print axioms new_spec
+#print axioms build_spec
+#print axioms new_inv
+#print axioms created
+#print axioms creates
+#print axioms small_room
+
+end NetCreate
