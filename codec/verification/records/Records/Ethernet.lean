@@ -58,6 +58,7 @@ def destination : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun _ => 0
+  shift := fun v _ => some v
   get := fun pt => pt.1
   put := fun pt p => (p, pt.2)
 
@@ -73,6 +74,7 @@ def source : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun _ => 0
+  shift := fun v _ => some v
   get := fun pt => pt.2.1
   put := fun pt p => (pt.1, (p, pt.2.2))
 
@@ -90,6 +92,7 @@ def lengthType : Field error.Flaw Seen Parts where
   rule := fun _ => none
   role := .plain
   length := fun v => v.val
+  shift := fun v _ => some v
   get := fun pt => pt.2.2.1
   put := fun pt p => (pt.1, (pt.2.1, (p, ())))
 
@@ -126,6 +129,7 @@ theorem destination_laws : destination.Laws Refusals.flaw where
     simp [destination, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
       core.convert.FromSame.from]
   cut := rfl
+  long := rfl
   short := fun h => by simp [destination, Role.covered] at h
   ends_full := fun h => by simp [destination, Role.covered] at h
   get_put := fun _ _ => rfl
@@ -141,6 +145,7 @@ theorem source_laws : source.Laws Refusals.flaw where
     simp [source, core.convert.IntoFrom.into, error.Flaw.Insts.CoreConvertFromCut.from,
       core.convert.FromSame.from]
   cut := rfl
+  long := rfl
   short := fun h => by simp [source, Role.covered] at h
   ends_full := fun h => by simp [source, Role.covered] at h
   get_put := fun _ _ => rfl
@@ -156,6 +161,7 @@ theorem lengthType_laws : lengthType.Laws Refusals.flaw where
     cases e <;> simp [lengthType, core.convert.IntoFrom.into,
       error.Flaw.Insts.CoreConvertFromUintError.from, core.convert.FromSame.from]
   cut := rfl
+  long := rfl
   short := fun h => by simp [lengthType, Role.covered] at h
   ends_full := fun h => by simp [lengthType, Role.covered] at h
   get_put := fun _ _ => rfl
